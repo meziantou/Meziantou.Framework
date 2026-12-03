@@ -54,6 +54,16 @@ public sealed class MediaStream : EventTarget
         SetRelevantGlobalCore(global);
     }
 
+    /// <summary>Creates an empty stream with an identifier given by the user agent (e.g. the remote stream of a WebRTC <c>msid</c>).</summary>
+    internal MediaStream(GlobalScope? global, string id)
+    {
+        Id = id;
+        if (global is not null)
+        {
+            SetRelevantGlobalCore(global);
+        }
+    }
+
     /// <summary>Gets the identifier of the stream (a UUID).</summary>
     /// <seealso href="https://w3c.github.io/mediacapture-main/#dom-mediastream-id"/>
     [IdlMember("id", "https://w3c.github.io/mediacapture-main/#dom-mediastream-id")]

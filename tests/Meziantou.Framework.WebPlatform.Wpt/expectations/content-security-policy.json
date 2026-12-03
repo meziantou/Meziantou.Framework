@@ -2881,22 +2881,13 @@
     "total": 5
   },
   "content-security-policy/webrtc/webrtc-allowed-default-src-none.html": {
-    "total": 1,
-    "failures": {
-      "webrtc allowed with default-src 'none'": "FAIL"
-    }
+    "total": 1
   },
   "content-security-policy/webrtc/webrtc-allowed-explicit.html": {
-    "total": 1,
-    "failures": {
-      "webrtc allowed with an explicit webrtc allowed policy": "FAIL"
-    }
+    "total": 1
   },
   "content-security-policy/webrtc/webrtc-allowed-nopolicy.html": {
-    "total": 1,
-    "failures": {
-      "webrtc allowed with no policy": "FAIL"
-    }
+    "total": 1
   },
   "content-security-policy/webrtc/webrtc-blocked-explicit.html": {
     "total": 1,

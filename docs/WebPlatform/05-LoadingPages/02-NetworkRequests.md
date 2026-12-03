@@ -344,8 +344,9 @@ Assert.Equal(bytes, script.ContentBytes?.ToArray());
   of the frame, and a response is blocked (the frame shows an error page) unless its `Allow-Connection-Allowlist-From`
   header is `*` or the origin of the page, or its `Connection-Allowlist` header has only patterns of the required
   allowlist (and blocks the redirects when it does). The document of the frame enforces the required allowlist, unless its
-  own allowlist is at least as strict. The library has no WebRTC, DNS prefetch or preconnect, so the `webrtc` parameter
-  and the host checks of the specification have nothing to block.
+  own allowlist is at least as strict. The library has no DNS prefetch or preconnect, and its WebRTC connections do
+  not leave the process (see [Peer connections](11-PeerConnections.md)), so the `webrtc` parameter and the host checks of
+  the specification have nothing to block.
 - [Signature-based Subresource Integrity](https://wicg.github.io/signature-based-sri/) is supported: an `integrity`
   attribute (or the `integrity` option of `fetch()`) with Ed25519 public keys (`ed25519-<base64 key>`) requires a valid
   signature of one of them, sent in the `Signature` and `Signature-Input` headers (HTTP Message Signatures, with the

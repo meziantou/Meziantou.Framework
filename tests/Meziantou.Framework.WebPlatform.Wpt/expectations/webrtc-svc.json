@@ -85,8 +85,6 @@
     "total": 5,
     "failures": {
       "L3T3 on VP8 should return something other than L3T3": "FAIL",
-      "Not setting a scalability mode results in no mode set before negotiation": "FAIL",
-      "Not setting sendEncodings results in no mode info before negotiation": "FAIL",
       "Setting a scalability mode to nonsense throws an exception": "FAIL",
       "Setting and updating scalabilityMode to a legal value should be accepted": "FAIL"
     }

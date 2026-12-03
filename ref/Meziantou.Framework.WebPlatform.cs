@@ -10993,6 +10993,22 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public MediaStreamTrackHandle(Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack track) { }
     }
 
+    public readonly struct MediaStreamTrackOrString : System.IEquatable<Meziantou.Framework.WebPlatform.Dom.MediaStreamTrackOrString>
+    {
+        public string? Kind { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack? Track { get => throw null; }
+        public object Value { get => throw null; }
+        public bool Equals(Meziantou.Framework.WebPlatform.Dom.MediaStreamTrackOrString other) => throw null;
+        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
+        public static Meziantou.Framework.WebPlatform.Dom.MediaStreamTrackOrString FromMediaStreamTrack(Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack value) => throw null;
+        public static Meziantou.Framework.WebPlatform.Dom.MediaStreamTrackOrString FromString(string value) => throw null;
+        public override int GetHashCode() => throw null;
+        public static bool operator ==(Meziantou.Framework.WebPlatform.Dom.MediaStreamTrackOrString left, Meziantou.Framework.WebPlatform.Dom.MediaStreamTrackOrString right) => throw null;
+        public static bool operator !=(Meziantou.Framework.WebPlatform.Dom.MediaStreamTrackOrString left, Meziantou.Framework.WebPlatform.Dom.MediaStreamTrackOrString right) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.Dom.MediaStreamTrackOrString(Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.Dom.MediaStreamTrackOrString(string value) => throw null;
+    }
+
     public sealed class MediaStreamTrackProcessor
     {
         public ulong DiscardedFrames { get => throw null; }
@@ -14095,6 +14111,622 @@ namespace Meziantou.Framework.WebPlatform.Dom
         FetchEvent = 1,
         Network = 2,
         RaceNetworkAndFetchHandler = 3,
+    }
+
+    public sealed class RtcAnswerOptions : Meziantou.Framework.WebPlatform.Dom.RtcOfferAnswerOptions
+    {
+    }
+
+    public enum RtcBundlePolicy
+    {
+        Balanced = 0,
+        MaxCompat = 1,
+        MaxBundle = 2,
+    }
+
+    public sealed class RtcCertificate
+    {
+        public ulong Expires { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcDtlsFingerprint> GetFingerprints() => throw null;
+    }
+
+    public sealed class RtcCertificateExpiration
+    {
+        public ulong? Expires { get => throw null; init { } }
+    }
+
+    public sealed class RtcConfiguration
+    {
+        public Meziantou.Framework.WebPlatform.Dom.RtcBundlePolicy BundlePolicy { get => throw null; init { } }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcCertificate> Certificates { get => throw null; init { } }
+        public byte IceCandidatePoolSize { get => throw null; init { } }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcIceServer> IceServers { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceTransportPolicy IceTransportPolicy { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.RtcRtcpMuxPolicy RtcpMuxPolicy { get => throw null; init { } }
+    }
+
+    public sealed class RtcDataChannel : Meziantou.Framework.WebPlatform.Dom.EventTarget
+    {
+        public Meziantou.Framework.WebPlatform.Dom.BinaryType BinaryType { get => throw null; set { } }
+        public uint BufferedAmount { get => throw null; }
+        public uint BufferedAmountLowThreshold { get => throw null; set { } }
+        public ushort? Id { get => throw null; }
+        public string Label { get => throw null; }
+        public ushort? MaxPacketLifeTime { get => throw null; }
+        public ushort? MaxRetransmits { get => throw null; }
+        public bool Negotiated { get => throw null; }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnBufferedAmountLow { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnClose { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnClosing { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnError { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnMessage { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnOpen { get => throw null; set { } }
+        public bool Ordered { get => throw null; }
+        public string Protocol { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcDataChannelState ReadyState { get => throw null; }
+        public void Close() { }
+        public void Send(object data) { }
+    }
+
+    public sealed class RtcDataChannelEvent : Meziantou.Framework.WebPlatform.Dom.Event
+    {
+        public Meziantou.Framework.WebPlatform.Dom.RtcDataChannel Channel { get => throw null; }
+        public RtcDataChannelEvent(string type, Meziantou.Framework.WebPlatform.Dom.RtcDataChannelEventInit eventInitDict) : base(default(string), default(Meziantou.Framework.WebPlatform.Dom.EventInit)) { }
+    }
+
+    public sealed class RtcDataChannelEventInit : Meziantou.Framework.WebPlatform.Dom.EventInit
+    {
+        public required Meziantou.Framework.WebPlatform.Dom.RtcDataChannel Channel { get => throw null; init { } }
+    }
+
+    public sealed class RtcDataChannelInit
+    {
+        public ushort? Id { get => throw null; init { } }
+        public ushort? MaxPacketLifeTime { get => throw null; init { } }
+        public ushort? MaxRetransmits { get => throw null; init { } }
+        public bool Negotiated { get => throw null; init { } }
+        public bool Ordered { get => throw null; init { } }
+        public string Protocol { get => throw null; init { } }
+    }
+
+    public enum RtcDataChannelState
+    {
+        Connecting = 0,
+        Open = 1,
+        Closing = 2,
+        Closed = 3,
+    }
+
+    public sealed class RtcDtlsFingerprint
+    {
+        public string? Algorithm { get => throw null; init { } }
+        public string? Value { get => throw null; init { } }
+    }
+
+    public sealed class RtcDtlsTransport : Meziantou.Framework.WebPlatform.Dom.EventTarget
+    {
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceTransport IceTransport { get => throw null; }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnError { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnStateChange { get => throw null; set { } }
+        public Meziantou.Framework.WebPlatform.Dom.RtcDtlsTransportState State { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<byte[]> GetRemoteCertificates() => throw null;
+    }
+
+    public enum RtcDtlsTransportState
+    {
+        New = 0,
+        Connecting = 1,
+        Connected = 2,
+        Closed = 3,
+        Failed = 4,
+    }
+
+    public sealed class RtcError : Meziantou.Framework.WebPlatform.Dom.DomException
+    {
+        public Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType ErrorDetail { get => throw null; }
+        public uint? ReceivedAlert { get => throw null; }
+        public int? SctpCauseCode { get => throw null; }
+        public int? SdpLineNumber { get => throw null; }
+        public uint? SentAlert { get => throw null; }
+        public RtcError(Meziantou.Framework.WebPlatform.Dom.RtcErrorInit init, string message = "") { }
+    }
+
+    public enum RtcErrorDetailType
+    {
+        DataChannelFailure = 0,
+        DtlsFailure = 1,
+        FingerprintFailure = 2,
+        SctpFailure = 3,
+        SdpSyntaxError = 4,
+        HardwareEncoderNotAvailable = 5,
+        HardwareEncoderError = 6,
+    }
+
+    public sealed class RtcErrorEvent : Meziantou.Framework.WebPlatform.Dom.Event
+    {
+        public Meziantou.Framework.WebPlatform.Dom.RtcError Error { get => throw null; }
+        public RtcErrorEvent(string type, Meziantou.Framework.WebPlatform.Dom.RtcErrorEventInit eventInitDict) : base(default(string), default(Meziantou.Framework.WebPlatform.Dom.EventInit)) { }
+    }
+
+    public sealed class RtcErrorEventInit : Meziantou.Framework.WebPlatform.Dom.EventInit
+    {
+        public required Meziantou.Framework.WebPlatform.Dom.RtcError Error { get => throw null; init { } }
+    }
+
+    public sealed class RtcErrorInit
+    {
+        public required Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType ErrorDetail { get => throw null; init { } }
+        public uint? ReceivedAlert { get => throw null; init { } }
+        public int? SctpCauseCode { get => throw null; init { } }
+        public int? SdpLineNumber { get => throw null; init { } }
+        public uint? SentAlert { get => throw null; init { } }
+    }
+
+    public sealed class RtcIceCandidate
+    {
+        public string? Address { get => throw null; }
+        public string Candidate { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceComponent? Component { get => throw null; }
+        public string? Foundation { get => throw null; }
+        public ushort? Port { get => throw null; }
+        public uint? Priority { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceProtocol? Protocol { get => throw null; }
+        public string? RelatedAddress { get => throw null; }
+        public ushort? RelatedPort { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceServerTransportProtocol? RelayProtocol { get => throw null; }
+        public ushort? SdpMLineIndex { get => throw null; }
+        public string? SdpMid { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceTcpCandidateType? TcpType { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceCandidateType? Type { get => throw null; }
+        public string? Url { get => throw null; }
+        public string? UsernameFragment { get => throw null; }
+        public RtcIceCandidate(Meziantou.Framework.WebPlatform.Dom.RtcLocalIceCandidateInit? candidateInitDict = null) { }
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceCandidateInit ToJson() => throw null;
+    }
+
+    public class RtcIceCandidateInit
+    {
+        public string Candidate { get => throw null; init { } }
+        public ushort? SdpMLineIndex { get => throw null; init { } }
+        public string? SdpMid { get => throw null; init { } }
+        public string? UsernameFragment { get => throw null; init { } }
+    }
+
+    public sealed class RtcIceCandidatePair
+    {
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceCandidate Local { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceCandidate Remote { get => throw null; }
+    }
+
+    public enum RtcIceCandidateType
+    {
+        Host = 0,
+        Srflx = 1,
+        Prflx = 2,
+        Relay = 3,
+    }
+
+    public enum RtcIceComponent
+    {
+        Rtp = 0,
+        Rtcp = 1,
+    }
+
+    public enum RtcIceConnectionState
+    {
+        Closed = 0,
+        Failed = 1,
+        Disconnected = 2,
+        New = 3,
+        Checking = 4,
+        Completed = 5,
+        Connected = 6,
+    }
+
+    public enum RtcIceGathererState
+    {
+        New = 0,
+        Gathering = 1,
+        Complete = 2,
+    }
+
+    public enum RtcIceGatheringState
+    {
+        New = 0,
+        Gathering = 1,
+        Complete = 2,
+    }
+
+    public sealed class RtcIceParameters
+    {
+        public string? Password { get => throw null; init { } }
+        public string? UsernameFragment { get => throw null; init { } }
+    }
+
+    public enum RtcIceProtocol
+    {
+        Udp = 0,
+        Tcp = 1,
+    }
+
+    public enum RtcIceRole
+    {
+        Unknown = 0,
+        Controlling = 1,
+        Controlled = 2,
+    }
+
+    public sealed class RtcIceServer
+    {
+        public string? Credential { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.Dom.StringOrStringList Urls { get => throw null; init { } }
+        public string? Username { get => throw null; init { } }
+    }
+
+    public enum RtcIceServerTransportProtocol
+    {
+        Udp = 0,
+        Tcp = 1,
+        Tls = 2,
+    }
+
+    public enum RtcIceTcpCandidateType
+    {
+        Active = 0,
+        Passive = 1,
+        So = 2,
+    }
+
+    public sealed class RtcIceTransport : Meziantou.Framework.WebPlatform.Dom.EventTarget
+    {
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceComponent Component { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceGathererState GatheringState { get => throw null; }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnGatheringStateChange { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnSelectedCandidatePairChange { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnStateChange { get => throw null; set { } }
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceRole Role { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceTransportState State { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcIceCandidate> GetLocalCandidates() => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceParameters? GetLocalParameters() => throw null;
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcIceCandidate> GetRemoteCandidates() => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceParameters? GetRemoteParameters() => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceCandidatePair? GetSelectedCandidatePair() => throw null;
+    }
+
+    public enum RtcIceTransportPolicy
+    {
+        Relay = 0,
+        All = 1,
+    }
+
+    public enum RtcIceTransportState
+    {
+        Closed = 0,
+        Failed = 1,
+        Disconnected = 2,
+        New = 3,
+        Checking = 4,
+        Completed = 5,
+        Connected = 6,
+    }
+
+    public sealed class RtcLocalIceCandidateInit : Meziantou.Framework.WebPlatform.Dom.RtcIceCandidateInit
+    {
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceServerTransportProtocol? RelayProtocol { get => throw null; init { } }
+        public string? Url { get => throw null; init { } }
+    }
+
+    public sealed class RtcLocalSessionDescriptionInit
+    {
+        public string Sdp { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.RtcSdpType? Type { get => throw null; init { } }
+    }
+
+    public class RtcOfferAnswerOptions
+    {
+    }
+
+    public sealed class RtcOfferOptions : Meziantou.Framework.WebPlatform.Dom.RtcOfferAnswerOptions
+    {
+        public bool IceRestart { get => throw null; init { } }
+        public bool? OfferToReceiveAudio { get => throw null; init { } }
+        public bool? OfferToReceiveVideo { get => throw null; init { } }
+    }
+
+    public sealed class RtcPeerConnection : Meziantou.Framework.WebPlatform.Dom.EventTarget
+    {
+        public bool? CanTrickleIceCandidates { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionState ConnectionState { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcSessionDescription? CurrentLocalDescription { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcSessionDescription? CurrentRemoteDescription { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceConnectionState IceConnectionState { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceGatheringState IceGatheringState { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcSessionDescription? LocalDescription { get => throw null; }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnConnectionStateChange { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnDataChannel { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnIceCandidate { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnIceCandidateError { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnIceConnectionStateChange { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnIceGatheringStateChange { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnNegotiationNeeded { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnSignalingStateChange { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnTrack { get => throw null; set { } }
+        public Meziantou.Framework.WebPlatform.Dom.RtcSessionDescription? PendingLocalDescription { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcSessionDescription? PendingRemoteDescription { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcSessionDescription? RemoteDescription { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcSctpTransport? Sctp { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcSignalingState SignalingState { get => throw null; }
+        public RtcPeerConnection(Meziantou.Framework.WebPlatform.Dom.RtcConfiguration? configuration = null) { }
+        public System.Threading.Tasks.Task AddIceCandidate(Meziantou.Framework.WebPlatform.Dom.RtcIceCandidateInit? candidate = null) => throw null;
+        public System.Threading.Tasks.Task AddIceCandidate(Meziantou.Framework.WebPlatform.Dom.RtcIceCandidateInit candidate, System.Action successCallback, Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionErrorCallback failureCallback) => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.RtcRtpSender AddTrack(Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack track, params System.ReadOnlySpan<Meziantou.Framework.WebPlatform.Dom.MediaStream> streams) => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiver AddTransceiver(Meziantou.Framework.WebPlatform.Dom.MediaStreamTrackOrString trackOrKind, Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverInit? init = null) => throw null;
+        public void Close() { }
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.RtcSessionDescriptionInit> CreateAnswer(Meziantou.Framework.WebPlatform.Dom.RtcAnswerOptions? options = null) => throw null;
+        public System.Threading.Tasks.Task CreateAnswer(Meziantou.Framework.WebPlatform.Dom.RtcSessionDescriptionCallback successCallback, Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionErrorCallback failureCallback) => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.RtcDataChannel CreateDataChannel(string label, Meziantou.Framework.WebPlatform.Dom.RtcDataChannelInit? dataChannelDict = null) => throw null;
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.RtcSessionDescriptionInit> CreateOffer(Meziantou.Framework.WebPlatform.Dom.RtcOfferOptions? options = null) => throw null;
+        public System.Threading.Tasks.Task CreateOffer(Meziantou.Framework.WebPlatform.Dom.RtcSessionDescriptionCallback successCallback, Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionErrorCallback failureCallback, Meziantou.Framework.WebPlatform.Dom.RtcOfferOptions? options = null) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.RtcCertificate> GenerateCertificate(object? keygenAlgorithm) => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.RtcConfiguration GetConfiguration() => throw null;
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiver> GetReceivers() => throw null;
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRtpSender> GetSenders() => throw null;
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiver> GetTransceivers() => throw null;
+        public void RemoveTrack(Meziantou.Framework.WebPlatform.Dom.RtcRtpSender sender) { }
+        public void RestartIce() { }
+        public void SetConfiguration(Meziantou.Framework.WebPlatform.Dom.RtcConfiguration? configuration = null) { }
+        public System.Threading.Tasks.Task SetLocalDescription(Meziantou.Framework.WebPlatform.Dom.RtcLocalSessionDescriptionInit? description = null) => throw null;
+        public System.Threading.Tasks.Task SetLocalDescription(Meziantou.Framework.WebPlatform.Dom.RtcLocalSessionDescriptionInit description, System.Action successCallback, Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionErrorCallback failureCallback) => throw null;
+        public System.Threading.Tasks.Task SetRemoteDescription(Meziantou.Framework.WebPlatform.Dom.RtcSessionDescriptionInit description) => throw null;
+        public System.Threading.Tasks.Task SetRemoteDescription(Meziantou.Framework.WebPlatform.Dom.RtcSessionDescriptionInit description, System.Action successCallback, Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionErrorCallback failureCallback) => throw null;
+    }
+
+    public delegate void RtcPeerConnectionErrorCallback(Meziantou.Framework.WebPlatform.Dom.DomException error);
+
+    public sealed class RtcPeerConnectionIceErrorEvent : Meziantou.Framework.WebPlatform.Dom.Event
+    {
+        public string? Address { get => throw null; }
+        public ushort ErrorCode { get => throw null; }
+        public string ErrorText { get => throw null; }
+        public ushort? Port { get => throw null; }
+        public string Url { get => throw null; }
+        public RtcPeerConnectionIceErrorEvent(string type, Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionIceErrorEventInit eventInitDict) : base(default(string), default(Meziantou.Framework.WebPlatform.Dom.EventInit)) { }
+    }
+
+    public sealed class RtcPeerConnectionIceErrorEventInit : Meziantou.Framework.WebPlatform.Dom.EventInit
+    {
+        public string? Address { get => throw null; init { } }
+        public required ushort ErrorCode { get => throw null; init { } }
+        public string? ErrorText { get => throw null; init { } }
+        public ushort? Port { get => throw null; init { } }
+        public string? Url { get => throw null; init { } }
+    }
+
+    public sealed class RtcPeerConnectionIceEvent : Meziantou.Framework.WebPlatform.Dom.Event
+    {
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceCandidate? Candidate { get => throw null; }
+        public string? Url { get => throw null; }
+        public RtcPeerConnectionIceEvent(string type, Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionIceEventInit? eventInitDict = null) : base(default(string), default(Meziantou.Framework.WebPlatform.Dom.EventInit)) { }
+    }
+
+    public sealed class RtcPeerConnectionIceEventInit : Meziantou.Framework.WebPlatform.Dom.EventInit
+    {
+        public Meziantou.Framework.WebPlatform.Dom.RtcIceCandidate? Candidate { get => throw null; init { } }
+        public string? Url { get => throw null; init { } }
+    }
+
+    public enum RtcPeerConnectionState
+    {
+        Closed = 0,
+        Failed = 1,
+        Disconnected = 2,
+        New = 3,
+        Connecting = 4,
+        Connected = 5,
+    }
+
+    public enum RtcRtcpMuxPolicy
+    {
+        Require = 0,
+    }
+
+    public sealed class RtcRtcpParameters
+    {
+        public string? Cname { get => throw null; init { } }
+        public bool? ReducedSize { get => throw null; init { } }
+    }
+
+    public sealed class RtcRtpCapabilities
+    {
+        public required System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRtpCodec> Codecs { get => throw null; init { } }
+        public required System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRtpHeaderExtensionCapability> HeaderExtensions { get => throw null; init { } }
+    }
+
+    public class RtcRtpCodec
+    {
+        public ushort? Channels { get => throw null; init { } }
+        public required uint ClockRate { get => throw null; init { } }
+        public required string MimeType { get => throw null; init { } }
+        public string? SdpFmtpLine { get => throw null; init { } }
+    }
+
+    public sealed class RtcRtpCodecParameters : Meziantou.Framework.WebPlatform.Dom.RtcRtpCodec
+    {
+        public required byte PayloadType { get => throw null; init { } }
+    }
+
+    public class RtcRtpCodingParameters
+    {
+        public string? Rid { get => throw null; init { } }
+    }
+
+    public class RtcRtpContributingSource
+    {
+        public double? AudioLevel { get => throw null; init { } }
+        public required uint RtpTimestamp { get => throw null; init { } }
+        public required uint Source { get => throw null; init { } }
+        public required double Timestamp { get => throw null; init { } }
+    }
+
+    public sealed class RtcRtpEncodingParameters : Meziantou.Framework.WebPlatform.Dom.RtcRtpCodingParameters
+    {
+        public bool Active { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.RtcRtpCodec? Codec { get => throw null; init { } }
+        public uint? MaxBitrate { get => throw null; init { } }
+        public double? MaxFramerate { get => throw null; init { } }
+        public double? ScaleResolutionDownBy { get => throw null; init { } }
+    }
+
+    public sealed class RtcRtpHeaderExtensionCapability
+    {
+        public required string Uri { get => throw null; init { } }
+    }
+
+    public sealed class RtcRtpHeaderExtensionParameters
+    {
+        public bool Encrypted { get => throw null; init { } }
+        public required ushort Id { get => throw null; init { } }
+        public required string Uri { get => throw null; init { } }
+    }
+
+    public class RtcRtpParameters
+    {
+        public required System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRtpCodecParameters> Codecs { get => throw null; init { } }
+        public required System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRtpHeaderExtensionParameters> HeaderExtensions { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.Dom.RtcRtcpParameters Rtcp { get => throw null; init { } }
+    }
+
+    public sealed class RtcRtpReceiveParameters : Meziantou.Framework.WebPlatform.Dom.RtcRtpParameters
+    {
+    }
+
+    public sealed class RtcRtpReceiver
+    {
+        public double? JitterBufferTarget { get => throw null; set { } }
+        public Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack Track { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcDtlsTransport? Transport { get => throw null; }
+        public static Meziantou.Framework.WebPlatform.Dom.RtcRtpCapabilities? GetCapabilities(string kind) => throw null;
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRtpContributingSource> GetContributingSources() => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiveParameters GetParameters() => throw null;
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRtpSynchronizationSource> GetSynchronizationSources() => throw null;
+    }
+
+    public sealed class RtcRtpSendParameters : Meziantou.Framework.WebPlatform.Dom.RtcRtpParameters
+    {
+        public required System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRtpEncodingParameters> Encodings { get => throw null; init { } }
+        public required string TransactionId { get => throw null; init { } }
+    }
+
+    public sealed class RtcRtpSender
+    {
+        public Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack? Track { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcDtlsTransport? Transport { get => throw null; }
+        public static Meziantou.Framework.WebPlatform.Dom.RtcRtpCapabilities? GetCapabilities(string kind) => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.RtcRtpSendParameters GetParameters() => throw null;
+        public System.Threading.Tasks.Task ReplaceTrack(Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack? withTrack) => throw null;
+        public System.Threading.Tasks.Task SetParameters(Meziantou.Framework.WebPlatform.Dom.RtcRtpSendParameters parameters, Meziantou.Framework.WebPlatform.Dom.RtcSetParameterOptions? setParameterOptions = null) => throw null;
+        public void SetStreams(params System.ReadOnlySpan<Meziantou.Framework.WebPlatform.Dom.MediaStream> streams) { }
+    }
+
+    public sealed class RtcRtpSynchronizationSource : Meziantou.Framework.WebPlatform.Dom.RtcRtpContributingSource
+    {
+    }
+
+    public sealed class RtcRtpTransceiver
+    {
+        public Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverDirection? CurrentDirection { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverDirection Direction { get => throw null; set { } }
+        public string? Mid { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiver Receiver { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcRtpSender Sender { get => throw null; }
+        public void SetCodecPreferences(System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRtpCodec> codecs) { }
+        public void Stop() { }
+    }
+
+    public enum RtcRtpTransceiverDirection
+    {
+        SendRecv = 0,
+        SendOnly = 1,
+        RecvOnly = 2,
+        Inactive = 3,
+        Stopped = 4,
+    }
+
+    public sealed class RtcRtpTransceiverInit
+    {
+        public Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverDirection Direction { get => throw null; init { } }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRtpEncodingParameters> SendEncodings { get => throw null; init { } }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.MediaStream> Streams { get => throw null; init { } }
+    }
+
+    public sealed class RtcSctpTransport : Meziantou.Framework.WebPlatform.Dom.EventTarget
+    {
+        public ushort? MaxChannels { get => throw null; }
+        public double? MaxMessageSize { get => throw null; }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnStateChange { get => throw null; set { } }
+        public Meziantou.Framework.WebPlatform.Dom.RtcSctpTransportState State { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcDtlsTransport Transport { get => throw null; }
+    }
+
+    public enum RtcSctpTransportState
+    {
+        Connecting = 0,
+        Connected = 1,
+        Closed = 2,
+    }
+
+    public enum RtcSdpType
+    {
+        Offer = 0,
+        Pranswer = 1,
+        Answer = 2,
+        Rollback = 3,
+    }
+
+    public sealed class RtcSessionDescription
+    {
+        public string Sdp { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcSdpType Type { get => throw null; }
+        public RtcSessionDescription(Meziantou.Framework.WebPlatform.Dom.RtcSessionDescriptionInit descriptionInitDict) { }
+    }
+
+    public delegate void RtcSessionDescriptionCallback(Meziantou.Framework.WebPlatform.Dom.RtcSessionDescriptionInit description);
+
+    public sealed class RtcSessionDescriptionInit
+    {
+        public string Sdp { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.Dom.RtcSdpType Type { get => throw null; init { } }
+    }
+
+    public sealed class RtcSetParameterOptions
+    {
+    }
+
+    public enum RtcSignalingState
+    {
+        Stable = 0,
+        HaveLocalOffer = 1,
+        HaveRemoteOffer = 2,
+        HaveLocalPranswer = 3,
+        HaveRemotePranswer = 4,
+        Closed = 5,
+    }
+
+    public sealed class RtcTrackEvent : Meziantou.Framework.WebPlatform.Dom.Event
+    {
+        public Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiver Receiver { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.MediaStream> Streams { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack Track { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiver Transceiver { get => throw null; }
+        public RtcTrackEvent(string type, Meziantou.Framework.WebPlatform.Dom.RtcTrackEventInit eventInitDict) : base(default(string), default(Meziantou.Framework.WebPlatform.Dom.EventInit)) { }
+    }
+
+    public sealed class RtcTrackEventInit : Meziantou.Framework.WebPlatform.Dom.EventInit
+    {
+        public required Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiver Receiver { get => throw null; init { } }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.MediaStream> Streams { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack Track { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiver Transceiver { get => throw null; init { } }
     }
 
     public enum RunningStatus

@@ -1,7 +1,15 @@
 {
   "media-capabilities/decodingInfo-webrtc.any.js": {
-    "harness": "ERROR",
-    "total": 16
+    "total": 34,
+    "failures": {
+      "Test that decodingInfo returns supported true for the codec audio/G722 returned by RTCRtpReceiver.getCapabilities()": "FAIL",
+      "Test that decodingInfo returns supported true for the codec video/H264; level-asymmetry-allowed=1;packetization-mode=0;profile-level-id=42001f returned by RTCRtpReceiver.getCapabilities()": "FAIL",
+      "Test that decodingInfo returns supported true for the codec video/H264; level-asymmetry-allowed=1;packetization-mode=0;profile-level-id=42e01f returned by RTCRtpReceiver.getCapabilities()": "FAIL",
+      "Test that decodingInfo returns supported true for the codec video/H264; level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f returned by RTCRtpReceiver.getCapabilities()": "FAIL",
+      "Test that decodingInfo returns supported true for the codec video/H264; level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f returned by RTCRtpReceiver.getCapabilities()": "FAIL",
+      "Test that decodingInfo returns supported true for the codec video/VP9; profile-id=0 returned by RTCRtpReceiver.getCapabilities()": "FAIL",
+      "Test that decodingInfo returns supported true for the codec video/VP9; profile-id=2 returned by RTCRtpReceiver.getCapabilities()": "FAIL"
+    }
   },
   "media-capabilities/decodingInfo-webrtc.any.js#dedicatedworker": {
     "total": 24,
@@ -26,8 +34,20 @@
     }
   },
   "media-capabilities/encodingInfo-webrtc.any.js": {
-    "harness": "ERROR",
-    "total": 15
+    "total": 31,
+    "failures": {
+      "Test that encodingInfo accepts scalabilityMode for webrtc video configuration": "FAIL",
+      "Test that encodingInfo returns supported true for the codec audio/G722 returned by RTCRtpSender.getCapabilities()": "FAIL",
+      "Test that encodingInfo returns supported true for the codec audio/PCMA returned by RTCRtpSender.getCapabilities()": "FAIL",
+      "Test that encodingInfo returns supported true for the codec audio/PCMU returned by RTCRtpSender.getCapabilities()": "FAIL",
+      "Test that encodingInfo returns supported true for the codec video/AV1; level-idx=5;profile=0;tier=0 returned by RTCRtpSender.getCapabilities()": "FAIL",
+      "Test that encodingInfo returns supported true for the codec video/H264; level-asymmetry-allowed=1;packetization-mode=0;profile-level-id=42001f returned by RTCRtpSender.getCapabilities()": "FAIL",
+      "Test that encodingInfo returns supported true for the codec video/H264; level-asymmetry-allowed=1;packetization-mode=0;profile-level-id=42e01f returned by RTCRtpSender.getCapabilities()": "FAIL",
+      "Test that encodingInfo returns supported true for the codec video/H264; level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f returned by RTCRtpSender.getCapabilities()": "FAIL",
+      "Test that encodingInfo returns supported true for the codec video/H264; level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f returned by RTCRtpSender.getCapabilities()": "FAIL",
+      "Test that encodingInfo returns supported true for the codec video/VP9; profile-id=0 returned by RTCRtpSender.getCapabilities()": "FAIL",
+      "Test that encodingInfo returns supported true for the codec video/VP9; profile-id=2 returned by RTCRtpSender.getCapabilities()": "FAIL"
+    }
   },
   "media-capabilities/encodingInfo-webrtc.any.js#dedicatedworker": {
     "total": 21,

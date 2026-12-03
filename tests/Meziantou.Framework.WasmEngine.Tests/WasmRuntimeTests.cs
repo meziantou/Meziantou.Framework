@@ -1565,6 +1565,43 @@ public sealed class WasmRuntimeTests
         Assert.Equal(WasmWaitResult.TimedOut, memory.AtomicWait(16, expected: 0, size: 4, TimeSpan.FromMilliseconds(1)));
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void SharedMemory_LoadsAndStores_UseTheSizeOfTheBlock(int threshold)
+    {
+        // The accesses read the size of a shared memory from its block: the host can grow the block
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        TestSharedMemoryBlock? block = null;
+        using var store = runtime.CreateStore(new WasmStoreOptions { SharedMemoryAllocator = (byteLength, capacity) => block = new TestSharedMemoryBlock(byteLength, capacity) });
+        var memory = store.CreateMemory(new WasmMemoryType(minimum: 1, maximum: 2, shared: true));
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (import "env" "memory" (memory 1 2 shared))
+              (func (export "store") (param i32 i32) (i32.store (local.get 0) (local.get 1)))
+              (func (export "load") (param i32) (result i32) (i32.load (local.get 0)))
+              (func (export "load8") (param i32) (result i32) (i32.load8_u offset=1 (local.get 0))))
+            """));
+        var instance = store.Instantiate(module, [memory]);
+        var storeFunction = instance.GetFunction("store")!;
+        var load = instance.GetFunction("load")!;
+        var load8 = instance.GetFunction("load8")!;
+
+        storeFunction.Call(WasmValue.FromI32(65532), WasmValue.FromI32(42));
+        Assert.Equal(42, load.Call(WasmValue.FromI32(65532))[0].I32);
+        Assert.Equal(42, load8.Call(WasmValue.FromI32(65531))[0].I32);
+        Assert.Equal("out of bounds memory access", Assert.Throws<WasmTrapException>(() => load.Call(WasmValue.FromI32(65533))).Message);
+        Assert.Equal("out of bounds memory access", Assert.Throws<WasmTrapException>(() => load8.Call(WasmValue.FromI32(65535))).Message);
+        Assert.Equal("out of bounds memory access", Assert.Throws<WasmTrapException>(() => storeFunction.Call(WasmValue.FromI32(65536), WasmValue.FromI32(1))).Message);
+
+        Assert.True(block!.TryGrow(2 * 65536));
+        storeFunction.Call(WasmValue.FromI32(65536), WasmValue.FromI32(7));
+        Assert.Equal(7, load.Call(WasmValue.FromI32(65536))[0].I32);
+        Assert.Equal(7, block.GetSpan()[65536]);
+        Assert.Equal(0, load8.Call(WasmValue.FromI32((2 * 65536) - 2))[0].I32);
+        Assert.Equal("out of bounds memory access", Assert.Throws<WasmTrapException>(() => load.Call(WasmValue.FromI32((2 * 65536) - 3))).Message);
+    }
+
     [Fact]
     public void SharedMemory_AllocatorException_IsThrownByTheOperation()
     {

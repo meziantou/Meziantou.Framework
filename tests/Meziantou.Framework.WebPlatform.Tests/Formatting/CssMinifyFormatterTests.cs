@@ -30,6 +30,8 @@ public sealed class CssMinifyFormatterTests
     [InlineData("a { color: #ff0000; background-color: rgb(18, 52, 86); border-color: rgba(0, 0, 0, 0.5) }", "a{color:#f00;background-color:#123456;border-color:rgba(0,0,0,.5)}")]
     [InlineData("a { transition: opacity 0.5s, color -0.25s; opacity: 0.5 }", "a{transition:opacity .5s,color 0s -.25s;opacity:.5}")]
     [InlineData("a { width: calc(0.5px + var(--x)); color: rgb(255, 0, 0, var(--a)); background: rgb(255, 0, 0) var(--x) }", "a{width:calc(0.5px + var(--x));color:rgb(255,0,0,var(--a));background:rgb(255,0,0) var(--x)}")]
+    // rgb() followed by an identifier code point or an escape is not shortened: "#8040bfr" would be a single hash token (fuzz regression)
+    [InlineData("a { background-image: url(\"a.svg\" param(--c: f(hsl(990deg 50% 50%)r, rgb(1, 2, 3)5, rgb(1, 2, 3)\\61, rgb(1, 2, 3) r, rgb(1, 2, 3)%))) }", "a{background-image:url(\"a.svg\" param(--c: f(rgb(128,64,191)r,rgb(1,2,3)5,rgb(1,2,3)a,#010203 r,#010203%)))}")]
     // At-rules
     [InlineData("@media screen and (min-width: 100px), print { a { color: red } }", "@media screen and (min-width:100px),print{a{color:red}}")]
     [InlineData("@media (400px <= width <= 700px) { a { color: red } }", "@media (400px<=width<=700px){a{color:red}}")]

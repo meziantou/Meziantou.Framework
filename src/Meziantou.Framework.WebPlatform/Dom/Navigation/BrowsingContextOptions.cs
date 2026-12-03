@@ -660,6 +660,14 @@ public sealed partial record BrowsingContextOptions
     public BatteryStatusOptions? BatteryStatus { get; init; }
 
     /// <summary>
+    /// Gets or sets the host hooks of the Web NFC API (https://w3c-cg.github.io/web-nfc/, <c>NDEFReader</c>):
+    /// <see cref="WebNfcOptions.Provider"/> is the NFC adapter of the device, which reads and writes the tags. The <c>nfc</c>
+    /// permission is checked with <see cref="Permissions"/> and <see cref="RequestPermission"/>. The default is null: the
+    /// device has no NFC adapter, so the readers fail with a <c>NotSupportedError</c>.
+    /// </summary>
+    public WebNfcOptions? Nfc { get; init; }
+
+    /// <summary>
     /// Gets or sets the host hooks of the Screen Wake Lock API (https://w3c.github.io/screen-wake-lock/,
     /// <c>navigator.wakeLock</c>): <see cref="WakeLockOptions.Acquire"/> and <see cref="WakeLockOptions.Release"/> keep the
     /// screen on. The <c>screen-wake-lock</c> permission is checked with <see cref="Permissions"/> and

@@ -3986,6 +3986,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.WebMidiOptions? Midi { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.NetworkErrorLoggingCache? NetworkErrorLogging { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.NetworkInformationOptions? NetworkInformation { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.WebNfcOptions? Nfc { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.PendingInputOptions? PendingInput { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.PermissionStore? Permissions { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.PresentationOptions? Presentation { get => throw null; init { } }
@@ -11903,6 +11904,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.NdefRecord> Records { get => throw null; }
         public NdefMessage(Meziantou.Framework.WebPlatform.Dom.NdefMessageInit messageInit) { }
+        public NdefMessage(System.Collections.Generic.IEnumerable<Meziantou.Framework.WebPlatform.Dom.NdefRecord> records) { }
     }
 
     public sealed class NdefMessageInit
@@ -12011,6 +12013,22 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public event System.EventHandler? StatusChanged;
         public virtual Meziantou.Framework.WebPlatform.Dom.NetworkConnectionStatus GetStatus() => throw null;
         protected void OnStatusChanged() { }
+    }
+
+    public class NfcProvider
+    {
+        public virtual System.Threading.Tasks.Task MakeReadOnlyAsync(Meziantou.Framework.WebPlatform.Dom.CallbackContext context, System.Threading.CancellationToken cancellationToken) => throw null;
+        public void ReadTag(string serialNumber, Meziantou.Framework.WebPlatform.Dom.NdefMessage message) { }
+        public void ReadTagFailed() { }
+        public virtual System.Threading.Tasks.Task StartScanAsync(Meziantou.Framework.WebPlatform.Dom.CallbackContext context, System.Threading.CancellationToken cancellationToken) => throw null;
+        public virtual System.Threading.Tasks.Task WriteAsync(Meziantou.Framework.WebPlatform.Dom.NfcWriteRequest request, System.Threading.CancellationToken cancellationToken) => throw null;
+    }
+
+    public sealed class NfcWriteRequest
+    {
+        public Meziantou.Framework.WebPlatform.Dom.CallbackContext Context { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.NdefMessage Message { get => throw null; }
+        public bool Overwrite { get => throw null; }
     }
 
     public abstract class Node : Meziantou.Framework.WebPlatform.Dom.EventTarget, Meziantou.Framework.WebPlatform.Dom.IXPathNSResolver, System.Xml.XPath.IXPathNavigable
@@ -18680,6 +18698,11 @@ namespace Meziantou.Framework.WebPlatform.Dom
     public sealed class WebMidiOptions
     {
         public Meziantou.Framework.WebPlatform.Dom.MidiProvider? Provider { get => throw null; init { } }
+    }
+
+    public sealed class WebNfcOptions
+    {
+        public Meziantou.Framework.WebPlatform.Dom.NfcProvider? Provider { get => throw null; init { } }
     }
 
     public sealed class WebPlatformFeatures : System.IEquatable<Meziantou.Framework.WebPlatform.Dom.WebPlatformFeatures>

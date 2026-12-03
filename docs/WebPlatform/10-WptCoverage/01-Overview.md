@@ -49,11 +49,11 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,445 | 30,265 | 78 | 94% |
+| [Stable](#stable-tests) | 28,449 | 30,265 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,784 | 3,084 | 172 | 61% |
 | [Reftests](#reftests) | 28,967 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,352** | **65,315** | **322** | **94%** |
+| **All** | **61,356** | **65,315** | **322** | **94%** |
 
 ## Failure reasons
 
@@ -62,12 +62,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 - **BUG**: 105
 - **TEST BUG**: 1,148
 - **NOT IMPLEMENTED**: 2,510
-- **REQUIRES**: 185
-  - `hardware`: 4
+- **REQUIRES**: 181
   - `layout`: 21
   - `media`: 16
   - `user-input`: 144
-- **TEST RUNNER**: 90
+- **TEST RUNNER**: 86
 - **OUT OF SCOPE**: 114
 - **FLAKY**: 1
 
@@ -382,7 +381,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`web-based-payment-handler`](web-based-payment-handler.md) | 8 | 10 | 0 | 80% |
 | [`web-extensions`](web-extensions.md) | 0 | 7 | 7 | – |
 | [`web-locks`](web-locks.md) | 22 | 23 | 0 | 96% |
-| [`web-nfc`](web-nfc.md) | 7 | 11 | 0 | 64% |
+| [`web-nfc`](web-nfc.md) | 11 | 11 | 0 | 100% |
 | [`web-otp`](web-otp.md) | 0 | 1 | 0 | 0% |
 | [`web-share`](web-share.md) | 14 | 14 | 0 | 100% |
 | [`webaudio`](webaudio.md) | 289 | 299 | 0 | 97% |
@@ -416,7 +415,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (341 sections)** | **28,445** | **30,265** | **78** | **94%** |
+| **Total (341 sections)** | **28,449** | **30,265** | **78** | **94%** |
 
 ## Tentative tests
 

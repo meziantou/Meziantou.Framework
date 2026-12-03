@@ -1385,7 +1385,6 @@
     "trust-tokens/*": [{ "kind": "NOT IMPLEMENTED", "description": "Private State Tokens" }],
     "web-bundle/*": [{ "kind": "NOT IMPLEMENTED", "description": "Web Bundles" }],
     "web-install/*": [{ "kind": "NOT IMPLEMENTED", "description": "Web Install API" }],
-    "web-nfc/*": [{ "kind": "TEST RUNNER", "description": "needs the Chromium MojoJS mock of the NFC adapter (`WebNFCTest` of `/resources/chromium/nfc-mock.js`)" }, { "kind": "REQUIRES", "features": ["hardware"], "description": "an NFC adapter: the library has none, so `NDEFReader.scan()`, `write()` and `makeReadOnly()` reject with a `NotSupportedError` once the `nfc` permission is granted" }],
     "web-otp/*": [{ "kind": "NOT IMPLEMENTED", "description": "WebOTP API" }],
     "webnn/*": [{ "kind": "NOT IMPLEMENTED", "description": "Web Neural Network API" }],
     "webrtc-encoded-transform/*": [{ "kind": "NOT IMPLEMENTED", "description": "WebRTC Encoded Transform" }],

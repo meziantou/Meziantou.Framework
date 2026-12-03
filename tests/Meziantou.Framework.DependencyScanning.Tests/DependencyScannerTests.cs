@@ -416,6 +416,87 @@ public sealed class DependencyScannerTests
     }
 
     [Theory]
+    [InlineData("", ".github/workflows", ".github/workflows", true)]
+    [InlineData("", ".github/workflows", ".github\\workflows", true)]
+    [InlineData("", ".github/workflows", "/.github/workflows/", true)]
+    [InlineData("", "", "", true)]
+    [InlineData("", ".github", "", false)]
+    [InlineData("", "sub/.github/workflows", ".github/workflows", false)]
+    [InlineData("repo", "repo/.github/workflows", ".github/workflows", true)]
+    [InlineData("repo", "repo/sub/.github/workflows", ".github/workflows", false)]
+    [InlineData("repo", "repo", "", true)]
+    [InlineData("repo", "repo/.github", ".github", true)]
+    [InlineData("repo", "repo/.github", "", false)]
+    [InlineData("repo", "repo/x.github/workflows", ".github/workflows", false)]
+    [InlineData("repo", "repo/.GitHub/workflows", ".github/workflows", false)]
+    public async Task CandidateFileContext_IsInRepositoryDirectory(string repository, string directory, string relativeDirectory, bool expected)
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        Directory.CreateDirectory(temporaryDirectory.GetFullPath(Path.Join(repository, ".git")));
+        var root = temporaryDirectory.FullPath;
+        var context = new CandidateFileContext(root, Path.Join(root, directory), "file.yml");
+
+        Assert.Equal(expected, context.IsInRepositoryDirectory(relativeDirectory));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ScanDirectory_FindsRepositoryFilesOfEveryRepository(bool excludeGitIgnoredFiles)
+    {
+        await using var directory = TemporaryDirectory.Create();
+        async Task WriteFile(string path, string content)
+        {
+            var fullPath = directory.GetFullPath(path);
+            Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+            await File.WriteAllTextAsync(fullPath, content, XunitCancellationToken);
+        }
+
+        const string Workflow = """
+            jobs:
+              build:
+                steps:
+                  - uses: actions/checkout@v4
+            """;
+        const string Renovate = """{ "extends": ["github>meziantou/renovate-config"] }""";
+
+        Directory.CreateDirectory(directory.GetFullPath("repo/.git"));
+        await WriteFile("repo/.github/workflows/ci.yml", Workflow);
+        await WriteFile("repo/renovate.json", Renovate);
+
+        // A worktree or a submodule has a .git file
+        await WriteFile("worktree/.git", "gitdir: ../repo/.git/worktrees/worktree\n");
+        await WriteFile("worktree/.github/workflows/ci.yml", Workflow);
+        await WriteFile("worktree/.github/renovate.json", Renovate);
+
+        // Not in a repository, or not at the root of one
+        await WriteFile("not-a-repo/.github/workflows/ci.yml", Workflow);
+        await WriteFile("not-a-repo/renovate.json", Renovate);
+        await WriteFile("repo/package/.github/workflows/ci.yml", Workflow);
+        await WriteFile("repo/package/renovate.json", Renovate);
+
+        var options = new ScannerOptions
+        {
+            ExcludeGitIgnoredFiles = excludeGitIgnoredFiles,
+            Scanners = [new GitHubActionsScanner(), new RenovateExtendsDependencyScanner(), new KubernetesDependencyScanner()],
+        };
+        var items = await DependencyScanner.ScanDirectoryAsync(directory.FullPath, options, XunitCancellationToken);
+
+        var actual = items
+            .Select(item => $"{item.Type}:{Path.GetRelativePath(directory.FullPath, item.VersionLocation?.FilePath ?? item.NameLocation!.FilePath).Replace('\\', '/')}")
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(
+            [
+                "GitHubActions:repo/.github/workflows/ci.yml",
+                "GitHubActions:worktree/.github/workflows/ci.yml",
+                "RenovateConfiguration:repo/renovate.json",
+                "RenovateConfiguration:worktree/.github/renovate.json",
+            ],
+            actual);
+    }
+
+    [Theory]
     [InlineData("relative-root", false)]
     [InlineData("dot-segments", false)]
     [InlineData("trailing-separator", false)]

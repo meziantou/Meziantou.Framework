@@ -22,6 +22,7 @@ namespace Meziantou.Framework.DependencyScanning
         public bool HasExtension(System.ReadOnlySpan<string> extensions, bool ignoreCase) => throw null;
         public bool HasExtension(string extension, bool ignoreCase) => throw null;
         public bool HasFileName(string fileName, bool ignoreCase) => throw null;
+        public bool IsInRepositoryDirectory(string relativeDirectory) => throw null;
     }
 
     public sealed class Dependency

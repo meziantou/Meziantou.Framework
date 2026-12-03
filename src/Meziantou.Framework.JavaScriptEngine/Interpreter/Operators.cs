@@ -63,7 +63,7 @@ internal static class Operators
             return new JsValue(leftNumeric.NumberValue + rightNumeric.NumberValue);
 
         if (leftNumeric.IsBigInt && rightNumeric.IsBigInt)
-            return JsValue.FromBigInt(leftNumeric.AsBigInt() + rightNumeric.AsBigInt());
+            return JsValue.FromBigInt(BigIntOperations.Add(leftNumeric.AsBigInt(), rightNumeric.AsBigInt()));
 
         return ThrowHelper.ThrowTypeError<JsValue>("Cannot mix BigInt and other types, use explicit conversions");
     }
@@ -154,7 +154,7 @@ internal static class Operators
     {
         return op switch
         {
-            OpCode.Subtract => left - right,
+            OpCode.Subtract => BigIntOperations.Subtract(left, right),
             OpCode.Multiply => BigIntOperations.Multiply(left, right),
             OpCode.Divide => BigIntOperations.Divide(left, right),
             OpCode.Modulo => BigIntOperations.Remainder(left, right),
@@ -201,7 +201,7 @@ internal static class Operators
     public static JsValue Increment(JsValue numeric, int delta)
     {
         if (numeric.IsBigInt)
-            return JsValue.FromBigInt(numeric.AsBigInt() + delta);
+            return JsValue.FromBigInt(BigIntOperations.Add(numeric.AsBigInt(), delta));
 
         return new JsValue(JsOperations.ToNumber(numeric) + delta);
     }

@@ -260,7 +260,10 @@ internal static class JsOperations
 
     internal static double StringToNumber(JsString value) => NumberParsing.StringToNumber(value.ToString());
 
-    /// <summary>StringToBigInt(str), or null when the string is not a valid StringIntegerLiteral.</summary>
+    /// <summary>
+    /// StringToBigInt(str), or null when the string is not a valid StringIntegerLiteral; a RangeError when the value is
+    /// larger than <see cref="JsEngineOptions.MaxBigIntBitLength"/>.
+    /// </summary>
     internal static BigInteger? StringToBigInt(string value)
     {
         var span = NumberParsing.TrimWhiteSpace(value.AsSpan());
@@ -298,7 +301,7 @@ internal static class JsOperations
                 return null;
         }
 
-        var result = BigIntAlgorithms.Parse(span, radix);
+        var result = BigIntOperations.Parse(span, radix);
         return negative ? -result : result;
     }
 

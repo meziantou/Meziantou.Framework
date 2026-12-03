@@ -269,6 +269,89 @@ public sealed class BigIntBuiltinsTests
         }
     }
 
+    // The powers of 0n, 1n and -1n are exact whatever the size of the exponent
+    [Theory]
+    [InlineData("0n ** (1n << 1000000n)", "0")]
+    [InlineData("1n ** (1n << 1000000n)", "1")]
+    [InlineData("(-1n) ** (1n << 1000000n)", "1")]
+    [InlineData("(-1n) ** ((1n << 1000000n) + 1n)", "-1")]
+    [InlineData("(1n << 1000000n) ** 0n", "1")]
+    [InlineData("0n ** 0n", "1")]
+    public void ExponentiateTrivialBases(string code, string expected)
+    {
+        using var realm = new TestRealm(new JsEngineOptions { MaxBigIntBitLength = 1 << 20 });
+        Assert.Equal(Big(expected), realm.Realm.Execute(code));
+    }
+
+    // The sizes larger than the default limit (2^30 bits, the one of V8) are detected before the result is computed
+    [Theory]
+    [InlineData("10n ** 10n ** 10n")]
+    [InlineData("2n ** 1073741824n")]
+    [InlineData("3n ** 700000000n")]
+    [InlineData("(-7n) ** 400000001n")]
+    [InlineData("1n << 1073741824n")]
+    [InlineData("BigInt.asUintN(2 ** 31, -1n)")]
+    public void MaxBitLength_Default(string code)
+    {
+        using var realm = new TestRealm();
+        Assert.Equal(JsEngineOptions.DefaultMaxBigIntBitLength, realm.Realm.Engine.Options.MaxBigIntBitLength);
+        Assert.Equal("RangeError", realm.GetErrorName(() => realm.Realm.Execute(code)));
+    }
+
+    [Theory]
+    [InlineData("0n**6n**30n**5n")]
+    [InlineData("6n ** 30n ** 5n")]
+    [InlineData("2n ** 1048576n")]
+    [InlineData("(-2n) ** 1048577n")]
+    [InlineData("3n ** 661578n")]
+    [InlineData("1n << 1048576n")]
+    [InlineData("(1n << 1048575n) * 2n")]
+    [InlineData("(1n << 600000n) * (1n << 600000n)")]
+    [InlineData("(1n << 1048575n) + (1n << 1048575n)")]
+    [InlineData("-(1n << 1048575n) - (1n << 1048575n) - 1n")]
+    [InlineData("BigInt.asUintN(1048577, -1n)")]
+    [InlineData("BigInt('9'.repeat(400000))")]
+    [InlineData("BigInt('-' + '9'.repeat(315653))")]
+    [InlineData("BigInt('0x1' + '0'.repeat(262144))")]
+    [InlineData("BigInt('0b1' + '0'.repeat(1048576))")]
+    [InlineData("1n < '9'.repeat(400000)")]
+    public void MaxBitLength_Exceeded(string code)
+    {
+        using var realm = new TestRealm(new JsEngineOptions { MaxBigIntBitLength = 1 << 20 });
+        Assert.Equal("RangeError", realm.GetErrorName(() => realm.Realm.Execute(code)));
+    }
+
+    [Theory]
+    [InlineData("(2n ** 1048575n).toString(2).length", 1048576)]
+    [InlineData("((-2n) ** 1048575n).toString(2).length", 1048577)]
+    [InlineData("(3n ** 661577n).toString(2).length", 1048575)]
+    [InlineData("(1n << 1048575n).toString(2).length", 1048576)]
+    [InlineData("((1n << 1048574n) * 2n).toString(2).length", 1048576)]
+    [InlineData("((1n << 1048574n) + (1n << 1048574n)).toString(2).length", 1048576)]
+    [InlineData("BigInt.asUintN(1048576, -1n).toString(2).length", 1048576)]
+    [InlineData("BigInt('9'.repeat(315652)).toString().length", 315652)]
+    [InlineData("BigInt('0x' + 'f'.repeat(262144)).toString(16).length", 262144)]
+    [InlineData("BigInt('0'.repeat(2000000) + '1').toString().length", 1)]
+    public void MaxBitLength_Within(string code, int expected)
+    {
+        using var realm = new TestRealm(new JsEngineOptions { MaxBigIntBitLength = 1 << 20 });
+        Assert.Equal(expected, realm.Realm.Execute(code).AsNumber());
+    }
+
+    [Fact]
+    public void MaxBitLength_Minimum()
+    {
+        using var realm = new TestRealm(new JsEngineOptions { MaxBigIntBitLength = 64 });
+        Assert.Equal(Big("-18446744073709551615"), realm.Realm.Execute("-BigInt.asUintN(64, -1n)"));
+        Assert.Equal(Big("18446744073709551615"), realm.Realm.Execute("BigInt.asUintN(64, -1n)"));
+        Assert.Equal(Big("9223372036854775808"), realm.Realm.Execute("BigInt(2 ** 63)"));
+        Assert.Equal("RangeError", realm.GetErrorName(() => realm.Realm.Execute("BigInt(2 ** 64)")));
+        Assert.Equal("RangeError", realm.GetErrorName(() => realm.Realm.Execute("2n ** 64n")));
+        Assert.Equal("RangeError", realm.GetErrorName(() => realm.Realm.Execute("BigInt.asUintN(65, -1n)")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new JsEngineOptions { MaxBigIntBitLength = 63 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new JsEngineOptions { MaxBigIntBitLength = (1L << 30) + 1 });
+    }
+
     // Without a limit, the large operations are computed at once by BigInteger; a cancellation token splits them into parts
     private static TestRealm CreateRealm(bool interruptible, CancellationTokenSource cancellation)
     {

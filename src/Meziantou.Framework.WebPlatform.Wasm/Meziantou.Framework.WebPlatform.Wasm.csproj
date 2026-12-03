@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Meziantou.Framework.WebPlatform.Wasm</RootNamespace>
-    <Version>1.0.5</Version>
+    <Version>1.0.6</Version>
     <IsAotCompatible>true</IsAotCompatible>
     <DisableDocumentationWarnings>false</DisableDocumentationWarnings>
     <Description>Runs the WebAssembly modules of the scripts of Meziantou.Framework.WebPlatform with Meziantou.Framework.WasmEngine (a WebAssemblyRuntime for the WebAssembly JavaScript API).</Description>

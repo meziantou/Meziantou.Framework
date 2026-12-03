@@ -125,6 +125,9 @@ internal sealed partial class WptTestRunner
     /// <summary>The states of the permissions set by test_driver.set_permission(), by name.</summary>
     private readonly Dictionary<string, string> _permissions = new(StringComparer.Ordinal);
 
+    /// <summary>The windows created by test_driver.create_window() (New Window of WebDriver), by window handle.</summary>
+    private readonly Dictionary<string, BrowsingContext> _windowHandles = new(StringComparer.Ordinal);
+
     // The ids of the accessibility nodes of test_driver.get_accessibility_properties_for_accessibility_node
     private readonly Dictionary<Node, string> _accessibilityIds = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, Node> _accessibilityNodes = new(StringComparer.Ordinal);
@@ -1884,6 +1887,34 @@ internal sealed partial class WptTestRunner
         adapter.DefineOwnProperty(realm.Global, adapter.FromString("TestUtils"), JsPropertyDescriptor<TValue>.Data(testUtils, writable: true, enumerable: false, configurable: true));
     }
 
+    /// <summary>
+    /// Calls <paramref name="completion"/> once the browsing context has a new active document (not <paramref name="previous"/>)
+    /// that is completely loaded, checked at each millisecond of the virtual clock, or with an error after <paramref name="timeout"/>.
+    /// </summary>
+    private void WaitForLoad(BrowsingContext browsingContext, Document previous, Action<string?> completion, TimeSpan timeout)
+    {
+        if (browsingContext.IsDestroyed)
+        {
+            completion("no such window");
+            return;
+        }
+
+        if (!ReferenceEquals(browsingContext.Document, previous) && browsingContext.Document.CompletelyLoaded)
+        {
+            completion(null);
+            return;
+        }
+
+        if (timeout <= TimeSpan.Zero)
+        {
+            completion("timeout: the document was not loaded");
+            return;
+        }
+
+        var interval = TimeSpan.FromMilliseconds(1);
+        _eventLoop.QueueTimer(interval, () => QueueTask(() => WaitForLoad(browsingContext, previous, completion, timeout - interval)));
+    }
+
     /// <summary>Returns the file name of the runner's replacement of a mock of Chromium used by the test, or null.</summary>
     private string? GetChromiumMock()
     {
@@ -2115,6 +2146,37 @@ internal sealed partial class WptTestRunner
 
             return adapter.Undefined;
         });
+        Define("__wpt_set_window_rect", 6, (_, args) =>
+        {
+            // Set Window Rect (https://w3c.github.io/webdriver/#set-window-rect): the client window of the top-level browsing
+            // context is moved and resized (the values that are null do not change), and the command completes after the
+            // rendering update that fires the resize event
+            var browsingContext = realm.ToInterface<Window>(args[0], "Window").BrowsingContext?.Top;
+            int? GetValue(TValue value) => adapter.IsNull(value) || adapter.IsUndefined(value) ? null : (int)adapter.ToNumber(value);
+            var (x, y, width, height) = (GetValue(args[1]), GetValue(args[2]), GetValue(args[3]), GetValue(args[4]));
+            var completion = CreateCompletion(args[5], args[5]);
+            QueueTask(() =>
+            {
+                if (browsingContext is not null)
+                {
+                    browsingContext.IsVisible = true;
+                    if (x is not null || y is not null)
+                    {
+                        browsingContext.MoveClientWindow(x ?? browsingContext.ClientWindowLeft, y ?? browsingContext.ClientWindowTop);
+                    }
+
+                    if (width is not null || height is not null)
+                    {
+                        var window = browsingContext.Document.DefaultView;
+                        browsingContext.ResizeClientWindow(width ?? window?.OuterWidth ?? 0, height ?? window?.OuterHeight ?? 0);
+                    }
+                }
+
+                QueueTask(() => QueueTask(() => completion(null)));
+            });
+
+            return adapter.Undefined;
+        });
         Define("__wpt_set_viewport_override", 2, (_, args) =>
         {
             // The overrides of the WebDriver BiDi commands (see testdriver-vendor.js), set after the tasks that are already queued:
@@ -2130,6 +2192,57 @@ internal sealed partial class WptTestRunner
                 }
 
                 QueueTask(() => completion(null));
+            });
+            return adapter.Undefined;
+        });
+        Define("__wpt_create_window", 2, (_, args) =>
+        {
+            // New Window (https://w3c.github.io/webdriver/#new-window): a top-level browsing context without opener, in the
+            // event loop of the test, created after the tasks that are already queued
+            var completion = CreateCompletion(args[0], args[1]);
+            var resolve = args[0];
+            QueueTask(() =>
+            {
+                if (realm.Window.BrowsingContext is not { } browsingContext)
+                {
+                    completion("no such window");
+                    return;
+                }
+
+                var handle = Guid.NewGuid().ToString("D");
+                _windowHandles[handle] = browsingContext.CreateAuxiliaryBrowsingContext("", opener: null);
+                realm.Run(() => adapter.Call(resolve, adapter.Undefined, [adapter.FromString(handle)]));
+            });
+            return adapter.Undefined;
+        });
+        Define("__wpt_navigate", 4, (_, args) =>
+        {
+            // Navigate To and Refresh (https://w3c.github.io/webdriver/#navigation): the context is a window handle or a
+            // WindowProxy; a null URL reloads the document. The command completes once the new document is completely loaded.
+            var url = realm.IsNullOrUndefined(args[1]) ? null : adapter.ToString(args[1]);
+            var completion = CreateCompletion(args[2], args[3]);
+            BrowsingContext? target = adapter.IsString(args[0])
+                ? _windowHandles.GetValueOrDefault(adapter.ToString(args[0]))
+                : realm.ToInterface<Window>(args[0], "Window").BrowsingContext;
+            if (target is null || target.IsDestroyed)
+            {
+                completion("no such window");
+                return adapter.Undefined;
+            }
+
+            QueueTask(() =>
+            {
+                var document = target.Document;
+                if (url is null)
+                {
+                    target.Reload();
+                }
+                else
+                {
+                    target.Navigate(url);
+                }
+
+                WaitForLoad(target, document, completion, TimeSpan.FromSeconds(30));
             });
             return adapter.Undefined;
         });

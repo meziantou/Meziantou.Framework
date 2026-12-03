@@ -74,12 +74,34 @@
     });
   };
 
+  // New Window, Navigate To and Refresh (https://w3c.github.io/webdriver/#navigation): a new window is a top-level browsing
+  // context without opener, created by the user agent (it is not script-closable), identified by its window handle. The
+  // context of Navigate To and Refresh is a window handle or a WindowProxy; they complete once the new document is loaded.
+  const commandCompletion = (command, ...args) => new Promise((resolve, reject) => command(...args, resolve, (message) => reject(new Error(message))));
+
+  internal.create_window = function (type, context) {
+    return commandCompletion(__wpt_create_window);
+  };
+
+  internal.navigate = function (url, context) {
+    return commandCompletion(__wpt_navigate, context === null || context === undefined ? window : context, String(url));
+  };
+
+  internal.refresh = function (context) {
+    return commandCompletion(__wpt_navigate, context === null || context === undefined ? window : context, null);
+  };
+
   internal.minimize_window = function (context) {
     return setWindowVisibility(context, false);
   };
 
+  // Set Window Rect (https://w3c.github.io/webdriver/#set-window-rect): the window is restored, moved and resized; the
+  // promise resolves with the new rectangle
   internal.set_window_rect = function (rect, context) {
-    return setWindowVisibility(context, true);
+    const target = (context === null || context === undefined ? window : context).top;
+    const value = name => rect && rect[name] !== undefined && rect[name] !== null ? Number(rect[name]) : null;
+    return new Promise(resolve => __wpt_set_window_rect(target, value('x'), value('y'), value('width'), value('height'), resolve))
+      .then(() => windowRect(target));
   };
 
   // The Page Lifecycle of the top-level browsing context (BrowsingContext.IsFrozen of the library): the documents are frozen

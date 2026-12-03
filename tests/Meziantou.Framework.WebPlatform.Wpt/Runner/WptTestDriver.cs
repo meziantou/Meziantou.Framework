@@ -185,6 +185,9 @@ internal static class WptTestDriver
             sources[sourceId] = pointer;
         }
 
+        // The properties of an action are the ones of its parameters: the properties of a previous action do not carry over
+        // (https://w3c.github.io/webdriver/#dfn-process-pointer-parameters)
+        properties ??= new PointerInputProperties();
         switch (type)
         {
             case "pointerMove":

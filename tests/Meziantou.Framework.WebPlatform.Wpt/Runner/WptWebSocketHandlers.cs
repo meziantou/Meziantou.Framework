@@ -51,6 +51,7 @@ internal static class WptWebSocketHandlers
         ["/echo_close_data"] = new(null, ReceiveUntilGoodbyeAsync),
         ["/echo_exit"] = new(null, ReceiveUntilGoodbyeAsync),
         ["/echo_raw"] = new(null, EchoRawAsync),
+        ["/msg_channel"] = new(null, MessageChannelAsync),
         ["/echo"] = new(request =>
         {
             if (request.WsRequestedProtocols is { } protocols && protocols.Contains("echo", StringComparer.Ordinal))
@@ -333,6 +334,213 @@ internal static class WptWebSocketHandlers
         // The Close frame of the browser: its header (2 bytes), its mask (4 bytes) and its payload
         await request.ReadAsync(2 + closeBody.Length + 4).ConfigureAwait(false);
         throw new WptWebSocketAbortException();
+    }
+
+    /// <summary>
+    /// The state of a channel of msg_channel_wsh.py, in the stash: its read connection, the commands queued while it has none
+    /// (<c>message</c> with its JSON body, or <c>close</c>), and the number of its write connections.
+    /// </summary>
+    private sealed class MessageChannelState
+    {
+        public Queue<(string Command, string? Body)> Pending { get; } = new();
+
+        public WptWebSocketRequest? Reader { get; set; }
+
+        public TaskCompletionSource? ReaderClosed { get; set; }
+
+        public bool HasReader { get; set; }
+
+        public int WriterCount { get; set; }
+
+        /// <summary>
+        /// Sends a command to the read connection, or queues it while there is none. The message is written by the thread of the
+        /// writer, so the connection of the reader is busy at once (a hand-off to another thread would let the virtual clock of
+        /// the runner advance before the message is written).
+        /// </summary>
+        public void Send(string command, string? body)
+        {
+            if (Reader is { } reader && ReaderClosed is { } closed)
+            {
+                if (command == "close")
+                {
+                    closed.TrySetResult();
+                }
+                else if (command == "message")
+                {
+                    reader.SendMessage(body ?? "null");
+                }
+            }
+            else
+            {
+                Pending.Enqueue((command, body));
+            }
+        }
+    }
+
+    private static readonly Lock MessageChannelLock = new();
+
+    /// <summary>
+    /// msg_channel_wsh.py (the channels of /resources/channel.sub.js): the connections of a channel (its <c>uuid</c>) share a
+    /// queue. A write connection queues the messages it receives (<c>[command, body]</c>); the read connection sends the bodies
+    /// of the queued messages, until it is closed (by the browser, or by a <c>disconnectReader</c> command of a writer).
+    /// </summary>
+    private static async Task MessageChannelAsync(WptWebSocketRequest request)
+    {
+        var query = new WptHandlerRequest(request.Url, new Dom.DocumentRequest(request.Url.Href), []);
+        var uuid = query.Get("uuid") ?? throw new InvalidOperationException("KeyError: 'uuid'");
+        var direction = query.Get("direction") ?? throw new InvalidOperationException("KeyError: 'direction'");
+        var key = "msg_channel/" + uuid;
+
+        MessageChannelState state;
+        lock (MessageChannelLock)
+        {
+            state = request.Stash.TakeValue(key) as MessageChannelState ?? new MessageChannelState();
+            if (direction == "read")
+            {
+                if (state.HasReader)
+                    throw new InvalidOperationException("Tried to start multiple readers for the same queue");
+
+                state.HasReader = true;
+            }
+            else
+            {
+                state.WriterCount++;
+            }
+
+            request.Stash.Put(key, state);
+        }
+
+        if (direction == "read")
+        {
+            await RunMessageChannelReaderAsync(request, state).ConfigureAwait(false);
+        }
+        else if (direction == "write")
+        {
+            await RunMessageChannelWriterAsync(request, key, state).ConfigureAwait(false);
+        }
+
+        CloseMessageChannel(request, key, direction);
+    }
+
+    /// <summary>
+    /// run_read of msg_channel_wsh.py: the queued messages are sent, then the writers send the next ones, until the queue is
+    /// closed by a writer or the browser closes the socket (wait_for_close).
+    /// </summary>
+    private static async Task RunMessageChannelReaderAsync(WptWebSocketRequest request, MessageChannelState state)
+    {
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (MessageChannelLock)
+        {
+            while (state.Pending.TryDequeue(out var item))
+            {
+                if (item.Command == "close")
+                    return;
+
+                if (item.Command == "message")
+                {
+                    request.SendMessage(item.Body ?? "null");
+                }
+            }
+
+            state.Reader = request;
+            state.ReaderClosed = closed;
+        }
+
+        var socketClosed = WaitForMessageChannelCloseAsync(request);
+        await Task.WhenAny(closed.Task, socketClosed).ConfigureAwait(false);
+        lock (MessageChannelLock)
+        {
+            state.Reader = null;
+            state.ReaderClosed = null;
+        }
+    }
+
+    /// <summary>wait_for_close of msg_channel_wsh.py: the read socket only receives a <c>close</c> command, or the Close frame.</summary>
+    private static async Task WaitForMessageChannelCloseAsync(WptWebSocketRequest request)
+    {
+        while (true)
+        {
+            var message = await request.ReceiveMessageAsync().ConfigureAwait(false);
+            if (message is null || (message is string text && TryParseCommand(text, out var command, out _) && command == "close"))
+                return;
+        }
+    }
+
+    /// <summary>run_write of msg_channel_wsh.py: <c>message</c>, <c>disconnectReader</c> and <c>delete</c> commands.</summary>
+    private static async Task RunMessageChannelWriterAsync(WptWebSocketRequest request, string key, MessageChannelState state)
+    {
+        while (true)
+        {
+            var message = await request.ReceiveMessageAsync().ConfigureAwait(false);
+            if (message is not string text || !TryParseCommand(text, out var command, out var body))
+                break;
+
+            switch (command)
+            {
+                case "disconnectReader":
+                    lock (MessageChannelLock)
+                    {
+                        state.Send("close", null);
+                    }
+
+                    break;
+                case "message":
+                    lock (MessageChannelLock)
+                    {
+                        state.Send(command, body);
+                    }
+
+                    break;
+                case "delete":
+                    CloseMessageChannel(request, key, direction: null);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>close_channel of msg_channel_wsh.py: the channel is removed from the stash once it has no connection nor message.</summary>
+    private static void CloseMessageChannel(WptWebSocketRequest request, string key, string? direction)
+    {
+        lock (MessageChannelLock)
+        {
+            if (request.Stash.TakeValue(key) is not MessageChannelState state || direction is null)
+                return;
+
+            if (direction == "read")
+            {
+                state.HasReader = false;
+            }
+            else
+            {
+                state.WriterCount--;
+            }
+
+            if (state.HasReader || state.WriterCount > 0 || state.Pending.Count > 0)
+            {
+                request.Stash.Put(key, state);
+            }
+        }
+    }
+
+    /// <summary>Parses a <c>[command, body]</c> message of a channel: the body is kept as JSON text.</summary>
+    private static bool TryParseCommand(string text, out string? command, out string? body)
+    {
+        command = null;
+        body = null;
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            if (document.RootElement is not { ValueKind: JsonValueKind.Array } array || array.GetArrayLength() < 1 || array[0].ValueKind != JsonValueKind.String)
+                return false;
+
+            command = array[0].GetString();
+            body = array.GetArrayLength() > 1 ? array[1].GetRawText() : null;
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     /// <summary>stash_responder_wsh.py (used by the WebSocket subresources of common/security-features)</summary>

@@ -9,13 +9,12 @@ internal sealed unsafe partial class Machine
     // The temporaries of the instructions make a large frame: zeroing it at each call of the interpreter (from .NET, from a
     // host function or from compiled code) cost more than running a short function
     [SkipLocalsInit]
-    private void Execute(CodeFunction function, int fp, int entryFrames)
+    private void Execute(CodeFunction function, int fp)
     {
-        var code = function.Code;
-        var instrs = code.Interpreted;
+        // The code of the function is read from the function when needed: a local would take a register from the loop
+        var instrs = function.Code.Interpreted;
         var instance = function.Instance;
-        var sp = EnterFrame(code, fp);
-        var ob = sp;
+        var sp = EnterFrame(function.Code, fp);
         var stack = _stack;
         var pc = 0;
         var arity = 0;
@@ -58,8 +57,7 @@ internal sealed unsafe partial class Machine
                     break;
 
                 case Op.BrCopy:
-                    CopySlots(stack, sp - ins.I1, ob + ins.I2, ins.I1);
-                    sp = ob + ins.I2 + ins.I1;
+                    sp = KeepValues(stack, sp, OperandBase(function, fp) + ins.I2, ins.I1);
                     if (ins.I0 < pc)
                     {
                         pc = ins.I0;
@@ -75,8 +73,7 @@ internal sealed unsafe partial class Machine
                     {
                         if (ins.L0 != 0)
                         {
-                            CopySlots(stack, sp - ins.I1, ob + ins.I2, ins.I1);
-                            sp = ob + ins.I2 + ins.I1;
+                            sp = KeepValues(stack, sp, OperandBase(function, fp) + ins.I2, ins.I1);
                         }
 
                         if (ins.I0 < pc)
@@ -95,9 +92,8 @@ internal sealed unsafe partial class Machine
                     sp--;
                     var index = (uint)stack[sp].A;
                     var count = ins.I1;
-                    var target = code.BranchTables[ins.I0 + (int)Math.Min(index, (uint)(count - 1))];
-                    CopySlots(stack, sp - target.Arity, ob + target.Height, target.Arity);
-                    sp = ob + target.Height + target.Arity;
+                    var target = function.Code.BranchTables[ins.I0 + (int)Math.Min(index, (uint)(count - 1))];
+                    sp = KeepValues(stack, sp, OperandBase(function, fp) + target.Height, target.Arity);
                     if (target.Pc < pc)
                     {
                         pc = target.Pc;
@@ -192,30 +188,6 @@ internal sealed unsafe partial class Machine
                 case Op.GlobalSet:
                     instance.Globals[ins.I0].Value = stack[--sp];
                     break;
-
-                case Op.TableGet:
-                {
-                    var table = instance.Tables[ins.I0];
-                    ref var slot = ref stack[sp - 1];
-                    var index = Address(table, slot.A);
-                    if (index >= table.Size)
-                        throw Traps.OutOfBoundsTable();
-
-                    slot.R = table.Elements[(int)index];
-                    break;
-                }
-
-                case Op.TableSet:
-                {
-                    sp -= 2;
-                    var table = instance.Tables[ins.I0];
-                    var index = Address(table, stack[sp].A);
-                    if (index >= table.Size)
-                        throw Traps.OutOfBoundsTable();
-
-                    table.Elements[(int)index] = stack[sp + 1].R;
-                    break;
-                }
 
                 // ------------------------------------------------------------------------------------------------
                 // Memory
@@ -334,19 +306,6 @@ internal sealed unsafe partial class Machine
                     break;
                 }
 
-                case Op.MemorySize:
-                    stack[sp++] = new Slot { A = (long)instance.Memories[ins.I0].Size };
-                    break;
-
-                case Op.MemoryGrow:
-                {
-                    var memory = instance.Memories[ins.I0];
-                    ref var slot = ref stack[sp - 1];
-                    var result = memory.TryGrow(Address(memory, slot.A));
-                    slot.A = memory.Is64 ? result : (int)result;
-                    break;
-                }
-
                 // ------------------------------------------------------------------------------------------------
                 // Constants and numbers
                 // ------------------------------------------------------------------------------------------------
@@ -431,44 +390,24 @@ internal sealed unsafe partial class Machine
 
                 case Op.F32Abs: stack[sp - 1].A = (int)((uint)stack[sp - 1].A & 0x7FFF_FFFF); break;
                 case Op.F32Neg: stack[sp - 1].A = (int)((uint)stack[sp - 1].A ^ 0x8000_0000); break;
-                case Op.F32Ceil: stack[sp - 1].A = Numerics.Bits(Numerics.Ceil(Numerics.F32(stack[sp - 1].A))); break;
-                case Op.F32Floor: stack[sp - 1].A = Numerics.Bits(Numerics.Floor(Numerics.F32(stack[sp - 1].A))); break;
-                case Op.F32Trunc: stack[sp - 1].A = Numerics.Bits(Numerics.Trunc(Numerics.F32(stack[sp - 1].A))); break;
-                case Op.F32Nearest: stack[sp - 1].A = Numerics.Bits(Numerics.Nearest(Numerics.F32(stack[sp - 1].A))); break;
                 case Op.F32Sqrt: stack[sp - 1].A = Numerics.Bits(MathF.Sqrt(Numerics.F32(stack[sp - 1].A))); break;
                 case Op.F32Add: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.F32(stack[sp - 1].A) + Numerics.F32(stack[sp].A)); break;
                 case Op.F32Sub: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.F32(stack[sp - 1].A) - Numerics.F32(stack[sp].A)); break;
                 case Op.F32Mul: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.F32(stack[sp - 1].A) * Numerics.F32(stack[sp].A)); break;
                 case Op.F32Div: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.F32(stack[sp - 1].A) / Numerics.F32(stack[sp].A)); break;
-                case Op.F32Min: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.Min(Numerics.F32(stack[sp - 1].A), Numerics.F32(stack[sp].A))); break;
-                case Op.F32Max: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.Max(Numerics.F32(stack[sp - 1].A), Numerics.F32(stack[sp].A))); break;
                 case Op.F32Copysign: sp--; stack[sp - 1].A = (int)(((uint)stack[sp - 1].A & 0x7FFF_FFFF) | ((uint)stack[sp].A & 0x8000_0000)); break;
                 case Op.F64Abs: stack[sp - 1].A &= 0x7FFF_FFFF_FFFF_FFFF; break;
                 case Op.F64Neg: stack[sp - 1].A ^= unchecked((long)0x8000_0000_0000_0000); break;
-                case Op.F64Ceil: stack[sp - 1].A = Numerics.Bits(Numerics.Ceil(Numerics.F64(stack[sp - 1].A))); break;
-                case Op.F64Floor: stack[sp - 1].A = Numerics.Bits(Numerics.Floor(Numerics.F64(stack[sp - 1].A))); break;
-                case Op.F64Trunc: stack[sp - 1].A = Numerics.Bits(Numerics.Trunc(Numerics.F64(stack[sp - 1].A))); break;
-                case Op.F64Nearest: stack[sp - 1].A = Numerics.Bits(Numerics.Nearest(Numerics.F64(stack[sp - 1].A))); break;
                 case Op.F64Sqrt: stack[sp - 1].A = Numerics.Bits(Math.Sqrt(Numerics.F64(stack[sp - 1].A))); break;
                 case Op.F64Add: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.F64(stack[sp - 1].A) + Numerics.F64(stack[sp].A)); break;
                 case Op.F64Sub: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.F64(stack[sp - 1].A) - Numerics.F64(stack[sp].A)); break;
                 case Op.F64Mul: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.F64(stack[sp - 1].A) * Numerics.F64(stack[sp].A)); break;
                 case Op.F64Div: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.F64(stack[sp - 1].A) / Numerics.F64(stack[sp].A)); break;
-                case Op.F64Min: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.Min(Numerics.F64(stack[sp - 1].A), Numerics.F64(stack[sp].A))); break;
-                case Op.F64Max: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.Max(Numerics.F64(stack[sp - 1].A), Numerics.F64(stack[sp].A))); break;
                 case Op.F64Copysign: sp--; stack[sp - 1].A = (stack[sp - 1].A & 0x7FFF_FFFF_FFFF_FFFF) | (stack[sp].A & unchecked((long)0x8000_0000_0000_0000)); break;
 
                 case Op.I32WrapI64: stack[sp - 1].A = (int)stack[sp - 1].A; break;
-                case Op.I32TruncF32S: stack[sp - 1].A = Numerics.TruncI32(Numerics.F32(stack[sp - 1].A)); break;
-                case Op.I32TruncF32U: stack[sp - 1].A = (int)Numerics.TruncU32(Numerics.F32(stack[sp - 1].A)); break;
-                case Op.I32TruncF64S: stack[sp - 1].A = Numerics.TruncI32(Numerics.F64(stack[sp - 1].A)); break;
-                case Op.I32TruncF64U: stack[sp - 1].A = (int)Numerics.TruncU32(Numerics.F64(stack[sp - 1].A)); break;
                 case Op.I64ExtendI32S: stack[sp - 1].A = (int)stack[sp - 1].A; break;
                 case Op.I64ExtendI32U: stack[sp - 1].A = (uint)stack[sp - 1].A; break;
-                case Op.I64TruncF32S: stack[sp - 1].A = Numerics.TruncI64(Numerics.F32(stack[sp - 1].A)); break;
-                case Op.I64TruncF32U: stack[sp - 1].A = (long)Numerics.TruncU64(Numerics.F32(stack[sp - 1].A)); break;
-                case Op.I64TruncF64S: stack[sp - 1].A = Numerics.TruncI64(Numerics.F64(stack[sp - 1].A)); break;
-                case Op.I64TruncF64U: stack[sp - 1].A = (long)Numerics.TruncU64(Numerics.F64(stack[sp - 1].A)); break;
                 case Op.F32ConvertI32S: stack[sp - 1].A = Numerics.Bits((float)(int)stack[sp - 1].A); break;
                 case Op.F32ConvertI32U: stack[sp - 1].A = Numerics.Bits((float)(uint)stack[sp - 1].A); break;
                 case Op.F32ConvertI64S: stack[sp - 1].A = Numerics.Bits(Numerics.ConvertI64ToF32(stack[sp - 1].A)); break;
@@ -492,78 +431,9 @@ internal sealed unsafe partial class Machine
                 case Op.I64Extend16S: stack[sp - 1].A = (short)stack[sp - 1].A; break;
                 case Op.I64Extend32S: stack[sp - 1].A = (int)stack[sp - 1].A; break;
 
-                case Op.I32TruncSatF32S: stack[sp - 1].A = Numerics.TruncSatI32(Numerics.F32(stack[sp - 1].A)); break;
-                case Op.I32TruncSatF32U: stack[sp - 1].A = (int)Numerics.TruncSatU32(Numerics.F32(stack[sp - 1].A)); break;
-                case Op.I32TruncSatF64S: stack[sp - 1].A = Numerics.TruncSatI32(Numerics.F64(stack[sp - 1].A)); break;
-                case Op.I32TruncSatF64U: stack[sp - 1].A = (int)Numerics.TruncSatU32(Numerics.F64(stack[sp - 1].A)); break;
-                case Op.I64TruncSatF32S: stack[sp - 1].A = Numerics.TruncSatI64(Numerics.F32(stack[sp - 1].A)); break;
-                case Op.I64TruncSatF32U: stack[sp - 1].A = (long)Numerics.TruncSatU64(Numerics.F32(stack[sp - 1].A)); break;
-                case Op.I64TruncSatF64S: stack[sp - 1].A = Numerics.TruncSatI64(Numerics.F64(stack[sp - 1].A)); break;
-                case Op.I64TruncSatF64U: stack[sp - 1].A = (long)Numerics.TruncSatU64(Numerics.F64(stack[sp - 1].A)); break;
-
-                case Op.I64Add128:
-                {
-                    sp -= 2;
-                    var (low, high) = Numerics.Add128(stack[sp - 2].A, stack[sp - 1].A, stack[sp].A, stack[sp + 1].A);
-                    stack[sp - 2].A = low;
-                    stack[sp - 1].A = high;
-                    break;
-                }
-
-                case Op.I64Sub128:
-                {
-                    sp -= 2;
-                    var (low, high) = Numerics.Sub128(stack[sp - 2].A, stack[sp - 1].A, stack[sp].A, stack[sp + 1].A);
-                    stack[sp - 2].A = low;
-                    stack[sp - 1].A = high;
-                    break;
-                }
-
-                case Op.I64MulWideS:
-                {
-                    var (low, high) = Numerics.MulWideS(stack[sp - 2].A, stack[sp - 1].A);
-                    stack[sp - 2].A = low;
-                    stack[sp - 1].A = high;
-                    break;
-                }
-
-                case Op.I64MulWideU:
-                {
-                    var (low, high) = Numerics.MulWideU(stack[sp - 2].A, stack[sp - 1].A);
-                    stack[sp - 2].A = low;
-                    stack[sp - 1].A = high;
-                    break;
-                }
-
                 // ------------------------------------------------------------------------------------------------
                 // References
                 // ------------------------------------------------------------------------------------------------
-                case Op.RefNull:
-                    stack[sp++] = default;
-                    break;
-
-                case Op.RefIsNull:
-                {
-                    ref var slot = ref stack[sp - 1];
-                    slot.A = slot.R is null ? 1 : 0;
-                    slot.R = null;
-                    break;
-                }
-
-                case Op.RefFunc:
-                    stack[sp++] = new Slot { R = instance.Functions[ins.I0] };
-                    break;
-
-                case Op.RefEq:
-                    sp--;
-                    stack[sp - 1] = new Slot { A = RuntimeTypes.RefEquals(stack[sp - 1].R, stack[sp].R) ? 1 : 0 };
-                    break;
-
-                case Op.RefAsNonNull:
-                    if (stack[sp - 1].R is null)
-                        throw Traps.NullReference();
-
-                    break;
 
                 case Op.BrOnNull:
                     sp--;
@@ -571,8 +441,7 @@ internal sealed unsafe partial class Machine
                     {
                         if (ins.L0 != 0)
                         {
-                            CopySlots(stack, sp - ins.I1, ob + ins.I2, ins.I1);
-                            sp = ob + ins.I2 + ins.I1;
+                            sp = KeepValues(stack, sp, OperandBase(function, fp) + ins.I2, ins.I1);
                         }
 
                         if (ins.I0 < pc)
@@ -595,8 +464,7 @@ internal sealed unsafe partial class Machine
                     {
                         if (ins.L0 != 0)
                         {
-                            CopySlots(stack, sp - ins.I1, ob + ins.I2, ins.I1);
-                            sp = ob + ins.I2 + ins.I1;
+                            sp = KeepValues(stack, sp, OperandBase(function, fp) + ins.I2, ins.I1);
                         }
 
                         if (ins.I0 < pc)
@@ -622,8 +490,7 @@ internal sealed unsafe partial class Machine
                     {
                         if (ins.L0 != 0)
                         {
-                            CopySlots(stack, sp - ins.I1, ob + ins.I2, ins.I1);
-                            sp = ob + ins.I2 + ins.I1;
+                            sp = KeepValues(stack, sp, OperandBase(function, fp) + ins.I2, ins.I1);
                         }
 
                         if (ins.I0 < pc)
@@ -635,43 +502,6 @@ internal sealed unsafe partial class Machine
                         pc = ins.I0;
                     }
 
-                    break;
-                }
-
-                case Op.RefTest:
-                case Op.RefTestNull:
-                {
-                    ref var slot = ref stack[sp - 1];
-                    slot.A = RuntimeTypes.Matches(slot.R, (WasmHeapKind)ins.I0, (DefinedType?)ins.O, ins.I1 != 0) ? 1 : 0;
-                    slot.R = null;
-                    break;
-                }
-
-                case Op.RefCast:
-                case Op.RefCastNull:
-                    if (!RuntimeTypes.Matches(stack[sp - 1].R, (WasmHeapKind)ins.I0, (DefinedType?)ins.O, ins.I1 != 0))
-                        throw Traps.CastFailure();
-
-                    break;
-
-                case Op.AnyConvertExtern:
-                case Op.ExternConvertAny:
-                    break;
-
-                case Op.RefI31:
-                {
-                    ref var slot = ref stack[sp - 1];
-                    slot.R = new WasmI31Reference((int)(slot.A << 33 >> 33));
-                    break;
-                }
-
-                case Op.I31GetS:
-                case Op.I31GetU:
-                {
-                    ref var slot = ref stack[sp - 1];
-                    var value = ((WasmI31Reference?)slot.R ?? throw Traps.NullI31Reference()).Value;
-                    slot.A = ins.Op == Op.I31GetS ? value : value & 0x7FFF_FFFF;
-                    slot.R = null;
                     break;
                 }
 
@@ -1169,8 +999,7 @@ internal sealed unsafe partial class Machine
             // br_if (I0) and, when L0 is not 0, the values it keeps (I1 values at the height I2)
             if (ins.L0 != 0)
             {
-                CopySlots(stack, sp - ins.I1, ob + ins.I2, ins.I1);
-                sp = ob + ins.I2 + ins.I1;
+                sp = KeepValues(stack, sp, OperandBase(function, fp) + ins.I2, ins.I1);
             }
 
             if (ins.I0 < pc)
@@ -1185,7 +1014,7 @@ internal sealed unsafe partial class Machine
         BackEdge:
             // A loop: the host can interrupt it, and a loop that runs many times continues in .NET code (OSR)
             CheckInterrupt();
-            if (++code.BackEdgeCount >= _osrThreshold && TryOsr(function, fp, pc, out exception))
+            if (++function.Code.BackEdgeCount >= _osrThreshold && TryOsr(function, fp, pc, out exception))
             {
                 stack = _stack;
                 if (exception is not null)
@@ -1195,7 +1024,7 @@ internal sealed unsafe partial class Machine
                     goto HandleException;
                 }
 
-                arity = code.Results.Length;
+                arity = function.Code.Results.Length;
                 sp = fp + arity;
                 goto DoReturn;
             }
@@ -1203,20 +1032,22 @@ internal sealed unsafe partial class Machine
             continue;
 
         DoCall:
-            if (callee is CodeFunction interpreted && interpreted.Code.Compiled is null && !(ShouldCompile(interpreted.Code) && CompileForCall(interpreted)))
+            if (callee is CodeFunction interpreted)
             {
-                PushFrame(function, pc, fp);
-                fp = sp - interpreted.DefinedType.Parameters.Length;
-                function = interpreted;
-                code = interpreted.Code;
-                instrs = code.Interpreted;
-                instance = interpreted.Instance;
-                sp = EnterFrame(code, fp);
-                ob = sp;
-                stack = _stack;
-                pc = 0;
-                CheckInterrupt();
-                continue;
+                var calleeCode = interpreted.Code;
+                if (calleeCode.Compiled is null && !(ShouldCompile(calleeCode) && CompileForCall(interpreted)))
+                {
+                    PushFrame(function, pc, fp);
+                    fp = sp - interpreted.DefinedType.Parameters.Length;
+                    function = interpreted;
+                    instrs = calleeCode.Interpreted;
+                    instance = interpreted.Instance;
+                    sp = EnterFrame(calleeCode, fp);
+                    stack = _stack;
+                    pc = 0;
+                    CheckInterrupt();
+                    continue;
+                }
             }
 
             {
@@ -1234,18 +1065,20 @@ internal sealed unsafe partial class Machine
             {
                 var parameterCount = callee!.DefinedType.Parameters.Length;
                 CopySlots(stack, sp - parameterCount, fp, parameterCount);
-                if (callee is CodeFunction tailInterpreted && tailInterpreted.Code.Compiled is null && !(ShouldCompile(tailInterpreted.Code) && CompileForCall(tailInterpreted)))
+                if (callee is CodeFunction tailInterpreted)
                 {
-                    function = tailInterpreted;
-                    code = tailInterpreted.Code;
-                    instrs = code.Interpreted;
-                    instance = tailInterpreted.Instance;
-                    sp = EnterFrame(code, fp);
-                    ob = sp;
-                    stack = _stack;
-                    pc = 0;
-                    CheckInterrupt();
-                    continue;
+                    var calleeCode = tailInterpreted.Code;
+                    if (calleeCode.Compiled is null && !(ShouldCompile(calleeCode) && CompileForCall(tailInterpreted)))
+                    {
+                        function = tailInterpreted;
+                        instrs = calleeCode.Interpreted;
+                        instance = tailInterpreted.Instance;
+                        sp = EnterFrame(calleeCode, fp);
+                        stack = _stack;
+                        pc = 0;
+                        CheckInterrupt();
+                        continue;
+                    }
                 }
 
                 exception = CallExternal(callee, fp, fp + parameterCount, instance);
@@ -1263,30 +1096,38 @@ internal sealed unsafe partial class Machine
             }
 
         DoReturn:
-            CopySlots(stack, sp - arity, fp, arity);
+            // Most functions return one value: a copy of the slot, instead of Array.Copy (which copies the references with the
+            // write barrier of the GC)
+            if (arity == 1)
+            {
+                CopySlot(ref stack[sp - 1], ref stack[fp]);
+            }
+            else
+            {
+                CopySlots(stack, sp - arity, fp, arity);
+            }
+
             sp = fp + arity;
-            if (_frameCount == entryFrames)
+            if (_frameCount == _entryFrames)
                 return;
 
             {
                 ref var frame = ref _frames[--_frameCount];
                 function = frame.Function;
                 frame.Function = null!;
-                code = function.Code;
-                instrs = code.Interpreted;
+                instrs = function.Code.InterpretedOfCaller;
                 instance = function.Instance;
                 pc = frame.Pc;
                 fp = frame.Fp;
-                ob = fp + code.Locals.Length;
                 continue;
             }
 
         HandleException:
             while (true)
             {
-                if (!unwindCurrentFrame && FindHandler(code, instance, pc - 1, exception!, out var clause))
+                if (!unwindCurrentFrame && FindHandler(function.Code, instance, pc - 1, exception!, out var clause))
                 {
-                    sp = ob + clause.Height;
+                    sp = OperandBase(function, fp) + clause.Height;
                     var payload = exception!.Payload;
                     switch (clause.Kind)
                     {
@@ -1310,18 +1151,16 @@ internal sealed unsafe partial class Machine
                 }
 
                 unwindCurrentFrame = false;
-                if (_frameCount == entryFrames)
+                if (_frameCount == _entryFrames)
                     throw new WasmThrowException(exception!);
 
                 ref var frame = ref _frames[--_frameCount];
                 function = frame.Function;
                 frame.Function = null!;
-                code = function.Code;
-                instrs = code.Interpreted;
+                instrs = function.Code.InterpretedOfCaller;
                 instance = function.Instance;
                 pc = frame.Pc;
                 fp = frame.Fp;
-                ob = fp + code.Locals.Length;
             }
         }
     }

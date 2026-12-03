@@ -24,6 +24,10 @@ internal sealed unsafe partial class Machine
     private int _nativeDepth;
     private int _top;
 
+    // The number of frames when the running loop of the interpreter started: it returns when it ends the frame above (a
+    // field instead of a parameter of Execute, so that the loop has one more register)
+    private int _entryFrames;
+
     // The end of the slots used since the outermost call started: they are cleared when it returns, so that the frames
     // of the finished calls do not keep their references alive
     private int _highWater;
@@ -419,14 +423,17 @@ internal sealed unsafe partial class Machine
             throw Traps.StackOverflow();
 
         var entryFrames = _frameCount;
+        var savedEntryFrames = _entryFrames;
         var savedTop = _top;
+        _entryFrames = entryFrames;
         try
         {
-            Execute(function, fp, entryFrames);
+            Execute(function, fp);
         }
         finally
         {
             _frameCount = entryFrames;
+            _entryFrames = savedEntryFrames;
             _top = savedTop;
         }
     }
@@ -470,6 +477,24 @@ internal sealed unsafe partial class Machine
             Array.Copy(stack, source, stack, destination, count);
         }
     }
+
+    /// <summary>
+    /// Moves the <paramref name="arity"/> values at the top of the operand stack to <paramref name="height"/> (the values a
+    /// branch keeps), and returns the new top.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int KeepValues(Slot[] stack, int sp, int height, int arity)
+    {
+        CopySlots(stack, sp - arity, height, arity);
+        return height + arity;
+    }
+
+    /// <summary>
+    /// The first slot of the operands of a frame (after its locals). The interpreter computes it when a branch keeps values,
+    /// instead of keeping it in a local: the loop has more registers for the values it uses at each instruction.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int OperandBase(CodeFunction function, int fp) => fp + function.Code.Locals.Length;
 }
 
 /// <summary>The .NET code of a function of an instance: its arguments are at <c>fp</c> on the stack of the machine, where it writes its results; <c>depth</c> is the number of frames of .NET code with this one.</summary>

@@ -24,6 +24,7 @@ internal sealed unsafe class ManagedMemory : WasmMemory
         Store = store;
         Type = type;
         Info = info;
+        Is64 = info.Is64;
         _telemetry = telemetry;
         _maxByteLength = maxByteLength;
         _data = [];
@@ -41,13 +42,14 @@ internal sealed unsafe class ManagedMemory : WasmMemory
 
     public override WasmMemoryType Type { get; }
 
-    public bool Is64 => Info.Is64;
+    /// <summary>Whether the addresses are 64-bit (a field: the interpreter reads it at each access).</summary>
+    public bool Is64 { get; }
 
     /// <summary>The address of the first byte (it changes when a memory that is not shared grows).</summary>
     public byte* Base { get; private set; }
 
     /// <summary>The size in bytes.</summary>
-    public ulong ByteLength => Info.Shared ? SharedBlock!.ByteLength : _byteLength;
+    public ulong ByteLength => _sharedBlock is { } block ? block.ByteLength : _byteLength;
 
     /// <summary>The size in bytes of a memory that is not shared (the compiled code reads it, see <see cref="IlCompiler"/>).</summary>
     public ulong UnsharedByteLength => _byteLength;
@@ -175,6 +177,20 @@ internal sealed unsafe class ManagedMemory : WasmMemory
     /// <summary>Returns the address of an access of <paramref name="size"/> bytes, or throws a trap when it is out of bounds.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public byte* GetAddress(ulong address, ulong offset, int size)
+    {
+        // The size of a memory that is not shared is a field. The field is 0 for a shared memory, whose size is read from its
+        // block (other threads and the host can grow it): its accesses take the slow path
+        var effective = address + offset;
+        var length = _byteLength;
+        if (effective < address || effective > length || length - effective < (ulong)size)
+            return GetAddressSlow(address, offset, size);
+
+        return Base + effective;
+    }
+
+    /// <summary>Returns the address of an access of a shared memory, or throws a trap when it is out of bounds (see <see cref="GetAddress"/>).</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private byte* GetAddressSlow(ulong address, ulong offset, int size)
     {
         var effective = address + offset;
         var length = ByteLength;

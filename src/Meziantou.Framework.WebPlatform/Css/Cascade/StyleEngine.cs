@@ -3369,7 +3369,7 @@ internal sealed partial class StyleEngine
     private static int GetContext(int depth, bool shadowTreeOfElement = false) => shadowTreeOfElement ? int.MaxValue : depth;
 
     /// <summary>A declaration block that applies to the element (its context is the rank returned by <see cref="GetContext"/>).</summary>
-    private readonly record struct MatchedBlock(List<CssDeclarationEntry> Declarations, bool Important, CascadeOrigin Origin, int Context, bool Attached, int Layer, Specificity Specificity, int Proximity, int Order, CascadedValueSource? Source)
+    internal readonly record struct MatchedBlock(List<CssDeclarationEntry> Declarations, bool Important, CascadeOrigin Origin, int Context, bool Attached, int Layer, Specificity Specificity, int Proximity, int Order, CascadedValueSource? Source)
     {
         public string? BaseUrl => Source?.BaseUrl;
 
@@ -3637,31 +3637,26 @@ internal sealed partial class StyleEngine
         var applies = GetPseudoElementPropertyFilter(pseudoElement);
 
         Dictionary<string, CascadedValue> cascaded;
-        var blocksReferenced = false;
         if (!hasOwnDeclarations)
         {
             // (the pseudo-elements whose properties are filtered share the filtered values, e.g. the ::marker of all the elements)
-            cascaded = GetSharedCascadedValues(blocks, applies, out blocksReferenced);
+            cascaded = GetSharedCascadedValues(blocks, applies);
             shared = true;
         }
         else
         {
-            cascaded = ComputeCascadedValues(blocks);
+            cascaded = ComputeCascadedValues(blocks, out _);
             if (applies is not null)
             {
                 cascaded = FilterCascadedValues(cascaded, applies);
             }
 
-            blocksReferenced = ReferencesBlocks(cascaded);
             shared = ReferenceEquals(cascaded, EmptyCascadedValues);
         }
 
-        if (!blocksReferenced)
-        {
-            blocks.Clear();
-            _blocks = blocks;
-        }
-
+        // (the cascaded values that roll back the cascade reference a copy of the blocks, see WithSubstitutionRollback)
+        blocks.Clear();
+        _blocks = blocks;
         return cascaded;
     }
 
@@ -4180,9 +4175,8 @@ internal sealed partial class StyleEngine
     /// <summary>
     /// Returns the cascaded values of the matched declaration blocks, shared by the elements that match the same blocks.
     /// </summary>
-    /// <param name="blocksReferenced">Whether the cascaded values reference the list of the blocks (it must not be reused).</param>
     /// <param name="applies">The filter of the properties of the pseudo-element (see <see cref="GetPseudoElementPropertyFilter"/>), or null.</param>
-    private Dictionary<string, CascadedValue> GetSharedCascadedValues(List<MatchedBlock> blocks, Func<string, bool>? applies, out bool blocksReferenced)
+    private Dictionary<string, CascadedValue> GetSharedCascadedValues(List<MatchedBlock> blocks, Func<string, bool>? applies)
     {
         var span = CollectionsMarshal.AsSpan(blocks);
         var hash = new HashCode();
@@ -4199,20 +4193,17 @@ internal sealed partial class StyleEngine
         for (var entry = first; entry is not null; entry = entry.Next)
         {
             if (entry.Filter == applies?.Method && span.SequenceEqual(entry.Blocks))
-            {
-                blocksReferenced = false;
                 return entry.Values;
-            }
         }
 
-        var values = ComputeCascadedValues(blocks);
+        // (the copy of the blocks the values reference to roll back the cascade is the same as the one of the entry)
+        var values = ComputeCascadedValues(blocks, out var copy);
         if (applies is not null)
         {
             values = FilterCascadedValues(values, applies);
         }
 
-        blocksReferenced = ReferencesBlocks(values);
-        _sharedCascades[key] = new SharedCascade(blocks.ToArray(), applies?.Method, values, first);
+        _sharedCascades[key] = new SharedCascade(copy ?? blocks.ToArray(), applies?.Method, values, first);
         return values;
     }
 
@@ -4239,9 +4230,10 @@ internal sealed partial class StyleEngine
                 // (the value of a logical property is the value of the physical property it maps to)
                 var value = declaration.Name == property ? declaration.Value : declaration.Value with { Name = property };
                 if (GetRollback(value) != Rollback.None)
-                    return RollBack(blocks, property, i, value, rank: 0);
+                    return RollBack([.. blocks], property, i, value, rank: 0);
 
-                return WithSubstitutionRollback(new CascadedValue(value, 0, block.Source) { Position = ((long)i << 20) | (uint)j, OriginatingElement = block.OriginatingElement, IsImportant = block.Important }, blocks, i);
+                MatchedBlock[]? copy = null;
+                return WithSubstitutionRollback(new CascadedValue(value, 0, block.Source) { Position = ((long)i << 20) | (uint)j, OriginatingElement = block.OriginatingElement, IsImportant = block.Important }, blocks, ref copy, i);
             }
         }
 
@@ -4274,18 +4266,6 @@ internal sealed partial class StyleEngine
         public Dictionary<string, CascadedValue> Values { get; } = values;
 
         public SharedCascade? Next { get; } = next;
-    }
-
-    /// <summary>Returns whether a cascaded value references the declaration blocks of the cascade, to roll back the cascade after a substitution.</summary>
-    private static bool ReferencesBlocks(Dictionary<string, CascadedValue> cascaded)
-    {
-        foreach (var value in cascaded.Values)
-        {
-            if (value.RollBackSubstitution is not null)
-                return true;
-        }
-
-        return false;
     }
 
     private static bool HasOtherBaseUrl(List<CssDeclarationEntry> declarations, Document document, string? baseUrl)
@@ -4339,12 +4319,15 @@ internal sealed partial class StyleEngine
     private const int MaxCascadeScratchCount = 256;
 
     /// <summary>Determines the cascaded value of each property (https://drafts.csswg.org/css-cascade-5/#cascaded).</summary>
-    private Dictionary<string, CascadedValue> ComputeCascadedValues(List<MatchedBlock> blocks)
+    /// <param name="blocks">The declaration blocks, in the order of the cascade: the list can be reused once the values are determined.</param>
+    /// <param name="copy">The copy of the blocks the values reference to roll back the cascade (see <see cref="WithSubstitutionRollback(CascadedValue, List{MatchedBlock}, ref MatchedBlock[], int)"/>), or null when no value references them.</param>
+    private Dictionary<string, CascadedValue> ComputeCascadedValues(List<MatchedBlock> blocks, out MatchedBlock[]? copy)
     {
         // The values are determined in a dictionary reused by the cascades, then copied in a dictionary of their size: the
         // declarations of the blocks often set the same properties (e.g. the rules of the user agent and of the author, the
         // normal and important declarations of a style attribute)
         var result = _cascadeScratch;
+        copy = null;
         try
         {
             for (var i = blocks.Count - 1; i >= 0; i--)
@@ -4364,8 +4347,8 @@ internal sealed partial class StyleEngine
                     var snapshot = declaration.Snapshot;
                     var rank = ((long)i << 20) | (uint)j;
                     cascaded = GetRollback(snapshot.Value) == Rollback.None
-                        ? WithSubstitutionRollback(new CascadedValue(snapshot, rank, block.Source) { OriginatingElement = block.OriginatingElement, IsImportant = block.Important, IsNonAuthorImportant = block.Important && block.Origin != CascadeOrigin.Author }, blocks, i)
-                        : RollBack(blocks, declaration.Name, i, snapshot.Value, rank);
+                        ? WithSubstitutionRollback(new CascadedValue(snapshot, rank, block.Source) { OriginatingElement = block.OriginatingElement, IsImportant = block.Important, IsNonAuthorImportant = block.Important && block.Origin != CascadeOrigin.Author }, blocks, ref copy, i)
+                        : RollBack(copy ??= [.. blocks], declaration.Name, i, snapshot.Value, rank);
                 }
             }
 
@@ -4425,7 +4408,7 @@ internal sealed partial class StyleEngine
     /// <param name="index">The index of the block of the winning declaration.</param>
     /// <param name="value">The winning declaration (a rollback keyword).</param>
     /// <param name="rank">The rank of the winning declaration: the declaration it rolls back to takes its place among the logical and physical properties.</param>
-    private static CascadedValue RollBack(List<MatchedBlock> blocks, string name, int index, CssLonghandValue value, long rank)
+    private static CascadedValue RollBack(MatchedBlock[] blocks, string name, int index, CssLonghandValue value, long rank)
     {
         var visited = new HashSet<int>();
         var from = blocks[index];
@@ -4455,7 +4438,7 @@ internal sealed partial class StyleEngine
             }
 
             var found = false;
-            for (var i = blocks.Count - 1; i >= 0 && !found; i--)
+            for (var i = blocks.Length - 1; i >= 0 && !found; i--)
             {
                 var candidate = blocks[i];
                 if (removedRules is not null && removedRules.Exists(rule => ReferenceEquals(rule, candidate.Declarations)))
@@ -4516,18 +4499,48 @@ internal sealed partial class StyleEngine
     /// var(--unknown, revert-layer)) is treated as the keyword (https://drafts.csswg.org/css-values-5/#substitute-arbitrary-substitution-function):
     /// revert, revert-layer and revert-rule then roll back the cascade from the declaration, when the value is computed.
     /// </summary>
-    private static CascadedValue WithSubstitutionRollback(CascadedValue cascaded, List<MatchedBlock> blocks, int index)
+    /// <param name="cascaded">The cascaded value.</param>
+    /// <param name="blocks">The declaration blocks, in the order of the cascade (a list that is reused by the next cascade).</param>
+    /// <param name="copy">The copy of <paramref name="blocks"/> the rollbacks reference, created by the first one, shared by the values of the cascade.</param>
+    /// <param name="index">The index of the block of the declaration of the value.</param>
+    private static CascadedValue WithSubstitutionRollback(CascadedValue cascaded, List<MatchedBlock> blocks, ref MatchedBlock[]? copy, int index)
     {
-        var value = cascaded.Value;
-        if (value.ShorthandName is null && !CssSubstitution.MayContainSubstitution(value.ComputationValue ?? value.Value))
+        if (!MayRollBackSubstitution(cascaded.Value))
             return cascaded;
 
-        return cascaded with { RollBackSubstitution = CreateSubstitutionRollback(blocks, index, value, cascaded.Rank) };
+        copy ??= [.. blocks];
+        return cascaded with { RollBackSubstitution = new SubstitutionRollback(copy, index, cascaded.Value, cascaded.Rank) };
     }
 
-    // The closure is created in its own method: it would otherwise be allocated on each call, for the values without substitution too
-    private static Func<string, CascadedValue> CreateSubstitutionRollback(List<MatchedBlock> blocks, int index, CssLonghandValue value, long rank) =>
-        keyword => RollBack(blocks, value.Name, index, new CssLonghandValue(value.Name, keyword), rank);
+    /// <inheritdoc cref="WithSubstitutionRollback(CascadedValue, List{MatchedBlock}, ref MatchedBlock[], int)"/>
+    private static CascadedValue WithSubstitutionRollback(CascadedValue cascaded, MatchedBlock[] blocks, int index) =>
+        MayRollBackSubstitution(cascaded.Value) ? cascaded with { RollBackSubstitution = new SubstitutionRollback(blocks, index, cascaded.Value, cascaded.Rank) } : cascaded;
+
+    private static bool MayRollBackSubstitution(CssLonghandValue value) => value.ShorthandName is not null || CssSubstitution.MayContainSubstitution(value.ComputationValue ?? value.Value);
+
+    /// <summary>
+    /// Rolls back the cascade from the declaration of a value whose substitution results in revert, revert-layer or revert-rule
+    /// (see <see cref="WithSubstitutionRollback(CascadedValue, MatchedBlock[], int)"/>). The blocks are a copy that is never
+    /// modified: the values of a cascade share it, and the list of the cascade is reused.
+    /// </summary>
+    internal sealed class SubstitutionRollback
+    {
+        private readonly MatchedBlock[] _blocks;
+        private readonly int _index;
+        private readonly CssLonghandValue _value;
+        private readonly long _rank;
+
+        public SubstitutionRollback(MatchedBlock[] blocks, int index, CssLonghandValue value, long rank)
+        {
+            _blocks = blocks;
+            _index = index;
+            _value = value;
+            _rank = rank;
+        }
+
+        /// <summary>Returns the cascaded value the cascade rolls back to, for the keyword that results from the substitution.</summary>
+        public CascadedValue Invoke(string keyword) => RollBack(_blocks, _value.Name, _index, new CssLonghandValue(_value.Name, keyword), _rank);
+    }
 
     private static bool IsKeyword(string value, string keyword) => value.Length == keyword.Length && Infra.InfraAscii.EqualsIgnoreAsciiCase(value, keyword);
 }
@@ -4595,7 +4608,7 @@ internal readonly struct CascadedValue
     /// Rolls back the cascade from the declaration of the value, when its substitution results in revert, revert-layer or
     /// revert-rule (the keyword); null when the value contains no arbitrary substitution function.
     /// </summary>
-    public Func<string, CascadedValue>? RollBackSubstitution
+    public StyleEngine.SubstitutionRollback? RollBackSubstitution
     {
         get => _extra?.RollBackSubstitution;
         init => _extra = _extra is not null ? _extra with { RollBackSubstitution = value } : new CascadedValueExtra(Rank, value, OriginatingElement: null);
@@ -4642,7 +4655,7 @@ internal readonly struct CascadedValue
 }
 
 /// <summary>The rarely used state of a cascaded value: the values that roll back the cascade, and the declarations of the ::part() rules.</summary>
-internal sealed record CascadedValueExtra(long Position, Func<string, CascadedValue>? RollBackSubstitution, Element? OriginatingElement, bool Important = false, bool NonAuthorImportant = false);
+internal sealed record CascadedValueExtra(long Position, StyleEngine.SubstitutionRollback? RollBackSubstitution, Element? OriginatingElement, bool Important = false, bool NonAuthorImportant = false);
 
 /// <summary>
 /// The base URL, the tree scope and the mixin of the declarations of a rule (see <see cref="CascadedValue"/>), the namespace

@@ -1245,7 +1245,7 @@ internal sealed partial class ComputedStyle
                 return Default(property, inherit: true);
             case "revert" or "revert-layer" or "revert-rule" when cascaded.RollBackSubstitution is { } rollBack && rollbacks < MaxSubstitutionRollbacks:
                 // A keyword that results from the substitution rolls back the cascade from the declaration
-                return ComputeCascadedValue(property, rollBack(InfraAscii.ToAsciiLowercase(text)), inherited, rollbacks + 1);
+                return ComputeCascadedValue(property, rollBack.Invoke(InfraAscii.ToAsciiLowercase(text)), inherited, rollbacks + 1);
             case "unset" or "revert" or "revert-layer" or "revert-rule":
                 return Default(property, inherit: inherited);
         }
@@ -1703,7 +1703,7 @@ internal sealed partial class ComputedStyle
         {
             var keyword = InfraAscii.ToAsciiLowercase(substituted);
             if (cascaded.RollBackSubstitution is { } rollBack && rollbacks < MaxSubstitutionRollbacks && keyword is "revert" or "revert-layer" or "revert-rule")
-                return ComputeCustomProperty(name, rollBack(keyword), registration, rollbacks + 1, nullWhenInvalid);
+                return ComputeCustomProperty(name, rollBack.Invoke(keyword), registration, rollbacks + 1, nullWhenInvalid);
 
             if (TryResolveKeyword(name, substituted, registration, out keywordValue))
                 return keywordValue;

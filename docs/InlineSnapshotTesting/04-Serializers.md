@@ -11,11 +11,11 @@ which writes objects as readable, YAML-like text and suits most cases.
 By default, properties with a default value (`null`, `0`, `false`) are omitted and obsolete members are skipped. JSON
 and XML values are indented, the attributes of XML elements are ordered, and the converters for HTTP messages and their
 headers are registered. Exceptions are written with their type, message, the properties of their derived type, their
-non-empty `Data`, their inner exceptions and their stack trace, without the file paths and line numbers of its frames,
-`TargetSite`, `Source` and `HResult`, so the snapshot does not depend on the machine
+non-empty `Data` and their inner exceptions, but without their stack trace, `TargetSite`, `Source` and `HResult`, so
+the snapshot does not depend on the machine or the build configuration
 ([AddExceptionConverter](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.AddExceptionConverter)).
-As inlining can remove frames in Release builds, call `options.AddExceptionConverter(includeStackTrace: false)` in
-`UseHumanReadableSerializer` when the tests run in several build configurations.
+Call `options.AddExceptionConverter(includeStackTrace: true)` in `UseHumanReadableSerializer` to also write the stack
+trace, without the file paths and line numbers of its frames.
 
 ## Configure the human-readable serializer
 

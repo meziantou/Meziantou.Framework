@@ -128,15 +128,16 @@ public static class HumanReadableSerializerOptionsExtensions
     /// <remarks>
     /// <para>
     /// An exception is written as its <c>Type</c>, its <see cref="Exception.Message"/>, the members declared by the derived types (for example <see cref="ArgumentException.ParamName"/>
-    /// or <see cref="AggregateException.InnerExceptions"/>), its <see cref="Exception.Data"/> when it is not empty, its <see cref="Exception.InnerException"/>, and its stack trace.
+    /// or <see cref="AggregateException.InnerExceptions"/>), its <see cref="Exception.Data"/> when it is not empty, and its <see cref="Exception.InnerException"/>.
     /// </para>
     /// <para>
-    /// The frames of the stack trace are written without their file path and line number. <see cref="Exception.TargetSite"/>, <see cref="Exception.Source"/>,
+    /// The stack trace is not written: its frames change with the build configuration, as the JIT inlines methods in Release builds, and with the runtime version.
+    /// Use <see cref="AddExceptionConverter(HumanReadableSerializerOptions, bool)"/> to write it. <see cref="Exception.TargetSite"/>, <see cref="Exception.Source"/>,
     /// <see cref="Exception.HResult"/> and <see cref="Exception.HelpLink"/> are not written.
     /// </para>
     /// <para>A later call replaces the configuration of the previous calls.</para>
     /// </remarks>
-    public static HumanReadableSerializerOptions AddExceptionConverter(this HumanReadableSerializerOptions options) => AddExceptionConverter(options, includeStackTrace: true);
+    public static HumanReadableSerializerOptions AddExceptionConverter(this HumanReadableSerializerOptions options) => AddExceptionConverter(options, includeStackTrace: false);
 
     /// <summary>Configures the options to write exceptions without the members that depend on the machine.</summary>
     /// <param name="options">The serialization options.</param>
@@ -144,8 +145,8 @@ public static class HumanReadableSerializerOptionsExtensions
     /// <returns>The serialization options.</returns>
     /// <remarks>
     /// <para>
-    /// The frames of the stack trace depend on the build configuration, as the JIT inlines methods in Release builds, and on the runtime version.
-    /// Set <paramref name="includeStackTrace"/> to <see langword="false"/> when the output must not change between them.
+    /// The frames of the stack trace are written without their file path and line number, so the output does not depend on the machine.
+    /// They still depend on the build configuration, as the JIT inlines methods in Release builds, and on the runtime version.
     /// </para>
     /// <para>A later call replaces the configuration of the previous calls.</para>
     /// </remarks>

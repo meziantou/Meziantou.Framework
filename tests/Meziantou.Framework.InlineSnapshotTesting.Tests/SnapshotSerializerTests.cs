@@ -82,7 +82,6 @@ public sealed class SnapshotSerializerTests
               Type: System.ArgumentException
               Message: bad arg (Parameter 'name')
               ParamName: name
-            StackTrace: at Meziantou.Framework.InlineSnapshotTesting.Tests.SnapshotSerializerTests.HumanReadable_Exception()
             """);
     }
 

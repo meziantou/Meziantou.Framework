@@ -4,8 +4,8 @@ using Meziantou.Framework.HumanReadable.Utils;
 
 namespace Meziantou.Framework.HumanReadable.Converters;
 
-// Writes an exception without the members that depend on the machine: the file paths and line numbers of the stack trace,
-// TargetSite, Source, HResult and HelpLink.
+// Writes an exception without the members that depend on the machine or the build: TargetSite, Source, HResult and HelpLink.
+// The stack trace is optional, and written without the file paths and line numbers of its frames.
 internal sealed class ExceptionConverter(bool includeStackTrace) : HumanReadableConverter
 {
     public bool IncludeStackTrace { get; } = includeStackTrace;

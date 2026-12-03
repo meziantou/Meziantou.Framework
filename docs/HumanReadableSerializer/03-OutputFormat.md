@@ -107,7 +107,7 @@ those whose keys have different types (`1` and `"1"` would look the same), and t
 By default, an exception is written as any other object, with all its public properties, including its stack trace.
 [AddExceptionConverter](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.AddExceptionConverter) writes only what does not depend on the machine: the type of the exception, its message, the
 properties of the derived type (such as `ParamName`), its `Data` when it is not empty, its inner exception, or the
-`InnerExceptions` of an `AggregateException`, and its stack trace without file paths and line numbers:
+`InnerExceptions` of an `AggregateException`:
 
 <!-- ref:../../tests/Meziantou.Framework.HumanReadableSerializer.Tests/SerializerTests.cs;region=HumanReadableSerializer_ExceptionConverter;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -132,16 +132,15 @@ Assert.Equal("""
       Type: System.ArgumentException
       Message: bad arg (Parameter 'name')
       ParamName: name
-    StackTrace: at Meziantou.Framework.HumanReadable.Tests.SerializerTests.ExceptionConverter_DocumentationExample()
     """, output);
 ```
 <!-- endref -->
 
-Each frame of the stack trace is written as `at Namespace.Type.Method(parameters)`, without the path of the source file
-and the line number, so editing the file or building on another machine does not change the output. The frames can
-still change with the build configuration, as the JIT inlines methods in Release builds, and with the runtime version.
-Call `AddExceptionConverter(includeStackTrace: false)` to leave the stack trace out. `TargetSite`, `Source`, `HResult`
-and `HelpLink` are not written. A `TargetInvocationException` is replaced by its inner exception, with
+The stack trace is not written by default: its frames change with the build configuration, as the JIT inlines methods
+in Release builds, and with the runtime version. Call `AddExceptionConverter(includeStackTrace: true)` to write it. Each
+frame is then written as `at Namespace.Type.Method(parameters)`, without the path of the source file and the line
+number, so editing the file or building on another machine does not change the output. `TargetSite`, `Source`,
+`HResult` and `HelpLink` are not written. A `TargetInvocationException` is replaced by its inner exception, with
 or without this converter.
 
 ## Invisible characters and line endings

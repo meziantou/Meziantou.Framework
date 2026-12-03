@@ -2681,7 +2681,6 @@ public sealed partial class SnapshotTests
               Type: System.ArgumentException
               Message: bad arg (Parameter 'name')
               ParamName: name
-            StackTrace: at Meziantou.Framework.SnapshotTesting.Tests.SnapshotTests.DefaultSerializer_Exception()
             """, Encoding.UTF8.GetString(snapshot.Data));
     }
 

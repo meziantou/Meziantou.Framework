@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of webcodecs, and why the te
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 56 | 93 | 0 | 60% |
+| [Stable](#stable-tests) | 60 | 93 | 0 | 65% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **60** | **97** | **0** | **62%** |
+| **All** | **64** | **97** | **0** | **66%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 3
-- **NOT IMPLEMENTED**: 36
+- **NOT IMPLEMENTED**: 32
 
 ## Stable tests
 
@@ -109,15 +109,15 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`videoFrame-odd-size.any.js`](https://wpt.fyi/results/webcodecs/videoFrame-odd-size.any.js) | Pass | 4 / 4 |  |  |
 | [`videoFrame-orientation-drawImage.any.js`](https://wpt.fyi/results/webcodecs/videoFrame-orientation-drawImage.any.js) | Pass | 28 / 28 |  |  |
 | [`videoFrame-orientation-imageBitmap.any.js`](https://wpt.fyi/results/webcodecs/videoFrame-orientation-imageBitmap.any.js) | Pass | 16 / 16 |  |  |
-| [`videoFrame-orientation-webgl-i420.window.js`](https://wpt.fyi/results/webcodecs/videoFrame-orientation-webgl-i420.window.js) | Fail | 0 / 8 | NOT IMPLEMENTED | WebGL (`getContext('webgl')` returns null): the frames are uploaded with `texImage2D()` |
-| [`videoFrame-orientation-webgl.window.js`](https://wpt.fyi/results/webcodecs/videoFrame-orientation-webgl.window.js) | Fail | 0 / 8 | NOT IMPLEMENTED | WebGL (`getContext('webgl')` returns null): the frames are uploaded with `texImage2D()` |
+| [`videoFrame-orientation-webgl-i420.window.js`](https://wpt.fyi/results/webcodecs/videoFrame-orientation-webgl-i420.window.js) | Pass | 8 / 8 |  |  |
+| [`videoFrame-orientation-webgl.window.js`](https://wpt.fyi/results/webcodecs/videoFrame-orientation-webgl.window.js) | Pass | 8 / 8 |  |  |
 | [`videoFrame-orientation.any.js`](https://wpt.fyi/results/webcodecs/videoFrame-orientation.any.js) | Pass | 16 / 16 |  |  |
 | [`videoFrame-rgbx-imageBitmap.any.js`](https://wpt.fyi/results/webcodecs/videoFrame-rgbx-imageBitmap.any.js) | Pass | 16 / 16 |  |  |
-| [`videoFrame-rgbx-webgl.window.js`](https://wpt.fyi/results/webcodecs/videoFrame-rgbx-webgl.window.js) | Fail | 0 / 25 | NOT IMPLEMENTED | WebGL (`getContext('webgl')` returns null): the frames are uploaded with `texImage2D()` |
+| [`videoFrame-rgbx-webgl.window.js`](https://wpt.fyi/results/webcodecs/videoFrame-rgbx-webgl.window.js) | Pass | 25 / 25 |  |  |
 | [`videoFrame-rotation.any.js`](https://wpt.fyi/results/webcodecs/videoFrame-rotation.any.js) | Pass | 224 / 224 |  |  |
 | [`videoFrame-serialization.crossAgentCluster.https.html`](https://wpt.fyi/results/webcodecs/videoFrame-serialization.crossAgentCluster.https.html) | Pass | 2 / 2 |  |  |
 | [`videoFrame-serialization.https.html`](https://wpt.fyi/results/webcodecs/videoFrame-serialization.https.html) | Pass | 12 / 12 |  |  |
-| [`videoFrame-texImage.any.js`](https://wpt.fyi/results/webcodecs/videoFrame-texImage.any.js) | Fail | 0 / 12 | NOT IMPLEMENTED | WebGL (`getContext('webgl')` returns null): the frames are uploaded with `texImage2D()` |
+| [`videoFrame-texImage.any.js`](https://wpt.fyi/results/webcodecs/videoFrame-texImage.any.js) | Pass | 12 / 12 |  |  |
 | [`vp9-codec-string-profile-constraints.https.any.js`](https://wpt.fyi/results/webcodecs/vp9-codec-string-profile-constraints.https.any.js) | Pass | 40 / 40 |  |  |
 
 ## Crash tests

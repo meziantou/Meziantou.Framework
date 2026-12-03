@@ -123,10 +123,7 @@
     "total": 1
   },
   "paint-timing/first-contentful-canvas-webgl2.html": {
-    "total": 1,
-    "failures": {
-      "First contentful paint fires due to webgl2 canvas render.": "PRECONDITION_FAILED"
-    }
+    "total": 1
   },
   "paint-timing/first-contentful-canvas.html": {
     "total": 1

@@ -312,6 +312,12 @@ public abstract partial class CanvasRenderingContext2DBase
                 return pixels.GetPaintImage(backend) is { } image ? new UsableImage(image, pixels.Width, pixels.Height, pixels.IsOriginClean) : null;
             }
 
+            case WebGLRenderingContextBase webgl:
+            {
+                var pixels = webgl.GetBitmap();
+                return pixels.GetPaintImage(backend) is { } image ? new UsableImage(image, pixels.Width, pixels.Height, pixels.IsOriginClean) : null;
+            }
+
             default:
                 // A canvas without context is transparent black (drawing it clears the destination with the operators that are not source-over)
                 var transparent = BitmapPixels.CreateTransparent(width, height);

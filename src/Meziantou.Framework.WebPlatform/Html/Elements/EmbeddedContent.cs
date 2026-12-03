@@ -42,28 +42,33 @@ public partial class HtmlCanvasElement : ICanvasHost
 
     /// <summary>
     /// Returns the rendering context of the canvas (https://html.spec.whatwg.org/multipage/canvas.html#dom-canvas-getcontext):
-    /// a <see cref="CanvasRenderingContext2D"/> for <c>"2d"</c> and an <see cref="ImageBitmapRenderingContext"/> for
-    /// <c>"bitmaprenderer"</c> (created the first time), or null for a context type that is not supported (<c>"webgl"</c>,
-    /// <c>"webgl2"</c>, <c>"webgpu"</c>) or that does not match the context of the canvas. The 2D context needs a rendering
-    /// backend (<see cref="BrowsingContextOptions.RenderingBackend"/>): without one, <c>getContext("2d")</c> returns null.
+    /// a <see cref="CanvasRenderingContext2D"/> for <c>"2d"</c>, an <see cref="ImageBitmapRenderingContext"/> for
+    /// <c>"bitmaprenderer"</c>, a <see cref="WebGLRenderingContext"/> for <c>"webgl"</c> and <c>"experimental-webgl"</c>, and a
+    /// <see cref="WebGL2RenderingContext"/> for <c>"webgl2"</c> (created the first time), or null for a context type that is not
+    /// supported (<c>"webgpu"</c>) or that does not match the context of the canvas. The 2D context needs a rendering backend
+    /// (<see cref="BrowsingContextOptions.RenderingBackend"/>): without one, <c>getContext("2d")</c> returns null. The options
+    /// are a <see cref="CanvasRenderingContext2DSettings"/> for the 2D context and a <see cref="WebGLContextAttributes"/> for
+    /// the WebGL contexts.
     /// </summary>
     /// <param name="contextId">The type of the context.</param>
-    /// <param name="options">The options of the context.</param>
+    /// <param name="options">The options of the context: a <see cref="CanvasRenderingContext2DSettings"/>, a <see cref="WebGLContextAttributes"/>, or a script value converted to one.</param>
     /// <returns>The context, or null.</returns>
     /// <exception cref="DomException">An <c>InvalidStateError</c> when the canvas is the placeholder of an <see cref="OffscreenCanvas"/>.</exception>
+    /// <exception cref="TypeErrorException">The options cannot be converted to the dictionary of the context.</exception>
     /// <seealso href="https://html.spec.whatwg.org/multipage/canvas.html#dom-canvas-getcontext"/>
     [IdlMember("getContext", "https://html.spec.whatwg.org/multipage/canvas.html#dom-canvas-getcontext")]
-    public object? GetContext(string contextId, CanvasRenderingContext2DSettings? options = null)
+    public object? GetContext(string contextId, object? options = null)
     {
         ArgumentNullException.ThrowIfNull(contextId);
         if (IsPlaceholder)
             throw new DomException("The canvas has transferred its control to an OffscreenCanvas", "InvalidStateError");
 
+        var operations = GetScriptValueOperations();
         switch (RenderingContext)
         {
             case null when contextId == "2d":
             {
-                var settings = options ?? new CanvasRenderingContext2DSettings();
+                var settings = operations.ToCanvasRenderingContext2DSettings(operations.IsNullOrUndefined(options) ? null : options);
                 var global = RelevantGlobal ?? GlobalScope.Current;
                 if (CanvasContexts.CreateBitmap(global, NodeDocument.RenderingBackend ?? global?.Options.RenderingBackend, (int)Math.Min(Width, int.MaxValue), (int)Math.Min(Height, int.MaxValue), settings) is not { } bitmap)
                     return null;
@@ -73,13 +78,27 @@ public partial class HtmlCanvasElement : ICanvasHost
             }
 
             case null when contextId == "bitmaprenderer":
-                RenderingContext = new ImageBitmapRenderingContext(this, options?.Alpha ?? true);
+                RenderingContext = new ImageBitmapRenderingContext(this, operations.ToCanvasRenderingContext2DSettings(operations.IsNullOrUndefined(options) ? null : options).Alpha);
+                return RenderingContext;
+
+            case null when contextId is "webgl" or "experimental-webgl":
+                RenderingContext = new WebGLRenderingContext(this, operations.ToWebGLContextAttributes(operations.IsNullOrUndefined(options) ? null : options));
+                return RenderingContext;
+
+            case null when contextId == "webgl2":
+                RenderingContext = new WebGL2RenderingContext(this, operations.ToWebGLContextAttributes(operations.IsNullOrUndefined(options) ? null : options));
                 return RenderingContext;
 
             case CanvasRenderingContext2D context when contextId == "2d":
                 return context;
 
             case ImageBitmapRenderingContext context when contextId == "bitmaprenderer":
+                return context;
+
+            case WebGLRenderingContext context when contextId is "webgl" or "experimental-webgl":
+                return context;
+
+            case WebGL2RenderingContext context when contextId == "webgl2":
                 return context;
 
             default:
@@ -198,6 +217,7 @@ public partial class HtmlCanvasElement : ICanvasHost
     {
         CanvasRenderingContext2D context => context.Bitmap.GetPixels(),
         ImageBitmapRenderingContext context => context.GetBitmap(),
+        WebGLRenderingContextBase context => context.GetBitmap(),
         _ when PlaceholderFrame is { } frame => frame.Pixels,
         _ => BitmapPixels.CreateTransparent(BitmapSize.Width, BitmapSize.Height),
     };
@@ -226,6 +246,12 @@ public partial class HtmlCanvasElement : ICanvasHost
         }
 
         OnBitmapChanged();
+    }
+
+    private Scripting.IScriptValueOperations GetScriptValueOperations()
+    {
+        var global = RelevantGlobal ?? GlobalScope.Current;
+        return global?.ScriptEngine?.GetScriptValueOperations(global) ?? Scripting.DotNetScriptValueOperations.Instance;
     }
 
     private Rendering.RenderingBackend? GetRenderingBackend() => (RenderingContext as CanvasRenderingContext2D)?.Bitmap.Backend ?? NodeDocument.RenderingBackend ?? RelevantGlobal?.Options.RenderingBackend;
@@ -258,6 +284,11 @@ public partial class HtmlCanvasElement : ICanvasHost
         {
             context.ResetState();
             context.Bitmap.Resize((int)Math.Min(Width, int.MaxValue), (int)Math.Min(Height, int.MaxValue));
+            OnBitmapChanged();
+        }
+        else if (@namespace is null && localName is "width" or "height" && RenderingContext is WebGLRenderingContextBase webgl)
+        {
+            webgl.OnCanvasResized();
             OnBitmapChanged();
         }
 

@@ -49,19 +49,19 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,308 | 30,265 | 77 | 94% |
-| [Tentative](#tentative-tests) | 1,782 | 3,084 | 172 | 61% |
-| [Reftests](#reftests) | 28,967 | 29,798 | 70 | 97% |
+| [Stable](#stable-tests) | 28,344 | 30,265 | 77 | 94% |
+| [Tentative](#tentative-tests) | 1,783 | 3,084 | 172 | 61% |
+| [Reftests](#reftests) | 28,970 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,213** | **65,315** | **321** | **94%** |
+| **All** | **61,253** | **65,315** | **321** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 105
-- **TEST BUG**: 1,146
-- **NOT IMPLEMENTED**: 2,642
+- **TEST BUG**: 1,148
+- **NOT IMPLEMENTED**: 2,600
 - **REQUIRES**: 185
   - `hardware`: 4
   - `layout`: 21
@@ -195,7 +195,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/selectors`](css/selectors.md) | 461 | 461 | 0 | 100% |
 | [`custom-elements`](custom-elements.md) | 208 | 210 | 0 | 99% |
 | [`delegated-ink`](delegated-ink.md) | 1 | 1 | 0 | 100% |
-| [`density-size-correction`](density-size-correction.md) | 1 | 2 | 0 | 50% |
+| [`density-size-correction`](density-size-correction.md) | 2 | 2 | 0 | 100% |
 | [`deprecation-reporting`](deprecation-reporting.md) | 1 | 1 | 0 | 100% |
 | [`device-bound-session-credentials`](device-bound-session-credentials.md) | 0 | 27 | 0 | 0% |
 | [`device-memory`](device-memory.md) | 2 | 2 | 0 | 100% |
@@ -239,7 +239,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`html-aam`](html-aam.md) | 24 | 27 | 0 | 89% |
 | [`html-media-capture`](html-media-capture.md) | 2 | 2 | 0 | 100% |
 | [`html/browsers`](html/browsers.md) | 720 | 765 | 0 | 94% |
-| [`html/canvas`](html/canvas.md) | 3,155 | 3,182 | 0 | 99% |
+| [`html/canvas`](html/canvas.md) | 3,161 | 3,182 | 0 | 99% |
 | [`html/cross-origin-embedder-policy`](html/cross-origin-embedder-policy.md) | 69 | 75 | 0 | 92% |
 | [`html/cross-origin-opener-policy`](html/cross-origin-opener-policy.md) | 115 | 115 | 0 | 100% |
 | [`html/dom`](html/dom.md) | 214 | 218 | 0 | 98% |
@@ -308,7 +308,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`orientation-sensor`](orientation-sensor.md) | 16 | 16 | 0 | 100% |
 | [`page-lifecycle`](page-lifecycle.md) | 2 | 2 | 0 | 100% |
 | [`page-visibility`](page-visibility.md) | 10 | 10 | 0 | 100% |
-| [`paint-timing`](paint-timing.md) | 58 | 59 | 0 | 98% |
+| [`paint-timing`](paint-timing.md) | 59 | 59 | 0 | 100% |
 | [`payment-method-basic-card`](payment-method-basic-card.md) | 1 | 4 | 0 | 25% |
 | [`payment-method-id`](payment-method-id.md) | 1 | 1 | 0 | 100% |
 | [`payment-method-manifest`](payment-method-manifest.md) | 11 | 11 | 0 | 100% |
@@ -387,10 +387,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`web-share`](web-share.md) | 14 | 14 | 0 | 100% |
 | [`webaudio`](webaudio.md) | 289 | 299 | 0 | 97% |
 | [`webauthn`](webauthn.md) | 47 | 54 | 0 | 87% |
-| [`webcodecs`](webcodecs.md) | 56 | 93 | 0 | 60% |
+| [`webcodecs`](webcodecs.md) | 60 | 93 | 0 | 65% |
 | [`WebCryptoAPI`](WebCryptoAPI.md) | 138 | 138 | 0 | 100% |
 | [`webdriver`](webdriver.md) | 0 | 1 | 0 | 0% |
-| [`webgl`](webgl.md) | 0 | 25 | 0 | 0% |
+| [`webgl`](webgl.md) | 24 | 25 | 0 | 96% |
 | [`webhid`](webhid.md) | 5 | 5 | 0 | 100% |
 | [`webidl`](webidl.md) | 44 | 46 | 0 | 96% |
 | [`webmcp`](webmcp.md) | 43 | 81 | 26 | 78% |
@@ -416,7 +416,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (341 sections)** | **28,308** | **30,265** | **77** | **94%** |
+| **Total (341 sections)** | **28,344** | **30,265** | **77** | **94%** |
 
 ## Tentative tests
 
@@ -502,7 +502,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`html-aam`](html-aam.md#tentative-tests) | 8 | 9 | 0 | 89% |
 | [`html/anonymous-iframe`](html/anonymous-iframe.md#tentative-tests) | 17 | 18 | 0 | 94% |
 | [`html/browsers`](html/browsers.md#tentative-tests) | 11 | 17 | 0 | 65% |
-| [`html/canvas`](html/canvas.md#tentative-tests) | 210 | 303 | 0 | 69% |
+| [`html/canvas`](html/canvas.md#tentative-tests) | 211 | 303 | 0 | 70% |
 | [`html/capability-delegation`](html/capability-delegation.md#tentative-tests) | 1 | 7 | 0 | 14% |
 | [`html/cross-origin-embedder-policy`](html/cross-origin-embedder-policy.md#tentative-tests) | 0 | 3 | 0 | 0% |
 | [`html/cross-origin-opener-policy`](html/cross-origin-opener-policy.md#tentative-tests) | 2 | 3 | 0 | 67% |
@@ -588,7 +588,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 3 | 8 | 0 | 38% |
 | [`xhr`](xhr.md#tentative-tests) | 2 | 2 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 2 | 2 | 0 | 100% |
-| **Total (166 sections)** | **1,782** | **3,084** | **172** | **61%** |
+| **Total (166 sections)** | **1,783** | **3,084** | **172** | **61%** |
 
 ## Reftests
 
@@ -664,7 +664,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/css-values`](css/css-values.md#reftests) | 227 | 230 | 0 | 99% |
 | [`css/css-variables`](css/css-variables.md#reftests) | 183 | 183 | 0 | 100% |
 | [`css/css-view-transitions`](css/css-view-transitions.md#reftests) | 321 | 336 | 0 | 96% |
-| [`css/css-viewport`](css/css-viewport.md#reftests) | 111 | 113 | 0 | 98% |
+| [`css/css-viewport`](css/css-viewport.md#reftests) | 112 | 113 | 0 | 99% |
 | [`css/css-will-change`](css/css-will-change.md#reftests) | 47 | 47 | 0 | 100% |
 | [`css/css-writing-modes`](css/css-writing-modes.md#reftests) | 1,163 | 1,172 | 0 | 99% |
 | [`css/CSS2`](css/CSS2.md#reftests) | 6,227 | 6,288 | 0 | 99% |
@@ -721,10 +721,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`svg`](svg.md#reftests) | 680 | 722 | 0 | 94% |
 | [`trusted-types`](trusted-types.md#reftests) | 1 | 1 | 0 | 100% |
 | [`web-animations`](web-animations.md#reftests) | 18 | 18 | 0 | 100% |
-| [`webgl`](webgl.md#reftests) | 0 | 2 | 0 | 0% |
+| [`webgl`](webgl.md#reftests) | 2 | 2 | 0 | 100% |
 | [`webvtt`](webvtt.md#reftests) | 193 | 253 | 0 | 76% |
 | [`xml`](xml.md#reftests) | 3 | 3 | 0 | 100% |
-| **Total (130 sections)** | **28,967** | **29,798** | **70** | **97%** |
+| **Total (130 sections)** | **28,970** | **29,798** | **70** | **97%** |
 
 ## Crash tests
 

@@ -2388,10 +2388,8 @@
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/moved-webgl-canvas.tentative.html": {
-    "total": 1,
-    "failures": {
-      "WebGL canvas moved into a content=drawable canvas after first paint should reflect subsequent updates": "FAIL"
-    }
+    "harness": "ERROR",
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/nested-canvas-filter.tentative.html": {
     "reftest": "PASS"
@@ -9267,10 +9265,7 @@
     "reftest": "FAIL"
   },
   "html/canvas/offscreen/manual/draw-element-image/offscreenCanvas-drawElementImage-worker.tentative.html": {
-    "total": 1,
-    "failures": {
-      "OffscreenCanvas.drawElementImage should work in a worker thread": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/offscreen/manual/draw-element-image/offscreenCanvas-drawElementImage.tentative.html": {
     "total": 2
@@ -9367,49 +9362,28 @@
     "total": 2
   },
   "html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.html": {
-    "total": 8,
-    "failures": {
-      "Test that getContext twice with different context type returns null the second time": "FAIL",
-      "Test that getContext with supported string returns correct results": "FAIL",
-      "Test that webglcontext.canvas should return the original OffscreenCanvas": "FAIL"
-    }
+    "total": 8
   },
   "html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.worker.js": {
-    "total": 8,
-    "failures": {
-      "Test that getContext twice with different context type returns null the second time": "FAIL",
-      "Test that getContext with supported string returns correct results": "FAIL",
-      "Test that webglcontext.canvas should return the original OffscreenCanvas": "FAIL"
-    }
+    "total": 8
   },
   "html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.placeholder.size.html": {
     "total": 4
   },
   "html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.resize.html": {
-    "total": 10,
-    "failures": {
-      "Verify that resizing an OffscreenCanvas with a webgl context propagates the new size to its placeholder canvas asynchronously.": "FAIL",
-      "Verify that writing to the width and height attributes of an OffscreenCanvas works when there is a webgl context attached.": "FAIL"
-    }
+    "total": 10
   },
   "html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transfer.lowlatency.nocrash.html": {
     "total": 1
   },
   "html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transfer.to.imagebitmap.html": {
-    "total": 6,
-    "failures": {
-      "Test that transferToImageBitmap returns an ImageBitmap with correct width and height": "FAIL"
-    }
+    "total": 6
   },
   "html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transfer.to.imagebitmap.nocrash.html": {
     "total": 1
   },
   "html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transfer.to.imagebitmap.w.html": {
-    "harness": "ERROR",
-    "total": 8,
-    "failures": {
-      "Test that transferToImageBitmap returns an ImageBitmap with correct width and height in a worker": "FAIL"
-    }
+    "total": 8
   },
   "html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transfercontrol.to.offscreen-crash.html": {
     "crashtest": "PASS"
@@ -9427,10 +9401,7 @@
     "total": 1
   },
   "html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.w.html": {
-    "total": 6,
-    "failures": {
-      "Test that transfer an OffscreenCanvas that has a webgl context throws exception in a worker.": "FAIL"
-    }
+    "total": 6
   },
   "html/canvas/offscreen/manual/transformations/2d.transformation.getTransform.html": {
     "total": 1

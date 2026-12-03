@@ -1,12 +1,6 @@
 {
   "density-size-correction/density-corrected-image-in-canvas.html": {
-    "harness": "ERROR",
-    "total": 5,
-    "failures": {
-      "resources/exif-resolution-none.jpg: webgl": "TIMEOUT",
-      "resources/exif-resolution-valid-hires.jpg: webgl": "NOTRUN",
-      "resources/exif-resolution-valid-lores.jpg: webgl": "NOTRUN"
-    }
+    "total": 5
   },
   "density-size-correction/density-corrected-image-svg-aspect-ratio-cross-origin.sub.html": {
     "reftest": "FAIL"

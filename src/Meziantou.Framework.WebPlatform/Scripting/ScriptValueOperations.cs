@@ -69,6 +69,14 @@ internal interface IScriptValueOperations
     /// <summary>Converts the data of an NDEF record to an NDEFMessageInit dictionary (https://w3c-cg.github.io/web-nfc/#dom-ndefmessageinit).</summary>
     /// <exception cref="TypeErrorException">The value cannot be converted to the dictionary.</exception>
     NdefMessageInit ToNdefMessageInit(object? value);
+
+    /// <summary>Converts the options of <c>getContext("2d")</c> to a CanvasRenderingContext2DSettings dictionary (https://html.spec.whatwg.org/multipage/canvas.html#canvasrenderingcontext2dsettings).</summary>
+    /// <exception cref="TypeErrorException">The value cannot be converted to the dictionary.</exception>
+    CanvasRenderingContext2DSettings ToCanvasRenderingContext2DSettings(object? value);
+
+    /// <summary>Converts the options of <c>getContext("webgl")</c> to a WebGLContextAttributes dictionary (https://registry.khronos.org/webgl/specs/latest/1.0/#5.2).</summary>
+    /// <exception cref="TypeErrorException">The value cannot be converted to the dictionary.</exception>
+    WebGLContextAttributes ToWebGLContextAttributes(object? value);
 }
 
 /// <summary>
@@ -154,6 +162,21 @@ internal sealed class DotNetScriptValueOperations : IScriptValueOperations
     // The .NET code gives the dictionary itself
     public NdefMessageInit ToNdefMessageInit(object? value)
         => value as NdefMessageInit ?? throw new TypeErrorException("The data of the NDEF record is not an NDEFMessageInit");
+
+    // The .NET code gives the dictionaries themselves; null is the default dictionary
+    public CanvasRenderingContext2DSettings ToCanvasRenderingContext2DSettings(object? value) => value switch
+    {
+        null => new CanvasRenderingContext2DSettings(),
+        CanvasRenderingContext2DSettings settings => settings,
+        _ => throw new TypeErrorException("The options are not a CanvasRenderingContext2DSettings"),
+    };
+
+    public WebGLContextAttributes ToWebGLContextAttributes(object? value) => value switch
+    {
+        null => new WebGLContextAttributes(),
+        WebGLContextAttributes attributes => attributes,
+        _ => throw new TypeErrorException("The options are not a WebGLContextAttributes"),
+    };
 
     /// <summary>
     /// Converts a value to a string; a list is the strings of its elements joined by commas, and a list that contains itself

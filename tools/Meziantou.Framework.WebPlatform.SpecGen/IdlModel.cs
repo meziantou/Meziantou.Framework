@@ -386,6 +386,7 @@ internal sealed partial class IdlModel
         AddFontFaceDescriptorsSizeAdjust(model);
         AddUIEventPseudoTarget(model);
         AddContainerQueryListChangeEvent(model);
+        AddWebGLDrawingBufferToneMapping(model);
         MakeScreenAnEventTarget(model);
         AddPaintWorkletExtensions(model);
         AddMediaSourceHandleToMediaProvider(model);
@@ -1600,6 +1601,48 @@ internal sealed partial class IdlModel
             Href = list.Href,
             SpecUrl = list.SpecUrl,
         };
+    }
+
+    /// <summary>
+    /// The drawingBufferToneMapping() method of the WebGL contexts, which Chromium implements
+    /// (https://github.com/ccameron-chromium/webgpu-hdr/blob/main/EXPLAINER.md) and webgl/drawingBufferToneMapping.html tests,
+    /// but that no specification defines:
+    /// <code>
+    /// partial interface mixin WebGLRenderingContextBase {
+    ///   CanvasToneMapping drawingBufferToneMapping(optional CanvasToneMapping toneMapping);
+    /// };
+    /// It is added to the interfaces that include the mixin too, as the patches run after the mixins are resolved.
+    /// </code>
+    /// </summary>
+    private static void AddWebGLDrawingBufferToneMapping(IdlModel model)
+    {
+        if (!model.Definitions.TryGetValue("WebGLRenderingContextBase", out var definition) || definition.Members.Exists(m => m.Name == "drawingBufferToneMapping"))
+            return;
+
+        var member = new IdlMember
+        {
+            Kind = IdlMemberKind.Operation,
+            Name = "drawingBufferToneMapping",
+            Type = new IdlType { Name = "CanvasToneMapping" },
+            Arguments =
+            [
+                new IdlArgument { Name = "toneMapping", Type = new IdlType { Name = "CanvasToneMapping" }, Optional = true },
+            ],
+            Href = "https://github.com/ccameron-chromium/webgpu-hdr/blob/main/EXPLAINER.md#webgl",
+            Source = "webgl1",
+            DeclaringDefinition = definition.Name,
+            ExperimentalApi = "WebGLDrawingBufferToneMapping",
+        };
+
+        // The members of the mixins are already copied to the interfaces that include them
+        definition.Members.Add(member);
+        foreach (var name in (ReadOnlySpan<string>)["WebGLRenderingContext", "WebGL2RenderingContext"])
+        {
+            if (model.Definitions.TryGetValue(name, out var context))
+            {
+                context.Members.Add(member);
+            }
+        }
     }
 
     /// <summary>

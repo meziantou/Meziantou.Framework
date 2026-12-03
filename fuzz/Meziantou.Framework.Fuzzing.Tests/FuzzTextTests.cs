@@ -33,4 +33,12 @@ public sealed class FuzzTextTests
         var target = new FuzzTarget("test", _ => { }) { Dictionary = ["a\"b", "\\", "\n\u00E9"] };
         Assert.Equal("\"a\\x22b\"\n\"\\x5C\"\n\"\\x0A\\xC3\\xA9\"\n", FuzzProgram.GetDictionary(target));
     }
+
+    [Fact]
+    public void DictionaryWritesInvalidBytesAsIs()
+    {
+        // A token of bytes that are not UTF-8 (a JPEG marker), and surrogates that are not invalid bytes
+        var target = new FuzzTarget("test", _ => { }) { Dictionary = [FuzzText.Decode([0xFF, 0xD8, (byte)'a']), new string([(char)0xD83D, (char)0xDCFF, (char)0xDC00])] };
+        Assert.Equal("\"\\xFF\\xD8a\"\n\"\\xF0\\x9F\\x93\\xBF\\xED\\xB0\\x80\"\n", FuzzProgram.GetDictionary(target));
+    }
 }

@@ -1,6 +1,6 @@
 <Project Sdk="Meziantou.NET.Sdk">
   <!--
-    SharpFuzz targets of Meziantou.Framework.Imaging: the Radiance HDR, PSD, DDS, DPX, Cineon, Netpbm and KTX 2.0 codecs, the DNG decoder, the BC1 to BC7 block decoders, the image data of PNG files, the lossy GIF compression, the separate planes of the TIFF encoder, the JPEG 2000 encoder, the processing operations, the strokes, the optimal line breaking, the texts drawn from glyph masks, the text watermarks, the ICC profiles of color conversion, the CSS colors, the edits of EXIF blocks, and the layers and optimized animations of JPEG XL. The other codecs
+    SharpFuzz targets of Meziantou.Framework.Imaging: the Radiance HDR, PSD, DDS, DPX, Cineon, Netpbm and KTX 2.0 codecs, the decoders of raw JPEG, PNG, GIF, WebP and TIFF files, the DNG decoder, the BC1 to BC7 block decoders, the image data of PNG files, the lossy GIF compression, the separate planes of the TIFF encoder, the JPEG 2000 encoder, the processing operations, the strokes, the optimal line breaking, the texts drawn from glyph masks, the text watermarks, the ICC profiles of color conversion, the CSS colors, the edits of EXIF blocks, and the layers and optimized animations of JPEG XL. The other codecs
     are fuzzed by Meziantou.Framework.Imaging.FuzzTests, over the golden corpus. See fuzz/README.md.
   -->
   <PropertyGroup>
@@ -40,6 +40,22 @@
     <!-- The seeds of imaging-jxl-layers-load, after the layered files it generates: the JPEG XL files of the golden corpus -->
     <JpegXlSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\jxl\*.jxl" />
     <EmbeddedResource Include="@(JpegXlSeed)" LogicalName="Seeds/jxl/%(Filename)%(Extension)" Link="Seeds\jxl\%(Filename)%(Extension)" />
+
+    <!-- The seeds of imaging-jpeg, imaging-png, imaging-gif and imaging-webp: the files of the golden corpus, valid and invalid, and the regressions of the Imaging fuzz tests -->
+    <RawImageSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\jpeg\*.jpg" SeedDirectory="jpeg" SeedPrefix="" />
+    <RawImageSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\invalid\jpeg\*.jpg" SeedDirectory="jpeg" SeedPrefix="invalid-" />
+    <RawImageSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\png\*.png" SeedDirectory="png" SeedPrefix="" />
+    <RawImageSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\apng\*.png" SeedDirectory="png" SeedPrefix="apng-" />
+    <RawImageSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\invalid\png\*.png" SeedDirectory="png" SeedPrefix="invalid-" />
+    <RawImageSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\gif\*.gif" SeedDirectory="gif" SeedPrefix="" />
+    <RawImageSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\invalid\gif\*.gif" SeedDirectory="gif" SeedPrefix="invalid-" />
+    <RawImageSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\webp\*.webp" SeedDirectory="webp" SeedPrefix="" />
+    <RawImageSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\invalid\webp\*.webp" SeedDirectory="webp" SeedPrefix="invalid-" />
+    <RawImageSeed Include="..\Meziantou.Framework.Imaging.FuzzTests\FuzzRegressions\*.jpg" SeedDirectory="jpeg" SeedPrefix="regression-" />
+    <RawImageSeed Include="..\Meziantou.Framework.Imaging.FuzzTests\FuzzRegressions\*.png" SeedDirectory="png" SeedPrefix="regression-" />
+    <!-- The seeds of imaging-tiff, with the pages that the target writes with the encoder -->
+    <RawImageSeed Include="..\Meziantou.Framework.Imaging.FuzzTests\FuzzRegressions\*.tif" SeedDirectory="tiff" SeedPrefix="regression-" />
+    <EmbeddedResource Include="@(RawImageSeed)" LogicalName="Seeds/%(SeedDirectory)/%(SeedPrefix)%(Filename)%(Extension)" Link="Seeds\%(SeedDirectory)\%(SeedPrefix)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

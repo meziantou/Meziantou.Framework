@@ -124,7 +124,7 @@ public static class FuzzProgram
         foreach (var token in target.Dictionary.Distinct(StringComparer.Ordinal))
         {
             builder.Append('"');
-            foreach (var b in FuzzText.Encode(token))
+            foreach (var b in EncodeToken(token))
             {
                 if (b is >= 0x20 and < 0x7F and not (byte)'"' and not (byte)'\\')
                 {
@@ -140,6 +140,29 @@ public static class FuzzProgram
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// Encodes a token as <see cref="FuzzText.Encode"/> does, except that an unpaired surrogate from U+DC80 to U+DCFF is the
+    /// invalid byte that <see cref="FuzzText.Decode"/> turns into it: the tokens of binary formats hold any byte, and a
+    /// text target decodes that byte to the same surrogate.
+    /// </summary>
+    private static List<byte> EncodeToken(string token)
+    {
+        var bytes = new List<byte>(token.Length);
+        var start = 0;
+        for (var i = 0; i < token.Length; i++)
+        {
+            if (token[i] is >= '\uDC80' and <= '\uDCFF' && (i == 0 || !char.IsHighSurrogate(token[i - 1])))
+            {
+                bytes.AddRange(FuzzText.Encode(token[start..i]));
+                bytes.Add((byte)(token[i] - 0xDC00));
+                start = i + 1;
+            }
+        }
+
+        bytes.AddRange(FuzzText.Encode(token[start..]));
+        return bytes;
     }
 
     private static int WriteSeeds(FuzzTarget target, string directory)

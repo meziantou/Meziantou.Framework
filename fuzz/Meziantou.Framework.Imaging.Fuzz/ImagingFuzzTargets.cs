@@ -4,7 +4,8 @@ using Meziantou.Framework.Fuzzing;
 namespace Meziantou.Framework.Imaging.Fuzz;
 
 /// <summary>
-/// The Radiance HDR, PSD, DNG, DDS, DPX, Cineon, Netpbm and KTX 2.0 codecs of <c>Meziantou.Framework.Imaging</c> (and the
+/// The Radiance HDR, PSD, DNG, DDS, DPX, Cineon, Netpbm and KTX 2.0 codecs of <c>Meziantou.Framework.Imaging</c>, the
+/// decoders of raw JPEG, PNG, GIF, WebP and TIFF files (and the
 /// decoders of the BC1 to BC7 blocks, and the encoders of the BCn, ETC2, EAC and ASTC blocks), the OpenEXR encoder (its
 /// tiles, levels and compressions), the image data of PNG files (inflation and
 /// reconstruction), the lossy compression of its GIF encoder, the separate planes of its TIFF encoder, the structure of the outputs of its JPEG 2000 encoder, and its processing
@@ -45,6 +46,11 @@ public static partial class ImagingFuzzTargets
         new("imaging-cineon", CineonTarget) { Seeds = GetCineonSeeds, Dictionary = DpxTokens },
         new("imaging-pnm", PnmTarget) { Seeds = GetPnmSeeds, Dictionary = PnmTokens },
         new("imaging-ktx2", Ktx2Target) { Seeds = GetKtx2Seeds, Dictionary = Ktx2Tokens },
+        new("imaging-jpeg", JpegDecoderTarget) { Seeds = GetJpegDecoderSeeds, Dictionary = JpegDecoderTokens },
+        new("imaging-png", PngDecoderTarget) { Seeds = GetPngDecoderSeeds, Dictionary = PngDecoderTokens },
+        new("imaging-gif", GifDecoderTarget) { Seeds = GetGifDecoderSeeds, Dictionary = GifDecoderTokens },
+        new("imaging-webp", WebPDecoderTarget) { Seeds = GetWebPDecoderSeeds, Dictionary = WebPDecoderTokens },
+        new("imaging-tiff", TiffDecoderTarget) { Seeds = GetTiffDecoderSeeds, Dictionary = TiffDecoderTokens },
         new("imaging-psd-encoder", PsdEncoderTarget) { Seeds = GetPsdEncoderSeeds, Dictionary = Tokens },
         new("imaging-dng-encoder", DngEncoderTarget) { Seeds = GetDngEncoderSeeds, Dictionary = Tokens },
         new("imaging-cineon-encoder", CineonEncoderTarget) { Seeds = GetCineonEncoderSeeds, Dictionary = Tokens },

@@ -309,7 +309,7 @@
     ]
   },
   {
-    "reason": "Library deviation: an option element in a selectedcontent element is not an option of the select element (see whatwg/html#13038), so it is not replaced by the clone of the selected option; Chromium replaces the contents of the selectedcontent element",
+    "reason": "Chromium deviation: an option element in a selectedcontent element is not an option of the select element (whatwg/html#12430, which fixed whatwg/html#13038), so it is not replaced by the clone of the selected option; Chromium replaces the contents of the selectedcontent element",
     "reproductions": [
       {
         "mode": "",

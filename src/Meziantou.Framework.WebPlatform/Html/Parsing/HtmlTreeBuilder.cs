@@ -654,6 +654,10 @@ internal sealed partial class HtmlTreeBuilder
         {
             obj.IsOnStackOfOpenElements = true;
         }
+        else if (element is HtmlSelectElement select)
+        {
+            select.OnPushedOntoStackOfOpenElements();
+        }
     }
 
     /// <summary>Called when an element is popped off the stack of open elements.</summary>
@@ -669,6 +673,11 @@ internal sealed partial class HtmlTreeBuilder
         if (element is HtmlOptionElement option)
         {
             option.UpdateDescendantSelectedContentElements();
+        }
+        else if (element is HtmlSelectElement select)
+        {
+            // https://html.spec.whatwg.org/multipage/form-elements.html#the-select-element: the children parsed steps
+            select.OnPoppedOffStackOfOpenElements();
         }
 
         // A template that patches content and is popped without its end tag (e.g. at the end of the input) removes its

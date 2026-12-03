@@ -330,6 +330,10 @@ internal sealed class XmlTreeBuilder
             {
                 obj.IsOnStackOfOpenElements = true;
             }
+            else if (element is HtmlSelectElement select)
+            {
+                select.OnPushedOntoStackOfOpenElements();
+            }
 
             _openNodes.Push(_current);
             _current = element;
@@ -359,6 +363,11 @@ internal sealed class XmlTreeBuilder
         else if (element is HtmlStyleElement or SvgStyleElement)
         {
             element.OnStyleElementStackOfOpenElementsChanged(onStack: false);
+        }
+        else if (element is HtmlSelectElement select)
+        {
+            // https://html.spec.whatwg.org/multipage/form-elements.html#the-select-element: the children parsed steps
+            select.OnPoppedOffStackOfOpenElements();
         }
 
         // https://html.spec.whatwg.org/multipage/xhtml.html#parsing-xhtml-documents: when the end tag of a script element is

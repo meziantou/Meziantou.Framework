@@ -1088,4 +1088,33 @@ public sealed class WebAudioTests : IDisposable
             }
         }
     }
+
+    [Fact]
+    public async Task AudioBufferSourceNode_PlaysTheFramesOfTheBuffer()
+    {
+        // At the sample rate of the context, the frames of the buffer are played from the offset, until the end of the duration
+        // (the times are whole frames)
+        const float SampleRate = 8192;
+        var buffer = new AudioBuffer(new AudioBufferOptions { NumberOfChannels = 3, Length = 1000, SampleRate = SampleRate });
+        for (var c = 0; c < 3; c++)
+        {
+            var samples = buffer.GetChannelData(c);
+            for (var i = 0; i < samples.Length; i++)
+            {
+                samples[i] = MathF.Sin((i * 0.37f) + c);
+            }
+        }
+
+        var context = new OfflineAudioContext(3, 2000, SampleRate);
+        var source = new AudioBufferSourceNode(context, new AudioBufferSourceOptions { Buffer = buffer });
+        source.Connect(context.Destination);
+        source.Start(when: 200 / SampleRate, offset: 30 / SampleRate, duration: 555 / SampleRate);
+        var rendered = await context.StartRendering();
+        for (var c = 0; c < 3; c++)
+        {
+            var expected = new float[2000];
+            buffer.GetChannelData(c).Slice(30, 555).CopyTo(expected.AsSpan(200));
+            Assert.Equal(expected, rendered.GetChannelData(c).ToArray());
+        }
+    }
 }

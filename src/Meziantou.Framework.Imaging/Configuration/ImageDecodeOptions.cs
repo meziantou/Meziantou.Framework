@@ -84,7 +84,9 @@ public sealed class ImageDecodeOptions
     /// computed from fewer samples than a full decode, for less time and memory, by the formats that support it (see the
     /// format reference of the readme). The pixels are close to a resize of the full image, not equal to it; an interlaced
     /// PNG image gives the pixel at the top left of each block, from its first Adam7 passes. The metadata is the one of the
-    /// file, like after a resize.
+    /// file, like after a resize. A JPEG 2000 image is reduced on its reference grid, as the format defines it: an image
+    /// that does not start at a multiple of <see cref="ScaleDenominator"/> on the grid can have one pixel less in a
+    /// dimension (<c>ceil(x1 / ScaleDenominator) - ceil(x0 / ScaleDenominator)</c>).
     /// </para>
     /// <para>
     /// A file that cannot be decoded at this scale (a format that only decodes at full resolution, or a scale that the file

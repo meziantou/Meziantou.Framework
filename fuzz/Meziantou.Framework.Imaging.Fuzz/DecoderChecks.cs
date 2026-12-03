@@ -15,12 +15,14 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// <item><description>the sequential reader returns the frames, the durations and the poster of the <see cref="Rgba64"/> load,
 /// and fails when it fails (never a clean end on malformed data); the random-access formats refuse the reader;</description></item>
 /// <item><description>a collection is the same from a span and from a stream, rejects the formats that store one image, and
-/// its default entry is the image of the load.</description></item>
+/// its default entry is the image of the load;</description></item>
+/// <item><description>the decoding options (frame limit, region, scale, target size), JPEG XL transcoding and the OpenEXR
+/// options agree with the load (DecoderChecks.Options.cs).</description></item>
 /// </list>
 /// The way the reader reads (short reads, a destination image, the refinements of the frames, the poster) depends on the length
 /// of the input.
 /// </summary>
-internal static class DecoderChecks
+internal static partial class DecoderChecks
 {
     private const int MaxDecodedEntries = 8;
 
@@ -152,6 +154,22 @@ internal static class DecoderChecks
         }
 
         CheckCollection(input, detected, eager, full);
+
+        // The decoding options (DecoderChecks.Options.cs)
+        if (eager.Succeeded)
+        {
+            CheckOptions(input, detected, eager.Value!);
+        }
+
+        if (detected is ImageFormat.Jpeg or ImageFormat.JpegXl)
+        {
+            CheckTranscoding(input, detected);
+        }
+
+        if (detected == ImageFormat.OpenExr)
+        {
+            CheckOpenExrOptions(input, eager);
+        }
     }
 
     private static void CheckCollection(byte[] input, ImageFormat detected, Outcome<DecodedSummary> eager, Outcome<ImageInfo> full)

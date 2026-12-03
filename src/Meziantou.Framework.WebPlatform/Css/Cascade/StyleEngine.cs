@@ -3609,7 +3609,7 @@ internal sealed partial class StyleEngine
             {
                 // The declarations parsed before a change of the base URL keep the base URL they were parsed with: they are
                 // in separate blocks of the same precedence (the names of the declarations of a block are distinct)
-                foreach (var group in declarations.GroupBy(d => d.GetBaseUrl(_document) ?? currentBaseUrl, StringComparer.Ordinal))
+                foreach (var group in GroupByBaseUrl(declarations, currentBaseUrl))
                 {
                     AddStyleAttributeBlocks(blocks, [.. group], depth, string.Equals(group.Key, currentBaseUrl, StringComparison.Ordinal) ? source : CascadedValueSource.Create(group.Key, root, mixin: null));
                 }
@@ -4298,6 +4298,10 @@ internal sealed partial class StyleEngine
 
         return false;
     }
+
+    // The closure is created in its own method: it would otherwise be allocated by each cascade, for the elements without style attribute too
+    private IEnumerable<IGrouping<string?, CssDeclarationEntry>> GroupByBaseUrl(List<CssDeclarationEntry> declarations, string? currentBaseUrl) =>
+        declarations.GroupBy(d => d.GetBaseUrl(_document) ?? currentBaseUrl, StringComparer.Ordinal);
 
     private static void AddStyleAttributeBlocks(List<MatchedBlock> blocks, List<CssDeclarationEntry> declarations, int depth, CascadedValueSource? source)
     {

@@ -470,11 +470,22 @@ public sealed class WasiImplementationTests
     public void HostFileSystem_CanBeTheRootOfTheVolume()
     {
         using var directory = TemporaryDirectory.Create();
-        string file = directory.CreateTextFile("file.txt", "content");
-        var root = Path.GetPathRoot(file)!;
+        var file = directory.CreateTextFile("file.txt", "content");
+
+        // The file system never follows a link of a path (the temporary directory of macOS is in /var, a link to
+        // /private/var): the path of the file is the path without links
+        Assert.True(file.TryGetCanonicalPath(out var canonicalFile));
+        var root = Path.GetPathRoot(canonicalFile.Value.Value)!;
         var fileSystem = new WasiHostFileSystem(root, isReadOnly: true);
-        var path = Path.GetRelativePath(root, file).Replace('\\', '/');
+        var path = Path.GetRelativePath(root, canonicalFile.Value.Value).Replace('\\', '/');
         Assert.Equal(WasiFileType.RegularFile, fileSystem.GetStat(path)?.Type);
+
+        // On Windows, the paths differ only by the short names (8.3) of the directories, which are not links
+        if (OperatingSystem.IsMacOS())
+        {
+            var original = Path.GetRelativePath(root, file.Value).Replace('\\', '/');
+            Assert.Equal(WasiErrno.NotCapable, Assert.Throws<WasiException>(() => fileSystem.GetStat(original)).Errno);
+        }
     }
 
     [Fact]

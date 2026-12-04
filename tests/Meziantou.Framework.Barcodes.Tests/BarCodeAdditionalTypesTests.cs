@@ -772,6 +772,49 @@ public class BarCodeAdditionalTypesTests
         Assert.Equal("(93)2" + value, result.Text);
     }
 
+    [Theory]
+    [InlineData("8020600696033", "(01)80206006960331")]
+    [InlineData("4252116464461", "(01)42521164644610")]
+    public void CreateGs1DataBarStackedOmnidirectional_TopRowAlsoReadAsCodabar_IsDecoded(string gtin, string expected)
+    {
+        // The top row also reads as the Codabar "D$D", which has no check character
+        var barcode = Barcode.CreateGs1DataBarStackedOmnidirectional(gtin);
+
+        var result = BarcodeDecoder.Decode(barcode);
+
+        Assert.Equal((BarcodeType.Gs1DataBarStackedOmnidirectional, expected), (result.Type, result.Text));
+
+        // The Codabar read inside the symbol is not a result
+        var lines = new List<int[]>();
+        for (var row = 0; row < barcode.Height; row++)
+        {
+            var runs = new List<int> { 10 };
+            for (var column = 0; column < barcode.Width; column++)
+            {
+                if (barcode[row, column] != (runs.Count % 2 == 0))
+                {
+                    runs.Add(0);
+                }
+
+                runs[^1]++;
+            }
+
+            if (runs.Count % 2 == 0)
+            {
+                runs.Add(10);
+            }
+            else
+            {
+                runs[^1] += 10;
+            }
+
+            lines.Add([.. runs]);
+        }
+
+        var results = BarcodeDecoder.DecodeScanLines(lines);
+        Assert.Equal([(BarcodeType.Gs1DataBarStackedOmnidirectional, expected)], results.Select(item => (item.Type, item.Text)).ToArray());
+    }
+
     [Fact]
     public void CreateGs1DataBarExpandedStacked_SeparatorPatternIsNotReadAsARow()
     {

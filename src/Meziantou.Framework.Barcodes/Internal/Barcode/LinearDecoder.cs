@@ -52,10 +52,15 @@ internal static class LinearDecoder
             }
         }
 
+        var resultCount = results.Count;
         AssembleStackedOmnidirectional(halves, results, scanLines.Count);
+        var stacked = results[resultCount..];
+        results.RemoveAll(result => IsWithoutCheckCharacter(result.Type) && stacked.Exists(symbol => symbol.FirstScanLine <= result.FirstScanLine && result.LastScanLine <= symbol.LastScanLine && symbol.Start <= result.Start && result.End <= symbol.End));
         AssembleExpanded(expandedRows, results);
         return results;
     }
+
+    private static bool IsWithoutCheckCharacter(BarcodeType type) => type is BarcodeType.Codabar or BarcodeType.Code39 or BarcodeType.Itf;
 
     private static void ScanLineSymbols(ScanLine line, bool isReversed, int lineIndex, long totalWidth, List<BarcodeDecodeResult> results, List<(DataBarDecoder.Half Half, int Line, long Start, long End)> halves, List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)> expandedRows)
     {
@@ -120,7 +125,7 @@ internal static class LinearDecoder
 
             // A symbology without check character can read the bars of a row of a GS1 DataBar Expanded Stacked symbol (a row of
             // Codabar): the row, whose finder patterns are checked, is read instead
-            if (match is { Type: BarcodeType.Codabar or BarcodeType.Code39 or BarcodeType.Itf } && DataBarExpandedDecoder.TryReadRow(compensated ?? line, start) is not null)
+            if (match is not null && IsWithoutCheckCharacter(match.Type) && DataBarExpandedDecoder.TryReadRow(compensated ?? line, start) is not null)
             {
                 match = null;
             }
@@ -129,6 +134,14 @@ internal static class LinearDecoder
             {
                 var (from, to) = GetRange(match.Start, match.End);
                 AddResult(results, match.Type, match.Text, lineIndex, lineIndex, from, to);
+
+                // It can also read the bars of a row of a GS1 DataBar Stacked symbol (a Codabar in the top row): the half is a
+                // candidate too, and the stacked symbol, whose checksum matches, replaces the symbols read inside it
+                if (IsWithoutCheckCharacter(match.Type) && DataBarDecoder.TryReadHalf(compensated ?? line, start) is { } weakHalf)
+                {
+                    var (halfFrom, halfTo) = GetRange(weakHalf.Start, weakHalf.End);
+                    halves.Add((weakHalf, lineIndex, halfFrom, halfTo));
+                }
 
                 // Continue after the symbol: the next dark run
                 start = match.End - (ScanLine.IsDark(match.End) ? 2 : 1);

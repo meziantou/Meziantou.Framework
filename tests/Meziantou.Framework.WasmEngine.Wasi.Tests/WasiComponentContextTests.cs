@@ -610,6 +610,49 @@ public sealed class WasiComponentContextTests
     [InlineData("[fe80::1%aéb]", false)]
     public void HttpSyntax_AuthorityWithIPv6Address(string authority, bool valid) => Assert.Equal(valid, Components.WasiHttpSyntax.IsValidAuthority(authority));
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Files_OpenDirectoryReplacedByASymbolicLinkCannotLeaveTheDirectory(bool rename)
+    {
+        using var directory = TemporaryDirectory.Create();
+        directory.CreateTextFile("secret.txt", "secret");
+        try
+        {
+            File.CreateSymbolicLink(directory.GetFullPath("probe"), "target");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            global::Xunit.Assert.Skip("This machine does not allow creating symbolic links");
+        }
+
+        var fileSystem = new WasiHostFileSystem(directory.CreateDirectory("root"));
+        var root = new Components.WasiFileDescriptor(fileSystem, "", isDirectory: true, stream: null, canRead: true, canWrite: false, canMutate: true);
+        Components.WasiComponentFiles.CreateDirectoryAt(root, "a");
+        var held = Components.WasiComponentFiles.OpenAt(root, follow: false, "a", create: false, mustBeDirectory: true, exclusive: false, truncate: false, read: true, write: false, mutate: true);
+        if (rename)
+        {
+            Components.WasiComponentFiles.RenameAt(root, "a", root, "moved");
+        }
+        else
+        {
+            Components.WasiComponentFiles.RemoveDirectoryAt(root, "a");
+        }
+
+        // The component puts a link to the parent of the root at the path of the directory it holds open: the link is
+        // created in a subdirectory, where its target is the root, then moved to the root
+        Components.WasiComponentFiles.CreateDirectoryAt(root, "d");
+        Components.WasiComponentFiles.SymlinkAt(root, "..", "d/link");
+        Components.WasiComponentFiles.RenameAt(root, "d/link", root, "a");
+
+        Assert.Equal(WasiErrno.NotCapable, Assert.Throws<WasiException>(() => Components.WasiComponentFiles.OpenAt(held, follow: true, "secret.txt", create: false, mustBeDirectory: false, exclusive: false, truncate: false, read: true, write: false, mutate: false)).Errno);
+        Assert.Equal(WasiErrno.NotCapable, Assert.Throws<WasiException>(() => Components.WasiComponentFiles.OpenAt(held, follow: true, "created.txt", create: true, mustBeDirectory: false, exclusive: false, truncate: true, read: false, write: true, mutate: false)).Errno);
+        Assert.False(File.Exists(directory.GetFullPath("created.txt")));
+        Assert.Equal(WasiErrno.NotCapable, Assert.Throws<WasiException>(() => Components.WasiComponentFiles.StatAt(held, follow: true, "secret.txt")).Errno);
+        Assert.Equal(WasiErrno.NotCapable, Assert.Throws<WasiException>(() => Components.WasiComponentFiles.ReadDirectory(held)).Errno);
+        Assert.Equal(WasiErrno.NotPermitted, Assert.Throws<WasiException>(() => Components.WasiComponentFiles.SymlinkAt(root, "../secret.txt", "escape")).Errno);
+    }
+
     [Fact]
     public void HttpSyntax()
     {

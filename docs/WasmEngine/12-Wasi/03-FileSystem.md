@@ -136,6 +136,15 @@ outside of its directories:
 - WASI follows the symbolic links itself, with the same rule: a link that leaves the directory, or whose target is
   absolute, fails with `notcapable`. A chain of more than 32 links fails with `loop`. The program cannot create a link
   whose target is absolute (`perm`), including a drive or a share on Windows (`C:/`, `//server/share`).
+- A directory that the program opened stays a directory: when the program removes or renames it and puts a symbolic link
+  at its path, the paths relative to the directory and the listing of the directory fail with `notcapable`. WASI checks
+  the path of the directory from the root again before each use.
+- [WasiHostFileSystem](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostFileSystem) never lets the operating system
+  follow a symbolic link: a path that goes through a link, or that opens or lists a link, fails with `notcapable`. It
+  also refuses to create a link whose `..` climb above the directory, counted from the location of the link (`perm`), as
+  the programs of your machine would follow it. The program can still move a link, or the directory that holds it, to a
+  place where its target is outside of the directory: do not let the programs of your machine follow the links of a
+  directory that an untrusted program can change.
 - The paths are UTF-8 without null characters (`ilseq`, `inval`), and 4,096 bytes at most (`nametoolong`).
 - On Windows, [WasiHostFileSystem](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostFileSystem) also rejects the names
   that Windows would read differently (`\`, `:`, `*`, `?`, `"`, `<`, `>`, `|`, the control characters, the device names
@@ -150,7 +159,8 @@ give the program a directory that untrusted processes can change.
 
 Derive from [WasiFileSystem](cref:Meziantou.Framework.WasmEngine.Wasi.WasiFileSystem) to give the program other files,
 such as the entries of an archive or a database. Its methods receive canonical paths: relative to its root, separated by
-`/`, without `.`, `..` or empty segments, and already resolved by WASI. Throw a
+`/`, without `.`, `..` or empty segments, and already resolved by WASI: the entries before the last one are directories,
+never symbolic links. Throw a
 [WasiException](cref:Meziantou.Framework.WasmEngine.Wasi.WasiException) to return a precise
 [WasiErrno](cref:Meziantou.Framework.WasmEngine.Wasi.WasiErrno) to the program; the other exceptions of I/O are converted
 to the closest code.

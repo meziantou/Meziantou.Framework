@@ -22,8 +22,19 @@ internal sealed class WasiFileDescriptor(WasiFileSystem fileSystem, string path,
     /// <summary>The serial number of the file when it was opened, or 0 (a directory, or a file system without serial numbers).</summary>
     public ulong Inode { get; } = isDirectory ? 0 : fileSystem.GetStat(path)?.Inode ?? 0;
 
-    /// <summary>Returns the entry at the path of the descriptor, or null when the component moved or deleted the file: the path then designates another file, or none.</summary>
-    public WasiFileStat? GetEntry() => FileSystem.GetStat(Path) is { } stat && (Inode == 0 || stat.Inode == Inode) ? stat : null;
+    /// <summary>
+    /// Returns the entry at the path of the descriptor, or null when the component moved or deleted the file: the path
+    /// then designates another file, or none, or goes through a symbolic link that replaced a directory.
+    /// </summary>
+    public WasiFileStat? GetEntry()
+    {
+        // The path of a directory must still designate a directory, and the parent of a file a directory: the component
+        // can replace them with a symbolic link, which WASI does not follow
+        if (WasiPaths.CheckDirectory(FileSystem, IsDirectory ? Path : WasiPaths.GetParent(Path)) != WasiErrno.Success)
+            return null;
+
+        return FileSystem.GetStat(Path) is { } stat && (Inode == 0 || stat.Inode == Inode) ? stat : null;
+    }
 
     public bool IsClosed { get; private set; }
 
@@ -204,6 +215,7 @@ internal static class WasiComponentFiles
         if (!descriptor.CanRead)
             throw new WasiException(WasiErrno.BadFileDescriptor);
 
+        directory.EnsureDirectory();
         return [.. directory.FileSystem.EnumerateDirectory(directory.Path).OrderBy(entry => entry.Name, StringComparer.Ordinal)];
     }
 
@@ -458,7 +470,7 @@ internal static class WasiComponentFiles
             return true;
 
         // The hard links of a file are the same object: the serial numbers of their entries are the same
-        return left.FileSystem.GetStat(left.Path) is { Inode: not 0 and var inode } && right.FileSystem.GetStat(right.Path) is { } rightStat && rightStat.Inode == inode;
+        return left.GetEntry() is { Inode: not 0 and var inode } && right.GetEntry() is { } rightStat && rightStat.Inode == inode;
     }
 }
 

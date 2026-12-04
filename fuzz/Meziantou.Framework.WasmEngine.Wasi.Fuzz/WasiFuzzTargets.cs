@@ -568,6 +568,39 @@ public static class WasiFuzzTargets
             .Call(Call.PathRename, root, hardLink, hardLinkLength, root, escape, escapeLength);
         yield return new FuzzSeed("links", links.ToArray());
 
+        // A directory held open, removed or renamed, then replaced with a link to the parent of the root
+        foreach (var rename in new[] { false, true })
+        {
+            var replaced = new CallWriter();
+            var (held, heldLength) = replaced.String("a");
+            var (moved, movedLength) = replaced.String("moved");
+            var (parent, parentLength) = replaced.String("d");
+            var (up, upLength) = replaced.String("..");
+            var (parentLink, parentLinkLength) = replaced.String("d/link");
+            var (secret, secretLength) = replaced.String("secret.txt");
+            replaced
+                .Call(Call.PathCreateDirectory, root, held, heldLength)
+                .Call(Call.PathOpen, root, (byte)1, held, heldLength, (ushort)WasiRights.OpenDirectory, WasiRights.Directory, AllRights, (ushort)0, (ushort)64);
+            if (rename)
+            {
+                replaced.Call(Call.PathRename, root, held, heldLength, root, moved, movedLength);
+            }
+            else
+            {
+                replaced.Call(Call.PathRemoveDirectory, root, held, heldLength);
+            }
+
+            replaced
+                .Call(Call.PathCreateDirectory, root, parent, parentLength)
+                .Call(Call.PathSymlink, up, upLength, root, parentLink, parentLinkLength)
+                .Call(Call.PathRename, root, parentLink, parentLinkLength, root, held, heldLength)
+                .Call(Call.PathOpen, new Fd(5), (byte)1, secret, secretLength, (ushort)0, AllRights, AllRights, (ushort)0, (ushort)64)
+                .Call(Call.PathOpen, new Fd(5), (byte)1, secret, secretLength, (ushort)(WasiRights.OpenCreate | WasiRights.OpenTruncate), AllRights, AllRights, (ushort)0, (ushort)64)
+                .Call(Call.FdReaddir, (ushort)256, (ushort)512, (ushort)68, new Fd(5), (byte)0)
+                .Call(Call.FdFilestatGet, new Fd(5), (ushort)128);
+            yield return new FuzzSeed(rename ? "replaced-directory-rename" : "replaced-directory-remove", replaced.ToArray());
+        }
+
         // The standard streams, the arguments, the clocks, the random numbers, the rights, poll_oneoff and the exit
         var process = new CallWriter();
         var (message, messageLength) = process.String("output");

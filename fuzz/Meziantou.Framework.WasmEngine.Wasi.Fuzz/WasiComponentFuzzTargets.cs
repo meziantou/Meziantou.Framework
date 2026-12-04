@@ -198,6 +198,24 @@ internal static class WasiComponentFuzzTargets
             (Operation.OpenAt, 0, 0, 1, "escape"),
             (Operation.RenameAt, 0, 0, 0, "file.txt\n../moved"),
             (Operation.RemoveDirectoryAt, 0, 0, 0, ".."));
+
+        // A directory held open, removed or renamed, then replaced with a link to the parent of the root
+        foreach (var rename in new[] { false, true })
+        {
+            yield return Seed(rename ? "replaced-directory-rename" : "replaced-directory-remove",
+                (Operation.CreateDirectoryAt, 0, 0, 0, "a"),
+                (Operation.OpenAt, 0, 0, 4 | 128, "a"),
+                (rename ? Operation.RenameAt : Operation.RemoveDirectoryAt, 0, 0, 0, rename ? "a\nmoved" : "a"),
+                (Operation.CreateDirectoryAt, 0, 0, 0, "d"),
+                (Operation.SymlinkAt, 0, 0, 0, "..\nd/link"),
+                (Operation.RenameAt, 0, 0, 0, "d/link\na"),
+                (Operation.OpenAt, 1, 0, 1 | 32, "secret.txt"),
+                (Operation.OpenAt, 1, 0, 1 | 2 | 16 | 64, "secret.txt"),
+                (Operation.StatAt, 1, 0, 1, "secret.txt"),
+                (Operation.Stat, 1, 0, 0, ""),
+                (Operation.ReadDirectory, 1, 0, 0, ""),
+                (Operation.IsSameObject, 1, 0, 0, ""));
+        }
     }
 
     private static FuzzSeed Seed(string name, params (Operation Operation, byte Descriptor, byte Other, byte Flags, string Text)[] operations)

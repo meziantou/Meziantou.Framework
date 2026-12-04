@@ -12,6 +12,13 @@ namespace Meziantou.Framework.WasmEngine.Wasi;
 /// names that end with a dot or a space) on Windows, and checks that the full path of each file is inside the directory.
 /// </para>
 /// <para>
+/// The operating system never follows a symbolic link: a path whose entries before the last one are not all directories
+/// (a link, a junction) fails with <see cref="WasiErrno.NotCapable"/>, as does opening or listing a link. The module
+/// cannot create a link whose target is absolute, or whose <c>..</c> climb above the directory, counted from the location
+/// of the link (<see cref="WasiErrno.NotPermitted"/>). The module can still move a link, or a directory that holds one, to
+/// a place where its target is outside of the directory: the programs of the host that follow it then leave the directory.
+/// </para>
+/// <para>
 /// The checks and the operations are not atomic: a process of the host that replaces a directory of the file system with
 /// a link between the check and the operation could make the module access the target of the link. Do not give the
 /// module a directory that untrusted processes can change.
@@ -54,14 +61,20 @@ public sealed class WasiHostFileSystem : WasiFileSystem
             throw new WasiException(WasiErrno.ReadOnlyFileSystem);
     }
 
-    /// <summary>Returns the full path of a canonical path, after checking its names and that it is inside the root.</summary>
+    /// <summary>
+    /// Returns the full path of a canonical path, after checking its names, that it is inside the root, and that the
+    /// entries before the last one are directories, not links: the platform would follow a link, even to a file outside
+    /// of the directory.
+    /// </summary>
+    /// <exception cref="WasiException">An entry before the last one does not exist (<see cref="WasiErrno.NoEntry"/>), is not a directory (<see cref="WasiErrno.NotDirectory"/>), or is a link (<see cref="WasiErrno.NotCapable"/>).</exception>
     private string GetFullPath(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
         if (path.Length == 0)
             return _root;
 
-        foreach (var segment in path.Split('/'))
+        var segments = path.Split('/');
+        foreach (var segment in segments)
         {
             ValidateName(segment);
         }
@@ -76,7 +89,45 @@ public sealed class WasiHostFileSystem : WasiFileSystem
             throw new WasiException(WasiErrno.NotCapable);
         }
 
+        // The module can replace a directory with a link while it holds the directory open: WASI resolves the paths
+        // relative to the path of the directory, which then goes through the link
+        var parent = _root;
+        for (var i = 0; i < segments.Length - 1; i++)
+        {
+            parent = Path.Join(parent, segments[i]);
+            var info = new DirectoryInfo(parent);
+            var attributes = info.Attributes;
+            if ((int)attributes == -1)
+                throw new WasiException(WasiErrno.NoEntry);
+
+            if (attributes.HasFlag(FileAttributes.ReparsePoint) && info.LinkTarget is not null)
+                throw new WasiException(WasiErrno.NotCapable);
+
+            if (!attributes.HasFlag(FileAttributes.Directory))
+                throw new WasiException(WasiErrno.NotDirectory);
+        }
+
         return fullPath;
+    }
+
+    /// <summary>Returns the full path of a canonical path as <see cref="GetFullPath"/>, or null when an entry before the last one does not exist or is not a directory.</summary>
+    private string? GetFullPathOrNull(string path)
+    {
+        try
+        {
+            return GetFullPath(path);
+        }
+        catch (WasiException ex) when (ex.Errno is WasiErrno.NoEntry or WasiErrno.NotDirectory)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Throws when the last entry of a path is a symbolic link, which the operations of the platform would follow.</summary>
+    private static void ThrowIfSymbolicLink(string fullPath)
+    {
+        if (GetInfo(fullPath) is { LinkTarget: not null })
+            throw new WasiException(WasiErrno.NotCapable);
     }
 
     private static void ValidateName(string name)
@@ -140,8 +191,7 @@ public sealed class WasiHostFileSystem : WasiFileSystem
     /// <inheritdoc/>
     public override WasiFileStat? GetStat(string path)
     {
-        var fullPath = GetFullPath(path);
-        if (GetInfo(fullPath) is not { } info)
+        if (GetFullPathOrNull(path) is not { } fullPath || GetInfo(fullPath) is not { } info)
             return null;
 
         var type = GetFileType(info);
@@ -185,6 +235,7 @@ public sealed class WasiHostFileSystem : WasiFileSystem
         if (_isReadOnly && (access.HasFlag(FileAccess.Write) || mode is FileMode.Create or FileMode.CreateNew or FileMode.Truncate or FileMode.Append || (mode is FileMode.OpenOrCreate && !File.Exists(fullPath))))
             throw new WasiException(WasiErrno.ReadOnlyFileSystem);
 
+        ThrowIfSymbolicLink(fullPath);
         if (Directory.Exists(fullPath))
             throw new WasiException(WasiErrno.IsDirectory);
 
@@ -204,6 +255,7 @@ public sealed class WasiHostFileSystem : WasiFileSystem
     public override IEnumerable<WasiDirectoryEntry> EnumerateDirectory(string path)
     {
         var fullPath = GetFullPath(path);
+        ThrowIfSymbolicLink(fullPath);
         var directory = new DirectoryInfo(fullPath);
         if (!directory.Exists)
             throw new WasiException(File.Exists(fullPath) ? WasiErrno.NotDirectory : WasiErrno.NoEntry);
@@ -277,6 +329,11 @@ public sealed class WasiHostFileSystem : WasiFileSystem
         {
             directory.MoveTo(destination);
         }
+        else if (OperatingSystem.IsWindows() && info.Attributes.HasFlag(FileAttributes.Directory))
+        {
+            // A symbolic link to a directory is a directory for Windows: moving it moves the link, not its target
+            Directory.Move(source, destination);
+        }
         else
         {
             File.Move(source, destination);
@@ -329,6 +386,18 @@ public sealed class WasiHostFileSystem : WasiFileSystem
         // of the directory for the programs of the host that follow the link
         if (Path.IsPathRooted(hostTarget) || (OperatingSystem.IsWindows() && hostTarget.Contains(':', StringComparison.Ordinal)))
             throw new WasiException(WasiErrno.NotPermitted);
+
+        // Nor can the '..' of the target climb above the root, counted from the directory of the link
+        var depth = path.AsSpan().Count('/');
+        foreach (var segment in hostTarget.Split(OperatingSystem.IsWindows() ? ['\\', '/'] : ['/']))
+        {
+            if (segment is "" or ".")
+                continue;
+
+            depth += segment == ".." ? -1 : 1;
+            if (depth < 0)
+                throw new WasiException(WasiErrno.NotPermitted);
+        }
 
         // Windows has distinct links for the files and the directories: the link is a directory link when its target is a directory
         if (OperatingSystem.IsWindows() && Directory.Exists(Path.Join(Path.GetDirectoryName(fullPath), hostTarget)))

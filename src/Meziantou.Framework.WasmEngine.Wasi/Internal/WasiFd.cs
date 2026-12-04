@@ -49,8 +49,11 @@ internal sealed class WasiFileFd(WasiFileSystem fileSystem, string path, Stream 
 
     public override WasiFileType FileType => WasiFileType.RegularFile;
 
-    /// <summary>Returns the entry of the file at its path, or null when the module moved or deleted the file: the path then designates another file, or none.</summary>
-    public WasiFileStat? GetEntry() => FileSystem.GetStat(Path) is { } stat && (Inode == 0 || stat.Inode == Inode) ? stat : null;
+    /// <summary>
+    /// Returns the entry of the file at its path, or null when the module moved or deleted the file: the path then
+    /// designates another file, or none, or goes through a symbolic link that replaced a directory.
+    /// </summary>
+    public WasiFileStat? GetEntry() => WasiPaths.CheckDirectory(FileSystem, WasiPaths.GetParent(Path)) == WasiErrno.Success && FileSystem.GetStat(Path) is { } stat && (Inode == 0 || stat.Inode == Inode) ? stat : null;
 
     public override void Close() => Stream.Dispose();
 }
@@ -66,4 +69,17 @@ internal sealed class WasiDirectoryFd(WasiFileSystem fileSystem, string path, st
     public string? PreopenName { get; } = preopenName;
 
     public override WasiFileType FileType => WasiFileType.Directory;
+
+    /// <summary>
+    /// Checks that the path of the directory still designates a directory, through directories: the module can remove or
+    /// rename the directory while it is open, and put a symbolic link at its path, which WASI must not follow without
+    /// resolving its target.
+    /// </summary>
+    /// <exception cref="WasiException">An entry does not exist (<see cref="WasiErrno.NoEntry"/>), is a symbolic link (<see cref="WasiErrno.NotCapable"/>), or is not a directory (<see cref="WasiErrno.NotDirectory"/>).</exception>
+    public void EnsureDirectory()
+    {
+        var errno = WasiPaths.CheckDirectory(FileSystem, Path);
+        if (errno != WasiErrno.Success)
+            throw new WasiException(errno);
+    }
 }

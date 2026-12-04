@@ -2,11 +2,7 @@ namespace Meziantou.Framework.Markdown.Mathematics;
 
 internal sealed partial class LatexMathParser
 {
-    private const int MaximumExpansions = 1000;
-
-    // The characters of the tokens that the macros expand to: the size of the output depends on them. Macros that double their
-    // argument are exponential, even with few expansions.
-    private const int MaximumExpandedLength = 65_536;
+    private const int MaximumExpandedLength = LatexMacroBudget.MaximumExpandedLength;
 
     private readonly Stack<(string Name, Macro? Previous)> _macroChanges = new();
 
@@ -14,8 +10,7 @@ internal sealed partial class LatexMathParser
     private readonly List<MathMLNode> _expansionErrors = [];
     private Dictionary<string, Macro>? _macros;
     private bool _noExpand;
-    private int _expansions;
-    private int _expandedLength;
+    private readonly LatexMacroBudget _macroBudget;
 
     private LatexMathToken Read()
     {
@@ -61,6 +56,13 @@ internal sealed partial class LatexMathParser
 
     private void Expand(LatexMathToken call, Macro macro)
     {
+        // The formulas before this one used the whole budget of the document
+        if (_macroBudget.IsExhausted)
+        {
+            StopExpansions(call);
+            return;
+        }
+
         var arguments = new List<LatexMathToken>[macro.ParameterCount];
         for (var i = 0; i < arguments.Length; i++)
         {
@@ -105,14 +107,9 @@ internal sealed partial class LatexMathParser
             }
         }
 
-        _expansions++;
-        _expandedLength += length;
-        if (_expansions > MaximumExpansions || _expandedLength > MaximumExpandedLength)
+        if (!_macroBudget.TryAdd(length))
         {
-            _expansionErrors.Add(ReportError(_math[call.Position..], call.Position, "Too many macro expansions"));
-            _pending.Clear();
-            _tokenizer.Position = _math.Length;
-            _macros = null;
+            StopExpansions(call);
             return;
         }
 
@@ -120,6 +117,15 @@ internal sealed partial class LatexMathParser
         {
             _pending.Push(tokens[i]);
         }
+    }
+
+    // The rest of the formula is an error
+    private void StopExpansions(LatexMathToken call)
+    {
+        _expansionErrors.Add(ReportError(_math[call.Position..], call.Position, "Too many macro expansions"));
+        _pending.Clear();
+        _tokenizer.Position = _math.Length;
+        _macros = null;
     }
 
     // A group without its braces, or a token

@@ -20,19 +20,21 @@ internal sealed partial class LatexMathParser
     // The constructs that are open, which tell whether a token that ends one of them is expected
     private int _openBraces;
 
-    private LatexMathParser(string math, bool strict, TextSpan span, bool block)
+    private LatexMathParser(string math, bool strict, TextSpan span, bool block, LatexMacroBudget macroBudget)
     {
         _math = math;
+        _macroBudget = macroBudget;
         _strict = strict;
         _span = span;
         _block = block;
         _tokenizer = new LatexMathTokenizer(math);
     }
 
+    /// <param name="macroBudget">The macro expansions that the formulas of the document share: the formulas of a document cannot each use the whole limit.</param>
     /// <exception cref="MarkdownMathException">The LaTeX is not supported, and <paramref name="strict"/> is <see langword="true"/>.</exception>
-    public static List<MathMLNode> Parse(string math, bool strict, TextSpan span, bool block)
+    public static List<MathMLNode> Parse(string math, bool strict, TextSpan span, bool block, LatexMacroBudget macroBudget)
     {
-        var parser = new LatexMathParser(math, strict, span, block);
+        var parser = new LatexMathParser(math, strict, span, block, macroBudget);
         var nodes = parser.ParseFormula();
         nodes.AddRange(parser._expansionErrors);
         return nodes;

@@ -13,7 +13,8 @@ reproduced below.
 - License: <https://github.com/commonmark/commonmark.js/blob/master/LICENSE>
 
 The block parser (`Parsing/BlockParser.cs`), the inline parser (`Parsing/InlineParser.cs`) and the patterns of the
-constructs (`Parsing/Scanners.cs`) are adapted from commonmark.js.
+constructs (`Parsing/Scanners.cs`) are adapted from commonmark.js, as it implements version 0.31.2 of the CommonMark
+specification. The exact commit of commonmark.js was not recorded.
 
 ```
 Copyright (c) 2014, John MacFarlane
@@ -204,14 +205,3 @@ not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ```
-
----
-
-## Test data
-
-The test project (not included in the package) uses the following specifications as test data:
-
-- CommonMark Spec (<https://spec.commonmark.org/>), by John MacFarlane, licensed under
-  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
-- GitHub Flavored Markdown Spec (<https://github.github.com/gfm/>), licensed under
-  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

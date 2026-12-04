@@ -126,6 +126,10 @@ public static class MarkdownFuzzTargets
         var text = FuzzText.Decode(data);
         var tree = MarkdownSyntaxTree.ParseText("$$\n" + text + "\n$$\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.Mathematics });
         FuzzAssert.True(MarkdownHtmlRenderer.ToHtml(tree) == MarkdownHtmlRenderer.ToHtml(tree, new() { MathRendering = MarkdownMathRendering.Latex }), "Latex is the default");
+
+        // The text as a document of formulas: they share the limits of the macros, so the MathML is not longer than for one formula
+        var formulas = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.Mathematics | MarkdownExtensions.PipeTables });
+        FuzzAssert.True(MarkdownHtmlRenderer.ToHtml(formulas, new() { MathRendering = MarkdownMathRendering.MathML }).Length <= 20_000_000 + (text.Length * 256L), $"The MathML of the document is too long: {FuzzAssert.Format(text)}");
         if (tree.GetRoot().Blocks is not [MarkdownMathBlockSyntax block])
         {
             return;
@@ -193,7 +197,11 @@ public static class MarkdownFuzzTargets
             .Select(line => line.Split('\t'))
             .Where(parts => parts is [_, not "-"])
             .Select((parts, i) => FuzzSeed.FromText($"mathml-command-{i + 1}", parts[1]));
-        return formulas.Select((formula, i) => FuzzSeed.FromText($"mathml-{i + 1}", formula)).Concat(commands);
+
+        // Formulas that each stay just under the limits of the macros, which a document shares
+        var formulaUnderTheMacroLimits = "$\\def\\a{" + new string('x', 240) + "}\\def\\b{" + string.Concat(Enumerable.Repeat("\\a", 16)) + "}\\def\\c{" + string.Concat(Enumerable.Repeat("\\b", 16)) + "}\\c$";
+        FuzzSeed[] documents = [FuzzSeed.FromText("mathml-document-macro-limits", string.Join("\n\n", Enumerable.Repeat(formulaUnderTheMacroLimits, 50)) + "\n\n| a |\n| - |\n| " + formulaUnderTheMacroLimits + " |\n")];
+        return formulas.Select((formula, i) => FuzzSeed.FromText($"mathml-{i + 1}", formula)).Concat(commands).Concat(documents);
     }
 
     // The labels, one by line, then an empty line and the text: the matcher finds the longest label that starts at each

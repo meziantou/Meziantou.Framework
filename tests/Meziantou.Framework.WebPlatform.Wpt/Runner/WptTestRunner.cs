@@ -68,12 +68,20 @@ internal sealed partial class WptTestRunner
         }
     }
 
+#if NET11_0_OR_GREATER
+    /// <summary>https://learn.microsoft.com/windows/win32/api/timeapi/nf-timeapi-timebeginperiod</summary>
+    [LibraryImport("winmm.dll", EntryPoint = "timeBeginPeriod")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [SupportedOSPlatform("windows")]
+    private static safe partial uint TimeBeginPeriod(uint period);
+#else
     /// <summary>https://learn.microsoft.com/windows/win32/api/timeapi/nf-timeapi-timebeginperiod</summary>
     [DllImport("winmm.dll", EntryPoint = "timeBeginPeriod", ExactSpelling = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [SupportedOSPlatform("windows")]
     [SuppressMessage("Interoperability", "SYSLIB1054:Use 'LibraryImportAttribute' instead of 'DllImportAttribute' to generate P/Invoke marshalling code at compile time", Justification = "The generated code of LibraryImport is unsafe code, which the memory-safety rules of the project reject; the function has no marshalling")]
     private static safe extern uint TimeBeginPeriod(uint period);
+#endif
 
     /// <summary>The WebUSB Testing API of the runner (Runner/webusb-test.js), defined in the realms of the WebUSB tests.</summary>
     private static readonly Lazy<string> WebUsbTestScript = new(() => WptFiles.ReadAllText(Path.Combine(WptPaths.Root, "tests", "Meziantou.Framework.WebPlatform.Wpt", "Runner", "webusb-test.js")));

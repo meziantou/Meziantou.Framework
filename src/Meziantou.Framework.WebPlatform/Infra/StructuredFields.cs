@@ -85,6 +85,9 @@ internal static class StructuredFields
         var position = 0;
         SkipSpaces(value, ref position);
         var dictionary = new List<KeyValuePair<string, StructuredFieldMember>>();
+
+        // The index of each key in the dictionary: a duplicate key replaces the value in place, in linear time
+        var indexes = new Dictionary<string, int>(StringComparer.Ordinal);
         while (position < value.Length)
         {
             if (ParseKey(value, ref position) is not { } key)
@@ -118,13 +121,13 @@ internal static class StructuredFields
                 member = new StructuredFieldMember(item, null);
             }
 
-            var index = dictionary.FindIndex(entry => entry.Key == key);
-            if (index >= 0)
+            if (indexes.TryGetValue(key, out var index))
             {
                 dictionary[index] = new(key, member);
             }
             else
             {
+                indexes.Add(key, dictionary.Count);
                 dictionary.Add(new(key, member));
             }
 
@@ -414,6 +417,7 @@ internal static class StructuredFields
     {
         // https://www.rfc-editor.org/rfc/rfc8941#name-parsing-parameters
         var parameters = new List<KeyValuePair<string, object>>();
+        Dictionary<string, int>? indexes = null;
         while (position < value.Length && value[position] == ';')
         {
             position++;
@@ -431,13 +435,14 @@ internal static class StructuredFields
                 parameterValue = parsed;
             }
 
-            var index = parameters.FindIndex(parameter => parameter.Key == key);
-            if (index >= 0)
+            indexes ??= new(StringComparer.Ordinal);
+            if (indexes.TryGetValue(key, out var index))
             {
                 parameters[index] = new(key, parameterValue);
             }
             else
             {
+                indexes.Add(key, parameters.Count);
                 parameters.Add(new(key, parameterValue));
             }
         }
@@ -596,15 +601,17 @@ internal static class StructuredFields
         if (end < 0)
             return null;
 
-        var content = value[(position + 1)..end];
+        // The content is base64 (RFC 4648) without whitespace, whose padding is optional
+        var content = value.AsSpan((position + 1)..end);
         position = end + 1;
-        try
+        foreach (var c in content)
         {
-            return Convert.FromBase64String(content);
+            if (!char.IsAsciiLetterOrDigit(c) && c is not ('+' or '/' or '='))
+                return null;
         }
-        catch (FormatException)
-        {
-            return null;
-        }
+
+        var padded = content.Length % 4 == 0 ? content.ToString() : string.Concat(content, new string('=', 4 - (content.Length % 4)));
+        var bytes = new byte[padded.Length / 4 * 3];
+        return Convert.TryFromBase64String(padded, bytes, out var written) ? bytes[..written] : null;
     }
 }

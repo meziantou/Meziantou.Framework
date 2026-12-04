@@ -11,16 +11,15 @@ description: "The results of the web-platform-tests of css/css-viewport, and why
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 33 | 33 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 111 | 113 | 0 | 98% |
+| [Reftests](#reftests) | 112 | 113 | 0 | 99% |
 | [Crash tests](#crash-tests) | 9 | 9 | 0 | 100% |
-| **All** | **153** | **155** | **0** | **99%** |
+| **All** | **154** | **155** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 1
-- **NOT IMPLEMENTED**: 1
 
 ## Stable tests
 
@@ -120,7 +119,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`zoom/iframe-zoom-fixed-root-background.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-fixed-root-background.html) | Pass | 1 / 1 |  |  |
 | [`zoom/iframe-zoom-nested.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-nested.html) | Pass | 1 / 1 |  |  |
 | [`zoom/iframe-zoom-scrollable-content-sharp.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-scrollable-content-sharp.html) | Fail | 0 / 1 | BUG | the display list of the nested document of a zoomed iframe is scaled by the zoom (Painter.Replaced), its viewport scrollbar included: the 15px classic scrollbar of the scrollable iframe at `zoom: 4` is painted 60px wide, where the reference (the root element zoomed in an unzoomed iframe) has a 15px scrollbar (7569 pixels differ, by up to 128) |
-| [`zoom/iframe-zoom-webgl-fills-frame.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-webgl-fills-frame.html) | Timeout | 0 / 1 | NOT IMPLEMENTED | WebGL (`getContext("webgl")` returns null): the script throws on `gl.clearColor` and the screenshot is never taken |
+| [`zoom/iframe-zoom-webgl-fills-frame.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-webgl-fills-frame.html) | Pass | 1 / 1 |  |  |
 | [`zoom/iframe-zoom.sub.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom.sub.html) | Pass | 1 / 1 |  |  |
 | [`zoom/image-intrinsic-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/image-intrinsic-size.html) | Pass | 1 / 1 |  |  |
 | [`zoom/inherited-length.html`](https://wpt.fyi/results/css/css-viewport/zoom/inherited-length.html) | Pass | 1 / 1 |  |  |

@@ -37,7 +37,7 @@ public static partial class CompressionFuzzTargets
     private static FuzzTarget[] ZipWriterTargets =>
     [
         new("zip-roundtrip", ZipRoundTripTarget) { Seeds = GetZipRoundTripSeeds, Dictionary = ZipWriterTokens },
-        new("ppmd8-roundtrip", Ppmd8RoundTripTarget) { Seeds = GetPpmd8RoundTripSeeds, Dictionary = PpmdTokens },
+        new("ppmd8-roundtrip", Ppmd8RoundTripTarget) { Seeds = GetPpmd8RoundTripSeeds, Dictionary = PpmdTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
     /// <summary>

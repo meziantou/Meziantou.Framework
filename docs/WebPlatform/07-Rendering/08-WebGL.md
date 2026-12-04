@@ -1,0 +1,59 @@
+---
+title: WebGL
+description: Run the WebGL 1 and WebGL 2 code of a page with a managed software renderer, and read the pixels it draws.
+---
+
+The `canvas` elements and the [OffscreenCanvas](cref:Meziantou.Framework.WebPlatform.Dom.OffscreenCanvas) objects have WebGL contexts:
+`getContext("webgl")` (or `"experimental-webgl"`) returns a [WebGLRenderingContext](cref:Meziantou.Framework.WebPlatform.Dom.WebGLRenderingContext), and `getContext("webgl2")` a
+[WebGL2RenderingContext](cref:Meziantou.Framework.WebPlatform.Dom.WebGL2RenderingContext). The shaders are compiled and run by a GLSL ES interpreter and the primitives are
+drawn by a software rasterizer, so WebGL needs no GPU and no rendering backend. The pixels are the same on every platform.
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/CanvasTests.cs;region=WebPlatform_WebGL;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var engine = new JavaScriptScriptEngine();
+using var context = new BrowsingContext(new BrowsingContextOptions { ScriptEngine = engine });
+var document = context.Navigate("https://example.com/", _ => """
+    <canvas id="scene" width="64" height="64"></canvas>
+    <script>
+      const gl = document.getElementById('scene').getContext('webgl');
+      gl.clearColor(0, 0.5, 1, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    </script>
+    """);
+context.EventLoop.RunUntilIdle();
+
+// The context created by the page, read from .NET
+var canvas = (HtmlCanvasElement)document.GetElementById("scene")!;
+var gl = (WebGLRenderingContext)canvas.GetContext("webgl")!;
+var pixel = new byte[4];
+gl.ReadPixels(0, 0, 1, 1, format: 0x1908 /* RGBA */, type: 0x1401 /* UNSIGNED_BYTE */, pixel);
+Assert.Equal([0, 128, 255, 255], pixel);
+```
+<!-- endref -->
+
+## What is supported
+
+- The whole API of WebGL 1 and WebGL 2: buffers, textures (2D, cube maps, 3D and 2D arrays, immutable storage, pixel
+  unpacking from arrays, images, canvases, image bitmaps and video frames), renderbuffers, framebuffers, the draws and the
+  instanced draws, the per-fragment operations (scissor, stencil, depth, blending, color mask, polygon offset), queries,
+  samplers, sync objects, transform feedback, uniform buffers and vertex array objects.
+- The shaders of GLSL ES 1.00 and 3.00, with the errors and the info logs of the compiler and of the linker.
+- The errors of the WebGL specification (`getError()`), and the loss of the context (`WEBGL_lose_context`,
+  `webglcontextlost` and `webglcontextrestored` events).
+- The extensions that do not need a GPU, such as `ANGLE_instanced_arrays`, `OES_vertex_array_object`,
+  `WEBGL_draw_buffers`, `OES_texture_float`, `EXT_color_buffer_float`, `WEBGL_compressed_texture_s3tc` and
+  `WEBGL_debug_shaders`.
+- `makeXRCompatible()` resolves its promise: the software renderer works for any device.
+- The canvas shows the drawing buffer when the page is painted (with a [rendering backend](01-Overview.md)), and
+  `toDataURL()`, `toBlob()`, `drawImage()` and `transferToImageBitmap()` read it.
+- `drawingBufferToneMapping()` is experimental (`WEBPLATEXP0031`, see
+  [Experimental APIs](../09-Limitations.md#experimental-apis)).
+
+## Limits
+
+- The renderer is slow: every vertex and every fragment runs in the interpreter. It suits tests and small canvases, not
+  animations of large canvases.
+- There is no multisampling: `antialias` is ignored and the multisampled renderbuffers have one sample.
+- The derivatives of GLSL (`dFdx()`, `dFdy()`, `fwidth()`) return 0, and the texture lookups with gradients use the
+  level of detail of the sampler.
+- `XRWebGLLayer` and the WebXR sessions are not implemented.

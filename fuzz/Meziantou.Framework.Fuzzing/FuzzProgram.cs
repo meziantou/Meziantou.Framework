@@ -124,7 +124,7 @@ public static class FuzzProgram
         foreach (var token in target.Dictionary.Distinct(StringComparer.Ordinal))
         {
             builder.Append('"');
-            foreach (var b in FuzzText.Encode(token))
+            foreach (var b in target.GetTokenBytes(token))
             {
                 if (b is >= 0x20 and < 0x7F and not (byte)'"' and not (byte)'\\')
                 {

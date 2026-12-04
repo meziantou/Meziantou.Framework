@@ -55,7 +55,8 @@ PDF417 and Aztec symbols of an image the same way, with
 symbols can be in any orientation; the rows of a PDF417 symbol must be about horizontal or vertical. Symbols do not
 overlap: when a symbol is read inside another one (the modules of a Data Matrix symbol that look like the bullseye of an
 Aztec symbol), only the larger one is returned. An Aztec symbol is read only when at least four fifths of the 9x9 modules
-at the center of its bullseye are right.
+at the center of its bullseye are right, and a full-range one only when at least four fifths of the modules of its
+reference grid are right.
 
 <!-- ref:../../tests/Meziantou.Framework.Imaging.Barcodes.Tests/ImageRendererTests.cs;region=ImagingBarcodes_ReadBarcodes2D;format=md-fenced-code-block;dedent=true -->
 ```csharp

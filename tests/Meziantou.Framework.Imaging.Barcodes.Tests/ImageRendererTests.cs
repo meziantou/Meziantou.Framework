@@ -1316,6 +1316,30 @@ public sealed class ImageRendererTests
         Assert.DoesNotContain(image.ReadBarcodes2D(), result => result.Result.Type is Barcode2DType.Aztec);
     }
 
+    [Fact]
+    public void ReadBarcodes2D_PhotographOfAFullRangeAztecSymbolSampledOnAWrongGrid()
+    {
+        // Sampled on the grid of a 1-layer symbol, the center of this 37x37 symbol photographed at an angle has a mode
+        // message corrected to 2 check codewords, and its data are corrected to another text. Its reference grid is not
+        // there, so the reader reads the 5-layer symbol (fuzz regression)
+        var text = new string('\0', 7) + "\uDCD3\uDCD3f" + new string('\uDCFF', 20) + "\uDCD3";
+        var barcode = Barcode2D.CreateAztec(text);
+        using var image = barcode.ToImage(new Barcode2DRenderOptions { ModuleSize = 6 });
+        var size = image.Width;
+        var offset = size / 5d;
+        var transform = ProjectiveTransform.CreateFromQuadrilateral(
+            new RectangleD(0, 0, size, size),
+            new PointD(offset, offset),
+            new PointD(size, 0),
+            new PointD(size - (16 / 255d * offset), size - (211 / 255d * offset)),
+            new PointD(211 / 255d * offset, size - (211 / 255d * offset)));
+        image.Transform(transform, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+        image.GaussianBlur(48 / 255d * 6 * 0.6);
+
+        var result = Assert.Single(image.ReadBarcodes2D());
+        Assert.Equal((Barcode2DType.Aztec, Barcode2DDecoder.Decode(barcode).Text), (result.Result.Type, result.Text));
+    }
+
     [Theory]
     [InlineData("Same label", "Same label", false)]
     [InlineData("Upper label", "Lower label", false)]

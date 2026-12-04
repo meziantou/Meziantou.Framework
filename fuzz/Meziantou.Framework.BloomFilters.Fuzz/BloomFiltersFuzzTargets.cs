@@ -25,7 +25,7 @@ public static partial class BloomFiltersFuzzTargets
 
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
-        new("bloomfilter-snapshot", Snapshot) { Seeds = GetSnapshotSeeds, Dictionary = Tokens },
+        new("bloomfilter-snapshot", Snapshot) { Seeds = GetSnapshotSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("bloomfilter-blocked-operations", BlockedOperations) { Seeds = GetOperationSeeds },
         new("bloomfilter-addrange", ClassicAndCountingAddRange) { Seeds = GetAddRangeSeeds, Dictionary = ValueTokens },
     ];
@@ -304,5 +304,5 @@ public static partial class BloomFiltersFuzzTargets
 
     private static FuzzSeed Seed(string name, byte kind, byte[] snapshot) => new(name, (byte[])[kind, .. snapshot]);
 
-    private static string Token(params ReadOnlySpan<byte> bytes) => FuzzText.Decode(bytes);
+    private static string Token(params ReadOnlySpan<byte> bytes) => FuzzTarget.BinaryToken(bytes);
 }

@@ -37,13 +37,13 @@ public static class WasmEngineFuzzTargets
 
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
-        new("wasm-validate-compile", ValidateCompileTarget) { Seeds = GetSeeds, Dictionary = BinaryTokens },
+        new("wasm-validate-compile", ValidateCompileTarget) { Seeds = GetSeeds, Dictionary = BinaryTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("wasm-wat2wasm", WatToWasmTarget) { Seeds = GetTextSeeds, Dictionary = TextTokens },
-        new("wasm-instantiate", InstantiateTarget) { Seeds = GetSeeds, Dictionary = BinaryTokens },
-        new("wasm-compiled-interpreted", CompiledInterpretedTarget) { Seeds = GetSeeds, Dictionary = BinaryTokens },
-        new("wasm-code-cache", CodeCacheTarget) { Seeds = GetSeeds, Dictionary = BinaryTokens },
+        new("wasm-instantiate", InstantiateTarget) { Seeds = GetSeeds, Dictionary = BinaryTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("wasm-compiled-interpreted", CompiledInterpretedTarget) { Seeds = GetSeeds, Dictionary = BinaryTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("wasm-code-cache", CodeCacheTarget) { Seeds = GetSeeds, Dictionary = BinaryTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("wasm-code-cache-reader", CodeCacheReaderTarget) { Seeds = GetCodeCacheSeeds },
-        new("wasm-generator-binary", WasmSourceGeneratorFuzzTargets.BinaryTarget) { Seeds = () => GetSeeds().Concat(WasmSourceGeneratorFuzzTargets.GetBinarySeeds()), Dictionary = BinaryTokens },
+        new("wasm-generator-binary", WasmSourceGeneratorFuzzTargets.BinaryTarget) { Seeds = () => GetSeeds().Concat(WasmSourceGeneratorFuzzTargets.GetBinarySeeds()), Dictionary = BinaryTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("wasm-generator-text", WasmSourceGeneratorFuzzTargets.TextTarget) { Seeds = () => GetTextSeeds().Concat(WasmSourceGeneratorFuzzTargets.GetTextSeeds()), Dictionary = TextTokens },
         .. WasmComponentFuzzTargets.All,
     ];

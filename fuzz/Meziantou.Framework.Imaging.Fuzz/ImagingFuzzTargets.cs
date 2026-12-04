@@ -15,7 +15,7 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// the copies of frames to memory that overlaps them; the optimal line breaking of text layouts; the texts drawn from glyph masks; the text watermarks; the ICC profiles that the color conversions read (named colors, the
 /// processing elements of iccMAX profiles); the options of the WebP encoder that change its pixels or its output
 /// (bit-depth dithering, sharp YUV, non-seekable animations); and the layers of JPEG XL images and the regions of its
-/// optimized animations. The inputs of the processing targets are small images whose pixel format, size, frames and
+/// optimized animations; and the decoders of the other formats (<see cref="DecoderChecks"/>). The inputs of the processing targets are small images whose pixel format, size, frames and
 /// bytes come from the fuzzer, followed by the options of the operation.
 /// </summary>
 public static partial class ImagingFuzzTargets
@@ -36,25 +36,25 @@ public static partial class ImagingFuzzTargets
 
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
-        new("imaging-radiance", RadianceTarget) { Seeds = GetRadianceSeeds, Dictionary = RadianceTokens },
-        new("imaging-psd", PsdTarget) { Seeds = GetPsdSeeds, Dictionary = PsdTokens },
-        new("imaging-dng", DngTarget) { Seeds = GetDngSeeds, Dictionary = DngTokens },
-        new("imaging-dds", DdsTarget) { Seeds = GetDdsSeeds, Dictionary = DdsTokens },
+        new("imaging-radiance", RadianceTarget) { Seeds = GetRadianceSeeds, Dictionary = RadianceTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("imaging-psd", PsdTarget) { Seeds = GetPsdSeeds, Dictionary = PsdTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("imaging-dng", DngTarget) { Seeds = GetDngSeeds, Dictionary = DngTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("imaging-dds", DdsTarget) { Seeds = GetDdsSeeds, Dictionary = DdsTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-dds-blocks", DdsBlockTarget) { Seeds = GetDdsBlockSeeds, Dictionary = Tokens },
-        new("imaging-dpx", DpxTarget) { Seeds = GetDpxSeeds, Dictionary = DpxTokens },
-        new("imaging-cineon", CineonTarget) { Seeds = GetCineonSeeds, Dictionary = DpxTokens },
+        new("imaging-dpx", DpxTarget) { Seeds = GetDpxSeeds, Dictionary = DpxTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("imaging-cineon", CineonTarget) { Seeds = GetCineonSeeds, Dictionary = DpxTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-pnm", PnmTarget) { Seeds = GetPnmSeeds, Dictionary = PnmTokens },
-        new("imaging-ktx2", Ktx2Target) { Seeds = GetKtx2Seeds, Dictionary = Ktx2Tokens },
+        new("imaging-ktx2", Ktx2Target) { Seeds = GetKtx2Seeds, Dictionary = Ktx2Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-psd-encoder", PsdEncoderTarget) { Seeds = GetPsdEncoderSeeds, Dictionary = Tokens },
         new("imaging-dng-encoder", DngEncoderTarget) { Seeds = GetDngEncoderSeeds, Dictionary = Tokens },
         new("imaging-cineon-encoder", CineonEncoderTarget) { Seeds = GetCineonEncoderSeeds, Dictionary = Tokens },
         new("imaging-texture-blocks", TextureBlockTarget) { Seeds = GetTextureBlockSeeds, Dictionary = Tokens },
         new("imaging-texture-encoders", TextureEncoderTarget) { Seeds = GetTextureEncoderSeeds, Dictionary = Tokens },
         new("imaging-openexr-encoder", OpenExrEncoderTarget) { Seeds = GetOpenExrEncoderSeeds, Dictionary = Tokens },
-        new("imaging-png-image-data", PngImageDataTarget) { Seeds = GetPngImageDataSeeds, Dictionary = PngImageDataTokens },
-        new("imaging-png-zlib", PngZlibTarget) { Seeds = GetPngZlibSeeds, Dictionary = PngImageDataTokens },
-        new("imaging-inflate-round-trip", InflateRoundTripTarget) { Seeds = GetInflateSeeds, Dictionary = InflateTokens },
-        new("imaging-inflate-agreement", InflateAgreementTarget) { Seeds = GetInflateAgreementSeeds, Dictionary = InflateTokens },
+        new("imaging-png-image-data", PngImageDataTarget) { Seeds = GetPngImageDataSeeds, Dictionary = PngImageDataTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("imaging-png-zlib", PngZlibTarget) { Seeds = GetPngZlibSeeds, Dictionary = PngImageDataTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("imaging-inflate-round-trip", InflateRoundTripTarget) { Seeds = GetInflateSeeds, Dictionary = InflateTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("imaging-inflate-agreement", InflateAgreementTarget) { Seeds = GetInflateAgreementSeeds, Dictionary = InflateTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-gif-lossy", GifLossyTarget) { Seeds = GetGifLossySeeds, Dictionary = Tokens },
         new("imaging-processor", ProcessorTarget) { Seeds = GetProcessorSeeds, Dictionary = Tokens },
         new("imaging-seam-carving", SeamCarvingTarget) { Seeds = GetSeamCarvingSeeds, Dictionary = Tokens },
@@ -66,13 +66,13 @@ public static partial class ImagingFuzzTargets
         new("imaging-corners", CornersTarget) { Seeds = GetCornersSeeds, Dictionary = Tokens },
         new("imaging-homography", HomographyTarget) { Seeds = GetHomographySeeds, Dictionary = Tokens },
         new("imaging-skew", SkewTarget) { Seeds = GetSkewSeeds, Dictionary = Tokens },
-        new("imaging-stroke", StrokeTarget) { Seeds = GetStrokeSeeds, Dictionary = StrokeTokens },
-        new("imaging-path-transform", PathTransformTarget) { Seeds = GetPathTransformSeeds, Dictionary = PathTransformTokens },
-        new("imaging-glyph-outline", GlyphOutlineTarget) { Seeds = GetGlyphOutlineSeeds, Dictionary = PathTransformTokens },
-        new("imaging-sweep-pieces", SweepPiecesTarget) { Seeds = GetSweepPiecesSeeds, Dictionary = SweepPiecesTokens },
+        new("imaging-stroke", StrokeTarget) { Seeds = GetStrokeSeeds, Dictionary = StrokeTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("imaging-path-transform", PathTransformTarget) { Seeds = GetPathTransformSeeds, Dictionary = PathTransformTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("imaging-glyph-outline", GlyphOutlineTarget) { Seeds = GetGlyphOutlineSeeds, Dictionary = PathTransformTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("imaging-sweep-pieces", SweepPiecesTarget) { Seeds = GetSweepPiecesSeeds, Dictionary = SweepPiecesTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-resize", ResizeTarget) { Seeds = GetResizeSeeds, Dictionary = Tokens },
-        new("imaging-icc-named-colors", IccNamedColorsTarget) { Seeds = GetIccSeeds, Dictionary = IccTokens },
-        new("imaging-icc-conversion", IccProfileConversionTarget) { Seeds = GetIccSeeds, Dictionary = IccTokens },
+        new("imaging-icc-named-colors", IccNamedColorsTarget) { Seeds = GetIccSeeds, Dictionary = IccTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("imaging-icc-conversion", IccProfileConversionTarget) { Seeds = GetIccSeeds, Dictionary = IccTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-pixel-conversion", PixelConversionTarget) { Seeds = GetPixelConversionSeeds, Dictionary = Tokens },
         new("imaging-device-cmyk", DeviceCmykTarget) { Seeds = GetDeviceCmykSeeds, Dictionary = Tokens },
         new("imaging-line-breaking", LineBreakingTarget) { Seeds = GetLineBreakingSeeds, Dictionary = LineBreakingTokens },
@@ -83,9 +83,9 @@ public static partial class ImagingFuzzTargets
         new("imaging-tiff-planes", TiffPlanesTarget) { Seeds = GetTiffPlanesSeeds, Dictionary = Tokens },
         new("imaging-jpeg2000-encoder", Jpeg2000EncoderTarget) { Seeds = GetJpeg2000EncoderSeeds, Dictionary = Tokens },
         new("imaging-webp-encoder", WebPEncoderTarget) { Seeds = GetWebPEncoderSeeds, Dictionary = Tokens },
-        new("imaging-jxl-layers", JpegXlLayersTarget) { Seeds = GetJpegXlLayersSeeds, Dictionary = JpegXlLayerTokens },
-        new("imaging-jxl-layers-load", JpegXlLayersLoadTarget) { Seeds = GetJpegXlLayersLoadSeeds, Dictionary = JpegXlLayerTokens },
-        new("imaging-jxl-truncated", JpegXlTruncatedTarget) { Seeds = GetJpegXlTruncatedSeeds, Dictionary = JpegXlLayerTokens },
+        new("imaging-jxl-layers", JpegXlLayersTarget) { Seeds = GetJpegXlLayersSeeds, Dictionary = JpegXlLayerTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("imaging-jxl-layers-load", JpegXlLayersLoadTarget) { Seeds = GetJpegXlLayersLoadSeeds, Dictionary = JpegXlLayerTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("imaging-jxl-truncated", JpegXlTruncatedTarget) { Seeds = GetJpegXlTruncatedSeeds, Dictionary = JpegXlLayerTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-jxl-optimized-animation", JpegXlOptimizedAnimationTarget) { Seeds = GetJpegXlOptimizedAnimationSeeds, Dictionary = Tokens },
         new("imaging-threshold", ThresholdTarget) { Seeds = GetThresholdSeeds, Dictionary = Tokens },
         new("imaging-numeric-range", NumericRangeTarget) { Seeds = GetNumericRangeSeeds, Dictionary = Tokens },
@@ -96,6 +96,8 @@ public static partial class ImagingFuzzTargets
         new("imaging-color-label", ColorLabelTarget) { Seeds = GetColorLabelSeeds, Dictionary = Tokens },
         new("imaging-frame-copy", FrameCopyTarget) { Seeds = GetFrameCopySeeds, Dictionary = Tokens },
         new("imaging-opacity", OpacityTarget) { Seeds = GetOpacitySeeds, Dictionary = Tokens },
+        .. GetDecoderTargets(),
+        .. GetParserTargets(),
     ];
 
     /// <summary>

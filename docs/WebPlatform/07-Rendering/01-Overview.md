@@ -52,3 +52,4 @@ several browsing contexts.
 - [Canvas](05-Canvas.md): draw on the canvases of a page from .NET or from its scripts.
 - [Fonts](06-Fonts.md): the bundled fonts, the web fonts and the fonts of the machine.
 - [Image decoding](07-ImageDecoding.md): decode the frames of still and animated images with the `ImageDecoder` of WebCodecs.
+- [WebGL](08-WebGL.md): run the WebGL 1 and WebGL 2 code of a page with a managed software renderer.

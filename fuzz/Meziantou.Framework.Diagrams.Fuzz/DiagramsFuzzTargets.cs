@@ -82,7 +82,7 @@ public static partial class DiagramsFuzzTargets
         new("mermaid-parse", ParseTarget) { Seeds = GetMermaidSeeds, Dictionary = Tokens },
         new("mermaid-round-trip", RoundTripTarget) { Seeds = GetMermaidSeeds, Dictionary = Tokens },
         new("mermaid-render", RenderTarget) { Seeds = GetMermaidSeeds, Dictionary = Tokens },
-        new("diagrams-layered-layout", LayoutTarget) { Seeds = GetLayoutSeeds, Dictionary = ["\0", "\u0001", "\u0010", "ÿ"] },
+        new("diagrams-layered-layout", LayoutTarget) { Seeds = GetLayoutSeeds, Dictionary = ["\0", "\u0001", "\u0010", "ÿ"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
     private static readonly MermaidParseOptions Options = new() { MaxEdges = 100, MaxNodes = 200, MaxTextSize = 20_000 };

@@ -2148,30 +2148,10 @@
     "total": 8
   },
   "webcodecs/videoFrame-orientation-webgl-i420.window.js": {
-    "total": 8,
-    "failures": {
-      "texImage2D() of a 0 degrees rotated I420 VideoFrame": "FAIL",
-      "texImage2D() of a 0 degrees rotated and flipped I420 VideoFrame": "FAIL",
-      "texImage2D() of a 180 degrees rotated I420 VideoFrame": "FAIL",
-      "texImage2D() of a 180 degrees rotated and flipped I420 VideoFrame": "FAIL",
-      "texImage2D() of a 270 degrees rotated I420 VideoFrame": "FAIL",
-      "texImage2D() of a 270 degrees rotated and flipped I420 VideoFrame": "FAIL",
-      "texImage2D() of a 90 degrees rotated I420 VideoFrame": "FAIL",
-      "texImage2D() of a 90 degrees rotated and flipped I420 VideoFrame": "FAIL"
-    }
+    "total": 8
   },
   "webcodecs/videoFrame-orientation-webgl.window.js": {
-    "total": 8,
-    "failures": {
-      "texImage2D() of a 0 degrees rotated VideoFrame": "FAIL",
-      "texImage2D() of a 0 degrees rotated and flipped VideoFrame": "FAIL",
-      "texImage2D() of a 180 degrees rotated VideoFrame": "FAIL",
-      "texImage2D() of a 180 degrees rotated and flipped VideoFrame": "FAIL",
-      "texImage2D() of a 270 degrees rotated VideoFrame": "FAIL",
-      "texImage2D() of a 270 degrees rotated and flipped VideoFrame": "FAIL",
-      "texImage2D() of a 90 degrees rotated VideoFrame": "FAIL",
-      "texImage2D() of a 90 degrees rotated and flipped VideoFrame": "FAIL"
-    }
+    "total": 8
   },
   "webcodecs/videoFrame-orientation.any.js": {
     "total": 8
@@ -2186,34 +2166,7 @@
     "total": 8
   },
   "webcodecs/videoFrame-rgbx-webgl.window.js": {
-    "total": 25,
-    "failures": {
-      "texImage2D() (premultiplyAlpha=false) of a BGRX VideoFrame with padding byte 0 is opaque with correct RGB": "FAIL",
-      "texImage2D() (premultiplyAlpha=false) of a BGRX VideoFrame with padding byte 127 is opaque with correct RGB": "FAIL",
-      "texImage2D() (premultiplyAlpha=false) of a BGRX VideoFrame with padding byte 255 is opaque with correct RGB": "FAIL",
-      "texImage2D() (premultiplyAlpha=false) of a RGBX VideoFrame with padding byte 0 is opaque with correct RGB": "FAIL",
-      "texImage2D() (premultiplyAlpha=false) of a RGBX VideoFrame with padding byte 127 is opaque with correct RGB": "FAIL",
-      "texImage2D() (premultiplyAlpha=false) of a RGBX VideoFrame with padding byte 255 is opaque with correct RGB": "FAIL",
-      "texImage2D() (premultiplyAlpha=true) of a BGRX VideoFrame with padding byte 0 is opaque with correct RGB": "FAIL",
-      "texImage2D() (premultiplyAlpha=true) of a BGRX VideoFrame with padding byte 127 is opaque with correct RGB": "FAIL",
-      "texImage2D() (premultiplyAlpha=true) of a BGRX VideoFrame with padding byte 255 is opaque with correct RGB": "FAIL",
-      "texImage2D() (premultiplyAlpha=true) of a RGBX VideoFrame with padding byte 0 is opaque with correct RGB": "FAIL",
-      "texImage2D() (premultiplyAlpha=true) of a RGBX VideoFrame with padding byte 127 is opaque with correct RGB": "FAIL",
-      "texImage2D() (premultiplyAlpha=true) of a RGBX VideoFrame with padding byte 255 is opaque with correct RGB": "FAIL",
-      "texImage2D() as RGB (premultiplyAlpha=false) of a BGRX VideoFrame with padding byte 0 is opaque with correct RGB": "FAIL",
-      "texImage2D() as RGB (premultiplyAlpha=false) of a BGRX VideoFrame with padding byte 127 is opaque with correct RGB": "FAIL",
-      "texImage2D() as RGB (premultiplyAlpha=false) of a BGRX VideoFrame with padding byte 255 is opaque with correct RGB": "FAIL",
-      "texImage2D() as RGB (premultiplyAlpha=false) of a RGBX VideoFrame with padding byte 0 is opaque with correct RGB": "FAIL",
-      "texImage2D() as RGB (premultiplyAlpha=false) of a RGBX VideoFrame with padding byte 127 is opaque with correct RGB": "FAIL",
-      "texImage2D() as RGB (premultiplyAlpha=false) of a RGBX VideoFrame with padding byte 255 is opaque with correct RGB": "FAIL",
-      "texImage2D() as RGB (premultiplyAlpha=true) of a BGRX VideoFrame with padding byte 0 is opaque with correct RGB": "FAIL",
-      "texImage2D() as RGB (premultiplyAlpha=true) of a BGRX VideoFrame with padding byte 127 is opaque with correct RGB": "FAIL",
-      "texImage2D() as RGB (premultiplyAlpha=true) of a BGRX VideoFrame with padding byte 255 is opaque with correct RGB": "FAIL",
-      "texImage2D() as RGB (premultiplyAlpha=true) of a RGBX VideoFrame with padding byte 0 is opaque with correct RGB": "FAIL",
-      "texImage2D() as RGB (premultiplyAlpha=true) of a RGBX VideoFrame with padding byte 127 is opaque with correct RGB": "FAIL",
-      "texImage2D() as RGB (premultiplyAlpha=true) of a RGBX VideoFrame with padding byte 255 is opaque with correct RGB": "FAIL",
-      "texImage2D() of a cloned RGBX VideoFrame is opaque": "FAIL"
-    }
+    "total": 25
   },
   "webcodecs/videoFrame-rotation.any.js": {
     "total": 112
@@ -2228,26 +2181,10 @@
     "total": 12
   },
   "webcodecs/videoFrame-texImage.any.js": {
-    "total": 6,
-    "failures": {
-      "texImage2D with 480x360 srgb VideoFrame.": "FAIL",
-      "texImage2D with 48x36 srgb VideoFrame.": "FAIL",
-      "texImage2D with a closed VideoFrame.": "FAIL",
-      "texSubImage2D with 480x360 srgb VideoFrame.": "FAIL",
-      "texSubImage2D with 48x36 srgb VideoFrame.": "FAIL",
-      "texSubImage2D with a closed VideoFrame.": "FAIL"
-    }
+    "total": 6
   },
   "webcodecs/videoFrame-texImage.any.js#dedicatedworker": {
-    "total": 6,
-    "failures": {
-      "texImage2D with 480x360 srgb VideoFrame.": "FAIL",
-      "texImage2D with 48x36 srgb VideoFrame.": "FAIL",
-      "texImage2D with a closed VideoFrame.": "FAIL",
-      "texSubImage2D with 480x360 srgb VideoFrame.": "FAIL",
-      "texSubImage2D with 48x36 srgb VideoFrame.": "FAIL",
-      "texSubImage2D with a closed VideoFrame.": "FAIL"
-    }
+    "total": 6
   },
   "webcodecs/vp9-codec-string-profile-constraints.https.any.js": {
     "total": 20

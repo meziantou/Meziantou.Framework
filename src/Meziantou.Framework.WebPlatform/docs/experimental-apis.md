@@ -326,3 +326,12 @@ the event, depending on its type). They are null for the pointer events, as
 ([w3c/webappsec-permissions-policy#207](https://github.com/w3c/webappsec-permissions-policy/issues/207)), as tested by the
 tentative web-platform-tests of `permissions-policy`: an `error` event is fired at the worker when it delegates a feature that is
 disabled in the document of its owner. Its API and behavior may change.
+
+<a id="WEBPLATEXP0031"></a>
+
+## WEBPLATEXP0031: WebGL drawingBufferToneMapping()
+
+`WebGLRenderingContextBase.DrawingBufferToneMapping()` implements the `drawingBufferToneMapping()` method that Chromium
+implements ([explainer](https://github.com/ccameron-chromium/webgpu-hdr/blob/main/EXPLAINER.md)) and the
+web-platform-test `webgl/drawingBufferToneMapping.html` tests: it returns the tone mapping of the drawing buffer, after
+setting it when a value is given. Its API and behavior may change.

@@ -398,6 +398,143 @@ public sealed class PdfSignerTests
         Assert.Throws<ArgumentException>(() => new PdfFieldLock(PdfFieldLockAction.Include));
     }
 
+    [Theory]
+    [InlineData("Rename", null)]
+    [InlineData("Rename", PdfCertificationLevel.FormFilling)]
+    [InlineData("RenameExclude", null)]
+    [InlineData("RenameParent", null)]
+    [InlineData("RenameParent", PdfCertificationLevel.FormFilling)]
+    [InlineData("Detach", null)]
+    [InlineData("Detach", PdfCertificationLevel.FormFillingAndAnnotations)]
+    [InlineData("RemoveFromFields", null)]
+    public void ALockedFieldIsLockedUnderItsSignedName(string attack, PdfCertificationLevel? level)
+    {
+        // The lock applies to the field the document had when it was signed, whatever its name becomes
+        using var certificate = CreateCertificate("rsa");
+        var document = CreateDocumentWithGroup();
+        var fieldLock = attack switch
+        {
+            "Rename" or "RemoveFromFields" => new PdfFieldLock(PdfFieldLockAction.Include, ["Name"]),
+            "RenameExclude" => new PdfFieldLock(PdfFieldLockAction.Exclude, ["Group"]),
+            _ => new PdfFieldLock(PdfFieldLockAction.Include, ["Group.Item"]),
+        };
+        var signed = PdfSigner.Sign(document, new PdfSignatureOptions(certificate) { FieldLock = fieldLock, Certification = level });
+
+        var changed = PdfDocument.Open(signed);
+        var fields = changed.Catalog.Get<PdfDictionary>(PdfNames.AcroForm)!.Get<PdfArray>(PdfName.Create("Fields"))!;
+        var group = GetField(changed, "Group");
+        var item = (PdfDictionary)group.Get<PdfArray>(PdfNames.Kids)!.GetResolved(0)!;
+        switch (attack)
+        {
+            case "Rename" or "RenameExclude":
+                // An Exclude lock does not apply to the fields it lists
+                var name = GetField(changed, "Name");
+                name[PdfName.Create("T")] = PdfString.FromText(attack == "Rename" ? "Name2" : "Group");
+                name[PdfName.Create("V")] = PdfString.FromText("Changed");
+                break;
+
+            case "RenameParent":
+                group[PdfName.Create("T")] = PdfString.FromText("Group2");
+                item[PdfName.Create("V")] = PdfString.FromText("Changed");
+                break;
+
+            case "Detach":
+                // The field stays a widget of the page, and is no longer part of the form
+                group[PdfNames.Kids] = new PdfArray();
+                item[PdfName.Create("V")] = PdfString.FromText("Changed");
+                break;
+
+            case "RemoveFromFields":
+                fields.RemoveAt(0);
+                break;
+        }
+
+        var info = PdfSignatureVerifier.Verify(SaveIncremental(changed)).Single();
+        Assert.True(info.IsDocumentIntact);
+        Assert.False(info.AreModificationsPermitted);
+        Assert.False(info.IsValid);
+    }
+
+    [Theory]
+    [InlineData("SecurityStore")]
+    [InlineData("SecurityStoreArray")]
+    [InlineData("DocumentTimestamp")]
+    public async Task AnAnnotationReachableFromValidationDataIsAnAnnotation(string attack)
+    {
+        // The validation data and the document time stamps are allowed by every certification level, the annotations they reference are not
+        using var certificate = CreateCertificate("rsa");
+        using var authority = new TestTimestampAuthority(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero));
+        using var httpClient = new HttpClient(authority);
+        var certified = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.NoChanges });
+        if (attack == "DocumentTimestamp")
+        {
+            certified = await PdfSigner.TimestampAsync(PdfDocument.Open(certified), new PdfTimestampOptions(new Uri("http://timestamp.example.com/")) { HttpClient = httpClient }, XunitCancellationToken);
+        }
+
+        var changed = PdfDocument.Open(certified);
+        var appearance = changed.Objects.Add(new PdfStream(new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.XObject,
+            [PdfNames.Subtype] = PdfNames.Form,
+            [PdfNames.BBox] = PdfArray.FromNumbers(0, 0, 595, 842),
+        }, "1 0 0 rg 0 0 595 842 re f"u8));
+        var annotation = changed.Objects.Add(new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.Annot,
+            [PdfNames.Subtype] = PdfName.Create("Square"),
+            [PdfNames.Rect] = PdfArray.FromNumbers(0, 0, 595, 842),
+            [PdfName.Create("AP")] = new PdfDictionary { [PdfNames.N] = appearance },
+        });
+        switch (attack)
+        {
+            case "SecurityStore":
+                changed.Catalog[PdfName.Create("DSS")] = changed.Objects.Add(new PdfDictionary { [PdfName.Create("Certs")] = new PdfArray(), [PdfName.Create("Foo")] = annotation });
+                break;
+
+            case "SecurityStoreArray":
+                changed.Catalog[PdfName.Create("DSS")] = changed.Objects.Add(new PdfDictionary { [PdfName.Create("Certs")] = new PdfArray(appearance, annotation) });
+                break;
+
+            case "DocumentTimestamp":
+                GetField(changed, "Signature2").Get<PdfDictionary>(PdfName.Create("V"))![PdfName.Create("Foo")] = annotation;
+                break;
+        }
+
+        changed.Pages[0].Dictionary.Get<PdfArray>(PdfNames.Annots)!.Add(annotation);
+        var signature = PdfSignatureVerifier.Verify(SaveIncremental(changed))[0];
+        Assert.True(signature.IsDocumentIntact);
+        Assert.False(signature.AreModificationsPermitted);
+        Assert.False(signature.IsValid);
+    }
+
+    [Fact]
+    public async Task TheAppearanceOfADocumentTimestampIsNotValidationData()
+    {
+        // A document time stamp is allowed by every certification level, a visible one is not
+        using var certificate = CreateCertificate("rsa");
+        using var authority = new TestTimestampAuthority(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero));
+        using var httpClient = new HttpClient(authority);
+        var certified = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.NoChanges });
+        var timestamped = await PdfSigner.TimestampAsync(PdfDocument.Open(certified), new PdfTimestampOptions(new Uri("http://timestamp.example.com/")) { HttpClient = httpClient }, XunitCancellationToken);
+        Assert.True(PdfSignatureVerifier.Verify(timestamped)[0].IsValid);
+
+        var changed = PdfDocument.Open(timestamped);
+        var widget = GetField(changed, "Signature2");
+        var appearance = changed.Objects.Add(new PdfStream(new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.XObject,
+            [PdfNames.Subtype] = PdfNames.Form,
+            [PdfNames.BBox] = PdfArray.FromNumbers(0, 0, 595, 842),
+        }, "1 0 0 rg 0 0 595 842 re f"u8));
+        widget[PdfNames.Rect] = PdfArray.FromNumbers(0, 0, 595, 842);
+        widget[PdfName.Create("AP")] = new PdfDictionary { [PdfNames.N] = appearance };
+
+        var signature = PdfSignatureVerifier.Verify(SaveIncremental(changed))[0];
+        Assert.True(signature.IsDocumentIntact);
+        Assert.False(signature.AreModificationsPermitted);
+        Assert.False(signature.IsValid);
+    }
+
     [Fact]
     public void ModificationsAfterASignatureAreReported()
     {
@@ -916,6 +1053,27 @@ public sealed class PdfSignerTests
         var document = CreateDocument();
         var field = document.Objects.Add(new PdfDictionary { [PdfName.Create("FT")] = PdfName.Create("Tx"), [PdfName.Create("T")] = PdfString.FromText("Name") });
         document.Catalog[PdfNames.AcroForm] = document.Objects.Add(new PdfDictionary { [PdfName.Create("Fields")] = new PdfArray(field) });
+        return document;
+    }
+
+    /// <summary>A text field "Name", and a field "Group" whose kid "Item" is a field merged with its widget on the page.</summary>
+    private static PdfDocument CreateDocumentWithGroup()
+    {
+        var document = CreateDocumentWithTextField();
+        var page = document.Pages[0];
+        var group = document.Objects.Add(new PdfDictionary { [PdfName.Create("FT")] = PdfName.Create("Tx"), [PdfName.Create("T")] = PdfString.FromText("Group") });
+        var item = document.Objects.Add(new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.Annot,
+            [PdfNames.Subtype] = PdfName.Create("Widget"),
+            [PdfName.Create("T")] = PdfString.FromText("Item"),
+            [PdfNames.Parent] = group,
+            [PdfNames.Rect] = PdfArray.FromNumbers(10, 10, 100, 30),
+            [PdfNames.P] = page.Reference,
+        });
+        ((PdfDictionary)group.Resolve())[PdfNames.Kids] = new PdfArray(item);
+        page.Dictionary[PdfNames.Annots] = new PdfArray(item);
+        document.Catalog.Get<PdfDictionary>(PdfNames.AcroForm)!.Get<PdfArray>(PdfName.Create("Fields"))!.Add(group);
         return document;
     }
 

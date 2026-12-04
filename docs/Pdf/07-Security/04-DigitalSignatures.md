@@ -27,6 +27,10 @@ var isValid = signature.IsValid && signature.CoversWholeDocument;
 - The signature is appended to the file as an incremental update, so the signatures the document already has stay
   valid. A document that was not read from a file is saved in full first; the changes made to a document read from a
   file are saved in the update of the signature.
+- A file that is damaged in a way the bytes appended after the signature could exploit is saved in full first too, which
+  invalidates the signatures it already has: a file whose cross-reference information was rebuilt, an object that is not
+  at the offset of its cross-reference entry, or a stream whose `/Length` goes past the end of the file. A later update
+  could add an object that the reader takes in place of the signed one, without changing its cross-reference entry.
 - The certificate must have its private key (RSA or ECDSA): `X509CertificateLoader.LoadPkcs12FromFile` loads one from
   a `.pfx` file. Encrypted documents are signed with their keys.
 
@@ -239,6 +243,10 @@ public static bool IsSignedByTrustedSigner(byte[] file, X509Certificate2 trusted
 - [Modifications](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.Modifications) is a summary built from the structure of the document (the fields, the annotations of the pages,
   the document security store), not a proof that the pages look the same: review it, and treat a
   [PdfModificationKind.Other](cref:Meziantou.Framework.Pdf.Signing.PdfModificationKind.Other) change as a change of the content.
+- An object whose cross-reference entry is the same in the signed revision and in the current document is compared by
+  value when the signed revision does not have it at the offset of its entry, or when its bytes reach the end of the
+  revision (a stream whose `/Length` goes past it): the bytes an update appends can change such an object without a new
+  cross-reference entry.
 
 The signatures of other tools are verified as well, in the formats above, with or without signed attributes, and RSA
 signatures with PKCS #1 v1.5 or PSS padding.

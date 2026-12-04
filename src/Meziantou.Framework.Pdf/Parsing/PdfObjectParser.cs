@@ -37,6 +37,12 @@ internal sealed class PdfObjectParser
     /// <summary>Gets a value indicating whether the data of the last stream ends after the window: the stream is complete, the bytes after it are not read.</summary>
     public bool StreamEndsAfterWindow { get; private set; }
 
+    /// <summary>
+    /// Gets a value indicating whether the /Length of a stream goes past the end of the input: its data ends at its
+    /// endstream keyword, and the bytes appended to the file can make the /Length right.
+    /// </summary>
+    public bool StreamLengthPastEnd { get; private set; }
+
     /// <summary>Parses the next object.</summary>
     /// <exception cref="InvalidPdfContentException">There is no object at the position.</exception>
     public PdfObject ParseObject()
@@ -181,6 +187,11 @@ internal sealed class PdfObjectParser
 
         var declaredLength = dictionary.GetInteger(PdfNames.Length, -1);
         var available = Window is { } window ? window.Limit - (window.Offset + start) : span.Length - start;
+        if (declaredLength > available)
+        {
+            StreamLengthPastEnd = true;
+        }
+
         if (declaredLength >= 0 && declaredLength <= available)
         {
             if (declaredLength > Array.MaxLength)

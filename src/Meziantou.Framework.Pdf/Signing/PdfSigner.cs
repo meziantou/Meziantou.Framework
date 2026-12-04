@@ -5,6 +5,7 @@ using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Parsing;
 using Meziantou.Framework.Pdf.Text;
 
 namespace Meziantou.Framework.Pdf.Signing;
@@ -436,11 +437,15 @@ public static class PdfSigner
 
     private static string GetStreamKey(byte[] data) => Convert.ToHexString(SHA256.HashData(data));
 
-    /// <summary>The file the update is appended to, and the document read from it with the same password.</summary>
+    /// <summary>
+    /// The file the update is appended to, and the document read from it with the same password. A file whose objects the
+    /// bytes appended after the signed revision can change (an object that is not at the offset of its entry, a stream
+    /// whose /Length goes past the end of the file) is saved whole: the signature would not protect these objects.
+    /// </summary>
     private static (int BasisLength, PdfDocument Document) OpenBasis(PdfDocument document)
     {
         using var stream = new MemoryStream();
-        if (document.Reader is { IsRepaired: false } reader)
+        if (document.Reader is { IsRepaired: false } reader && !HasObjectsAffectedByAppendedBytes(document, reader))
         {
             stream.Capacity = (int)Math.Min(reader.Input.Length + 65536, Array.MaxLength);
             document.SaveIncremental(stream);
@@ -456,6 +461,17 @@ public static class PdfSigner
         var certificate = document.Encryption?.Recipients.FirstOrDefault(recipient => recipient.Certificate.HasPrivateKey)?.Certificate ?? document.Reader?.Options.Certificate;
         var basis = stream.GetBuffer().AsMemory(0, (int)stream.Length);
         return (basis.Length, PdfDocument.Open(basis, new PdfReadOptions { Password = password, Certificate = certificate }));
+    }
+
+    /// <summary>Reads every object of the file to find the ones that the bytes appended to the file can change.</summary>
+    private static bool HasObjectsAffectedByAppendedBytes(PdfDocument document, PdfFileReader reader)
+    {
+        foreach (var reference in document.Objects.GetReferences())
+        {
+            reference.Resolve();
+        }
+
+        return reader.HasObjectsAffectedByAppendedBytes;
     }
 
     private static byte[] SaveUpdate(PdfDocument document, int basisLength, int reserved)

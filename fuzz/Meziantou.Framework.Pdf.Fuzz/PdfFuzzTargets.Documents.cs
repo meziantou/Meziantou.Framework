@@ -120,6 +120,18 @@ public static partial class PdfFuzzTargets
                     FuzzAssert.False(PdfModificationAnalyzer.IsPermitted(modification!, PdfCertificationLevel.FormFillingAndAnnotations, fieldLock: null), "The content of a page is replaced, and the modification is permitted");
                 }
 
+                // An update appends the object without an entry: it replaces the content only when the entry of the signed
+                // revision does not locate the content (the last object of this number is read), and then it is reported
+                var unlisted = string.Create(CultureInfo.InvariantCulture, $"\n{contents.ObjectNumber} 0 obj\nnull\nendobj\n");
+                var update = string.Create(CultureInfo.InvariantCulture, $"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 100000 /Root {root.ObjectNumber} {root.Generation} R /Prev {signed.Reader!.LastXrefOffset} >>\nstartxref\n{file.Length + Encoding.ASCII.GetByteCount(unlisted)}\n%%EOF\n");
+                var shadowed = PdfDocument.Open([.. file, .. Encoding.ASCII.GetBytes(unlisted + update)], ReadOptions);
+                if (!signed.Reader.IsRepaired && !shadowed.Reader!.IsRepaired && shadowed.Objects.GetEntry(contents.ObjectNumber) is not null && shadowed.Objects.Resolve(shadowed.Objects.GetEntry(contents.ObjectNumber)!.Reference) is PdfNull)
+                {
+                    var modification = PdfModificationAnalyzer.Compare(signed, shadowed).Find(item => item.ObjectNumber == contents.ObjectNumber);
+                    FuzzAssert.True(modification is not null, "An object appended without a cross-reference entry replaces the content of a page, and the modification is not reported");
+                    FuzzAssert.False(PdfModificationAnalyzer.IsPermitted(modification!, PdfCertificationLevel.FormFillingAndAnnotations, fieldLock: null), "An object appended without a cross-reference entry replaces the content of a page, and the modification is permitted");
+                }
+
                 break;
             }
         }

@@ -32,6 +32,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
     private readonly PdfReadOptions _options;
     private readonly ObjectStreamCache _objectStreams = new(MaxCachedObjectStreams, MaxCachedObjectStreamBytes);
     private readonly PdfNameCache _names = new();
+    private readonly HashSet<int> _objectsAffectedByAppendedBytes = [];
     private PdfRecoveryScanner? _scanner;
     private int _encryptObjectNumber = -1;
 
@@ -79,6 +80,12 @@ internal sealed class PdfFileReader : IPdfObjectLoader
     /// read once bytes follow it.
     /// </summary>
     public bool HasScannedObjects { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether an object that was read can change when bytes are appended to the file (an
+    /// incremental update), although its cross-reference entry does not: see <see cref="IsAffectedByAppendedBytes"/>.
+    /// </summary>
+    public bool HasObjectsAffectedByAppendedBytes => _objectsAffectedByAppendedBytes.Count > 0;
 
     /// <summary>Gets the offset of the last cross-reference section, the <c>/Prev</c> of an incremental update.</summary>
     public long LastXrefOffset { get; private set; } = -1;
@@ -174,19 +181,32 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         }
         else if (entry.Offset >= 0)
         {
-            var value = TryLoadAt(entry.Offset, number, entry.Reference.Generation, bounded);
-            if (value is null && HeaderOffset > 0)
+            var value = TryLoadAt(entry.Offset, number, entry.Reference.Generation, bounded, out var readsFileEnd);
+            if (value is not null)
             {
-                value = TryLoadAt(entry.Offset + HeaderOffset, number, entry.Reference.Generation, bounded);
+                if (readsFileEnd)
+                {
+                    _objectsAffectedByAppendedBytes.Add(number);
+                }
+
+                return value;
+            }
+
+            if (HeaderOffset > 0)
+            {
+                value = TryLoadAt(entry.Offset + HeaderOffset, number, entry.Reference.Generation, bounded, out _);
                 if (value is not null)
                 {
                     Diagnostics.Report(PdfDiagnosticKind.WrongObjectOffset, "The offset of the object counts from the header of the file", entry.Offset + HeaderOffset, number);
+                    _objectsAffectedByAppendedBytes.Add(number);
+                    return value;
                 }
             }
-
-            if (value is not null)
-                return value;
         }
+
+        // The object is not where its entry says. The bytes appended to the file can change what is found (the last
+        // object of this number), and what the offset of the entry holds
+        _objectsAffectedByAppendedBytes.Add(number);
 
         // The cross-reference entry is wrong: look for the object in the file. An object at the offset of its entry is
         // parsed again up to the next object when the scan did not bound it yet (an unterminated string), so that the
@@ -197,10 +217,10 @@ internal sealed class PdfFileReader : IPdfObjectLoader
             HasScannedObjects = true;
             if (found.Offset == entry.Offset)
             {
-                if (!bounded && TryLoadAt(found.Offset, number, entry.Reference.Generation, bounded: true) is { } value)
+                if (!bounded && TryLoadAt(found.Offset, number, entry.Reference.Generation, bounded: true, out _) is { } value)
                     return value;
             }
-            else if (TryLoadAt(found.Offset, number, generation: null, bounded: true) is { } value)
+            else if (TryLoadAt(found.Offset, number, generation: null, bounded: true, out _) is { } value)
             {
                 Diagnostics.Report(PdfDiagnosticKind.WrongObjectOffset, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The object is not at the offset of its cross-reference entry ({entry.Offset}): it was found by scanning the file"), found.Offset, number);
                 return value;
@@ -210,6 +230,14 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         Diagnostics.Report(PdfDiagnosticKind.MissingObject, "The object cannot be found: it is read as null", objectNumber: number);
         return PdfNull.Instance;
     }
+
+    /// <summary>
+    /// Gets a value indicating whether an object that was read can change when bytes are appended to the file, although its
+    /// cross-reference entry does not: the object is not at the offset of its entry (the last object of this number in the
+    /// file is read), it reaches the end of the file, or the /Length of its stream goes past it. An object that was not
+    /// read yet is not reported.
+    /// </summary>
+    public bool IsAffectedByAppendedBytes(int objectNumber) => _objectsAffectedByAppendedBytes.Contains(objectNumber);
 
     public bool AcceptsOtherGeneration(int objectNumber) => IsRepaired && _scanner is not null && _scanner.HasSingleGeneration(objectNumber);
 
@@ -830,8 +858,14 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         return result;
     }
 
-    private PdfObject? TryLoadAt(long offset, int number, int? generation, bool bounded)
+    /// <summary>
+    /// Reads the object at an offset of the file. <paramref name="readsFileEnd"/> is <see langword="true"/> when the object
+    /// reaches the end of the file, or the /Length of its stream goes past it: the object is not the same once bytes are
+    /// appended to the file.
+    /// </summary>
+    private PdfObject? TryLoadAt(long offset, int number, int? generation, bool bounded, out bool readsFileEnd)
     {
+        readsFileEnd = false;
         if (offset < 0 || offset >= _input.Length)
             return null;
 
@@ -839,14 +873,16 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         var limit = bounded && _scanner is not null && _scanner.Offsets.TryGetValue(number, out var found) && found.Offset == offset ? _scanner.GetBoundary(offset) : _input.Length;
         try
         {
-            var (value, foundNumber, foundGeneration, notes) = Parse(offset, limit, static parser =>
+            var (value, foundNumber, foundGeneration, notes, reachesEnd) = Parse(offset, limit, static parser =>
             {
                 parser.Notes = [];
                 var value = parser.ParseIndirectObject(out var foundNumber, out var foundGeneration);
-                return (value, foundNumber, foundGeneration, parser.Notes);
+                return (value, foundNumber, foundGeneration, parser.Notes, parser.Lexer.ReachedEnd || parser.StreamLengthPastEnd);
             });
             if (value is null || foundNumber != number || (generation is { } expected && foundGeneration != expected))
                 return null;
+
+            readsFileEnd = reachesEnd;
 
             foreach (var note in notes)
             {

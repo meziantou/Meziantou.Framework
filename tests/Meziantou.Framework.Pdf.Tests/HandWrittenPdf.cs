@@ -22,6 +22,9 @@ internal sealed class HandWrittenPdf
 
     public bool WriteXref { get; set; } = true;
 
+    /// <summary>Gets the offsets written in the cross-reference entries of some objects in place of their offsets, to make them wrong.</summary>
+    public Dictionary<int, long> EntryOffsets { get; } = [];
+
     /// <summary>Gets or sets a value added to the index of the objects in their object stream in the cross-reference stream, to make it wrong.</summary>
     public int ContainerIndexError { get; set; }
 
@@ -114,6 +117,11 @@ internal sealed class HandWrittenPdf
             containers = new SortedDictionary<int, int>(containers.ToDictionary(c => c.Key, c => (containerNumber << 16) | c.Value));
         }
 
+        foreach (var (number, offset) in EntryOffsets)
+        {
+            offsets[number] = offset;
+        }
+
         var xrefOffset = output.Length;
         if (UseXrefStream)
         {
@@ -159,13 +167,21 @@ internal sealed class HandWrittenPdf
         return output.ToArray();
     }
 
-    /// <summary>Appends an incremental update to a file: objects, a cross-reference table of these objects and a trailer with /Prev.</summary>
-    public static byte[] AppendUpdate(byte[] original, IEnumerable<(int Number, string Body)> objects, string trailer)
+    /// <summary>
+    /// Appends an incremental update to a file: objects, a cross-reference table of these objects and a trailer with /Prev.
+    /// The objects of <paramref name="unlisted"/> are appended before them, without an entry in the table.
+    /// </summary>
+    public static byte[] AppendUpdate(byte[] original, IEnumerable<(int Number, string Body)> objects, string trailer, IEnumerable<(int Number, string Body)>? unlisted = null)
     {
         var output = new MemoryStream();
         output.Write(original);
         var text = Encoding.Latin1.GetString(original);
         var prev = text[(text.LastIndexOf("startxref", StringComparison.Ordinal) + 9)..].Trim().Split('\n')[0].Trim();
+        foreach (var (number, body) in unlisted ?? [])
+        {
+            Write(output, string.Create(CultureInfo.InvariantCulture, $"{number} 0 obj\n{body}\nendobj\n"));
+        }
+
         var offsets = new List<(int Number, long Offset)>();
         foreach (var (number, body) in objects)
         {
@@ -174,7 +190,7 @@ internal sealed class HandWrittenPdf
         }
 
         var xrefOffset = output.Length;
-        Write(output, "xref\n");
+        Write(output, offsets.Count == 0 ? "xref\n0 1\n0000000000 65535 f \n" : "xref\n");
         foreach (var (number, offset) in offsets.OrderBy(o => o.Number))
         {
             Write(output, string.Create(CultureInfo.InvariantCulture, $"{number} 1\n{offset:D10} 00000 n \n"));

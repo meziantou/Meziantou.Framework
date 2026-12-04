@@ -12,14 +12,19 @@ public sealed class WasiImplementationTests
     private const ushort Exclusive = WasiRights.OpenExclusive;
     private const ushort Truncate = WasiRights.OpenTruncate;
 
-    public static TheoryData<string> FileSystems => ["memory", "host"];
+    public static TheoryData<string> FileSystems => ["memory", "host", "host-path"];
 
-    /// <summary>A file system for a test, with the directory of a host file system inside a parent that holds a secret file.</summary>
+    public static TheoryData<string> HostFileSystems => ["host", "host-path"];
+
+    /// <summary>
+    /// A file system for a test, with the directory of a host file system inside a parent that holds a secret file:
+    /// <c>host</c> uses the backend of the platform, <c>host-path</c> the backend of the full paths (the browser, FreeBSD).
+    /// </summary>
     private sealed class TestFileSystem : IDisposable
     {
         private readonly TemporaryDirectory? _directory;
 
-        public TestFileSystem(string kind, bool isReadOnly = false)
+        public TestFileSystem(string kind, bool isReadOnly = false, bool allowSymbolicLinkCreation = true)
         {
             if (kind == "memory")
             {
@@ -30,7 +35,8 @@ public sealed class WasiImplementationTests
             _directory = TemporaryDirectory.Create();
             _directory.CreateTextFile("secret.txt", "secret");
             var root = _directory.CreateDirectory("root");
-            FileSystem = new WasiHostFileSystem(root, isReadOnly);
+            var backend = kind == "host-path" ? PathHostFileSystemBackend.Instance : HostFileSystemBackend.Default;
+            FileSystem = new WasiHostFileSystem(root, isReadOnly, backend) { AllowSymbolicLinkCreation = allowSymbolicLinkCreation };
         }
 
         public WasiFileSystem FileSystem { get; }
@@ -413,9 +419,18 @@ public sealed class WasiImplementationTests
         // The links cannot leave the directory either
         if (files.SupportsSymbolicLinks)
         {
-            Assert.Equal(WasiErrno.Success, Symlink(harness, "../secret.txt", "escape"));
+            // The host file system does not create them, as the programs of the host would follow them
+            var created = files.IsHost ? WasiErrno.NotPermitted : WasiErrno.Success;
+            Assert.Equal(created, Symlink(harness, "../secret.txt", "escape"));
+            Assert.Equal(created, Symlink(harness, "../../secret.txt", "dir/escape"));
+            if (files.IsHost)
+            {
+                var root = ((WasiHostFileSystem)files.FileSystem).RootDirectory;
+                File.CreateSymbolicLink(Path.Join(root, "escape"), Path.Join("..", "secret.txt"));
+                File.CreateSymbolicLink(Path.Join(root, "dir", "escape"), Path.Join("..", "..", "secret.txt"));
+            }
+
             Assert.Equal(WasiErrno.NotCapable, harness.TryOpen("escape", out _));
-            Assert.Equal(WasiErrno.Success, Symlink(harness, "../../secret.txt", "dir/escape"));
             Assert.Equal(WasiErrno.NotCapable, harness.TryOpen("dir/escape", out _));
             Assert.Equal(WasiErrno.Success, Symlink(harness, "..", "dir/parent"));
             Assert.Equal(WasiErrno.Success, harness.TryOpen("dir/parent/dir/file.txt", out _));
@@ -455,11 +470,22 @@ public sealed class WasiImplementationTests
     public void HostFileSystem_CanBeTheRootOfTheVolume()
     {
         using var directory = TemporaryDirectory.Create();
-        string file = directory.CreateTextFile("file.txt", "content");
-        var root = Path.GetPathRoot(file)!;
+        var file = directory.CreateTextFile("file.txt", "content");
+
+        // The file system never follows a link of a path (the temporary directory of macOS is in /var, a link to
+        // /private/var): the path of the file is the path without links
+        Assert.True(file.TryGetCanonicalPath(out var canonicalFile));
+        var root = Path.GetPathRoot(canonicalFile.Value.Value)!;
         var fileSystem = new WasiHostFileSystem(root, isReadOnly: true);
-        var path = Path.GetRelativePath(root, file).Replace('\\', '/');
+        var path = Path.GetRelativePath(root, canonicalFile.Value.Value).Replace('\\', '/');
         Assert.Equal(WasiFileType.RegularFile, fileSystem.GetStat(path)?.Type);
+
+        // On Windows, the paths differ only by the short names (8.3) of the directories, which are not links
+        if (OperatingSystem.IsMacOS())
+        {
+            var original = Path.GetRelativePath(root, file.Value).Replace('\\', '/');
+            Assert.Equal(WasiErrno.NotCapable, Assert.Throws<WasiException>(() => fileSystem.GetStat(original)).Errno);
+        }
     }
 
     [Fact]
@@ -676,6 +702,171 @@ public sealed class WasiImplementationTests
 
         Assert.Equal(WasiFileType.SymbolicLink, files.GetStat("link")!.Value.Type);
         Assert.Equal(1UL, new WasiHostFileSystem(outside.FullPath).GetStat("secret.txt")!.Value.LinkCount);
+    }
+
+    [Theory]
+    [InlineData("host", false)]
+    [InlineData("host", true)]
+    [InlineData("host-path", false)]
+    [InlineData("host-path", true)]
+    public void HostFileSystem_OpenDirectoryReplacedByASymbolicLinkCannotLeaveTheDirectory(string kind, bool rename)
+    {
+        using var files = new TestFileSystem(kind);
+        if (!files.SupportsSymbolicLinks)
+        {
+            global::Xunit.Assert.Skip("This machine does not allow creating symbolic links");
+        }
+
+        var outside = Path.GetDirectoryName(((WasiHostFileSystem)files.FileSystem).RootDirectory)!;
+        using var harness = new WasiHarness(files.FileSystem);
+        harness.CreateDirectory("w");
+        harness.CreateDirectory("w/a");
+        var fd = harness.Open("w/a", Directory);
+        if (rename)
+        {
+            Assert.Equal(WasiErrno.Success, Rename(harness, "w/a", "moved"));
+        }
+        else
+        {
+            Assert.Equal(WasiErrno.Success, harness.PathCall("w/a", (address, length) => harness.Wasi.PathRemoveDirectory(harness.Memory, WasiHarness.Root, address, length)));
+        }
+
+        Assert.Equal(WasiErrno.Success, harness.PathCall("w", (address, length) => harness.Wasi.PathRemoveDirectory(harness.Memory, WasiHarness.Root, address, length)));
+
+        // The module puts a link to the parent of the root at the path of the directory it holds open: the link is
+        // created in a deeper directory, where its target is inside the root, then its directory is moved up
+        harness.CreateDirectory("deep");
+        harness.CreateDirectory("deep/w");
+        Assert.Equal(WasiErrno.NotPermitted, Symlink(harness, "../../..", "deep/w/a"));
+        Assert.Equal(WasiErrno.Success, Symlink(harness, "../..", "deep/w/a"));
+        Assert.Equal(WasiErrno.Success, Rename(harness, "deep/w", "w"));
+        Assert.Equal(WasiFileType.SymbolicLink, files.FileSystem.GetStat("w/a")?.Type);
+
+        Assert.Equal(WasiErrno.NotCapable, harness.TryOpen("secret.txt", out _, directory: fd));
+        Assert.Equal(WasiErrno.NotCapable, harness.TryOpen("created.txt", out _, Create | Truncate, directory: fd));
+        Assert.False(File.Exists(Path.Join(outside, "created.txt")));
+        Assert.Equal(WasiErrno.NotCapable, harness.PathCall("created", (address, length) => harness.Wasi.PathCreateDirectory(harness.Memory, fd, address, length)));
+        Assert.False(System.IO.Directory.Exists(Path.Join(outside, "created")));
+        Assert.Equal(WasiErrno.NotCapable, WasiHarness.Call(() => harness.Wasi.FdReaddir(harness.Memory, fd, 100, 1000, 0, 2000)));
+        Assert.Equal(WasiErrno.NotCapable, WasiHarness.Call(() => harness.Wasi.FdFilestatGet(harness.Memory, fd, 100)));
+
+        // The file system does not follow a link before the last name either
+        Assert.Equal(WasiErrno.NotCapable, Assert.Throws<WasiException>(() => files.FileSystem.GetStat("w/a/secret.txt")).Errno);
+        Assert.Equal(WasiErrno.NotCapable, Assert.Throws<WasiException>(() => files.FileSystem.OpenFile("w/a/secret.txt", FileMode.Open, FileAccess.Read)).Errno);
+        Assert.Equal(WasiErrno.NotCapable, Assert.Throws<WasiException>(() => files.FileSystem.EnumerateDirectory("w/a")).Errno);
+        Assert.Equal("secret", File.ReadAllText(Path.Join(outside, "secret.txt")));
+    }
+
+    [Theory]
+    [MemberData(nameof(HostFileSystems))]
+    public void HostFileSystem_RejectsTheLinksThatLeaveTheDirectory(string kind)
+    {
+        using var files = new TestFileSystem(kind);
+        if (!files.SupportsSymbolicLinks)
+        {
+            global::Xunit.Assert.Skip("This machine does not allow creating symbolic links");
+        }
+
+        using var harness = new WasiHarness(files.FileSystem);
+        harness.CreateDirectory("d");
+        Assert.Equal(WasiErrno.NotPermitted, Symlink(harness, "..", "link"));
+        Assert.Equal(WasiErrno.NotPermitted, Symlink(harness, "../../../../../../../../..", "link"));
+        Assert.Equal(WasiErrno.NotPermitted, Symlink(harness, "d/../..", "link"));
+        Assert.Equal(WasiErrno.NotPermitted, Symlink(harness, "../..", "d/link"));
+        Assert.Equal(WasiErrno.Success, Symlink(harness, "d/../d", "link"));
+        Assert.Equal(WasiErrno.Success, Symlink(harness, "..", "d/parent"));
+        Assert.Equal(WasiErrno.Success, Symlink(harness, "../d/./x", "d/sibling"));
+
+        // A link that is moved alone must stay inside the directory from its new place
+        Assert.Equal(WasiErrno.NotPermitted, Rename(harness, "d/parent", "parent"));
+        Assert.Equal(WasiFileType.SymbolicLink, files.FileSystem.GetStat("d/parent")?.Type);
+        Assert.Equal(WasiErrno.Success, Rename(harness, "d/parent", "d/renamed"));
+        Assert.Equal(WasiErrno.Success, Rename(harness, "link", "d/link"));
+        Assert.Equal("..", files.FileSystem.ReadSymbolicLink("d/renamed"));
+    }
+
+    [Theory]
+    [MemberData(nameof(HostFileSystems))]
+    public void HostFileSystem_SymbolicLinkCreationCanBeDisabled(string kind)
+    {
+        using var files = new TestFileSystem(kind, allowSymbolicLinkCreation: false);
+        using var harness = new WasiHarness(files.FileSystem);
+        harness.CreateDirectory("d");
+        Assert.Equal(WasiErrno.NotSupported, Symlink(harness, "d", "link"));
+        Assert.Null(files.FileSystem.GetStat("link"));
+        var root = new Components.WasiFileDescriptor(files.FileSystem, "", isDirectory: true, stream: null, canRead: true, canWrite: false, canMutate: true);
+        Assert.Equal(WasiErrno.NotSupported, Assert.Throws<WasiException>(() => Components.WasiComponentFiles.SymlinkAt(root, "d", "link")).Errno);
+
+        // The other operations still work
+        Assert.Equal(WasiErrno.Success, Rename(harness, "d", "e"));
+        Assert.Equal(WasiFileType.Directory, files.FileSystem.GetStat("e")?.Type);
+    }
+
+    [Theory]
+    [MemberData(nameof(HostFileSystems))]
+    public void HostFileSystem_SetTimesDoesNotFollowTheLink(string kind)
+    {
+        using var files = new TestFileSystem(kind);
+        if (!files.SupportsSymbolicLinks)
+        {
+            global::Xunit.Assert.Skip("This machine does not allow creating symbolic links");
+        }
+
+        var root = ((WasiHostFileSystem)files.FileSystem).RootDirectory;
+        File.WriteAllText(Path.Join(root, "file.txt"), "content");
+        var originalTime = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(Path.Join(root, "file.txt"), originalTime);
+        using var harness = new WasiHarness(files.FileSystem);
+        Assert.Equal(WasiErrno.Success, Symlink(harness, "file.txt", "link"));
+
+        // Without the flag to follow the link, the times of the link change, not the times of its target
+        Assert.Equal(WasiErrno.Success, harness.PathCall("link", (address, length) => harness.Wasi.PathFilestatSetTimes(harness.Memory, WasiHarness.Root, 0, address, length, 0, 2_000_000_000, WasiRights.SetWriteTime)));
+        Assert.Equal(originalTime, File.GetLastWriteTimeUtc(Path.Join(root, "file.txt")));
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(2), files.FileSystem.GetStat("link")!.Value.LastWriteTime);
+    }
+
+    [Fact]
+    public void HostFileSystemBackend_OpenDirectoryKeepsItsDirectoryWhenAnotherProcessReplacesIt()
+    {
+        var backend = HostFileSystemBackend.Default;
+        if (!backend.IsRelativeToOpenDirectories)
+        {
+            global::Xunit.Assert.Skip("The operations of this platform are not relative to open directories");
+        }
+
+        if (!CanCreateSymbolicLinks.Value)
+        {
+            global::Xunit.Assert.Skip("This machine does not allow creating symbolic links");
+        }
+
+        using var directory = TemporaryDirectory.Create();
+        directory.CreateTextFile("secret.txt", "secret");
+        var rootPath = directory.CreateDirectory("root");
+        System.IO.Directory.CreateDirectory(Path.Join(rootPath, "a"));
+        File.WriteAllText(Path.Join(rootPath, "a", "inside.txt"), "inside");
+        using var root = backend.OpenRoot(rootPath);
+        using var held = backend.OpenDirectory(root, "a");
+
+        // Another process moves the directory, and puts a link to the parent of the root at its path, between the
+        // resolution of a path and its operation: the operation stays in the directory that was opened
+        System.IO.Directory.Move(Path.Join(rootPath, "a"), Path.Join(rootPath, "moved"));
+        System.IO.Directory.CreateSymbolicLink(Path.Join(rootPath, "a"), directory.FullPath);
+
+        Assert.Null(backend.GetStat(held, "secret.txt"));
+        Assert.Equal(WasiFileType.RegularFile, backend.GetStat(held, "inside.txt")?.Type);
+        Assert.DoesNotContain(backend.EnumerateDirectory(held, name: null), entry => entry.Name == "secret.txt");
+        using (var stream = backend.OpenFile(held, "created.txt", FileMode.CreateNew, FileAccess.Write))
+        {
+            stream.Write("created"u8);
+        }
+
+        Assert.True(File.Exists(Path.Join(rootPath, "moved", "created.txt")));
+        Assert.False(File.Exists(directory.GetFullPath("created.txt")));
+
+        // The link itself is never opened as a directory, nor followed to open a file
+        Assert.Equal(WasiErrno.NotCapable, Assert.Throws<WasiException>(() => backend.OpenDirectory(root, "a")).Errno);
+        Assert.Equal(WasiErrno.NotCapable, Assert.Throws<WasiException>(() => backend.OpenFile(root, "a", FileMode.Open, FileAccess.Read)).Errno);
+        Assert.Equal(WasiFileType.SymbolicLink, backend.GetStat(root, "a")?.Type);
     }
 
     [Fact]

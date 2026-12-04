@@ -49,6 +49,8 @@ internal static class WasiErrors
         145 => WasiErrno.NotEmpty, // DIR_NOT_EMPTY
         206 => WasiErrno.NameTooLong, // FILENAME_EXCED_RANGE
         267 => WasiErrno.NotDirectory, // DIRECTORY
+        303 => WasiErrno.NoEntry, // DELETE_PENDING (a deleted file that is still open)
+        4390 => WasiErrno.InvalidArgument, // NOT_A_REPARSE_POINT
         1314 => WasiErrno.NotPermitted, // PRIVILEGE_NOT_HELD (symbolic links)
         1142 => WasiErrno.TooManyLinks, // TOO_MANY_LINKS
         1921 => WasiErrno.Loop, // CANT_RESOLVE_FILENAME

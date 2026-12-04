@@ -30,6 +30,42 @@ internal static class WasiPaths
             : path.Length > directory.Length && path[directory.Length] == '/' && path.StartsWith(directory, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Returns <see cref="WasiErrno.Success"/> when each entry of a path is a directory, or the error: an entry does not
+    /// exist (<see cref="WasiErrno.NoEntry"/>), is a symbolic link (<see cref="WasiErrno.NotCapable"/>), or is not a
+    /// directory (<see cref="WasiErrno.NotDirectory"/>). The entries are checked from the root, so that the file system
+    /// is never given a path that goes through a symbolic link.
+    /// </summary>
+    public static WasiErrno CheckDirectory(WasiFileSystem fileSystem, string path)
+    {
+        if (path.Length == 0)
+            return WasiErrno.Success;
+
+        var end = -1;
+        while (end < path.Length)
+        {
+            end = path.IndexOf('/', end + 1, StringComparison.Ordinal);
+            if (end < 0)
+            {
+                end = path.Length;
+            }
+
+            switch (fileSystem.GetStat(path[..end]))
+            {
+                case null:
+                    return WasiErrno.NoEntry;
+
+                case { Type: WasiFileType.SymbolicLink }:
+                    return WasiErrno.NotCapable;
+
+                case { Type: not WasiFileType.Directory }:
+                    return WasiErrno.NotDirectory;
+            }
+        }
+
+        return WasiErrno.Success;
+    }
+
     public static bool IsCanonical(string path)
     {
         if (path.Length == 0)

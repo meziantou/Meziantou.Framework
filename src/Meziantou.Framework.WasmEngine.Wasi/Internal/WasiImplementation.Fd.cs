@@ -139,6 +139,7 @@ internal sealed partial class WasiImplementation
                 break;
 
             case WasiDirectoryFd directory:
+                directory.EnsureDirectory();
                 WriteFilestat(memory, address, directory.FileSystem.Device, directory.FileSystem.GetStat(directory.Path) ?? throw new WasiException(WasiErrno.NoEntry));
                 break;
 
@@ -196,6 +197,7 @@ internal sealed partial class WasiImplementation
 
             case WasiDirectoryFd directory:
                 ThrowIfReadOnly(directory.FileSystem);
+                directory.EnsureDirectory();
                 directory.FileSystem.SetTimes(directory.Path, access, write);
                 break;
 
@@ -444,6 +446,7 @@ internal sealed partial class WasiImplementation
             return entry is WasiFileFd ? WasiErrno.NotDirectory : WasiErrno.BadFileDescriptor;
 
         directory.Require(WasiRights.FdReaddir);
+        directory.EnsureDirectory();
         var fileSystem = directory.FileSystem;
         var self = fileSystem.GetStat(directory.Path) ?? throw new WasiException(WasiErrno.NoEntry);
         var parentInode = directory.Path.Length == 0 ? self.Inode : fileSystem.GetStat(WasiPaths.GetParent(directory.Path))?.Inode ?? 0;

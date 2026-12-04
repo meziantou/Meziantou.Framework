@@ -258,22 +258,18 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     // asynchronously iterable declaration, and its asynchronous iterator prototype object. next(iterator state) is the "get
     // the next iteration result" algorithm: it returns a promise of a [key, value] pair, or of undefined at the end.
     private const string AsyncIterableScript = """
-        (function (interfaceName, brandCheck, createState, getNext) {
+        (function (intrinsics, interfaceName, brandCheck, createState, getNext) {
           'use strict';
-          const AsyncIteratorPrototype = Object.getPrototypeOf(Object.getPrototypeOf(async function* () {}).prototype);
-          const apply = Reflect.apply;
-          const promiseThen = Promise.prototype.then;
-          const Promise_ = Promise;
-          const promiseReject = Promise.reject;
-          const weakMapGet = WeakMap.prototype.get;
-          const weakMapSet = WeakMap.prototype.set;
-          const iterators = new WeakMap();
+          // The intrinsics of the realm (Intrinsics.js): the interface can be created after the page patched the global object
+          // (e.g. WeakMap.prototype.get, which would receive the states of the iterators)
+          const { AsyncIteratorPrototype, apply, promiseThen, Promise_, promiseReject, weakMapGet, weakMapSet, WeakMap_, ObjectCreate, defineProperty, TypeError_, SymbolToStringTag } = intrinsics;
+          const iterators = new WeakMap_();
           const then = (promise, onFulfilled, onRejected) => apply(promiseThen, promise, [onFulfilled, onRejected]);
-          const iteratorPrototype = Object.create(AsyncIteratorPrototype);
+          const iteratorPrototype = ObjectCreate(AsyncIteratorPrototype);
           const methods = {
             next() {
               const iterator = (typeof this === 'object' && this !== null) ? apply(weakMapGet, iterators, [this]) : undefined;
-              if (iterator === undefined) return apply(promiseReject, Promise_, [new TypeError(`Illegal invocation: 'this' is not a ${interfaceName} async iterator`)]);
+              if (iterator === undefined) return apply(promiseReject, Promise_, [new TypeError_(`Illegal invocation: 'this' is not a ${interfaceName} async iterator`)]);
               const nextSteps = () => {
                 if (iterator.isFinished) return new Promise_((resolve) => resolve({ value: undefined, done: true }));
                 let nextPromise;
@@ -304,11 +300,11 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
               return iterator.ongoingPromise;
             },
           };
-          Object.defineProperty(iteratorPrototype, 'next', { value: methods.next, writable: true, enumerable: true, configurable: true });
-          Object.defineProperty(iteratorPrototype, Symbol.toStringTag, { value: `${interfaceName} AsyncIterator`, writable: false, enumerable: false, configurable: true });
+          defineProperty(iteratorPrototype, 'next', { __proto__: null, value: methods.next, writable: true, enumerable: true, configurable: true });
+          defineProperty(iteratorPrototype, SymbolToStringTag, { __proto__: null, value: `${interfaceName} AsyncIterator`, writable: false, enumerable: false, configurable: true });
           function create(target, kind) {
             brandCheck(target);
-            const object = Object.create(iteratorPrototype);
+            const object = ObjectCreate(iteratorPrototype);
             apply(weakMapSet, iterators, [object, { target, kind, state: createState(target), ongoingPromise: null, isFinished: false }]);
             return object;
           }
@@ -348,7 +344,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 ? realm.Adapter.CreateArray([realm.Adapter.FromString(pair.Key), realm.GetWrapper(pair.Value)])
                 : realm.Adapter.Undefined);
         });
-        var methods = adapter.Call(EvaluateBuiltIn(AsyncIterableScript), adapter.Undefined, [Key("FileSystemDirectoryHandle"), brandCheck, createState, getNext]);
+        var methods = adapter.Call(EvaluateBuiltIn(AsyncIterableScript), adapter.Undefined, [BuiltInIntrinsics, Key("FileSystemDirectoryHandle"), brandCheck, createState, getNext]);
         var entries = adapter.Get(methods, Key("entries"));
         DefineMethod(prototype, Key("entries"), entries, enumerable: true);
         DefineMethod(prototype, Key("keys"), adapter.Get(methods, Key("keys")), enumerable: true);

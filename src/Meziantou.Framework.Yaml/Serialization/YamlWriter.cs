@@ -371,6 +371,10 @@ public sealed class YamlWriter : YamlReaderWriterBase
     }
 
     /// <summary>Writes the start of a mapping.</summary>
+    /// <remarks>
+    /// When the writer expects a mapping key, the mapping is that key: it is written as an explicit key (<c>? key</c>), and
+    /// the node written after <see cref="WriteEndMapping"/> is its value.
+    /// </remarks>
     /// <exception cref="YamlException">The configured maximum nesting depth was exceeded.</exception>
     public void WriteStartMapping()
     {
@@ -390,10 +394,14 @@ public sealed class YamlWriter : YamlReaderWriterBase
             WriteEmptyContainerInline(ContainerKind.Mapping, frame.PendingStart);
         }
 
-        CompleteValueAfterContainer();
+        CompleteValueAfterContainer(frame.IsKey);
     }
 
     /// <summary>Writes the start of a sequence.</summary>
+    /// <remarks>
+    /// When the writer expects a mapping key, the sequence is that key: it is written as an explicit key (<c>? key</c>), and
+    /// the node written after <see cref="WriteEndSequence"/> is its value.
+    /// </remarks>
     /// <exception cref="YamlException">The configured maximum nesting depth was exceeded.</exception>
     public void WriteStartSequence()
     {
@@ -413,7 +421,7 @@ public sealed class YamlWriter : YamlReaderWriterBase
             WriteEmptyContainerInline(ContainerKind.Sequence, frame.PendingStart);
         }
 
-        CompleteValueAfterContainer();
+        CompleteValueAfterContainer(frame.IsKey);
     }
 
     /// <summary>Writes a mapping key that was analyzed once, such as the name of a member.</summary>
@@ -1328,7 +1336,7 @@ public sealed class YamlWriter : YamlReaderWriterBase
         }
     }
 
-    private void CompleteValueAfterContainer()
+    private void CompleteValueAfterContainer(bool isKey)
     {
         if (_depth == 0)
         {
@@ -1336,6 +1344,21 @@ public sealed class YamlWriter : YamlReaderWriterBase
         }
 
         ref var frame = ref _frames[_depth - 1];
+        if (isKey)
+        {
+            // The collection is the explicit key of the mapping: the value indicator follows it, on its own line in a
+            // block mapping, and the next node is the value
+            if (!IsFlow)
+            {
+                WriteNewLine();
+                WriteIndent(frame.Indent);
+            }
+
+            Write(':');
+            frame.ExpectingKey = false;
+            return;
+        }
+
         if (frame.Kind == ContainerKind.Mapping)
         {
             frame.ExpectingKey = true;
@@ -1357,6 +1380,7 @@ public sealed class YamlWriter : YamlReaderWriterBase
 
         PendingStartKind pendingStart;
         int indent;
+        var isKey = false;
 
         if (_depth == 0)
         {
@@ -1381,14 +1405,38 @@ public sealed class YamlWriter : YamlReaderWriterBase
             {
                 if (parent.ExpectingKey)
                 {
-                    throw new InvalidOperationException("A container value cannot be written when a key is expected.");
-                }
+                    // A collection key is an explicit key ("? key"). Its content follows the indicator, like the one of a
+                    // sequence item, unless node properties are written after the indicator.
+                    if (parent.HasContent)
+                    {
+                        WriteNewLine();
+                    }
 
-                pendingStart = PendingStartKind.MappingValue;
-                indent = parent.Indent + GetMappingValueIndentStep(kind);
-                if (_pendingAnchor is not null || _pendingTag is not null)
+                    if (!parentStartedCompact)
+                    {
+                        WriteIndent(parent.Indent);
+                    }
+
+                    Write('?');
+                    var hasKeyProperties = _pendingAnchor is not null || _pendingTag is not null;
+                    if (hasKeyProperties)
+                    {
+                        WriteNodeProperties(writeLeadingSpace: true, writeTrailingSpace: false);
+                    }
+
+                    parent.HasContent = true;
+                    pendingStart = hasKeyProperties ? PendingStartKind.SequenceItem : PendingStartKind.SequenceItemCompact;
+                    indent = parent.Indent + 2;
+                    isKey = true;
+                }
+                else
                 {
-                    WriteNodeProperties(writeLeadingSpace: true, writeTrailingSpace: false);
+                    pendingStart = PendingStartKind.MappingValue;
+                    indent = parent.Indent + GetMappingValueIndentStep(kind);
+                    if (_pendingAnchor is not null || _pendingTag is not null)
+                    {
+                        WriteNodeProperties(writeLeadingSpace: true, writeTrailingSpace: false);
+                    }
                 }
             }
             else
@@ -1433,17 +1481,33 @@ public sealed class YamlWriter : YamlReaderWriterBase
             Array.Resize(ref _frames, _frames.Length * 2);
         }
 
-        _frames[_depth++] = new ContainerFrame(kind, pendingStart, indent);
+        _frames[_depth++] = new ContainerFrame(kind, pendingStart, indent) { IsKey = isKey };
     }
 
     /// <summary>Opens a collection written using the flow style.</summary>
     /// <param name="kind">The kind of collection to open.</param>
     private void PushFlowContainer(ContainerKind kind)
     {
+        var isKey = false;
         if (_depth > 0)
         {
             ref var parent = ref _frames[_depth - 1];
-            WriteFlowValuePrefix(ref parent, "A container value cannot be written when a key is expected.");
+            if (parent.Kind == ContainerKind.Mapping && parent.ExpectingKey)
+            {
+                // A collection key is an explicit key ("? key")
+                if (parent.HasContent)
+                {
+                    Write(", ");
+                }
+
+                Write("? ");
+                parent.HasContent = true;
+                isKey = true;
+            }
+            else
+            {
+                WriteFlowValuePrefix(ref parent, "A container value cannot be written when a key is expected.");
+            }
         }
 
         WriteNodeProperties(writeLeadingSpace: false, writeTrailingSpace: true);
@@ -1454,7 +1518,7 @@ public sealed class YamlWriter : YamlReaderWriterBase
             Array.Resize(ref _frames, _frames.Length * 2);
         }
 
-        _frames[_depth++] = new ContainerFrame(kind, PendingStartKind.None, indent: 0);
+        _frames[_depth++] = new ContainerFrame(kind, PendingStartKind.None, indent: 0) { IsKey = isKey };
     }
 
     private ContainerFrame PopFrame(ContainerKind expectedKind)
@@ -3039,6 +3103,9 @@ public sealed class YamlWriter : YamlReaderWriterBase
         public ContainerKind Kind;
         public bool HasContent;
         public bool ExpectingKey;
+
+        /// <summary>The collection is the explicit key of the mapping that contains it.</summary>
+        public bool IsKey;
 
         /// <summary>The dictionary keys written to the mapping, when distinct keys can be written alike.</summary>
         public Dictionary<object, string?>? DictionaryKeys;

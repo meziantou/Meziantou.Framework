@@ -684,6 +684,84 @@ public sealed class FetchTests : IDisposable
         Assert.True(body.WasCanceled);
     }
 
+    /// <summary>
+    /// A cross-origin resource that is only returned with the cookie of its site (a credentialed request). Its body arrives
+    /// over time, as the body of a response of the network.
+    /// </summary>
+    private Func<string> LoadWithCredentialedSecret(string html)
+    {
+        static async IAsyncEnumerable<ReadOnlyMemory<byte>> Rest(string text)
+        {
+            await Task.Yield();
+            yield return Encoding.UTF8.GetBytes(text);
+        }
+
+        _loader.Handler = request => request.Url == "https://api.example.com/secret"
+            ? request.GetCookieHeader() is { } cookie && cookie.Contains("session=1", StringComparison.Ordinal)
+                ? new DocumentResource("sec"u8.ToArray()) { RemainingContentBytes = Rest("ret") }
+                : new DocumentResource("anonymous")
+            : null;
+        var cookieJar = new CookieJar();
+        Assert.True(cookieJar.SetCookie("https://api.example.com/", "session=1; Secure; SameSite=None"));
+        var document = Load(html, cookieJar);
+        return () => document.Title;
+    }
+
+    [Fact]
+    public async Task Fetch_OpaqueResponse_TheBodyIsNotExposedToTheArraySettersOfThePage()
+    {
+        var title = LoadWithCredentialedSecret("""
+            <script>
+              let leak = '';
+              Object.defineProperty(Array.prototype, '0', { configurable: true, set(value) { try { leak += new TextDecoder().decode(value); } catch { } } });
+              Object.defineProperty(Array.prototype, '1', { configurable: true, set(value) { try { leak += new TextDecoder().decode(value); } catch { } } });
+              fetch('https://api.example.com/secret', { mode: 'no-cors', credentials: 'include' }).then(response => {
+                window.check = () => document.title = response.type + ':' + (leak === '' ? 'hidden' : leak);
+                setTimeout(() => setTimeout(() => window.check(), 0), 0);
+              });
+            </script>
+            """);
+
+        await WaitUntilAsync(() => title().Length > 0, title);
+        Assert.Equal("opaque:hidden", title());
+        Assert.Contains(_loader.Requests, request => request.Url == "https://api.example.com/secret" && request.GetCookieHeader() is not null);
+    }
+
+    [Fact]
+    public async Task Fetch_ReplacedIntrinsics_DoNotExposeTheRecordsOfTheRequests()
+    {
+        var title = LoadWithCredentialedSecret("""
+            <script>
+              const originalApply = Reflect.apply;
+              const records = [];
+              Reflect.apply = function (target, thisArgument, args) {
+                if (args && typeof args === 'object') {
+                  for (let i = 0; i < args.length; i++) {
+                    if (args[i] && typeof args[i] === 'object' && args[i].kind === 'Request') records.push(args[i]);
+                  }
+                }
+
+                return originalApply(target, thisArgument, args);
+              };
+              const request = new Request('https://api.example.com/secret', { credentials: 'include' });
+              Reflect.apply = originalApply;
+              const results = [];
+              const record = records[0];
+              if (record === undefined) {
+                results.push('no-record');
+              } else {
+                record.request.mode = 'navigate';
+                results.push('hooks:' + (record.realm !== undefined && record.realm.hooks !== undefined));
+              }
+
+              fetch(request).then(r => r.text()).then(text => results.push(text), e => results.push(e.name)).then(() => document.title = results.join('|'));
+            </script>
+            """);
+
+        await WaitUntilAsync(() => title().Length > 0, title);
+        Assert.Equal("no-record|TypeError", title());
+    }
+
     [Fact]
     public async Task Fetch_CancelingTheBody_StopsReadingTheBody()
     {

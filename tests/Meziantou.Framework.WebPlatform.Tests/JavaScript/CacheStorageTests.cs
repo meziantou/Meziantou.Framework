@@ -60,6 +60,38 @@ public sealed class CacheStorageTests : IDisposable
         Assert.Equal("hello,text/plain,undefined,200,https://example.com/a?x=1,v1,true,true,0,true,false", document.Title);
     }
 
+    // The responses of the backend hold the internal response of an opaque response: they are not iterated with the
+    // iterators of Array.prototype that a page can patch, and the records of the caches are not exposed
+    [Theory]
+    [InlineData("const iterator = Object.getPrototypeOf([][Symbol.iterator]()); const next = iterator.next; iterator.next = function () { const result = next.call(this); if (!result.done) leaked.push(result.value); return result; };")]
+    [InlineData("const set = WeakMap.prototype.set; WeakMap.prototype.set = function (key, value) { leaked.push(value); return set.call(this, key, value); };")]
+    public void PatchedIntrinsics_DoNotExposeTheInternalResponseOfAnOpaqueResponse(string patch)
+    {
+        _loader.Resources["https://other.example/secret"] = new DocumentResource("top-secret") { Headers = [new("Content-Type", "text/plain")] };
+        var document = Load($$"""
+            <script>
+              (async () => {
+                const leaked = [];
+                const response = await fetch('https://other.example/secret', { mode: 'no-cors' });
+                {{patch}}
+                const cache = await caches.open('v1');
+                await cache.put('https://example.com/opaque', response);
+                const responses = await cache.matchAll();
+                const found = leaked.filter(value => value !== null && typeof value === 'object' && ('internal' in value || 'kind' in value));
+                document.title = responses.length + ',' + responses[0].type + ',' + found.length;
+              })().catch(e => document.title = 'error:' + e);
+            </script>
+            """);
+        for (var i = 0; i < 500 && document.Title.Length == 0; i++)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            Thread.Sleep(10);
+        }
+
+        Assert.Empty(_errors);
+        Assert.Equal("1,opaque,0", document.Title);
+    }
+
     [Fact]
     public void Backend_Sqlite_PersistsTheCaches()
     {

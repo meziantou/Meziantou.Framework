@@ -1,10 +1,11 @@
+using System.Text.RegularExpressions;
 using Meziantou.Framework.WebPlatform;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework;
 
 /// <summary>Converts HTML fragments to Markdown text.</summary>
-public static class HtmlToMarkdown
+public static partial class HtmlToMarkdown
 {
     /// <summary>Converts an HTML fragment to Markdown using default options.</summary>
     /// <param name="html">The HTML fragment to convert.</param>
@@ -408,6 +409,7 @@ public static class HtmlToMarkdown
     {
         var blocks = new List<string>();
         var inlineBuf = new StringBuilder();
+        var inlineNodes = new List<Node>();
 
         foreach (var child in parent.ChildNodes)
         {
@@ -416,7 +418,7 @@ public static class HtmlToMarkdown
 
             if (IsBlockElement(child))
             {
-                FlushInlineBuffer(inlineBuf, blocks);
+                FlushInlineBuffer(inlineBuf, inlineNodes, blocks, state);
                 var block = state.GetConverted(child);
                 if (!string.IsNullOrEmpty(block))
                     blocks.Add(block);
@@ -424,10 +426,11 @@ public static class HtmlToMarkdown
             else
             {
                 inlineBuf.Append(state.GetConverted(child));
+                inlineNodes.Add(child);
             }
         }
 
-        FlushInlineBuffer(inlineBuf, blocks);
+        FlushInlineBuffer(inlineBuf, inlineNodes, blocks, state);
         return string.Join("\n\n", blocks);
     }
 
@@ -462,7 +465,7 @@ public static class HtmlToMarkdown
         if (state.Options.HeadingStyle == HeadingStyle.Setext && level <= 2)
         {
             var underline = new string(level == 1 ? '=' : '-', content.Length);
-            return content + "\n" + underline;
+            return PreventHtmlBlockStarts(content) + "\n" + underline;
         }
 
         return new string('#', level) + " " + content;
@@ -481,7 +484,7 @@ public static class HtmlToMarkdown
     private static string ConvertParagraph(Element element, ConversionState state)
     {
         var content = TrimInline(ConvertInlineContent(element, state));
-        return PostProcessLineStart(content);
+        return PostProcessLineStart(content, IsSingleRawHtmlElement(element.ChildNodes, state));
     }
 
     private static string ConvertBlockquote(Element element, ConversionState state)
@@ -633,6 +636,7 @@ public static class HtmlToMarkdown
     {
         var parts = new List<(string Content, bool IsList)>();
         var inlineBuf = new StringBuilder();
+        var inlineNodes = new List<Node>();
 
         foreach (var child in li.ChildNodes)
         {
@@ -641,27 +645,30 @@ public static class HtmlToMarkdown
 
             if (IsBlockElement(child))
             {
+                var isList = child is Element el && el.LocalName is "ul" or "ol";
                 var inline = TrimInline(CollapseInlineSpaces(inlineBuf.ToString()));
                 inlineBuf.Clear();
                 if (inline.Length > 0)
-                    parts.Add((PostProcessLineStart(inline), false));
+                {
+                    // A sublist is written on the next line, which an HTML block would hold
+                    parts.Add((PostProcessLineStart(inline, isSingleRawHtmlElement: !isList && IsSingleRawHtmlElement(inlineNodes, state)), false));
+                }
 
+                inlineNodes.Clear();
                 var block = state.GetConverted(child);
                 if (!string.IsNullOrEmpty(block))
-                {
-                    var isList = child is Element el && el.LocalName is "ul" or "ol";
                     parts.Add((block, isList));
-                }
             }
             else
             {
                 inlineBuf.Append(state.GetConverted(child));
+                inlineNodes.Add(child);
             }
         }
 
         var remaining = TrimInline(CollapseInlineSpaces(inlineBuf.ToString()));
         if (remaining.Length > 0)
-            parts.Add((PostProcessLineStart(remaining), false));
+            parts.Add((PostProcessLineStart(remaining, IsSingleRawHtmlElement(inlineNodes, state)), false));
 
         var sb = new StringBuilder();
         for (var i = 0; i < parts.Count; i++)
@@ -774,7 +781,7 @@ public static class HtmlToMarkdown
                 if (!isFirst)
                     sb.Append("\n\n");
 
-                sb.Append(ConvertInlineContent(child, state).Trim());
+                sb.Append(PreventHtmlBlockStarts(ConvertInlineContent(child, state).Trim()));
                 lastWasDt = true;
                 isFirst = false;
             }
@@ -969,7 +976,7 @@ public static class HtmlToMarkdown
     {
         return state.Options.EmbeddedContentStyle switch
         {
-            EmbeddedContentStyle.Html => GetRawHtml(element),
+            EmbeddedContentStyle.Html => GetInlineRawHtml(element, state),
             EmbeddedContentStyle.Link => ConvertEmbeddedContentToLink(element, state),
             EmbeddedContentStyle.Remove => "",
             _ => ConvertUnknownElement(element, state),
@@ -1010,7 +1017,9 @@ public static class HtmlToMarkdown
 
     /// <summary>
     /// Writes the converted content of an element between its start and end tags, without its attributes. Markdown
-    /// renders inline HTML tags, and still reads the Markdown between them.
+    /// renders inline HTML tags, and still reads the Markdown between them. The whitespace and the hard line breaks at
+    /// the start and at the end of the content are written outside the tags: a tag alone at the start of a line would
+    /// start an HTML block, where the Markdown that follows it is read as raw HTML.
     /// </summary>
     private static string WrapInlineHtml(Element element, ConversionState state)
     {
@@ -1018,7 +1027,26 @@ public static class HtmlToMarkdown
         if (string.IsNullOrWhiteSpace(content))
             return content;
 
-        return "<" + element.LocalName + ">" + content + "</" + element.LocalName + ">";
+        var start = 0;
+        while (start < content.Length && IsInlineWhitespace(content, start))
+            start++;
+
+        var end = content.Length;
+        while (end > start && IsInlineWhitespace(content, end - 1))
+            end--;
+
+        return content[..start] + "<" + element.LocalName + ">" + content[start..end] + "</" + element.LocalName + ">" + content[end..];
+
+        // A space, a line ending, or the backslash of a hard line break
+        static bool IsInlineWhitespace(string content, int index)
+        {
+            return content[index] switch
+            {
+                ' ' or '\n' => true,
+                '\\' => index + 1 < content.Length && content[index + 1] is '\n',
+                _ => false,
+            };
+        }
     }
 
     /// <summary>
@@ -1098,7 +1126,7 @@ public static class HtmlToMarkdown
         {
             UnknownElementHandling.Strip => "",
             UnknownElementHandling.StripKeepContent => ConvertChildNodes(element, state),
-            _ => GetRawHtml(element),
+            _ => GetInlineRawHtml(element, state),
         };
     }
 
@@ -1753,9 +1781,19 @@ public static class HtmlToMarkdown
             switch (c)
             {
                 // Always escape
-                case '\\' or '*' or '_' or '`' or '[' or ']' or '<' or '>' or '|':
+                case '\\' or '*' or '_' or '`' or '[' or ']' or '|':
                     sb.Append('\\');
                     sb.Append(c);
+                    break;
+
+                // A backslash escape is not processed in an HTML block, which a tag written as raw HTML can start on
+                // the line of the text: an entity reference is decoded both in Markdown and in HTML
+                case '<':
+                    sb.Append("&lt;");
+                    break;
+
+                case '>':
+                    sb.Append("&gt;");
                     break;
 
                 // Escape & only when it could start an entity reference. Markdown has no
@@ -1971,23 +2009,75 @@ public static class HtmlToMarkdown
 
     /// <summary>
     /// Escapes constructs that would start a new block when they appear at the beginning of
-    /// a line: ordered list markers such as "1." and "4)", and setext heading underlines.
-    /// This runs per line because a line break inside a paragraph puts text at the start of
-    /// a line without it being the start of the block.
+    /// a line: ordered list markers such as "1." and "4)", setext heading underlines, and the
+    /// tags that start an HTML block. This runs per line because a line break inside a paragraph
+    /// puts text at the start of a line without it being the start of the block. The content made of a single element
+    /// written as raw HTML is left as an HTML block, which holds nothing else.
     /// </summary>
-    private static string PostProcessLineStart(string text)
+    private static string PostProcessLineStart(string text, bool isSingleRawHtmlElement)
     {
         if (!text.Contains('\n', StringComparison.Ordinal))
-            return EscapeLineStart(text);
+            return EscapeLineStart(isSingleRawHtmlElement ? text : PreventHtmlBlockStart(text, isFirstLine: true));
 
         var lines = text.Split('\n');
         for (var i = 0; i < lines.Length; i++)
         {
-            lines[i] = EscapeLineStart(lines[i]);
+            lines[i] = EscapeLineStart(isSingleRawHtmlElement ? lines[i] : PreventHtmlBlockStart(lines[i], isFirstLine: i == 0));
         }
 
         return string.Join('\n', lines);
     }
+
+    /// <summary>
+    /// Prevents the lines of a block of inline content from starting an HTML block. The tags written as raw HTML (the
+    /// unknown elements passed through, the tags of <see cref="SubscriptStyle.Html"/>...) can start a line. An HTML
+    /// block holds the rest of its line, and often the next lines until a blank line, as raw HTML: the code spans, the
+    /// link titles and the other Markdown written there would be read as HTML. Such a line starts with a space written
+    /// as a character reference instead: the line is then text, the tag is inline HTML, and the space renders as the
+    /// whitespace that starts the paragraph or that follows the line break.
+    /// </summary>
+    private static string PreventHtmlBlockStarts(string text)
+    {
+        if (!text.Contains('<', StringComparison.Ordinal))
+            return text;
+
+        if (!text.Contains('\n', StringComparison.Ordinal))
+            return PreventHtmlBlockStart(text, isFirstLine: true);
+
+        var lines = text.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            lines[i] = PreventHtmlBlockStart(lines[i], isFirstLine: i == 0);
+        }
+
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>
+    /// Writes a line so that it does not start an HTML block, by the start conditions of CommonMark. A tag alone on its
+    /// line (start condition 7) cannot interrupt a paragraph, so it starts an HTML block only on the first line of a
+    /// block. No other line can start a block after a line that holds an HTML block, because none is left.
+    /// </summary>
+    private static string PreventHtmlBlockStart(string line, bool isFirstLine)
+    {
+        var span = line.AsSpan().TrimStart(" \t");
+        if (span.Length < 2 || span[0] is not '<')
+            return line;
+
+        if (span[1] is '!' or '?' || HtmlBlockStartCondition1Or6Regex().IsMatch(span) || (isFirstLine && HtmlBlockStartCondition7Regex().IsMatch(span)))
+            return "&#32;" + line;
+
+        return line;
+    }
+
+    // The tag names of the start conditions 1 and 6 of the HTML blocks of CommonMark. "source" is in the list of the
+    // previous versions of the specification, which some renderers still use.
+    [GeneratedRegex("^</?(?:script|pre|textarea|style|address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[123456]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|source|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t\n\v\f\r]|/?>|$)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking | RegexOptions.ExplicitCapture)]
+    private static partial Regex HtmlBlockStartCondition1Or6Regex();
+
+    // A complete open or closing tag followed only by whitespace (start condition 7)
+    [GeneratedRegex("^(?:<[A-Za-z][A-Za-z0-9-]*(?:[ \t\n\v\f\r]+[a-zA-Z_:][a-zA-Z0-9:._-]*(?:[ \t\n\v\f\r]*=[ \t\n\v\f\r]*(?:[^\"'=<>`\x00-\x20]+|'[^']*'|\"[^\"]*\"))?)*[ \t\n\v\f\r]*/?>|</[A-Za-z][A-Za-z0-9-]*[ \t\n\v\f\r]*>)[ \t\n\v\f\r]*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking | RegexOptions.ExplicitCapture)]
+    private static partial Regex HtmlBlockStartCondition7Regex();
 
     private static string EscapeLineStart(string line)
     {
@@ -2155,12 +2245,44 @@ public static class HtmlToMarkdown
         return result;
     }
 
-    private static void FlushInlineBuffer(StringBuilder inlineBuf, List<string> blocks)
+    private static void FlushInlineBuffer(StringBuilder inlineBuf, List<Node> inlineNodes, List<string> blocks, ConversionState state)
     {
         var inline = TrimInline(CollapseInlineSpaces(inlineBuf.ToString()));
         inlineBuf.Clear();
         if (inline.Length > 0)
-            blocks.Add(PostProcessLineStart(inline));
+            blocks.Add(PostProcessLineStart(inline, IsSingleRawHtmlElement(inlineNodes, state)));
+
+        inlineNodes.Clear();
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the inline content of a block is a single element written as raw HTML. Such a
+    /// block can be an HTML block: it holds nothing else than the HTML of the element.
+    /// </summary>
+    private static bool IsSingleRawHtmlElement(IEnumerable<Node> nodes, ConversionState state)
+    {
+        var found = false;
+        foreach (var node in nodes)
+        {
+            if (IsStrippedElement(node) || string.IsNullOrWhiteSpace(state.GetConverted(node)))
+                continue;
+
+            if (found || !state.IsRawHtml(node))
+                return false;
+
+            found = true;
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// Gets the HTML written for an element passed through as raw HTML among the inline content, and records it.
+    /// </summary>
+    private static string GetInlineRawHtml(Element element, ConversionState state)
+    {
+        state.SetRawHtml(element);
+        return GetRawHtml(element);
     }
 
     /// <summary>
@@ -2250,6 +2372,7 @@ public static class HtmlToMarkdown
     private sealed class ConversionState
     {
         private readonly Dictionary<Node, string> _converted = [];
+        private readonly HashSet<Element> _rawHtml = [];
         private readonly Dictionary<Element, WhiteSpaceMode> _whiteSpace = [];
 
         private readonly Node _root;
@@ -2353,6 +2476,11 @@ public static class HtmlToMarkdown
         public void SetConverted(Node node, string markdown) => _converted[node] = markdown;
 
         public string GetConverted(Node node) => _converted.TryGetValue(node, out var markdown) ? markdown : "";
+
+        /// <summary>Records that an element is written as raw HTML, with its content.</summary>
+        public void SetRawHtml(Element element) => _rawHtml.Add(element);
+
+        public bool IsRawHtml(Node node) => node is Element element && _rawHtml.Contains(element);
 
         /// <summary>
         /// Gets the white-space mode that applies to the content of an element: the one its style declares, else the one

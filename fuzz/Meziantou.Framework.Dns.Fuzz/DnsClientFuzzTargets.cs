@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Net;
 using Meziantou.Framework.DnsClient;
 using Meziantou.Framework.DnsClient.Internal;
 using Meziantou.Framework.DnsClient.Protocol;
@@ -135,7 +136,8 @@ internal static class DnsClientFuzzTargets
     /// names: every algorithm 13 DNSKEY gets its public key, every algorithm 13 DS its digest, and every algorithm 13 RRSIG
     /// a valid signature over the RRset it covers. So the fuzzer reaches what comes after the signatures: the chain of
     /// trust, the CNAME and DNAME chains, the wildcard expansions and the NSEC and NSEC3 denial proofs. Validation must not
-    /// throw, must explain any status but Secure, and a Secure response is no longer Secure without its RRSIG records.
+    /// throw, must explain any status but Secure, and a Secure response is no longer Secure without its RRSIG records, or
+    /// with an unsigned answer RRset that does not answer the question.
     /// </summary>
     public static void SignedDnssec(ReadOnlySpan<byte> data)
     {
@@ -157,6 +159,28 @@ internal static class DnsClientFuzzTargets
 
             var unsigned = Validate(messages, [DnssecSigningKey.TrustAnchor], now);
             FuzzAssert.True(unsigned.Status is not DnssecValidationStatus.Secure, "A response without its RRSIG records must not validate as Secure");
+
+            // Secure covers the whole answer section: an unsigned RRset added to it, for another name or for the question
+            // name in another class, was not validated
+            var question = response.Questions[0];
+            DnsRecord[] extraRecords =
+            [
+                new DnsARecord { Name = "extra.invalid", RecordType = DnsQueryType.A, RecordClass = DnsQueryClass.IN, TimeToLive = 60, Address = IPAddress.Parse("203.0.113.1") },
+                new DnsARecord { Name = question.Name, RecordType = DnsQueryType.A, RecordClass = question.QueryClass is DnsQueryClass.CH ? DnsQueryClass.IN : DnsQueryClass.CH, TimeToLive = 60, Address = IPAddress.Parse("203.0.113.2") },
+            ];
+            foreach (var extraRecord in extraRecords)
+            {
+                messages[0] = new DnsResponseMessage(response.Header)
+                {
+                    Questions = response.Questions,
+                    Answers = [.. response.Answers, extraRecord],
+                    Authorities = response.Authorities,
+                    AdditionalRecords = response.AdditionalRecords,
+                };
+
+                var extra = Validate(messages, [DnssecSigningKey.TrustAnchor], now);
+                FuzzAssert.True(extra.Status is not DnssecValidationStatus.Secure, $"A response with an unsigned answer for {extraRecord.Name} in class {extraRecord.RecordClass} must not validate as Secure");
+            }
         }
     }
 

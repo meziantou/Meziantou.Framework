@@ -20,6 +20,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     // the creation of the request. The table is shared by the realms: a Request created in a window can be fetched by
     // another one (e.g. a same-origin frame)
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TValue, BlobUrlEntry> RequestBlobUrlEntries = [];
+
+    // The data of the requests of the fetch events that the scripts cannot set, held by opaque objects (the token of the
+    // request, see Fetch.js). The table is shared by the realms, as the one of the blob URL entries.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TValue, FetchEventRequestContext> FetchEventRequests = [];
     private TValue? _fetch;
 
     private void DefineFetchGlobals()
@@ -69,7 +73,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             var hooks = CreateObject();
             Adapter.Set(hooks, Key("interfaces"), interfaces);
             Adapter.Set(hooks, Key("streams"), Adapter.Get(streams, Key("fetchSupport")));
-            Adapter.Set(hooks, Key("internals"), Agent.FetchInternals ??= EvaluateBuiltIn("new WeakMap()"));
+            Adapter.Set(hooks, Key("intrinsics"), BuiltInIntrinsics);
+            Adapter.Set(hooks, Key("internals"), Agent.FetchInternals ??= CreateInternalSlotMap());
+            Adapter.Set(hooks, Key("members"), GetBuiltInScriptMembers("Headers.append", "AbortSignal.any", "AbortSignal.aborted", "AbortSignal.reason", "Blob.type", "URLSearchParams.toString", "TextDecoder.decode"));
             Adapter.Set(hooks, Key("SharedArrayBuffer"), SharedArrayBufferConstructor ?? Adapter.Undefined);
 
             // The .NET exceptions (e.g. the TypeError of FetchBodyParsing) are thrown as JavaScript exceptions
@@ -258,6 +264,12 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             urlList[0].PotentiallyDanglingMarkup = true;
         }
 
+        // The data of the request of a fetch event, kept by the host (see IServiceWorkerFetchOperations.CreateRequest): the
+        // origin, the mode "navigate" and the destination of a request are only accepted from it. A page cannot create such
+        // a request (the Request constructor rejects the mode "navigate", and its origin is the client), and the values of a
+        // request of a page would make a request to another origin same-origin (its response readable, with credentials).
+        var fetchEvent = Adapter.Get(serialized, Key("fetchEvent")) is var token && Adapter.IsObject(token) && FetchEventRequests.TryGetValue(token, out var context) ? context : null;
+
         var body = Adapter.Get(serialized, Key("body"));
         var request = new FetchRequest(urlList[0])
         {
@@ -268,15 +280,19 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             Body = Adapter.IsNull(body) ? null : GetBytes(body),
             BodyHasSource = Adapter.ToBoolean(Adapter.Get(serialized, Key("bodyHasSource"))),
             Client = document,
-            // The origin of a request created from the request of a fetch event (e.g. a navigation) is kept, else it is the origin of the client
-            Origin = Adapter.Get(serialized, Key("origin")) is var origin && Adapter.IsString(origin) && Adapter.ToString(origin) is var originString && originString != "client" ? originString : document.SerializeOrigin(),
+            // The origin of a request created from the request of a fetch event (e.g. a navigation) is kept ("client" when it was
+            // created with a RequestInit), else it is the origin of the client
+            Origin = fetchEvent is not null && Adapter.Get(serialized, Key("origin")) is var origin && Adapter.IsString(origin) && Adapter.ToString(origin) != "client" ? fetchEvent.Origin : document.SerializeOrigin(),
             Referrer = Adapter.ToString(Adapter.Get(serialized, Key("referrer"))),
             ReferrerPolicy = Adapter.ToString(Adapter.Get(serialized, Key("referrerPolicy"))),
             Mode = Adapter.ToString(Adapter.Get(serialized, Key("mode"))) switch
             {
                 "same-origin" => RequestMode.SameOrigin,
                 "no-cors" => RequestMode.NoCors,
-                "navigate" => RequestMode.Navigate,
+
+                // A request that is not the request of a navigation is "same-origin", as the Request constructor does with a
+                // RequestInit (https://fetch.spec.whatwg.org/#dom-request, step 13)
+                "navigate" => fetchEvent is { IsNavigation: true } ? RequestMode.Navigate : RequestMode.SameOrigin,
                 _ => RequestMode.Cors,
             },
             UseCorsPreflight = Adapter.ToBoolean(Adapter.Get(serialized, Key("useCorsPreflight"))),
@@ -288,7 +304,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             },
             CacheMode = Adapter.ToString(Adapter.Get(serialized, Key("cache"))),
             Keepalive = Adapter.ToBoolean(Adapter.Get(serialized, Key("keepalive"))),
-            Destination = ParseDestination(Adapter.Get(serialized, Key("destination"))),
+            Destination = fetchEvent is null ? RequestDestination.Empty : ParseDestination(Adapter.Get(serialized, Key("destination"))),
 
             // https://fetch.spec.whatwg.org/#fetch-method: the requests of a service worker are not handled by service workers
             ServiceWorkersMode = GlobalScope is ServiceWorkerGlobalScope ? ServiceWorkersMode.None : ServiceWorkersMode.All,
@@ -308,21 +324,14 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         request.StreamsBody = request.Integrity.Length == 0 && request.Destination is not (RequestDestination.Script or RequestDestination.PaintWorklet or RequestDestination.Worker or RequestDestination.SharedWorker or RequestDestination.ServiceWorker);
 
         // The request of a fetch event fetched again by its service worker: the redirects of a navigation, and its cookies
-        if (Adapter.Get(serialized, Key("redirectChain")) is var redirectChain && Adapter.IsObject(redirectChain))
+        if (fetchEvent is not null)
         {
-            foreach (var item in ToList(redirectChain))
+            request.NavigationRedirectUrls.AddRange(fetchEvent.RedirectUrls);
+            if (request.Mode == RequestMode.Navigate)
             {
-                if (UrlParser.Parse(Adapter.ToString(item), baseUrl: null) is { } redirectUrl)
-                {
-                    request.NavigationRedirectUrls.Add(redirectUrl);
-                }
+                request.CookieContext = fetchEvent.CookieContext;
+                request.NavigationDestination = fetchEvent.Destination;
             }
-        }
-
-        if (request.Mode == RequestMode.Navigate && FromHostValue<FetchEventNavigationContext>(Adapter.Get(serialized, Key("navigation"))) is { } navigation)
-        {
-            request.CookieContext = navigation.CookieContext;
-            request.NavigationDestination = navigation.Destination;
         }
 
         return request;

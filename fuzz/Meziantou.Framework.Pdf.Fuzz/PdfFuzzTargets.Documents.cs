@@ -89,7 +89,8 @@ public static partial class PdfFuzzTargets
 
     /// <summary>
     /// The input is a PDF file: it has no modification compared with itself, and an update that replaces the content of a
-    /// page, by another content or by the null object, is a modification that no certification allows.
+    /// page, by another content or by the null object, is a modification that no certification allows; so is an annotation
+    /// that a new document security store references.
     /// </summary>
     private static void Modifications(ReadOnlySpan<byte> data)
     {
@@ -153,10 +154,51 @@ public static partial class PdfFuzzTargets
 
                 break;
             }
+
+            AnnotationReferencedByValidationData(file, signed);
         }
         catch (PdfException)
         {
         }
+    }
+
+    /// <summary>
+    /// An update adds an annotation to the first page, and references it from a new document security store: the
+    /// annotation is not validation data, and a certification that forbids changes does not allow it.
+    /// </summary>
+    private static void AnnotationReferencedByValidationData(byte[] file, PdfDocument signed)
+    {
+        if (signed.Reader is not { IsRepaired: false } || signed.Pages.Count == 0)
+            return;
+
+        var changed = PdfDocument.Open(file, ReadOptions);
+        var annotation = changed.Objects.Add(new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.Annot,
+            [PdfNames.Subtype] = PdfName.Create("Square"),
+            [PdfNames.Rect] = PdfArray.FromNumbers(0, 0, 100, 100),
+        });
+        changed.Catalog[PdfName.Create("DSS")] = changed.Objects.Add(new PdfDictionary { [PdfName.Create("Certs")] = new PdfArray(annotation), [PdfName.Create("Foo")] = annotation });
+        var page = changed.Pages[0].Dictionary;
+        if (page.GetResolved(PdfNames.Annots) is PdfArray annotations)
+        {
+            annotations.Add(annotation);
+        }
+        else
+        {
+            page[PdfNames.Annots] = new PdfArray(annotation);
+        }
+
+        using var stream = new MemoryStream();
+        changed.SaveIncremental(stream);
+        var current = PdfDocument.Open(stream.ToArray(), ReadOptions);
+        if (current.Reader is not { IsRepaired: false })
+            return;
+
+        var modification = PdfModificationAnalyzer.Compare(signed, current).Find(item => item.ObjectNumber == annotation.ObjectNumber);
+        FuzzAssert.True(modification is not null, "A new annotation is not reported");
+        FuzzAssert.True(modification.Kind is not PdfModificationKind.ValidationData, "An annotation that the document security store references is validation data");
+        FuzzAssert.False(PdfModificationAnalyzer.IsPermitted(modification, PdfCertificationLevel.NoChanges, fieldLock: null), "An annotation that the document security store references is permitted by a certification that forbids changes");
     }
 
     /// <summary>The input is a PDF file: the checks of every conformance level throw no exception, and a document converted to PDF/A is saved.</summary>

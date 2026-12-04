@@ -16,8 +16,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// </summary>
     private void CaptureJsonFunctions()
     {
-        _jsonParse = EvaluateBuiltIn("JSON.parse");
-        _jsonStringify = EvaluateBuiltIn("JSON.stringify");
+        _jsonParse = GetIntrinsic("JSONParse");
+        _jsonStringify = GetIntrinsic("JSONStringify");
     }
 
     /// <summary>
@@ -37,7 +37,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
         // The functions are captured when the realm is created (see CaptureJsonFunctions); the realms created without the
         // global objects of the platform (e.g. the worklets) evaluate them on first use
-        _jsonStringify ??= EvaluateBuiltIn("JSON.stringify");
+        _jsonStringify ??= GetIntrinsic("JSONStringify");
         var jsValue = ToJs(value);
         var result = Adapter.RunInRealm(EngineRealm, () => Adapter.Call(_jsonStringify, Adapter.Undefined, [jsValue]));
         return Adapter.IsUndefined(result) ? null : Adapter.ToString(result);
@@ -46,7 +46,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// <summary>Parses a JSON string with the original <c>JSON.parse()</c> of the realm. The exceptions of <c>JSON.parse()</c> propagate.</summary>
     internal object? ParseJson(string json, out bool isObject)
     {
-        _jsonParse ??= EvaluateBuiltIn("JSON.parse");
+        _jsonParse ??= GetIntrinsic("JSONParse");
         var result = Adapter.RunInRealm(EngineRealm, () => Adapter.Call(_jsonParse, Adapter.Undefined, [Adapter.FromString(json)]));
         isObject = Adapter.IsObject(result);
         return result;

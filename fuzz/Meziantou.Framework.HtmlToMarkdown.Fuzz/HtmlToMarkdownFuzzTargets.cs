@@ -10,7 +10,9 @@ namespace Meziantou.Framework.HtmlToMarkdownFuzz;
 /// how some constructs are written must agree with the default code path when the input has none of these constructs:
 /// the CSS white-space handling without a white-space declaration, the span handling without a colspan or rowspan
 /// attribute. The raw HTML of a complex table must be the only difference between the two table handlings. When no
-/// option asks for the HTML of the input, the rendered Markdown must hold no element and no attribute of the input.
+/// option asks for the HTML of the input, the rendered Markdown must hold no element and no attribute of the input. When
+/// the unknown elements are passed through, the rendered Markdown of the sanitized input must hold no other element than
+/// those of the sanitized input, and no event handler.
 /// </summary>
 public static class HtmlToMarkdownFuzzTargets
 {
@@ -62,6 +64,11 @@ public static class HtmlToMarkdownFuzzTargets
             AssertNoElementOfTheInput(html, markdown);
         }
 
+        if (options.UnknownElementHandling is UnknownElementHandling.PassThrough)
+        {
+            AssertSanitizedHtmlStaysSafe(html, options);
+        }
+
         var flatten = options.ComplexTableHandling is ComplexTableHandling.Flatten
             ? markdown
             : HtmlToMarkdown.Convert(html, CopyOptions(options, o => o.ComplexTableHandling = ComplexTableHandling.Flatten));
@@ -98,6 +105,32 @@ public static class HtmlToMarkdownFuzzTargets
                 foreach (var attribute in element.Attributes)
                 {
                     FuzzAssert.True(MarkdownAttributes.Contains(attribute.LocalName), $"The rendered Markdown contains a <{element.LocalName}> element with a {attribute.LocalName} attribute.\nHTML: {html}\nMarkdown: {markdown}\nRendered: {rendered}");
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// HTML sanitized with <see cref="Document.ParseHtml"/>, then converted with <see cref="UnknownElementHandling.PassThrough"/>,
+    /// as the documentation recommends: once rendered, the Markdown holds only the elements of the sanitized HTML, the
+    /// elements of the Markdown syntax and the elements that the converter writes, and no event handler. The text, the
+    /// code and the attribute values of the input must not become elements.
+    /// </summary>
+    private static void AssertSanitizedHtmlStaysSafe(string html, HtmlToMarkdownOptions options)
+    {
+        var sanitizedHtml = Document.ParseHtml(html).Body?.InnerHtml ?? "";
+        var markdown = HtmlToMarkdown.Convert(sanitizedHtml, options);
+        var inputElements = HtmlDocumentParser.ParseDocument("<body>" + sanitizedHtml + "</body>").Descendants().OfType<Element>().Select(element => element.LocalName).ToHashSet(StringComparer.Ordinal);
+        foreach (var parseOptions in new[] { MarkdownParseOptions.Default, MarkdownParseOptions.GitHubFlavored })
+        {
+            var rendered = MarkdownConverter.ToHtml(markdown, parseOptions);
+            var document = HtmlDocumentParser.ParseDocument(rendered);
+            foreach (var element in document.Descendants().OfType<Element>())
+            {
+                FuzzAssert.True(MarkdownElements.Contains(element.LocalName) || ConverterElements.Contains(element.LocalName) || inputElements.Contains(element.LocalName), $"The rendered Markdown of the sanitized HTML contains a <{element.LocalName}> element.\nHTML: {sanitizedHtml}\nMarkdown: {markdown}\nRendered: {rendered}");
+                foreach (var attribute in element.Attributes)
+                {
+                    FuzzAssert.False(attribute.LocalName.StartsWith("on", StringComparison.OrdinalIgnoreCase), $"The rendered Markdown of the sanitized HTML contains a <{element.LocalName}> element with a {attribute.LocalName} attribute.\nHTML: {sanitizedHtml}\nMarkdown: {markdown}\nRendered: {rendered}");
                 }
             }
         }
@@ -188,6 +221,50 @@ public static class HtmlToMarkdownFuzzTargets
         foreach (var seed in GetUntrustedSeeds())
         {
             yield return seed;
+        }
+
+        foreach (var seed in GetHtmlBlockSeeds())
+        {
+            yield return seed;
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetHtmlBlockSeeds()
+    {
+        // The defaults, which pass the unknown elements through, and Strip and StripKeepContent with the Html style of sub,
+        // sup, u and kbd, embedded content as links and trailing spaces line breaks, so that the property of untrusted
+        // HTML applies
+        byte[][] prefixes =
+        [
+            [0, 0, 0],
+            [0b01_01_01_01, 0b01_0_0_00_10, 0],
+            [0b01_01_01_01, 0b10_0_0_00_10, 0],
+            [0b01_01_01_01, 0b10_0_0_00_10, 0b0_00_0_0_0_0_1],
+        ];
+
+        // A tag written as raw HTML at the start of a line starts an HTML block, where the Markdown that follows the tag
+        // is read as HTML
+        string[] inputs =
+        [
+            "<address>a</address>&lt;img src=x onerror=alert(1)//&gt;",
+            "<p><sub>\n</sub>&lt;img src=x onerror=alert(1)//&gt;</p>",
+            "<wbr><br>&lt;img src=x onerror=alert(1)//&gt;",
+            "<address>a</address><code>&lt;img src=x onerror=alert(1)//&gt;</code><a href=\"https://example.com\" title=\"&lt;img src=x onerror=alert(1)//&gt;\">b</a>",
+            "<ul><li><menu>a</menu>&lt;img src=x onerror=alert(1)//&gt;<ul><li>b</li></ul></li></ul><blockquote><search>a</search><code>&lt;img src=x onerror=alert(1)//&gt;</code></blockquote>",
+            "<mark>a\n<center>b</center></mark><code>&lt;img src=x onerror=alert(1)//&gt;</code><p><textarea>a</textarea><code>&lt;img src=x onerror=alert(1)//&gt;</code></p>",
+            "<h1><center>a</center><code>&lt;img src=x onerror=alert(1)//&gt;</code></h1><dl><dt><center>a</center><code>&lt;img src=x onerror=alert(1)//&gt;</code></dt><dd>b</dd></dl>",
+            "<sub><br>&lt;img src=x onerror=alert(1)//&gt;</sub><sup><br>&lt;img src=x onerror=alert(1)//&gt;</sup><u><br>&lt;img src=x onerror=alert(1)//&gt;</u><kbd><br>&lt;img src=x onerror=alert(1)//&gt;</kbd>",
+            "<p>a<br><sub><br><code>&lt;img src=x onerror=alert(1)//&gt;</code><br></sub>b<br><kbd>\n<code>&lt;img src=x onerror=alert(1)//&gt;</code></kbd></p>",
+        ];
+
+        var index = 0;
+        foreach (var html in inputs)
+        {
+            foreach (var prefix in prefixes)
+            {
+                yield return FuzzSeed.FromText($"html-block-{index:D4}", prefix, html);
+                index++;
+            }
         }
     }
 

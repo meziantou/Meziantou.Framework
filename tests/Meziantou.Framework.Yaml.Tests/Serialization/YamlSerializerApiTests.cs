@@ -1164,4 +1164,42 @@ public class YamlSerializerApiTests
         Assert.Equal("1", values["tagged"]);
         Assert.Equal("2", values["quoted"]);
     }
+
+    [Fact]
+    public void ReflectionContext_YamlNodeMember_WritesCollectionKeysAsExplicitKeys()
+    {
+        var payload = YamlSerializer.Deserialize<YamlNodePayload>("Content: {[:a, 1  2], b: !local c, &x d: *x}\n")!;
+
+        var yaml = YamlSerializer.Serialize(payload);
+
+        Assert.Equal("Name: ''\nContent:\n  ? - :a\n    - 1  2\n  : \n  b: !local c\n  &x d: d\n", yaml);
+        Assert.Equal(yaml, YamlSerializer.Serialize(YamlSerializer.Deserialize<YamlNodePayload>(yaml)));
+    }
+
+    [Theory]
+    [InlineData("{[a, b]: c}")]
+    [InlineData("{[]: c, {}: d, [a]: [], {a: b}: {}}")]
+    [InlineData("{{a: b, c: d}: e, x: y}")]
+    [InlineData("{&k [a, b]: c, !t {a: b}: d, &m !t [a]: [e, f]}")]
+    [InlineData("{[[a, b], {c: d}]: e}")]
+    [InlineData("{{[a]: b}: {[c]: d}}")]
+    [InlineData("{? {? [a] : b} : c}")]
+    [InlineData("[{[a]: b}, {[c]: {[d]: e}}]")]
+    [InlineData("\n  ? [a]\n  : |\n    text\n  ? [b]\n  : - c\n  ? &k [d]\n  : e\n  ? - f\n  : |+\n    g\n\n  h: i\n")]
+    [InlineData("\n  ? - |+\n      x\n\n  : v\n")]
+    [InlineData("{[a]: }")]
+    public void ReflectionContext_YamlNodeMember_RoundTripsCollectionKeys(string content)
+    {
+        foreach (var writeIndented in (bool[])[true, false])
+        {
+            var options = new YamlSerializerOptions { WriteIndented = writeIndented };
+            var payload = YamlSerializer.Deserialize<YamlNodePayload>("Content: " + content + "\n", options)!;
+
+            var yaml = YamlSerializer.Serialize(payload, options);
+
+            var reloaded = YamlSerializer.Deserialize<YamlNodePayload>(yaml, options)!;
+            Assert.Equal(YamlSerializer.Serialize(payload.Content, options), YamlSerializer.Serialize(reloaded.Content, options));
+            Assert.Equal(yaml, YamlSerializer.Serialize(reloaded, options));
+        }
+    }
 }

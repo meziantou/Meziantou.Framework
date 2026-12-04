@@ -243,6 +243,12 @@ public static bool IsSignedByTrustedSigner(byte[] file, X509Certificate2 trusted
 - [Modifications](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.Modifications) is a summary built from the structure of the document (the fields, the annotations of the pages,
   the document security store), not a proof that the pages look the same: review it, and treat a
   [PdfModificationKind.Other](cref:Meziantou.Framework.Pdf.Signing.PdfModificationKind.Other) change as a change of the content.
+- Validation data is what the document security store lists: its `Certs`, `OCSPs` and `CRLs` arrays, its VRI
+  dictionaries, and the streams they reference. An annotation of a page is an annotation, even when the store or a
+  signature references it, and a document time stamp whose widget has an appearance is a signature: a certification
+  that forbids changes does not allow them.
+- A field keeps the name it had when the document was signed: a field that is renamed, that changes its type or its
+  parent, or that is removed from the form is another change, and the field lock applies to its signed name.
 - An object whose cross-reference entry is the same in the signed revision and in the current document is compared by
   value when the signed revision does not have it at the offset of its entry, or when its bytes reach the end of the
   revision (a stream whose `/Length` goes past it, or ends so close to it that the `endstream` keyword is cut): the bytes

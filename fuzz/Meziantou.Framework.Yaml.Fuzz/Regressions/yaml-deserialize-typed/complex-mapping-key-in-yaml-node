@@ -1,0 +1,2 @@
+Node: {[:a,1  2], b: !local c, &x d: *x}
+NodeSapping:kind {k: v}

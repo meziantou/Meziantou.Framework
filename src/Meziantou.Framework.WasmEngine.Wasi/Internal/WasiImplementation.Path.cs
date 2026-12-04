@@ -46,6 +46,8 @@ internal sealed partial class WasiImplementation
         if (path.Contains('\0', StringComparison.Ordinal))
             throw new WasiException(WasiErrno.InvalidArgument);
 
+        // The path of the directory is checked again: it prefixes the paths given to the file system
+        directory.EnsureDirectory();
         var fileSystem = directory.FileSystem;
         var resolved = new List<string>();
         var pending = new List<string>();

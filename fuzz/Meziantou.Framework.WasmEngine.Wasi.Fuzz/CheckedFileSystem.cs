@@ -5,8 +5,8 @@ namespace Meziantou.Framework.WasmEngine.Wasi.Fuzz;
 
 /// <summary>
 /// A file system that checks that WASI only gives it canonical paths (relative, without <c>.</c>, <c>..</c> or empty
-/// segments): its files are in the directory <c>jail</c> of an in-memory file system, next to a secret file that the
-/// module must not reach.
+/// segments) whose entries before the last one are not symbolic links: its files are in the directory <c>jail</c> of an
+/// in-memory file system, next to a secret file that the module must not reach.
 /// </summary>
 internal sealed class CheckedFileSystem : WasiFileSystem
 {
@@ -44,11 +44,18 @@ internal sealed class CheckedFileSystem : WasiFileSystem
         }
     }
 
-    private static string Map(string path, bool check = true)
+    private string Map(string path, bool check = true)
     {
         if (check)
         {
             FuzzAssert.True(WasiPaths.IsCanonical(path), "WASI gave the file system a path that is not canonical: " + FuzzAssert.Format(path));
+
+            // WASI follows the links itself: a file system of the host would follow a link before the last entry, even
+            // to a file outside of the directory
+            for (var end = path.IndexOf('/', StringComparison.Ordinal); end >= 0; end = path.IndexOf('/', end + 1, StringComparison.Ordinal))
+            {
+                FuzzAssert.True(Inner.GetStat(Jail + "/" + path[..end]) is not { Type: WasiFileType.SymbolicLink }, "WASI gave the file system a path that goes through a symbolic link: " + FuzzAssert.Format(path));
+            }
         }
 
         return path.Length == 0 ? Jail : Jail + "/" + path;

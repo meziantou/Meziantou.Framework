@@ -46,9 +46,12 @@ public sealed class TdsColumn
     }
 
     /// <summary>
-    /// Gets the maximum length of the values of a column sent as <c>nvarchar</c> (from 1 to 4000 UTF-16 code units) or
-    /// as <c>varbinary</c> (from 1 to 8000 bytes). When <see langword="null"/>, the values can have any length. A longer
-    /// value is an error: it is not truncated. Columns of other types ignore it.
+    /// Gets the maximum length of the values of a column sent as <c>nvarchar</c> (from 1 to 4000 UTF-16 code units), as
+    /// <c>varchar</c> (from 1 to 8000 bytes) or as <c>varbinary</c> (from 1 to 8000 bytes). When <see langword="null"/>,
+    /// the values can have any length. A longer value is an error: it is not truncated. For a <c>char</c> or an
+    /// <c>nchar</c> column, it is the length of the column, and shorter values are padded with spaces. When
+    /// <see langword="null"/>, it is the length of the longest value, which is not possible for
+    /// <see cref="TdsResultSet.StreamedRows"/>. Columns of other types ignore it.
     /// </summary>
     public int? MaxLength
     {
@@ -58,7 +61,7 @@ public sealed class TdsColumn
             if (value is not null)
             {
                 ArgumentOutOfRangeException.ThrowIfLessThan(value.Value, 1, nameof(value));
-                ArgumentOutOfRangeException.ThrowIfGreaterThan(value.Value, ColumnType is TdsColumnType.Binary ? MaximumBinaryLength : MaximumTextLength, nameof(value));
+                ArgumentOutOfRangeException.ThrowIfGreaterThan(value.Value, ColumnType is TdsColumnType.Binary or TdsColumnType.VarChar or TdsColumnType.Char ? MaximumBinaryLength : MaximumTextLength, nameof(value));
             }
 
             field = value;

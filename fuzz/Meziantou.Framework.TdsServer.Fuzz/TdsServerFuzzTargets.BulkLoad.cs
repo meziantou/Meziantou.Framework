@@ -213,10 +213,17 @@ public static partial class TdsServerFuzzTargets
             FuzzAssert.Equal(GetBulkLoadColumnType(expectedColumn.ColumnType, protocol), columns[i].ColumnType, $"The type of the {expectedColumn.ColumnType} column {expectedColumn.Name} must be read");
 
             var scale = expectedColumn.ColumnType is TdsColumnType.Decimal ? GetDecimalScale(resultSet, i) : (byte)0;
+            var fixedLength = GetFixedTextLength(resultSet, i, protocol);
             for (var row = 0; row < rows.Count; row++)
             {
                 var value = resultSet.Rows[row][i];
                 var expected = value is null ? null : GetWireValue(expectedColumn.ColumnType, value, scale, protocol);
+                if (fixedLength > 0 && expected is string text)
+                {
+                    // The values of a char or nchar column are padded with spaces
+                    expected = text.PadRight(fixedLength);
+                }
+
                 var actual = rows[row][i] is { } parsedValue ? GetBulkLoadWireValue(columns[i].ColumnType, parsedValue, scale, protocol) : null;
                 FuzzAssert.True(AreWireValuesEqual(expected, actual), $"The value {FuzzAssert.Format(value)} of the {expectedColumn.ColumnType} column {expectedColumn.Name} must be read as {FuzzAssert.Format(expected)}, not {FuzzAssert.Format(actual)}");
             }
@@ -227,6 +234,9 @@ public static partial class TdsServerFuzzTargets
     private static TdsColumnType GetBulkLoadColumnType(TdsColumnType columnType, TdsClientProtocol protocol) => columnType switch
     {
         TdsColumnType.Variant or TdsColumnType.UserDefined or TdsColumnType.Table => TdsColumnType.NVarChar,
+
+        // The parser reads char, varchar and nchar values as strings, decoded with the code page of their collation
+        TdsColumnType.Char or TdsColumnType.VarChar or TdsColumnType.NChar => TdsColumnType.NVarChar,
         TdsColumnType.Json when !protocol.IsJsonSupported => TdsColumnType.NVarChar,
         TdsColumnType.Date or TdsColumnType.Time or TdsColumnType.DateTime2 or TdsColumnType.DateTimeOffset when !protocol.IsTds73OrLater => TdsColumnType.NVarChar,
         _ => columnType,

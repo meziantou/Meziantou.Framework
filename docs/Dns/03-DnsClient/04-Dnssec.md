@@ -83,8 +83,8 @@ switch (validation.Status)
 
 | [DnssecValidationStatus](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus) | Meaning |
 | --- | --- |
-| [Secure](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Secure) | The answer is signed by a chain of trust that starts at the trust anchors, and it answers the question that was asked. |
-| [Insecure](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Insecure) | The zone is provably unsigned: a signed parent proves that it has no DS record. |
+| [Secure](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Secure) | The answer is signed by a chain of trust that starts at the trust anchors, and it answers the question that was asked. See [What Secure covers](#what-secure-covers). |
+| [Insecure](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Insecure) | The zone is provably unsigned: a signed parent proves that it delegates the zone without a DS record. |
 | [Bogus](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Bogus) | Validation failed: a signature is wrong or expired, a record is missing, or a denial of existence does not hold. |
 | [Indeterminate](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Indeterminate) | Validation could not be completed, for instance because a query of the chain failed or an algorithm is not supported. |
 | [NotValidated](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.NotValidated) | Local validation is off. |
@@ -94,6 +94,38 @@ switch (validation.Status)
 - [Issues](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationResult.Issues) explains the status: each [DnssecValidationIssue](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationIssue) has a [Code](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationIssue.Code) ([SignatureExpired](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationIssueCode.SignatureExpired), [MissingDs](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationIssueCode.MissingDs),
   [DigestMismatch](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationIssueCode.DigestMismatch), ...), a [Message](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationIssue.Message), and the [Name](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationIssue.Name) and [RecordType](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationIssue.RecordType) concerned.
 - Negative answers (NXDOMAIN and NODATA) are validated too, with their NSEC or NSEC3 proofs.
+
+### What Secure covers
+
+A [Secure](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Secure) status is about the question of the response and its answer section:
+
+- The answer section holds the chain from the question name to the answer, in the class of the question: the CNAME and
+  DNAME records to follow, then the RRset of the question type. Each RRset of the chain is signed by a chain of trust
+  that starts at the trust anchors. An answer section with any other RRset (another name, another type, or another
+  class) is [Bogus](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Bogus), with the issue [InvalidData](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationIssueCode.InvalidData): it was not validated, so it is not returned under a
+  Secure status. For a Secure response, every record of [Answers](cref:Meziantou.Framework.DnsClient.Response.DnsResponseMessage.Answers) was validated, and
+  [GetIPAddresses](cref:Meziantou.Framework.DnsClient.Response.DnsRecordExtensions.GetIPAddresses) returns only validated addresses.
+- The CNAME a server synthesizes from a DNAME has no signature (RFC 6672). It is accepted when it points to the name the
+  validated DNAME gives, and validated with its own signature otherwise. When the server omits it, the chain goes on to
+  the name the DNAME gives.
+- An answer synthesized from a wildcard comes with the proof that the queried name does not exist, and that no name
+  exists between it and the wildcard of the signature: the signature of `*.example.com` does not answer
+  `x.a.example.com` when `a.example.com` exists (RFC 4035 section 5.3.4, RFC 5155 section 8.8).
+- An NXDOMAIN or NODATA answer comes with the NSEC or NSEC3 records that prove it. With NSEC3, an NXDOMAIN proves the
+  closest existing parent of the name, that the name one label below it does not exist, and that the parent has no
+  wildcard (RFC 5155 section 8.4). When the answer section has a CNAME
+  or DNAME chain that does not end with the RRset of the question type, the NXDOMAIN or NODATA is proven for the last
+  name of the chain. An NXDOMAIN response whose answer section answers the question is Bogus. A NODATA for a name that
+  only a wildcard answers proves that the name does not exist and that the wildcard has no record of the type.
+- The authority and additional sections are not covered, except for the NSEC and NSEC3 records of the proofs: the NS
+  records of a referral and the glue addresses are not validated.
+
+An unsigned RRset is [Insecure](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Insecure) only when a signed parent proves an unsigned delegation at or above its name: the
+NSEC or NSEC3 record of the delegation has the NS type and neither the SOA nor the DS type, or an opt-out NSEC3 covers it
+(RFC 6840 section 4.4, RFC 5155 section 8.9). No name of a signed zone has a DS record but its delegations, so the proof
+that a name has no DS record does not make it unsigned when the name is not a delegation. In a signed zone, these are
+[Bogus](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Bogus): an RRset without RRSIG, a negative answer without NSEC or NSEC3 records, and an RRSIG whose signer name is not
+the apex of a zone.
 
 ### How it works
 

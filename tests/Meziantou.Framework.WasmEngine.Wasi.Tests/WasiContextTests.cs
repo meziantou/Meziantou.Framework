@@ -156,6 +156,21 @@ public sealed class WasiContextTests
         #endregion
     }
 
+    [Fact]
+    public void Documentation_HostFileSystemWithoutSymbolicLinks()
+    {
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var directory = temporaryDirectory.FullPath.Value;
+
+        #region Wasi_HostFileSystemWithoutSymbolicLinks
+        // The programs of the machine read this directory and follow its links: the module cannot create links
+        var files = new WasiHostFileSystem(directory) { AllowSymbolicLinkCreation = false };
+
+        var exception = Assert.Throws<WasiException>(() => files.CreateSymbolicLink("link", "file.txt"));
+        Assert.Equal(WasiErrno.NotSupported, exception.Errno);
+        #endregion
+    }
+
     [Theory]
     [InlineData(-1)]
     [InlineData(0)]

@@ -82,7 +82,8 @@ The type of a column sets the SQL Server type the client receives, and how the v
 | [Real](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Real), [Double](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Double) | `real`, `float` | `float`, `double`, or any convertible number |
 | [Decimal](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Decimal) | `decimal(38, s)` | A `decimal`, or any convertible number |
 | [Money](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Money), [SmallMoney](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.SmallMoney) | `money`, `smallmoney` | A `decimal`, or any convertible number |
-| [NVarChar](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.NVarChar) | `nvarchar` | A `string`; other values are converted with the invariant culture |
+| [NVarChar](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.NVarChar), [NChar](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.NChar) | `nvarchar`, `nchar` | A `string`; other values are converted with the invariant culture |
+| [VarChar](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.VarChar), [Char](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Char) | `varchar`, `char` | A `string`; other values are converted with the invariant culture. The text is encoded with code page 1252 (see below) |
 | [Binary](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Binary) | `varbinary` | A `byte[]`; other values are sent as the UTF-8 bytes of their text |
 | `Guid` | `uniqueidentifier` | A `Guid`, or its text |
 | [Date](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Date) | `date` | A `DateOnly`, a `DateTime` or a `DateTimeOffset` (date part) |
@@ -98,6 +99,13 @@ The type of a column sets the SQL Server type the client receives, and how the v
   decimals. A value that does not fit in 38 digits at that scale makes the whole response an error (50005).
 - Text and binary values of any length are sent in full, including values longer than 8,000 bytes, unless the column sets
   its [MaxLength](cref:Meziantou.Framework.Tds.Handler.TdsColumn.MaxLength).
+- [VarChar](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.VarChar) and [Char](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Char) values are not Unicode: they are encoded with code page 1252, the code page of the
+  collation of the server (`SQL_Latin1_General_CP1_CI_AS`). As SQL Server does, a character the code page does not have
+  becomes a similar character when there is one (`Ā` becomes `A`), and `?` otherwise. Their [MaxLength](cref:Meziantou.Framework.Tds.Handler.TdsColumn.MaxLength) is a number of bytes, from 1 to 8,000. Use these types for clients that expect
+  them, such as Visual FoxPro applications, which read `nvarchar` columns differently from `varchar` columns.
+- [Char](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Char) and [NChar](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.NChar) columns have a fixed length, and their values are padded with spaces, as SQL Server
+  stores them. The length is the [MaxLength](cref:Meziantou.Framework.Tds.Handler.TdsColumn.MaxLength) of the column, or else the length of the longest value. It
+  cannot exceed 8,000 bytes (`char(8000)`, `nchar(4000)`).
 - `json` is a recent SQL Server type. As SQL Server does, the server sends a [Json](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Json) column, or a `Json`
   output parameter, as `json` only to the clients that ask for it when they log in (the JSONSUPPORT feature of LOGIN7),
   such as `Microsoft.Data.SqlClient` 6.1 and later. The other clients, such as `Microsoft.Data.SqlClient` 5.x or tedious
@@ -106,7 +114,8 @@ The type of a column sets the SQL Server type the client receives, and how the v
   sends the newer types in a form an older client reads. Before TDS 7.3 (the `SQL Server` ODBC driver of Windows, for
   instance), [Date](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Date), [Time](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Time), [DateTime2](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.DateTime2) and [DateTimeOffset](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.DateTimeOffset) columns are sent as `nvarchar` text, such as
   `2026-12-02 15:30:45.0000000 +01:00`. Before TDS 7.2, the text values longer than 8,000 bytes, [Xml](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Xml) and [Json](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Json)
-  are sent as `ntext`, and the binary values longer than 8,000 bytes as `image`.
+  are sent as `ntext`, the [VarChar](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.VarChar) values longer than 8,000 bytes as `text`, and the binary values longer than
+  8,000 bytes as `image`.
 
 A value that cannot be converted to the type of its column (a text in an [Int32](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Int32) column, for instance) makes the
 server return the error 50005 "Failed to build the query response" instead of the result sets (after the previous rows
@@ -171,6 +180,7 @@ The columns are sent before the rows, so the server cannot look at the values to
   decimals is an error: round it in the handler.
 - A text or binary column is declared `nvarchar(max)` or `varbinary(max)`. Set its [MaxLength](cref:Meziantou.Framework.Tds.Handler.TdsColumn.MaxLength) when the values are
   short: clients read it faster. A longer value is an error.
+- A [Char](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Char) or [NChar](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.NChar) column needs a [MaxLength](cref:Meziantou.Framework.Tds.Handler.TdsColumn.MaxLength), its length.
 
 Both properties also apply to result sets that are not streamed, and to the columns of [bulk loads](11-BulkLoads.md).
 

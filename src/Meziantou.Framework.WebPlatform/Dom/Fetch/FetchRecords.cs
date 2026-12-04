@@ -54,10 +54,13 @@ internal enum ServiceWorkersMode
 internal sealed record FetchCookieContext(CookieJar? CookieJar, string? SiteForCookies, string? TopLevelOrigin);
 
 /// <summary>
-/// The data of a navigation request that the <c>Request</c> object of its fetch event keeps (it is not exposed to the
-/// scripts): when the service worker fetches the request again, the cookies are the ones of the navigation.
+/// The data of a request that the <c>Request</c> object of its fetch event keeps, given to the scripts as an opaque token:
+/// its origin, whether it is a navigation (the mode "navigate"), the URLs of its redirects, and for a navigation, the
+/// cookies of the navigation. When the service worker fetches the request again, the fetch uses them: the origin and the
+/// mode "navigate" of a request without the token (a request created by a script) are ignored, since they would make a
+/// request to another origin same-origin.
 /// </summary>
-internal sealed record FetchEventNavigationContext(FetchCookieContext? CookieContext, RequestDestination Destination);
+internal sealed record FetchEventRequestContext(string Origin, bool IsNavigation, IReadOnlyList<UrlRecord> RedirectUrls, FetchCookieContext? CookieContext, RequestDestination Destination);
 
 /// <summary>
 /// The times of a fetch (https://fetch.spec.whatwg.org/#fetch-timing-info), as timestamps of the time provider of the event

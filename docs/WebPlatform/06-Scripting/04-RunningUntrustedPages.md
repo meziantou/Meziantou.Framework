@@ -62,3 +62,13 @@ loader at all.
 The library implements the security model of the browsers between the pages: the same-origin policy, CORS, the content
 security policies (`Content-Security-Policy`), the sandboxed frames, mixed content and Trusted Types. They protect the
 pages from each other; they do not protect your process from a page.
+
+Some web APIs (`fetch()`, `Request` and `Response`, the streams, the Cache API, Web Crypto and observables) are written
+in JavaScript and run in the realm of the page. They use the built-ins that the realm had when it was created, not the
+ones of its global object: a page that replaces or patches them (e.g. `WeakMap.prototype.set` or `Array.prototype`)
+does not see the internal state of these objects, such as the body of an opaque response. The same applies to the
+other parts of the platform that run JavaScript code in the page: `structuredClone()` and `postMessage()` (which do not
+expose the key material of a non-extractable `CryptoKey`), `WebAssembly.compileStreaming()`, the promises returned by
+the web APIs, the errors that they throw, the observable arrays (e.g. `document.adoptedStyleSheets`), and the iterators
+of the interfaces and of the file system directories. These APIs also call the original methods of the interfaces (e.g.
+`Headers.prototype.append` or the getters of `AbortSignal`), not the ones that the page replaced.

@@ -10,7 +10,8 @@ namespace Meziantou.Framework.WasmEngine.Wasi;
 /// The paths are relative to the root of the file system, separated by <c>/</c>, without empty, <c>.</c> or <c>..</c>
 /// segments; the root is the empty string. WASI resolves the paths of the module before calling the file system: it
 /// follows the symbolic links (<see cref="ReadSymbolicLink"/>) and rejects the paths that leave the directory they are
-/// relative to, so that the module cannot reach the files outside of the file system.
+/// relative to, so that the module cannot reach the files outside of the file system. The entries of a path before the
+/// last one are directories, never symbolic links: a file system does not need to follow a link.
 /// </para>
 /// <para>
 /// WASI checks the preconditions of the operations before calling the methods (the type of the file, an existing

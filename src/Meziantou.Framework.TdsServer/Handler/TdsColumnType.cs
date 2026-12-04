@@ -27,4 +27,13 @@ public enum TdsColumnType
     Variant,
     UserDefined,
     Table,
+
+    /// <summary>A fixed-length non-Unicode string, sent as <c>char</c>. The values are encoded with the code page of the collation of the server (1252) and padded with spaces.</summary>
+    Char,
+
+    /// <summary>A variable-length non-Unicode string, sent as <c>varchar</c>. The values are encoded with the code page of the collation of the server (1252).</summary>
+    VarChar,
+
+    /// <summary>A fixed-length Unicode string, sent as <c>nchar</c>. The values are padded with spaces.</summary>
+    NChar,
 }

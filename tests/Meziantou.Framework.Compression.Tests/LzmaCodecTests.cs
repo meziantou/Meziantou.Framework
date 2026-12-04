@@ -219,6 +219,24 @@ public sealed class LzmaCodecTests
     }
 
     [Fact]
+    public void Lzma_LargeLiteralCoders_ReusesTheProbabilities()
+    {
+        // lc = 8 and lp = 4: the literal coders take 6 MB, and the data is corrupt after a few bytes (a fuzz input)
+        byte[] properties = [0x59, 0x5A, 0xC3, 0xA0, 0x5D];
+        byte[] data = [0x00, 0x80, .. Enumerable.Repeat((byte)0xFF, 59), 0x00, 0x3D, 0x23];
+        Decode();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Decode();
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 1024 * 1024);
+
+        void Decode()
+        {
+            using var decoder = new LzmaDecoderStream(new MemoryStream(data), properties, 64898, leaveOpen: false);
+            Assert.Throws<InvalidDataException>(() => ReadAll(decoder));
+        }
+    }
+
+    [Fact]
     public void Lzma_PropertiesAvailableAfterConstruction()
     {
         var settings = LzmaEncoderSettings.FromPreset(6);

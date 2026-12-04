@@ -425,7 +425,9 @@ internal sealed class PdfModificationAnalyzer
         if (item is not PdfReference reference || !_currentMap.Known.TryGetValue(reference.ObjectNumber, out var known))
             return PdfModificationKind.Other;
 
-        return known.Kind == PdfModificationKind.FormFilling && _signed.Objects.GetEntry(reference.ObjectNumber) is null ? PdfModificationKind.Other : known.Kind;
+        // A field that the form of the signed revision did not have is a new field, even when its object was in that revision
+        // (an object no one referenced): adding it to the form is not the filling of a form
+        return known.Kind == PdfModificationKind.FormFilling && !_signedMap.FieldObjects.ContainsKey(reference.ObjectNumber) ? PdfModificationKind.Other : known.Kind;
     }
 
     /// <summary>Gets a value indicating whether two objects are written the same; streams have the same data.</summary>

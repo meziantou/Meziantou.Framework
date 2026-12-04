@@ -320,7 +320,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
             return false;
         }
 
-        var offsetToken = Parse(startxref + "startxref".Length, _input.Length, static parser => parser.Lexer.Next());
+        var offsetToken = Parse(startxref + "startxref".Length, _input.Length, parser => parser.Lexer.Next());
         if (offsetToken.Kind != PdfTokenKind.Integer || offsetToken.IntegerValue < 0 || offsetToken.IntegerValue >= _input.Length)
         {
             Diagnostics.Report(PdfDiagnosticKind.InvalidStartXref, "The offset after the startxref keyword is not valid", startxref);
@@ -416,7 +416,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         if (offset < 0 || offset >= _input.Length)
             return null;
 
-        var (kind, isXref) = Parse(offset, _input.Length, static parser =>
+        var (kind, isXref) = Parse(offset, _input.Length, parser =>
         {
             var token = parser.Lexer.Peek();
             return (token.Kind, parser.Lexer.IsKeyword(token, "xref"u8));
@@ -518,7 +518,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
 
     private XrefSection? ReadStreamSection(long offset)
     {
-        if (Parse(offset, _input.Length, static parser => parser.ParseIndirectObject(out _, out _)) is not PdfStream stream)
+        if (Parse(offset, _input.Length, parser => parser.ParseIndirectObject(out _, out _)) is not PdfStream stream)
             return null;
 
         var dictionary = stream.Dictionary;
@@ -709,7 +709,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         {
             try
             {
-                if (Parse(offset, scanner.GetBoundary(offset), static parser => parser.ParseObject()) is PdfDictionary trailer)
+                if (Parse(offset, scanner.GetBoundary(offset), parser => parser.ParseObject()) is PdfDictionary trailer)
                 {
                     candidates.Add(trailer);
                 }
@@ -729,7 +729,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
             var offset = objects[i].Offset;
             try
             {
-                if (Parse(offset, scanner.GetBoundary(offset), static parser => parser.ParseIndirectObject(out _, out _)) is PdfStream stream && stream.Dictionary.IsType(PdfNames.XRef))
+                if (Parse(offset, scanner.GetBoundary(offset), parser => parser.ParseIndirectObject(out _, out _)) is PdfStream stream && stream.Dictionary.IsType(PdfNames.XRef))
                 {
                     candidates.Add(stream.Dictionary);
                 }
@@ -873,7 +873,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         var limit = bounded && _scanner is not null && _scanner.Offsets.TryGetValue(number, out var found) && found.Offset == offset ? _scanner.GetBoundary(offset) : _input.Length;
         try
         {
-            var (value, foundNumber, foundGeneration, notes, reachesEnd) = Parse(offset, limit, static parser =>
+            var (value, foundNumber, foundGeneration, notes, reachesEnd) = Parse(offset, limit, parser =>
             {
                 parser.Notes = [];
                 var value = parser.ParseIndirectObject(out var foundNumber, out var foundGeneration);

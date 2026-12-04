@@ -156,10 +156,49 @@ public static partial class PdfFuzzTargets
             }
 
             AnnotationReferencedByValidationData(file, signed);
+            UnlistedFieldAddedToTheForm(file, signed);
         }
         catch (PdfException)
         {
         }
+    }
+
+    /// <summary>
+    /// An update adds to the form a field that the signed revision has but its form does not (an object no one references):
+    /// the field is new, and a certification that allows the filling of the form does not allow it.
+    /// </summary>
+    private static void UnlistedFieldAddedToTheForm(byte[] file, PdfDocument signed)
+    {
+        if (signed.Reader is not { IsRepaired: false })
+            return;
+
+        var listed = PdfSignatureFields.GetFields(signed).Where(field => field.Reference is not null).Select(field => field.Reference!.ObjectNumber).ToHashSet();
+        int? unlisted = null;
+        foreach (var entry in signed.Objects.Entries.Where(entry => entry.State is not IndirectObjectState.Free).Take(1000))
+        {
+            if (!listed.Contains(entry.Reference.ObjectNumber) && signed.Objects.Resolve(entry.Reference) is PdfDictionary dictionary && dictionary.GetName(PdfName.Create("FT")) is { Value: not "Sig" } && dictionary[PdfNames.Parent] is null)
+            {
+                unlisted = entry.Reference.ObjectNumber;
+                break;
+            }
+        }
+
+        if (unlisted is not { } number)
+            return;
+
+        var changed = PdfDocument.Open(file, ReadOptions);
+        if (changed.Catalog.GetResolved(PdfNames.AcroForm) is not PdfDictionary form || form.GetResolved(PdfName.Create("Fields")) is not PdfArray fields || changed.Objects.GetEntry(number) is not { } changedEntry)
+            return;
+
+        fields.Add(changedEntry.Reference);
+        using var stream = new MemoryStream();
+        changed.SaveIncremental(stream);
+        var current = PdfDocument.Open(stream.ToArray(), ReadOptions);
+        if (current.Reader is not { IsRepaired: false })
+            return;
+
+        var modifications = PdfModificationAnalyzer.Compare(signed, current);
+        FuzzAssert.False(modifications.TrueForAll(modification => PdfModificationAnalyzer.IsPermitted(modification, PdfCertificationLevel.FormFilling, fieldLock: null)), "A field of the signed revision that its form does not have is added to the form, and the modification is permitted as the filling of a form");
     }
 
     /// <summary>

@@ -619,7 +619,7 @@ internal sealed class CMap
                     events[(2 * i) + 1] = ((ulong)ranges[i].High + 1, i, false);
                 }
 
-                Array.Sort(events, static (a, b) => a.Position.CompareTo(b.Position));
+                Array.Sort(events, (a, b) => a.Position.CompareTo(b.Position));
                 var active = new bool[ranges.Count];
                 var queue = new PriorityQueue<int, long>();
                 var segments = new List<(uint Low, uint High, int Range)>();

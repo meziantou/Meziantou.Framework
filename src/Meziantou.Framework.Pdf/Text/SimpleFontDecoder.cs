@@ -94,14 +94,14 @@ internal sealed class SimpleFontDecoder : PdfFontDecoder
         }
 
         AfmFontMetrics? metrics = standardName is not null ? StandardFontMetrics.Get(standardName) : null;
-        var firstChar = (int)font.GetInteger(PdfNames.FirstChar, 0);
+        var firstChar = font.GetInteger(PdfNames.FirstChar, 0);
         var widths = font.Get<PdfArray>(PdfNames.Widths);
         var missingWidth = descriptor?.GetNumber(PdfNames.MissingWidth, 0) ?? 0;
         for (var code = 0; code < 256; code++)
         {
             double width;
             var index = code - firstChar;
-            if (widths is not null && index >= 0 && index < widths.Count && widths.TryGetResolved<PdfNumber>(index, out var value))
+            if (widths is not null && index >= 0 && index < widths.Count && widths.TryGetResolved<PdfNumber>((int)index, out var value))
             {
                 width = value.DoubleValue;
             }

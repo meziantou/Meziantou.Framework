@@ -26,9 +26,11 @@ internal static class Predictor
             return data;
 
         var colors = (int)Math.Clamp(parameters.GetInteger(PdfNames.Colors, 1), 1, 32);
-        var bitsPerComponent = (int)parameters.GetInteger(PdfNames.BitsPerComponent, 8);
-        if (bitsPerComponent is not (1 or 2 or 4 or 8 or 16))
-            throw new InvalidPdfContentException($"The BitsPerComponent of a predictor must be 1, 2, 4, 8 or 16, not {bitsPerComponent}");
+        var declaredBitsPerComponent = parameters.GetInteger(PdfNames.BitsPerComponent, 8);
+        if (declaredBitsPerComponent is not (1 or 2 or 4 or 8 or 16))
+            throw new InvalidPdfContentException(string.Create(CultureInfo.InvariantCulture, $"The BitsPerComponent of a predictor must be 1, 2, 4, 8 or 16, not {declaredBitsPerComponent}"));
+
+        var bitsPerComponent = (int)declaredBitsPerComponent;
 
         // A row (and its PNG filter type) must fit in an array
         var bitsPerPixel = colors * bitsPerComponent;

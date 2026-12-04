@@ -91,7 +91,7 @@ internal sealed class PdfLexer
                 Position = start + 1;
                 return new PdfToken(PdfTokenKind.ProcedureEnd, start, start + 1);
             case (byte)'(':
-                position = SkipLiteralString(span, start);
+                position = SkipLiteralString(span, start, out _);
                 Position = position;
                 return new PdfToken(PdfTokenKind.LiteralString, start, position);
             case (byte)'/':
@@ -269,13 +269,23 @@ internal sealed class PdfLexer
 
     private ReadOnlySpan<byte> GetLiteralStringBody(PdfToken token)
     {
-        var raw = Span[(token.Start + 1)..token.End];
-        if (raw.Length > 0 && raw[^1] == ')')
+        var span = Span;
+        var raw = span[(token.Start + 1)..token.End];
+
+        // A string that ends before the end of the data ends with its closing parenthesis. A string that runs to the end of
+        // the data is not closed when its last parenthesis is escaped or closes a nested pair: that parenthesis is text
+        if (raw.Length > 0 && raw[^1] == ')' && (token.End < span.Length || IsClosedLiteralString(span[token.Start..token.End])))
         {
             raw = raw[..^1];
         }
 
         return raw;
+
+        static bool IsClosedLiteralString(ReadOnlySpan<byte> literal)
+        {
+            SkipLiteralString(literal, 0, out var closed);
+            return closed;
+        }
     }
 
     private ReadOnlySpan<byte> GetHexStringBody(PdfToken token)
@@ -644,8 +654,12 @@ internal sealed class PdfLexer
     }
 
     /// <summary>Gets the position after a literal string that starts at a position (its opening parenthesis), or the end of the data.</summary>
-    private static int SkipLiteralString(ReadOnlySpan<byte> span, int start)
+    /// <param name="span">The data.</param>
+    /// <param name="start">The position of the opening parenthesis.</param>
+    /// <param name="closed">Whether the string ends with its closing parenthesis, rather than at the end of the data.</param>
+    private static int SkipLiteralString(ReadOnlySpan<byte> span, int start, out bool closed)
     {
+        closed = false;
         var position = start + 1;
         var depth = 1;
         while (position < span.Length)
@@ -663,7 +677,10 @@ internal sealed class PdfLexer
             {
                 depth--;
                 if (depth == 0)
+                {
+                    closed = true;
                     return position;
+                }
             }
         }
 

@@ -53,7 +53,7 @@ internal static class SubstituteFont
         // The glyph of each code, and its width: the widths of the dictionary, which the content was laid out with
         var glyphs = new int[256];
         var widths = new double[256];
-        var firstChar = (int)font.GetInteger(FirstCharName, 0);
+        var firstChar = font.GetInteger(FirstCharName, 0);
         var dictionaryWidths = font.Get<PdfArray>(WidthsName);
         var text = new string?[256];
         for (var code = 0; code < 256; code++)
@@ -70,7 +70,7 @@ internal static class SubstituteFont
 
             var index = code - firstChar;
             widths[code] = dictionaryWidths is not null && index >= 0 && index < dictionaryWidths.Count
-                ? dictionaryWidths.GetNumber(index)
+                ? dictionaryWidths.GetNumber((int)index)
                 : StandardFontMetrics.GetWidth(metrics, name) ?? 0;
         }
 

@@ -61,9 +61,14 @@ Assert.Equal("Hello <u>world</u>", markdown);
 
 [Document](cref:Meziantou.Framework.WebPlatform.Dom.Document) is in the [Meziantou.Framework.WebPlatform.Dom](cref:Meziantou.Framework.WebPlatform.Dom) namespace. The other options are:
 
-- Convert with [Strip](cref:Meziantou.Framework.UnknownElementHandling.Strip) or [StripKeepContent](cref:Meziantou.Framework.UnknownElementHandling.StripKeepContent): no raw HTML is written (other than the `<br>` of the table cells), so the
-  Markdown holds no element and no attribute of the input. The links and the images are still written with their URLs as they are, `javascript:` included: the
-  renderer must check their scheme.
+- Convert with [Strip](cref:Meziantou.Framework.UnknownElementHandling.Strip) or [StripKeepContent](cref:Meziantou.Framework.UnknownElementHandling.StripKeepContent): the Markdown holds no element and no attribute of the input. The text, the
+  code, the titles and the `alt` texts are written so that the renderer cannot read them as raw HTML, and the only raw
+  HTML is the one that the converter writes without attributes: the `<br>` of the table cells, and the `sub`, `sup`,
+  `u` and `kbd` tags of their [options](03-ConvertedElements.md#subscript-superscript-underline-and-keyboard).
+  [EmbeddedContentStyle.Html](cref:Meziantou.Framework.EmbeddedContentStyle.Html) and
+  [ComplexTableHandling.Html](cref:Meziantou.Framework.ComplexTableHandling.Html) copy the HTML of the input, with its
+  attributes: do not use them with untrusted HTML. The links and the images are still written with their URLs as they
+  are, `javascript:` included: the renderer must check their scheme.
 - Sanitize the HTML with [Meziantou.Framework.HtmlSanitizer](../HtmlSanitizer/01-Introduction.md).
 - Disable raw HTML, or sanitize the output, when you render the Markdown: see
   [Security](../Markdown/07-Security.md) for Meziantou.Framework.Markdown.

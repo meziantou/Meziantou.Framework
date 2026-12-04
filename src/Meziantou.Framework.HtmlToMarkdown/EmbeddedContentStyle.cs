@@ -6,7 +6,7 @@ public enum EmbeddedContentStyle
     /// <summary>Handle the element as an unknown element, as set by <see cref="HtmlToMarkdownOptions.UnknownElementHandling"/>.</summary>
     UnknownElement,
 
-    /// <summary>Write the element as raw HTML.</summary>
+    /// <summary>Write the element as raw HTML, with its attributes, whatever <see cref="HtmlToMarkdownOptions.UnknownElementHandling"/>: sanitize untrusted HTML before converting it.</summary>
     Html,
 
     /// <summary>

@@ -92,7 +92,11 @@ Assert.Equal("""
 - A link without `href` gives its text only, and an image without `src` gives nothing.
 - A URL that contains a space is written between `<` and `>`; the characters that would end the URL are escaped.
 - Nested emphasis of the same kind, such as `<strong><b>text</b></strong>`, gives one marker.
-- A code span uses more backticks than the longest run of backticks of its content.
+- A code span uses more backticks than the longest run of backticks of its content. Its line breaks become spaces, as
+  a code span renders them: a line break could end the paragraph, or start another block. In a table cell, its `|` are
+  escaped.
+- The line breaks of a `title` or of an `alt` text are written as `&#10;`, and the characters that could start raw HTML
+  or end a table cell (`<`, `>`, `|`, and the backticks) are escaped.
 
 `br` becomes a hard line break. [Line breaks](04-FormattingOptions.md#line-breaks) shows both syntaxes.
 
@@ -265,6 +269,10 @@ Assert.Equal("""
 - The fence is longer than any run of fence characters in the code, so the code cannot close it.
 - A language made of other characters than letters, digits, `-`, `+`, `_`, `.` and `#` is dropped, so that it cannot
   end the fence line.
+- A code block can only be written as a block where the Markdown of its parents is made of blocks: in the body, a
+  block quote, a list item, or a `div`-like container. Elsewhere, such as in a heading, a table cell, a definition
+  (`dd`), a link, an emphasis or an unknown element, each non-blank line of the code becomes a code span, and the lines
+  are separated by line breaks (`<br>` in a table cell).
 
 ## Tables
 

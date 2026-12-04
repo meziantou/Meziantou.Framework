@@ -1470,9 +1470,10 @@ public sealed partial class BrowsingContext : IDisposable
             return;
         }
 
-        // As in the browsers, a document of the web cannot navigate to a local file: the navigation is blocked before the
-        // navigate event is fired (the promises of navigation.navigate() are rejected with an "AbortError" DOMException)
-        if (traversalEntry is null && url.Scheme == "file" && sourceDocument is { Origin.Scheme: "http" or "https" })
+        // As in the browsers, only a local file can navigate to a local file: the navigation from another document (of the web,
+        // a data: URL, a sandboxed document...) is blocked before the navigate event is fired (the promises of
+        // navigation.navigate() are rejected with an "AbortError" DOMException)
+        if (traversalEntry is null && url.Scheme == "file" && sourceDocument is not null && !IsLocalFileDocument(sourceDocument))
         {
             // The navigation ends without document (e.g. the promise of WindowClient.navigate() is rejected)
             NavigationEndedWithoutDocument?.Invoke();
@@ -3016,6 +3017,31 @@ public sealed partial class BrowsingContext : IDisposable
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Whether a document is a local file (a file: URL), or an about:blank or about:srcdoc document of the same origin as its
+    /// parent document that is a local file: the documents that may load and navigate to the local files. A sandboxed
+    /// document (an opaque origin) may not.
+    /// </summary>
+    internal static bool IsLocalFileDocument(Document document)
+    {
+        for (var current = document; ;)
+        {
+            if ((current.ActiveSandboxingFlags & SandboxingFlags.Origin) != SandboxingFlags.None)
+                return false;
+
+            if (current.UrlRecord.Scheme == "file")
+                return true;
+
+            if (!MatchesAboutBlank(current.UrlRecord) && !MatchesAboutSrcdoc(current.UrlRecord))
+                return false;
+
+            if (current.BrowsingContext?.Parent?.Document is not { } parent || !OriginRecord.IsSameOrigin(parent.Origin, current.Origin))
+                return false;
+
+            current = parent;
+        }
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/urls-and-fetching.html#matches-about:blank</summary>

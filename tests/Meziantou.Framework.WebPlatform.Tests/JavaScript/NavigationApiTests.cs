@@ -18,7 +18,7 @@ public sealed class NavigationApiTests : IDisposable
         TestScriptEngines.Dispose(_engine);
     }
 
-    private Document Load(string html)
+    private Document Load(string html, string url = "https://example.com/")
     {
         var context = _contexts.Create(new BrowsingContextOptions
         {
@@ -27,7 +27,7 @@ public sealed class NavigationApiTests : IDisposable
             UnhandledScriptError = (_, error) => _errors.Add(error),
         });
 
-        var document = context.Navigate("https://example.com/", _ => html);
+        var document = context.Navigate(url, _ => html);
         for (var i = 0; i < 5; i++)
         {
             _contexts.EventLoop.RunUntilIdle();
@@ -331,6 +331,44 @@ public sealed class NavigationApiTests : IDisposable
 
         Assert.Equal("AbortError,false", document.Title);
         Assert.Empty(_loader.Requests);
+    }
+
+    [Theory]
+    [InlineData("<iframe sandbox='allow-scripts' srcdoc=\"<script>navigation.navigate('file:///file.html').finished.catch(() => { })</script>\"></iframe>")]
+    [InlineData("<iframe src=\"data:text/html,<script>location.href='file:///file.html'</script>\"></iframe>")]
+    [InlineData("<iframe sandbox='allow-scripts' src='file:///frame.html'></iframe>")]
+    public void Navigate_ToAFileUrlFromAnOpaqueOrigin_IsBlocked(string html)
+    {
+        _loader.Resources["file:///frame.html"] = new DocumentResource("<script>location.href = 'file:///file.html'</script>") { Headers = [new("Content-Type", "text/html")] };
+        Load(html, "file:///index.html");
+        lock (_loader.Requests)
+        {
+            Assert.DoesNotContain(_loader.Requests, request => request.Url == "file:///file.html");
+        }
+    }
+
+    [Theory]
+    [InlineData("<script>location.href = 'file:///file.html'</script>")]
+    [InlineData("<iframe srcdoc=\"<script>location.href = 'file:///file.html'</script>\"></iframe>")]
+    public void Navigate_ToAFileUrlFromAFile_IsAllowed(string html)
+    {
+        Load(html, "file:///index.html");
+        lock (_loader.Requests)
+        {
+            Assert.Contains(_loader.Requests, request => request.Url == "file:///file.html");
+        }
+    }
+
+    [Theory]
+    [InlineData("https://example.com/", false)]
+    [InlineData("file:///index.html", true)]
+    public void Subresource_FileUrl_IsLoadedOnlyByAFile(string documentUrl, bool expected)
+    {
+        Load("<link rel=stylesheet href='file:///style.css'>", documentUrl);
+        lock (_loader.Requests)
+        {
+            Assert.Equal(expected, _loader.Requests.Exists(request => request.Url == "file:///style.css"));
+        }
     }
 
     [Fact]

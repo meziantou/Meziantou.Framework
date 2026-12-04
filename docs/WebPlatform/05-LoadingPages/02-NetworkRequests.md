@@ -230,6 +230,11 @@ Assert.Equal("Inside the frame", frame.ContentDocument!.Body!.TextContent);
 ```csharp
 // A resource created from its decoded content
 var page = new DocumentResource("<p>Hello</p>");
+As in the browsers, the loader receives the `file:` URLs only for the local files: a document whose URL is not a
+`file:` URL (a page of the web, a `data:` URL, a sandboxed frame...) cannot navigate to a `file:` URL nor load one as an
+image, a style sheet or a script, unless it is an `about:blank` or `about:srcdoc` frame of a local file. `fetch()` and
+`XMLHttpRequest` never load a `file:` URL.
+
 Assert.Equal("<p>Hello</p>", page.Content);
 
 // A resource created from its bytes, decoded using the charset of the Content-Type header

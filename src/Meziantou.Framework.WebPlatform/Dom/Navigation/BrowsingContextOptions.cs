@@ -932,6 +932,12 @@ public sealed partial record BrowsingContextOptions
 /// <item><c>Refresh</c>: the declarative refresh of the document (see <see cref="BrowsingContextOptions.DeclarativeRefreshEnabled"/>).</item>
 /// <item><c>X-Content-Type-Options</c>: <c>nosniff</c> blocks the scripts whose MIME type is not a JavaScript MIME type, and the style sheets whose MIME type is not <c>text/css</c>.</item>
 /// </list>
+/// <para>
+/// The <c>file:</c> URLs are requested only for the local files: as in the browsers, a document whose URL is not a
+/// <c>file:</c> URL (a document of the web, of a <c>data:</c> URL, a sandboxed document...) cannot navigate to a local file
+/// nor load one as a subresource, unless it is an <c>about:blank</c> or <c>about:srcdoc</c> frame of the same origin as a
+/// local file. The requests of <c>fetch()</c> and <c>XMLHttpRequest</c> never load a local file.
+/// </para>
 /// </remarks>
 public abstract class DocumentLoader
 {

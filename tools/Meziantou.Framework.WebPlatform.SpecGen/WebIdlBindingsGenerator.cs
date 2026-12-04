@@ -63,6 +63,16 @@ internal sealed partial class WebIdlBindingsGenerator
         }
 
         files["WebIdlBindings.g.cs"] = GenerateRegistry(interfaces);
+
+        // The dictionaries the .NET code converts itself from an any value (IScriptValueOperations), e.g. the options of getContext
+        foreach (var name in (string[])["CanvasRenderingContext2DSettings", "WebGLContextAttributes"])
+        {
+            if (GetClrType(name) is { } clrType && _idl.Get(name) is { } definition)
+            {
+                GetDictionaryConverter(clrType, definition);
+            }
+        }
+
         files["WebIdlBindings.Helpers.g.cs"] = GenerateHelpers();
 
         if (_errors.Count > 0)

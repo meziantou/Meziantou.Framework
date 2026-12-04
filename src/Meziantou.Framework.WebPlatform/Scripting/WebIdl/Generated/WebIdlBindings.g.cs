@@ -17,6 +17,7 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
     {
         var result = new global::System.Collections.Generic.Dictionary<string, InterfaceBinding<TAdapter, TValue>>(global::System.StringComparer.Ordinal)
         {
+            ["ANGLE_instanced_arrays"] = Binding_ANGLE_instanced_arrays<TAdapter, TValue>.Binding,
             ["AbortController"] = Binding_AbortController<TAdapter, TValue>.Binding,
             ["AbortSignal"] = Binding_AbortSignal<TAdapter, TValue>.Binding,
             ["AbsoluteOrientationSensor"] = Binding_AbsoluteOrientationSensor<TAdapter, TValue>.Binding,
@@ -240,6 +241,12 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             ["DocumentType"] = Binding_DocumentType<TAdapter, TValue>.Binding,
             ["DragEvent"] = Binding_DragEvent<TAdapter, TValue>.Binding,
             ["DynamicsCompressorNode"] = Binding_DynamicsCompressorNode<TAdapter, TValue>.Binding,
+            ["EXT_blend_minmax"] = Binding_EXT_blend_minmax<TAdapter, TValue>.Binding,
+            ["EXT_color_buffer_float"] = Binding_EXT_color_buffer_float<TAdapter, TValue>.Binding,
+            ["EXT_color_buffer_half_float"] = Binding_EXT_color_buffer_half_float<TAdapter, TValue>.Binding,
+            ["EXT_frag_depth"] = Binding_EXT_frag_depth<TAdapter, TValue>.Binding,
+            ["EXT_shader_texture_lod"] = Binding_EXT_shader_texture_lod<TAdapter, TValue>.Binding,
+            ["EXT_texture_filter_anisotropic"] = Binding_EXT_texture_filter_anisotropic<TAdapter, TValue>.Binding,
             ["Element"] = Binding_Element<TAdapter, TValue>.Binding,
             ["ElementGeometryUpdateEvent"] = Binding_ElementGeometryUpdateEvent<TAdapter, TValue>.Binding,
             ["ElementImage"] = Binding_ElementImage<TAdapter, TValue>.Binding,
@@ -505,6 +512,13 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             ["NodeRange"] = Binding_NodeRange<TAdapter, TValue>.Binding,
             ["Notification"] = Binding_Notification<TAdapter, TValue>.Binding,
             ["NotificationEvent"] = Binding_NotificationEvent<TAdapter, TValue>.Binding,
+            ["OES_element_index_uint"] = Binding_OES_element_index_uint<TAdapter, TValue>.Binding,
+            ["OES_standard_derivatives"] = Binding_OES_standard_derivatives<TAdapter, TValue>.Binding,
+            ["OES_texture_float"] = Binding_OES_texture_float<TAdapter, TValue>.Binding,
+            ["OES_texture_float_linear"] = Binding_OES_texture_float_linear<TAdapter, TValue>.Binding,
+            ["OES_texture_half_float"] = Binding_OES_texture_half_float<TAdapter, TValue>.Binding,
+            ["OES_texture_half_float_linear"] = Binding_OES_texture_half_float_linear<TAdapter, TValue>.Binding,
+            ["OES_vertex_array_object"] = Binding_OES_vertex_array_object<TAdapter, TValue>.Binding,
             ["OfflineAudioCompletionEvent"] = Binding_OfflineAudioCompletionEvent<TAdapter, TValue>.Binding,
             ["OfflineAudioContext"] = Binding_OfflineAudioContext<TAdapter, TValue>.Binding,
             ["OffscreenCanvas"] = Binding_OffscreenCanvas<TAdapter, TValue>.Binding,
@@ -802,9 +816,35 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             ["VirtualKeyboard"] = Binding_VirtualKeyboard<TAdapter, TValue>.Binding,
             ["VisibilityStateEntry"] = Binding_VisibilityStateEntry<TAdapter, TValue>.Binding,
             ["VisualViewport"] = Binding_VisualViewport<TAdapter, TValue>.Binding,
+            ["WEBGL_color_buffer_float"] = Binding_WEBGL_color_buffer_float<TAdapter, TValue>.Binding,
+            ["WEBGL_compressed_texture_s3tc"] = Binding_WEBGL_compressed_texture_s3tc<TAdapter, TValue>.Binding,
+            ["WEBGL_debug_renderer_info"] = Binding_WEBGL_debug_renderer_info<TAdapter, TValue>.Binding,
+            ["WEBGL_debug_shaders"] = Binding_WEBGL_debug_shaders<TAdapter, TValue>.Binding,
+            ["WEBGL_depth_texture"] = Binding_WEBGL_depth_texture<TAdapter, TValue>.Binding,
+            ["WEBGL_draw_buffers"] = Binding_WEBGL_draw_buffers<TAdapter, TValue>.Binding,
+            ["WEBGL_lose_context"] = Binding_WEBGL_lose_context<TAdapter, TValue>.Binding,
             ["WakeLock"] = Binding_WakeLock<TAdapter, TValue>.Binding,
             ["WakeLockSentinel"] = Binding_WakeLockSentinel<TAdapter, TValue>.Binding,
             ["WaveShaperNode"] = Binding_WaveShaperNode<TAdapter, TValue>.Binding,
+            ["WebGL2RenderingContext"] = Binding_WebGL2RenderingContext<TAdapter, TValue>.Binding,
+            ["WebGLActiveInfo"] = Binding_WebGLActiveInfo<TAdapter, TValue>.Binding,
+            ["WebGLBuffer"] = Binding_WebGLBuffer<TAdapter, TValue>.Binding,
+            ["WebGLContextEvent"] = Binding_WebGLContextEvent<TAdapter, TValue>.Binding,
+            ["WebGLFramebuffer"] = Binding_WebGLFramebuffer<TAdapter, TValue>.Binding,
+            ["WebGLObject"] = Binding_WebGLObject<TAdapter, TValue>.Binding,
+            ["WebGLProgram"] = Binding_WebGLProgram<TAdapter, TValue>.Binding,
+            ["WebGLQuery"] = Binding_WebGLQuery<TAdapter, TValue>.Binding,
+            ["WebGLRenderbuffer"] = Binding_WebGLRenderbuffer<TAdapter, TValue>.Binding,
+            ["WebGLRenderingContext"] = Binding_WebGLRenderingContext<TAdapter, TValue>.Binding,
+            ["WebGLSampler"] = Binding_WebGLSampler<TAdapter, TValue>.Binding,
+            ["WebGLShader"] = Binding_WebGLShader<TAdapter, TValue>.Binding,
+            ["WebGLShaderPrecisionFormat"] = Binding_WebGLShaderPrecisionFormat<TAdapter, TValue>.Binding,
+            ["WebGLSync"] = Binding_WebGLSync<TAdapter, TValue>.Binding,
+            ["WebGLTexture"] = Binding_WebGLTexture<TAdapter, TValue>.Binding,
+            ["WebGLTransformFeedback"] = Binding_WebGLTransformFeedback<TAdapter, TValue>.Binding,
+            ["WebGLUniformLocation"] = Binding_WebGLUniformLocation<TAdapter, TValue>.Binding,
+            ["WebGLVertexArrayObject"] = Binding_WebGLVertexArrayObject<TAdapter, TValue>.Binding,
+            ["WebGLVertexArrayObjectOES"] = Binding_WebGLVertexArrayObjectOES<TAdapter, TValue>.Binding,
             ["WebSocket"] = Binding_WebSocket<TAdapter, TValue>.Binding,
             ["WebSocketError"] = Binding_WebSocketError<TAdapter, TValue>.Binding,
             ["WebSocketStream"] = Binding_WebSocketStream<TAdapter, TValue>.Binding,
@@ -1253,6 +1293,9 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.ValueEventInit dictionaryDom_ValueEventInit:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_ValueEventInit(r, dictionaryDom_ValueEventInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.WebGLContextEventInit dictionaryDom_WebGLContextEventInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_WebGLContextEventInit(r, dictionaryDom_WebGLContextEventInit);
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.WindowPostMessageOptions dictionaryDom_WindowPostMessageOptions:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_WindowPostMessageOptions(r, dictionaryDom_WindowPostMessageOptions);
@@ -2226,6 +2269,9 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             case global::Meziantou.Framework.WebPlatform.Dom.WatchAdvertisementsOptions dictionaryDom_WatchAdvertisementsOptions:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_WatchAdvertisementsOptions(r, dictionaryDom_WatchAdvertisementsOptions);
                 return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.WebGLContextAttributes dictionaryDom_WebGLContextAttributes:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_WebGLContextAttributes(r, dictionaryDom_WebGLContextAttributes);
+                return true;
             case global::Meziantou.Framework.WebPlatform.Dom.WebSocketCloseInfo dictionaryDom_WebSocketCloseInfo:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_WebSocketCloseInfo(r, dictionaryDom_WebSocketCloseInfo);
                 return true;
@@ -2927,6 +2973,9 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.WakeLockType enumDom_WakeLockType:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_WakeLockType(enumDom_WakeLockType));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.WebGLPowerPreference enumDom_WebGLPowerPreference:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_WebGLPowerPreference(enumDom_WebGLPowerPreference));
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.WebTransportErrorSource enumDom_WebTransportErrorSource:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_WebTransportErrorSource(enumDom_WebTransportErrorSource));

@@ -37,11 +37,11 @@ public static partial class EmailFuzzTargets
 
     private static IReadOnlyList<FuzzTarget> PstTargets { get; } =
     [
-        new("pst-read", Read) { Seeds = GetFileSeeds, Dictionary = Tokens },
-        new("pst-roundtrip", RoundTrip) { Seeds = GetFileSeeds, Dictionary = Tokens },
-        new("pst-write", Write) { Seeds = GetWriteSeeds, Dictionary = Tokens },
-        new("pst-lzfu", LzfuTarget) { Seeds = GetLzfuSeeds, Dictionary = Tokens },
-        new("pst-recurrence", Recurrence) { Seeds = GetRecurrenceSeeds, Dictionary = Tokens },
+        new("pst-read", Read) { Seeds = GetFileSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("pst-roundtrip", RoundTrip) { Seeds = GetFileSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("pst-write", Write) { Seeds = GetWriteSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("pst-lzfu", LzfuTarget) { Seeds = GetLzfuSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("pst-recurrence", Recurrence) { Seeds = GetRecurrenceSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
     /// <summary>Reads everything a file contains, and checks it.</summary>
@@ -415,5 +415,5 @@ public static partial class EmailFuzzTargets
         yield return new FuzzSeed("task", new MapiRecurrencePattern { Frequency = MapiRecurrenceFrequency.Daily, PatternType = MapiRecurrencePatternType.Day, Period = 1440 }.ToByteArray(appointment: false));
     }
 
-    private static string BinaryToken(byte[] bytes) => string.Concat(bytes.Select(b => b < 0x80 ? ((char)b).ToString() : ((char)(0xDC00 + b)).ToString()));
+    private static string BinaryToken(byte[] bytes) => FuzzTarget.BinaryToken(bytes);
 }

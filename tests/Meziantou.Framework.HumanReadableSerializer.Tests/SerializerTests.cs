@@ -1994,6 +1994,31 @@ public sealed partial class SerializerTests : SerializerTestsBase
         });
     }
 
+    [Fact]
+    public void LongTextThenShortText()
+    {
+        // The text grows well past the initial buffer, and the next call on the thread starts with a buffer of that size
+        var items = Enumerable.Range(0, 20_000).Select(i => new { Index = i, Value = "a\u00ADb" }).ToArray();
+        var options = new HumanReadableSerializerOptions { ShowInvisibleCharactersInValues = true };
+        var expected = new StringBuilder();
+        foreach (var item in items)
+        {
+            if (expected.Length > 0)
+            {
+                expected.Append('\n');
+            }
+
+            expected.Append(CultureInfo.InvariantCulture, $"- Index: {item.Index}\n  Value: a<U+00AD>b");
+        }
+
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(expected.ToString(), HumanReadableSerializer.Serialize(items, options));
+            Assert.Equal("a", HumanReadableSerializer.Serialize("a"));
+            Assert.Equal("", HumanReadableSerializer.Serialize(""));
+        }
+    }
+
     [Theory]
     [InlineData("\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67", "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67")] // Family
     [InlineData("\u2764\uFE0F\u200D\uD83D\uDD25", "\u2764\uFE0F\u200D\uD83D\uDD25")] // Heart on fire (variation selector)

@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of webrtc, and why the tests
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 121 | 234 | 1 | 52% |
+| [Stable](#stable-tests) | 122 | 234 | 1 | 52% |
 | [Tentative](#tentative-tests) | 0 | 3 | 0 | 0% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **121** | **237** | **1** | **51%** |
+| **All** | **122** | **237** | **1** | **52%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 115
+- **NOT IMPLEMENTED**: 114
 - **TEST RUNNER**: 1
 
 ## Stable tests
@@ -108,7 +108,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`RTCPeerConnection-perfect-negotiation.https.html`](https://wpt.fyi/results/webrtc/RTCPeerConnection-perfect-negotiation.https.html) | Pass | 4 / 4 |  |  |
 | [`RTCPeerConnection-plan-b-is-not-supported.html`](https://wpt.fyi/results/webrtc/RTCPeerConnection-plan-b-is-not-supported.html) | Pass | 1 / 1 |  |  |
 | [`RTCPeerConnection-pranswer-description-types.html`](https://wpt.fyi/results/webrtc/RTCPeerConnection-pranswer-description-types.html) | Pass | 2 / 2 |  |  |
-| [`RTCPeerConnection-relay-canvas.https.html`](https://wpt.fyi/results/webrtc/RTCPeerConnection-relay-canvas.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the test needs a WebGL context (`getContext('webgl')` returns null) |
+| [`RTCPeerConnection-relay-canvas.https.html`](https://wpt.fyi/results/webrtc/RTCPeerConnection-relay-canvas.https.html) | Pass | 1 / 1 |  |  |
 | [`RTCPeerConnection-remote-track-currentTime.https.html`](https://wpt.fyi/results/webrtc/RTCPeerConnection-remote-track-currentTime.https.html) | Pass | 4 / 4 |  |  |
 | [`RTCPeerConnection-remote-track-mute.https.html`](https://wpt.fyi/results/webrtc/RTCPeerConnection-remote-track-mute.https.html) | Fail | 4 / 6 | NOT IMPLEMENTED | the statistics of WebRTC (`getStats()` and `RTCStatsReport`, https://w3c.github.io/webrtc-stats/); the parts of WebRTC that the emulated network does not model: one transport is shared by all the media descriptions (the `balanced` and `max-compat` bundle policies, a description without BUNDLE), no ICE failure or disconnection (unreachable candidates, consent freshness, relay-only connections), no peer-reflexive candidate, and the validation of the munged remote descriptions is partial (rtcp-mux, payload types, changed fingerprints or ICE credentials without an ICE restart, the rids of simulcast) |
 | [`RTCPeerConnection-remote-track-properties.https.html`](https://wpt.fyi/results/webrtc/RTCPeerConnection-remote-track-properties.https.html) | Pass | 8 / 8 |  |  |

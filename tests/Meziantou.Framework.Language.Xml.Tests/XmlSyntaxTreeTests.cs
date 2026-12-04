@@ -602,6 +602,18 @@ public sealed class XmlSyntaxTreeTests
         Assert.Equal(formatted, FormatText(formatted, new XmlFormattingOptions { NewLine = "\r\n" }));
     }
 
+    [Theory]
+    [InlineData("<!DOCTYPE a [<!ENTITY e \"x\r\r\ny\">]><a/>", "<!DOCTYPE a [<!ENTITY e \"x\n\ny\">]>\n<a />")]
+    [InlineData("<!DOCTYPE a [<!ENTITY % p \"<!\r\r\r\nATTLIST a b CDATA #IMPLIED>\">\r]><a/>", "<!DOCTYPE a [<!ENTITY % p \"<!\n\n\nATTLIST a b CDATA #IMPLIED>\">\n]>\n<a />")]
+    [InlineData("<!DOCTYPE a [<!ENTITY e \"x&#xD;y\">]><a/>", "<!DOCTYPE a [<!ENTITY e \"x&#xD;y\">]>\n<a />")]
+    public void Formatter_NormalizesTheLineBreaksOfTheInternalSubset(string text, string expected)
+    {
+        var formatted = FormatText(text, XmlFormattingOptions.Default);
+
+        Assert.Equal(expected, formatted);
+        Assert.Equal(formatted, FormatText(formatted, XmlFormattingOptions.Default));
+    }
+
     [Fact]
     public void Formatter_KeepsTheLineBreaksOfAttributeValuesWithTheOtherOptions()
     {

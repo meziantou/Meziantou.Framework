@@ -117,32 +117,55 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
     /// <summary>
     /// Returns the rendering context of the canvas (https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreencanvas-getcontext):
     /// an <see cref="OffscreenCanvasRenderingContext2D"/> for <c>"2d"</c> (null without rendering backend), an
-    /// <see cref="ImageBitmapRenderingContext"/> for <c>"bitmaprenderer"</c>, or null for another type or when the canvas
-    /// already has a context of another type.
+    /// <see cref="ImageBitmapRenderingContext"/> for <c>"bitmaprenderer"</c>, a <see cref="WebGLRenderingContext"/> for
+    /// <c>"webgl"</c>, a <see cref="WebGL2RenderingContext"/> for <c>"webgl2"</c>, or null for another type or when the canvas
+    /// already has a context of another type. The options are a <see cref="CanvasRenderingContext2DSettings"/> for the 2D
+    /// context and a <see cref="WebGLContextAttributes"/> for the WebGL contexts.
     /// </summary>
     /// <exception cref="DomException">An <c>InvalidStateError</c> when the canvas is detached.</exception>
+    /// <exception cref="TypeErrorException">The options cannot be converted to the dictionary of the context.</exception>
     /// <seealso href="https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreencanvas-getcontext"/>
     [IdlMember("getContext", "https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreencanvas-getcontext")]
-    public object? GetContext(OffscreenRenderingContextId contextId, CanvasRenderingContext2DSettings? options = null)
+    public object? GetContext(OffscreenRenderingContextId contextId, object? options = null)
     {
         if (IsDetached)
             throw new DomException("The OffscreenCanvas is detached", "InvalidStateError");
 
+        var global = RelevantGlobal ?? GlobalScope.Current;
+        var operations = global?.ScriptEngine?.GetScriptValueOperations(global) ?? Scripting.DotNetScriptValueOperations.Instance;
+        // The options are converted by every call, also when the context exists (their getters are called each time)
+        var isWebGL = contextId is OffscreenRenderingContextId.WebGL or OffscreenRenderingContextId.WebGL2;
+        var value = operations.IsNullOrUndefined(options) ? null : options;
+        var settings = isWebGL ? null : operations.ToCanvasRenderingContext2DSettings(value);
+        var attributes = isWebGL ? operations.ToWebGLContextAttributes(value) : null;
         switch (RenderingContext)
         {
             case null when contextId == OffscreenRenderingContextId.TwoD:
             {
-                var settings = options ?? new CanvasRenderingContext2DSettings();
-                if (CanvasContexts.CreateBitmap(RelevantGlobal, backend: null, (int)Math.Min(_width, int.MaxValue), (int)Math.Min(_height, int.MaxValue), settings) is not { } bitmap)
+                if (CanvasContexts.CreateBitmap(RelevantGlobal, backend: null, (int)Math.Min(_width, int.MaxValue), (int)Math.Min(_height, int.MaxValue), settings!) is not { } bitmap)
                     return null;
 
-                RenderingContext = new OffscreenCanvasRenderingContext2D(this, bitmap, settings);
+                RenderingContext = new OffscreenCanvasRenderingContext2D(this, bitmap, settings!);
                 return RenderingContext;
             }
 
             case null when contextId == OffscreenRenderingContextId.BitmapRenderer:
-                RenderingContext = new ImageBitmapRenderingContext(this, options?.Alpha ?? true);
+                RenderingContext = new ImageBitmapRenderingContext(this, settings!.Alpha);
                 return RenderingContext;
+
+            case null when contextId == OffscreenRenderingContextId.WebGL:
+                RenderingContext = new WebGLRenderingContext(this, attributes!);
+                return RenderingContext;
+
+            case null when contextId == OffscreenRenderingContextId.WebGL2:
+                RenderingContext = new WebGL2RenderingContext(this, attributes!);
+                return RenderingContext;
+
+            case WebGLRenderingContext context when contextId == OffscreenRenderingContextId.WebGL:
+                return context;
+
+            case WebGL2RenderingContext context when contextId == OffscreenRenderingContextId.WebGL2:
+                return context;
 
             case OffscreenCanvasRenderingContext2D context when contextId == OffscreenRenderingContextId.TwoD:
                 return context;
@@ -182,6 +205,13 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
             {
                 var pixels = context.GetBitmap();
                 context.TransferFromImageBitmap(null);
+                return new ImageBitmap(pixels);
+            }
+
+            case WebGLRenderingContextBase context:
+            {
+                // The drawing buffer is presented: it is cleared before the next draw (https://registry.khronos.org/webgl/specs/latest/1.0/#2.2)
+                var pixels = context.Present();
                 return new ImageBitmap(pixels);
             }
 
@@ -245,6 +275,7 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
     {
         OffscreenCanvasRenderingContext2D context => context.Bitmap.GetPixels(),
         ImageBitmapRenderingContext context => context.GetBitmap(),
+        WebGLRenderingContextBase context => context.GetBitmap(),
         _ => BitmapPixels.CreateTransparent((int)Math.Min(_width, int.MaxValue), (int)Math.Min(_height, int.MaxValue)),
     };
 
@@ -257,6 +288,10 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
         {
             context.ResetState();
             context.Bitmap.Resize((int)Math.Min(_width, int.MaxValue), (int)Math.Min(_height, int.MaxValue));
+        }
+        else if (RenderingContext is WebGLRenderingContextBase webgl)
+        {
+            webgl.OnCanvasResized();
         }
 
         OnBitmapChanged();

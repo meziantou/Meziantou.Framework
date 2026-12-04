@@ -43,7 +43,15 @@ private static void Parser(ReadOnlySpan<byte> data)
   (a dialect, a set of options) before the text.
 - The seeds are the inputs the corpus starts from, usually the conformance suites of the unit tests, embedded in the fuzz
   project. Every seed must pass.
-- The dictionary lists the tokens of the format (keywords, punctuation), which libFuzzer inserts into the inputs.
+- The dictionary lists the tokens of the format (keywords, punctuation, magic numbers), which libFuzzer inserts into the
+  inputs. The tokens are written as UTF-8 by default, which is what a target that reads a text (`FuzzText.Decode`)
+  expects: `"é"` is the two bytes `C3 A9`. A target that reads a binary format sets
+  `DictionaryEncoding = FuzzDictionaryEncoding.Binary`: each character of a token is then one byte, so `"ÿØ"` is
+  the JPEG marker `FF D8` and `"\u0089PNG"` starts the PNG signature. A binary token cannot hold a character above
+  `U+00FF` (a test checks it). `FuzzTarget.BinaryToken(bytes)` makes a binary token from bytes. Pick the encoding from
+  how the target reads its input, not from the tokens: in a binary target, write a UTF-8 text token as its bytes
+  (`FuzzTarget.BinaryToken("é"u8)`). Do not build byte tokens with `FuzzText.Decode`: it turns the bytes from `0x80` up into
+  unpaired surrogates, which a dictionary writes as three bytes each.
 - Target names are unique across all the projects: they name the corpus directories and the issues.
 - `Program.cs` passes a lambda to `FuzzProgram.Run`: when fuzzing, the list is only built once SharpFuzz has set up the
   memory the instrumented code writes its coverage to, so the static fields of the targets may call the library.

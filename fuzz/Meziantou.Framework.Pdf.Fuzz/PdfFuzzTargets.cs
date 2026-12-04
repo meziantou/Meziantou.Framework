@@ -146,7 +146,7 @@ public static partial class PdfFuzzTargets
         new("pdf-content-stream", ContentStream) { Seeds = GetContentStreamSeeds, Dictionary = ContentStreamTokens },
         new("pdf-cmap", CMapTarget) { Seeds = GetCMapSeeds, Dictionary = CMapTokens },
         new("pdf-invisible-text", InvisibleText) { Seeds = GetInvisibleTextSeeds, Dictionary = ["\u200D", "\uFE0F", "\uFEFF", "\uE000", "\U0001F468", "\U0001F1EB", "\u05D0"] },
-        new("pdf-jbig2-round-trip", Jbig2RoundTrip) { Seeds = GetJbig2RoundTripSeeds, Dictionary = Jbig2Tokens },
+        new("pdf-jbig2-round-trip", Jbig2RoundTrip) { Seeds = GetJbig2RoundTripSeeds, Dictionary = Jbig2Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("pdf-element-matcher", ElementMatcher) { Seeds = GetElementMatcherSeeds },
         new("pdf-choice-selection", ChoiceSelection) { Seeds = GetChoiceSelectionSeeds },
         new("pdf-text-wrapping", TextWrapping) { Seeds = GetTextWrappingSeeds, Dictionary = TextWrappingTokens },
@@ -156,7 +156,7 @@ public static partial class PdfFuzzTargets
         new("pdf-remove-page", RemovePage) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
         new("pdf-pdfa-conversion", PdfAConversion) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
         new("pdf-pdfa-output-profile", PdfAOutputProfile) { Seeds = GetOutputProfileSeeds, Dictionary = ["acsp", "prtr", "mntr", "RGB ", "CMYK", "GRAY", "XYZ ", "Lab ", "A2B0", "kTRC"] },
-        new("pdf-image-samples", ImageSamples) { Seeds = GetImageSamplesSeeds, Dictionary = ImageTokens },
+        new("pdf-image-samples", ImageSamples) { Seeds = GetImageSamplesSeeds, Dictionary = ImageTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         .. DocumentTargets,
     ];
 

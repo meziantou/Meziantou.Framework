@@ -35,10 +35,17 @@ public sealed class FuzzTextTests
     }
 
     [Fact]
-    public void DictionaryWritesInvalidBytesAsIs()
+    public void BinaryDictionaryWritesOneBytePerCharacter()
     {
-        // A token of bytes that are not UTF-8 (a JPEG marker), and surrogates that are not invalid bytes
-        var target = new FuzzTarget("test", _ => { }) { Dictionary = [FuzzText.Decode([0xFF, 0xD8, (byte)'a']), new string([(char)0xD83D, (char)0xDCFF, (char)0xDC00])] };
-        Assert.Equal("\"\\xFF\\xD8a\"\n\"\\xF0\\x9F\\x93\\xBF\\xED\\xB0\\x80\"\n", FuzzProgram.GetDictionary(target));
+        var target = new FuzzTarget("test", _ => { }) { Dictionary = ["\u00FF\u00D8", "\u0089PNG", "\0a\u007F\u0080"], DictionaryEncoding = FuzzDictionaryEncoding.Binary };
+        Assert.Equal([0xFF, 0xD8], target.GetTokenBytes("\u00FF\u00D8"));
+        Assert.Equal("\"\\xFF\\xD8\"\n\"\\x89PNG\"\n\"\\x00a\\x7F\\x80\"\n", FuzzProgram.GetDictionary(target));
+    }
+
+    [Fact]
+    public void BinaryDictionaryRejectsCharactersAboveOneByte()
+    {
+        var target = new FuzzTarget("test", _ => { }) { Dictionary = ["a\u0100"], DictionaryEncoding = FuzzDictionaryEncoding.Binary };
+        Assert.Throws<ArgumentException>(() => FuzzProgram.GetDictionary(target));
     }
 }

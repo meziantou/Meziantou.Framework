@@ -25,8 +25,13 @@ namespace Meziantou.Framework.Imaging;
 /// to their sample range.
 /// </para>
 /// <para>
-/// The table is held in single precision, outside the allocation limits of the images: a three-dimensional table of
-/// <c>n</c> points per axis takes <c>12 n^3</c> bytes (3.1 MiB for the common 65, 192 MiB for the largest, 256).
+/// The table is held in single precision: a three-dimensional table of <c>n</c> points per axis takes <c>12 n^3</c>
+/// bytes (3.1 MiB for the common 65, 192 MiB for the largest, 256). A table larger than
+/// <see cref="ImageResourceLimits.MaxLiveAllocationBytes"/> of the configuration (512 MiB by default, which every table of
+/// the specification fits in) is an <see cref="ImageResourceLimitException"/>. The table grows with the lines that are
+/// read (less than twice its size while it is read, one and a half times for the largest), so that a text that declares a large table but does not hold
+/// its lines does not allocate it; a text, or a seekable stream, too short for the lines its size gives is rejected before
+/// the table is allocated.
 /// </para>
 /// </remarks>
 public sealed class CubeLut
@@ -36,6 +41,9 @@ public sealed class CubeLut
 
     /// <summary>The largest size of a one-dimensional table, from the specification.</summary>
     internal const int MaxSize1D = 65536;
+
+    /// <summary>The number of points the table is first allocated for: it doubles as the lines are read, up to the size of the table.</summary>
+    private const int InitialCapacity = 4096;
 
     private readonly float[] _values;
     private readonly double[] _domainMin;
@@ -69,45 +77,84 @@ public sealed class CubeLut
     /// <summary>Gets the highest input value of each channel (red, green, blue).</summary>
     internal ReadOnlySpan<double> DomainMax => _domainMax;
 
-    /// <summary>Reads a table from the text of a <c>.cube</c> file.</summary>
+    /// <summary>Reads a table from the text of a <c>.cube</c> file, with the limits of <see cref="ImageConfiguration.Default"/>.</summary>
     /// <param name="text">The text of the file.</param>
     /// <returns>The table.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
     /// <exception cref="FormatException">The text is not a valid <c>.cube</c> file. The message gives the line.</exception>
-    public static CubeLut Parse(string text)
+    /// <exception cref="ImageResourceLimitException">The table would exceed <see cref="ImageResourceLimits.MaxLiveAllocationBytes"/>.</exception>
+    public static CubeLut Parse(string text) => Parse(text, configuration: null);
+
+    /// <summary>Reads a table from the text of a <c>.cube</c> file.</summary>
+    /// <param name="text">The text of the file.</param>
+    /// <param name="configuration">The configuration whose <see cref="ImageResourceLimits.MaxLiveAllocationBytes"/> bounds the memory of the table, or <see langword="null"/> for <see cref="ImageConfiguration.Default"/>.</param>
+    /// <returns>The table.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException">The text is not a valid <c>.cube</c> file. The message gives the line.</exception>
+    /// <exception cref="ImageResourceLimitException">The table would exceed <see cref="ImageResourceLimits.MaxLiveAllocationBytes"/>.</exception>
+    public static CubeLut Parse(string text, ImageConfiguration? configuration)
     {
         ArgumentNullException.ThrowIfNull(text);
         using var reader = new StringReader(text);
-        return Parse(reader);
+        return Parse(reader, text.Length, configuration ?? ImageConfiguration.Default);
     }
 
-    /// <summary>Reads a table from a <c>.cube</c> file.</summary>
+    /// <summary>Reads a table from a <c>.cube</c> file, with the limits of <see cref="ImageConfiguration.Default"/>.</summary>
     /// <param name="path">The path of the file.</param>
     /// <returns>The table.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="FormatException">The file is not a valid <c>.cube</c> file. The message gives the line.</exception>
+    /// <exception cref="ImageResourceLimitException">The table would exceed <see cref="ImageResourceLimits.MaxLiveAllocationBytes"/>.</exception>
     /// <exception cref="IOException">The file cannot be read.</exception>
-    public static CubeLut Load(string path)
+    public static CubeLut Load(string path) => Load(path, configuration: null);
+
+    /// <summary>Reads a table from a <c>.cube</c> file.</summary>
+    /// <param name="path">The path of the file.</param>
+    /// <param name="configuration">The configuration whose <see cref="ImageResourceLimits.MaxLiveAllocationBytes"/> bounds the memory of the table, or <see langword="null"/> for <see cref="ImageConfiguration.Default"/>.</param>
+    /// <returns>The table.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException">The file is not a valid <c>.cube</c> file. The message gives the line.</exception>
+    /// <exception cref="ImageResourceLimitException">The table would exceed <see cref="ImageResourceLimits.MaxLiveAllocationBytes"/>.</exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
+    public static CubeLut Load(string path, ImageConfiguration? configuration)
     {
         ArgumentNullException.ThrowIfNull(path);
-        using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return Parse(reader);
+        using var stream = File.OpenRead(path);
+        return Load(stream, configuration);
     }
 
-    /// <summary>Reads a table from a stream that holds a <c>.cube</c> file, from its current position to its end. The stream is not closed.</summary>
+    /// <summary>Reads a table from a stream that holds a <c>.cube</c> file, from its current position to its end, with the limits of <see cref="ImageConfiguration.Default"/>. The stream is not closed.</summary>
     /// <param name="stream">The stream.</param>
     /// <returns>The table.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
     /// <exception cref="FormatException">The stream does not hold a valid <c>.cube</c> file. The message gives the line.</exception>
+    /// <exception cref="ImageResourceLimitException">The table would exceed <see cref="ImageResourceLimits.MaxLiveAllocationBytes"/>.</exception>
     /// <exception cref="IOException">The stream cannot be read.</exception>
-    public static CubeLut Load(Stream stream)
+    public static CubeLut Load(Stream stream) => Load(stream, configuration: null);
+
+    /// <summary>Reads a table from a stream that holds a <c>.cube</c> file, from its current position to its end. The stream is not closed.</summary>
+    /// <param name="stream">The stream.</param>
+    /// <param name="configuration">The configuration whose <see cref="ImageResourceLimits.MaxLiveAllocationBytes"/> bounds the memory of the table, or <see langword="null"/> for <see cref="ImageConfiguration.Default"/>.</param>
+    /// <returns>The table.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException">The stream does not hold a valid <c>.cube</c> file. The message gives the line.</exception>
+    /// <exception cref="ImageResourceLimitException">The table would exceed <see cref="ImageResourceLimits.MaxLiveAllocationBytes"/>.</exception>
+    /// <exception cref="IOException">The stream cannot be read.</exception>
+    public static CubeLut Load(Stream stream, ImageConfiguration? configuration)
     {
         ArgumentNullException.ThrowIfNull(stream);
+
+        // A seekable stream gives the number of bytes left, which bounds the number of characters (UTF-8 or UTF-16)
+        long? length = stream.CanSeek ? Math.Max(0, stream.Length - stream.Position) : null;
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: -1, leaveOpen: true);
-        return Parse(reader);
+        return Parse(reader, length, configuration ?? ImageConfiguration.Default);
     }
 
-    private static CubeLut Parse(TextReader reader)
+    /// <summary>Reads a table.</summary>
+    /// <param name="reader">The text.</param>
+    /// <param name="length">The number of characters of the text, or a larger number, or <see langword="null"/> when it is not known.</param>
+    /// <param name="configuration">The configuration whose <see cref="ImageResourceLimits.MaxLiveAllocationBytes"/> bounds the table.</param>
+    private static CubeLut Parse(TextReader reader, long? length, ImageConfiguration configuration)
     {
         string? title = null;
         var size = 0;
@@ -118,11 +165,15 @@ public sealed class CubeLut
         var count = 0;
         var expected = 0;
         var lineNumber = 0;
+        long consumed = 0;
         Span<double> numbers = stackalloc double[3];
         Span<double> range = stackalloc double[2];
         while (reader.ReadLine() is { } line)
         {
             lineNumber++;
+
+            // At least one character of line break, except after the last line
+            consumed += line.Length + 1L;
             var content = line.AsSpan().Trim();
             if (content.IsEmpty || content[0] == '#')
                 continue;
@@ -141,13 +192,27 @@ public sealed class CubeLut
                     }
 
                     expected = threeDimensional.Value ? size * size * size : size;
-                    values = new float[3 * expected];
                 }
 
                 if (count == expected)
                     throw Error(lineNumber, string.Create(CultureInfo.InvariantCulture, $"The table has more than the {expected} lines its size gives."));
 
                 ParseNumbers(content, numbers, lineNumber);
+                if (values is null)
+                {
+                    // Each of the other lines takes at least 6 characters ("0 0 0" and a line break, the last one 5): a text
+                    // too short for them is rejected before the table is allocated
+                    if (length is { } total && total - consumed < (6L * (expected - 1)) - 1)
+                        throw Error(lineNumber, string.Create(CultureInfo.InvariantCulture, $"The text is too short for the {expected} lines its size gives."));
+
+                    // The table grows with the lines that are read, so that its memory follows the text
+                    values = new float[3 * Math.Min(expected, InitialCapacity)];
+                }
+                else if (3 * count == values.Length)
+                {
+                    Array.Resize(ref values, 3 * (int)Math.Min(expected, 2L * count));
+                }
+
                 for (var c = 0; c < 3; c++)
                 {
                     var value = (float)numbers[c];
@@ -187,6 +252,12 @@ public sealed class CubeLut
                     var max = threeDimensional.Value ? MaxSize3D : MaxSize1D;
                     if (!int.TryParse(arguments, NumberStyles.None, CultureInfo.InvariantCulture, out size) || size < 2 || size > max)
                         throw Error(lineNumber, string.Create(CultureInfo.InvariantCulture, $"{keyword} must be followed by an integer from 2 to {max}."));
+
+                    // 12 bytes per point: three single-precision values
+                    var tableBytes = 12L * (threeDimensional.Value ? (long)size * size * size : size);
+                    var limit = configuration.Limits.MaxLiveAllocationBytes;
+                    if (tableBytes > limit)
+                        throw new ImageResourceLimitException(ImageResourceLimitKind.LiveAllocationBytes, limit, tableBytes);
 
                     break;
 

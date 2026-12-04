@@ -37,7 +37,7 @@ internal static class Binding_HTMLCanvasElement<TAdapter, TValue> where TAdapter
         if (a.Length < 1) throw r.NotEnoughArguments("getContext", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
         var a1 = r.IsMissing(a, 1) ? (object?)(object?)null : r.ToAny(a[1]);
-        var result = o.GetContext(a0, (r.ToJs(a1) is var dictionaryValue && r.Adapter.IsObject(dictionaryValue) ? WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_CanvasRenderingContext2DSettings(r, dictionaryValue) : null)); using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result);
+        var result = o.GetContext(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result);
     }
     private static TValue Op_toDataURL(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

@@ -24,7 +24,7 @@ public static partial class EmailFuzzTargets
 
     private static IReadOnlyList<FuzzTarget> SmimeTargets { get; } =
     [
-        new("smime-read", SmimeRead) { Seeds = GetSmimeSeeds, Dictionary = SmimeTokens },
+        new("smime-read", SmimeRead) { Seeds = GetSmimeSeeds, Dictionary = SmimeTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
     private static void SmimeRead(ReadOnlySpan<byte> data)

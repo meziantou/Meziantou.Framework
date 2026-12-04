@@ -9,19 +9,19 @@ description: "The results of the web-platform-tests of html/canvas, and why the 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 3,155 | 3,182 | 0 | 99% |
-| [Tentative](#tentative-tests) | 210 | 303 | 0 | 69% |
+| [Stable](#stable-tests) | 3,161 | 3,182 | 0 | 99% |
+| [Tentative](#tentative-tests) | 211 | 303 | 0 | 70% |
 | [Reftests](#reftests) | 561 | 591 | 0 | 95% |
 | [Crash tests](#crash-tests) | 19 | 19 | 0 | 100% |
-| **All** | **3,945** | **4,095** | **0** | **96%** |
+| **All** | **3,952** | **4,095** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 22
-- **TEST BUG**: 14
-- **NOT IMPLEMENTED**: 106
+- **TEST BUG**: 15
+- **NOT IMPLEMENTED**: 98
 - **REQUIRES**: 7
   - `media`: 7
 - **TEST RUNNER**: 1
@@ -2220,19 +2220,19 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`offscreen/manual/image-smoothing/image.smoothing.worker.js`](https://wpt.fyi/results/html/canvas/offscreen/manual/image-smoothing/image.smoothing.worker.js) | Pass | 9 / 9 |  |  |
 | [`offscreen/manual/the-offscreen-canvas/offscreencanvas.constructor.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.constructor.html) | Pass | 3 / 3 |  |  |
 | [`offscreen/manual/the-offscreen-canvas/offscreencanvas.constructor.worker.js`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.constructor.worker.js) | Pass | 2 / 2 |  |  |
-| [`offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.html) | Fail | 5 / 8 | NOT IMPLEMENTED | WebGL (`getContext("webgl")` returns null) |
-| [`offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.worker.js`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.worker.js) | Fail | 5 / 8 | NOT IMPLEMENTED | WebGL (`getContext("webgl")` returns null) |
+| [`offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.html) | Pass | 8 / 8 |  |  |
+| [`offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.worker.js`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.worker.js) | Pass | 8 / 8 |  |  |
 | [`offscreen/manual/the-offscreen-canvas/offscreencanvas.placeholder.size.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.placeholder.size.html) | Pass | 4 / 4 |  |  |
-| [`offscreen/manual/the-offscreen-canvas/offscreencanvas.resize.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.resize.html) | Fail | 8 / 10 | NOT IMPLEMENTED | WebGL (`getContext("webgl")` returns null) |
+| [`offscreen/manual/the-offscreen-canvas/offscreencanvas.resize.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.resize.html) | Pass | 10 / 10 |  |  |
 | [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transfer.lowlatency.nocrash.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transfer.lowlatency.nocrash.html) | Pass | 1 / 1 |  |  |
-| [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transfer.to.imagebitmap.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transfer.to.imagebitmap.html) | Fail | 5 / 6 | NOT IMPLEMENTED | WebGL (`getContext("webgl")` returns null) |
+| [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transfer.to.imagebitmap.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transfer.to.imagebitmap.html) | Pass | 6 / 6 |  |  |
 | [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transfer.to.imagebitmap.nocrash.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transfer.to.imagebitmap.nocrash.html) | Pass | 1 / 1 |  |  |
-| [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transfer.to.imagebitmap.w.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transfer.to.imagebitmap.w.html) | Error | 7 / 8 | NOT IMPLEMENTED | WebGL (`getContext("webgl")` returns null) |
+| [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transfer.to.imagebitmap.w.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transfer.to.imagebitmap.w.html) | Pass | 8 / 8 |  |  |
 | [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transfercontrol.to.offscreen.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transfercontrol.to.offscreen.html) | Pass | 3 / 3 |  |  |
 | [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transfercontrol.to.offscreen.w.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transfercontrol.to.offscreen.w.html) | Pass | 4 / 4 |  |  |
 | [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.html) | Pass | 5 / 5 |  |  |
 | [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.sw.https.window.js`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.sw.https.window.js) | Pass | 1 / 1 |  |  |
-| [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.w.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.w.html) | Fail | 5 / 6 | NOT IMPLEMENTED | WebGL (`getContext("webgl")` returns null) |
+| [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.w.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.w.html) | Pass | 6 / 6 |  |  |
 | [`offscreen/manual/transformations/2d.transformation.getTransform.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/transformations/2d.transformation.getTransform.html) | Pass | 1 / 1 |  |  |
 | [`offscreen/manual/wide-gamut-canvas/2d.color.space.p3.convertToBlobp3.canvas.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/wide-gamut-canvas/2d.color.space.p3.convertToBlobp3.canvas.html) | Pass | 1 / 1 |  |  |
 | [`offscreen/path-objects/2d.path.arc.angle.1.html`](https://wpt.fyi/results/html/canvas/offscreen/path-objects/2d.path.arc.angle.1.html) | Pass | 1 / 1 |  |  |
@@ -3274,7 +3274,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/manual/draw-element-image/intersection-observer-visibility.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/intersection-observer-visibility.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | Intersection Observer v2 (`trackVisibility`, `isVisible`): the elements of a canvas whose content is drawable are reported as visible |
 | [`element/manual/draw-element-image/layout-canvas-children.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/layout-canvas-children.tentative.html) | Pass | 1 / 1 |  |  |
 | [`element/manual/draw-element-image/moved-nested-content-drawable-canvas.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/moved-nested-content-drawable-canvas.tentative.html) | Pass | 1 / 1 |  |  |
-| [`element/manual/draw-element-image/moved-webgl-canvas.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/moved-webgl-canvas.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebGL (`getContext("webgl")` returns null) |
+| [`element/manual/draw-element-image/moved-webgl-canvas.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/moved-webgl-canvas.tentative.html) | Error | 1 / 1 | TEST BUG | the subtest passes, but the `paint` event that `waitForCanvasPaint()` requests before the WebGL canvas is moved into the container runs `drawElementImage(webgl)` on an element that is not a child of the canvas, which throws an `InvalidStateError` (https://github.com/WICG/html-in-canvas): the uncaught error fails the harness |
 | [`element/manual/draw-element-image/nested-content-drawable-canvas.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/nested-content-drawable-canvas.tentative.html) | Pass | 1 / 1 |  |  |
 | [`element/manual/draw-element-image/nested-div-content-drawable-canvas.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/nested-div-content-drawable-canvas.tentative.html) | Pass | 1 / 1 |  |  |
 | [`element/manual/draw-element-image/onpaint-after-scroll-2.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/onpaint-after-scroll-2.tentative.html) | Pass | 1 / 1 |  |  |
@@ -3459,7 +3459,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`offscreen/layers/2d.layer.exceptions-are-no-op.tentative.worker.js`](https://wpt.fyi/results/html/canvas/offscreen/layers/2d.layer.exceptions-are-no-op.tentative.worker.js) | Pass | 1 / 1 |  |  |
 | [`offscreen/manual/draw-element-image/animated-gif-worker.tentative.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/draw-element-image/animated-gif-worker.tentative.html) | Pass | 1 / 1 |  |  |
 | [`offscreen/manual/draw-element-image/canvas-transform-update-worker.tentative.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/draw-element-image/canvas-transform-update-worker.tentative.html) | Pass | 9 / 9 |  |  |
-| [`offscreen/manual/draw-element-image/offscreenCanvas-drawElementImage-worker.tentative.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/draw-element-image/offscreenCanvas-drawElementImage-worker.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebGL (`getContext("webgl")` returns null) |
+| [`offscreen/manual/draw-element-image/offscreenCanvas-drawElementImage-worker.tentative.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/draw-element-image/offscreenCanvas-drawElementImage-worker.tentative.html) | Pass | 1 / 1 |  |  |
 | [`offscreen/manual/draw-element-image/offscreenCanvas-drawElementImage.tentative.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/draw-element-image/offscreenCanvas-drawElementImage.tentative.html) | Pass | 2 / 2 |  |  |
 | [`offscreen/manual/draw-element-image/video-worker.tentative.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/draw-element-image/video-worker.tentative.html) | Timeout | 0 / 1 | REQUIRES(media) | the frames of the videos are not decoded: the media backend of the tests gives the same opaque black frame, so the snapshot of the drawable element that contains the playing video does not change and no paint event fires, where the test waits for the red, green and blue frames of the video |
 | [`offscreen/text/2d.text.measure.fillTextCluster-options.tentative.html`](https://wpt.fyi/results/html/canvas/offscreen/text/2d.text.measure.fillTextCluster-options.tentative.html) | Pass | 1 / 1 |  |  |

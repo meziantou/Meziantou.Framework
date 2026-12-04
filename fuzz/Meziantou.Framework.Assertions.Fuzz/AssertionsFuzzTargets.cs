@@ -21,16 +21,16 @@ public static partial class AssertionsFuzzTargets
     [
         Token(0, 0, 0, 0), Token(0, 0, 0, 0, 0, 0, 0, 0), Token(0xFF, 0xFF, 0xFF, 0xFF), Token(0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF),
         Token(0, 0, 0, 0, 0, 0, 0, 0x80), Token(0, 0, 0, 0, 0, 0, 0xF8, 0x7F), Token(0, 0, 0, 0x80), Token(0, 0, 0xC0, 0x7F), Token(0, 0x80), Token(0, 0x7E),
-        "\0", NullStringMarker, "a", "A", "\u00E9", "\u00C9",
+        "\0", NullStringMarker, "a", "A", Token("\u00E9"u8), Token("\u00C9"u8),
     ];
 
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
-        new("assertions-sequences", Sequences) { Seeds = GetSequenceSeeds, Dictionary = SequenceTokens },
+        new("assertions-sequences", Sequences) { Seeds = GetSequenceSeeds, Dictionary = SequenceTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("assertions-object-graph", ObjectGraph) { Seeds = GetObjectGraphSeeds },
     ];
 
-    private static string Token(params ReadOnlySpan<byte> bytes) => FuzzText.Decode(bytes);
+    private static string Token(params ReadOnlySpan<byte> bytes) => FuzzTarget.BinaryToken(bytes);
 
     /// <summary>Runs an assertion: <see langword="true"/> when it succeeds, <see langword="false"/> when it fails.</summary>
     private static bool Passes(Action assertion)

@@ -1,12 +1,13 @@
 <Project Sdk="Meziantou.NET.Sdk">
   <!--
-    SharpFuzz targets of Meziantou.Framework.Imaging: the Radiance HDR, PSD, DDS, DPX, Cineon, Netpbm and KTX 2.0 codecs, the decoders of raw JPEG, PNG, GIF, WebP and TIFF files, the DNG decoder, the BC1 to BC7 block decoders, the image data of PNG files, the lossy GIF compression, the separate planes of the TIFF encoder, the JPEG 2000 encoder, the processing operations, the strokes, the optimal line breaking, the texts drawn from glyph masks, the text watermarks, the ICC profiles of color conversion, the CSS colors, the edits of EXIF blocks, and the layers and optimized animations of JPEG XL. The other codecs
-    are fuzzed by Meziantou.Framework.Imaging.FuzzTests, over the golden corpus. See fuzz/README.md.
+    SharpFuzz targets of Meziantou.Framework.Imaging: the Radiance HDR, PSD, DDS, DPX, Cineon, Netpbm and KTX 2.0 codecs, the DNG decoder, the BC1 to BC7 block decoders, the image data of PNG files, the lossy GIF compression, the separate planes of the TIFF encoder, the JPEG 2000 encoder, the processing operations, the strokes, the optimal line breaking, the texts drawn from glyph masks, the text watermarks, the ICC profiles of color conversion, the CSS colors, the edits of EXIF blocks, and the layers and optimized animations of JPEG XL; and the decoders of the PNG, GIF, JPEG, WebP, QOI, BMP, TGA, TIFF, ICO, ANI, AVIF, HEIC, JPEG XL,
+    JPEG 2000 and OpenEXR files, their decoding options, the auxiliary images of a file and the .cube color lookup tables. Meziantou.Framework.Imaging.FuzzTests also fuzzes the codecs, with mutations of the golden corpus. See fuzz/README.md.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+    <DecoderFixtures>..\..\tests\Meziantou.Framework.Imaging.Fixtures\</DecoderFixtures>
   </PropertyGroup>
 
   <ItemGroup>
@@ -41,24 +42,43 @@
     <JpegXlSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\jxl\*.jxl" />
     <EmbeddedResource Include="@(JpegXlSeed)" LogicalName="Seeds/jxl/%(Filename)%(Extension)" Link="Seeds\jxl\%(Filename)%(Extension)" />
 
-    <!-- The seeds of imaging-jpeg, imaging-png, imaging-gif and imaging-webp: the files of the golden corpus, valid and invalid, and the regressions of the Imaging fuzz tests -->
-    <RawImageSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\jpeg\*.jpg" SeedDirectory="jpeg" SeedPrefix="" />
-    <RawImageSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\invalid\jpeg\*.jpg" SeedDirectory="jpeg" SeedPrefix="invalid-" />
-    <RawImageSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\png\*.png" SeedDirectory="png" SeedPrefix="" />
-    <RawImageSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\apng\*.png" SeedDirectory="png" SeedPrefix="apng-" />
-    <RawImageSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\invalid\png\*.png" SeedDirectory="png" SeedPrefix="invalid-" />
-    <RawImageSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\gif\*.gif" SeedDirectory="gif" SeedPrefix="" />
-    <RawImageSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\invalid\gif\*.gif" SeedDirectory="gif" SeedPrefix="invalid-" />
-    <RawImageSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\webp\*.webp" SeedDirectory="webp" SeedPrefix="" />
-    <RawImageSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\invalid\webp\*.webp" SeedDirectory="webp" SeedPrefix="invalid-" />
-    <RawImageSeed Include="..\Meziantou.Framework.Imaging.FuzzTests\FuzzRegressions\*.jpg" SeedDirectory="jpeg" SeedPrefix="regression-" />
-    <RawImageSeed Include="..\Meziantou.Framework.Imaging.FuzzTests\FuzzRegressions\*.png" SeedDirectory="png" SeedPrefix="regression-" />
-    <!-- The seeds of imaging-tiff, with the pages that the target writes with the encoder -->
-    <RawImageSeed Include="..\Meziantou.Framework.Imaging.FuzzTests\FuzzRegressions\*.tif" SeedDirectory="tiff" SeedPrefix="regression-" />
-    <EmbeddedResource Include="@(RawImageSeed)" LogicalName="Seeds/%(SeedDirectory)/%(SeedPrefix)%(Filename)%(Extension)" Link="Seeds\%(SeedDirectory)\%(SeedPrefix)%(Filename)%(Extension)" />
+    <!-- The seeds of imaging-auxiliary-images that have a gain map: the AVIF files with a tone map item and the Ultra HDR JPEG files of the decoder tests -->
+    <SeedGainMap Include="..\..\tests\Meziantou.Framework.Imaging.Avif.Tests\GainMaps\*.avif;..\..\tests\Meziantou.Framework.Imaging.Jpeg.Tests\GainMaps\*.jpg" />
+    <EmbeddedResource Include="@(SeedGainMap)" LogicalName="Seeds/gainmaps/%(Filename)%(Extension)" Link="Seeds\gainmaps\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The seeds of the decoder targets (imaging-png, imaging-jpeg, ...): the files of the golden corpus, valid, invalid, unsupported and over
+         the limits. The names of the invalid files and of the files over the limits start with their directory, since a valid file can have the same
+         name. The OpenEXR file of every half-precision value is left out: it has 4 MB, the other files less than 64 KB -->
+    <DecoderSeed Include="$(DecoderFixtures)png\*.png" Format="png" Prefix="" />
+    <DecoderSeed Include="$(DecoderFixtures)apng\*.png" Format="png" Prefix="apng-" />
+    <DecoderSeed Include="$(DecoderFixtures)invalid\png\*.png" Format="png" Prefix="invalid-" />
+    <DecoderSeed Include="$(DecoderFixtures)gif\*.gif" Format="gif" Prefix="" />
+    <DecoderSeed Include="$(DecoderFixtures)invalid\gif\*.gif" Format="gif" Prefix="invalid-" />
+    <DecoderSeed Include="$(DecoderFixtures)jpeg\*.jpg" Format="jpeg" Prefix="" />
+    <DecoderSeed Include="$(DecoderFixtures)invalid\jpeg\*.jpg" Format="jpeg" Prefix="invalid-" />
+    <DecoderSeed Include="$(DecoderFixtures)webp\*.webp" Format="webp" Prefix="" />
+    <DecoderSeed Include="$(DecoderFixtures)invalid\webp\*.webp" Format="webp" Prefix="invalid-" />
+    <DecoderSeed Include="$(DecoderFixtures)qoi\*.qoi" Format="qoi" Prefix="" />
+    <DecoderSeed Include="$(DecoderFixtures)invalid\qoi\*.qoi" Format="qoi" Prefix="invalid-" />
+    <DecoderSeed Include="$(DecoderFixtures)bmp\*.bmp" Format="bmp" Prefix="" />
+    <DecoderSeed Include="$(DecoderFixtures)invalid\bmp\*.bmp" Format="bmp" Prefix="invalid-" />
+    <DecoderSeed Include="$(DecoderFixtures)tga\*.tga" Format="tga" Prefix="" />
+    <DecoderSeed Include="$(DecoderFixtures)invalid\tga\*.tga" Format="tga" Prefix="invalid-" />
+    <DecoderSeed Include="$(DecoderFixtures)avif\*.avif" Format="avif" Prefix="" />
+    <DecoderSeed Include="$(DecoderFixtures)invalid\avif\*.avif" Format="avif" Prefix="invalid-" />
+    <DecoderSeed Include="$(DecoderFixtures)limit\avif\*.avif" Format="avif" Prefix="limit-" />
+    <DecoderSeed Include="$(DecoderFixtures)heic\*.heic;$(DecoderFixtures)heic\*.heics" Format="heic" Prefix="" />
+    <DecoderSeed Include="$(DecoderFixtures)invalid\heic\*.heic;$(DecoderFixtures)invalid\heic\*.heics" Format="heic" Prefix="invalid-" />
+    <DecoderSeed Include="$(DecoderFixtures)invalid\jxl\*.jxl" Format="jxl" Prefix="invalid-" />
+    <DecoderSeed Include="$(DecoderFixtures)jp2\*.j2c;$(DecoderFixtures)jp2\*.j2k;$(DecoderFixtures)jp2\*.jp2;$(DecoderFixtures)jp2\*.jph" Format="jp2" Prefix="" />
+    <DecoderSeed Include="$(DecoderFixtures)invalid\jp2\*.j2c;$(DecoderFixtures)invalid\jp2\*.j2k;$(DecoderFixtures)invalid\jp2\*.jp2" Format="jp2" Prefix="invalid-" />
+    <DecoderSeed Include="$(DecoderFixtures)exr\*.exr" Exclude="$(DecoderFixtures)exr\openexr-images-allhalfvalues.exr" Format="exr" Prefix="" />
+    <DecoderSeed Include="$(DecoderFixtures)invalid\exr\*.exr" Format="exr" Prefix="invalid-" />
+    <DecoderSeed Include="$(DecoderFixtures)limit\exr\*.exr" Format="exr" Prefix="limit-" />
+    <EmbeddedResource Include="@(DecoderSeed)" LogicalName="Seeds/decoders/%(Format)/%(Prefix)%(Filename)%(Extension)" Link="Seeds\decoders\%(Format)\%(Prefix)%(Filename)%(Extension)" />
+
     <!-- The seeds of imaging-icc-named-colors and imaging-icc-conversion: the ICC profiles of the golden corpus (versions 2, 4 and 5, named colors) -->
     <SeedProfile Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\icc\profiles\*.icc" />
     <EmbeddedResource Include="@(SeedProfile)" LogicalName="Seeds/icc/%(Filename)%(Extension)" Link="Seeds\icc\%(Filename)%(Extension)" />

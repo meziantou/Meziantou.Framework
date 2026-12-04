@@ -26,10 +26,10 @@ public static partial class CompressionFuzzTargets
 
     private static FuzzTarget[] RarTargets =>
     [
-        new("rar-read", RarReadTarget) { Seeds = GetRarArchiveSeeds, Dictionary = RarTokens },
-        new("rar-reader", RarReaderTarget) { Seeds = GetRarArchiveSeeds, Dictionary = RarTokens },
-        new("rar5-unpack", Rar5UnpackTarget) { Seeds = () => GetRarUnpackSeeds(rar5: true), Dictionary = RarTokens },
-        new("rar29-unpack", Rar29UnpackTarget) { Seeds = () => GetRarUnpackSeeds(rar5: false), Dictionary = RarTokens },
+        new("rar-read", RarReadTarget) { Seeds = GetRarArchiveSeeds, Dictionary = RarTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("rar-reader", RarReaderTarget) { Seeds = GetRarArchiveSeeds, Dictionary = RarTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("rar5-unpack", Rar5UnpackTarget) { Seeds = () => GetRarUnpackSeeds(rar5: true), Dictionary = RarTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("rar29-unpack", Rar29UnpackTarget) { Seeds = () => GetRarUnpackSeeds(rar5: false), Dictionary = RarTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
     /// <summary>

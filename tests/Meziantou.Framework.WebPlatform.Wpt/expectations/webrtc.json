@@ -500,10 +500,7 @@
     "total": 2
   },
   "webrtc/RTCPeerConnection-relay-canvas.https.html": {
-    "total": 1,
-    "failures": {
-      "Two PeerConnections relaying a canvas source": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/RTCPeerConnection-remote-track-currentTime.https.html": {
     "total": 4

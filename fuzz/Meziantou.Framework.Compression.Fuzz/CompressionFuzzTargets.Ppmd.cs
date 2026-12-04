@@ -20,16 +20,16 @@ public static partial class CompressionFuzzTargets
     [
         "\u0002", "\u0006", "\u0010", " ", "@",
         "\0\0\u0001\0", "\0\0\u0010\0", "\0\0\0\u0001", "\0\u0008\0\0",
-        "\u0007\0", "\u0007\u0010", "\u000F\u0010", "\u0001\0", "\uDCF7\u0010",
-        "\0\0\0\0", "\uDCFF\uDCFF\uDCFF\uDCFF", "\0\uDCFF",
+        "\u0007\0", "\u0007\u0010", "\u000F\u0010", "\u0001\0", "\u00F7\u0010",
+        "\0\0\0\0", "\u00FF\u00FF\u00FF\u00FF", "\0\u00FF",
     ];
 
     private static FuzzTarget[] PpmdTargets =>
     [
-        new("ppmd7-decode", Ppmd7DecodeTarget) { Seeds = () => GetPpmdSeeds(".ppmd7"), Dictionary = PpmdTokens },
-        new("ppmd8-decode", Ppmd8DecodeTarget) { Seeds = () => GetPpmdSeeds(".ppmd8"), Dictionary = PpmdTokens },
-        new("ppmd-rar-decode", PpmdRarDecodeTarget) { Seeds = () => GetPpmdSeeds(".ppmd7a"), Dictionary = PpmdTokens },
-        new("ppmd7-roundtrip", Ppmd7RoundTripTarget) { Seeds = GetPpmd7RoundTripSeeds, Dictionary = PpmdTokens },
+        new("ppmd7-decode", Ppmd7DecodeTarget) { Seeds = () => GetPpmdSeeds(".ppmd7"), Dictionary = PpmdTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("ppmd8-decode", Ppmd8DecodeTarget) { Seeds = () => GetPpmdSeeds(".ppmd8"), Dictionary = PpmdTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("ppmd-rar-decode", PpmdRarDecodeTarget) { Seeds = () => GetPpmdSeeds(".ppmd7a"), Dictionary = PpmdTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("ppmd7-roundtrip", Ppmd7RoundTripTarget) { Seeds = GetPpmd7RoundTripSeeds, Dictionary = PpmdTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
     /// <summary>The 5 bytes of the 7z coder properties (order, memory size), then the packed stream, decoded up to its end marker.</summary>

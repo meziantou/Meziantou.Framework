@@ -3096,6 +3096,13 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public AmbientLightSensor(Meziantou.Framework.WebPlatform.Dom.SensorOptions? sensorOptions = null) { }
     }
 
+    public sealed class AngleInstancedArraysExtension
+    {
+        public void DrawArraysInstancedAngle(uint mode, int first, int count, int primcount) { }
+        public void DrawElementsInstancedAngle(uint mode, int count, uint type, long offset, int primcount) { }
+        public void VertexAttribDivisorAngle(uint index, uint divisor) { }
+    }
+
     public sealed class AnimationWorkletGlobalScope : Meziantou.Framework.WebPlatform.Dom.WorkletGlobalScope
     {
         public void RegisterAnimator(string name, Meziantou.Framework.WebPlatform.Dom.WorkletClassConstructor animatorCtor) { }
@@ -6941,6 +6948,30 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public static event System.EventHandler<Meziantou.Framework.WebPlatform.Dom.ExceptionReportedEventArgs>? ExceptionReported;
     }
 
+    public sealed class ExtBlendMinMaxExtension
+    {
+    }
+
+    public sealed class ExtColorBufferFloatExtension
+    {
+    }
+
+    public sealed class ExtColorBufferHalfFloatExtension
+    {
+    }
+
+    public sealed class ExtFragDepthExtension
+    {
+    }
+
+    public sealed class ExtShaderTextureLodExtension
+    {
+    }
+
+    public sealed class ExtTextureFilterAnisotropicExtension
+    {
+    }
+
     public sealed class ExtendableCookieChangeEvent : Meziantou.Framework.WebPlatform.Dom.ExtendableEvent
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.CookieListItem> Changed { get => throw null; }
@@ -8039,7 +8070,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.MediaStream CaptureStream(double? frameRequestRate = null) => throw null;
         [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0023", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
         public void ClearElementGeometry(object? element) { }
-        public object? GetContext(string contextId, Meziantou.Framework.WebPlatform.Dom.CanvasRenderingContext2DSettings? options = null) => throw null;
+        public object? GetContext(string contextId, object? options = null) => throw null;
         [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0023", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
         public Meziantou.Framework.WebPlatform.Dom.ElementImageDefaultSize GetElementImageDefaultSize(object? element) => throw null;
         [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0023", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
@@ -12254,6 +12285,38 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public delegate void NotificationPermissionCallback(Meziantou.Framework.WebPlatform.Dom.NotificationPermission permission);
 
+    public sealed class OesElementIndexUintExtension
+    {
+    }
+
+    public sealed class OesStandardDerivativesExtension
+    {
+    }
+
+    public sealed class OesTextureFloatExtension
+    {
+    }
+
+    public sealed class OesTextureFloatLinearExtension
+    {
+    }
+
+    public sealed class OesTextureHalfFloatExtension
+    {
+    }
+
+    public sealed class OesTextureHalfFloatLinearExtension
+    {
+    }
+
+    public sealed class OesVertexArrayObjectExtension
+    {
+        public void BindVertexArrayOes(Meziantou.Framework.WebPlatform.Dom.WebGLVertexArrayObjectOes? arrayObject) { }
+        public Meziantou.Framework.WebPlatform.Dom.WebGLVertexArrayObjectOes CreateVertexArrayOes() => throw null;
+        public void DeleteVertexArrayOes(Meziantou.Framework.WebPlatform.Dom.WebGLVertexArrayObjectOes? arrayObject) { }
+        public bool IsVertexArrayOes(Meziantou.Framework.WebPlatform.Dom.WebGLVertexArrayObjectOes? arrayObject) => throw null;
+    }
+
     public sealed class OffscreenCanvas : Meziantou.Framework.WebPlatform.Dom.EventTarget
     {
         public ulong Height { get => throw null; set { } }
@@ -12264,7 +12327,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0023", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
         public void ClearElementGeometry(object? element) { }
         public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.FileApi.Blob> ConvertToBlob(Meziantou.Framework.WebPlatform.Dom.ImageEncodeOptions? options = null) => throw null;
-        public object? GetContext(Meziantou.Framework.WebPlatform.Dom.OffscreenRenderingContextId contextId, Meziantou.Framework.WebPlatform.Dom.CanvasRenderingContext2DSettings? options = null) => throw null;
+        public object? GetContext(Meziantou.Framework.WebPlatform.Dom.OffscreenRenderingContextId contextId, object? options = null) => throw null;
         [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0023", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
         public Meziantou.Framework.WebPlatform.Dom.ElementImageDefaultSize GetElementImageDefaultSize(object? element) => throw null;
         public Meziantou.Framework.WebPlatform.Dom.ImageBitmap TransferToImageBitmap() => throw null;
@@ -18740,6 +18803,419 @@ namespace Meziantou.Framework.WebPlatform.Dom
     public sealed class WebAuthenticationOptions
     {
         public Meziantou.Framework.WebPlatform.Dom.VirtualAuthenticatorEnvironment? Authenticators { get => throw null; init { } }
+    }
+
+    public sealed class WebGL2RenderingContext : Meziantou.Framework.WebPlatform.Dom.WebGLRenderingContextBase
+    {
+        public void BeginQuery(uint target, Meziantou.Framework.WebPlatform.Dom.WebGLQuery query) { }
+        public void BeginTransformFeedback(uint primitiveMode) { }
+        public void BindBufferBase(uint target, uint index, Meziantou.Framework.WebPlatform.Dom.WebGLBuffer? buffer) { }
+        public void BindBufferRange(uint target, uint index, Meziantou.Framework.WebPlatform.Dom.WebGLBuffer? buffer, long offset, long size) { }
+        public void BindSampler(uint unit, Meziantou.Framework.WebPlatform.Dom.WebGLSampler? sampler) { }
+        public void BindTransformFeedback(uint target, Meziantou.Framework.WebPlatform.Dom.WebGLTransformFeedback? tf) { }
+        public void BindVertexArray(Meziantou.Framework.WebPlatform.Dom.WebGLVertexArrayObject? array) { }
+        public void BlitFramebuffer(int srcX0, int srcY0, int srcX1, int srcY1, int dstX0, int dstY0, int dstX1, int dstY1, uint mask, uint filter) { }
+        public void BufferData(uint target, object srcData, uint usage, ulong srcOffset, uint length = 0U) { }
+        public void BufferSubData(uint target, long dstByteOffset, object srcData, ulong srcOffset, uint length = 0U) { }
+        public void ClearBufferfi(uint buffer, int drawbuffer, float depth, int stencil) { }
+        public void ClearBufferfv(uint buffer, int drawbuffer, object? values, ulong srcOffset = 0UL) { }
+        public void ClearBufferiv(uint buffer, int drawbuffer, object? values, ulong srcOffset = 0UL) { }
+        public void ClearBufferuiv(uint buffer, int drawbuffer, object? values, ulong srcOffset = 0UL) { }
+        public uint ClientWaitSync(Meziantou.Framework.WebPlatform.Dom.WebGLSync sync, uint flags, ulong timeout) => throw null;
+        public void CompressedTexImage2D(uint target, int level, uint internalformat, int width, int height, int border, int imageSize, long offset) { }
+        public void CompressedTexImage2D(uint target, int level, uint internalformat, int width, int height, int border, object srcData, ulong srcOffset, uint srcLengthOverride = 0U) { }
+        public void CompressedTexImage3D(uint target, int level, uint internalformat, int width, int height, int depth, int border, int imageSize, long offset) { }
+        public void CompressedTexImage3D(uint target, int level, uint internalformat, int width, int height, int depth, int border, object srcData, ulong srcOffset = 0UL, uint srcLengthOverride = 0U) { }
+        public void CompressedTexSubImage2D(uint target, int level, int xoffset, int yoffset, int width, int height, uint format, int imageSize, long offset) { }
+        public void CompressedTexSubImage2D(uint target, int level, int xoffset, int yoffset, int width, int height, uint format, object srcData, ulong srcOffset, uint srcLengthOverride = 0U) { }
+        public void CompressedTexSubImage3D(uint target, int level, int xoffset, int yoffset, int zoffset, int width, int height, int depth, uint format, int imageSize, long offset) { }
+        public void CompressedTexSubImage3D(uint target, int level, int xoffset, int yoffset, int zoffset, int width, int height, int depth, uint format, object srcData, ulong srcOffset = 0UL, uint srcLengthOverride = 0U) { }
+        public void CopyBufferSubData(uint readTarget, uint writeTarget, long readOffset, long writeOffset, long size) { }
+        public void CopyTexSubImage3D(uint target, int level, int xoffset, int yoffset, int zoffset, int x, int y, int width, int height) { }
+        public Meziantou.Framework.WebPlatform.Dom.WebGLQuery CreateQuery() => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.WebGLSampler CreateSampler() => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.WebGLTransformFeedback CreateTransformFeedback() => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.WebGLVertexArrayObject CreateVertexArray() => throw null;
+        public void DeleteQuery(Meziantou.Framework.WebPlatform.Dom.WebGLQuery? query) { }
+        public void DeleteSampler(Meziantou.Framework.WebPlatform.Dom.WebGLSampler? sampler) { }
+        public void DeleteSync(Meziantou.Framework.WebPlatform.Dom.WebGLSync? sync) { }
+        public void DeleteTransformFeedback(Meziantou.Framework.WebPlatform.Dom.WebGLTransformFeedback? tf) { }
+        public void DeleteVertexArray(Meziantou.Framework.WebPlatform.Dom.WebGLVertexArrayObject? vertexArray) { }
+        public void DrawArraysInstanced(uint mode, int first, int count, int instanceCount) { }
+        public void DrawBuffers(System.Collections.Generic.IReadOnlyList<uint> buffers) { }
+        public void DrawElementsInstanced(uint mode, int count, uint type, long offset, int instanceCount) { }
+        public void DrawRangeElements(uint mode, uint start, uint end, int count, uint type, long offset) { }
+        public void EndQuery(uint target) { }
+        public void EndTransformFeedback() { }
+        public Meziantou.Framework.WebPlatform.Dom.WebGLSync? FenceSync(uint condition, uint flags) => throw null;
+        public void FramebufferTextureLayer(uint target, uint attachment, Meziantou.Framework.WebPlatform.Dom.WebGLTexture? texture, int level, int layer) { }
+        public string? GetActiveUniformBlockName(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program, uint uniformBlockIndex) => throw null;
+        public object? GetActiveUniformBlockParameter(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program, uint uniformBlockIndex, uint pname) => throw null;
+        public object? GetActiveUniforms(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program, System.Collections.Generic.IReadOnlyList<uint> uniformIndices, uint pname) => throw null;
+        public void GetBufferSubData(uint target, long srcByteOffset, object dstBuffer, ulong dstOffset = 0UL, uint length = 0U) { }
+        public int GetFragDataLocation(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program, string name) => throw null;
+        public object? GetIndexedParameter(uint target, uint index) => throw null;
+        public object? GetInternalformatParameter(uint target, uint internalformat, uint pname) => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.WebGLQuery? GetQuery(uint target, uint pname) => throw null;
+        public object? GetQueryParameter(Meziantou.Framework.WebPlatform.Dom.WebGLQuery query, uint pname) => throw null;
+        public object? GetSamplerParameter(Meziantou.Framework.WebPlatform.Dom.WebGLSampler sampler, uint pname) => throw null;
+        public object? GetSyncParameter(Meziantou.Framework.WebPlatform.Dom.WebGLSync sync, uint pname) => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.WebGLActiveInfo? GetTransformFeedbackVarying(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program, uint index) => throw null;
+        public uint GetUniformBlockIndex(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program, string uniformBlockName) => throw null;
+        public System.Collections.Generic.IReadOnlyList<uint>? GetUniformIndices(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program, System.Collections.Generic.IReadOnlyList<string> uniformNames) => throw null;
+        public void InvalidateFramebuffer(uint target, System.Collections.Generic.IReadOnlyList<uint> attachments) { }
+        public void InvalidateSubFramebuffer(uint target, System.Collections.Generic.IReadOnlyList<uint> attachments, int x, int y, int width, int height) { }
+        public bool IsQuery(Meziantou.Framework.WebPlatform.Dom.WebGLQuery? query) => throw null;
+        public bool IsSampler(Meziantou.Framework.WebPlatform.Dom.WebGLSampler? sampler) => throw null;
+        public bool IsSync(Meziantou.Framework.WebPlatform.Dom.WebGLSync? sync) => throw null;
+        public bool IsTransformFeedback(Meziantou.Framework.WebPlatform.Dom.WebGLTransformFeedback? tf) => throw null;
+        public bool IsVertexArray(Meziantou.Framework.WebPlatform.Dom.WebGLVertexArrayObject? vertexArray) => throw null;
+        public void PauseTransformFeedback() { }
+        public void ReadBuffer(uint src) { }
+        public void ReadPixels(int x, int y, int width, int height, uint format, uint type, long offset) { }
+        public void ReadPixels(int x, int y, int width, int height, uint format, uint type, object dstData, ulong dstOffset) { }
+        public void RenderbufferStorageMultisample(uint target, int samples, uint internalformat, int width, int height) { }
+        public void ResumeTransformFeedback() { }
+        public void SamplerParameterf(Meziantou.Framework.WebPlatform.Dom.WebGLSampler sampler, uint pname, float param) { }
+        public void SamplerParameteri(Meziantou.Framework.WebPlatform.Dom.WebGLSampler sampler, uint pname, int param) { }
+        public void TexImage2D(uint target, int level, int internalformat, int width, int height, int border, uint format, uint type, long pboOffset) { }
+        public void TexImage2D(uint target, int level, int internalformat, int width, int height, int border, uint format, uint type, object srcData, ulong srcOffset) { }
+        public void TexImage3D(uint target, int level, int internalformat, int width, int height, int depth, int border, uint format, uint type, long pboOffset) { }
+        public void TexImage3D(uint target, int level, int internalformat, int width, int height, int depth, int border, uint format, uint type, object? srcData) { }
+        public void TexImage3D(uint target, int level, int internalformat, int width, int height, int depth, int border, uint format, uint type, object srcData, ulong srcOffset) { }
+        public void TexStorage2D(uint target, int levels, uint internalformat, int width, int height) { }
+        public void TexStorage3D(uint target, int levels, uint internalformat, int width, int height, int depth) { }
+        public void TexSubImage2D(uint target, int level, int xoffset, int yoffset, int width, int height, uint format, uint type, long pboOffset) { }
+        public void TexSubImage2D(uint target, int level, int xoffset, int yoffset, int width, int height, uint format, uint type, object srcData, ulong srcOffset) { }
+        public void TexSubImage3D(uint target, int level, int xoffset, int yoffset, int zoffset, int width, int height, int depth, uint format, uint type, long pboOffset) { }
+        public void TexSubImage3D(uint target, int level, int xoffset, int yoffset, int zoffset, int width, int height, int depth, uint format, uint type, object? source) { }
+        public void TexSubImage3D(uint target, int level, int xoffset, int yoffset, int zoffset, int width, int height, int depth, uint format, uint type, object? srcData, ulong srcOffset = 0UL) { }
+        public void TransformFeedbackVaryings(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program, System.Collections.Generic.IReadOnlyList<string> varyings, uint bufferMode) { }
+        public void Uniform1fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? data, ulong srcOffset, uint srcLength = 0U) { }
+        public void Uniform1iv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? data, ulong srcOffset, uint srcLength = 0U) { }
+        public void Uniform1ui(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, uint v0) { }
+        public void Uniform1uiv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? data, ulong srcOffset = 0UL, uint srcLength = 0U) { }
+        public void Uniform2fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? data, ulong srcOffset, uint srcLength = 0U) { }
+        public void Uniform2iv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? data, ulong srcOffset, uint srcLength = 0U) { }
+        public void Uniform2ui(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, uint v0, uint v1) { }
+        public void Uniform2uiv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? data, ulong srcOffset = 0UL, uint srcLength = 0U) { }
+        public void Uniform3fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? data, ulong srcOffset, uint srcLength = 0U) { }
+        public void Uniform3iv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? data, ulong srcOffset, uint srcLength = 0U) { }
+        public void Uniform3ui(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, uint v0, uint v1, uint v2) { }
+        public void Uniform3uiv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? data, ulong srcOffset = 0UL, uint srcLength = 0U) { }
+        public void Uniform4fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? data, ulong srcOffset, uint srcLength = 0U) { }
+        public void Uniform4iv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? data, ulong srcOffset, uint srcLength = 0U) { }
+        public void Uniform4ui(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, uint v0, uint v1, uint v2, uint v3) { }
+        public void Uniform4uiv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? data, ulong srcOffset = 0UL, uint srcLength = 0U) { }
+        public void UniformBlockBinding(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program, uint uniformBlockIndex, uint uniformBlockBinding) { }
+        public void UniformMatrix2fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, bool transpose, object? data, ulong srcOffset, uint srcLength = 0U) { }
+        public void UniformMatrix2x3fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, bool transpose, object? data, ulong srcOffset = 0UL, uint srcLength = 0U) { }
+        public void UniformMatrix2x4fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, bool transpose, object? data, ulong srcOffset = 0UL, uint srcLength = 0U) { }
+        public void UniformMatrix3fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, bool transpose, object? data, ulong srcOffset, uint srcLength = 0U) { }
+        public void UniformMatrix3x2fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, bool transpose, object? data, ulong srcOffset = 0UL, uint srcLength = 0U) { }
+        public void UniformMatrix3x4fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, bool transpose, object? data, ulong srcOffset = 0UL, uint srcLength = 0U) { }
+        public void UniformMatrix4fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, bool transpose, object? data, ulong srcOffset, uint srcLength = 0U) { }
+        public void UniformMatrix4x2fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, bool transpose, object? data, ulong srcOffset = 0UL, uint srcLength = 0U) { }
+        public void UniformMatrix4x3fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, bool transpose, object? data, ulong srcOffset = 0UL, uint srcLength = 0U) { }
+        public void VertexAttribDivisor(uint index, uint divisor) { }
+        public void VertexAttribI4i(uint index, int x, int y, int z, int w) { }
+        public void VertexAttribI4iv(uint index, object? values) { }
+        public void VertexAttribI4ui(uint index, uint x, uint y, uint z, uint w) { }
+        public void VertexAttribI4uiv(uint index, object? values) { }
+        public void VertexAttribIPointer(uint index, int size, uint type, int stride, long offset) { }
+        public void WaitSync(Meziantou.Framework.WebPlatform.Dom.WebGLSync sync, uint flags, long timeout) { }
+    }
+
+    public sealed class WebGLActiveInfo
+    {
+        public string Name { get => throw null; }
+        public int Size { get => throw null; }
+        public uint Type { get => throw null; }
+    }
+
+    public sealed class WebGLBuffer : Meziantou.Framework.WebPlatform.Dom.WebGLObject
+    {
+    }
+
+    public sealed class WebGLColorBufferFloatExtension
+    {
+    }
+
+    public sealed class WebGLCompressedTextureS3tcExtension
+    {
+    }
+
+    public sealed class WebGLContextAttributes
+    {
+        public bool Alpha { get => throw null; init { } }
+        public bool Antialias { get => throw null; init { } }
+        public bool Depth { get => throw null; init { } }
+        public bool Desynchronized { get => throw null; init { } }
+        public bool FailIfMajorPerformanceCaveat { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.WebGLPowerPreference PowerPreference { get => throw null; init { } }
+        public bool PremultipliedAlpha { get => throw null; init { } }
+        public bool PreserveDrawingBuffer { get => throw null; init { } }
+        public bool Stencil { get => throw null; init { } }
+        public bool XRCompatible { get => throw null; init { } }
+    }
+
+    public sealed class WebGLContextEvent : Meziantou.Framework.WebPlatform.Dom.Event
+    {
+        public string StatusMessage { get => throw null; }
+        public WebGLContextEvent(string type, Meziantou.Framework.WebPlatform.Dom.WebGLContextEventInit? eventInit = null) : base(default(string), default(Meziantou.Framework.WebPlatform.Dom.EventInit)) { }
+    }
+
+    public sealed class WebGLContextEventInit : Meziantou.Framework.WebPlatform.Dom.EventInit
+    {
+        public string StatusMessage { get => throw null; init { } }
+    }
+
+    public sealed class WebGLDebugRendererInfoExtension
+    {
+    }
+
+    public sealed class WebGLDebugShadersExtension
+    {
+        public string GetTranslatedShaderSource(Meziantou.Framework.WebPlatform.Dom.WebGLShader shader) => throw null;
+    }
+
+    public sealed class WebGLDepthTextureExtension
+    {
+    }
+
+    public sealed class WebGLDrawBuffersExtension
+    {
+        public void DrawBuffersWebGL(System.Collections.Generic.IReadOnlyList<uint> buffers) { }
+    }
+
+    public sealed class WebGLFramebuffer : Meziantou.Framework.WebPlatform.Dom.WebGLObject
+    {
+    }
+
+    public sealed class WebGLLoseContextExtension
+    {
+        public void LoseContext() { }
+        public void RestoreContext() { }
+    }
+
+    public abstract class WebGLObject
+    {
+        public string Label { get => throw null; set { } }
+    }
+
+    public enum WebGLPowerPreference
+    {
+        Default = 0,
+        LowPower = 1,
+        HighPerformance = 2,
+    }
+
+    public sealed class WebGLProgram : Meziantou.Framework.WebPlatform.Dom.WebGLObject
+    {
+    }
+
+    public sealed class WebGLQuery : Meziantou.Framework.WebPlatform.Dom.WebGLObject
+    {
+    }
+
+    public sealed class WebGLRenderbuffer : Meziantou.Framework.WebPlatform.Dom.WebGLObject
+    {
+    }
+
+    public sealed class WebGLRenderingContext : Meziantou.Framework.WebPlatform.Dom.WebGLRenderingContextBase
+    {
+    }
+
+    public abstract class WebGLRenderingContextBase
+    {
+        public object Canvas { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.PredefinedColorSpace DrawingBufferColorSpace { get => throw null; set { } }
+        public uint DrawingBufferFormat { get => throw null; }
+        public int DrawingBufferHeight { get => throw null; }
+        public int DrawingBufferWidth { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.PredefinedColorSpace UnpackColorSpace { get => throw null; set { } }
+        public void ActiveTexture(uint texture) { }
+        public void AttachShader(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program, Meziantou.Framework.WebPlatform.Dom.WebGLShader shader) { }
+        public void BindAttribLocation(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program, uint index, string name) { }
+        public void BindBuffer(uint target, Meziantou.Framework.WebPlatform.Dom.WebGLBuffer? buffer) { }
+        public void BindFramebuffer(uint target, Meziantou.Framework.WebPlatform.Dom.WebGLFramebuffer? framebuffer) { }
+        public void BindRenderbuffer(uint target, Meziantou.Framework.WebPlatform.Dom.WebGLRenderbuffer? renderbuffer) { }
+        public void BindTexture(uint target, Meziantou.Framework.WebPlatform.Dom.WebGLTexture? texture) { }
+        public void BlendColor(float red, float green, float blue, float alpha) { }
+        public void BlendEquation(uint mode) { }
+        public void BlendEquationSeparate(uint modeRGB, uint modeAlpha) { }
+        public void BlendFunc(uint sfactor, uint dfactor) { }
+        public void BlendFuncSeparate(uint srcRGB, uint dstRGB, uint srcAlpha, uint dstAlpha) { }
+        public void BufferData(uint target, long size, uint usage) { }
+        public void BufferData(uint target, object? data, uint usage) { }
+        public void BufferSubData(uint target, long offset, object data) { }
+        public uint CheckFramebufferStatus(uint target) => throw null;
+        public void Clear(uint mask) { }
+        public void ClearColor(float red, float green, float blue, float alpha) { }
+        public void ClearDepth(float depth) { }
+        public void ClearStencil(int s) { }
+        public void ColorMask(bool red, bool green, bool blue, bool alpha) { }
+        public void CompileShader(Meziantou.Framework.WebPlatform.Dom.WebGLShader shader) { }
+        public void CompressedTexImage2D(uint target, int level, uint internalformat, int width, int height, int border, object data) { }
+        public void CompressedTexSubImage2D(uint target, int level, int xoffset, int yoffset, int width, int height, uint format, object data) { }
+        public void CopyTexImage2D(uint target, int level, uint internalformat, int x, int y, int width, int height, int border) { }
+        public void CopyTexSubImage2D(uint target, int level, int xoffset, int yoffset, int x, int y, int width, int height) { }
+        public Meziantou.Framework.WebPlatform.Dom.WebGLBuffer CreateBuffer() => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.WebGLFramebuffer CreateFramebuffer() => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.WebGLProgram CreateProgram() => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.WebGLRenderbuffer CreateRenderbuffer() => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.WebGLShader? CreateShader(uint type) => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.WebGLTexture CreateTexture() => throw null;
+        public void CullFace(uint mode) { }
+        public void DeleteBuffer(Meziantou.Framework.WebPlatform.Dom.WebGLBuffer? buffer) { }
+        public void DeleteFramebuffer(Meziantou.Framework.WebPlatform.Dom.WebGLFramebuffer? framebuffer) { }
+        public void DeleteProgram(Meziantou.Framework.WebPlatform.Dom.WebGLProgram? program) { }
+        public void DeleteRenderbuffer(Meziantou.Framework.WebPlatform.Dom.WebGLRenderbuffer? renderbuffer) { }
+        public void DeleteShader(Meziantou.Framework.WebPlatform.Dom.WebGLShader? shader) { }
+        public void DeleteTexture(Meziantou.Framework.WebPlatform.Dom.WebGLTexture? texture) { }
+        public void DepthFunc(uint func) { }
+        public void DepthMask(bool flag) { }
+        public void DepthRange(float zNear, float zFar) { }
+        public void DetachShader(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program, Meziantou.Framework.WebPlatform.Dom.WebGLShader shader) { }
+        public void Disable(uint cap) { }
+        public void DisableVertexAttribArray(uint index) { }
+        public void DrawArrays(uint mode, int first, int count) { }
+        public void DrawElements(uint mode, int count, uint type, long offset) { }
+        public void DrawingBufferStorage(uint sizedFormat, uint width, uint height) { }
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0031", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
+        public Meziantou.Framework.WebPlatform.Dom.CanvasToneMapping DrawingBufferToneMapping(Meziantou.Framework.WebPlatform.Dom.CanvasToneMapping? toneMapping = null) => throw null;
+        public void Enable(uint cap) { }
+        public void EnableVertexAttribArray(uint index) { }
+        public void Finish() { }
+        public void Flush() { }
+        public void FramebufferRenderbuffer(uint target, uint attachment, uint renderbuffertarget, Meziantou.Framework.WebPlatform.Dom.WebGLRenderbuffer? renderbuffer) { }
+        public void FramebufferTexture2D(uint target, uint attachment, uint textarget, Meziantou.Framework.WebPlatform.Dom.WebGLTexture? texture, int level) { }
+        public void FrontFace(uint mode) { }
+        public void GenerateMipmap(uint target) { }
+        public Meziantou.Framework.WebPlatform.Dom.WebGLActiveInfo? GetActiveAttrib(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program, uint index) => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.WebGLActiveInfo? GetActiveUniform(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program, uint index) => throw null;
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.WebGLShader>? GetAttachedShaders(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program) => throw null;
+        public int GetAttribLocation(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program, string name) => throw null;
+        public object? GetBufferParameter(uint target, uint pname) => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.WebGLContextAttributes? GetContextAttributes() => throw null;
+        public uint GetError() => throw null;
+        public object? GetExtension(string name) => throw null;
+        public object? GetFramebufferAttachmentParameter(uint target, uint attachment, uint pname) => throw null;
+        public object? GetParameter(uint pname) => throw null;
+        public string? GetProgramInfoLog(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program) => throw null;
+        public object? GetProgramParameter(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program, uint pname) => throw null;
+        public object? GetRenderbufferParameter(uint target, uint pname) => throw null;
+        public string? GetShaderInfoLog(Meziantou.Framework.WebPlatform.Dom.WebGLShader shader) => throw null;
+        public object? GetShaderParameter(Meziantou.Framework.WebPlatform.Dom.WebGLShader shader, uint pname) => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.WebGLShaderPrecisionFormat? GetShaderPrecisionFormat(uint shadertype, uint precisiontype) => throw null;
+        public string? GetShaderSource(Meziantou.Framework.WebPlatform.Dom.WebGLShader shader) => throw null;
+        public System.Collections.Generic.IReadOnlyList<string>? GetSupportedExtensions() => throw null;
+        public object? GetTexParameter(uint target, uint pname) => throw null;
+        public object? GetUniform(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program, Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation location) => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? GetUniformLocation(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program, string name) => throw null;
+        public object? GetVertexAttrib(uint index, uint pname) => throw null;
+        public long GetVertexAttribOffset(uint index, uint pname) => throw null;
+        public void Hint(uint target, uint mode) { }
+        public bool IsBuffer(Meziantou.Framework.WebPlatform.Dom.WebGLBuffer? buffer) => throw null;
+        public bool IsContextLost() => throw null;
+        public bool IsEnabled(uint cap) => throw null;
+        public bool IsFramebuffer(Meziantou.Framework.WebPlatform.Dom.WebGLFramebuffer? framebuffer) => throw null;
+        public bool IsProgram(Meziantou.Framework.WebPlatform.Dom.WebGLProgram? program) => throw null;
+        public bool IsRenderbuffer(Meziantou.Framework.WebPlatform.Dom.WebGLRenderbuffer? renderbuffer) => throw null;
+        public bool IsShader(Meziantou.Framework.WebPlatform.Dom.WebGLShader? shader) => throw null;
+        public bool IsTexture(Meziantou.Framework.WebPlatform.Dom.WebGLTexture? texture) => throw null;
+        public void LineWidth(float width) { }
+        public void LinkProgram(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program) { }
+        public System.Threading.Tasks.Task MakeXRCompatible() => throw null;
+        public void PixelStorei(uint pname, int param) { }
+        public void PolygonOffset(float factor, float units) { }
+        public void ReadPixels(int x, int y, int width, int height, uint format, uint type, object? pixels) { }
+        public void RenderbufferStorage(uint target, uint internalformat, int width, int height) { }
+        public void SampleCoverage(float value, bool invert) { }
+        public void SetScissor(int x, int y, int width, int height) { }
+        public void SetViewport(int x, int y, int width, int height) { }
+        public void ShaderSource(Meziantou.Framework.WebPlatform.Dom.WebGLShader shader, string source) { }
+        public void StencilFunc(uint func, int @ref, uint mask) { }
+        public void StencilFuncSeparate(uint face, uint func, int @ref, uint mask) { }
+        public void StencilMask(uint mask) { }
+        public void StencilMaskSeparate(uint face, uint mask) { }
+        public void StencilOp(uint fail, uint zfail, uint zpass) { }
+        public void StencilOpSeparate(uint face, uint fail, uint zfail, uint zpass) { }
+        public void TexImage2D(uint target, int level, int internalformat, uint format, uint type, object? source) { }
+        public void TexImage2D(uint target, int level, int internalformat, int width, int height, int border, uint format, uint type, object? pixels) { }
+        public void TexParameterf(uint target, uint pname, float param) { }
+        public void TexParameteri(uint target, uint pname, int param) { }
+        public void TexSubImage2D(uint target, int level, int xoffset, int yoffset, uint format, uint type, object? source) { }
+        public void TexSubImage2D(uint target, int level, int xoffset, int yoffset, int width, int height, uint format, uint type, object? pixels) { }
+        public void Uniform1f(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, float x) { }
+        public void Uniform1fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? v) { }
+        public void Uniform1i(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, int x) { }
+        public void Uniform1iv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? v) { }
+        public void Uniform2f(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, float x, float y) { }
+        public void Uniform2fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? v) { }
+        public void Uniform2i(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, int x, int y) { }
+        public void Uniform2iv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? v) { }
+        public void Uniform3f(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, float x, float y, float z) { }
+        public void Uniform3fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? v) { }
+        public void Uniform3i(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, int x, int y, int z) { }
+        public void Uniform3iv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? v) { }
+        public void Uniform4f(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, float x, float y, float z, float w) { }
+        public void Uniform4fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? v) { }
+        public void Uniform4i(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, int x, int y, int z, int w) { }
+        public void Uniform4iv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, object? v) { }
+        public void UniformMatrix2fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, bool transpose, object? value) { }
+        public void UniformMatrix3fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, bool transpose, object? value) { }
+        public void UniformMatrix4fv(Meziantou.Framework.WebPlatform.Dom.WebGLUniformLocation? location, bool transpose, object? value) { }
+        public void UseProgram(Meziantou.Framework.WebPlatform.Dom.WebGLProgram? program) { }
+        public void ValidateProgram(Meziantou.Framework.WebPlatform.Dom.WebGLProgram program) { }
+        public void VertexAttrib1f(uint index, float x) { }
+        public void VertexAttrib1fv(uint index, object? values) { }
+        public void VertexAttrib2f(uint index, float x, float y) { }
+        public void VertexAttrib2fv(uint index, object? values) { }
+        public void VertexAttrib3f(uint index, float x, float y, float z) { }
+        public void VertexAttrib3fv(uint index, object? values) { }
+        public void VertexAttrib4f(uint index, float x, float y, float z, float w) { }
+        public void VertexAttrib4fv(uint index, object? values) { }
+        public void VertexAttribPointer(uint index, int size, uint type, bool normalized, int stride, long offset) { }
+    }
+
+    public sealed class WebGLSampler : Meziantou.Framework.WebPlatform.Dom.WebGLObject
+    {
+    }
+
+    public sealed class WebGLShader : Meziantou.Framework.WebPlatform.Dom.WebGLObject
+    {
+    }
+
+    public sealed class WebGLShaderPrecisionFormat
+    {
+        public int Precision { get => throw null; }
+        public int RangeMax { get => throw null; }
+        public int RangeMin { get => throw null; }
+    }
+
+    public sealed class WebGLSync : Meziantou.Framework.WebPlatform.Dom.WebGLObject
+    {
+    }
+
+    public sealed class WebGLTexture : Meziantou.Framework.WebPlatform.Dom.WebGLObject
+    {
+    }
+
+    public sealed class WebGLTransformFeedback : Meziantou.Framework.WebPlatform.Dom.WebGLObject
+    {
+    }
+
+    public sealed class WebGLUniformLocation
+    {
+    }
+
+    public sealed class WebGLVertexArrayObject : Meziantou.Framework.WebPlatform.Dom.WebGLObject
+    {
+    }
+
+    public sealed class WebGLVertexArrayObjectOes : Meziantou.Framework.WebPlatform.Dom.WebGLObject
+    {
     }
 
     public sealed class WebLock

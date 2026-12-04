@@ -1,5 +1,6 @@
 using System.Text;
 using Meziantou.Framework.Imaging.Internals;
+using Meziantou.Framework.Imaging.TestHarness.Streams;
 
 namespace Meziantou.Framework.Imaging.Tests;
 
@@ -505,12 +506,15 @@ public sealed class ToneAdjustmentTests
     }
 
     [Theory]
-    [InlineData(LutInterpolation.Tetrahedral)]
-    [InlineData(LutInterpolation.Trilinear)]
-    public void CubeLut_IdentityLattice_KeepsEveryColor(LutInterpolation interpolation)
+    [InlineData(LutInterpolation.Tetrahedral, 9)]
+    [InlineData(LutInterpolation.Trilinear, 9)]
+    [InlineData(LutInterpolation.Tetrahedral, 17)]
+    [InlineData(LutInterpolation.Trilinear, 17)]
+    public void CubeLut_IdentityLattice_KeepsEveryColor(LutInterpolation interpolation, int size)
     {
-        // Both interpolations reproduce a linear function exactly
-        var lut = CubeLut.Parse(CreateIdentityCube(9, domain: null));
+        // Both interpolations reproduce a linear function exactly. A table of 17 points per axis (4,913 lines) grows while
+        // its lines are read
+        var lut = CubeLut.Parse(CreateIdentityCube(size, domain: null));
         using var image = CreateLutInput();
         using var expected = image.Clone();
         image.ApplyLut(lut, interpolation, Ct);
@@ -625,6 +629,53 @@ public sealed class ToneAdjustmentTests
         using var image = new Image<Rgb24>(1, 1, new Rgb24(255, 255, 255));
         image.ApplyLut(lut, cancellationToken: Ct);
         Assert.Equal(new Rgb24(255, 255, 128), image.Frames[0][0, 0]);
+    }
+
+    [Fact]
+    public void CubeLut_TextTooShortForItsSize_IsRejectedBeforeTheTableIsAllocated()
+    {
+        // The largest table takes 192 MiB: a text of a few lines must not allocate it, whether its length is known or not
+        const string Text = "LUT_3D_SIZE 256\n0 0 0\n1 1 1\n";
+        var bytes = Encoding.UTF8.GetBytes(Text);
+        var loads = new (Func<CubeLut> Load, int Line)[]
+        {
+            (() => CubeLut.Parse(Text), 2),
+            (() => LoadFromStream(seekable: true), 2),
+
+            // Without the length of the text, the table grows with its lines until the end of the text
+            (() => LoadFromStream(seekable: false), 3),
+        };
+        foreach (var (load, line) in loads)
+        {
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            var exception = Assert.Throws<FormatException>(() => load());
+            Assert.StartsWith($"Invalid .cube file, line {line}:", exception.Message);
+            Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 1024 * 1024, "The table was allocated for its declared size");
+        }
+
+        CubeLut LoadFromStream(bool seekable)
+        {
+            using var stream = new TestInputStream(bytes) { Seekable = seekable };
+            return CubeLut.Load(stream);
+        }
+    }
+
+    [Fact]
+    public void CubeLut_TableLargerThanTheLiveAllocationLimit_IsRejected()
+    {
+        // A table of 2 points per axis takes 8 x 12 bytes
+        var text = CreateIdentityCube(2, domain: null);
+        var tight = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 95 } };
+        var exception = Assert.Throws<ImageResourceLimitException>(() => CubeLut.Parse(text, tight));
+        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+        Assert.Equal(96, exception.Requested);
+        using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(text)))
+        {
+            Assert.Throws<ImageResourceLimitException>(() => CubeLut.Load(stream, tight));
+        }
+
+        var exact = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 96 } };
+        Assert.Equal(2, CubeLut.Parse(text, exact).Size);
     }
 
     // -----------------------------------------------------------------------------------------------------------------

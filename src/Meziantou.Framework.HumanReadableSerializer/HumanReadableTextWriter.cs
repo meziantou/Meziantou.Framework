@@ -10,7 +10,7 @@ public sealed class HumanReadableTextWriter
     private const string Indentation = "  ";
     private const char ZeroWidthJoiner = '\u200D';
 
-    private readonly StringBuilder _text = new();
+    private PooledCharBuffer _text = new();
     private readonly HumanReadableSerializerOptions _options;
     private readonly Stack<Scope> _scopes = new();
 
@@ -43,6 +43,14 @@ public sealed class HumanReadableTextWriter
     {
         _options = options;
     }
+
+    internal HumanReadableTextWriter(HumanReadableSerializerOptions options, int initialCapacity)
+    {
+        _options = options;
+        _text = new PooledCharBuffer(initialCapacity);
+    }
+
+    internal int Length => _text.Length;
 
     // The separator after a property name or an array item marker is only written when content follows on the same line,
     // so an empty value does not leave trailing whitespace
@@ -93,7 +101,7 @@ public sealed class HumanReadableTextWriter
             WritePendingText(indent: true, hasContent: true);
             if (showInvisibleCharacters)
             {
-                ReplaceInvisibleCharacters(_text, value);
+                ReplaceInvisibleCharacters(ref _text, value);
             }
             else
             {
@@ -117,8 +125,8 @@ public sealed class HumanReadableTextWriter
                 // is normalized and indented the same way as when the option is disabled.
                 var hasContent = !line.IsEmpty || !eol.IsEmpty;
                 WritePendingText(indent: hasContent, hasContent);
-                ReplaceInvisibleCharacters(_text, line);
-                ReplaceInvisibleCharacters(_text, eol);
+                ReplaceInvisibleCharacters(ref _text, line);
+                ReplaceInvisibleCharacters(ref _text, eol);
             }
             else
             {
@@ -135,7 +143,7 @@ public sealed class HumanReadableTextWriter
         _context = WriterContext.NewLine;
     }
 
-    private static void ReplaceInvisibleCharacters(StringBuilder sb, ReadOnlySpan<char> value)
+    private static void ReplaceInvisibleCharacters(ref PooledCharBuffer sb, ReadOnlySpan<char> value)
     {
         // A space is only visible between other characters, so leading and trailing whitespace is always encoded
         var start = 0;
@@ -193,7 +201,9 @@ public sealed class HumanReadableTextWriter
                 // Other spaces look like a regular space or like nothing at all, and have no control picture.
                 // Format characters (e.g. soft hyphen, bidirectional marks and overrides) and C1 control characters are invisible too,
                 // and a bidirectional override would even reorder the rest of the line when displayed.
-                sb.Append(CultureInfo.InvariantCulture, $"<U+{(int)c:X4}>");
+                sb.Append("<U+");
+                sb.AppendHex4(c);
+                sb.Append('>');
             }
             else
             {
@@ -582,6 +592,10 @@ public sealed class HumanReadableTextWriter
     private void Unindent() => _indentation--;
 
     public override string ToString() => _text.ToString();
+
+    // Called by the serializer once it is done with a writer it created and that nothing else can reach.
+    // The writer is empty afterward.
+    internal void ReturnBuffer() => _text.Return();
 
     private readonly struct Scope
     {

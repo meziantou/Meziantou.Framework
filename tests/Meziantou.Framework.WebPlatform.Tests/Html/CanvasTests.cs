@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.JavaScript;
 using Meziantou.Framework.WebPlatform.Rendering;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
@@ -311,5 +312,168 @@ public sealed class CanvasTests : IDisposable
     public void Colors_AreSerializedAsInTheBrowsers(string value, string expected)
     {
         Assert.Equal(expected, CanvasColors.Parse(value, element: null)?.Serialization);
+    }
+
+    [Fact]
+    public void WebGL_DrawsATriangle()
+    {
+        var result = Run("""
+            const canvas = document.createElement('canvas');
+            canvas.width = 4;
+            canvas.height = 4;
+            const gl = canvas.getContext('webgl');
+            const vs = gl.createShader(gl.VERTEX_SHADER);
+            gl.shaderSource(vs, 'attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }');
+            gl.compileShader(vs);
+            const fs = gl.createShader(gl.FRAGMENT_SHADER);
+            gl.shaderSource(fs, 'precision mediump float; uniform vec4 color; void main() { gl_FragColor = color; }');
+            gl.compileShader(fs);
+            const program = gl.createProgram();
+            gl.attachShader(program, vs);
+            gl.attachShader(program, fs);
+            gl.bindAttribLocation(program, 0, 'p');
+            gl.linkProgram(program);
+            gl.useProgram(program);
+            gl.uniform4f(gl.getUniformLocation(program, 'color'), 1, 0, 0, 1);
+            gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+            // The lower-left half of the canvas
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1]), gl.STATIC_DRAW);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+            gl.clearColor(0, 0, 1, 1);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            const pixels = new Uint8Array(16);
+            gl.readPixels(0, 0, 2, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+            gl.readPixels(3, 3, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels.subarray(8));
+            document.title = [gl.getProgramParameter(program, gl.LINK_STATUS), gl.getError(), Array.from(pixels.subarray(0, 12)).join(' ')].join();
+            """);
+
+        Assert.Equal("true,0,255 0 0 255 255 0 0 255 0 0 255 255", result);
+    }
+
+    [Fact]
+    public void WebGL_ReportsErrors()
+    {
+        var result = Run("""
+            const gl = document.getElementById('c').getContext('webgl');
+            const results = [gl === document.getElementById('c').getContext('webgl'), document.getElementById('c').getContext('2d')];
+            gl.bindBuffer(0x1234, null);
+            results.push(gl.getError() === gl.INVALID_ENUM, gl.getError() === gl.NO_ERROR);
+            const fs = gl.createShader(gl.FRAGMENT_SHADER);
+            gl.shaderSource(fs, 'void main() { gl_FragColor = undefinedVariable; }');
+            gl.compileShader(fs);
+            results.push(gl.getShaderParameter(fs, gl.COMPILE_STATUS), gl.getShaderInfoLog(fs).length > 0);
+            const program = gl.createProgram();
+            gl.linkProgram(program);
+            results.push(gl.getProgramParameter(program, gl.LINK_STATUS));
+            gl.useProgram(program);
+            results.push(gl.getError() === gl.INVALID_OPERATION);
+            gl.deleteProgram(program);
+            results.push(gl.isProgram(program));
+            document.title = results.join();
+            """);
+
+        Assert.Equal("true,,true,true,false,true,false,true,false", result);
+    }
+
+    [Fact]
+    public void WebGL_LoseContext()
+    {
+        var result = Run("""
+            const canvas = document.getElementById('c');
+            const gl = canvas.getContext('webgl', { antialias: false, xrCompatible: true });
+            const results = [gl.getContextAttributes().antialias, gl.getContextAttributes().xrCompatible];
+            const done = () => document.title = results.join();
+            canvas.addEventListener('webglcontextlost', e => { results.push('lost'); e.preventDefault(); done(); });
+            const extension = gl.getExtension('WEBGL_lose_context');
+            extension.loseContext();
+            results.push(gl.isContextLost(), gl.getError() === gl.CONTEXT_LOST_WEBGL, gl.getError() === gl.NO_ERROR, gl.getContextAttributes());
+            gl.makeXRCompatible().catch(e => { results.push(e.name); done(); });
+            """);
+
+        Assert.Equal("false,true,true,true,true,,InvalidStateError,lost", result);
+    }
+
+    [Fact]
+    public void WebGL2_RendersToATextureAndCapturesTheVertices()
+    {
+        var result = Run("""
+            const canvas = new OffscreenCanvas(2, 2);
+            const gl = canvas.getContext('webgl2');
+            const texture = gl.createTexture();
+            gl.bindTexture(gl.TEXTURE_2D, texture);
+            gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 2, 2);
+            const framebuffer = gl.createFramebuffer();
+            gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+            const results = [gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE];
+            gl.clearBufferfv(gl.COLOR, 0, [0, 1, 0, 1]);
+            const pixel = new Uint8Array(4);
+            gl.readPixels(1, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            results.push(Array.from(pixel).join(' '));
+
+            const vs = gl.createShader(gl.VERTEX_SHADER);
+            gl.shaderSource(vs, `#version 300 es
+                in float x;
+                out float doubled;
+                void main() { doubled = x * 2.0; gl_Position = vec4(0.0); }`);
+            gl.compileShader(vs);
+            const fs = gl.createShader(gl.FRAGMENT_SHADER);
+            gl.shaderSource(fs, `#version 300 es
+                precision mediump float;
+                out vec4 color;
+                void main() { color = vec4(1.0); }`);
+            gl.compileShader(fs);
+            const program = gl.createProgram();
+            gl.attachShader(program, vs);
+            gl.attachShader(program, fs);
+            gl.transformFeedbackVaryings(program, ['doubled'], gl.SEPARATE_ATTRIBS);
+            gl.linkProgram(program);
+            gl.useProgram(program);
+            gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([1, 2, 3]), gl.STATIC_DRAW);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, 0);
+            const output = gl.createBuffer();
+            gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, output);
+            gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, 12, gl.STATIC_READ);
+            gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, output);
+            gl.enable(gl.RASTERIZER_DISCARD);
+            gl.beginTransformFeedback(gl.POINTS);
+            gl.drawArrays(gl.POINTS, 0, 3);
+            gl.endTransformFeedback();
+            const captured = new Float32Array(3);
+            gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, captured);
+            results.push(Array.from(captured).join(' '), gl.getError());
+            document.title = results.join();
+            """);
+
+        Assert.Equal("true,0 255 0 255,2 4 6,0", result);
+    }
+
+    [Fact]
+    public void WebGL_Example()
+    {
+        #region WebPlatform_WebGL
+        using var engine = new JavaScriptScriptEngine();
+        using var context = new BrowsingContext(new BrowsingContextOptions { ScriptEngine = engine });
+        var document = context.Navigate("https://example.com/", _ => """
+            <canvas id="scene" width="64" height="64"></canvas>
+            <script>
+              const gl = document.getElementById('scene').getContext('webgl');
+              gl.clearColor(0, 0.5, 1, 1);
+              gl.clear(gl.COLOR_BUFFER_BIT);
+            </script>
+            """);
+        context.EventLoop.RunUntilIdle();
+
+        // The context created by the page, read from .NET
+        var canvas = (HtmlCanvasElement)document.GetElementById("scene")!;
+        var gl = (WebGLRenderingContext)canvas.GetContext("webgl")!;
+        var pixel = new byte[4];
+        gl.ReadPixels(0, 0, 1, 1, format: 0x1908 /* RGBA */, type: 0x1401 /* UNSIGNED_BYTE */, pixel);
+        Assert.Equal([0, 128, 255, 255], pixel);
+        #endregion
     }
 }

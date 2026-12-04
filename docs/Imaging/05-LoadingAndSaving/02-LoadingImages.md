@@ -149,7 +149,8 @@ is decoded at 1/2, 1/4 or 1/8 from its first Adam7 passes, which hold the pixel 
 - [TargetSize](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.TargetSize) asks for an image at least that large in both directions: a JPEG, JPEG 2000, lossy JPEG XL, interlaced PNG or pyramid TIFF file is decoded at
   the smallest of these scales that keeps that size, and any other file at full size. Resize the result to the exact size you want, as
   [Create thumbnails](../03-Guides/02-CreateThumbnails.md) does.
-- [ScaleDenominator](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.ScaleDenominator) asks for exactly one scale: the image has `ceil(width / n)` by `ceil(height / n)` pixels. A file
+- [ScaleDenominator](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.ScaleDenominator) asks for exactly one scale: the image has `ceil(width / n)` by `ceil(height / n)` pixels (a JPEG 2000 image that does not
+  start at a multiple of `n` on its reference grid can have one pixel less, as the format defines it). A file
   that cannot be decoded at that scale (another format, a lossless JPEG file, a scale beyond 1/8, beyond the resolution levels of a JPEG 2000
   file, a JPEG XL file at another scale than 1/8 or that is not lossy, a PNG file that is not interlaced or that is an
   animation, or a scale that no reduced-resolution image of a TIFF file has) throws an

@@ -26,8 +26,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <para>
 /// The tables are those of libdeflate: a main table of 11 bits (8 for the distances) whose entries hold the decoded value,
 /// the number of bits of the code and of its extra bits, and subtables for the longer codes. The fast loop runs while
-/// the input has 16 bytes and the output 280 bytes: it refills a 64-bit bit buffer without a branch, decodes up to three
-/// literals per refill and copies the matches by 16 bytes (a pattern of a shorter distance is repeated with a shuffle).
+/// the input has 16 bytes and the output 290 bytes: it refills a 64-bit bit buffer without a branch, decodes up to three
+/// literals per refill and copies the matches by 16 or 32 bytes (a pattern of a shorter distance is repeated with a shuffle).
 /// An instance keeps its tables between blocks and is not thread-safe.
 /// </para>
 /// </remarks>
@@ -45,9 +45,10 @@ internal sealed class DeflateInflater
     private const int MaxLiteralLengthCodes = 286;
     private const int MaxDistanceCodes = 30;
 
-    // The fast loop reads 16 bytes of input at most, and writes 3 literals or a match of 258 bytes and 15 bytes after it
+    // The fast loop reads 16 bytes of input at most. It writes 3 literals, or 2 literals and a match of 258 bytes that
+    // CopyMatch writes by 32 bytes (288 bytes)
     private const int FastInputMargin = 16;
-    private const int FastOutputMargin = 280;
+    private const int FastOutputMargin = 2 + 288;
 
     // An entry: bits 0-7, the number of bits to consume (code and extra bits; the main table bits for a subtable
     // pointer); bits 8-11, the length of the code (the number of bits of a subtable for a pointer); bits 16-31, the value
@@ -426,7 +427,8 @@ internal sealed class DeflateInflater
         var written = outputPosition;
         var status = Continue;
 
-        // The fast loop: the input holds the 16 bytes that two refills read, the output a match and 15 bytes after it
+        // The fast loop: the input holds the 16 bytes that two refills read, the output 2 literals and the
+        // 288 bytes CopyMatch writes for a match
         if (state.Overread == 0)
         {
             var inputEnd = input.Length - FastInputMargin;
@@ -709,7 +711,7 @@ internal sealed class DeflateInflater
         return status;
     }
 
-    /// <summary>Copies a match of the fast loop, which may write 15 bytes after it.</summary>
+    /// <summary>Copies a match of the fast loop, which may write 31 bytes after it (288 bytes at most for a match of 258 bytes).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void CopyMatch(ref byte destination, int distance, int length)
     {

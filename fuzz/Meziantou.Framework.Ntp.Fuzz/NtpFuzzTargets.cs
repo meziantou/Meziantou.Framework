@@ -56,9 +56,9 @@ public static class NtpFuzzTargets
 
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
-        new("ntp-client-response", ClientResponse) { Seeds = GetClientSeeds, Dictionary = Tokens },
-        new("ntp-server-request", ServerRequest) { Seeds = GetServerSeeds, Dictionary = Tokens },
-        new("ntp-mac", Mac) { Seeds = GetMacSeeds, Dictionary = Tokens },
+        new("ntp-client-response", ClientResponse) { Seeds = GetClientSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("ntp-server-request", ServerRequest) { Seeds = GetServerSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("ntp-mac", Mac) { Seeds = GetMacSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("ntp-clock-selection", ClockSelection) { Seeds = GetSelectionSeeds },
     ];
 
@@ -314,7 +314,7 @@ public static class NtpFuzzTargets
     }
 
     /// <summary>A token made of bytes, as <see cref="FuzzText.Encode"/> writes them back.</summary>
-    private static string Token(params byte[] bytes) => FuzzText.Decode(bytes);
+    private static string Token(params byte[] bytes) => FuzzTarget.BinaryToken(bytes);
 
     private static IEnumerable<FuzzSeed> GetClientSeeds()
     {

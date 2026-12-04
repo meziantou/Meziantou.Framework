@@ -66,7 +66,7 @@ public sealed class HtmlToMarkdownConverterTests
             "<p>“Hello” ‘Hello’ — – … « »</p>",
             new HtmlToMarkdownOptions { UseSimplePunctuation = true });
         Assert.Equal("""
-            "Hello" 'Hello' \-\-\- \-\- ... \<\< \>\>
+            "Hello" 'Hello' \-\-\- \-\- ... &lt;&lt; &gt;&gt;
             """, markdown);
         #endregion
     }
@@ -2041,7 +2041,7 @@ public sealed class HtmlToMarkdownConverterTests
     {
         AssertHtmlToMarkdown(
             "<p>> not a quote</p>",
-            "\\> not a quote");
+            "&gt; not a quote");
     }
 
     // --- Semantic / structural HTML elements ---
@@ -2196,7 +2196,7 @@ public sealed class HtmlToMarkdownConverterTests
     {
         AssertHtmlToMarkdown(
             "&lt;",
-            "\\<");
+            "&lt;");
     }
 
     [Fact]
@@ -2204,7 +2204,7 @@ public sealed class HtmlToMarkdownConverterTests
     {
         AssertHtmlToMarkdown(
             "&gt;",
-            "\\>");
+            "&gt;");
     }
 
     [Fact]
@@ -3748,7 +3748,7 @@ public sealed class HtmlToMarkdownConverterTests
     {
         AssertHtmlToMarkdown(
             "<p>“Hello” ‘Hello’ — – … « »</p>",
-            "\"Hello\" 'Hello' \\-\\-\\- \\-\\- ... \\<\\< \\>\\>",
+            "\"Hello\" 'Hello' \\-\\-\\- \\-\\- ... &lt;&lt; &gt;&gt;",
             options: new() { UseSimplePunctuation = true });
     }
 
@@ -5372,5 +5372,94 @@ public sealed class HtmlToMarkdownConverterTests
             "<table><tr><th>h</th></tr><tr><td><pre>a|&lt;b&gt;\n\n  c</pre></td></tr></table>",
             "| h |\n| --- |\n| `a\\|<b>`<br>`  c` |",
             new() { CodeBlockStyle = CodeBlockStyle.Indented });
+    }
+
+    // --- Untrusted HTML: a tag written by the converter does not start an HTML block that holds the Markdown after it ---
+
+    [Theory]
+    [InlineData("<address>a</address>&lt;img src=x onerror=alert(1)//&gt;")]
+    [InlineData("<p><sub>\n</sub>&lt;img src=x onerror=alert(1)//&gt;</p>")]
+    [InlineData("<wbr><br>&lt;img src=x onerror=alert(1)//&gt;")]
+    [InlineData("<p>a<br><center>b</center>&lt;img src=x onerror=alert(1)//&gt;</p>")]
+    [InlineData("<address>a</address><code>&lt;img src=x onerror=alert(1)//&gt;</code>")]
+    [InlineData("<p><sub>\n</sub><code>&lt;img src=x onerror=alert(1)//&gt;</code></p>")]
+    [InlineData("<wbr><br><code>&lt;img src=x onerror=alert(1)//&gt;</code>")]
+    [InlineData("<address>a</address><a href=\"https://example.com\" title=\"&lt;img src=x onerror=alert(1)//&gt;\">b</a>")]
+    [InlineData("<ul><li><menu>a</menu>&lt;img src=x onerror=alert(1)//&gt;</li></ul>")]
+    [InlineData("<blockquote><search>a</search>&lt;img src=x onerror=alert(1)//&gt;</blockquote>")]
+    [InlineData("<mark>a\n<center>b</center></mark><code>&lt;img src=x onerror=alert(1)//&gt;</code>")]
+    [InlineData("<p><textarea>a</textarea><code>&lt;img src=x onerror=alert(1)//&gt;</code></p>")]
+    [InlineData("<h1><center>a</center><code>&lt;img src=x onerror=alert(1)//&gt;</code></h1>")]
+    [InlineData("<dl><dt><center>a</center><code>&lt;img src=x onerror=alert(1)//&gt;</code></dt><dd>b</dd></dl>")]
+    public void UntrustedHtml_SanitizedHtmlWithDefaultOptions(string html)
+    {
+        var sanitizedHtml = Document.ParseHtml(html).Body!.InnerHtml;
+        var markdown = HtmlToMarkdown.Convert(sanitizedHtml);
+        foreach (var parseOptions in new[] { Markdown.MarkdownParseOptions.Default, Markdown.MarkdownParseOptions.GitHubFlavored })
+        {
+            var rendered = Markdown.MarkdownConverter.ToHtml(markdown, parseOptions);
+            var document = HtmlDocumentParser.ParseDocument(rendered);
+            Assert.DoesNotContain(document.Descendants().OfType<Element>(), element => element.LocalName is "img");
+        }
+    }
+
+    [Theory]
+    [InlineData(UnknownElementHandling.Strip)]
+    [InlineData(UnknownElementHandling.StripKeepContent)]
+    public void UntrustedHtml_HtmlStyleWithLeadingLineBreak(UnknownElementHandling unknownElementHandling)
+    {
+        HtmlToMarkdownOptions[] optionSets =
+        [
+            new() { UnknownElementHandling = unknownElementHandling, SubscriptStyle = SubscriptStyle.Html },
+            new() { UnknownElementHandling = unknownElementHandling, SuperscriptStyle = SuperscriptStyle.Html },
+            new() { UnknownElementHandling = unknownElementHandling, UnderlineStyle = UnderlineStyle.Html },
+            new() { UnknownElementHandling = unknownElementHandling, KeyboardStyle = KeyboardStyle.Html },
+            new() { UnknownElementHandling = unknownElementHandling, KeyboardStyle = KeyboardStyle.Html, LineBreakStyle = LineBreakStyle.Backslash },
+        ];
+
+        foreach (var name in new[] { "sub", "sup", "u", "kbd" })
+        {
+            foreach (var html in new[] { $"<{name}><br>&lt;img src=x onerror=alert(1)//&gt;</{name}>", $"<p>a<br><{name}><br><code>&lt;img src=x onerror=alert(1)//&gt;</code><br></{name}>b</p>" })
+            {
+                foreach (var options in optionSets)
+                {
+                    var markdown = HtmlToMarkdown.Convert(html, options);
+                    foreach (var parseOptions in new[] { Markdown.MarkdownParseOptions.Default, Markdown.MarkdownParseOptions.GitHubFlavored })
+                    {
+                        var rendered = Markdown.MarkdownConverter.ToHtml(markdown, parseOptions);
+                        var document = HtmlDocumentParser.ParseDocument(rendered);
+                        Assert.DoesNotContain(document.Descendants().OfType<Element>(), element => element.LocalName is "img");
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void RawHtml_TagAtTheStartOfALineWithMarkdownAfterIt()
+    {
+        AssertHtmlToMarkdown(
+            "<address>a</address><code>&lt;b&gt;</code>",
+            "&#32;<address>a</address>`<b>`");
+        AssertHtmlToMarkdown(
+            "<div>a<br><x-a>\n</x-a>b<br><center>c</center>d</div>",
+            "a  \n<x-a>\n</x-a>b  \n&#32;<center>c</center>d");
+    }
+
+    [Fact]
+    public void RawHtml_SingleElementIsAnHtmlBlock()
+    {
+        AssertHtmlToMarkdown("<p><center>a</center></p>", "<center>a</center>");
+        AssertHtmlToMarkdown("<ul><li><center>a</center></li></ul>", "- <center>a</center>");
+        AssertHtmlToMarkdown("<ul><li><center>a</center><ul><li>b</li></ul></li></ul>", "- &#32;<center>a</center>\n  - b");
+    }
+
+    [Fact]
+    public void UntrustedHtml_HtmlStyleMovesLineBreaksOutsideTheTags()
+    {
+        AssertHtmlToMarkdown(
+            "<p>a<sub><br>b<br></sub>c</p>",
+            "a  \n<sub>b</sub>  \nc",
+            new() { SubscriptStyle = SubscriptStyle.Html });
     }
 }

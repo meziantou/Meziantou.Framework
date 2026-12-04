@@ -34,6 +34,11 @@ Assert.Equal("Water is H2O", keepContent);
 [Converted elements](03-ConvertedElements.md) lists the known elements. Whatever the option, `script`, `style` and
 `noscript` are removed with their content, also inside an element written as raw HTML.
 
+A line that starts with an element written as raw HTML, such as `<address>` or a tag alone on its line, would start an
+HTML block: the renderer would read the rest of the block as raw HTML, code spans and link titles included. When other
+Markdown follows the element in the paragraph, the line starts with `&#32;`, a space that renders as the whitespace at
+the start of the line, and the element stays inline HTML. A paragraph that holds only the element stays an HTML block.
+
 ## Convert untrusted HTML
 
 The converter is not a sanitizer. With [PassThrough](cref:Meziantou.Framework.UnknownElementHandling.PassThrough), an unknown element keeps its attributes: event handlers such as
@@ -59,12 +64,17 @@ Assert.Equal("Hello <u>world</u>", markdown);
 ```
 <!-- endref -->
 
+The rendered Markdown then holds only the elements of the sanitized HTML and those of the Markdown syntax: the text is
+written with `&lt;` and `&gt;`, and no line starts an HTML block that would hold the code spans or the link titles
+written after an element passed through (see [above](#choose-what-happens-to-unknown-elements)).
+
 [Document](cref:Meziantou.Framework.WebPlatform.Dom.Document) is in the [Meziantou.Framework.WebPlatform.Dom](cref:Meziantou.Framework.WebPlatform.Dom) namespace. The other options are:
 
 - Convert with [Strip](cref:Meziantou.Framework.UnknownElementHandling.Strip) or [StripKeepContent](cref:Meziantou.Framework.UnknownElementHandling.StripKeepContent): the Markdown holds no element and no attribute of the input. The text, the
   code, the titles and the `alt` texts are written so that the renderer cannot read them as raw HTML, and the only raw
   HTML is the one that the converter writes without attributes: the `<br>` of the table cells, and the `sub`, `sup`,
-  `u` and `kbd` tags of their [options](03-ConvertedElements.md#subscript-superscript-underline-and-keyboard).
+  `u` and `kbd` tags of their [options](03-ConvertedElements.md#subscript-superscript-underline-and-keyboard). These tags
+  are written around the content without its leading and trailing line breaks, so that a tag is never alone on its line.
   [EmbeddedContentStyle.Html](cref:Meziantou.Framework.EmbeddedContentStyle.Html) and
   [ComplexTableHandling.Html](cref:Meziantou.Framework.ComplexTableHandling.Html) copy the HTML of the input, with its
   attributes: do not use them with untrusted HTML. The links and the images are still written with their URLs as they

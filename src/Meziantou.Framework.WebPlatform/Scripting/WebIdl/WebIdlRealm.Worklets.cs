@@ -118,7 +118,7 @@ internal sealed partial class JsWorkletClassConstructor<TAdapter, TValue>(WebIdl
         return realm.Run(() =>
         {
             var adapter = realm.Adapter;
-            var observe = realm.EvaluateBuiltIn("(function () { const then = Promise.prototype.then; return function (value, onFulfilled, onRejected) { try { then.call(value, onFulfilled, onRejected); return true; } catch { return false; } }; })()");
+            var observe = realm.GetIntrinsic("observePromise");
             var onFulfilled = adapter.CreateFunction("", 1, (_, arguments) =>
             {
                 promise.Settle(fulfilled: true, arguments.Length > 0 ? arguments[0] : adapter.Undefined);

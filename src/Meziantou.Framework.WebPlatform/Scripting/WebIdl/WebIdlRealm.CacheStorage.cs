@@ -50,12 +50,13 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             var interfaces = CreateObject();
             Adapter.Set(interfaces, Key("AbortController"), GetInterfaceObject("AbortController"));
             var abortSignal = GetInterfaceObject("AbortSignal");
-            var abortSignalAny = Adapter.Get(abortSignal, Key("any"));
+            var abortSignalAny = GetBuiltInScriptMember("AbortSignal.any");
 
             var hooks = CreateObject();
             Adapter.Set(hooks, Key("interfaces"), interfaces);
             Adapter.Set(hooks, Key("intrinsics"), BuiltInIntrinsics);
             Adapter.Set(hooks, Key("internals"), CreateInternalSlotMap());
+            Adapter.Set(hooks, Key("members"), GetBuiltInScriptMembers("AbortController.signal", "AbortController.abort"));
             Adapter.Set(hooks, Key("fetchSupport"), Adapter.Get(fetch, Key("cacheSupport")));
             Adapter.Set(hooks, Key("fetchSupportRequest"), Adapter.Get(fetch, Key("Request")));
 

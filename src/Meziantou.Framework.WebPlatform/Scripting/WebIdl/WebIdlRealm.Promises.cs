@@ -18,8 +18,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     internal Task<T> ToTask<T>(TValue value, Func<WebIdlRealm<TAdapter, TValue>, TValue, T> convert)
     {
         // PromiseResolve(%Promise%, V), then PerformPromiseThen with the reactions that complete the task
-        _promiseResolve ??= EvaluateBuiltIn("Promise.resolve.bind(Promise)");
-        _promiseThen ??= EvaluateBuiltIn("Promise.prototype.then");
+        _promiseResolve ??= GetIntrinsic("resolvePromise");
+        _promiseThen ??= GetIntrinsic("promiseThen");
         var promise = Adapter.Call(_promiseResolve, Adapter.Undefined, [value]);
 
         var completion = new TaskCompletionSource<T>();

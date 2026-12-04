@@ -523,7 +523,8 @@ internal static class WebAssemblyBindings<TAdapter, TValue>
             var exceptionObject = new WebAssemblyExceptionObject(exception);
             if (traceStack)
             {
-                var stack = r.Adapter.Get(r.EvaluateBuiltIn("new Error()"), r.Adapter.FromString("stack"));
+                var errorConstructor = r.GetIntrinsic("Error_");
+                var stack = r.Adapter.Get(r.Adapter.Construct(errorConstructor, [], errorConstructor), r.Adapter.FromString("stack"));
                 exceptionObject.Stack = r.Adapter.IsString(stack) ? r.Adapter.AsString(stack) : null;
             }
 

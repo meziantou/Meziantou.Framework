@@ -23,13 +23,12 @@
   } = hooks.intrinsics;
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
 
-  const { AbortController: AbortController_, AbortSignal: AbortSignal_, EventTarget: EventTarget_ } = hooks.interfaces;
-  const abortControllerSignal = getter(AbortController_.prototype, 'signal');
-  const abortControllerAbort = AbortController_.prototype.abort;
-  const abortSignalAborted = getter(AbortSignal_.prototype, 'aborted');
-  const abortSignalReason = getter(AbortSignal_.prototype, 'reason');
-  const abortSignalAny = AbortSignal_.any;
-  const addEventListener = EventTarget_.prototype.addEventListener;
+  const { AbortController: AbortController_, AbortSignal: AbortSignal_ } = hooks.interfaces;
+  // The original members of the interfaces (not the properties of the prototypes, which the page can replace)
+  const {
+    'AbortController.signal': abortControllerSignal, 'AbortController.abort': abortControllerAbort, 'AbortSignal.aborted': abortSignalAborted,
+    'AbortSignal.reason': abortSignalReason, 'AbortSignal.any': abortSignalAny, 'EventTarget.addEventListener': addEventListener,
+  } = hooks.members;
   const addAbortAlgorithm = hooks.addAbortAlgorithm;
   const hostReportException = hooks.reportException;
   const isFullyActive = hooks.isFullyActive;

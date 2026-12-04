@@ -69,6 +69,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             Adapter.Set(hooks, Key("interfaces"), interfaces);
             Adapter.Set(hooks, Key("intrinsics"), BuiltInIntrinsics);
             Adapter.Set(hooks, Key("internals"), Agent.StreamInternals ??= CreateInternalSlotMap());
+            Adapter.Set(hooks, Key("members"), GetBuiltInScriptMembers("AbortController.signal", "AbortController.abort", "AbortSignal.aborted", "AbortSignal.reason", "TextDecoder.encoding", "TextDecoder.fatal", "TextDecoder.ignoreBOM", "TextDecoder.decode"));
             Adapter.Set(hooks, Key("SharedArrayBuffer"), SharedArrayBufferConstructor ?? Adapter.Undefined);
 
             // https://dom.spec.whatwg.org/#abortsignal-add: returns a function that removes the algorithm

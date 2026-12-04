@@ -11,6 +11,8 @@
   // The intrinsics of the realm, read when the realm was created (Intrinsics.js): the page may have patched the global
   // object before this script is evaluated
   const { apply, ObjectCreate, ObjectFreeze, defineProperty, getOwnPropertyDescriptor, ownKeys, TypeError_, Promise_, promiseThen, promiseReject, weakMapGet, weakMapSet, SymbolIterator, SymbolToStringTag } = hooks.intrinsics;
+  // The original members of the interfaces (not the properties of the prototypes, which the page can replace)
+  const { 'AbortController.signal': abortControllerSignal, 'AbortController.abort': abortControllerAbort } = hooks.members;
   const isObject = (value) => (typeof value === 'object' && value !== null) || typeof value === 'function';
   const fetchSupport = hooks.fetchSupport;
   const records = hooks.internals;
@@ -242,7 +244,7 @@
         const fail = (e) => {
           if (failed) return;
           failed = true;
-          for (let i = 0; i < controllers.length; i++) controllers[i].abort();
+          for (let i = 0; i < controllers.length; i++) apply(abortControllerAbort, controllers[i], []);
           deferred.reject(e);
         };
 
@@ -257,7 +259,7 @@
           // The fetches of the other requests are aborted when a fetch fails
           const controller = new hooks.interfaces.AbortController();
           append(controllers, controller);
-          const signal = hooks.anySignal([requestRecord.signal, controller.signal]);
+          const signal = hooks.anySignal([requestRecord.signal, apply(abortControllerSignal, controller, [])]);
           const fetchRequest = new (hooks.fetchSupportRequest)(requestObject, { signal });
           apply(promiseThen, fetchSupport.fetch(fetchRequest), [(response) => {
             if (failed) return;

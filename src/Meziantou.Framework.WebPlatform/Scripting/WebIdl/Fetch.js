@@ -25,14 +25,12 @@
   // %SharedArrayBuffer% (the global object has no SharedArrayBuffer property when the agent cluster is not cross-origin isolated)
   const sharedArrayBufferByteLength = typeof hooks.SharedArrayBuffer === 'function' ? getter(hooks.SharedArrayBuffer.prototype, 'byteLength') : null;
 
-  const { Headers: Headers_, AbortSignal: AbortSignal_, Blob: Blob_, FormData: FormData_, URLSearchParams: URLSearchParams_, TextDecoder: TextDecoder_, DOMException: DOMException_ } = hooks.interfaces;
-  const headersAppend = Headers_.prototype.append;
-  const abortSignalAny = AbortSignal_.any;
-  const abortSignalAborted = getter(AbortSignal_.prototype, 'aborted');
-  const abortSignalReason = getter(AbortSignal_.prototype, 'reason');
-  const blobType = getter(Blob_.prototype, 'type');
-  const urlSearchParamsToString = URLSearchParams_.prototype.toString;
-  const textDecoderDecode = TextDecoder_.prototype.decode;
+  const { Headers: Headers_, AbortSignal: AbortSignal_, TextDecoder: TextDecoder_, DOMException: DOMException_ } = hooks.interfaces;
+  // The original members of the interfaces (not the properties of the prototypes, which the page can replace)
+  const {
+    'Headers.append': headersAppend, 'AbortSignal.any': abortSignalAny, 'AbortSignal.aborted': abortSignalAborted, 'AbortSignal.reason': abortSignalReason,
+    'Blob.type': blobType, 'URLSearchParams.toString': urlSearchParamsToString, 'TextDecoder.decode': textDecoderDecode,
+  } = hooks.members;
   const streams = hooks.streams;
 
   const internals = hooks.internals;
@@ -1280,5 +1278,7 @@
     toArrayBuffer,
     toUint8Array: (bytes) => new Uint8Array_(toArrayBuffer(bytes)),
   };
+  // Response.prototype.arrayBuffer() for WebAssembly.compileStreaming(), before the page can replace it
+  cacheSupport.responseArrayBuffer = Response.prototype.arrayBuffer;
   return { Request, Response, fetch, fetchLater, FetchLaterResult, cacheSupport };
 });

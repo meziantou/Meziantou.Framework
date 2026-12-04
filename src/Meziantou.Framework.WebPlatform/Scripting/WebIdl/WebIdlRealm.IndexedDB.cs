@@ -8,22 +8,6 @@ namespace Meziantou.Framework.WebPlatform.Scripting;
 public sealed partial class WebIdlRealm<TAdapter, TValue> : IIndexedDBValueOperations
 {
     // Whether a buffer source is detached: the intrinsic getters, captured before the user code can replace them
-    private const string IsDetachedScript = """
-        (function () {
-          'use strict';
-          const getter = (o, k) => Object.getOwnPropertyDescriptor(o, k).get;
-          const detached = getter(ArrayBuffer.prototype, 'detached');
-          const typedArrayBuffer = getter(Object.getPrototypeOf(Uint8Array.prototype), 'buffer');
-          const dataViewBuffer = getter(DataView.prototype, 'buffer');
-          const isDetached = (buffer) => { try { return Reflect.apply(detached, buffer, []); } catch { return false; } };
-          return (value) => {
-            try { return isDetached(Reflect.apply(typedArrayBuffer, value, [])); } catch { }
-            try { return isDetached(Reflect.apply(dataViewBuffer, value, [])); } catch { }
-            return isDetached(value);
-          };
-        })
-        """;
-
     private TValue? _isDetached;
 
     IdbKey? IIndexedDBValueOperations.ConvertToKey(object? value, bool multiEntry)
@@ -330,7 +314,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IIndexedDBValueOpera
 
     private bool IsDetached(TValue value)
     {
-        _isDetached ??= Adapter.Call(EvaluateBuiltIn(IsDetachedScript), Adapter.Undefined, []);
+        _isDetached ??= GetIntrinsic("isDetached");
         return Adapter.ToBoolean(Adapter.Call(_isDetached, Adapter.Undefined, [value]));
     }
 

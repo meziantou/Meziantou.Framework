@@ -35,16 +35,14 @@
     if (typedArrayConstructors[name] !== undefined) elementSizes[name] = typedArraySizes[i][1];
   }
 
-  const { AbortController: AbortController_, AbortSignal: AbortSignal_, TextEncoder: TextEncoder_, TextDecoder: TextDecoder_ } = hooks.interfaces;
-  const abortControllerSignal = getter(AbortController_.prototype, 'signal');
-  const abortControllerAbort = AbortController_.prototype.abort;
-  const abortSignalAborted = getter(AbortSignal_.prototype, 'aborted');
-  const abortSignalReason = getter(AbortSignal_.prototype, 'reason');
+  const { AbortController: AbortController_, TextDecoder: TextDecoder_ } = hooks.interfaces;
+  // The original members of the interfaces (not the properties of the prototypes, which the page can replace)
+  const {
+    'AbortController.signal': abortControllerSignal, 'AbortController.abort': abortControllerAbort, 'AbortSignal.aborted': abortSignalAborted,
+    'AbortSignal.reason': abortSignalReason, 'TextDecoder.encoding': textDecoderEncoding, 'TextDecoder.fatal': textDecoderFatal,
+    'TextDecoder.ignoreBOM': textDecoderIgnoreBOM, 'TextDecoder.decode': textDecoderDecode,
+  } = hooks.members;
   const addAbortAlgorithm = hooks.addAbortAlgorithm;
-  const textDecoderEncoding = getter(TextDecoder_.prototype, 'encoding');
-  const textDecoderFatal = getter(TextDecoder_.prototype, 'fatal');
-  const textDecoderIgnoreBOM = getter(TextDecoder_.prototype, 'ignoreBOM');
-  const textDecoderDecode = TextDecoder_.prototype.decode;
 
   // ------------------------------------------------------------------------------------------------------------------
   // Internal slots

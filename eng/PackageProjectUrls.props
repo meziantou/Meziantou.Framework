@@ -46,8 +46,6 @@
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.EmbeddedConstantsGenerator'">https://framework.meziantou.net/embeddedconstantsgenerator/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.FastEnumGenerator'">https://framework.meziantou.net/fastenumgenerator/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.FileConversion.Tool'">https://framework.meziantou.net/file-conversion/</PackageProjectUrl>
-    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.FixedStringBuilder'">https://framework.meziantou.net/fixedstringbuilder/</PackageProjectUrl>
-    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.FixedStringBuilder.Generator'">https://framework.meziantou.net/fixedstringbuilder/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Fonts'">https://framework.meziantou.net/fonts/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.FullPath'">https://framework.meziantou.net/fullpath/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Geo'">https://framework.meziantou.net/geo/</PackageProjectUrl>

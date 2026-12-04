@@ -1352,6 +1352,10 @@ internal static class SelectorMatcher
     /// <summary>Returns whether a following sibling of the anchor (or one of their descendants, unless <paramref name="siblingsOnly"/>) matches a relative selector starting with a sibling combinator.</summary>
     private static bool MatchesHasSiblings(ComplexSelector selector, Element anchor, bool siblingsOnly, in SelectorContext context)
     {
+        // (the shadow host and the root of a use-element shadow tree have no siblings for the combinators: see MatchCombinator)
+        if (siblingsOnly && context.ShadowHost is null && context.UseInstanceRoot is null)
+            return MatchesHasFollowingSiblings(selector, anchor, context);
+
         var last = selector.Compounds.Length - 1;
         for (var sibling = anchor.NextSibling; sibling is not null; sibling = sibling.NextSibling)
         {
@@ -1369,6 +1373,50 @@ internal static class SelectorMatcher
                 if (node.AsElement is { } candidate && MatchesFrom(selector, last, candidate, context, anchor))
                     return true;
             }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Returns whether a following sibling of the anchor matches a relative selector whose combinators are all sibling combinators
+    /// (e.g. <c>:has(~ b ~ i)</c>). The following siblings are matched once, in order, against each compound selector: matching
+    /// each of them from right to left would try the previous siblings of each candidate, which is quadratic for each anchor.
+    /// </summary>
+    private static bool MatchesHasFollowingSiblings(ComplexSelector selector, Element anchor, in SelectorContext context)
+    {
+        var compounds = selector.Compounds;
+        var combinators = selector.Combinators;
+        var last = compounds.Length - 1;
+
+        // matched[k]: whether the compound selectors 0..k match the previous element sibling (when the combinator on the right of
+        // the compound selector k is a next-sibling combinator) or any of the previous element siblings after the anchor
+        Span<bool> matched = compounds.Length <= 64 ? stackalloc bool[compounds.Length] : new bool[compounds.Length];
+        matched.Clear();
+        var isFirst = true;
+        for (var sibling = NextElementSibling(anchor); sibling is not null; sibling = NextElementSibling(sibling))
+        {
+            // The compound selectors are matched from right to left, so that matched[k - 1] is still the state of the previous siblings
+            for (var k = last; k >= 0; k--)
+            {
+                var related = k == 0 ? selector.RelativeCombinator == Combinator.SubsequentSibling || isFirst : matched[k - 1];
+                var matches = related && MatchesCompound(compounds[k], sibling, context);
+                if (k == last)
+                {
+                    if (matches)
+                        return true;
+                }
+                else if (combinators[k] == Combinator.SubsequentSibling)
+                {
+                    matched[k] |= matches;
+                }
+                else
+                {
+                    matched[k] = matches;
+                }
+            }
+
+            isFirst = false;
         }
 
         return false;

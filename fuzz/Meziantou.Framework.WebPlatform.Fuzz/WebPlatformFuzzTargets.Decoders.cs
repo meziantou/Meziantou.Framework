@@ -104,12 +104,17 @@ public static partial class WebPlatformFuzzTargets
             var position = 0;
             foreach (var size in chunkSizes)
             {
-                output.AddRange(decompressor.Decompress(data.Slice(position, size)));
+                foreach (var chunk in decompressor.Decompress(data.Slice(position, size)))
+                {
+                    FuzzAssert.True(chunk.Length is > 0 and <= WebCompression.Decompressor.OutputChunkSize, $"The output has a chunk of {chunk.Length} bytes");
+                    output.AddRange(chunk);
+                }
+
                 hasTrailingInput |= decompressor.HasTrailingInput;
                 position += size;
             }
 
-            output.AddRange(decompressor.Finish());
+            FuzzAssert.Equal(0, decompressor.Finish().Count, "Finishing the decompression gives output");
             return (null, [.. output], hasTrailingInput);
         }
         catch (InvalidDataException ex)

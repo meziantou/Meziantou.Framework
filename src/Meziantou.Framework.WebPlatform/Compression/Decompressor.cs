@@ -24,11 +24,17 @@ internal abstract class Decompressor : IDisposable
     /// <summary>Whether the end of the compressed input has been reached before the last chunk was fully consumed.</summary>
     public bool HasTrailingInput { get; protected set; }
 
-    /// <summary>Decompresses a chunk and returns the output available so far (possibly empty).</summary>
-    public abstract byte[] Decompress(ReadOnlySpan<byte> input);
+    /// <summary>The maximum size of the chunks of the output.</summary>
+    public const int OutputChunkSize = 65536;
+
+    /// <summary>
+    /// Decompresses a chunk and returns the output available so far (possibly empty), in chunks of
+    /// <see cref="OutputChunkSize"/> bytes at most: the size of the output is not limited by the maximum length of an array.
+    /// </summary>
+    public abstract List<byte[]> Decompress(ReadOnlySpan<byte> input);
 
     /// <summary>Decompresses an empty input with the finish flag: throws when the end of the compressed input has not been reached.</summary>
-    public byte[] Finish()
+    public List<byte[]> Finish()
     {
         if (!IsEnded)
             throw new InvalidDataException("The compressed data is truncated");
@@ -49,7 +55,7 @@ internal sealed class BrotliDecompressor : Decompressor
 
     public override bool IsEnded => _ended;
 
-    public override byte[] Decompress(ReadOnlySpan<byte> input)
+    public override List<byte[]> Decompress(ReadOnlySpan<byte> input)
     {
         HasTrailingInput = false;
         if (_ended)
@@ -59,22 +65,31 @@ internal sealed class BrotliDecompressor : Decompressor
         }
 
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var output = new ArrayBufferWriter<byte>();
+        var chunks = new List<byte[]>();
+        var buffer = new byte[OutputChunkSize];
+        var length = 0;
         while (true)
         {
-            var status = _decoder.Decompress(input, output.GetSpan(65536), out var consumed, out var written);
-            output.Advance(written);
+            var status = _decoder.Decompress(input, buffer.AsSpan(length), out var consumed, out var written);
+            length += written;
             input = input[consumed..];
+            if (length == buffer.Length || (status != OperationStatus.DestinationTooSmall && length > 0))
+            {
+                // The output is returned in chunks, so that its size is not limited by the maximum length of an array
+                chunks.Add(buffer.AsSpan(0, length).ToArray());
+                length = 0;
+            }
+
             switch (status)
             {
                 case OperationStatus.Done:
                     _ended = true;
                     HasTrailingInput = !input.IsEmpty;
                     Dispose();
-                    return output.WrittenSpan.ToArray();
+                    return chunks;
 
                 case OperationStatus.NeedMoreData:
-                    return output.WrittenSpan.ToArray();
+                    return chunks;
 
                 case OperationStatus.DestinationTooSmall:
                     continue;

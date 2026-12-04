@@ -24,12 +24,27 @@ public sealed class CompressionTests
         var output = new List<byte>();
         foreach (var value in compressed)
         {
-            output.AddRange(decompressor.Decompress([value]));
+            output.AddRange(Concat(decompressor.Decompress([value])));
             Assert.False(decompressor.HasTrailingInput);
         }
 
-        output.AddRange(decompressor.Finish());
+        output.AddRange(Concat(decompressor.Finish()));
         Assert.Equal(Text, output);
+    }
+
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public void Decompress_LargeOutput_IsReturnedInChunks(string formatName)
+    {
+        // The output is not accumulated in a single array, whose length is limited
+        var format = CompressionFormats.Parse(formatName)!.Value;
+        var input = new byte[(5 * Decompressor.OutputChunkSize) + 123];
+        input.AsSpan().Fill((byte)'a');
+        using var decompressor = Decompressor.Create(format);
+        var chunks = decompressor.Decompress(Compress(format, input));
+        Assert.All(chunks, chunk => Assert.InRange(chunk.Length, 1, Decompressor.OutputChunkSize));
+        Assert.Equal(input, Concat(chunks));
+        Assert.Empty(decompressor.Finish());
     }
 
     [Theory]
@@ -59,7 +74,7 @@ public sealed class CompressionTests
     {
         var format = CompressionFormats.Parse(formatName)!.Value;
         using var decompressor = Decompressor.Create(format);
-        Assert.Equal(Text, decompressor.Decompress([.. Compress(format, Text), 0]));
+        Assert.Equal(Text, Concat(decompressor.Decompress([.. Compress(format, Text), 0])));
         Assert.True(decompressor.HasTrailingInput);
 
         using var decompressor2 = Decompressor.Create(format);
@@ -75,7 +90,7 @@ public sealed class CompressionTests
         // A stored block "abc", then a fixed block with a back-reference that overlaps its output (length 6, distance 3)
         byte[] data = [0x00, 0x03, 0x00, 0xFC, 0xFF, (byte)'a', (byte)'b', (byte)'c', 0x83, 0x20, 0x00];
         using var decompressor = Decompressor.Create(CompressionFormat.DeflateRaw);
-        Assert.Equal("abcabcabc"u8.ToArray(), decompressor.Decompress(data));
+        Assert.Equal("abcabcabc"u8.ToArray(), Concat(decompressor.Decompress(data)));
         Assert.True(decompressor.IsEnded);
     }
 
@@ -111,7 +126,7 @@ public sealed class CompressionTests
         byte[] data = [.. header, (byte)crc, (byte)(crc >> 8), .. Gzip.AsSpan(10)];
 
         using var decompressor = Decompressor.Create(CompressionFormat.Gzip);
-        Assert.Equal("expected output"u8.ToArray(), decompressor.Decompress(data));
+        Assert.Equal("expected output"u8.ToArray(), Concat(decompressor.Decompress(data)));
         Assert.True(decompressor.IsEnded);
 
         data[header.Length] ^= 1;
@@ -122,7 +137,7 @@ public sealed class CompressionTests
     public void Gzip_SecondMember_IsTrailingInput()
     {
         using var decompressor = Decompressor.Create(CompressionFormat.Gzip);
-        Assert.Equal("expected output"u8.ToArray(), decompressor.Decompress([.. Gzip, .. Gzip]));
+        Assert.Equal("expected output"u8.ToArray(), Concat(decompressor.Decompress([.. Gzip, .. Gzip])));
         Assert.True(decompressor.HasTrailingInput);
     }
 
@@ -184,4 +199,6 @@ public sealed class CompressionTests
         using var compressor = new Compressor(format);
         return [.. compressor.Compress(input), .. compressor.Finish()];
     }
+
+    private static byte[] Concat(List<byte[]> chunks) => [.. chunks.SelectMany(chunk => chunk)];
 }

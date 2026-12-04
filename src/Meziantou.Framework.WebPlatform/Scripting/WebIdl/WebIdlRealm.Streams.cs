@@ -112,13 +112,13 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         SetMember(context, "transform", adapter.CreateFunction("transform", 1, (_, args) =>
         {
             var chunk = ToBufferSource(args[0], BufferSourceKinds, allowShared: false, "BufferSource");
-            return ToUint8Arrays(Process(() => compressor?.Compress(chunk.Bytes.Span) ?? decompressor!.Decompress(chunk.Bytes.Span)));
+            return ToUint8Arrays(Process(() => compressor is not null ? [compressor.Compress(chunk.Bytes.Span)] : decompressor!.Decompress(chunk.Bytes.Span)));
         }));
-        SetMember(context, "flush", adapter.CreateFunction("flush", 0, (_, _) => ToUint8Arrays(Process(() => compressor?.Finish() ?? decompressor!.Finish()))));
+        SetMember(context, "flush", adapter.CreateFunction("flush", 0, (_, _) => ToUint8Arrays(Process(() => compressor is not null ? [compressor.Finish()] : decompressor!.Finish()))));
         SetMember(context, "hasTrailingInput", adapter.CreateFunction("hasTrailingInput", 0, (_, _) => adapter.FromBoolean(decompressor is { HasTrailingInput: true })));
         return context;
 
-        byte[] Process(Func<byte[]> action)
+        List<byte[]> Process(Func<List<byte[]>> action)
         {
             try
             {
@@ -132,16 +132,19 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         }
 
         // The output is split into chunks of 64 KiB at most
-        TValue ToUint8Arrays(byte[] output)
+        TValue ToUint8Arrays(List<byte[]> outputs)
         {
-            const int ChunkSize = 65536;
-            var chunks = new TValue[(output.Length + ChunkSize - 1) / ChunkSize];
-            for (var i = 0; i < chunks.Length; i++)
+            const int ChunkSize = Decompressor.OutputChunkSize;
+            var chunks = new List<TValue>();
+            foreach (var output in outputs)
             {
-                chunks[i] = FromBuffer(JsBufferKind.Uint8Array, output.AsMemory(i * ChunkSize, Math.Min(ChunkSize, output.Length - (i * ChunkSize))));
+                for (var offset = 0; offset < output.Length; offset += ChunkSize)
+                {
+                    chunks.Add(FromBuffer(JsBufferKind.Uint8Array, output.AsMemory(offset, Math.Min(ChunkSize, output.Length - offset))));
+                }
             }
 
-            return CreateArray(chunks);
+            return CreateArray([.. chunks]);
         }
     }
 

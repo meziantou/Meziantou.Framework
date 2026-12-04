@@ -135,6 +135,72 @@ public sealed class TomlDocumentTests
     }
 
     [Fact]
+    public async Task MaxInputLength_LongerInput_Throws()
+    {
+        const string Toml = "a = 'é'\n";
+        var utf8 = Encoding.UTF8.GetBytes(Toml);
+        var characters = new TomlDocumentOptions { MaxInputLength = Toml.Length - 1 };
+        var bytes = new TomlDocumentOptions { MaxInputLength = utf8.Length - 1 };
+
+        var exception = Assert.Throws<TomlException>(() => TomlDocument.Parse(Toml, characters).Dispose());
+        Assert.Contains("characters", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(TomlDocumentOptions.MaxInputLength), exception.Message, StringComparison.Ordinal);
+        exception = Assert.Throws<TomlException>(() => TomlDocument.Parse(utf8.AsMemory(), bytes).Dispose());
+        Assert.Contains("bytes", exception.Message, StringComparison.Ordinal);
+        Assert.Throws<TomlException>(() => TomlDocument.Parse(new MemoryStream(utf8), bytes).Dispose());
+        await Assert.ThrowsAsync<TomlException>(async () => (await TomlDocument.ParseAsync(new MemoryStream(utf8), bytes, TestContext.Current.CancellationToken)).Dispose());
+        Assert.Throws<TomlException>(() => Nodes.TomlTable.Parse(Toml, characters));
+
+        using (var document = TomlDocument.Parse(Toml, characters with { MaxInputLength = Toml.Length }))
+        {
+            Assert.Equal("é", document.RootElement.GetProperty("a").GetString());
+        }
+
+        // The string limit counts characters, so the UTF-8 length of the document does not matter
+        TomlDocument.Parse(Toml, bytes).Dispose();
+        TomlDocument.Parse(utf8.AsMemory(), bytes with { MaxInputLength = utf8.Length }).Dispose();
+        TomlDocument.Parse(new MemoryStream(utf8), bytes with { MaxInputLength = utf8.Length }).Dispose();
+        (await TomlDocument.ParseAsync(new MemoryStream(utf8), bytes with { MaxInputLength = utf8.Length }, TestContext.Current.CancellationToken)).Dispose();
+    }
+
+    [Fact]
+    public void MaxInputLength_EndlessStream_StopsReading()
+    {
+        using var stream = new EndlessStream();
+        Assert.Throws<TomlException>(() => TomlDocument.Parse(stream, new TomlDocumentOptions { MaxInputLength = 100_000 }).Dispose());
+        Assert.Equal(100_001, stream.BytesRead);
+    }
+
+    [Fact]
+    public void MaxInputLength_Negative_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TomlDocumentOptions { MaxInputLength = -1 });
+    }
+
+    private sealed class EndlessStream : Stream
+    {
+        public long BytesRead { get; private set; }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            buffer.AsSpan(offset, count).Fill((byte)'#');
+            BytesRead += count;
+            return count;
+        }
+
+        public override void Flush() => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Fact]
     public void Error_ReportsTheLocation()
     {
         var exception = Assert.Throws<TomlException>(() => TomlDocument.Parse("a = 1\né = 2\nb = 1\nb = 2", new TomlDocumentOptions { SourceName = "file.toml" }).Dispose());

@@ -69,5 +69,6 @@ ones of its global object: a page that replaces or patches them (e.g. `WeakMap.p
 does not see the internal state of these objects, such as the body of an opaque response. The same applies to the
 other parts of the platform that run JavaScript code in the page: `structuredClone()` and `postMessage()` (which do not
 expose the key material of a non-extractable `CryptoKey`), `WebAssembly.compileStreaming()`, the promises returned by
-the web APIs, and the iterators of the interfaces. These APIs also call the original methods of the interfaces (e.g.
+the web APIs, the errors that they throw, the observable arrays (e.g. `document.adoptedStyleSheets`), and the iterators
+of the interfaces and of the file system directories. These APIs also call the original methods of the interfaces (e.g.
 `Headers.prototype.append` or the getters of `AbortSignal`), not the ones that the page replaced.

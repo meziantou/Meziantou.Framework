@@ -44,8 +44,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     private TValue ParseCssStream(TValue operation, TValue stream, TValue options, bool decodeAsStyleSheet)
     {
         _parseCssStream ??= EvaluateBuiltIn("""
-            (function (operation, stream, options, readAllBytes, decode) {
-              return new Promise((resolve, reject) => {
+            (function (intrinsics, operation, stream, options, readAllBytes, decode) {
+              // The intrinsic %Promise% (Intrinsics.js), not the Promise property of the global object, which the page can replace
+              return new intrinsics.Promise_((resolve, reject) => {
                 readAllBytes(stream, (bytes) => {
                   try {
                     resolve(operation(decode(bytes), options));
@@ -70,6 +71,6 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             return adapter.FromString(WebEncodingRegistry.CreateDecoder(WebEncodingId.Utf8).DecodeToString(withoutBom));
         });
 
-        return adapter.Call(_parseCssStream, adapter.Undefined, [operation, record, options, adapter.Get(fetchSupport, Key("readAllBytes")), decode]);
+        return adapter.Call(_parseCssStream, adapter.Undefined, [BuiltInIntrinsics, operation, record, options, adapter.Get(fetchSupport, Key("readAllBytes")), decode]);
     }
 }

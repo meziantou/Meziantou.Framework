@@ -43,6 +43,12 @@
     ownKeys: Reflect.ownKeys,
     ReflectSet: Reflect.set,
     ReflectConstruct: Reflect.construct,
+    ReflectGet: Reflect.get,
+    ReflectHas: Reflect.has,
+    ReflectGetOwnPropertyDescriptor: Reflect.getOwnPropertyDescriptor,
+    ReflectDefineProperty: Reflect.defineProperty,
+    ReflectDeleteProperty: Reflect.deleteProperty,
+    ReflectGetPrototypeOf: Reflect.getPrototypeOf,
     ReflectSetPrototypeOf: Reflect.setPrototypeOf,
     Proxy_: Proxy,
     ObjectPreventExtensions: Object.preventExtensions,
@@ -124,6 +130,7 @@
     arrayValues: arrayPrototype.values,
     arrayForEach: arrayPrototype.forEach,
     IteratorPrototype: getPrototypeOf(getPrototypeOf(arrayPrototype[Symbol.iterator]())),
+    AsyncIteratorPrototype: getPrototypeOf(getPrototypeOf(async function* () {}).prototype),
     Function_: Function,
     ErrorPrototype: Error.prototype,
 
@@ -184,6 +191,8 @@
     },
     // https://webidl.spec.whatwg.org/#a-promise-resolved-with
     resolvePromise: (value) => apply(promiseResolve, PromiseConstructor, [value]),
+    // https://webidl.spec.whatwg.org/#a-promise-rejected-with
+    rejectPromise: (reason) => apply(promiseReject, PromiseConstructor, [reason]),
     // https://webidl.spec.whatwg.org/#mark-a-promise-as-handled: a reaction that does nothing handles the rejection
     markAsHandled: (promise) => { apply(promiseThen, promise, [undefined, noop]); },
     // Adds the reactions to a promise: false when the value is not a promise (Promise.prototype.then throws a TypeError)

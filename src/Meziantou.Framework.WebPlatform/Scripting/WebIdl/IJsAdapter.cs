@@ -465,14 +465,14 @@ public interface IJsAdapter<TValue>
 
     /// <summary>
     /// Creates an <c>ArrayBuffer</c> containing a copy of <paramref name="bytes"/> in the current realm. The default
-    /// implementation constructs it with the <c>ArrayBuffer</c> and <c>Uint8Array</c> constructors of the global object.
+    /// implementation constructs it with the intrinsic <c>ArrayBuffer</c> and <c>Uint8Array</c> constructors of the realm.
     /// </summary>
     TValue CreateArrayBuffer(ReadOnlySpan<byte> bytes)
     {
-        var global = GetGlobalObject(CurrentRealm);
-        var arrayBufferConstructor = Get(global, FromString("ArrayBuffer"));
+        var intrinsics = GetRealmIntrinsics();
+        var arrayBufferConstructor = Get(intrinsics, FromString("ArrayBuffer_"));
         var buffer = Construct(arrayBufferConstructor, [FromNumber(bytes.Length)], arrayBufferConstructor);
-        var uint8ArrayConstructor = Get(global, FromString("Uint8Array"));
+        var uint8ArrayConstructor = Get(intrinsics, FromString("Uint8Array_"));
         var view = Construct(uint8ArrayConstructor, [buffer], uint8ArrayConstructor);
         for (var i = 0; i < bytes.Length; i++)
         {
@@ -569,7 +569,10 @@ public interface IJsAdapter<TValue>
     /// </summary>
     TValue CreateArrayBufferView(JsBufferKind kind, TValue buffer, int byteOffset, int length)
     {
-        var constructor = Get(GetGlobalObject(CurrentRealm), FromString(JsBufferSource.GetName(kind)));
+        var name = JsBufferSource.GetName(kind);
+        var constructor = JsRealmIntrinsics.TryGet(CurrentRealm, out var intrinsics)
+            ? Get(kind == JsBufferKind.DataView ? (TValue)intrinsics : Get((TValue)intrinsics, FromString("typedArrayConstructors")), FromString(kind == JsBufferKind.DataView ? "DataView_" : name))
+            : Get(GetGlobalObject(CurrentRealm), FromString(name));
         return Construct(constructor, [buffer, FromNumber(byteOffset), FromNumber(length)], constructor);
     }
 
@@ -599,18 +602,20 @@ public interface IJsAdapter<TValue>
 
         // A Proxy: the [[Construct]] of an ordinary function would get NewTarget.prototype before calling the constructor
         var create = EvaluateBuiltIn(CurrentRealm, """
-            (function (name, length, construct) {
+            (function (intrinsics, name, length, construct) {
               'use strict';
+              const { defineProperty, Proxy_ } = intrinsics;
               const f = function () {};
-              Object.defineProperty(f, 'length', { value: length });
-              Object.defineProperty(f, 'name', { value: name });
-              return new Proxy(f, {
+              defineProperty(f, 'length', { __proto__: null, value: length });
+              defineProperty(f, 'name', { __proto__: null, value: name });
+              return new Proxy_(f, {
+                __proto__: null,
                 apply: (target, thisArgument, args) => construct(undefined, args),
                 construct: (target, args, newTarget) => construct(newTarget, args),
               });
             })
             """);
-        return Call(create, Undefined, [FromString(name), FromNumber(length), construct]);
+        return Call(create, Undefined, [GetRealmIntrinsics(), FromString(name), FromNumber(length), construct]);
     }
 
     /// <summary>
@@ -625,24 +630,63 @@ public interface IJsAdapter<TValue>
     {
         var platformObject = CreatePlatformObject(prototype, target, handler);
         var create = EvaluateBuiltIn(CurrentRealm, """
-            (function (target, call) {
-              return new Proxy(() => {}, {
-                apply(t, thisArg, args) { return call(...args); },
-                get(t, p, r) { return Reflect.get(target, p, target); },
-                set(t, p, v, r) { return Reflect.set(target, p, v, target); },
-                has(t, p) { return Reflect.has(target, p); },
-                ownKeys(t) { return Reflect.ownKeys(target); },
-                getOwnPropertyDescriptor(t, p) { return Reflect.getOwnPropertyDescriptor(target, p); },
-                defineProperty(t, p, d) { return Reflect.defineProperty(target, p, d); },
-                deleteProperty(t, p) { return Reflect.deleteProperty(target, p); },
-                getPrototypeOf(t) { return Reflect.getPrototypeOf(target); },
-                setPrototypeOf(t, proto) { return Reflect.setPrototypeOf(target, proto); },
+            (function (intrinsics, target, call) {
+              const {
+                apply, Proxy_, ReflectGet, ReflectSet, ReflectHas, ownKeys, ReflectGetOwnPropertyDescriptor, ReflectDefineProperty, ReflectDeleteProperty,
+                ReflectGetPrototypeOf, ReflectSetPrototypeOf,
+              } = intrinsics;
+              return new Proxy_(() => {}, {
+                __proto__: null,
+                apply(t, thisArg, args) { return apply(call, undefined, args); },
+                get(t, p, r) { return ReflectGet(target, p, target); },
+                set(t, p, v, r) { return ReflectSet(target, p, v, target); },
+                has(t, p) { return ReflectHas(target, p); },
+                ownKeys(t) { return ownKeys(target); },
+                getOwnPropertyDescriptor(t, p) { return ReflectGetOwnPropertyDescriptor(target, p); },
+                defineProperty(t, p, d) { return ReflectDefineProperty(target, p, d); },
+                deleteProperty(t, p) { return ReflectDeleteProperty(target, p); },
+                getPrototypeOf(t) { return ReflectGetPrototypeOf(target); },
+                setPrototypeOf(t, proto) { return ReflectSetPrototypeOf(target, proto); },
                 preventExtensions(t) { return false; },
               });
             })
             """);
-        return Call(create, Undefined, [platformObject, CreateFunction("call", 0, call)]);
+        return Call(create, Undefined, [GetRealmIntrinsics(), platformObject, CreateFunction("call", 0, call)]);
     }
+
+    /// <summary>
+    /// Returns the intrinsics of the current realm used by the default implementations: the object of Intrinsics.js for the
+    /// realms of the platform, read when the realm was created (before the scripts of the page can replace the properties of
+    /// the global object), else an object of the same shape with the current properties of the global object.
+    /// </summary>
+    private TValue GetRealmIntrinsics()
+    {
+        if (JsRealmIntrinsics.TryGet(CurrentRealm, out var intrinsics))
+            return (TValue)intrinsics;
+
+        return EvaluateBuiltIn(CurrentRealm, """
+            ({
+              __proto__: null, apply: Reflect.apply, defineProperty: Object.defineProperty, Proxy_: Proxy, ArrayBuffer_: ArrayBuffer, Uint8Array_: Uint8Array,
+              ReflectGet: Reflect.get, ReflectSet: Reflect.set, ReflectHas: Reflect.has, ownKeys: Reflect.ownKeys,
+              ReflectGetOwnPropertyDescriptor: Reflect.getOwnPropertyDescriptor, ReflectDefineProperty: Reflect.defineProperty,
+              ReflectDeleteProperty: Reflect.deleteProperty, ReflectGetPrototypeOf: Reflect.getPrototypeOf, ReflectSetPrototypeOf: Reflect.setPrototypeOf,
+            })
+            """);
+    }
+}
+
+/// <summary>
+/// The intrinsics of the realms of the platform (the object of Intrinsics.js, see <see cref="WebIdlRealm{TAdapter, TValue}.GetIntrinsic"/>),
+/// by engine realm: the default implementations of <see cref="IJsAdapter{TValue}"/> use them instead of the properties of
+/// the global object, which the page can replace.
+/// </summary>
+internal static class JsRealmIntrinsics
+{
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> Intrinsics = [];
+
+    public static void Register(object realm, object intrinsics) => Intrinsics.AddOrUpdate(realm, intrinsics);
+
+    public static bool TryGet(object realm, [NotNullWhen(true)] out object? intrinsics) => Intrinsics.TryGetValue(realm, out intrinsics);
 }
 
 /// <summary>A JavaScript function in a boxed union value (a member type that is a callback function).</summary>

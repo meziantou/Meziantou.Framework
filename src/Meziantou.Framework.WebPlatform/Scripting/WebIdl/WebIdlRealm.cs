@@ -53,6 +53,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         // Read before any script of the page runs: the scripts of the implementation are evaluated later, when the page
         // may have patched the global object
         BuiltInIntrinsics = EvaluateBuiltIn(s_intrinsicsScript ??= LoadEmbeddedScript("Meziantou.Framework.WebPlatform.Scripting.WebIdl.Intrinsics.js"));
+        JsRealmIntrinsics.Register(engineRealm, BuiltInIntrinsics);
     }
 
     /// <summary>Gets the bindings of the engine.</summary>
@@ -1256,8 +1257,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         }
         catch (Exception ex) when (Adapter.TryGetThrownValue(ex, out TValue? reason))
         {
-            var promiseConstructor = Adapter.Get(Global, Key("Promise"));
-            return Adapter.Call(Adapter.Get(promiseConstructor, Key("reject")), promiseConstructor, [reason]);
+            return Adapter.Call(_promiseReject ??= GetIntrinsic("rejectPromise"), Adapter.Undefined, [reason]);
         }
     }
 
@@ -1269,8 +1269,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         }
         catch (Exception ex) when (Adapter.TryGetThrownValue(ex, out TValue? reason))
         {
-            var promiseConstructor = Adapter.Get(Global, Key("Promise"));
-            return Adapter.Call(Adapter.Get(promiseConstructor, Key("reject")), promiseConstructor, [reason]);
+            return Adapter.Call(_promiseReject ??= GetIntrinsic("rejectPromise"), Adapter.Undefined, [reason]);
         }
     }
 
@@ -1737,7 +1736,17 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
     /// <summary>Creates an error object of this realm (e.g. <c>TypeError</c>).</summary>
     public TValue CreateError(string constructorName, string message)
-        => Adapter.Construct(Adapter.Get(Global, Key(constructorName)), [Adapter.FromString(message)], Adapter.Get(Global, Key(constructorName)));
+    {
+        // The intrinsic constructor (e.g. %TypeError%), not the property of the global object, which the page can replace;
+        // a constructor that is not an intrinsic of Intrinsics.js is the property of the global object
+        var constructor = GetIntrinsic(constructorName + "_");
+        if (!Adapter.IsCallable(constructor))
+        {
+            constructor = Adapter.Get(Global, Key(constructorName));
+        }
+
+        return Adapter.Construct(constructor, [Adapter.FromString(message)], constructor);
+    }
 
     /// <summary>Converts a .NET exception thrown by the DOM to the JavaScript exception a browser would throw.</summary>
     public Exception ToJsException(Exception exception)
@@ -2067,20 +2076,21 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
         if (task.IsCompleted)
         {
-            var promiseConstructor = Adapter.Get(Global, Key("Promise"));
+            // The intrinsic %Promise% (not the Promise property of the global object, which the page can replace)
+            var rejectPromise = _promiseReject ??= GetIntrinsic("rejectPromise");
             TValue result;
             if (task.IsFaulted)
             {
                 var reason = ToJsError(task.Exception!.InnerException!);
-                result = Adapter.RunInRealm(EngineRealm, () => Adapter.Call(Adapter.Get(promiseConstructor, Key("reject")), promiseConstructor, [reason]));
+                result = Adapter.RunInRealm(EngineRealm, () => Adapter.Call(rejectPromise, Adapter.Undefined, [reason]));
             }
             else if (task.IsCanceled)
             {
-                result = Adapter.Call(Adapter.Get(promiseConstructor, Key("reject")), promiseConstructor, [CreateError("Error", "The operation was canceled")]);
+                result = Adapter.Call(rejectPromise, Adapter.Undefined, [CreateError("Error", "The operation was canceled")]);
             }
             else
             {
-                result = Adapter.Call(Adapter.Get(promiseConstructor, Key("resolve")), promiseConstructor, [ConvertResult()]);
+                result = Adapter.Call(_promiseResolve ??= GetIntrinsic("resolvePromise"), Adapter.Undefined, [ConvertResult()]);
             }
 
             if (PromiseSlots.Contains(task))
@@ -2196,7 +2206,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// <summary>Defines a legacy callback interface object (https://webidl.spec.whatwg.org/#legacy-callback-interface-object), e.g. NodeFilter.</summary>
     internal void DefineLegacyCallbackInterface(string name, (string Name, TValue Value)[] constants)
     {
-        var interfaceObject = EvaluateBuiltIn($"({{ {name}() {{ throw new TypeError(\"Illegal constructor\"); }} }}).{name}");
+        // A method (it is not a constructor) that throws the intrinsic %TypeError% (the interface object can be called after the
+        // page replaced the TypeError property of the global object)
+        var interfaceObject = Adapter.Call(EvaluateBuiltIn($"(function (TypeError) {{ return ({{ {name}() {{ throw new TypeError(\"Illegal constructor\"); }} }}).{name}; }})"), Adapter.Undefined, [GetIntrinsic("TypeError_")]);
         foreach (var (constantName, value) in constants)
         {
             Adapter.DefineOwnProperty(interfaceObject, Key(constantName), JsPropertyDescriptor<TValue>.Data(value, writable: false, enumerable: true, configurable: false));

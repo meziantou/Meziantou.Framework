@@ -372,6 +372,29 @@ public sealed class CrossOriginPolicyTests : IDisposable
         Assert.Equal("resolved:constructor", document.Title);
     }
 
+    // The values that the platform creates (errors, promises, observable arrays...) use the intrinsics of the realm, not the
+    // properties of the global object that the page replaced
+    [Theory]
+    [InlineData("Array.prototype.slice = function () { throw new Error('patched'); }; const sheet = new CSSStyleSheet(); document.adoptedStyleSheets[0] = sheet; document.title = String(document.adoptedStyleSheets.length === 1 && document.adoptedStyleSheets[0] === sheet);")]
+    [InlineData("Object.defineProperty(Array.prototype, '0', { set() { throw new Error('patched'); }, configurable: true }); const sheet = new CSSStyleSheet(); document.adoptedStyleSheets = []; document.adoptedStyleSheets[0] = sheet; delete Array.prototype[0]; document.title = String(document.adoptedStyleSheets[0] === sheet);")]
+    [InlineData("const Original = TypeError; window.TypeError = function () { return { forged: true }; }; try { new Event(); } catch (e) { document.title = String(e instanceof Original); }")]
+    [InlineData("const Original = TypeError; window.TypeError = function () { return { forged: true }; }; try { NodeFilter(); } catch (e) { document.title = String(e instanceof Original); }")]
+    [InlineData("customElements.define('x-element', class extends HTMLElement { }); const Original = Promise; window.Promise = { resolve: () => 'forged', reject: () => 'forged' }; document.title = String(customElements.whenDefined('x-element') instanceof Original);")]
+    public void PatchedGlobals_DoNotChangeTheValuesOfThePlatform(string script)
+    {
+        var document = LoadAndWaitForTitle($$"""
+            <script>
+              try {
+                {{script}}
+              } catch (e) {
+                document.title = 'error:' + e;
+              }
+            </script>
+            """);
+
+        Assert.Equal("true", document.Title);
+    }
+
     // https://html.spec.whatwg.org/multipage/nav-history-apis.html#dom-location-href: the members of a Location object check
     // the origin of its relevant document, the active document of its browsing context, which is not the document of the
     // window when the window is in the back/forward cache

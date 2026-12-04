@@ -213,49 +213,58 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         });
 
         var create = EvaluateBuiltIn("""
-            (function (getItems, setItems) {
+            (function (intrinsics, getItems, setItems) {
+              // The intrinsics of the realm (Intrinsics.js): the array is created on first access, after the page may have
+              // patched the global object (e.g. Array.prototype.slice or a setter of Array.prototype for an index). The items
+              // are defined as data properties, without the iterators.
+              const {
+                defineProperty, String_, Number_, RangeError_, Proxy_, ReflectGet, ReflectSet, ReflectHas, ownKeys, ReflectGetOwnPropertyDescriptor,
+                ReflectDefineProperty, ReflectDeleteProperty,
+              } = intrinsics;
+              const setIndex = (array, index, value) => defineProperty(array, index, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
+              const copyOf = (array, length) => { const copy = []; for (let i = 0; i < length; i++) setIndex(copy, i, array[i]); return copy; };
               const backing = [];
-              const refresh = () => { const items = getItems(); backing.length = 0; for (const item of items) backing.push(item); };
-              const isIndex = p => typeof p === 'string' && String(p >>> 0) === p && (p >>> 0) !== 4294967295;
+              const refresh = () => { const items = getItems(); backing.length = 0; for (let i = 0; i < items.length; i++) setIndex(backing, i, items[i]); };
+              const isIndex = p => typeof p === 'string' && String_(p >>> 0) === p && (p >>> 0) !== 4294967295;
               refresh();
               // The handler has no prototype: the traps that are not defined must not be looked up in Object.prototype
-              return new Proxy(backing, {
+              return new Proxy_(backing, {
                 __proto__: null,
-                get(t, p, r) { refresh(); return Reflect.get(t, p, r); },
-                has(t, p) { refresh(); return Reflect.has(t, p); },
-                ownKeys(t) { refresh(); return Reflect.ownKeys(t); },
-                getOwnPropertyDescriptor(t, p) { refresh(); return Reflect.getOwnPropertyDescriptor(t, p); },
+                get(t, p, r) { refresh(); return ReflectGet(t, p, r); },
+                has(t, p) { refresh(); return ReflectHas(t, p); },
+                ownKeys(t) { refresh(); return ownKeys(t); },
+                getOwnPropertyDescriptor(t, p) { refresh(); return ReflectGetOwnPropertyDescriptor(t, p); },
                 defineProperty(t, p, d) {
-                  if (p !== 'length' && !isIndex(p)) return Reflect.defineProperty(t, p, d);
+                  if (p !== 'length' && !isIndex(p)) return ReflectDefineProperty(t, p, d);
                   refresh();
-                  const copy = t.slice();
-                  if (p === 'length') copy.length = d.value; else { if ((p >>> 0) > copy.length) return false; copy[p >>> 0] = d.value; }
+                  const copy = copyOf(t, t.length);
+                  if (p === 'length') copy.length = d.value; else { if ((p >>> 0) > copy.length) return false; setIndex(copy, p >>> 0, d.value); }
                   setItems(copy);
                   refresh();
                   return true;
                 },
                 set(t, p, v, r) {
-                  if (p !== 'length' && !isIndex(p)) return Reflect.set(t, p, v, r);
+                  if (p !== 'length' && !isIndex(p)) return ReflectSet(t, p, v, r);
                   refresh();
-                  const copy = t.slice();
+                  const copy = copyOf(t, t.length);
                   if (p === 'length') {
-                    const length = Number(v);
-                    if (length !== (length >>> 0)) throw new RangeError('Invalid array length');
+                    const length = Number_(v);
+                    if (length !== (length >>> 0)) throw new RangeError_('Invalid array length');
                     if (length > copy.length) return false;
                     copy.length = length;
                   } else {
                     if ((p >>> 0) > copy.length) return false;
-                    copy[p >>> 0] = v;
+                    setIndex(copy, p >>> 0, v);
                   }
                   setItems(copy);
                   refresh();
                   return true;
                 },
                 deleteProperty(t, p) {
-                  if (!isIndex(p)) return Reflect.deleteProperty(t, p);
+                  if (!isIndex(p)) return ReflectDeleteProperty(t, p);
                   refresh();
                   if ((p >>> 0) !== t.length - 1) return false;
-                  const copy = t.slice(0, t.length - 1);
+                  const copy = copyOf(t, t.length - 1);
                   setItems(copy);
                   refresh();
                   return true;
@@ -263,7 +272,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
               });
             })
             """);
-        var proxy = Adapter.Call(create, Adapter.Undefined, [getItemsFunction, setItemsFunction]);
+        var proxy = Adapter.Call(create, Adapter.Undefined, [BuiltInIntrinsics, getItemsFunction, setItemsFunction]);
         arrays[attributeName] = proxy;
         return proxy;
     }

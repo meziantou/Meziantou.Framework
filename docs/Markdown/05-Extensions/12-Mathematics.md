@@ -102,5 +102,6 @@ These are errors:
 - `\gdef`, `\global`, `\edef` and the conditions of TeX: a formula does not change the next ones.
 - `\ce` and `\pu` of mhchem, `prooftree`, `\multicolumn`, `\cline`, `\reflectbox` and `\rotatebox`.
 
-A formula has at most 256 nested constructs, 1,000 macro expansions and 65,536 characters of expanded macros. Past
-them, the rest of the formula is an error. A length is at most 100 em.
+A formula has at most 256 nested constructs. A document has at most 1,000 macro expansions and 65,536 characters of
+expanded macros, shared by all its formulas: the output of the macros does not grow with the number of formulas. Past
+them, the rest of the formula is an error, and so is each next formula from its first macro. A length is at most 100 em.

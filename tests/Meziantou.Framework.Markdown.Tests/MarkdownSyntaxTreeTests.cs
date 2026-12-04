@@ -366,6 +366,26 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Contains("Too many macro expansions", exception.Message);
     }
 
+    // A formula that stays just under the limits: 273 expansions to 61,984 characters, which write about 620 KB of MathML
+    private static readonly string FormulaUnderTheMacroLimits = "$\\def\\a{" + new string('x', 240) + "}\\def\\b{" + string.Concat(Enumerable.Repeat("\\a", 16)) + "}\\def\\c{" + string.Concat(Enumerable.Repeat("\\b", 16)) + "}\\c$";
+
+    [Fact]
+    public void MathML_MacroExpansionIsLimitedPerDocument()
+    {
+        var formula = ToMathML(FormulaUnderTheMacroLimits);
+        Assert.DoesNotContain("<merror>", formula);
+        Assert.HasCountGreaterThan(600_000, formula);
+
+        // The formulas of a document share the limits, also the formulas of the cells of a table
+        var markdown = string.Join("\n\n", Enumerable.Repeat(FormulaUnderTheMacroLimits, 50)) + "\n\n| a |\n| - |\n| " + FormulaUnderTheMacroLimits + " |\n";
+        var html = ToMathML(markdown, extensions: MarkdownExtensions.Mathematics | MarkdownExtensions.PipeTables);
+        Assert.HasCountLessThan(2 * formula.Length, html);
+        Assert.Equal(50, html.Split("<merror>").Length - 1);
+
+        var exception = Assert.Throws<MarkdownMathException>(() => ToMathML(FormulaUnderTheMacroLimits + "\n\n" + FormulaUnderTheMacroLimits, MarkdownMathRendering.MathMLStrict));
+        Assert.Contains("Too many macro expansions", exception.Message);
+    }
+
     [Fact]
     public void MathML_MacroThatNestsItselfReachesTheNestingLimit()
     {

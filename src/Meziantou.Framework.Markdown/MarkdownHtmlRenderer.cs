@@ -1831,10 +1831,14 @@ public static class MarkdownHtmlRenderer
 
         private bool WritesMathML => !PlainText && rendererOptions.MathRendering is not MarkdownMathRendering.Latex;
 
+        // The macro expansions of the formulas of the document, which the writers of the cells of the tables share
+        private LatexMacroBudget? _macroBudget;
+
         // The formula is converted before it is written
         private void WriteMathML(MarkdownSyntaxNode node, string math, bool block)
         {
-            var nodes = LatexMathParser.Parse(math, rendererOptions.MathRendering is MarkdownMathRendering.MathMLStrict, node.Span, block);
+            _macroBudget ??= new LatexMacroBudget();
+            var nodes = LatexMathParser.Parse(math, rendererOptions.MathRendering is MarkdownMathRendering.MathMLStrict, node.Span, block, _macroBudget);
             Markup.Append("<math");
             AppendAttributes(node, leadingClasses: "math", renderedAttributes: MathAttributes);
             Markup.Append(block ? " display=\"block\">" : ">");
@@ -1850,8 +1854,9 @@ public static class MarkdownHtmlRenderer
         {
             var content = cell.Content;
 
-            // The footnotes of the document, which the references of the cell are numbered with, are found once for all the cells
-            using var writer = new Writer(content.GetText().Length, content.Options, rendererOptions) { PlainText = PlainText, _footnotes = _footnotes };
+            // The footnotes of the document, which the references of the cell are numbered with, are found once for all the cells. The
+            // formulas of the cells count in the macro expansions of the document.
+            using var writer = new Writer(content.GetText().Length, content.Options, rendererOptions) { PlainText = PlainText, _footnotes = _footnotes, _macroBudget = _macroBudget };
             try
             {
                 return RenderCell(writer, content);
@@ -1864,6 +1869,7 @@ public static class MarkdownHtmlRenderer
             finally
             {
                 _footnotes ??= writer._footnotes;
+                _macroBudget ??= writer._macroBudget;
             }
         }
 

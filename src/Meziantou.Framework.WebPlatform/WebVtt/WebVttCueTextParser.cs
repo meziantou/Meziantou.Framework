@@ -151,6 +151,12 @@ internal sealed class WebVttNode(WebVttNodeKind kind)
 /// <summary>The WebVTT cue text parsing rules (https://w3c.github.io/webvtt/#cue-text-parsing-rules).</summary>
 internal static class WebVttCueTextParser
 {
+    /// <summary>
+    /// The maximum nesting of the internal node objects: the start tags that would nest deeper are ignored, so that the trees
+    /// (and the DOM trees built from them) are processed without overflowing the stack.
+    /// </summary>
+    internal const int MaxNestingDepth = 256;
+
     private enum TokenKind
     {
         String,
@@ -175,6 +181,7 @@ internal static class WebVttCueTextParser
     {
         var result = new WebVttNode(WebVttNodeKind.List);
         var current = result;
+        var depth = 0;
         var languageStack = new List<string>();
         if (language is not null)
         {
@@ -213,7 +220,7 @@ internal static class WebVttCueTextParser
                         _ => null,
                     };
 
-                    if (nodeKind is not { } internalKind)
+                    if (nodeKind is not { } internalKind || depth >= MaxNestingDepth)
                         break;
 
                     if (internalKind == WebVttNodeKind.Language)
@@ -231,6 +238,7 @@ internal static class WebVttCueTextParser
 
                     current.Append(node);
                     current = node;
+                    depth++;
                     break;
                 }
 
@@ -244,15 +252,18 @@ internal static class WebVttCueTextParser
                         || (value == "v" && current.Kind == WebVttNodeKind.Voice))
                     {
                         current = current.Parent!;
+                        depth--;
                     }
                     else if (value == "lang" && current.Kind == WebVttNodeKind.Language)
                     {
                         current = current.Parent!;
+                        depth--;
                         languageStack.RemoveAt(languageStack.Count - 1);
                     }
                     else if (value == "ruby" && current.Kind == WebVttNodeKind.RubyText)
                     {
                         current = current.Parent!.Parent!;
+                        depth -= 2;
                     }
 
                     break;

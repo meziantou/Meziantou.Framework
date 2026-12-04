@@ -365,6 +365,29 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
+    private static readonly Lazy<Document> WebVttDocument = new(() => HtmlDocumentParser.ParseDocument(""));
+
+    /// <summary>The nesting depth of the internal node objects of a cue text.</summary>
+    private static int GetWebVttNodeDepth(WebVttNode root)
+    {
+        var maxDepth = 0;
+        var stack = new Stack<(WebVttNode Node, int Depth)>();
+        stack.Push((root, 0));
+        while (stack.TryPop(out var item))
+        {
+            maxDepth = Math.Max(maxDepth, item.Depth);
+            foreach (var child in item.Node.Children)
+            {
+                if (!child.IsLeaf)
+                {
+                    stack.Push((child, item.Depth + 1));
+                }
+            }
+        }
+
+        return maxDepth;
+    }
+
     /// <summary>Parses a WebVTT file (an option byte gives the chunks) in one call and in chunks, and the text of its cues.</summary>
     public static void WebVttFile(ReadOnlySpan<byte> data)
     {
@@ -394,7 +417,9 @@ public static partial class WebPlatformFuzzTargets
         foreach (var cue in cues)
         {
             FuzzAssert.True(double.IsFinite(cue.StartTime) && cue.StartTime >= 0, $"The cue starts at {cue.StartTime}");
-            _ = WebVttCueTextParser.Parse(cue.Text, "en");
+            var nodes = WebVttCueTextParser.Parse(cue.Text, "en");
+            FuzzAssert.True(GetWebVttNodeDepth(nodes) <= WebVttCueTextParser.MaxNestingDepth, "The cue text nodes are nested deeper than the limit");
+            _ = nodes.ToDocumentFragment(WebVttDocument.Value);
 
             // A timestamp written by the serializer of the cues reads as the same time
             if (cue.StartTime < 1e9)

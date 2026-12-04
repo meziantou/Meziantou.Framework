@@ -13,6 +13,8 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 public static partial class ImagingFuzzTargets
 {
     private const int InflateOutputLimit = 1 << 20;
+    private const int InflateGuardLength = 64;
+    private const byte InflateGuardByte = 0xCD;
 
     private static string[] InflateTokens =>
     [
@@ -35,19 +37,23 @@ public static partial class ImagingFuzzTargets
         if (input.Length == 0)
             return;
 
+        // The output is followed by guard bytes: the decoder never writes after it
         var inflater = new DeflateInflater();
-        var output = new byte[data.Length];
+        var guarded = new byte[data.Length + InflateGuardLength];
+        guarded.AsSpan(data.Length).Fill(InflateGuardByte);
+        var output = guarded.AsSpan(0, data.Length);
         var status = inflater.DecompressZlib(input, output, out var consumed, out var written);
         FuzzAssert.True(status == InflateStatus.Done, "The zlib datastream of ZLibStream does not decompress");
         FuzzAssert.True(consumed == input.Length && written == data.Length, "The zlib datastream does not end where ZLibStream ends it");
-        FuzzAssert.True(output.AsSpan().SequenceEqual(data), "The decompressed bytes differ from the data");
+        FuzzAssert.True(output.SequenceEqual(data), "The decompressed bytes differ from the data");
+        FuzzAssert.True(guarded.AsSpan(data.Length).IndexOfAnyExcept(InflateGuardByte) < 0, "The decoder writes after the output");
 
         // One byte short of the output: the decoder fills it and reports that the data goes on
         if (data.Length > 0)
         {
-            status = inflater.DecompressZlib(input, output.AsSpan(0, data.Length - 1), out _, out written);
+            status = inflater.DecompressZlib(input, output[..^1], out _, out written);
             FuzzAssert.True(status == InflateStatus.DestinationTooSmall && written == data.Length - 1, "A short output is not reported as too small");
-            FuzzAssert.True(output.AsSpan(0, written).SequenceEqual(data[..written]), "The bytes of a short output differ from the data");
+            FuzzAssert.True(output[..written].SequenceEqual(data[..written]), "The bytes of a short output differ from the data");
         }
 
         // Truncated: never a complete datastream

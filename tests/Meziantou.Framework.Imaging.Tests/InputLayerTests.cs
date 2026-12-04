@@ -468,6 +468,38 @@ public sealed class InputLayerTests
     }
 
     [Theory]
+    [InlineData("1bbdff1f00")]
+    [InlineData("4b1cbdff1f00")]
+    [InlineData("4b4c1cbdff1f00")]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void DeflateInflaterDoesNotWriteAfterTheOutput(string fixedBlockHex)
+    {
+        // A stored block of 32768 bytes, then a fixed block of 0, 1 or 2 literals 'a' and 258 bytes at distance 32768: the
+        // fast loop copies the match by 32 bytes (288 bytes), which stays in outputs of every length
+        var block = new byte[32768];
+        new Random(9).NextBytes(block);
+        var fixedBlock = Convert.FromHexString(fixedBlockHex);
+        var literals = fixedBlock.Length - 5;
+        byte[] data = [0x00, 0x00, 0x80, 0xFF, 0x7F, .. block, .. fixedBlock, .. new byte[16]];
+        byte[] expected = [.. block, .. Enumerable.Repeat((byte)'a', literals), .. block.AsSpan(literals, 258)];
+        Assert.Equal(expected, InflateWithDeflateStream(data));
+
+        for (var length = expected.Length; length <= expected.Length + 64; length++)
+        {
+            var buffer = new byte[length + 64];
+            buffer.AsSpan(length).Fill(0xCD);
+            var inflater = new DeflateInflater();
+            inflater.Reset();
+            var consumed = 0;
+            var written = 0;
+            var status = inflater.Decode(data, ref consumed, buffer.AsSpan(0, length), ref written, partialMatches: true);
+            Assert.Equal(InflateStatus.Done, status);
+            Assert.Equal(expected, buffer.AsSpan(0, written).ToArray());
+            Assert.True(buffer.AsSpan(length).IndexOfAnyExcept((byte)0xCD) < 0, $"The decoder wrote after an output of {length} bytes");
+        }
+    }
+
+    [Theory]
     [InlineData("stored-bad-length", "010300fdff616263")]
     [InlineData("block-type-3", "0700")]
     [InlineData("fixed-distance-too-far", "4b044200")]

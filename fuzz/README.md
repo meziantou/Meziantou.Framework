@@ -63,9 +63,30 @@ dotnet run --project fuzz/Meziantou.Framework.Yaml.Fuzz --framework net10.0 -- y
 dotnet run --project fuzz/Meziantou.Framework.Yaml.Fuzz --framework net10.0 -- yaml-parser --seeds seeds/
 ```
 
+### Checked builds
+
+The SharpFuzz projects and `Meziantou.Framework.Fuzzing.Tests` build the libraries they fuzz as checked builds: an
+optimized `Release` build that defines `DEBUG`, so `Debug.Assert` and the `[Conditional("DEBUG")]` methods are compiled
+in. An internal invariant that only an assertion checks then fails the fuzz run instead of passing silently, as it would
+in the `Release` build of the package.
+
+- `fuzz/Directory.Build.props` sets `CheckedBuild=true` in the projects of `fuzz/` (not in the `*.FuzzTests` projects),
+  and `fuzz/Directory.Build.targets` passes it to the projects they reference outside `fuzz/` (except the analyzers and
+  source generators, which run in the compiler). The root `Directory.Build.props` defines `DEBUG` and writes the output
+  to its own directory, `artifacts/bin/<project>/release-checked_<framework>`, so the build of a library without the
+  property is not overwritten. `/p:CheckedBuild=false` builds the fuzz projects without the assertions.
+- A failed assertion calls `Environment.FailFast`: the process ends, libfuzzer-dotnet exits from the fuzz callback, and
+  libFuzzer reports it as a crash (`fuzz target exited`) and saves the input as `crash-*`. The library cannot catch it.
+  The assertion message and its stack trace are in the log. Running the target on the input (`dotnet run ... -- <target>
+  <file>`) ends the same way, with a non-zero exit code.
+- `Meziantou.Framework.Fuzzing.Tests` replaces the trace listeners (`DebugAssertListener`), so that a failed assertion
+  fails the test of its target instead of ending the test run: it throws a `FuzzAssertionException`, and the test reports
+  it even when the library catches the exception. `LibrariesAreCheckedBuilds` checks that every `Meziantou.*` assembly the
+  targets reference is a checked build (`[assembly: AssemblyMetadata("CheckedBuild", "true")]`).
+
 ### Running a campaign
 
-libfuzzer-dotnet runs on Linux. `eng/run-fuzz.ps1` publishes the project, instruments the `Meziantou.Framework.*`
+libfuzzer-dotnet runs on Linux. `eng/run-fuzz.ps1` publishes the project (a checked build, see above), instruments the `Meziantou.Framework.*`
 assemblies with `sharpfuzz`, and fuzzes each target for a fixed time:
 
 ```bash

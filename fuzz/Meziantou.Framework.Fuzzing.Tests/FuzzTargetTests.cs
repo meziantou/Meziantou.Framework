@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.Fuzzing;
@@ -17,6 +18,7 @@ public sealed class FuzzTargetTests
     [MemberData(nameof(Targets))]
     public void SeedsAndRegressionsPass(string targetName)
     {
+        var assertions = DebugAssertListener.Capture();
         var (project, target) = FuzzProjects.Get(targetName);
         var inputs = target.Seeds().Select(seed => (Name: "seed " + seed.Name, seed.Data)).ToList();
         Assert.NotEmpty(inputs);
@@ -39,11 +41,56 @@ public sealed class FuzzTargetTests
             {
                 failures.Add($"{name}: {ex}");
             }
+
+            // A failed Debug.Assert throws, but the library may catch the exception
+            while (assertions.TryDequeue(out var assertion))
+            {
+                failures.Add($"{name}: Debug.Assert failed: {assertion}");
+            }
         }
 
         TestContext.Current.TestOutputHelper?.WriteLine($"{inputs.Count} inputs in {stopwatch.Elapsed.TotalSeconds:F1} s");
         if (failures.Count > 0)
             Assert.Fail($"{failures.Count}/{inputs.Count} inputs fail:{Environment.NewLine}{string.Join(Environment.NewLine + Environment.NewLine, failures)}");
+    }
+
+    [Fact]
+    public void LibrariesAreCheckedBuilds()
+    {
+        // The libraries are built with their Debug.Assert (CheckedBuild, fuzz/Directory.Build.props), so a broken invariant
+        // fails the seeds instead of passing silently
+        static bool IsRepositoryAssembly(AssemblyName name) => name.Name!.StartsWith("Meziantou.", StringComparison.Ordinal);
+
+        var assemblies = new HashSet<Assembly>();
+        var pending = new Queue<Assembly>(FuzzProjects.All.SelectMany(project => project.Targets).Select(target => target.Action.Method.DeclaringType!.Assembly));
+        while (pending.TryDequeue(out var assembly))
+        {
+            if (!assemblies.Add(assembly))
+                continue;
+
+            foreach (var reference in assembly.GetReferencedAssemblies().Where(IsRepositoryAssembly))
+            {
+                pending.Enqueue(Assembly.Load(reference));
+            }
+        }
+
+        Assert.Contains(assemblies, assembly => assembly.GetName().Name is "Meziantou.Framework.Imaging");
+
+        var notChecked = assemblies
+            .Where(assembly => !assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Any(attribute => attribute is { Key: "CheckedBuild", Value: "true" }))
+            .Select(assembly => assembly.GetName().Name)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        Assert.Empty(notChecked);
+    }
+
+    [Fact]
+    public void FailedDebugAssertThrows()
+    {
+        var assertions = DebugAssertListener.Capture();
+        var exception = Assert.Throws<FuzzAssertionException>(() => Debug.Assert(condition: false, "broken invariant"));
+        Assert.Contains("broken invariant", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("broken invariant", Assert.Single(assertions), StringComparison.Ordinal);
     }
 
     [Fact]

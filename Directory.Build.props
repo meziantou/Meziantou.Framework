@@ -33,6 +33,27 @@
     <UseOptimizedPublish>false</UseOptimizedPublish>
   </PropertyGroup>
 
+  <!--
+    A checked build (CheckedBuild=true) is an optimized build that keeps the assertions: DEBUG is defined, so Debug.Assert and
+    the [Conditional("DEBUG")] methods are compiled in. The SharpFuzz projects build the libraries they fuzz this way
+    (fuzz/Directory.Build.props), so that a broken invariant fails the fuzz run. The output goes to its own directory
+    (release-checked_net10.0), apart from the build of the same project without the property.
+  -->
+  <PropertyGroup Condition="'$(CheckedBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);DEBUG</DefineConstants>
+    <ArtifactsPivots>$(Configuration.ToLowerInvariant())-checked</ArtifactsPivots>
+    <ArtifactsPivots Condition="'$(TargetFramework)' != ''">$(ArtifactsPivots)_$(TargetFramework.ToLowerInvariant())</ArtifactsPivots>
+    <ArtifactsPivots Condition="'$(RuntimeIdentifier)' != ''">$(ArtifactsPivots)_$(RuntimeIdentifier.ToLowerInvariant())</ArtifactsPivots>
+    <!-- The public API does not depend on the assertions, and the build without the property generates it -->
+    <PublicApiGeneratorGenerateOnBuild>false</PublicApiGeneratorGenerateOnBuild>
+    <PublicApiGeneratorVerifyNoChangeOnBuild>false</PublicApiGeneratorVerifyNoChangeOnBuild>
+  </PropertyGroup>
+
+  <!-- Meziantou.Framework.Fuzzing.Tests checks that the fuzzed libraries are checked builds -->
+  <ItemGroup Condition="'$(CheckedBuild)' == 'true'">
+    <AssemblyMetadata Include="CheckedBuild" Value="true" />
+  </ItemGroup>
+
   <!-- disable the nullable warnings when compiling for target that haven't annotation -->
   <PropertyGroup Condition="!$(TargetFramework.StartsWith('$(LatestTargetFramework)'))">
     <NoWarn>$(NoWarn);nullable;IDE0370</NoWarn>

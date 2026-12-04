@@ -100,6 +100,8 @@ default).
 A value that cannot be parsed shows [ParsingErrorMessage](cref:Meziantou.AspNetCore.Components.InputUrl{TValue}.ParsingErrorMessage), `The {0} field must be a valid URL.` by default.
 
 URLs with the `javascript:`, `vbscript:` or `data:` scheme are always rejected, even when the value is set without the
-browser's validation. A value from this input can be rendered in an `href` without becoming a script.
+browser's validation. The scheme is read as a browser reads it: the spaces and control characters at the start are
+ignored, and tabs and line breaks are ignored anywhere, so a `javascript:` URL with a tab inside its scheme is rejected
+too. A value from this input can be rendered in an `href` without becoming a script.
 
 [InputGuid](cref:Meziantou.AspNetCore.Components.InputGuid{TValue}) and [InputUrl](cref:Meziantou.AspNetCore.Components.InputUrl{TValue}) expose the rendered `<input>` as [Element](cref:Meziantou.AspNetCore.Components.InputGuid{TValue}.Element), for instance to give it the focus.

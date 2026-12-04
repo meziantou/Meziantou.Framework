@@ -75,19 +75,53 @@ public class InputUrl<TValue> : InputBase<TValue>
     // The component renders <input type="url">, but the parser also runs for programmatic binding and for forms that
     // never submit natively, so schemes that execute script are rejected here. Consumers commonly render the result
     // into an anchor href, and this is the only place that can prevent that becoming a script injection.
+    // The scheme is read as a browser reads it (WHATWG URL Standard): the spaces and the control characters at the start
+    // are ignored, and the tabs and the line endings are removed from the whole URL, so "java\tscript:" is a javascript: URL.
     private static bool HasDangerousScheme(string? value)
     {
-        if (string.IsNullOrEmpty(value))
+        if (!TryGetUrlScheme(value, out var scheme))
             return false;
 
-        var separatorIndex = value.IndexOf(':', StringComparison.Ordinal);
-        if (separatorIndex < 0)
-            return false;
-
-        var scheme = value.AsSpan(0, separatorIndex).Trim();
         return scheme.Equals("javascript", StringComparison.OrdinalIgnoreCase)
             || scheme.Equals("vbscript", StringComparison.OrdinalIgnoreCase)
             || scheme.Equals("data", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // The scheme of a URL, as the URL Standard reads it: an ASCII letter, then ASCII letters, digits, +, - and ., then a colon.
+    // A URL without a scheme is relative.
+    private static bool TryGetUrlScheme(ReadOnlySpan<char> url, out ReadOnlySpan<char> scheme)
+    {
+        scheme = default;
+        var start = url.IndexOfAnyExceptInRange('\0', ' ');
+        if (start < 0)
+            return false;
+
+        url = url[start..];
+
+        // The characters of the scheme, without the tabs and the line endings
+        var length = 0;
+        for (var i = 0; i < url.Length; i++)
+        {
+            var c = url[i];
+            if (c is '\t' or '\n' or '\r')
+                continue;
+
+            if (c == ':')
+            {
+                if (length == 0)
+                    return false;
+
+                scheme = length == i ? url[..i] : url[..i].ToString().Replace("\t", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal).Replace("\r", "", StringComparison.Ordinal);
+                return true;
+            }
+
+            if (!(char.IsAsciiLetter(c) || (length > 0 && (char.IsAsciiDigit(c) || c is '+' or '-' or '.'))))
+                return false;
+
+            length++;
+        }
+
+        return false;
     }
 
     private static bool TryParseString(string? value, out TValue? result)

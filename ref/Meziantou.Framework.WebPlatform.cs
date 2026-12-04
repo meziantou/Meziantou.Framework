@@ -20320,8 +20320,10 @@ namespace Meziantou.Framework.WebPlatform.Media
     public abstract class MediaBackend
     {
         public abstract Meziantou.Framework.WebPlatform.Media.MediaTypeSupport CanPlayType(string mimeType, System.Collections.Generic.IReadOnlyList<string> codecs);
+        public static Meziantou.Framework.WebPlatform.Media.MediaBackend Combine(params System.ReadOnlySpan<Meziantou.Framework.WebPlatform.Media.MediaBackend> backends) => throw null;
         public abstract Meziantou.Framework.WebPlatform.Media.MediaPlayer? CreatePlayer(Meziantou.Framework.WebPlatform.Media.MediaResource resource);
         public virtual Meziantou.Framework.WebPlatform.Media.MediaSegmentParser? CreateSegmentParser(string mimeType, System.Collections.Generic.IReadOnlyList<string> codecs) => throw null;
+        public virtual Meziantou.Framework.WebPlatform.Media.MediaResourceMatch Match(Meziantou.Framework.WebPlatform.Media.MediaResource resource) => throw null;
     }
 
     public abstract class MediaCaptureBackend
@@ -20527,6 +20529,7 @@ namespace Meziantou.Framework.WebPlatform.Media
         public virtual string ErrorMessage { get => throw null; }
         public virtual bool IsSeeking { get => throw null; }
         public virtual double PlaybackRate { get => throw null; set { } }
+        public virtual bool ProvidesVideoFrames { get => throw null; }
         public virtual Meziantou.Framework.WebPlatform.Media.MediaReadyState ReadyState { get => throw null; }
         public virtual System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Media.MediaTimeRange> Seekable { get => throw null; }
         public virtual System.DateTimeOffset? StartDate { get => throw null; }
@@ -20575,6 +20578,13 @@ namespace Meziantou.Framework.WebPlatform.Media
         public bool IsVideoElement { get => throw null; }
         public System.TimeProvider TimeProvider { get => throw null; }
         public string Url { get => throw null; }
+    }
+
+    public enum MediaResourceMatch
+    {
+        NotSupported = 0,
+        NeedMoreData = 1,
+        Supported = 2,
     }
 
     public sealed class MediaSampleEncryption
@@ -20754,6 +20764,15 @@ namespace Meziantou.Framework.WebPlatform.Media
         public System.ReadOnlyMemory<byte> Pixels { get => throw null; }
         public int Width { get => throw null; }
         public MediaVideoFrame(int width, int height, System.ReadOnlyMemory<byte> pixels) { }
+    }
+
+    public sealed class MetadataMediaBackend : Meziantou.Framework.WebPlatform.Media.MediaBackend
+    {
+        public static Meziantou.Framework.WebPlatform.Media.MetadataMediaBackend Instance { get => throw null; }
+        public override Meziantou.Framework.WebPlatform.Media.MediaTypeSupport CanPlayType(string mimeType, System.Collections.Generic.IReadOnlyList<string> codecs) => throw null;
+        public override Meziantou.Framework.WebPlatform.Media.MediaPlayer? CreatePlayer(Meziantou.Framework.WebPlatform.Media.MediaResource resource) => throw null;
+        public override Meziantou.Framework.WebPlatform.Media.MediaSegmentParser? CreateSegmentParser(string mimeType, System.Collections.Generic.IReadOnlyList<string> codecs) => throw null;
+        public override Meziantou.Framework.WebPlatform.Media.MediaResourceMatch Match(Meziantou.Framework.WebPlatform.Media.MediaResource resource) => throw null;
     }
 }
 namespace Meziantou.Framework.WebPlatform.Rendering

@@ -28,7 +28,9 @@ public sealed class MediaElementTests : IDisposable
     private readonly List<string> _requests = [];
     private readonly List<string> _events = [];
     private readonly Dictionary<string, TimeSpan> _delays = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, byte[]> _files = new(StringComparer.Ordinal);
     private Channel<byte[]>? _stream;
+    private byte[] _streamStart = "MED"u8.ToArray();
 
     public void Dispose() => _contexts.Dispose();
 
@@ -120,8 +122,12 @@ public sealed class MediaElementTests : IDisposable
             if (url.AbsolutePath.StartsWith("/stream", StringComparison.Ordinal))
             {
                 test._stream = Channel.CreateUnbounded<byte[]>();
-                return new DocumentResource("MED"u8.ToArray()) { RemainingContentBytes = ReadStreamAsync(test._stream.Reader, cancellationToken) };
+                return new DocumentResource(test._streamStart) { RemainingContentBytes = ReadStreamAsync(test._stream.Reader, cancellationToken) };
             }
+
+            // The media files of the tests of the metadata backend
+            if (test._files.TryGetValue(url.AbsolutePath, out var file))
+                return new DocumentResource(file) { Headers = [new("Content-Type", "application/octet-stream")] };
 
             // A server that answers the range requests with 16 bytes of the resource at a time
             if (url.AbsolutePath.StartsWith("/ranged", StringComparison.Ordinal))
@@ -984,6 +990,365 @@ public sealed class MediaElementTests : IDisposable
         Assert.Null(document.PictureInPictureElement);
     }
 
+    // The metadata backend of the library: the containers are read, nothing is decoded
+
+    [Theory]
+    [InlineData("webm", 2.0, 64u, 48u, 1, 1)]
+    [InlineData("mp4", 3.0, 320u, 240u, 1, 1)]
+    [InlineData("ogg-vorbis", 1.5, 0u, 0u, 1, 0)]
+    [InlineData("ogg-opus", 2.0, 0u, 0u, 1, 0)]
+    [InlineData("ogg-chained", 3.5, 0u, 0u, 1, 0)]
+    [InlineData("wav", 2.0, 0u, 0u, 1, 0)]
+    [InlineData("mp3", 1.0448979591836736, 0u, 0u, 1, 0)]
+    [InlineData("flac", 2.5, 0u, 0u, 1, 0)]
+    [InlineData("aac", 8.0, 0u, 0u, 1, 0)]
+    public void MetadataBackend_ReadsTheMetadataOfTheContainers(string format, double duration, uint width, uint height, int audioTracks, int videoTracks)
+    {
+        _files["/file"] = TestMediaFiles.Create(format);
+        var document = Load("<video src='/file'></video>", MetadataMediaBackend.Instance);
+        var video = Media<HtmlVideoElement>(document);
+        Advance(0.1);
+        Assert.Null(video.Error);
+        Assert.Equal(HtmlMediaElement.HaveEnoughData, video.ReadyState);
+        Assert.Equal(duration, video.Duration, 1e-9);
+        Assert.Equal((width, height), (video.VideoWidth, video.VideoHeight));
+        Assert.Equal((audioTracks, videoTracks), ((int)video.AudioTracks.Length, (int)video.VideoTracks.Length));
+        Assert.Equal(1u, video.Buffered.Length);
+        Assert.Equal(duration, video.Buffered.End(0), 1e-9);
+        Assert.Contains("loadedmetadata", TakeEvents());
+    }
+
+    [Fact]
+    public void MetadataBackend_CanPlayType()
+    {
+        var document = Load("<video></video>", MetadataMediaBackend.Instance);
+        var video = Media<HtmlVideoElement>(document);
+        Assert.Equal("maybe", video.CanPlayType("video/webm"));
+        Assert.Equal("probably", video.CanPlayType("video/webm; codecs=\"vp9, opus\""));
+        Assert.Equal("probably", video.CanPlayType("video/mp4; codecs=\"avc1.42E01E, mp4a.40.2\""));
+        Assert.Equal("", video.CanPlayType("video/mp4; codecs=\"mp4a.40\""));
+        Assert.Equal("probably", video.CanPlayType("audio/ogg; codecs=opus"));
+        Assert.Equal("probably", video.CanPlayType("audio/mpeg"));
+        Assert.Equal("probably", video.CanPlayType("audio/mpeg; codecs=mp3"));
+        Assert.Equal("probably", video.CanPlayType("audio/flac"));
+        Assert.Equal("", video.CanPlayType("audio/flac; codecs=mp3"));
+        Assert.Equal("", video.CanPlayType("audio/aac; codecs=mp3"));
+        Assert.Equal("", video.CanPlayType("audio/mp3; codecs=mp3"));
+        Assert.Equal("probably", video.CanPlayType("audio/wav; codecs=1"));
+        Assert.Equal("", video.CanPlayType("video/webm; codecs=\"unknown\""));
+        Assert.Equal("", video.CanPlayType("video/quicktime"));
+    }
+
+    [Fact]
+    public void MetadataBackend_UnknownFormatIsNotSupported()
+    {
+        _files["/file"] = Encoding.UTF8.GetBytes("not a media file");
+        var document = Load("<audio src='/file'></audio>", MetadataMediaBackend.Instance);
+        var audio = Media<HtmlAudioElement>(document);
+        Advance(0.1);
+        Assert.Equal(MediaError.MediaErrSrcNotSupported, audio.Error!.Code);
+        Assert.Equal(HtmlMediaElement.HaveNothing, audio.ReadyState);
+    }
+
+    [Fact]
+    public async Task MetadataBackend_StreamedResourceHasOnlyTheMetadataUntilItIsComplete()
+    {
+        var file = TestMediaFiles.Create("wav");
+        _streamStart = file[..4044];
+        var document = Load("<audio src='/stream'></audio>", MetadataMediaBackend.Instance);
+        var audio = Media<HtmlAudioElement>(document);
+        Advance(0.1);
+
+        // The duration of the samples received so far
+        Assert.Equal((HtmlMediaElement.HaveMetadata, 0.25), (audio.ReadyState, audio.Duration));
+        Assert.Equal(0u, audio.Buffered.Length);
+
+        await _stream!.Writer.WriteAsync(file[4044..], TestContext.Current.CancellationToken);
+        _stream.Writer.Complete();
+        for (var i = 0; i < 1000 && audio.ReadyState != HtmlMediaElement.HaveEnoughData; i++)
+        {
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+            Advance(0.01);
+        }
+
+        Assert.Equal((HtmlMediaElement.HaveEnoughData, 2.0), (audio.ReadyState, audio.Duration));
+        Assert.Equal(1u, audio.Buffered.Length);
+    }
+
+    [Fact]
+    public async Task MetadataBackend_StreamedResourceWaitsForAllTheTracks()
+    {
+        // The first bytes end in the entry of the second track (Opus) of the Tracks element: the metadata is not read yet
+        var file = TestMediaFiles.Create("webm");
+        var split = file.AsSpan().IndexOf("A_OPUS"u8);
+        _streamStart = file[..split];
+        var document = Load("<video src='/stream'></video>", MetadataMediaBackend.Instance);
+        var video = Media<HtmlVideoElement>(document);
+        Advance(0.1);
+        Assert.Equal((HtmlMediaElement.HaveNothing, 0u, 0u), (video.ReadyState, video.AudioTracks.Length, video.VideoTracks.Length));
+
+        await _stream!.Writer.WriteAsync(file[split..], TestContext.Current.CancellationToken);
+        _stream.Writer.Complete();
+        for (var i = 0; i < 1000 && video.ReadyState != HtmlMediaElement.HaveEnoughData; i++)
+        {
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+            Advance(0.01);
+        }
+
+        Assert.Equal((HtmlMediaElement.HaveEnoughData, 1u, 1u), (video.ReadyState, video.AudioTracks.Length, video.VideoTracks.Length));
+    }
+
+    [Fact]
+    public void MetadataBackend_PlaysToTheEnd()
+    {
+        _files["/file"] = TestMediaFiles.Create("wav");
+        var document = Load("<audio src='/file'></audio>", MetadataMediaBackend.Instance);
+        var audio = Media<HtmlAudioElement>(document);
+        Advance(0.1);
+        TakeEvents();
+
+        var play = audio.Play();
+        Advance(1);
+        Assert.True(play.IsCompletedSuccessfully);
+        Assert.InRange(audio.CurrentTime, 0.9, 1.1);
+        Assert.False(audio.Ended);
+
+        Advance(1.5);
+        Assert.True(audio.Ended);
+        Assert.Equal(2, audio.CurrentTime);
+        var events = TakeEvents();
+        Assert.Contains("timeupdate", events);
+        Assert.Contains("ended", events);
+    }
+
+    [Fact]
+    public void MetadataBackend_TheSizeOfTheVideoChanges()
+    {
+        _files["/file"] = TestMediaFiles.Create("webm");
+        var document = Load("<video src='/file'></video>", MetadataMediaBackend.Instance);
+        var video = Media<HtmlVideoElement>(document);
+        Advance(0.1);
+        Assert.Equal((64u, 48u), (video.VideoWidth, video.VideoHeight));
+        TakeEvents();
+
+        // The key frame at 1 s is smaller
+        video.CurrentTime = 1.5;
+        Advance(0.1);
+        Assert.Equal((32u, 24u), (video.VideoWidth, video.VideoHeight));
+        Assert.Contains("resize", TakeEvents());
+    }
+
+    [Fact]
+    public void MetadataBackend_TheVideoHasNoFrame()
+    {
+        _files["/file"] = TestMediaFiles.Create("webm");
+        var document = Load("<video src='/file'></video>", MetadataMediaBackend.Instance);
+        var video = Media<HtmlVideoElement>(document);
+        Advance(0.1);
+        _ = video.Play();
+        Advance(0.5);
+        Assert.Equal(HtmlMediaElement.HaveEnoughData, video.ReadyState);
+        Assert.Null(video.GetVideoFrame());
+        Assert.Null(video.GetPaintImage());
+
+        // The natural size is the one of the video
+        Assert.Equal("64px", document.DefaultView!.GetComputedStyle(video).GetPropertyValue("width"));
+    }
+
+    [Fact]
+    public async Task MetadataBackend_Example()
+    {
+        #region WebPlatform_MetadataMediaBackend
+        using var context = new BrowsingContext(new BrowsingContextOptions
+        {
+            // Read the duration, the dimensions and the tracks of the media resources, without decoding them
+            MediaBackend = MetadataMediaBackend.Instance,
+        });
+
+        await context.NavigateAsync("https://example.com/", _ => "<audio></audio>");
+        var audio = (HtmlAudioElement)context.Document.QuerySelector("audio")!;
+
+        // A WAVE file of 2 seconds of silence: 8 kHz, 8-bit mono PCM
+        byte[] wave = [.. "RIFF"u8, 0, 0, 0, 0, .. "WAVEfmt "u8, 16, 0, 0, 0, 1, 0, 1, 0, 0x40, 0x1F, 0, 0, 0x40, 0x1F, 0, 0, 1, 0, 8, 0, .. "data"u8, 0x80, 0x3E, 0, 0, .. new byte[16000]];
+        audio.SrcObject = new Blob([wave]);
+        await context.EventLoop.RunUntilIdleAsync();
+
+        Assert.Equal(2, audio.Duration);
+        Assert.Equal(HtmlMediaElement.HaveEnoughData, audio.ReadyState);
+        #endregion
+    }
+
+    [Theory]
+    [InlineData("webm", -1, true, MediaResourceMatch.Supported)]
+    [InlineData("webm", -1, false, MediaResourceMatch.Supported)]
+    [InlineData("webm", 3, false, MediaResourceMatch.NeedMoreData)]
+    [InlineData("webm", 3, true, MediaResourceMatch.NotSupported)]
+    [InlineData("webm", 40, false, MediaResourceMatch.NeedMoreData)]
+    [InlineData("webm", 40, true, MediaResourceMatch.NotSupported)]
+    [InlineData("text", -1, false, MediaResourceMatch.NotSupported)]
+    [InlineData("text", -1, true, MediaResourceMatch.NotSupported)]
+    public void MetadataBackend_Match(string format, int length, bool isComplete, MediaResourceMatch expected)
+    {
+        var file = format is "text" ? Encoding.UTF8.GetBytes("not a media file") : TestMediaFiles.Create(format);
+        var content = length < 0 ? file : file[..length];
+        var resource = new MediaResource("https://example.com/file", contentType: null, content, isComplete, isVideoElement: true, _clock);
+        Assert.Equal(expected, MetadataMediaBackend.Instance.Match(resource));
+        Assert.Equal(expected is MediaResourceMatch.Supported, MetadataMediaBackend.Instance.CreatePlayer(resource) is not null);
+    }
+
+    [Fact]
+    public void CombinedBackend_TheFirstBackendThatPlaysTheResourceCreatesThePlayer()
+    {
+        var fake = new FakeMediaBackend();
+        _files["/file"] = TestMediaFiles.Create("wav");
+        var backend = MediaBackend.Combine(fake, MetadataMediaBackend.Instance);
+
+        // The fake backend does not play the WAVE file: the metadata backend does
+        var document = Load("<audio src='/file'></audio>", backend);
+        var audio = Media<HtmlAudioElement>(document);
+        Advance(0.1);
+        Assert.Equal((HtmlMediaElement.HaveEnoughData, 2.0), (audio.ReadyState, audio.Duration));
+        Assert.Empty(fake.Players);
+
+        // The fake backend plays its own resources
+        document = Load("<audio src='/movie?duration=7'></audio>", backend);
+        audio = Media<HtmlAudioElement>(document);
+        Advance(0.1);
+        Assert.Equal(7, audio.Duration);
+        Assert.Single(fake.Players);
+    }
+
+    [Fact]
+    public async Task CombinedBackend_WaitsForABackendThatNeedsMoreData()
+    {
+        // The metadata backend reads the first bytes of the WAVE file, but the first backend needs the whole file
+        var file = TestMediaFiles.Create("wav");
+        _streamStart = file[..4044];
+        var document = Load("<audio src='/stream'></audio>", MediaBackend.Combine(new WholeFileMediaBackend(), MetadataMediaBackend.Instance));
+        var audio = Media<HtmlAudioElement>(document);
+        Advance(0.1);
+        Assert.Equal(HtmlMediaElement.HaveNothing, audio.ReadyState);
+
+        await _stream!.Writer.WriteAsync(file[4044..], TestContext.Current.CancellationToken);
+        _stream.Writer.Complete();
+        for (var i = 0; i < 1000 && audio.ReadyState != HtmlMediaElement.HaveEnoughData; i++)
+        {
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+            Advance(0.01);
+        }
+
+        Assert.Equal((HtmlMediaElement.HaveEnoughData, 9.0), (audio.ReadyState, audio.Duration));
+    }
+
+    [Fact]
+    public void CombinedBackend_CanPlayTypeIsTheMostConfidentAnswer()
+    {
+        var document = Load("<video></video>", MediaBackend.Combine(new FakeMediaBackend(), MetadataMediaBackend.Instance));
+        var video = Media<HtmlVideoElement>(document);
+        Assert.Equal("maybe", video.CanPlayType("video/fake"));
+        Assert.Equal("probably", video.CanPlayType("video/fake; codecs=f1"));
+        Assert.Equal("maybe", video.CanPlayType("video/webm"));
+        Assert.Equal("probably", video.CanPlayType("audio/mpeg"));
+        Assert.Equal("", video.CanPlayType("video/quicktime"));
+    }
+
+    [Fact]
+    public void CombinedBackend_CreatesTheSegmentParserOfTheFirstBackendThatSupportsTheType()
+    {
+        var backend = MediaBackend.Combine(new FakeMediaBackend(), MetadataMediaBackend.Instance);
+        using (var parser = backend.CreateSegmentParser("video/webm", []))
+        {
+            Assert.NotNull(parser);
+        }
+
+        Assert.Null(backend.CreateSegmentParser("video/fake", []));
+        Assert.Null(MediaBackend.Combine().CreatePlayer(new MediaResource("", contentType: null, TestMediaFiles.Create("wav"), isComplete: true, isVideoElement: false, _clock)));
+        Assert.Throws<ArgumentException>(() => MediaBackend.Combine(MetadataMediaBackend.Instance, null!));
+    }
+
+    [Fact]
+    public async Task CombinedBackend_Example()
+    {
+        #region WebPlatform_CombineMediaBackends
+        using var context = new BrowsingContext(new BrowsingContextOptions
+        {
+            // The first backend that plays a media resource creates its player: the backend of the tone files comes first,
+            // and the metadata backend plays the other files
+            MediaBackend = MediaBackend.Combine(new ToneMediaBackend(), MetadataMediaBackend.Instance),
+        });
+
+        await context.NavigateAsync("https://example.com/", _ => "<audio></audio>");
+        var audio = (HtmlAudioElement)context.Document.QuerySelector("audio")!;
+
+        // A tone file of 3 seconds, played by the first backend
+        byte[] tone = [.. "TONE"u8, 3];
+        audio.SrcObject = new Blob([tone]);
+        await context.EventLoop.RunUntilIdleAsync();
+        Assert.Equal(3, audio.Duration);
+
+        // A WAVE file of 2 seconds of silence, played by the metadata backend
+        byte[] wave = [.. "RIFF"u8, 0, 0, 0, 0, .. "WAVEfmt "u8, 16, 0, 0, 0, 1, 0, 1, 0, 0x40, 0x1F, 0, 0, 0x40, 0x1F, 0, 0, 1, 0, 8, 0, .. "data"u8, 0x80, 0x3E, 0, 0, .. new byte[16000]];
+        audio.SrcObject = new Blob([wave]);
+        await context.EventLoop.RunUntilIdleAsync();
+        Assert.Equal(2, audio.Duration);
+        #endregion
+    }
+
+    #region WebPlatform_CombineMediaBackends_Backend
+    /// <summary>The backend of a format of its own: "TONE", then the duration in seconds. It needs the whole file.</summary>
+    private sealed class ToneMediaBackend : MediaBackend
+    {
+        public override MediaTypeSupport CanPlayType(string mimeType, IReadOnlyList<string> codecs)
+            => mimeType is "audio/x-tone" && codecs.Count == 0 ? MediaTypeSupport.Probably : MediaTypeSupport.NotSupported;
+
+        public override MediaResourceMatch Match(MediaResource resource)
+        {
+            // The next backends are not asked while the format cannot be identified, or while the file is incomplete
+            var content = resource.Content.Span;
+            if (content.Length < 4)
+                return resource.IsComplete ? MediaResourceMatch.NotSupported : MediaResourceMatch.NeedMoreData;
+
+            if (!content.StartsWith("TONE"u8))
+                return MediaResourceMatch.NotSupported;
+
+            if (!resource.IsComplete)
+                return MediaResourceMatch.NeedMoreData;
+
+            return content.Length == 5 ? MediaResourceMatch.Supported : MediaResourceMatch.NotSupported;
+        }
+
+        public override MediaPlayer? CreatePlayer(MediaResource resource)
+        {
+            if (Match(resource) is not MediaResourceMatch.Supported)
+                return null;
+
+            return new TonePlayer(resource.TimeProvider, resource.Content.Span[4]);
+        }
+
+        // The player plays with the clock of the event loop
+        private sealed class TonePlayer(TimeProvider timeProvider, double duration) : MediaPlayer(timeProvider)
+        {
+            public override double Duration => duration;
+        }
+    }
+    #endregion
+
+    /// <summary>A backend that plays the WAVE files once they are complete (9 s): it needs more data before.</summary>
+    private sealed class WholeFileMediaBackend : MediaBackend
+    {
+        public override MediaTypeSupport CanPlayType(string mimeType, IReadOnlyList<string> codecs) => mimeType is "audio/wav" ? MediaTypeSupport.Maybe : MediaTypeSupport.NotSupported;
+
+        public override MediaResourceMatch Match(MediaResource resource)
+        {
+            if (!resource.Content.Span.StartsWith("RIFF"u8))
+                return MediaResourceMatch.NotSupported;
+
+            return resource.IsComplete ? MediaResourceMatch.Supported : MediaResourceMatch.NeedMoreData;
+        }
+
+        public override MediaPlayer? CreatePlayer(MediaResource resource) => Match(resource) is MediaResourceMatch.Supported ? new FakeMediaPlayer(resource, "MEDIA duration=9") : null;
+    }
+
     #region WebPlatform_UserAgentUI_PictureInPicture
     private sealed class FloatingVideoWindows : UserAgentUIBackend
     {
@@ -1004,5 +1369,161 @@ public sealed class MediaElementTests : IDisposable
     {
         public override ValueTask<PictureInPictureWindowSize?> OpenPictureInPictureWindowAsync(PictureInPictureWindowRequest request, CancellationToken cancellationToken)
             => ValueTask.FromResult<PictureInPictureWindowSize?>(null);
+    }
+
+    /// <summary>Creates small media files of each container, with the structures the metadata backend reads (nothing in them can be decoded).</summary>
+    internal static class TestMediaFiles
+    {
+        public static byte[] Create(string format) => format switch
+        {
+            "webm" => CreateWebM(),
+            "webm-sized-clusters" => SetClusterSizes(CreateWebM()),
+            "mp4" => CreateMp4(),
+            "ogg-vorbis" => CreateOgg([.. "\u0001vorbis"u8, 0, 0, 0, 0, 1, .. LittleEndian(44100, 4), .. new byte[14]], 66150),
+            "ogg-opus" => CreateOgg([.. "OpusHead"u8, 1, 1, .. LittleEndian(312, 2), .. LittleEndian(48000, 4), 0, 0, 0], (2 * 48000) + 312),
+
+            // A chained file: the Vorbis stream, then the Opus stream (the links are played one after the other)
+            "ogg-chained" => [.. Create("ogg-vorbis"), .. Create("ogg-opus")],
+            "wav" => CreateWav(),
+            "mp3" => CreateMp3(),
+            "flac" => CreateFlac(),
+            "aac" => CreateAdts(),
+            _ => throw new ArgumentOutOfRangeException(nameof(format)),
+        };
+
+        private static byte[] LittleEndian(long value, int length)
+        {
+            var bytes = new byte[length];
+            for (var i = 0; i < length; i++)
+            {
+                bytes[i] = (byte)(value >> (8 * i));
+            }
+
+            return bytes;
+        }
+
+        private static byte[] BigEndian(long value, int length)
+        {
+            var bytes = LittleEndian(value, length);
+            Array.Reverse(bytes);
+            return bytes;
+        }
+
+        // 2 seconds of 16-bit mono PCM at 8 kHz
+        private static byte[] CreateWav() => [.. "RIFF"u8, .. LittleEndian(36 + 32000, 4), .. "WAVEfmt "u8, .. LittleEndian(16, 4), 1, 0, 1, 0, .. LittleEndian(8000, 4), .. LittleEndian(16000, 4), 2, 0, 16, 0, .. "data"u8, .. LittleEndian(32000, 4), .. new byte[32000]];
+
+        // 2.5 seconds at 16 kHz: STREAMINFO is the last metadata block, and there is no frame
+        private static byte[] CreateFlac()
+        {
+            var streamInfo = new byte[34];
+            BigEndian(4096, 2).CopyTo(streamInfo, 0);
+            BigEndian(4096, 2).CopyTo(streamInfo, 2);
+            BigEndian((16000L << 44) | (0L << 41) | (15L << 36) | 40000, 8).CopyTo(streamInfo, 10);
+            return [.. "fLaC"u8, 0x80, 0, 0, 34, .. streamInfo];
+        }
+
+        // 125 ADTS frames of 1024 samples at 16 kHz (AAC-LC, mono): 8 seconds
+        private static byte[] CreateAdts()
+        {
+            const int FrameLength = 16;
+            byte[] header = [0xFF, 0xF1, (1 << 6) | (8 << 2), (1 << 6) | (FrameLength >> 11), (FrameLength >> 3) & 0xFF, ((FrameLength & 7) << 5) | 0x1F, 0xFC];
+            var data = new List<byte>();
+            for (var i = 0; i < 125; i++)
+            {
+                data.AddRange(header);
+                data.AddRange(new byte[FrameLength - header.Length]);
+            }
+
+            return [.. data];
+        }
+
+        // 40 MPEG-1 layer III frames at 128 kbit/s and 44.1 kHz (417 bytes, 1152 samples each)
+        private static byte[] CreateMp3()
+        {
+            var data = new List<byte>();
+            for (var i = 0; i < 40; i++)
+            {
+                data.AddRange([0xFF, 0xFB, 0x90, 0x00]);
+                data.AddRange(new byte[417 - 4]);
+            }
+
+            return [.. data];
+        }
+
+        // An Ogg stream whose first page has the identification header, and whose last page ends at a granule position
+        private static byte[] CreateOgg(byte[] identification, long lastGranulePosition) => [.. CreateOggPage(0x02, 0, 0, identification), .. CreateOggPage(0x04, lastGranulePosition, 1, new byte[20])];
+
+        private static byte[] CreateOggPage(byte headerType, long granulePosition, int sequenceNumber, byte[] body)
+            => [.. "OggS"u8, 0, headerType, .. LittleEndian(granulePosition, 8), .. LittleEndian(1234, 4), .. LittleEndian(sequenceNumber, 4), 0, 0, 0, 0, 1, (byte)body.Length, .. body];
+
+        // A VP8 video of 64x48 whose key frame at 1 s is 32x24, and an Opus track: the last block is at 2 s
+        private static byte[] CreateWebM()
+        {
+            var writer = new WebMWriter([new WebMTrack(1, IsVideo: true, "V_VP8", Width: 64, Height: 48), new WebMTrack(2, IsVideo: false, "A_OPUS", SampleRate: 48000, Channels: 1)]);
+            writer.WriteFrame(1, 0, isKeyFrame: true, Vp8KeyFrame(64, 48));
+            writer.WriteFrame(2, 0, isKeyFrame: true, [0xF8]);
+            writer.WriteFrame(1, 1000, isKeyFrame: true, Vp8KeyFrame(32, 24));
+            writer.WriteFrame(2, 1000, isKeyFrame: true, [0xF8]);
+            writer.WriteFrame(2, 2000, isKeyFrame: true, [0xF8]);
+            return writer.TakeBytes();
+
+            // The frame tag (a shown key frame), the start code, and the 14-bit width and height
+            static byte[] Vp8KeyFrame(int width, int height) => [0x10, 0, 0, 0x9D, 0x01, 0x2A, .. LittleEndian(width, 2), .. LittleEndian(height, 2), 0, 0, 0, 0];
+        }
+
+        // The clusters of WebMWriter have an unknown size (8 bytes, all the bits of the value set): each one ends at the next one
+        private static byte[] SetClusterSizes(byte[] webm)
+        {
+            ReadOnlySpan<byte> clusterHeader = [0x1F, 0x43, 0xB6, 0x75, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+            var start = webm.AsSpan().IndexOf(clusterHeader);
+            while (start >= 0)
+            {
+                var next = webm.AsSpan(start + clusterHeader.Length).IndexOf(clusterHeader);
+                var end = next < 0 ? webm.Length : start + clusterHeader.Length + next;
+                BigEndian((1L << 56) + end - start - clusterHeader.Length, 8).CopyTo(webm, start + 4);
+                start = next < 0 ? -1 : end;
+            }
+
+            return webm;
+        }
+
+        // A movie of 3 seconds with an H.264 video track of 320x240 and an AAC audio track
+        private static byte[] CreateMp4()
+        {
+            var movieHeader = new byte[100];
+            BigEndian(1000, 4).CopyTo(movieHeader, 12);
+            BigEndian(3000, 4).CopyTo(movieHeader, 16);
+            return [.. Box("ftyp", [.. "isom"u8, 0, 0, 0, 0, .. "isomiso2mp41"u8]), .. Box("moov", [.. Box("mvhd", movieHeader), .. Track(1, isVideo: true), .. Track(2, isVideo: false)])];
+
+            static byte[] Track(int id, bool isVideo)
+            {
+                var trackHeader = new byte[84];
+                BigEndian(id, 4).CopyTo(trackHeader, 12);
+                if (isVideo)
+                {
+                    BigEndian(320 << 16, 4).CopyTo(trackHeader, 76);
+                    BigEndian(240 << 16, 4).CopyTo(trackHeader, 80);
+                }
+
+                // The language is "eng": three letters of 5 bits
+                var mediaHeader = new byte[24];
+                BigEndian(90000, 4).CopyTo(mediaHeader, 12);
+                BigEndian(3 * 90000, 4).CopyTo(mediaHeader, 16);
+                BigEndian((5 << 10) | (14 << 5) | 7, 2).CopyTo(mediaHeader, 20);
+
+                byte[] handler = [0, 0, 0, 0, 0, 0, 0, 0, .. isVideo ? "vide"u8 : "soun"u8, .. new byte[12], .. isVideo ? "Video\0"u8 : "Audio\0"u8];
+                var sampleEntry = new byte[isVideo ? 78 : 28];
+                if (isVideo)
+                {
+                    BigEndian(320, 2).CopyTo(sampleEntry, 24);
+                    BigEndian(240, 2).CopyTo(sampleEntry, 26);
+                }
+
+                byte[] sampleDescription = [0, 0, 0, 0, 0, 0, 0, 1, .. Box(isVideo ? "avc1" : "mp4a", sampleEntry)];
+                return Box("trak", [.. Box("tkhd", trackHeader), .. Box("mdia", [.. Box("mdhd", mediaHeader), .. Box("hdlr", handler), .. Box("minf", Box("stbl", Box("stsd", sampleDescription)))])]);
+            }
+
+            static byte[] Box(string type, byte[] payload) => [.. BigEndian(8 + payload.Length, 4), .. Encoding.ASCII.GetBytes(type), .. payload];
+        }
     }
 }

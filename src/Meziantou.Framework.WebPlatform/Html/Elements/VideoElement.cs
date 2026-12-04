@@ -147,8 +147,12 @@ public partial class HtmlVideoElement
         }
     }
 
-    /// <summary>Whether video data is available: the ready state is at least <c>HAVE_CURRENT_DATA</c> and the media resource has a video channel.</summary>
-    private bool HasVideoData => ReadyState >= HaveCurrentData && MediaVideoWidth > 0 && MediaVideoHeight > 0;
+    /// <summary>
+    /// Whether video data is available: the ready state is at least <c>HAVE_CURRENT_DATA</c>, the media resource has a video
+    /// channel, and the player gives its frames (a player that only reads the metadata never has video data, so the element
+    /// keeps representing its poster frame, see <see cref="MediaPlayer.ProvidesVideoFrames"/>).
+    /// </summary>
+    private bool HasVideoData => ReadyState >= HaveCurrentData && MediaVideoWidth > 0 && MediaVideoHeight > 0 && Player is not { ProvidesVideoFrames: false };
 
     /// <summary>
     /// Whether the element represents its poster frame (https://html.spec.whatwg.org/multipage/media.html#the-video-element):

@@ -921,6 +921,9 @@ public partial class HtmlMediaElement
 
         _seeking = false;
         NodeDocument.IncrementElementStateVersion();
+
+        // The frame at the new playback position can have other dimensions (a resize event is fired before seeked)
+        UpdateVideoDimensions();
         TimeMarchesOn(normalPlayback: false);
         QueueMediaEvent("timeupdate");
         QueueMediaEvent("seeked");

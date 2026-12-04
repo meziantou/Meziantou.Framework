@@ -4,9 +4,9 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Meziantou.Framework.WebPlatform.Wpt.Runner;
+namespace Meziantou.Framework.WebPlatform.Media.Containers;
 
-/// <summary>A track of a media file read by <see cref="WptMediaContainer"/>.</summary>
+/// <summary>A track of a media file read by <see cref="MediaContainer"/>.</summary>
 /// <param name="Id">The identifier of the track in the container (MP4 track_ID, Matroska TrackNumber, index from 1 otherwise).</param>
 /// <param name="IsVideo"><see langword="true"/> for a video track, <see langword="false"/> for an audio track.</param>
 /// <param name="Codec">The codec as named by the container (e.g. <c>avc1</c>, <c>V_VP9</c>, <c>vorbis</c>).</param>
@@ -14,20 +14,25 @@ namespace Meziantou.Framework.WebPlatform.Wpt.Runner;
 /// <param name="Label">The name of the track, or an empty string.</param>
 /// <param name="Width">The display width of a video track in pixels (0 for an audio track).</param>
 /// <param name="Height">The display height of a video track in pixels (0 for an audio track).</param>
-internal sealed record WptMediaTrack(string Id, bool IsVideo, string Codec, string Language, string Label, int Width, int Height);
+internal sealed record MediaContainerTrack(string Id, bool IsVideo, string Codec, string Language, string Label, int Width, int Height);
 
-/// <summary>The metadata of a media file read by <see cref="WptMediaContainer"/>.</summary>
+/// <summary>The metadata of a media file read by <see cref="MediaContainer"/>.</summary>
 /// <param name="Container">The container: <c>webm</c>, <c>mp4</c>, <c>ogg</c>, <c>wav</c>, <c>mp3</c>, <c>flac</c> or <c>aac</c>.</param>
 /// <param name="Duration">The duration in seconds, or <see cref="double.NaN"/> when it cannot be determined.</param>
 /// <param name="Tracks">The audio and video tracks, in the order of the container.</param>
 /// <param name="VideoSizes">The sizes of the frames of the first video track over time (empty without a video track).</param>
-internal sealed record WptMediaInfo(string Container, double Duration, IReadOnlyList<WptMediaTrack> Tracks, IReadOnlyList<WptMediaVideoSize> VideoSizes)
+/// <param name="HasAllTracks">
+/// Whether the data has the entire description of the tracks: <see langword="false"/> when the data is the beginning of a file
+/// that ends in the middle of the movie box (MP4), of the Tracks element (Matroska) or of the header pages (Ogg), whose next
+/// bytes can describe more tracks.
+/// </param>
+internal sealed record MediaContainerInfo(string Container, double Duration, IReadOnlyList<MediaContainerTrack> Tracks, IReadOnlyList<MediaContainerVideoSize> VideoSizes, bool HasAllTracks = true)
 {
     /// <summary>Gets the first video track, if any.</summary>
-    public WptMediaTrack? FirstVideoTrack => Tracks.FirstOrDefault(static track => track.IsVideo);
+    public MediaContainerTrack? FirstVideoTrack => Tracks.FirstOrDefault(track => track.IsVideo);
 
     /// <summary>Gets the first audio track, if any.</summary>
-    public WptMediaTrack? FirstAudioTrack => Tracks.FirstOrDefault(static track => !track.IsVideo);
+    public MediaContainerTrack? FirstAudioTrack => Tracks.FirstOrDefault(track => !track.IsVideo);
 }
 
 /// <summary>The size of the video frames from a time of the media timeline (the first entry is at 0).</summary>
@@ -35,26 +40,29 @@ internal sealed record WptMediaInfo(string Container, double Duration, IReadOnly
 /// <param name="Width">The width of the frames in pixels.</param>
 /// <param name="Height">The height of the frames in pixels.</param>
 [StructLayout(LayoutKind.Auto)]
-internal readonly record struct WptMediaVideoSize(double Time, int Width, int Height);
+internal readonly record struct MediaContainerVideoSize(double Time, int Width, int Height);
 
 /// <summary>
-/// Reads the metadata (container, duration, tracks, video size) of the media files of the tests. Nothing is decoded:
+/// Reads the metadata (container, duration, tracks, video size) of the media files. Nothing is decoded:
 /// only the container structures are read (ISO BMFF, Matroska/WebM, Ogg, RIFF/WAVE, MPEG audio, FLAC, ADTS).
 /// </summary>
-internal static partial class WptMediaContainer
+internal static partial class MediaContainer
 {
-    // The limits protect against hostile inputs: the test files have a handful of tracks and a few thousand samples
-    private const int MaxTracks = 64;
-    private const int MaxVideoSizes = 256;
+    // The limits protect against hostile inputs: real files have a handful of tracks, and the samples are only counted
+    internal const int MaxTracks = 64;
+    internal const int MaxVideoSizes = 256;
     private const int MaxSamples = 1 << 20;
     private const int MaxFrameSearch = 1 << 17;
+
+    /// <summary>The number of bytes <see cref="SniffContainer"/> needs to identify all the containers (<c>RIFF</c>, the size, <c>WAVE</c>).</summary>
+    public const int SignatureLength = 12;
 
     /// <summary>
     /// Returns the metadata of the media file, or <see langword="null"/> when the bytes are not a media file of a known
     /// container or when no track can be read (e.g. the headers are missing). This method never throws on malformed
     /// or truncated data: what could be read is returned (e.g. the tracks without the duration).
     /// </summary>
-    public static WptMediaInfo? Parse(ReadOnlySpan<byte> data)
+    public static MediaContainerInfo? Parse(ReadOnlySpan<byte> data)
     {
         try
         {
@@ -191,7 +199,7 @@ internal static partial class WptMediaContainer
         return language is "und" or "mis" or "mul" or "zxx" ? "" : language;
     }
 
-    private static WptMediaInfo? CreateInfo(string container, double duration, List<WptMediaTrack> tracks, VideoSizeChanges? sizeChanges = null)
+    private static MediaContainerInfo? CreateInfo(string container, double duration, List<MediaContainerTrack> tracks, VideoSizeChanges? sizeChanges = null, bool hasAllTracks = true)
     {
         if (tracks.Count == 0)
             return null;
@@ -201,18 +209,19 @@ internal static partial class WptMediaContainer
             duration = double.NaN;
         }
 
-        var sizes = new List<WptMediaVideoSize>();
+        var sizes = new List<MediaContainerVideoSize>();
         var video = tracks.Find(static track => track.IsVideo);
         if (video is not null)
         {
-            sizes.Add(new WptMediaVideoSize(0, video.Width, video.Height));
+            sizes.Add(new MediaContainerVideoSize(0, video.Width, video.Height));
             if (sizeChanges is not null)
             {
-                sizes.AddRange(sizeChanges.Changes);
+                // The changes are recorded in the order of the samples (the decode order): the player looks them up by time
+                sizes.AddRange(sizeChanges.Changes.OrderBy(change => change.Time));
             }
         }
 
-        return new WptMediaInfo(container, duration, tracks, sizes);
+        return new MediaContainerInfo(container, duration, tracks, sizes, hasAllTracks);
     }
 
     /// <summary>Stretches the width or the height of the coded frames to have the aspect ratio (width / height).</summary>
@@ -234,7 +243,7 @@ internal static partial class WptMediaContainer
         private int _lastWidth;
         private int _lastHeight;
 
-        public List<WptMediaVideoSize> Changes { get; } = [];
+        public List<MediaContainerVideoSize> Changes { get; } = [];
 
         public void Add(double time, int codedWidth, int codedHeight)
         {
@@ -257,7 +266,7 @@ internal static partial class WptMediaContainer
             // The track declares the display size of the first coded size: keep the same scaling for the other ones
             var width = displayWidth > 0 ? Math.Max(1, (int)Math.Round((double)codedWidth * displayWidth / _firstWidth, MidpointRounding.AwayFromZero)) : codedWidth;
             var height = displayHeight > 0 ? Math.Max(1, (int)Math.Round((double)codedHeight * displayHeight / _firstHeight, MidpointRounding.AwayFromZero)) : codedHeight;
-            Changes.Add(new WptMediaVideoSize(Math.Max(0, time), width, height));
+            Changes.Add(new MediaContainerVideoSize(Math.Max(0, time), width, height));
         }
     }
 
@@ -391,6 +400,18 @@ internal static partial class WptMediaContainer
         return true;
     }
 
+    /// <summary>Whether all the bytes of the box that starts at an offset are in the data (the size of a box that extends to the end of the file is not known).</summary>
+    private static bool IsBoxComplete(ReadOnlySpan<byte> data, int offset)
+    {
+        var size = (long)BinaryPrimitives.ReadUInt32BigEndian(data[offset..]);
+        if (size == 1)
+        {
+            size = (long)Math.Min(BinaryPrimitives.ReadUInt64BigEndian(data[(offset + 8)..]), long.MaxValue);
+        }
+
+        return size != 0 && size <= data.Length - offset;
+    }
+
     private static ReadOnlySpan<byte> FindBox(ReadOnlySpan<byte> data, ReadOnlySpan<byte> boxType)
     {
         var offset = 0;
@@ -403,22 +424,28 @@ internal static partial class WptMediaContainer
         return default;
     }
 
-    private static WptMediaInfo? ParseMp4(ReadOnlySpan<byte> data)
+    private static MediaContainerInfo? ParseMp4(ReadOnlySpan<byte> data)
     {
         var tracks = new List<Mp4Track>();
         var defaultSampleDurations = new Dictionary<uint, uint>();
         var duration = double.NaN;
 
-        // First pass: the movie box (it may be after the media data). Only the first one is read: some files of the
-        // tests concatenate several initialization segments
+        // First pass: the movie box (it may be after the media data). Only the first one is read: some files
+        // concatenate several initialization segments
         var offset = 0;
         var hasMovie = false;
-        while (!hasMovie && TryReadBox(data, ref offset, out var type, out var payload))
+        var hasAllTracks = false;
+        while (!hasMovie)
         {
+            var boxOffset = offset;
+            if (!TryReadBox(data, ref offset, out var type, out var payload))
+                break;
+
             if (!type.SequenceEqual("moov"u8))
                 continue;
 
             hasMovie = true;
+            hasAllTracks = IsBoxComplete(data, boxOffset);
             var movieDuration = 0d;
             var fragmentDuration = 0d;
             var movieTimescale = 0d;
@@ -486,7 +513,7 @@ internal static partial class WptMediaContainer
             duration = ReadMp4FragmentsDuration(data, tracks, defaultSampleDurations);
         }
 
-        var result = new List<WptMediaTrack>();
+        var result = new List<MediaContainerTrack>();
         VideoSizeChanges? sizeChanges = null;
         foreach (var track in tracks)
         {
@@ -498,10 +525,10 @@ internal static partial class WptMediaContainer
                 sizeChanges = track.SizeChanges;
             }
 
-            result.Add(new WptMediaTrack(track.Id.ToString(CultureInfo.InvariantCulture), track.IsVideo, track.Codec, track.Language, track.Label, track.IsVideo ? track.Width : 0, track.IsVideo ? track.Height : 0));
+            result.Add(new MediaContainerTrack(track.Id.ToString(CultureInfo.InvariantCulture), track.IsVideo, track.Codec, track.Language, track.Label, track.IsVideo ? track.Width : 0, track.IsVideo ? track.Height : 0));
         }
 
-        return CreateInfo("mp4", duration, result, sizeChanges);
+        return CreateInfo("mp4", duration, result, sizeChanges, hasAllTracks);
     }
 
     /// <summary>Reads a duration field of 4 or 8 bytes; the value with all the bits set means "unknown".</summary>
@@ -1171,7 +1198,7 @@ internal static partial class WptMediaContainer
         return data.Length <= 8 ? (long)Math.Min(ReadBigEndian(data, 0, data.Length), long.MaxValue) : 0;
     }
 
-    private static WptMediaInfo? ParseMatroska(ReadOnlySpan<byte> data)
+    private static MediaContainerInfo? ParseMatroska(ReadOnlySpan<byte> data)
     {
         var tracks = new List<MatroskaTrack>();
         var timestampScale = 1_000_000d; // nanoseconds per tick
@@ -1180,6 +1207,7 @@ internal static partial class WptMediaContainer
         var lastBlockEnd = double.NaN; // ticks
         MatroskaTrack? video = null;
         VideoSizeChanges? sizeChanges = null;
+        var hasAllTracks = false;
 
         // The elements of the Segment and of the Clusters are read by the same loop: these master elements can have an
         // unknown size (live WebM), their content then ends where the next element of the parent starts
@@ -1213,6 +1241,7 @@ internal static partial class WptMediaContainer
                     break;
 
                 case MatroskaTracks when tracks.Count == 0:
+                    hasAllTracks = size <= data.Length - offset;
                     var tracksOffset = 0;
                     while (TryReadEbmlChild(content, ref tracksOffset, out var entryId, out var entry))
                     {
@@ -1266,18 +1295,18 @@ internal static partial class WptMediaContainer
             seconds = lastBlockEnd * timestampScale / 1_000_000_000;
         }
 
-        var result = new List<WptMediaTrack>();
+        var result = new List<MediaContainerTrack>();
         foreach (var track in tracks)
         {
             // 1: video, 2: audio (0x11: subtitles, 0x21: metadata... are not media tracks)
             if (track.Type is 1 or 2)
             {
                 var isVideo = track.Type == 1;
-                result.Add(new WptMediaTrack(track.Number.ToString(CultureInfo.InvariantCulture), isVideo, track.Codec, NormalizeLanguage(track.LanguageBcp47 ?? track.Language), track.Name, isVideo ? track.Width : 0, isVideo ? track.Height : 0));
+                result.Add(new MediaContainerTrack(track.Number.ToString(CultureInfo.InvariantCulture), isVideo, track.Codec, NormalizeLanguage(track.LanguageBcp47 ?? track.Language), track.Name, isVideo ? track.Width : 0, isVideo ? track.Height : 0));
             }
         }
 
-        return CreateInfo("webm", seconds, result, sizeChanges);
+        return CreateInfo("webm", seconds, result, sizeChanges, hasAllTracks);
 
         // Block and SimpleBlock: track number (variable size integer), timestamp relative to the Cluster (16 bits,
         // signed), flags (8 bits), then the frame (or the laced frames)
@@ -1479,6 +1508,10 @@ internal static partial class WptMediaContainer
     private sealed class OggStream
     {
         public uint SerialNumber { get; set; }
+
+        /// <summary>The index of the link of a chained file (the links are played one after the other) that has the stream.</summary>
+        public int Link { get; set; }
+
         public string? Codec { get; set; }
         public bool IsVideo { get; set; }
         public int Width { get; set; }
@@ -1493,12 +1526,19 @@ internal static partial class WptMediaContainer
         public bool GranuleIsFrameCount { get; set; }
     }
 
-    private static WptMediaInfo? ParseOgg(ReadOnlySpan<byte> data)
+    private static MediaContainerInfo? ParseOgg(ReadOnlySpan<byte> data)
     {
         // Page: "OggS", version (1), header type (1: 0x02 for the first page of a stream), granule position (8),
         // serial number (4), sequence number (4), checksum (4), segment count (1), segment sizes, then the segments
         var streams = new List<OggStream>();
         var offset = 0;
+
+        // The first pages of all the streams are before the other pages (RFC 3533): a page that is not the first page of
+        // a stream is after the headers of all the tracks. A first page after the other pages starts the next link of a
+        // chained file (the links are played one after the other: the tracks are the streams of the first link).
+        var hasAllTracks = false;
+        var link = 0;
+        var afterDataPage = false;
         while (data.Length - offset >= 27)
         {
             if (!data.Slice(offset, 4).SequenceEqual("OggS"u8))
@@ -1513,6 +1553,18 @@ internal static partial class WptMediaContainer
             }
 
             var headerType = data[offset + 5];
+            var isFirstPage = (headerType & 0x02) != 0;
+            if (isFirstPage && afterDataPage)
+            {
+                link++;
+            }
+
+            afterDataPage = !isFirstPage;
+            if (!isFirstPage)
+            {
+                hasAllTracks = true;
+            }
+
             var granulePosition = BinaryPrimitives.ReadInt64LittleEndian(data[(offset + 6)..]);
             var serialNumber = BinaryPrimitives.ReadUInt32LittleEndian(data[(offset + 14)..]);
             int segmentCount = data[offset + 26];
@@ -1529,17 +1581,18 @@ internal static partial class WptMediaContainer
             OggStream? stream = null;
             foreach (var candidate in streams)
             {
-                if (candidate.SerialNumber == serialNumber)
+                if (candidate.SerialNumber == serialNumber && candidate.Link == link)
                 {
                     stream = candidate;
                     break;
                 }
             }
 
-            if (stream is null && (headerType & 0x02) != 0 && streams.Count < MaxTracks)
+            if (stream is null && isFirstPage && streams.Count < MaxTracks)
             {
                 stream = ParseOggStream(Slice(data, bodyOffset, bodySize));
                 stream.SerialNumber = serialNumber;
+                stream.Link = link;
                 streams.Add(stream);
             }
 
@@ -1552,15 +1605,20 @@ internal static partial class WptMediaContainer
             offset = bodyOffset + bodySize;
         }
 
-        var tracks = new List<WptMediaTrack>();
-        var duration = double.NaN;
+        var tracks = new List<MediaContainerTrack>();
+        var linkDurations = new double[link + 1];
+        linkDurations.AsSpan().Fill(double.NaN);
         foreach (var stream in streams)
         {
             // The Skeleton stream ("fishead") and the unknown streams are not tracks
             if (stream.Codec is null)
                 continue;
 
-            tracks.Add(new WptMediaTrack((tracks.Count + 1).ToString(CultureInfo.InvariantCulture), stream.IsVideo, stream.Codec, "", "", stream.Width, stream.Height));
+            if (stream.Link == 0)
+            {
+                tracks.Add(new MediaContainerTrack((tracks.Count + 1).ToString(CultureInfo.InvariantCulture), stream.IsVideo, stream.Codec, "", "", stream.Width, stream.Height));
+            }
+
             // Only the header pages (granule position 0) are available in a truncated file
             if (stream.LastGranulePosition <= 0 || stream.Rate <= 0)
                 continue;
@@ -1574,14 +1632,25 @@ internal static partial class WptMediaContainer
                 granules = keyFrame + delta + (stream.GranuleIsFrameCount ? 0 : 1);
             }
 
+            // The duration of a link is the one of its longest stream
             var streamDuration = Math.Max(0, granules / stream.Rate);
-            if (double.IsNaN(duration) || streamDuration > duration)
+            if (double.IsNaN(linkDurations[stream.Link]) || streamDuration > linkDurations[stream.Link])
             {
-                duration = streamDuration;
+                linkDurations[stream.Link] = streamDuration;
             }
         }
 
-        return CreateInfo("ogg", duration, tracks);
+        // The links are played one after the other
+        var duration = double.NaN;
+        foreach (var linkDuration in linkDurations)
+        {
+            if (!double.IsNaN(linkDuration))
+            {
+                duration = double.IsNaN(duration) ? linkDuration : duration + linkDuration;
+            }
+        }
+
+        return CreateInfo("ogg", duration, tracks, hasAllTracks: hasAllTracks);
     }
 
     /// <summary>Identifies the codec of a logical bitstream from its first packet.</summary>
@@ -1646,7 +1715,7 @@ internal static partial class WptMediaContainer
     // WAVE (RIFF)
     // ---------------------------------------------------------------------------------------------------------------
 
-    private static WptMediaInfo? ParseWav(ReadOnlySpan<byte> data)
+    private static MediaContainerInfo? ParseWav(ReadOnlySpan<byte> data)
     {
         // "RIFF", size (4), "WAVE", then the chunks: identifier (4), size (4, little endian), data, padding to an even size
         var hasFormat = false;
@@ -1714,7 +1783,7 @@ internal static partial class WptMediaContainer
             0x55 => "mp3",
             _ => "wav",
         };
-        return CreateInfo("wav", duration, [new WptMediaTrack("1", IsVideo: false, codec, "", "", 0, 0)]);
+        return CreateInfo("wav", duration, [new MediaContainerTrack("1", IsVideo: false, codec, "", "", 0, 0)]);
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -1789,7 +1858,7 @@ internal static partial class WptMediaContainer
         return frameSize >= 4;
     }
 
-    private static WptMediaInfo? ParseMp3(ReadOnlySpan<byte> data)
+    private static MediaContainerInfo? ParseMp3(ReadOnlySpan<byte> data)
     {
         // Find the first frame after the tags: it must be followed by another frame of the same stream
         var offset = (long)SkipId3v2(data);
@@ -1809,7 +1878,7 @@ internal static partial class WptMediaContainer
             offset++;
         }
 
-        List<WptMediaTrack> tracks = [new WptMediaTrack("1", IsVideo: false, first.Layer switch { 1 => "mp1", 2 => "mp2", _ => "mp3" }, "", "", 0, 0)];
+        List<MediaContainerTrack> tracks = [new MediaContainerTrack("1", IsVideo: false, first.Layer switch { 1 => "mp1", 2 => "mp2", _ => "mp3" }, "", "", 0, 0)];
         var frameCount = 0d;
         var hasHeaderFrame = false;
         var padding = 0d;
@@ -1896,7 +1965,7 @@ internal static partial class WptMediaContainer
         return frameSize >= 7;
     }
 
-    private static WptMediaInfo? ParseAdts(ReadOnlySpan<byte> data)
+    private static MediaContainerInfo? ParseAdts(ReadOnlySpan<byte> data)
     {
         long offset = SkipId3v2(data);
         var samples = 0d;
@@ -1908,10 +1977,10 @@ internal static partial class WptMediaContainer
             offset += frameSize;
         }
 
-        return CreateInfo("aac", rate > 0 ? samples / rate : double.NaN, [new WptMediaTrack("1", IsVideo: false, "aac", "", "", 0, 0)]);
+        return CreateInfo("aac", rate > 0 ? samples / rate : double.NaN, [new MediaContainerTrack("1", IsVideo: false, "aac", "", "", 0, 0)]);
     }
 
-    private static WptMediaInfo? ParseFlac(ReadOnlySpan<byte> data)
+    private static MediaContainerInfo? ParseFlac(ReadOnlySpan<byte> data)
     {
         // "fLaC", then the metadata blocks: last block flag (1 bit), type (7 bits), size (3 bytes). STREAMINFO (type 0):
         // block sizes (4), frame sizes (6), sample rate (20 bits), channels (3 bits), bits per sample (5 bits),
@@ -1941,6 +2010,6 @@ internal static partial class WptMediaContainer
             offset += 4 + size;
         }
 
-        return CreateInfo("flac", duration, [new WptMediaTrack("1", IsVideo: false, "flac", "", "", 0, 0)]);
+        return CreateInfo("flac", duration, [new MediaContainerTrack("1", IsVideo: false, "flac", "", "", 0, 0)]);
     }
 }

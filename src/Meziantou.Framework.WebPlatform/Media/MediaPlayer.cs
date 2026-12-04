@@ -246,6 +246,15 @@ public abstract class MediaPlayer : IDisposable
     public virtual MediaVideoFrame? GetVideoFrame() => null;
 
     /// <summary>
+    /// Gets a value indicating whether the player gives the frames of the video (<see cref="GetVideoFrame"/>). The default is
+    /// true. A player that never decodes the video (e.g. it only reads the metadata of the resource) returns false: the
+    /// <c>video</c> element then keeps representing its poster frame while it plays (no video data is available,
+    /// https://html.spec.whatwg.org/multipage/media.html#the-video-element), <c>drawImage()</c> draws nothing, and
+    /// <c>createImageBitmap()</c> and <c>new VideoFrame()</c> throw an <c>InvalidStateError</c>.
+    /// </summary>
+    public virtual bool ProvidesVideoFrames => true;
+
+    /// <summary>
     /// Gets the number of video frames that have been displayed or dropped since the resource was loaded
     /// (<c>VideoPlaybackQuality.totalVideoFrames</c>, https://w3c.github.io/media-playback-quality/). The default is 0:
     /// nothing is decoded.

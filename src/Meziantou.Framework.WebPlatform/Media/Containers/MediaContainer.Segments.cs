@@ -1,14 +1,13 @@
 using System.Buffers.Binary;
 using System.Globalization;
-using Meziantou.Framework.WebPlatform.Media;
 
-namespace Meziantou.Framework.WebPlatform.Wpt.Runner;
+namespace Meziantou.Framework.WebPlatform.Media.Containers;
 
 // The byte stream formats of the Media Source Extensions (https://www.w3.org/TR/mse-byte-stream-format-registry/) of the
-// media backend of the tests: the initialization segments and the media segments of the ISO BMFF (fragmented MP4), WebM and
+// metadata media backend: the initialization segments and the media segments of the ISO BMFF (fragmented MP4), WebM and
 // MPEG audio streams are split, and the timestamps, the durations and the key frame flags of their coded frames are read
 // from the container. Nothing is decoded.
-internal static partial class WptMediaContainer
+internal static partial class MediaContainer
 {
     /// <summary>Creates the parser of the byte stream format of a container (<c>mp4</c>, <c>webm</c>, <c>mpeg</c> or <c>aac</c>), or null.</summary>
     /// <param name="container">The container.</param>

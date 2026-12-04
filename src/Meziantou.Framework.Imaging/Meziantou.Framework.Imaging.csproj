@@ -36,6 +36,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.Imaging.Tests" />
+    <InternalsVisibleTo Include="Meziantou.Framework.Imaging.Fuzz" />
     <InternalsVisibleTo Include="Meziantou.Framework.Imaging.Av1.Tests" />
     <InternalsVisibleTo Include="Meziantou.Framework.Imaging.Avif.Tests" />
     <InternalsVisibleTo Include="Meziantou.Framework.Imaging.AvifEncoder.Tests" />

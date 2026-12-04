@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Imaging.Internals;
 
 namespace Meziantou.Framework.Imaging.Fuzz;
 
@@ -178,9 +179,18 @@ public static partial class ImagingFuzzTargets
         // The largest sizes of the specification
         FuzzAssert.True(lut.Size >= 2 && lut.Size <= (lut.IsThreeDimensional ? 256 : 65536), $"The table has the size {lut.Size}");
 
-        // The points of the lattice that the corners of the default domain reach, in both interpolations
-        using var corners = Image.ImportPixelBytes<RgbaFloat>(GetCornerBytes(), 4, 2);
+        // The corners of the domain of the table, in both interpolations. Only the colors whose samples reach an end of the
+        // lattice are points of the lattice: the corners of [0, 1] are inside the cells for another domain (DOMAIN_MAX 2
+        // maps 1 to the middle of the axis), where the interpolations differ, and a bound of the domain may not be a float
+        using var corners = Image.ImportPixelBytes<RgbaFloat>(GetCornerBytes(lut), 4, 2);
         using var trilinear = corners.Clone();
+        var onLattice = new bool[8];
+        for (var corner = 0; corner < 8; corner++)
+        {
+            var pixel = corners.Frames[0][corner % 4, corner / 4];
+            onLattice[corner] = IsLatticeEnd(pixel.R, 0) && IsLatticeEnd(pixel.G, 1) && IsLatticeEnd(pixel.B, 2);
+        }
+
         corners.ApplyLut(lut, LutInterpolation.Tetrahedral);
         trilinear.ApplyLut(lut, LutInterpolation.Trilinear);
         for (var y = 0; y < 2; y++)
@@ -188,7 +198,7 @@ public static partial class ImagingFuzzTargets
             for (var x = 0; x < 4; x++)
             {
                 var (a, b) = (corners.Frames[0][x, y], trilinear.Frames[0][x, y]);
-                if (IsModerate(a) && IsModerate(b))
+                if (onLattice[x + (4 * y)] && IsModerate(a) && IsModerate(b))
                 {
                     FuzzAssert.True(a.Equals(b), $"The interpolations give {a} and {b} on the corner ({x}, {y}) of the lattice");
                 }
@@ -210,6 +220,9 @@ public static partial class ImagingFuzzTargets
         }
 
         static bool IsModerate(RgbaFloat color) => Math.Abs(color.R) < 1e30 && Math.Abs(color.G) < 1e30 && Math.Abs(color.B) < 1e30;
+
+        // The fraction of the domain that the lookup computes is 0 or 1 once clamped
+        bool IsLatticeEnd(float sample, int channel) => Math.Clamp(StableMath.GetFraction(sample, lut.DomainMin[channel], lut.DomainMax[channel]), 0, 1) is 0 or 1;
     }
 
     private static (CubeLut? Lut, Exception? Exception) ParseCubeLut(Func<CubeLut> parse)
@@ -224,15 +237,15 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    /// <summary>The eight colors whose samples are 0 or 1, opaque.</summary>
-    private static byte[] GetCornerBytes()
+    /// <summary>The eight colors whose samples are the bounds of the domain of the table, opaque.</summary>
+    private static byte[] GetCornerBytes(CubeLut lut)
     {
         var bytes = new byte[8 * 4 * sizeof(float)];
         for (var corner = 0; corner < 8; corner++)
         {
             for (var channel = 0; channel < 4; channel++)
             {
-                var value = channel == 3 || ((corner >> channel) & 1) != 0 ? 1f : 0f;
+                var value = channel == 3 ? 1f : (float)(((corner >> channel) & 1) != 0 ? lut.DomainMax[channel] : lut.DomainMin[channel]);
                 BitConverter.TryWriteBytes(bytes.AsSpan(((corner * 4) + channel) * sizeof(float)), value);
             }
         }

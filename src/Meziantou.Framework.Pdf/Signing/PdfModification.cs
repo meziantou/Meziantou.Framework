@@ -13,7 +13,10 @@ public sealed class PdfModification
         IsNewObject = isNewObject;
     }
 
-    /// <summary>Gets the number of the object.</summary>
+    /// <summary>
+    /// Gets the number of the object; 0 for the trailer of the file, when a revision changed the catalog, the encryption or
+    /// the identifier of the file.
+    /// </summary>
     public int ObjectNumber { get; }
 
     /// <summary>Gets what the change is.</summary>

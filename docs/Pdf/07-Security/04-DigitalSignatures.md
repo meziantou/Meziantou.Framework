@@ -247,6 +247,10 @@ public static bool IsSignedByTrustedSigner(byte[] file, X509Certificate2 trusted
   value when the signed revision does not have it at the offset of its entry, or when its bytes reach the end of the
   revision (a stream whose `/Length` goes past it): the bytes an update appends can change such an object without a new
   cross-reference entry.
+- The trailer of the file is compared too: an update whose trailer gives another catalog (`/Root`), another encryption
+  (`/Encrypt`) or another first part of the file identifier (`/ID`, from which the keys of an encrypted file are
+  computed) is reported as a [PdfModificationKind.Other](cref:Meziantou.Framework.Pdf.Signing.PdfModificationKind.Other) change of the object 0. The second part of the identifier
+  changes with each update, and an update may add an identifier to a file that is not encrypted.
 
 The signatures of other tools are verified as well, in the formats above, with or without signed attributes, and RSA
 signatures with PKCS #1 v1.5 or PSS padding.

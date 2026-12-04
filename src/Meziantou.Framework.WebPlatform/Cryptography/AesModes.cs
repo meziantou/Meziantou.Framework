@@ -43,7 +43,8 @@ internal static class AesModes
 
     /// <summary>
     /// The CTR encryption and decryption (NIST SP 800-38A section 6.5): the rightmost <paramref name="counterLength"/> bits
-    /// of the counter block are incremented as a big-endian integer modulo 2^counterLength (appendix B.1).
+    /// of the counter block are incremented as a big-endian integer modulo 2^counterLength (appendix B.1). The input cannot
+    /// be longer than 2^counterLength blocks: the counter blocks would be reused.
     /// </summary>
     public static byte[] Ctr(ReadOnlySpan<byte> key, ReadOnlySpan<byte> counter, int counterLength, ReadOnlySpan<byte> input)
     {
@@ -51,6 +52,9 @@ internal static class AesModes
             throw new ArgumentException("The counter block must be 16 bytes and its counter between 1 and 128 bits", nameof(counter));
 
         var blockCount = (input.Length + BlockSize - 1) / BlockSize;
+        if (counterLength < 64 && (ulong)blockCount > 1UL << counterLength)
+            throw new ArgumentException("The input is too long for the counter length: the counter would wrap around", nameof(input));
+
         var keyStream = new byte[blockCount * BlockSize];
         Span<byte> block = stackalloc byte[BlockSize];
         counter.CopyTo(block);

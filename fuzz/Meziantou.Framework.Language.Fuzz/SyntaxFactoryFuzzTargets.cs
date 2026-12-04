@@ -45,6 +45,7 @@ internal static class SyntaxFactoryFuzzTargets
         "", "plain", "a b", "it's", "a\"b", "a$b", "$(cmd)", "a`b", "a\\b", "*.txt", "a;b", "a|b", "a&b", "x%PATH%", "a^b", "it's $x `cmd` \\ \"q\"",
         "x\u2018; calc; \u2018", "x\u2019; calc; \u2019", "x\u201A; calc; \u201A", "x\u201B; calc; \u201B", "a\u2019", "\u2019a", "b; calc; \u2019",
         "\u201Cdouble\u201D", "a\u201Eb", "'\u2018\u2019\u201A\u201B\u201C\u201D\u201E\"",
+        ",", "a,b", "@", "@a", "a@b", "--", "--%", "-x", "a\0b", "\0",
     ];
 
     private static readonly string[] Strings =

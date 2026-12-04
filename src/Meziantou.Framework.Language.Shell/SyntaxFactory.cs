@@ -227,6 +227,11 @@ public static partial class SyntaxFactory
         if (text.Length == 0)
             return true;
 
+        // PowerShell gives some bare words a meaning of their own: `--` ends the parameters, `--%` passes the rest of the
+        // line as is, and a leading `@` splats a variable.
+        if (dialect.Family == ShellDialectFamily.PowerShell && (text is "--" or "--%" || text[0] == '@'))
+            return true;
+
         foreach (var character in text)
         {
             if (char.IsWhiteSpace(character))
@@ -236,8 +241,9 @@ public static partial class SyntaxFactory
             {
                 ShellDialectFamily.Cmd => character is '%' or '!' or '^' or '&' or '|' or '<' or '>' or '(' or ')' or '"',
 
-                // PowerShell reads the typographic quotes U+2018 to U+201E as quotes too, even in the middle of a bare word.
-                ShellDialectFamily.PowerShell => IsPosixOrPowerShellSpecial(character) || Green.PowerShellLexer.IsQuote(character),
+                // PowerShell reads the typographic quotes U+2018 to U+201E as quotes too, even in the middle of a bare
+                // word, and a comma builds an array.
+                ShellDialectFamily.PowerShell => IsPosixOrPowerShellSpecial(character) || Green.PowerShellLexer.IsQuote(character) || character == ',',
                 _ => IsPosixOrPowerShellSpecial(character),
             };
 
@@ -248,9 +254,13 @@ public static partial class SyntaxFactory
         return false;
     }
 
+    /// <summary>
+    /// The characters that the POSIX and PowerShell families act on in a bare word. A NUL character splits a bare word in
+    /// two for PowerShell and for the parser; POSIX shells refuse to run a script that holds one at all.
+    /// </summary>
     private static bool IsPosixOrPowerShellSpecial(char character)
         => character is '$' or '`' or '"' or '\'' or '\\' or '*' or '?' or '[' or ']' or '{' or '}' or '(' or ')'
-            or '|' or '&' or ';' or '<' or '>' or '#' or '~' or '!';
+            or '|' or '&' or ';' or '<' or '>' or '#' or '~' or '!' or '\0';
 
     /// <summary>The characters a POSIX shell still acts on inside a double-quoted string.</summary>
     private static ReadOnlySpan<char> PosixDoubleQuoteSpecials => ['$', '`', '"', '\\'];

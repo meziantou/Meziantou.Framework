@@ -68,6 +68,16 @@ public sealed class ShellSyntaxFactoryTests
     [InlineData("\u2019a")]
     [InlineData("a\u201Cb\u201Dc\u201E")]
     [InlineData("it\u2019s 'quoted' \u201Ctext\u201D")]
+    [InlineData("a,b")]
+    [InlineData(",a")]
+    [InlineData("@a")]
+    [InlineData("@")]
+    [InlineData("a@b")]
+    [InlineData("--")]
+    [InlineData("--%")]
+    [InlineData("-x")]
+    [InlineData("a\0b")]
+    [InlineData("\0")]
     public void Word_ValueMatchesTheInputAndSurvivesAReparse(string value)
     {
         foreach (var dialect in new[] { ShellDialect.Sh, ShellDialect.Bash, ShellDialect.Zsh, ShellDialect.PowerShell, ShellDialect.PowerShellCore })
@@ -127,6 +137,47 @@ public sealed class ShellSyntaxFactoryTests
     }
 
     [Theory]
+    // A comma builds an array, a leading `@` splats a variable, `--` ends the parameters, `--%` passes the rest of
+    // the line as is, and a NUL character splits the word.
+    [InlineData(",", true)]
+    [InlineData("a,b", true)]
+    [InlineData("@", true)]
+    [InlineData("@a", true)]
+    [InlineData("--", true)]
+    [InlineData("--%", true)]
+    [InlineData("a\0b", true)]
+    [InlineData("a@b", false)]
+    [InlineData("a@", false)]
+    [InlineData("-x", false)]
+    [InlineData("---", false)]
+    [InlineData("--%a", false)]
+    public void RequiresQuoting_WordsPowerShellGivesAMeaningTo(string text, bool expected)
+    {
+        Assert.Equal(expected, SyntaxFactory.RequiresQuoting(text, ShellDialect.PowerShell));
+        Assert.Equal(expected, SyntaxFactory.RequiresQuoting(text, ShellDialect.PowerShellCore));
+    }
+
+    [Theory]
+    [InlineData("a,b")]
+    [InlineData("@a")]
+    [InlineData("--")]
+    [InlineData("--%")]
+    public void RequiresQuoting_PowerShellWordsArePlainInPosix(string text)
+    {
+        Assert.False(SyntaxFactory.RequiresQuoting(text, ShellDialect.Bash));
+    }
+
+    [Fact]
+    public void Command_CanStillPassTheStopParsingToken()
+    {
+        // Word quotes `--%`; a literal part writes it as the token PowerShell acts on.
+        var command = SyntaxFactory.Command(SyntaxFactory.Word("cmd", ShellDialect.PowerShellCore), SyntaxFactory.Word(SyntaxFactory.Literal("--%")), SyntaxFactory.Word("/c", ShellDialect.PowerShellCore));
+
+        Assert.Equal("cmd --% /c", command.ToFullString());
+        Assert.Equal("'--%'", SyntaxFactory.Word("--%", ShellDialect.PowerShellCore).ToFullString());
+    }
+
+    [Theory]
     [InlineData('\u2018')]
     [InlineData('\u2019')]
     [InlineData('\u201A')]
@@ -151,8 +202,17 @@ public sealed class ShellSyntaxFactoryTests
         string[] arguments =
         [
             "plain",
+            "--%",
             "it's",
             "a b",
+            ",",
+            "a,b",
+            ",a",
+            "@",
+            "@a",
+            "a@b",
+            "--",
+            "a\0b",
             "$env:PATH",
             "a`b",
             "x\u2018; Write-Output INJECTED; \u2018",

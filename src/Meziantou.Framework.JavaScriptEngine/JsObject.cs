@@ -657,7 +657,7 @@ public partial class JsObject : JsCell
                 return false;
 
             if (parent.IsExoticFor(key))
-                return parent.HasProperty(key);
+                return HasPropertyOnExoticPrototype(parent, key);
 
             obj = parent;
         }
@@ -669,7 +669,7 @@ public partial class JsObject : JsCell
             return true;
 
         var parent = GetPrototypeOf();
-        return parent is not null && parent.HasProperty(key);
+        return parent is not null && HasPropertyOnExoticPrototype(parent, key);
     }
 
     internal JsValue OrdinaryGet(in PropertyKey key, JsValue receiver)
@@ -678,7 +678,7 @@ public partial class JsObject : JsCell
         while (true)
         {
             if (obj.IsExoticFor(key) && !ReferenceEquals(obj, this))
-                return obj.Get(key, receiver);
+                return GetOnExoticPrototype(obj, key, receiver);
 
             JsValue value;
             PropertyFlags flags;
@@ -736,16 +736,86 @@ public partial class JsObject : JsCell
             }
         }
 
-        if (!GetOwnProperty(key, out var ownDesc))
+        // The prototypes that are ordinary for the key are walked in a loop (their [[Set]] is OrdinarySet), so a long
+        // prototype chain does not use the .NET stack; an exotic prototype runs its own [[Set]]
+        var obj = this;
+        PropertyDescriptor ownDesc;
+        while (!obj.GetOwnProperty(key, out ownDesc))
         {
-            var parent = GetPrototypeOf();
-            if (parent is not null)
-                return parent.Set(key, value, receiver);
+            var parent = obj.GetPrototypeOf();
+            if (parent is null)
+            {
+                ownDesc = PropertyDescriptor.Data(JsValue.Undefined);
+                break;
+            }
 
-            ownDesc = PropertyDescriptor.Data(JsValue.Undefined);
+            if (parent.IsExoticFor(key))
+                return SetOnExoticPrototype(parent, key, value, receiver);
+
+            obj = parent;
         }
 
         return OrdinarySetWithOwnDescriptor(key, value, receiver, ownDesc);
+    }
+
+    // The internal methods of an exotic prototype can walk the rest of the chain through the ordinary internal methods,
+    // which can reach another exotic prototype: each hop counts as a call, so a long chain of exotic objects (e.g. arrays)
+    // throws a RangeError instead of overflowing the .NET stack
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool HasPropertyOnExoticPrototype(JsObject prototype, in PropertyKey key)
+    {
+        var engine = EnterPrototypeRecursion();
+        try
+        {
+            return prototype.HasProperty(key);
+        }
+        finally
+        {
+            engine?.ExitRecursion();
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static JsValue GetOnExoticPrototype(JsObject prototype, in PropertyKey key, JsValue receiver)
+    {
+        var engine = EnterPrototypeRecursion();
+        try
+        {
+            return prototype.Get(key, receiver);
+        }
+        finally
+        {
+            engine?.ExitRecursion();
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool SetOnExoticPrototype(JsObject prototype, in PropertyKey key, JsValue value, JsValue receiver)
+    {
+        var engine = EnterPrototypeRecursion();
+        try
+        {
+            return prototype.Set(key, value, receiver);
+        }
+        finally
+        {
+            engine?.ExitRecursion();
+        }
+    }
+
+    private static JsEngine? EnterPrototypeRecursion()
+    {
+        var engine = JsEngine.Current;
+        if (engine is null)
+        {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
+        }
+        else
+        {
+            engine.EnterRecursion();
+        }
+
+        return engine;
     }
 
     /// <summary>

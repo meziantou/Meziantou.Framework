@@ -27,6 +27,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// <summary>The constructor steps of an interface: returns the new .NET object.</summary>
     internal delegate object ConstructorSteps(WebIdlRealm<TAdapter, TValue> realm, ReadOnlySpan<TValue> arguments);
 
+    private static string? s_intrinsicsScript;
+
     private readonly Dictionary<string, (TValue InterfaceObject, TValue Prototype)> _interfaceObjects = new(StringComparer.Ordinal);
     private TValue? _createPromiseCapability;
     private TValue? _markAsHandled;
@@ -45,6 +47,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         Global = Adapter.GetGlobalObject(engineRealm);
         ObjectPrototype = EvaluateBuiltIn("Object.prototype");
         FunctionPrototype = EvaluateBuiltIn("Function.prototype");
+
+        // Read before any script of the page runs: the scripts of the implementation are evaluated later, when the page
+        // may have patched the global object
+        BuiltInIntrinsics = EvaluateBuiltIn(s_intrinsicsScript ??= LoadEmbeddedScript("Meziantou.Framework.WebPlatform.Scripting.WebIdl.Intrinsics.js"));
     }
 
     /// <summary>Gets the bindings of the engine.</summary>
@@ -70,6 +76,22 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
     /// <summary>Gets <c>Function.prototype</c> of the realm.</summary>
     public TValue FunctionPrototype { get; }
+
+    /// <summary>
+    /// Gets the intrinsics of the realm used by the scripts of the implementation (Intrinsics.js), read when the realm is
+    /// created: a frozen object without prototype, given to the scripts as <c>hooks.intrinsics</c>.
+    /// </summary>
+    internal TValue BuiltInIntrinsics { get; }
+
+    /// <summary>
+    /// Creates a WeakMap with the intrinsic constructor of the realm (not the WeakMap property of the global object, which
+    /// the page can replace): the map of the internal slots of the objects of a script of the implementation.
+    /// </summary>
+    internal TValue CreateInternalSlotMap() => Adapter.RunInRealm(EngineRealm, () =>
+    {
+        var constructor = Adapter.Get(BuiltInIntrinsics, Key("WeakMap_"));
+        return Adapter.Construct(constructor, [], constructor);
+    });
 
     /// <summary>
     /// Whether the realm is a secure context (https://html.spec.whatwg.org/multipage/webappapis.html#secure-context): the
@@ -1624,10 +1646,19 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         }
 
         var window = target as Dom.Window ?? ((Dom.Location)target).Window;
-        if (Agent.CurrentRealm is not { } currentRealm || ReferenceEquals(currentRealm.GlobalScope, window) || Document.IsSameOriginDomain(currentRealm.GlobalScope.EnvironmentDocument, window.Document))
+        if (Agent.CurrentRealm is not { } currentRealm)
             return;
 
-        throw currentRealm.ToJsException(new DomException("Blocked a frame from accessing a cross-origin frame", "SecurityError"));
+        var callerDocument = currentRealm.GlobalScope.EnvironmentDocument;
+        if (!ReferenceEquals(currentRealm.GlobalScope, window) && !Document.IsSameOriginDomain(callerDocument, window.Document))
+            throw currentRealm.ToJsException(new DomException("Blocked a frame from accessing a cross-origin frame", "SecurityError"));
+
+        // The members of a Location object (https://html.spec.whatwg.org/multipage/nav-history-apis.html#the-location-interface)
+        // also check its relevant Document: the active document of the browsing context of the window, which is another
+        // document when the document of the window is not the active one (e.g. it is in the back/forward cache, and the
+        // browsing context navigated to another origin)
+        if (target is Dom.Location { RelevantDocument: { } relevantDocument } && !ReferenceEquals(relevantDocument, callerDocument) && !Document.IsSameOriginDomain(callerDocument, relevantDocument))
+            throw currentRealm.ToJsException(new DomException("Blocked a frame from accessing a cross-origin frame", "SecurityError"));
     }
 
     // ----------------------------------------------------------------------------------------------------------------

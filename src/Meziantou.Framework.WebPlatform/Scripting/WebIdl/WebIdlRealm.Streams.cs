@@ -67,7 +67,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
             var hooks = CreateObject();
             Adapter.Set(hooks, Key("interfaces"), interfaces);
-            Adapter.Set(hooks, Key("internals"), Agent.StreamInternals ??= EvaluateBuiltIn("new WeakMap()"));
+            Adapter.Set(hooks, Key("intrinsics"), BuiltInIntrinsics);
+            Adapter.Set(hooks, Key("internals"), Agent.StreamInternals ??= CreateInternalSlotMap());
             Adapter.Set(hooks, Key("SharedArrayBuffer"), SharedArrayBufferConstructor ?? Adapter.Undefined);
 
             // https://dom.spec.whatwg.org/#abortsignal-add: returns a function that removes the algorithm

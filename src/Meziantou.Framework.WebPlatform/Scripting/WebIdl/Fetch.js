@@ -13,39 +13,17 @@
   // Intrinsics
   // ------------------------------------------------------------------------------------------------------------------
 
-  const apply = Reflect.apply;
-  const ObjectCreate = Object.create;
-  const defineProperty = Object.defineProperty;
-  const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
-  const ownKeys = Reflect.ownKeys;
+  // The intrinsics of the realm, read when the realm was created (Intrinsics.js): the page may have patched the global
+  // object before this script is evaluated
+  const {
+    apply, ObjectCreate, defineProperty, getOwnPropertyDescriptor, ownKeys, MathFloor, TypeError_, RangeError_, Promise_, promiseReject,
+    weakMapGet, weakMapSet, SymbolToStringTag, arrayBufferSlice, Uint8Array_, typedArrayName, typedArrayBuffer,
+    typedArrayByteOffset, typedArrayByteLength, typedArraySet, dataViewBuffer, dataViewByteOffset, dataViewByteLength,
+    arrayBufferByteLength, arrayBufferResizable, JSONParse, JSONStringify, StringFromCharCode, RegExpTest,
+  } = hooks.intrinsics;
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
-  const TypeError_ = TypeError;
-  const RangeError_ = RangeError;
-  const Promise_ = Promise;
-  const promiseReject = Promise.reject;
-  const weakMapGet = WeakMap.prototype.get;
-  const weakMapSet = WeakMap.prototype.set;
-  const SymbolToStringTag = Symbol.toStringTag;
-  const ArrayBuffer_ = ArrayBuffer;
-  const arrayBufferSlice = ArrayBuffer.prototype.slice;
-  const Uint8Array_ = Uint8Array;
-  const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
-  const typedArrayName = getter(typedArrayPrototype, SymbolToStringTag);
-  const typedArrayBuffer = getter(typedArrayPrototype, 'buffer');
-  const typedArrayByteOffset = getter(typedArrayPrototype, 'byteOffset');
-  const typedArrayByteLength = getter(typedArrayPrototype, 'byteLength');
-  const typedArraySet = typedArrayPrototype.set;
-  const dataViewBuffer = getter(DataView.prototype, 'buffer');
-  const dataViewByteOffset = getter(DataView.prototype, 'byteOffset');
-  const dataViewByteLength = getter(DataView.prototype, 'byteLength');
-  const arrayBufferByteLength = getter(ArrayBuffer.prototype, 'byteLength');
   // %SharedArrayBuffer% (the global object has no SharedArrayBuffer property when the agent cluster is not cross-origin isolated)
   const sharedArrayBufferByteLength = typeof hooks.SharedArrayBuffer === 'function' ? getter(hooks.SharedArrayBuffer.prototype, 'byteLength') : null;
-  const arrayBufferResizable = getter(ArrayBuffer.prototype, 'resizable');
-  const JSONParse = JSON.parse;
-  const JSONStringify = JSON.stringify;
-  const StringFromCharCode = String.fromCharCode;
-  const RegExpTest = RegExp.prototype.test;
 
   const { Headers: Headers_, AbortSignal: AbortSignal_, Blob: Blob_, FormData: FormData_, URLSearchParams: URLSearchParams_, TextDecoder: TextDecoder_, DOMException: DOMException_ } = hooks.interfaces;
   const headersAppend = Headers_.prototype.append;
@@ -59,6 +37,13 @@
 
   const internals = hooks.internals;
   const isObject = (value) => (typeof value === 'object' && value !== null) || typeof value === 'function';
+
+  // Appends a value to an array of this script without [[Set]], which would run a setter of Array.prototype defined by the
+  // page (e.g. for the index 0) with the value: the arrays hold the chunks of the body of an opaque response. The descriptor
+  // has no prototype, whose get and set members would be read from Object.prototype.
+  const append = (list, value) => {
+    defineProperty(list, list.length, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
+  };
 
   function createRecord(object, kind) {
     const record = ObjectCreate(null);
@@ -167,7 +152,7 @@
   function convertUnsignedShort(value) {
     let x = +value;
     if (x !== x || x === Infinity || x === -Infinity) return 0;
-    x = x < 0 ? -Math.floor(-x) : Math.floor(x);
+    x = x < 0 ? -MathFloor(-x) : MathFloor(x);
     x = x % 65536;
     return x < 0 ? x + 65536 : x;
   }
@@ -516,9 +501,10 @@
     // Whether the URL of the request is potentially dangling markup (the URL record keeps it, its serialization does not)
     request.danglingMarkup = false;
 
-    // The request of a fetch event (a navigation): the URLs of its redirects, and the data of the navigation kept by the host
-    request.redirectChain = [];
-    request.navigation = null;
+    // The request of a fetch event: the token of the host that keeps its origin, its mode "navigate", the URLs of its
+    // redirects and the data of its navigation. The host ignores the origin and the mode "navigate" of a request without
+    // token (a request of the page).
+    request.fetchEvent = null;
     return request;
   }
 
@@ -592,8 +578,7 @@
       newRequest.useCorsPreflight = request.useCorsPreflight;
       newRequest.blob = request.blob;
       newRequest.danglingMarkup = request.danglingMarkup;
-      newRequest.redirectChain = request.redirectChain;
-      newRequest.navigation = request.navigation;
+      newRequest.fetchEvent = request.fetchEvent;
       request = newRequest;
 
       // Step 13
@@ -606,8 +591,7 @@
         request.referrer = 'client';
         request.referrerPolicy = '';
         request.urlList = [request.urlList[request.urlList.length - 1]];
-        request.redirectChain = [];
-        request.navigation = null;
+        request.fetchEvent = null;
       }
 
       // Step 14: referrer
@@ -938,7 +922,7 @@
       } else if (chunk === null) {
         finish(null);
       } else {
-        chunks[chunks.length] = chunk;
+        append(chunks, chunk);
         length += apply(typedArrayByteLength, chunk, []);
         readNext();
       }
@@ -978,8 +962,7 @@
     serialized.danglingMarkup = request.danglingMarkup;
     serialized.destination = request.destination;
     serialized.origin = request.origin;
-    serialized.redirectChain = request.redirectChain;
-    serialized.navigation = request.mode === 'navigate' ? request.navigation : null;
+    serialized.fetchEvent = request.fetchEvent;
     return serialized;
   }
 
@@ -1101,7 +1084,7 @@
     const request = requestRecord.request;
     const signal = requestRecord.signal;
     if (apply(abortSignalAborted, signal, [])) throw apply(abortSignalReason, signal, []);
-    if (activateAfter !== null && activateAfter < 0) throw new RangeError('The activateAfter option is negative');
+    if (activateAfter !== null && activateAfter < 0) throw new RangeError_('The activateAfter option is negative');
 
     // "If request's body is not null, and request's body length is null, then throw a TypeError": the requests whose
     // body is a ReadableStream object cannot be deferred. The other checks (the document, the URL, the quota) are done by
@@ -1204,7 +1187,7 @@
     const internalBody = record.response.internalBody;
     if (internalBody !== null && internalBody !== undefined) {
       if (!internalBody.done) {
-        internalBody.waiters[internalBody.waiters.length] = () => cacheSupport.readBody(record, onBytes, onError);
+        append(internalBody.waiters, () => cacheSupport.readBody(record, onBytes, onError));
         return;
       }
 
@@ -1242,8 +1225,7 @@
     request.reloadNavigation = serialized.reloadNavigation;
     request.historyNavigation = serialized.historyNavigation;
     request.origin = serialized.origin;
-    request.redirectChain = [...serialized.redirectChain];
-    request.navigation = serialized.navigation;
+    request.fetchEvent = serialized.fetchEvent;
     request.body = serialized.body === null ? null : bodyFromBytes(serialized.body);
     return createRequestObject(realm, request, hooks.createHeaders(serialized.headers, 'immutable'), signal);
   };

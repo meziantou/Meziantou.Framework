@@ -8,22 +8,22 @@
 (function (hooks) {
   'use strict';
 
-  const apply = Reflect.apply;
-  const ObjectCreate = Object.create;
-  const ObjectFreeze = Object.freeze;
-  const defineProperty = Object.defineProperty;
-  const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
-  const ownKeys = Reflect.ownKeys;
-  const TypeError_ = TypeError;
-  const Promise_ = Promise;
-  const promiseReject = Promise.reject;
-  const weakMapGet = WeakMap.prototype.get;
-  const weakMapSet = WeakMap.prototype.set;
-  const SymbolIterator = Symbol.iterator;
-  const SymbolToStringTag = Symbol.toStringTag;
+  // The intrinsics of the realm, read when the realm was created (Intrinsics.js): the page may have patched the global
+  // object before this script is evaluated
+  const { apply, ObjectCreate, ObjectFreeze, defineProperty, getOwnPropertyDescriptor, ownKeys, TypeError_, Promise_, promiseThen, promiseReject, weakMapGet, weakMapSet, SymbolIterator, SymbolToStringTag } = hooks.intrinsics;
   const isObject = (value) => (typeof value === 'object' && value !== null) || typeof value === 'function';
   const fetchSupport = hooks.fetchSupport;
-  const records = new WeakMap();
+  const records = hooks.internals;
+
+  // Sets an element of an array of this script without [[Set]], which would run a setter of Array.prototype defined by the
+  // page (e.g. for the index 0) with the value: the arrays hold the records of the requests and the serialized responses,
+  // whose internal response is the unfiltered response of an opaque response. The descriptor has no prototype, whose get
+  // and set members would be read from Object.prototype. The arrays of the host are read with their indices, not with the
+  // iterators of Array.prototype.
+  const setAt = (list, index, value) => {
+    defineProperty(list, index, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
+  };
+  const append = (list, value) => setAt(list, list.length, value);
 
   // https://webidl.spec.whatwg.org/#dfn-create-operation-function: the exceptions of the operations returning a promise reject the promise
   const promiseRejectedWith = (reason) => apply(promiseReject, Promise_, [reason]);
@@ -92,7 +92,7 @@
     while (true) {
       const next = iterator.next();
       if (next.done) break;
-      defineProperty(items, items.length, { value: next.value, writable: true, enumerable: true, configurable: true });
+      append(items, next.value);
     }
 
     return items;
@@ -171,7 +171,7 @@
       return () => {
         if (single) return responses.length === 0 ? undefined : fetchSupport.createResponseObject(responses[0]);
         const list = [];
-        for (const response of responses) defineProperty(list, list.length, { value: fetchSupport.createResponseObject(response), writable: true, enumerable: true, configurable: true });
+        for (let i = 0; i < responses.length; i++) append(list, fetchSupport.createResponseObject(responses[i]));
         return ObjectFreeze(list);
       };
     });
@@ -230,7 +230,7 @@
           const requestRecord = fetchSupport.toRequestRecord(request);
           const url = requestRecord.request.urlList[requestRecord.request.urlList.length - 1];
           if (!isHttpUrl(url) || requestRecord.request.method !== 'GET') throw new TypeError_("Failed to execute 'addAll' on 'Cache': Request scheme or method is not supported");
-          requestRecords[requestRecords.length] = requestRecord;
+          append(requestRecords, requestRecord);
         }
 
         const deferred = newPromise();
@@ -242,7 +242,7 @@
         const fail = (e) => {
           if (failed) return;
           failed = true;
-          for (const controller of controllers) controller.abort();
+          for (let i = 0; i < controllers.length; i++) controllers[i].abort();
           deferred.reject(e);
         };
 
@@ -256,10 +256,10 @@
           const requestObject = fetchSupport.createRequestObject(fetchSupport.serializeRequest(requestRecord));
           // The fetches of the other requests are aborted when a fetch fails
           const controller = new hooks.interfaces.AbortController();
-          controllers[controllers.length] = controller;
+          append(controllers, controller);
           const signal = hooks.anySignal([requestRecord.signal, controller.signal]);
           const fetchRequest = new (hooks.fetchSupportRequest)(requestObject, { signal });
-          fetchSupport.fetch(fetchRequest).then((response) => {
+          apply(promiseThen, fetchSupport.fetch(fetchRequest), [(response) => {
             if (failed) return;
             const responseRecord = fetchSupport.getResponseRecord(response);
             const status = responseRecord.response.status;
@@ -279,10 +279,10 @@
               operation.request = fetchSupport.serializeRequest(requestRecord);
               operation.response = fetchSupport.serializeResponse(responseRecord, bytes);
               operation.options = null;
-              operations[i] = operation;
+              setAt(operations, i, operation);
               if (--remaining === 0) batch(record, operations, deferred, () => undefined);
             }, fail);
-          }, fail);
+          }, fail]);
         }
 
         return deferred.promise;
@@ -366,7 +366,7 @@
           const requests = hooks.queryRequests(record.handle, serialized, convertedOptions.ignoreSearch, convertedOptions.ignoreMethod, convertedOptions.ignoreVary);
           return () => {
             const list = [];
-            for (const item of requests) defineProperty(list, list.length, { value: fetchSupport.createRequestObject(item), writable: true, enumerable: true, configurable: true });
+            for (let i = 0; i < requests.length; i++) append(list, fetchSupport.createRequestObject(requests[i]));
             return ObjectFreeze(list);
           };
         });

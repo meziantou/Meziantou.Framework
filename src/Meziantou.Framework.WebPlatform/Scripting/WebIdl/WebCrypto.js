@@ -15,44 +15,17 @@
   // Intrinsics
   // ------------------------------------------------------------------------------------------------------------------
 
-  const apply = Reflect.apply;
-  const ObjectCreate = Object.create;
-  const defineProperty = Object.defineProperty;
-  const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
-  const getPrototypeOf = Object.getPrototypeOf;
-  const ownKeys = Reflect.ownKeys;
+  // The intrinsics of the realm, read when the realm was created (Intrinsics.js): the page may have patched the global
+  // object before this script is evaluated
+  const {
+    apply, ObjectCreate, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, ownKeys, TypeError_, Promise_, weakMapGet, weakMapSet,
+    SymbolIterator, SymbolToStringTag, ArrayBuffer_, Array_, Uint8Array_, arrayBufferByteLength, typedArrayName, typedArrayBuffer,
+    typedArrayByteOffset, typedArrayByteLength, typedArraySet, typedArraySlice, dataViewBuffer, dataViewByteOffset, dataViewByteLength,
+    arrayPush, arrayIncludes, JSONParse, JSONStringify, NumberIsNaN, MathTrunc, MathFloor, StringFromCharCode, stringCharCodeAt, BigInt_,
+  } = hooks.intrinsics;
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
-  const TypeError_ = TypeError;
-  const Promise_ = Promise;
-  const weakMapGet = WeakMap.prototype.get;
-  const weakMapSet = WeakMap.prototype.set;
-  const SymbolIterator = Symbol.iterator;
-  const SymbolToStringTag = Symbol.toStringTag;
-  const ArrayBuffer_ = ArrayBuffer;
-  const Array_ = Array;
-  const Uint8Array_ = Uint8Array;
-  const arrayBufferByteLength = getter(ArrayBuffer.prototype, 'byteLength');
   // %SharedArrayBuffer% (the global object has no SharedArrayBuffer property when the agent cluster is not cross-origin isolated)
   const sharedArrayBufferByteLength = typeof hooks.SharedArrayBuffer === 'function' ? getter(hooks.SharedArrayBuffer.prototype, 'byteLength') : null;
-  const typedArrayPrototype = getPrototypeOf(Uint8Array.prototype);
-  const typedArrayName = getter(typedArrayPrototype, SymbolToStringTag);
-  const typedArrayBuffer = getter(typedArrayPrototype, 'buffer');
-  const typedArrayByteOffset = getter(typedArrayPrototype, 'byteOffset');
-  const typedArrayByteLength = getter(typedArrayPrototype, 'byteLength');
-  const typedArraySet = typedArrayPrototype.set;
-  const typedArraySlice = typedArrayPrototype.slice;
-  const dataViewBuffer = getter(DataView.prototype, 'buffer');
-  const dataViewByteOffset = getter(DataView.prototype, 'byteOffset');
-  const dataViewByteLength = getter(DataView.prototype, 'byteLength');
-  const arrayPush = Array.prototype.push;
-  const arrayIncludes = Array.prototype.includes;
-  const JSONParse = JSON.parse;
-  const JSONStringify = JSON.stringify;
-  const NumberIsNaN = Number.isNaN;
-  const MathTrunc = Math.trunc;
-  const MathFloor = Math.floor;
-  const StringFromCharCode = String.fromCharCode;
-  const stringCharCodeAt = String.prototype.charCodeAt;
 
   const { DOMException: DOMException_, QuotaExceededError: QuotaExceededError_ } = hooks.interfaces;
   const internals = hooks.internals;
@@ -1960,9 +1933,9 @@
     checkHash(normalizedAlgorithm.hash);
     const modulusLength = normalizedAlgorithm.modulusLength;
     let publicExponent = 0n;
-    for (const b of normalizedAlgorithm.publicExponent) publicExponent = (publicExponent << 8n) | BigInt(b);
+    for (const b of normalizedAlgorithm.publicExponent) publicExponent = (publicExponent << 8n) | BigInt_(b);
     if (modulusLength < 256 || modulusLength > 16384 || modulusLength % 8 !== 0) throw operationError('The RSA modulus length is not supported');
-    if (publicExponent < 3n || publicExponent % 2n === 0n || publicExponent >= (1n << BigInt(modulusLength)) - 1n) throw operationError('The RSA public exponent is invalid');
+    if (publicExponent < 3n || publicExponent % 2n === 0n || publicExponent >= (1n << BigInt_(modulusLength)) - 1n) throw operationError('The RSA public exponent is invalid');
   }
 
   defineChecks(['RSASSA-PKCS1-v1_5', 'RSA-PSS', 'RSA-OAEP'], {

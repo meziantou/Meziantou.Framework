@@ -1,4 +1,7 @@
 using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Markdown;
+using Meziantou.Framework.WebPlatform;
+using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.HtmlToMarkdownFuzz;
 
@@ -6,7 +9,8 @@ namespace Meziantou.Framework.HtmlToMarkdownFuzz;
 /// Converts HTML with options read from the first bytes of the input. Besides not throwing, the options that only change
 /// how some constructs are written must agree with the default code path when the input has none of these constructs:
 /// the CSS white-space handling without a white-space declaration, the span handling without a colspan or rowspan
-/// attribute. The raw HTML of a complex table must be the only difference between the two table handlings.
+/// attribute. The raw HTML of a complex table must be the only difference between the two table handlings. When no
+/// option asks for the HTML of the input, the rendered Markdown must hold no element and no attribute of the input.
 /// </summary>
 public static class HtmlToMarkdownFuzzTargets
 {
@@ -18,8 +22,9 @@ public static class HtmlToMarkdownFuzzTargets
         "preserve", "preserve-breaks", "preserve-spaces", "collapse", "!important", "inherit",
         "<table>", "</table>", "<thead>", "<tbody>", "<tfoot>", "<tr>", "<th>", "<td>", " colspan=", " rowspan=", " align=",
         "<p>", "<div>", "<ul>", "<ol>", "<li>", "<pre>", "<code>", "<br>", "<blockquote>", "<h1>", "<h2>", "<hr>", "<dl>",
-        "<a href=", "<img", "<strong>", "<em>", "<del>", "<script>", "<span>", "<input type=checkbox checked>",
-        "&nbsp;", "&amp;", "\t", "\n", "~", "^", "++", "`", "\\", "*", "_", "#", "1.",
+        "<dt>", "<dd>", "<mark>", "<a href=", "<img", " alt=", "<strong>", "<em>", "<del>", "<script>", "<span>",
+        "<input type=checkbox checked>", "&lt;", "&gt;", "&#10;", "&#13;", "<details open ontoggle=x>", "<img src=x onerror=x>",
+        "&nbsp;", "&amp;", "\t", "\n", "\r", "~", "^", "++", "`", "\\", "*", "_", "#", "1.", "|", "\"",
     ];
 
     public static IReadOnlyList<FuzzTarget> All { get; } =
@@ -50,6 +55,13 @@ public static class HtmlToMarkdownFuzzTargets
             }
         }
 
+        if (options.UnknownElementHandling is not UnknownElementHandling.PassThrough
+            && options.EmbeddedContentStyle is not EmbeddedContentStyle.Html
+            && options.ComplexTableHandling is not ComplexTableHandling.Html)
+        {
+            AssertNoElementOfTheInput(html, markdown);
+        }
+
         var flatten = options.ComplexTableHandling is ComplexTableHandling.Flatten
             ? markdown
             : HtmlToMarkdown.Convert(html, CopyOptions(options, o => o.ComplexTableHandling = ComplexTableHandling.Flatten));
@@ -61,6 +73,47 @@ public static class HtmlToMarkdownFuzzTargets
             FuzzAssert.True(raw.Contains("<table", StringComparison.Ordinal), "ComplexTableHandling.Html changes the Markdown without writing a table as HTML");
         }
     }
+
+    /// <summary>
+    /// When no option asks for the HTML of the input, the converter writes no element and no attribute of the input: once
+    /// rendered, the Markdown holds only the elements of the Markdown syntax, and the elements that the converter writes
+    /// without attributes (<c>br</c> in a table cell, <c>sub</c>, <c>sup</c>, <c>u</c> and <c>kbd</c>), with the attributes
+    /// of the Markdown syntax.
+    /// </summary>
+    private static void AssertNoElementOfTheInput(string html, string markdown)
+    {
+        foreach (var parseOptions in new[] { MarkdownParseOptions.Default, MarkdownParseOptions.GitHubFlavored })
+        {
+            var rendered = MarkdownConverter.ToHtml(markdown, parseOptions);
+            var document = HtmlDocumentParser.ParseDocument(rendered);
+            foreach (var element in document.Descendants().OfType<Element>())
+            {
+                if (ConverterElements.Contains(element.LocalName))
+                {
+                    FuzzAssert.True(element.Attributes.Count == 0, $"The rendered Markdown contains a <{element.LocalName}> element with attributes.\nHTML: {html}\nMarkdown: {markdown}\nRendered: {rendered}");
+                    continue;
+                }
+
+                FuzzAssert.True(MarkdownElements.Contains(element.LocalName), $"The rendered Markdown contains a <{element.LocalName}> element.\nHTML: {html}\nMarkdown: {markdown}\nRendered: {rendered}");
+                foreach (var attribute in element.Attributes)
+                {
+                    FuzzAssert.True(MarkdownAttributes.Contains(attribute.LocalName), $"The rendered Markdown contains a <{element.LocalName}> element with a {attribute.LocalName} attribute.\nHTML: {html}\nMarkdown: {markdown}\nRendered: {rendered}");
+                }
+            }
+        }
+    }
+
+    // The elements that the renderer writes for the syntax of Markdown, and their attributes
+    private static readonly HashSet<string> MarkdownElements =
+    [
+        "html", "head", "body", "p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre", "code", "ul", "ol", "li", "hr",
+        "table", "thead", "tbody", "tr", "th", "td", "strong", "em", "del", "a", "img", "input",
+    ];
+
+    private static readonly HashSet<string> MarkdownAttributes = ["href", "src", "alt", "title", "align", "start", "class", "type", "checked", "disabled"];
+
+    // The elements that the converter writes as raw HTML, without attributes
+    private static readonly HashSet<string> ConverterElements = ["br", "sub", "sup", "u", "kbd"];
 
     private static HtmlToMarkdownOptions ReadOptions(ref ReadOnlySpan<byte> data)
     {
@@ -131,6 +184,11 @@ public static class HtmlToMarkdownFuzzTargets
             yield return FuzzSeed.FromText($"seed-{index:D4}", prefixes[index % prefixes.Length], html);
             index++;
         }
+
+        foreach (var seed in GetUntrustedSeeds())
+        {
+            yield return seed;
+        }
     }
 
     private static IEnumerable<string> GetSeedInputs()
@@ -150,6 +208,48 @@ public static class HtmlToMarkdownFuzzTargets
         yield return "<p style=\"white-space: pre !important; white-space: normal\"><span>a</span>\tb\n\nc</p><mark title=\"a\n\nb\"><!--a\n\nsecret\n-->x</mark><x-a><pre>a\n<script>x</script>\nb</pre><textarea>a\n\nb</textarea></x-a>";
         yield return "<table>" + string.Concat(Enumerable.Repeat("<tr><td colspan=\"1000\" rowspan=\"0\">x</td></tr>", 20)) + "</table>";
 
+        var assembly = typeof(HtmlToMarkdownFuzzTargets).Assembly;
+        foreach (var name in assembly.GetManifestResourceNames().Where(n => n.StartsWith("Specs.", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
+        {
+            foreach (var html in GetExampleHtml(FuzzResources.ReadText(assembly, name)))
+            {
+                yield return html;
+            }
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetUntrustedSeeds()
+    {
+        // Strip, with code blocks indented; StripKeepContent, with backslash line breaks. Both write keyboard input as code
+        // spans and embedded content as links, so that the property of untrusted HTML applies.
+        byte[][] prefixes =
+        [
+            [0b10_00_00_00, 0b01_0_0_00_10, 0b0_00_0_1_0_0_0],
+            [0b10_00_00_00, 0b10_0_0_00_10, 0b0_00_0_0_0_0_1],
+        ];
+
+        var index = 0;
+        foreach (var html in GetUntrustedSeedInputs())
+        {
+            foreach (var prefix in prefixes)
+            {
+                yield return FuzzSeed.FromText($"untrusted-{index:D4}", prefix, html);
+                index++;
+            }
+        }
+    }
+
+    private static IEnumerable<string> GetUntrustedSeedInputs()
+    {
+        // Attribute values and code written in the Markdown: they must not end a block or a table cell
+        yield return "<p><code>x&#10;&#10;&lt;img src=x onerror=alert(1)&gt;</code> <kbd>x\n&lt;div onclick=alert(1)&gt;</kbd></p>";
+        yield return "<blockquote><p><a href=\"https://example.com\" title=\"x&#10;<details open ontoggle=alert(1)>\">t</a></p></blockquote>";
+        yield return "<ul><li><img src=a alt=\"x&#10;<details open ontoggle=alert(1)>\" title=\"x&#13;y\"><img src=a alt=\"x`\" title=\"`<img src=y onerror=alert(1)>\"></li></ul>";
+        yield return "<table><tr><th>h</th></tr><tr><td><code>a|&lt;img src=x onerror=alert(1)&gt;</code> <a href=\"x|y\" title=\"c|<b>\">t</a> <img src=\"e|f\" alt=\"g|<b>\"></td></tr></table>";
+        yield return "<table><tr><td><pre>a|&lt;img src=x onerror=alert(1)&gt;\n\n  b</pre></td></tr></table><h2><pre>&lt;img src=x onerror=alert(1)&gt;</pre></h2>";
+        yield return "<dl><dt>t</dt><dd><pre>&lt;img src=x onerror=alert(1)&gt;</pre></dd></dl><strong>a<pre>x\n&lt;div onclick=alert(1)&gt;</pre>b</strong><ul><li><pre>x&#13;&lt;div onclick=alert(1)&gt;</pre></li></ul>";
+
+        // The examples of the specifications, which hold every construct of Markdown
         var assembly = typeof(HtmlToMarkdownFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(n => n.StartsWith("Specs.", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {

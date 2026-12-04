@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using Meziantou.Framework.WebPlatform;
 using Meziantou.Framework.WebPlatform.Dom;
 
@@ -3294,11 +3295,11 @@ public sealed class HtmlToMarkdownConverterTests
     }
 
     [Fact]
-    public void CharacterEscaping_ImageAltTextNotEscaped()
+    public void CharacterEscaping_ImageAltText()
     {
         AssertHtmlToMarkdown(
             """<img src="star.png" alt="Photo of a * star">""",
-            "![Photo of a * star](star.png)");
+            "![Photo of a \\* star](star.png)");
     }
 
     // --- Links edge cases ---
@@ -5241,5 +5242,135 @@ public sealed class HtmlToMarkdownConverterTests
         var markdown = HtmlToMarkdown.Convert(html, new() { ComplexTableHandling = ComplexTableHandling.Html });
         var rendered = Markdown.MarkdownConverter.ToHtml(markdown);
         Assert.Equal("<table><tbody><tr><td><pre>a\n<!---->\nb</pre></td><td><p>c</p><p>d</p></td></tr></tbody></table>\n", rendered);
+    }
+
+    // --- Untrusted HTML: the Markdown of Strip and StripKeepContent holds no element of the input ---
+
+    // The elements that the converter writes as Markdown, or as raw HTML when no option asks for the HTML of the input
+    private static readonly HashSet<string> MarkdownElements =
+    [
+        "html", "head", "body", "p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre", "code", "ul", "ol", "li", "hr",
+        "table", "thead", "tbody", "tr", "th", "td", "strong", "em", "del", "a", "img", "br", "input",
+    ];
+
+    [Theory]
+    [InlineData("<code>x\n\n&lt;img src=x onerror=alert(1)&gt;</code>")]
+    [InlineData("<code>x\n&lt;div onclick=alert(1)&gt;</code>")]
+    [InlineData("<code>x\r\n\r\n&lt;img src=x onerror=alert(1)&gt;</code>")]
+    [InlineData("<code>a|&lt;img src=x onerror=alert(1)&gt;</code>")]
+    [InlineData("<kbd>x\n\n&lt;img src=x onerror=alert(1)&gt;</kbd>")]
+    [InlineData("<kbd>a|&lt;img src=x onerror=alert(1)&gt;</kbd>")]
+    [InlineData("<a href=\"https://example.com\" title=\"x\n<details open ontoggle=alert(1)>\">t</a>")]
+    [InlineData("<a href=\"https://example.com\" title=\"x\n\n<img src=x onerror=alert(1)>\">t</a>")]
+    [InlineData("<a href=\"https://example.com\" title=\"x\r<details open ontoggle=alert(1)>\">t</a>")]
+    [InlineData("<a href=\"https://example.com\" title=\"x|<img src=x onerror=alert(1)>\">t</a>")]
+    [InlineData("<a href=\"x|<img src=y onerror=alert(1)>\">t</a>")]
+    [InlineData("<a href=\"x y|<img src=y onerror=alert(1)>\">t</a>")]
+    [InlineData("<img src=\"a\" alt=\"x\n<details open ontoggle=alert(1)>\">")]
+    [InlineData("<img src=\"a\" alt=\"x\n\n<img src=x onerror=alert(1)>\">")]
+    [InlineData("<img src=\"a\" alt=\"x|<img src=y onerror=alert(1)>\">")]
+    [InlineData("<img src=\"a\" alt=\"x`\" title=\"`<img src=y onerror=alert(1)>\">")]
+    [InlineData("<img src=\"a\" title=\"x\n<details open ontoggle=alert(1)>\">")]
+    [InlineData("<img src=\"a|<img src=y onerror=alert(1)>\">")]
+    [InlineData("<video src=\"a\" title=\"x|<img src=y onerror=alert(1)>\"></video>")]
+    [InlineData("<pre>a|&lt;img src=x onerror=alert(1)&gt;</pre>")]
+    [InlineData("<pre>&lt;img src=x onerror=alert(1)&gt;</pre>")]
+    [InlineData("<pre>a\n\n&lt;img src=x onerror=alert(1)&gt;</pre>")]
+    [InlineData("<pre>x&#13;&lt;img src=x onerror=alert(1)&gt;</pre>")]
+    [InlineData("<pre>x\r&lt;div onclick=alert(1)&gt;</pre>")]
+    [InlineData("<pre>x\n&lt;div onclick=alert(1)&gt;</pre>")]
+    [InlineData("<code>a\\|&lt;img src=x onerror=alert(1)&gt;</code>")]
+    public void UntrustedHtml_StripWritesNoElementOfTheInput(string payload)
+    {
+        string[] contexts =
+        [
+            "<p>{0}</p>",
+            "<p>a<br>{0}</p>",
+            "<h2>{0}</h2>",
+            "<blockquote><p>{0}</p></blockquote>",
+            "<ul><li>{0}</li></ul>",
+            "<ol><li><p>a</p><p>{0}</p></li></ol>",
+            "<dl><dt>{0}</dt><dd>{0}</dd></dl>",
+            "<table><tr><th>{0}</th></tr><tr><td>{0}</td></tr></table>",
+            "<table><tr><th>h</th></tr><tr><td><p>a</p><p>{0}</p></td></tr></table>",
+            "<a href=\"https://example.com\">{0}</a>",
+            "<p><strong>a{0}b</strong></p>",
+            "<strong>a{0}b</strong>",
+            "<mark>a{0}b</mark>",
+        ];
+
+        HtmlToMarkdownOptions[] optionSets =
+        [
+            new() { UnknownElementHandling = UnknownElementHandling.Strip },
+            new() { UnknownElementHandling = UnknownElementHandling.Strip, KeyboardStyle = KeyboardStyle.CodeSpan, EmbeddedContentStyle = EmbeddedContentStyle.Link, CodeBlockStyle = CodeBlockStyle.Indented },
+            new() { UnknownElementHandling = UnknownElementHandling.StripKeepContent, KeyboardStyle = KeyboardStyle.CodeSpan, EmbeddedContentStyle = EmbeddedContentStyle.Link, TableSpanHandling = TableSpanHandling.Duplicate },
+        ];
+
+        foreach (var context in contexts)
+        {
+            var html = string.Format(CultureInfo.InvariantCulture, context, payload);
+            foreach (var options in optionSets)
+            {
+                var markdown = HtmlToMarkdown.Convert(html, options);
+                foreach (var parseOptions in new[] { Markdown.MarkdownParseOptions.Default, Markdown.MarkdownParseOptions.GitHubFlavored })
+                {
+                    var rendered = Markdown.MarkdownConverter.ToHtml(markdown, parseOptions);
+                    var document = HtmlDocumentParser.ParseDocument(rendered);
+                    foreach (var element in document.Descendants().OfType<Element>())
+                    {
+                        Assert.Contains(element.LocalName, MarkdownElements, message: $"The rendered Markdown contains a <{element.LocalName}> element.\nHTML: {html}\nMarkdown: {markdown}\nRendered: {rendered}");
+                        foreach (var attribute in element.Attributes)
+                        {
+                            Assert.DoesNotStartWith("on", attribute.LocalName, StringComparison.OrdinalIgnoreCase, $"The rendered Markdown contains an event handler.\nHTML: {html}\nMarkdown: {markdown}\nRendered: {rendered}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void UntrustedHtml_CodeSpanWithLineBreaks()
+    {
+        var markdown = HtmlToMarkdown.Convert("<p><code>x&#10;&#10;&lt;img src=x onerror=alert(1)&gt;</code></p>", new() { UnknownElementHandling = UnknownElementHandling.Strip });
+        Assert.Equal("`x  <img src=x onerror=alert(1)>`", markdown);
+        Assert.Equal("<p><code>x  &lt;img src=x onerror=alert(1)&gt;</code></p>\n", Markdown.MarkdownConverter.ToHtml(markdown));
+    }
+
+    [Fact]
+    public void UntrustedHtml_LinkTitleWithLineBreak()
+    {
+        var markdown = HtmlToMarkdown.Convert("<a href=\"https://example.com\" title=\"x&#10;<details open ontoggle=alert(1)>\">t</a>", new() { UnknownElementHandling = UnknownElementHandling.Strip });
+        Assert.Equal("[t](https://example.com \"x&#10;\\<details open ontoggle=alert(1)\\>\")", markdown);
+        Assert.Equal("<p><a href=\"https://example.com\" title=\"x\n&lt;details open ontoggle=alert(1)&gt;\">t</a></p>\n", Markdown.MarkdownConverter.ToHtml(markdown));
+    }
+
+    [Fact]
+    public void UntrustedHtml_ImageAltWithLineBreak()
+    {
+        var markdown = HtmlToMarkdown.Convert("<img src=a alt=\"x&#10;<details open ontoggle=alert(1)>\">", new() { UnknownElementHandling = UnknownElementHandling.Strip });
+        Assert.Equal("![x&#10;\\<details open ontoggle=alert(1)\\>](a)", markdown);
+        Assert.Equal("<p><img src=\"a\" alt=\"x\n&lt;details open ontoggle=alert(1)&gt;\" /></p>\n", Markdown.MarkdownConverter.ToHtml(markdown));
+    }
+
+    [Fact]
+    public void UntrustedHtml_TableCellWithPipes()
+    {
+        var markdown = HtmlToMarkdown.Convert(
+            "<table><tr><th>h</th></tr><tr><td><code>a|b</code> <a href=\"x|y\" title=\"c|d\">t</a> <img src=\"e|f\" alt=\"g|h\"></td></tr></table>",
+            new() { UnknownElementHandling = UnknownElementHandling.Strip });
+        Assert.Equal("| h |\n| --- |\n| `a\\|b` [t](x\\|y \"c\\|d\") ![g\\|h](e\\|f) |", markdown);
+        Assert.Equal(
+            "<table>\n<thead>\n<tr>\n<th>h</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><code>a|b</code> <a href=\"x%7Cy\" title=\"c|d\">t</a> <img src=\"e%7Cf\" alt=\"g|h\" /></td>\n</tr>\n</tbody>\n</table>\n",
+            Markdown.MarkdownConverter.ToHtml(markdown, Markdown.MarkdownParseOptions.GitHubFlavored));
+    }
+
+    [Fact]
+    public void UntrustedHtml_PreInTableCell()
+    {
+        AssertHtmlToMarkdown(
+            "<table><tr><th>h</th></tr><tr><td><pre>a|&lt;b&gt;\n\n  c</pre></td></tr></table>",
+            "| h |\n| --- |\n| `a\\|<b>`<br>`  c` |",
+            new() { CodeBlockStyle = CodeBlockStyle.Indented });
     }
 }

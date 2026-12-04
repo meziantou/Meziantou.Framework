@@ -503,7 +503,11 @@ public static class HtmlToMarkdown
         var contentElement = GetSingleSignificantChild(element) is Element { LocalName: "code" } soleCodeChild
             ? soleCodeChild
             : element;
-        var content = contentElement.TextContent ?? "";
+        // A CR is a line ending in Markdown: the prefixes of the container blocks must be written on its line too
+        var content = NormalizeLineEndings(contentElement.TextContent ?? "");
+        if (!IsInBlockContainer(element))
+            return ConvertPreToCodeSpans(element, content, state);
+
         var language = ExtractLanguage(codeElement) ?? ExtractLanguage(element);
 
         if (state.Options.CodeBlockStyle == CodeBlockStyle.Indented)
@@ -512,6 +516,57 @@ public static class HtmlToMarkdown
         }
 
         return FencedCodeBlock(content, language, state.Options.CodeBlockFenceCharacter);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the Markdown of an element is written as a block, on lines of its own, in the
+    /// Markdown of each of its ancestors. A code block elsewhere, such as in a heading, a table cell, a definition, an
+    /// inline element or an unknown element, would be written in a line of text, where its lines would be read as
+    /// Markdown or raw HTML.
+    /// </summary>
+    private static bool IsInBlockContainer(Element element)
+    {
+        for (var parent = element.ParentElement; parent is not null; parent = parent.ParentElement)
+        {
+            switch (parent.LocalName)
+            {
+                case "body":
+                    return true;
+
+                case "blockquote" or "ul" or "ol" or "li" or "div" or "article" or "section" or "nav" or "aside"
+                    or "header" or "footer" or "main" or "details" or "summary" or "figure" or "figcaption":
+                    continue;
+
+                default:
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Writes the lines of a code block that is not in a block container as code spans, separated by line breaks: a
+    /// <c>&lt;br&gt;</c> in a table cell, whose row is a single line, else a hard line break. The empty lines are removed,
+    /// because two consecutive line breaks would end the paragraph.
+    /// </summary>
+    private static string ConvertPreToCodeSpans(Element element, string content, ConversionState state)
+    {
+        var isInTableCell = IsInTableCell(element);
+        var lineBreak = isInTableCell ? "<br>" : GetHardLineBreak(state);
+        var sb = new StringBuilder();
+        foreach (var line in content.Split('\n'))
+        {
+            if (string.IsNullOrWhiteSpace(line))
+                continue;
+
+            if (sb.Length > 0)
+                sb.Append(lineBreak);
+
+            sb.Append(CreateCodeSpan(line, isInTableCell));
+        }
+
+        return sb.ToString();
     }
 
     private static string ConvertUnorderedList(Element element, ConversionState state)
@@ -777,9 +832,23 @@ public static class HtmlToMarkdown
 
     private static string ConvertInlineCode(Element element)
     {
-        var content = element.TextContent;
+        return CreateCodeSpan(element.TextContent, IsInTableCell(element));
+    }
+
+    /// <summary>
+    /// Writes a code span. The block structure is read before the code spans, so a line ending in a code span could end
+    /// the paragraph, on a blank line, or start a block, such as an HTML block, and the rest of the code would be read
+    /// as Markdown or raw HTML. A code span renders its line endings as spaces, so they are written as spaces. In a table
+    /// cell, a pipe ends the cell even in a code span: it is escaped, and the table removes the backslash.
+    /// </summary>
+    private static string CreateCodeSpan(string? content, bool isInTableCell)
+    {
         if (string.IsNullOrEmpty(content))
             return "";
+
+        content = ReplaceLineEndingsWithSpaces(content);
+        if (isInTableCell)
+            content = content.Replace("|", "\\|", StringComparison.Ordinal);
 
         // A code span whose content both begins and ends with a space has one space removed
         // from each end when it is parsed, so it has to be padded to survive the round trip.
@@ -814,7 +883,7 @@ public static class HtmlToMarkdown
         sb.Append('[');
         sb.Append(content);
         sb.Append("](");
-        AppendLinkDestination(sb, href);
+        AppendLinkDestination(sb, href, IsInTableCell(element));
         if (!string.IsNullOrEmpty(title))
         {
             AppendLinkTitle(sb, title);
@@ -834,9 +903,9 @@ public static class HtmlToMarkdown
 
         var sb = new StringBuilder();
         sb.Append("![");
-        AppendLinkText(sb, alt);
+        AppendImageDescription(sb, alt);
         sb.Append("](");
-        AppendLinkDestination(sb, src);
+        AppendLinkDestination(sb, src, IsInTableCell(element));
         if (!string.IsNullOrEmpty(title))
         {
             AppendLinkTitle(sb, title);
@@ -933,7 +1002,7 @@ public static class HtmlToMarkdown
             sb.Append('[');
             sb.Append(EscapeMarkdown(label, state.Options));
             sb.Append("](");
-            AppendLinkDestination(sb, src);
+            AppendLinkDestination(sb, src, IsInTableCell(element));
             sb.Append(')');
             return sb.ToString();
         }
@@ -1528,19 +1597,55 @@ public static class HtmlToMarkdown
     // =========================================================================
 
     /// <summary>
-    /// Escapes a link/image title for use inside double quotes in Markdown.
-    /// Characters that would break the title context are backslash-escaped.
+    /// Appends a link or image title between double quotes. The quotes and the backslashes would end the title, and the
+    /// line endings are written as character references: the block structure is read before the links, so a line ending
+    /// could end the paragraph, a table row or a heading, or start a block, such as an HTML block, and the rest of the
+    /// title would be read as Markdown or raw HTML. The characters that could start raw HTML or a code span, if the link
+    /// is not read, and the pipes, which end a table cell, are escaped.
     /// </summary>
     private static void AppendLinkTitle(StringBuilder sb, string title)
     {
         sb.Append(" \"");
-        foreach (var c in title)
+        AppendEscapedAttributeValue(sb, title, isTitle: true);
+        sb.Append('"');
+    }
+
+    /// <summary>
+    /// Appends the description of an image: its alternative text. The description is read as inline content, so the
+    /// characters that Markdown always escapes in text are escaped: a bracket would end the description, a backtick would
+    /// start a code span that hides the end of the image, and a <c>&lt;</c> would start raw HTML. The line endings are
+    /// written as character references, as in <see cref="AppendLinkTitle"/>.
+    /// </summary>
+    private static void AppendImageDescription(StringBuilder sb, string text)
+    {
+        AppendEscapedAttributeValue(sb, text, isTitle: false);
+    }
+
+    private static void AppendEscapedAttributeValue(StringBuilder sb, string value, bool isTitle)
+    {
+        for (var i = 0; i < value.Length; i++)
         {
+            var c = value[i];
             switch (c)
             {
-                case '"' or '\\':
+                case '\r':
+                    sb.Append("&#13;");
+                    break;
+
+                case '\n':
+                    sb.Append("&#10;");
+                    break;
+
+                case '\\' or '`' or '[' or ']' or '<' or '>' or '|':
+                case '"' when isTitle:
+                case '*' or '_' when !isTitle:
                     sb.Append('\\');
                     sb.Append(c);
+                    break;
+
+                // An entity reference is decoded in a title and in a description
+                case '&' when i + 1 < value.Length && (char.IsAsciiLetter(value[i + 1]) || value[i + 1] is '#'):
+                    sb.Append("&amp;");
                     break;
 
                 default:
@@ -1548,15 +1653,15 @@ public static class HtmlToMarkdown
                     break;
             }
         }
-        sb.Append('"');
     }
 
     /// <summary>
     /// Appends a link or image destination, escaping the characters that would otherwise
     /// end it. A destination containing a space must use the angle bracket form, because
-    /// a space cannot be backslash-escaped there.
+    /// a space cannot be backslash-escaped there. In a table cell, a pipe would end the
+    /// cell, so it is escaped.
     /// </summary>
-    private static void AppendLinkDestination(StringBuilder sb, string url)
+    private static void AppendLinkDestination(StringBuilder sb, string url, bool isInTableCell)
     {
         if (url.Contains(' ', StringComparison.Ordinal))
         {
@@ -1565,6 +1670,7 @@ public static class HtmlToMarkdown
             {
                 switch (c)
                 {
+                    case '|' when isInTableCell:
                     case '<' or '>' or '\\':
                         sb.Append('\\');
                         sb.Append(c);
@@ -1585,6 +1691,7 @@ public static class HtmlToMarkdown
             switch (c)
             {
                 case '(' or ')' when escapeParentheses:
+                case '|' when isInTableCell:
                 case '<' or '>' or '\\':
                     sb.Append('\\');
                     sb.Append(c);
@@ -1634,28 +1741,6 @@ public static class HtmlToMarkdown
         else
         {
             sb.Append(c);
-        }
-    }
-
-    /// <summary>
-    /// Appends literal text used as a link label or image description, escaping the
-    /// brackets that would otherwise end it.
-    /// </summary>
-    private static void AppendLinkText(StringBuilder sb, string text)
-    {
-        foreach (var c in text)
-        {
-            switch (c)
-            {
-                case '[' or ']' or '\\':
-                    sb.Append('\\');
-                    sb.Append(c);
-                    break;
-
-                default:
-                    sb.Append(c);
-                    break;
-            }
         }
     }
 
@@ -1762,6 +1847,24 @@ public static class HtmlToMarkdown
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>Replaces each line ending of Markdown (CRLF, CR or LF) with a space.</summary>
+    private static string ReplaceLineEndingsWithSpaces(string text)
+    {
+        if (text.AsSpan().IndexOfAny('\r', '\n') < 0)
+            return text;
+
+        return text.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ');
+    }
+
+    /// <summary>Replaces each line ending of Markdown (CRLF, CR or LF) with LF.</summary>
+    private static string NormalizeLineEndings(string text)
+    {
+        if (!text.Contains('\r', StringComparison.Ordinal))
+            return text;
+
+        return text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
     }
 
     private static string CollapseWhitespace(string text)

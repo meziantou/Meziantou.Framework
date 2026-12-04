@@ -298,6 +298,19 @@ public sealed class CustomizableSelectTests : IDisposable
     }
 
     [Fact]
+    public void SelectedContentAfterTheSelectedOption_KeepsItsParsedChildrenAfterTheClone()
+    {
+        // The insertion steps of the selectedcontent clone the option selected at that time, then the parser appends the
+        // children of the markup: the serialization of the document does not round trip
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><select><option selected>five</option><button><selectedcontent>five</selectedcontent></button></select>");
+        Assert.Equal("fivefive", document.QuerySelector("selectedcontent")!.InnerHtml);
+
+        // The children are replaced when an option is parsed after the selectedcontent
+        document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><select><button><selectedcontent>old</selectedcontent></button><option selected>five</option></select>");
+        Assert.Equal("five", document.QuerySelector("selectedcontent")!.InnerHtml);
+    }
+
+    [Fact]
     public void ListBoxWithBaseAppearance_TogglesTheOptions()
     {
         var document = Load("<button id=before>b</button><select multiple>" + Options + "</select><select size=3 id=single>" + Options.Replace("id=", "class=", StringComparison.Ordinal) + "</select>", "<style>body { margin: 0 } select { appearance: base-select }</style>");

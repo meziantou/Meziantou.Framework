@@ -319,7 +319,9 @@ public sealed partial class RtcPeerConnection
         var result = new List<RtcCodecDescription>();
         foreach (var format in section.Formats)
         {
-            if (!byte.TryParse(format, NumberStyles.None, CultureInfo.InvariantCulture, out var payloadType) || payloadType > 127)
+            // A payload type is a decimal number from 0 to 127 (RFC 3551). A format with a leading zero ("00") is not the
+            // payload type it parses to: its codec would not be a format of the media description.
+            if ((format.Length > 1 && format[0] == '0') || !byte.TryParse(format, NumberStyles.None, CultureInfo.InvariantCulture, out var payloadType) || payloadType > 127)
                 continue;
 
             var prefix = format + " ";

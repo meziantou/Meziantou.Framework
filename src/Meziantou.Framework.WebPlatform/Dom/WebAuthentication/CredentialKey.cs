@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Meziantou.Framework.WebPlatform.Cryptography;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
 
@@ -22,13 +23,21 @@ internal abstract class CredentialKey
 
 #pragma warning disable CA2000 // The keys of the BCL are owned by the credential key, for the lifetime of the credential
     /// <summary>Generates a key pair of a supported algorithm.</summary>
-    public static CredentialKey Generate(int algorithm) => algorithm switch
+    public static CredentialKey Generate(int algorithm)
     {
-        ES256 => new EcdsaCredentialKey(ECDsa.Create(ECCurve.NamedCurves.nistP256)),
-        RS256 => new RsaCredentialKey(RSA.Create(2048)),
-        EdDsa => new Ed25519CredentialKey(OkpKeys.GeneratePrivateKey("Ed25519")),
-        _ => throw new NotSupportedException($"The COSE algorithm {algorithm} is not supported"),
-    };
+        if (algorithm is EdDsa)
+            return new Ed25519CredentialKey(OkpKeys.GeneratePrivateKey("Ed25519"));
+
+        if (OperatingSystem.IsBrowser())
+            throw BrowserPlatform.NotSupported("The ECDSA and RSA credentials");
+
+        return algorithm switch
+        {
+            ES256 => new EcdsaCredentialKey(ECDsa.Create(ECCurve.NamedCurves.nistP256)),
+            RS256 => new RsaCredentialKey(RSA.Create(2048)),
+            _ => throw new NotSupportedException($"The COSE algorithm {algorithm} is not supported"),
+        };
+    }
 
     /// <summary>
     /// Imports an asymmetric key package (RFC 5958, the PKCS #8 PrivateKeyInfo) containing a single ECDSA private key on the
@@ -38,10 +47,14 @@ internal abstract class CredentialKey
     public static CredentialKey Import(ReadOnlySpan<byte> pkcs8)
     {
         var info = KeyEncodings.ParsePrivateKeyInfo(pkcs8.ToArray());
+        if (info.Algorithm is KeyEncodings.Ed25519)
+            return new Ed25519CredentialKey(OkpKeys.ParsePrivateKeyInfo("Ed25519", pkcs8.ToArray()));
+
+        if (OperatingSystem.IsBrowser())
+            throw BrowserPlatform.NotSupported("The ECDSA and RSA credentials");
+
         switch (info.Algorithm)
         {
-            case KeyEncodings.Ed25519:
-                return new Ed25519CredentialKey(OkpKeys.ParsePrivateKeyInfo("Ed25519", pkcs8.ToArray()));
 
             case KeyEncodings.EcPublicKey:
             {

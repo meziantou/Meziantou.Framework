@@ -1,3 +1,4 @@
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Urls;
 
@@ -144,6 +145,9 @@ internal sealed class WorkerAgent
             OnEnded?.Invoke();
             return;
         }
+
+        if (OperatingSystem.IsBrowser())
+            throw BrowserPlatform.NotSupported("The workers");
 
         var thread = new Thread(Run, StackSize)
         {

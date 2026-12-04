@@ -7,7 +7,15 @@
     <DisableDocumentationWarnings>false</DisableDocumentationWarnings>
     <Description>Runs the scripts of the documents of Meziantou.Framework.WebPlatform with Meziantou.Framework.JavaScriptEngine (a ScriptEngine with the WebIDL bindings of the DOM).</Description>
     <PackageTags>html;dom;javascript;ecmascript</PackageTags>
+    <!-- The scripts do not run in a browser application: the web APIs that they use need threads and the native cryptography -->
+    <IsBrowserCompatible>false</IsBrowserCompatible>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The platform compatibility analyzer (CA1416) reports the use of the engine by the code that runs in a browser -->
+    <AssemblyAttribute Include="System.Runtime.Versioning.UnsupportedOSPlatformAttribute">
+      <_Parameter1>browser</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Meziantou.Framework.JavaScriptEngine\Meziantou.Framework.JavaScriptEngine.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.WebPlatform\Meziantou.Framework.WebPlatform.csproj" />

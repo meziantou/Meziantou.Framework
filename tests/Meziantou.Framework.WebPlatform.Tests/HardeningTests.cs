@@ -237,4 +237,48 @@ public sealed class HardeningTests
         p.Remove();
         Assert.Same(p, b.GetRootNode());
     }
+
+    [Theory]
+    [InlineData("(", ")")]
+    [InlineData("(?:", ")")]
+    [InlineData("(?<=", ")")]
+    [InlineData("[", "]")]
+    public void EcmaScriptRegex_DeeplyNested_IsInvalid(string open, string close)
+    {
+        Assert.Null(Infra.EcmaScriptRegex.Translate(string.Concat(Enumerable.Repeat(open, 20_000)) + "a" + string.Concat(Enumerable.Repeat(close, 20_000))));
+
+        // The patterns that are not nested deeply are valid
+        Assert.NotNull(Infra.EcmaScriptRegex.Create(string.Concat(Enumerable.Repeat(open, 100)) + "a" + string.Concat(Enumerable.Repeat(close, 100)), ignoreCase: false));
+    }
+
+    [Fact]
+    public void InputPattern_DeeplyNested_IsIgnored()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<input>");
+        var input = (HtmlInputElement)document.QuerySelector("input")!;
+        input.SetAttribute("pattern", new string('(', 20_000) + "a" + new string(')', 20_000));
+        Assert.True(input.CheckValidity());
+
+        input.Value = "b";
+        Assert.True(input.CheckValidity());
+    }
+
+    [Fact]
+    public void UrlPattern_DeeplyNestedRegExpGroup_IsInvalid()
+    {
+        var pathname = "/(" + string.Concat(Enumerable.Repeat("(?:", 20_000)) + "a" + new string(')', 20_000) + ")";
+        Assert.Throws<TypeErrorException>(() => new UrlPattern(pathname, "https://example.com/"));
+    }
+
+    [Theory]
+    [InlineData("9", null)]
+    [InlineData("0x", null)]
+    public void Url_LongIPv4Number_IsParsedInLinearTime(string prefix, string? expected)
+    {
+        // A number of the host is parsed with a fixed-size integer: its digits after 2^32 do not change the result
+        Assert.Equal(expected, WebPlatform.Urls.UrlParser.Parse("http://" + prefix + new string('9', 1_000_000) + "/", baseUrl: null)?.Host?.Serialized);
+        Assert.Equal("127.0.0.1", WebPlatform.Urls.UrlParser.Parse("http://0x" + new string('0', 1_000_000) + "7f000001/", baseUrl: null)?.Host?.Serialized);
+        Assert.Equal("1.2.3.4", WebPlatform.Urls.UrlParser.Parse("http://1.2." + new string('0', 1_000_000) + "3.4/", baseUrl: null)?.Host?.Serialized);
+    }
 }
+

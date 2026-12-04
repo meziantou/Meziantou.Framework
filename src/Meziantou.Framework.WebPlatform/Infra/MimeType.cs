@@ -77,6 +77,9 @@ internal sealed class MimeType
 
         var mimeType = new MimeType(InfraAscii.ToAsciiLowercase(type.ToString()), InfraAscii.ToAsciiLowercase(subtype.ToString()));
         position = subtypeEnd;
+
+        // The names of the parameters, to ignore the duplicates in linear time
+        HashSet<string>? names = null;
         while (position < value.Length)
         {
             // Skip the ';' and the HTTP whitespace
@@ -126,7 +129,7 @@ internal sealed class MimeType
                     continue;
             }
 
-            if (name.Length > 0 && IsHttpToken(name) && IsHttpQuotedStringTokens(parameterValue) && mimeType.GetParameter(name) is null)
+            if (name.Length > 0 && IsHttpToken(name) && IsHttpQuotedStringTokens(parameterValue) && (names ??= new(StringComparer.Ordinal)).Add(name))
             {
                 mimeType.Parameters.Add(new(name, parameterValue));
             }

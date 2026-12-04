@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Meziantou.Framework.Hashing;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Cryptography;
 
@@ -301,6 +302,9 @@ internal static class HybridKem
         // RFC 7748 X25519 accepts every 32-byte string, and the draft (as X-Wing) does not reject the all-zero output
         if (group.Curve is null)
             return X25519.DeriveSharedSecret(scalar, element);
+
+        if (OperatingSystem.IsBrowser())
+            throw BrowserPlatform.NotSupported("ECDH");
 
         var length = group.Curve.FieldLength;
         using var ecdh = ECDiffieHellman.Create(new ECParameters

@@ -33,6 +33,12 @@ var document = context.Document;
 - The redirects are followed (up to 20), the `Referer` header is sent as a browser sends it, and the cookies of the
   [CookieJar](cref:Meziantou.Framework.WebPlatform.Dom.CookieJar) are sent and stored.
 - Only the `http:` and `https:` URLs are requested. The `data:` and `blob:` URLs are handled by the library.
+- The body of a response is limited to 256 MB once decompressed
+  ([DefaultMaxResponseBodyLength](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader.DefaultMaxResponseBodyLength)):
+  a longer body is a network error. Pass another limit to `DocumentLoader.Create(httpClient, maxResponseBodyLength)`.
+  A body read at once (all the responses except the documents of the navigations, the event streams and the bodies
+  that `fetch()` reads as they arrive) is also a network error when its data stops arriving for the `Timeout` of the
+  `HttpClient` (100 seconds by default).
 - There is no prompt for the HTTP authentication (`401` with `WWW-Authenticate`): when the URL of the request has
   credentials (`https://user:password@example.com/`), they answer the challenge, as in the browsers, also for the
   subresources (images, scripts...). Once accepted, they are used for the other requests to the same origin.
@@ -223,6 +229,11 @@ var frame = (HtmlIFrameElement)document.QuerySelector("iframe")!;
 Assert.Equal("Inside the frame", frame.ContentDocument!.Body!.TextContent);
 ```
 <!-- endref -->
+
+As in the browsers, the loader receives the `file:` URLs only for the local files: a document whose URL is not a
+`file:` URL (a page of the web, a `data:` URL, a sandboxed frame...) cannot navigate to a `file:` URL nor load one as an
+image, a style sheet or a script, unless it is an `about:blank` or `about:srcdoc` frame of a local file. `fetch()` and
+`XMLHttpRequest` never load a `file:` URL.
 
 ## Responses
 

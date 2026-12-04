@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.WebPlatform.Unicode;
@@ -33,6 +34,10 @@ internal static class EcmaScriptRegex
     private const string WhiteSpaceClass = "\\t\\n\\u000B\\f\\r\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF";
     private const string DigitClass = "0-9";
     private const string WordClass = "a-zA-Z0-9_";
+
+    // The maximum nesting of groups and classes: deeper patterns are invalid (browsers also reject very deep patterns, with a
+    // stack overflow SyntaxError).
+    private const int MaxNestingDepth = 256;
 
     /// <summary>RegExpCreate(pattern, "v" or "vi"): returns the regular expression, or null if the pattern is not valid.</summary>
     /// <remarks>
@@ -86,6 +91,7 @@ internal static class EcmaScriptRegex
         private int _groupCount;
         private int _helperGroupCount;
         private int _lookbehindDepth;
+        private int _nestingDepth;
         private bool _dotAll;
         private bool _multiline;
 
@@ -113,6 +119,14 @@ internal static class EcmaScriptRegex
         private int Peek(int offset = 0) => _position + offset < _input.Length ? _input[_position + offset] : -1;
 
         private static FormatException Error() => new("Invalid regular expression");
+
+        // Groups and nested classes are parsed recursively: the depth is limited, so a deeply nested pattern is an invalid pattern
+        // rather than a StackOverflowException.
+        private void EnterNesting()
+        {
+            if (++_nestingDepth > MaxNestingDepth || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+                throw Error();
+        }
 
         private void Expect(int c)
         {
@@ -181,6 +195,7 @@ internal static class EcmaScriptRegex
         // nullable: whether the pattern can match the empty string
         private string ParseDisjunction(out bool nullable)
         {
+            EnterNesting();
             var result = new StringBuilder();
             result.Append(ParseAlternative(out nullable));
             while (Peek() == '|')
@@ -190,6 +205,7 @@ internal static class EcmaScriptRegex
                 nullable |= alternativeNullable;
             }
 
+            _nestingDepth--;
             return result.ToString();
         }
 
@@ -783,6 +799,14 @@ internal static class EcmaScriptRegex
 
         // ClassSetExpression (https://tc39.es/ecma262/#prod-ClassSetExpression), after the "["
         private ClassNode ParseClassContents()
+        {
+            EnterNesting();
+            var result = ParseClassContentsCore();
+            _nestingDepth--;
+            return result;
+        }
+
+        private ClassNode ParseClassContentsCore()
         {
             var negated = false;
             if (Peek() == '^')

@@ -77,6 +77,7 @@
     <ProjectReference Include="..\Meziantou.Framework.WasmEngine.Wasi.Fuzz\Meziantou.Framework.WasmEngine.Wasi.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.WebPlatform.DevTools.Fuzz\Meziantou.Framework.WebPlatform.DevTools.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.WebPlatform.Fuzz\Meziantou.Framework.WebPlatform.Fuzz.csproj" />
+    <ProjectReference Include="..\Meziantou.Framework.WebPlatform.JavaScript.Fuzz\Meziantou.Framework.WebPlatform.JavaScript.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.WebTransport.Fuzz\Meziantou.Framework.WebTransport.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Yaml.Fuzz\Meziantou.Framework.Yaml.Fuzz.csproj" />
   </ItemGroup>

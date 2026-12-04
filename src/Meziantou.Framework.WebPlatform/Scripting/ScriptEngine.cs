@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Scripting;
@@ -23,6 +24,16 @@ namespace Meziantou.Framework.WebPlatform.Scripting;
 /// </remarks>
 public abstract class ScriptEngine
 {
+    /// <summary>Initializes a new instance of the <see cref="ScriptEngine"/> class.</summary>
+    /// <remarks>
+    /// The scripts do not run when the library runs in a browser (WebAssembly): the web APIs that they use need threads
+    /// (the workers) and the native cryptography of the platform.
+    /// </remarks>
+    [UnsupportedOSPlatform("browser")]
+    protected ScriptEngine()
+    {
+    }
+
     // ----------------------------------------------------------------------------------------------------------------
     // Realms
     // ----------------------------------------------------------------------------------------------------------------

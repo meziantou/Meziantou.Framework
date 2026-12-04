@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 // The worker event loops (https://html.spec.whatwg.org/multipage/webappapis.html#worker-event-loop): each worker runs its
@@ -326,6 +328,9 @@ public sealed partial class DomEventLoop
     /// </summary>
     internal void RunWorker(Func<bool> shouldStop, CancellationToken cancellationToken)
     {
+        if (OperatingSystem.IsBrowser())
+            throw BrowserPlatform.NotSupported("The workers");
+
         s_currentWorkerLoop = this;
         try
         {

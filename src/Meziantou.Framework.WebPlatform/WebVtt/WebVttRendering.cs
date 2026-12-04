@@ -302,9 +302,19 @@ internal sealed class WebVttDisplay(HtmlVideoElement video)
         AppendChildren(root, nodes, track, timestamps, text);
         if (timestamps.Count > 0)
         {
-            // The largest time before each timestamp, and the smallest time after it
+            // The largest time of the timestamps before each position, and the smallest time of the timestamps after it
+            var largestBefore = new double[timestamps.Count + 1];
+            var smallestAfter = new double[timestamps.Count + 1];
+            largestBefore[0] = double.NegativeInfinity;
+            smallestAfter[timestamps.Count] = double.PositiveInfinity;
+            for (var i = 0; i < timestamps.Count; i++)
+            {
+                largestBefore[i + 1] = Math.Max(largestBefore[i], timestamps[i]);
+                smallestAfter[timestamps.Count - i - 1] = Math.Min(smallestAfter[timestamps.Count - i], timestamps[timestamps.Count - i - 1]);
+            }
+
             var index = 0;
-            SetTimeThresholds(root, timestamps, ref index);
+            SetTimeThresholds(root, largestBefore, smallestAfter, ref index);
         }
 
         // The size and the position of the cue box in the axis of the writing direction (https://w3c.github.io/webvtt/#processing-cue-settings)
@@ -411,9 +421,10 @@ internal sealed class WebVttDisplay(HtmlVideoElement video)
 
     /// <summary>
     /// Sets the thresholds of the :past and :future pseudo-classes of the elements of a cue: the comments mark the
-    /// timestamp objects, in the order of <paramref name="timestamps"/>.
+    /// timestamp objects: <paramref name="largestBefore"/>[i] is the largest time of the first i timestamps, and
+    /// <paramref name="smallestAfter"/>[i] the smallest time of the timestamps from the i-th one.
     /// </summary>
-    private static void SetTimeThresholds(Node node, List<double> timestamps, ref int index)
+    private static void SetTimeThresholds(Node node, double[] largestBefore, double[] smallestAfter, ref int index)
     {
         for (var child = node.FirstChild; child is not null; child = child.NextSibling)
         {
@@ -427,17 +438,17 @@ internal sealed class WebVttDisplay(HtmlVideoElement video)
                 continue;
 
             // The timestamps entirely before the element
-            for (var i = 0; i < index; i++)
+            if (index > 0)
             {
-                element.FutureThreshold = Math.Max(element.FutureThreshold, timestamps[i]);
+                element.FutureThreshold = Math.Max(element.FutureThreshold, largestBefore[index]);
             }
 
-            SetTimeThresholds(element, timestamps, ref index);
+            SetTimeThresholds(element, largestBefore, smallestAfter, ref index);
 
             // The timestamps entirely after the element
-            for (var i = index; i < timestamps.Count; i++)
+            if (index < smallestAfter.Length - 1)
             {
-                element.PastThreshold = Math.Min(element.PastThreshold, timestamps[i]);
+                element.PastThreshold = Math.Min(element.PastThreshold, smallestAfter[index]);
             }
         }
     }

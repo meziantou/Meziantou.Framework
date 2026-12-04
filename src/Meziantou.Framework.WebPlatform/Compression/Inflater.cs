@@ -53,8 +53,10 @@ internal sealed class Inflater : Decompressor
     private int _inputLength;
     private long _bitPosition;
 
-    // The output of the current call, and the last 32 KiB of the output (the sliding window of the back-references)
-    private byte[] _output = [];
+    // The output of the current call (the full chunks, and the chunk being written), and the last 32 KiB of the output (the
+    // sliding window of the back-references)
+    private List<byte[]> _outputChunks = [];
+    private readonly byte[] _output = new byte[OutputChunkSize];
     private int _outputLength;
     private int _checksumOffset;
     private readonly byte[] _window = new byte[WindowSize];
@@ -92,7 +94,7 @@ internal sealed class Inflater : Decompressor
 
     public override bool IsEnded => _state == State.Ended;
 
-    public override byte[] Decompress(ReadOnlySpan<byte> input)
+    public override List<byte[]> Decompress(ReadOnlySpan<byte> input)
     {
         HasTrailingInput = false;
         if (_state == State.Ended)
@@ -100,6 +102,8 @@ internal sealed class Inflater : Decompressor
             HasTrailingInput = !input.IsEmpty;
             return [];
         }
+
+        _outputChunks = [];
 
         AppendInput(input);
         _outputLength = 0;
@@ -122,8 +126,14 @@ internal sealed class Inflater : Decompressor
             DiscardConsumedInput();
         }
 
-        var result = _output.AsSpan(0, _outputLength).ToArray();
-        _outputLength = 0;
+        if (_outputLength > 0)
+        {
+            _outputChunks.Add(_output.AsSpan(0, _outputLength).ToArray());
+            _outputLength = 0;
+        }
+
+        var result = _outputChunks;
+        _outputChunks = [];
         return result;
     }
 
@@ -555,7 +565,11 @@ internal sealed class Inflater : Decompressor
     {
         if (_outputLength == _output.Length)
         {
-            Array.Resize(ref _output, Math.Max(_output.Length * 2, 4096));
+            // The output is returned in chunks, so that its size is not limited by the maximum length of an array
+            UpdateChecksum();
+            _outputChunks.Add(_output.ToArray());
+            _outputLength = 0;
+            _checksumOffset = 0;
         }
 
         _output[_outputLength++] = value;

@@ -195,6 +195,9 @@ internal static class DictionaryDecompressor
 
         var limit = (long)dictionary.Length + (dictionary.IsEmpty ? maxLength : Math.Min(maxLength, streamMaxDistance));
         var output = new ArrayBufferWriter<byte>(Math.Max(dictionary.Length + (stream.Length * 4), 4096));
+        if (OperatingSystem.IsBrowser())
+            throw new InvalidDataException("Brotli is not supported in the browser");
+
         using var decoder = new BrotliDecoder();
         while (true)
         {

@@ -13,6 +13,10 @@ namespace Meziantou.Framework.WebPlatform.Cryptography;
 /// point R of the signature is not a valid encoding (including the non-canonical encodings) or is a point of small
 /// order, when S is not less than L, and it checks the cofactorless equation [S]B = R + [k]A (RFC 8032 section 5.1.7
 /// allows both the cofactored and the cofactorless equations; Web Cryptography requires the cofactorless one).
+/// <para>
+/// The multiplications of the points are a constant-time ladder, but the arithmetic modulo L of the signing (the scalars
+/// r and S = r + k * s) uses <see cref="BigInteger"/>, whose time depends on the values: the signing is not constant-time.
+/// </para>
 /// </remarks>
 internal static class Ed25519
 {

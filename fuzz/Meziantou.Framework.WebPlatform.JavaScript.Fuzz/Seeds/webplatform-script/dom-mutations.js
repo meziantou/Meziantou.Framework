@@ -1,0 +1,11 @@
+const main = document.getElementById('main');
+const p = document.createElement('p');
+p.textContent = 'hello';
+p.setAttribute('class', 'x y');
+p.classList.toggle('z');
+main.append(p, document.createTextNode('t'), document.createComment('c'));
+main.insertBefore(document.createElement('span'), main.firstChild);
+main.querySelector('ul').remove();
+document.body.moveBefore(p, null);
+main.innerHTML += '<b>x</b><i>y';
+document.title = main.querySelectorAll('*').length + ':' + main.outerHTML.length;

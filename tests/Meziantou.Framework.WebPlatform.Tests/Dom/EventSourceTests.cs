@@ -38,23 +38,6 @@ public sealed class EventSourceTests : IDisposable
         return document;
     }
 
-    /// <summary>Runs the tasks of the event loop until the condition is true (the events of an open connection are not awaited by RunUntilIdleAsync).</summary>
-    private async Task WaitUntilAsync(Func<bool> condition, Func<string> describe)
-    {
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-        while (true)
-        {
-            _contexts.EventLoop.RunUntilIdle();
-            if (condition())
-                return;
-
-            if (DateTime.UtcNow > deadline)
-                throw new TimeoutException(describe());
-
-            await Task.Delay(5, TestContext.Current.CancellationToken);
-        }
-    }
-
     private const string LogScript = """
         const log = [];
         const show = () => document.title = log.join('|');
@@ -134,12 +117,12 @@ public sealed class EventSourceTests : IDisposable
         // An event split between two chunks
         chunks.Writer.TryWrite("event: custom\nid: caf\U000000E9\nda"u8.ToArray());
         chunks.Writer.TryWrite("ta: second\n\n"u8.ToArray());
-        await WaitUntilAsync(() => document.Title.Contains("custom:", StringComparison.Ordinal), () => document.Title);
+        await _contexts.WaitUntilAsync(() => document.Title.Contains("custom:", StringComparison.Ordinal), () => document.Title);
         Assert.EndsWith("|custom:second:caf\U000000E9", document.Title, StringComparison.Ordinal);
 
         // The end of the response: the connection is reestablished after the reconnection time, with the last event ID
         chunks.Writer.Complete();
-        await WaitUntilAsync(() => document.Title.Contains("error:", StringComparison.Ordinal), () => document.Title);
+        await _contexts.WaitUntilAsync(() => document.Title.Contains("error:", StringComparison.Ordinal), () => document.Title);
         Assert.EndsWith("|error:0", document.Title, StringComparison.Ordinal);
         Assert.Single(loader.Requests);
 
@@ -274,7 +257,7 @@ public sealed class EventSourceTests : IDisposable
             : new DocumentResource("id: 7\ndata: from the worker\n\n") { Headers = [new("Content-Type", "text/event-stream")] });
         var document = Load(loader, "<script>new Worker('/dir/worker.js').onmessage = e => document.title = e.data;</script>", timeProvider: TimeProvider.System);
 
-        await WaitUntilAsync(() => document.Title.Length > 0, () => "no message");
+        await _contexts.WaitUntilAsync(() => document.Title.Length > 0, () => "no message");
         Assert.Equal("https://example.com/dir/events:from the worker:7", document.Title);
     }
 
@@ -318,11 +301,11 @@ public sealed class EventSourceTests : IDisposable
             """, "http://127.0.0.1/", TimeProvider.System);
 
         // The first event is dispatched while the response is not complete
-        await WaitUntilAsync(() => document.Title.Contains("message:one", StringComparison.Ordinal), () => document.Title);
+        await _contexts.WaitUntilAsync(() => document.Title.Contains("message:one", StringComparison.Ordinal), () => document.Title);
         Assert.Equal($"open:1|message:one::http://127.0.0.1:{port}", document.Title);
 
         secondEvent.SetResult();
-        await WaitUntilAsync(() => document.Title.EndsWith("closed", StringComparison.Ordinal), () => document.Title);
+        await _contexts.WaitUntilAsync(() => document.Title.EndsWith("closed", StringComparison.Ordinal), () => document.Title);
         Assert.Equal($"open:1|message:one::http://127.0.0.1:{port}|message:two::http://127.0.0.1:{port}|closed", document.Title);
 
         var request = await serverTask.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);

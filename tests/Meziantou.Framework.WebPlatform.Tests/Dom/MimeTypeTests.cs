@@ -19,6 +19,14 @@ public sealed class MimeTypeTests
         Assert.Equal(expected, MimeType.Parse(input)?.ToString());
     }
 
+    [Fact]
+    public void Parse_ManyDuplicateParameters_AreIgnoredInLinearTime()
+    {
+        var names = Enumerable.Range(0, 50_000).Select(i => "p" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var mimeType = MimeType.Parse("text/plain;" + string.Join(';', names.Concat(names).Select(name => name + "=1")))!;
+        Assert.Equal(names, mimeType.Parameters.Select(parameter => parameter.Key));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("text")]

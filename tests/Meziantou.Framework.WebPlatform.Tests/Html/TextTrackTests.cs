@@ -708,6 +708,44 @@ public sealed class TextTrackTests : IDisposable
     }
 
     [Fact]
+    public void Rendering_DeeplyNestedCue_IsLimited()
+    {
+        var text = "<00:00:01.000>" + string.Concat(Enumerable.Repeat("<b>", 50_000)) + "x<00:00:02.000>y" + string.Concat(Enumerable.Repeat("</b>", 50_000)) + "<00:00:03.000>z";
+        var (video, _) = LoadVideoWithCues("", new VttCue(0, 5, text));
+        Assert.Single(GetCueRects(video));
+
+        var elements = new List<WebVttElement>();
+        for (var element = video.CueDisplay!.Items[0].Element.FirstElementChild; element is not null; element = element.FirstElementChild)
+        {
+            elements.Add((WebVttElement)element);
+        }
+
+        Assert.Equal(WebVttCueTextParser.MaxNestingDepth, elements.Count);
+
+        // The timestamps before and after the elements set their thresholds; the timestamps that they contain do not
+        Assert.All(elements, element => Assert.Equal((1d, 3d), (element.FutureThreshold, element.PastThreshold)));
+    }
+
+    [Fact]
+    public void GetCueAsHtml_DeeplyNestedTags_AreLimited()
+    {
+        var document = Load("<p></p>");
+        var cue = new VttCue(0, 1, string.Concat(Enumerable.Repeat("<i>", 50_000)) + "a" + string.Concat(Enumerable.Repeat("</i>", 50_000)) + "b");
+        var container = document.CreateElement("div");
+        container.AppendChild(cue.GetCueAsHtml(document));
+
+        var depth = 0;
+        for (var element = container.FirstElementChild; element is not null; element = element.FirstElementChild)
+        {
+            depth++;
+        }
+
+        Assert.Equal(WebVttCueTextParser.MaxNestingDepth, depth);
+        Assert.Equal("ab", container.TextContent);
+        Assert.Equal("b", container.LastChild!.TextContent);
+    }
+
+    [Fact]
     public void Rendering_StyleBlocksOfTheWebVttFile()
     {
         _files["/styled.vtt"] = """

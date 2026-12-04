@@ -77,6 +77,28 @@ public sealed class AesModesTests
         Assert.Equal(wrapped, keyStream.AsSpan(16).ToArray());
     }
 
+    [Theory]
+    [InlineData(1, 32, true)]
+    [InlineData(1, 33, false)]
+    [InlineData(4, 256, true)]
+    [InlineData(4, 257, false)]
+    [InlineData(64, 100_000, true)]
+    public void Ctr_InputLongerThanTheCounter_Throws(int counterLength, int inputLength, bool valid)
+    {
+        // The counter blocks (and the key stream) would be reused
+        var key = RandomNumberGenerator.GetBytes(16);
+        var counter = new byte[16];
+        var exception = Record.Exception(() => AesModes.Ctr(key, counter, counterLength, new byte[inputLength]));
+        if (valid)
+        {
+            Assert.Null(exception);
+        }
+        else
+        {
+            Assert.IsType<ArgumentException>(exception);
+        }
+    }
+
     [Fact]
     public void Cbc_RoundTripAndInvalidPadding()
     {

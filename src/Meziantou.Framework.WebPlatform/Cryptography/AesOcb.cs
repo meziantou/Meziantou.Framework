@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Security.Cryptography;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Cryptography;
 
@@ -85,6 +86,9 @@ internal static class AesOcb
 
     private static Aes CreateAes(ReadOnlySpan<byte> key)
     {
+        if (OperatingSystem.IsBrowser())
+            throw BrowserPlatform.NotSupported("AES");
+
         var aes = Aes.Create();
         aes.SetKey(key);
         return aes;

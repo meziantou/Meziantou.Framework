@@ -1,0 +1,10 @@
+const url = new URL('https://user@example.com:8080/a/../b?c=1#d');
+url.searchParams.append('e', 'f g');
+const pattern = new URLPattern({ pathname: '/b/:id(\\d+)' });
+const encoded = new TextEncoder().encode('é' + url.href);
+const decoded = new TextDecoder('utf-8').decode(encoded);
+const clone = structuredClone({ a: [1, 2], b: new Map([[1, 2]]), c: new Date(0) });
+const parsed = new DOMParser().parseFromString('<root><a x="1"/></root>', 'application/xml');
+const serialized = new XMLSerializer().serializeToString(parsed);
+const blob = new Blob(['abc'], { type: 'text/plain' });
+blob.text().then(text => { document.title = [decoded.length, pattern.test('https://example.com/b/12'), clone.b.get(1), serialized, text, btoa('a')].join(); });

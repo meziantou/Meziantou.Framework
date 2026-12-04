@@ -816,6 +816,9 @@
   function aesCtr(normalizedAlgorithm, key, input) {
     if (normalizedAlgorithm.counter.length !== 16) throw operationError('The counter must be 16 bytes');
     if (normalizedAlgorithm.length === 0 || normalizedAlgorithm.length > 128) throw operationError('The counter length must be between 1 and 128 bits');
+
+    // As in the browsers, the input cannot use the same counter block twice (the counter would wrap around and reuse the key stream)
+    if (normalizedAlgorithm.length < 64 && Math.ceil(input.length / 16) > 2 ** normalizedAlgorithm.length) throw operationError('The input is too long for the counter length: the counter would wrap around');
     return hooks.aesCtr(key.handle.secret, normalizedAlgorithm.counter, normalizedAlgorithm.length, input);
   }
 

@@ -29,6 +29,10 @@ internal static class StackGuard
     /// </summary>
     public static T RunOnNewStack<T>(Func<T> function)
     {
+        // A browser application cannot start a thread: the recursion stops instead of overflowing the stack
+        if (OperatingSystem.IsBrowser())
+            throw new InsufficientExecutionStackException();
+
         var currentGlobalDocument = Document.CurrentGlobalDocumentOrNull;
         var entryGlobalDocument = Document.EntryGlobalDocument;
         var currentWorkerGlobal = GlobalScope.CurrentWorkerGlobal;

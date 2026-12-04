@@ -38,6 +38,34 @@ public sealed class ReportingTests : IDisposable
         Assert.Null(StructuredFields.ParseDictionary("A=1"));
     }
 
+    [Theory]
+    [InlineData(":YWJj:", "abc")]
+    [InlineData(":YWI=:", "ab")]
+    [InlineData(":YWI:", "ab")]
+    [InlineData(":YQ:", "a")]
+    [InlineData("::", "")]
+    [InlineData(": YWJj:", null)]
+    [InlineData(":YW\nJj:", null)]
+    [InlineData(":YWJj!:", null)]
+    [InlineData(":Y:", null)]
+    public void StructuredFields_ByteSequence(string input, string? expected)
+    {
+        // https://www.rfc-editor.org/rfc/rfc8941#name-parsing-a-byte-sequence: no whitespace, optional padding
+        var item = StructuredFields.ParseItem(input);
+        Assert.Equal(expected, item is null ? null : System.Text.Encoding.ASCII.GetString((byte[])item.Value));
+    }
+
+    [Fact]
+    public void StructuredFields_ManyDuplicateKeys_AreParsedInLinearTime()
+    {
+        var keys = Enumerable.Range(0, 50_000).Select(i => "k" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var dictionary = StructuredFields.ParseDictionary(string.Join(", ", keys.Concat(keys).Select(key => key + "=1")))!;
+        Assert.Equal(keys, dictionary.Select(entry => entry.Key));
+
+        var item = StructuredFields.ParseItem("1" + string.Concat(keys.Concat(keys).Select(key => ";" + key)))!;
+        Assert.Equal(keys, item.Parameters.Select(parameter => parameter.Key));
+    }
+
     [Fact]
     public void NetworkErrorLogging_ReportsTheRequestsOfAnOriginWithAPolicy()
     {

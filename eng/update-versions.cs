@@ -66,9 +66,24 @@ var projectEvaluations = Directory.EnumerateFiles(srcPath, "*.csproj", SearchOpt
     .ToArray();
 
 var projectReferences = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-foreach (var (file, isPackable, references) in projectEvaluations)
+
+// The files that a project compiles or embeds from outside its directory (e.g. <Compile Include="../Other/File.cs" />): a
+// change to such a file changes the projects that include it, in addition to the project of its directory
+var linkedFileProjects = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+foreach (var (file, isPackable, references, linkedFiles) in projectEvaluations)
 {
     projectReferences[file] = references;
+    foreach (var linkedFile in linkedFiles)
+    {
+        if (!linkedFileProjects.TryGetValue(linkedFile, out var projects))
+        {
+            projects = [];
+            linkedFileProjects[linkedFile] = projects;
+        }
+
+        projects.Add(file);
+    }
+
     if (!isPackable)
         continue;
 
@@ -147,7 +162,7 @@ var changesPerCommit = commits
     .WithDegreeOfParallelism(Environment.ProcessorCount)
     .Select(commit => (Commit: commit, Changes: RunAndCapture("git", ["diff", "--name-only", commit, $"{commit}~1"])
         .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-        .Where(c => c.StartsWith("src/", StringComparison.Ordinal))
+        .Where(c => c.StartsWith("src/", StringComparison.Ordinal) || linkedFileProjects.ContainsKey(rootPath / c))
         .ToArray()))
     .ToDictionary(item => item.Commit, item => item.Changes, StringComparer.Ordinal);
 
@@ -219,11 +234,7 @@ foreach (var commit in commits)
 
     foreach (var change in changes)
     {
-        var csproj = GetCsproj(change);
-        if (csproj is null)
-            continue;
-
-        foreach (var versionedProject in GetVersionedProjects(csproj))
+        foreach (var versionedProject in GetChangedProjects(change).SelectMany(csproj => GetVersionedProjects(csproj)).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (!changesPerCsproj.TryGetValue(versionedProject, out var info))
             {
@@ -427,6 +438,22 @@ bool IncrementVersion(string csprojPath)
     return true;
 }
 
+// Returns the projects that a change to a file changes: the project of its directory, and the projects that include it
+// from outside their directory
+IEnumerable<string> GetChangedProjects(string relativePath)
+{
+    if (relativePath.StartsWith("src/", StringComparison.Ordinal) && GetCsproj(relativePath) is { } csproj)
+        yield return csproj;
+
+    if (linkedFileProjects.TryGetValue(rootPath / relativePath, out var projects))
+    {
+        foreach (var project in projects)
+        {
+            yield return project;
+        }
+    }
+}
+
 string? GetCsproj(string relativePath)
 {
     var current = rootPath / relativePath;
@@ -515,7 +542,7 @@ static string RunAndCapture(string fileName, string[] arguments)
 // script) and includes the references added by imported files.
 ProjectEvaluation EvaluateProject(string csprojPath)
 {
-    var output = RunAndCapture("dotnet", ["msbuild", csprojPath, "-nologo", "-v:q", "-getProperty:IsPackable", "-getItem:ProjectReference"]);
+    var output = RunAndCapture("dotnet", ["msbuild", csprojPath, "-nologo", "-v:q", "-getProperty:IsPackable", "-getItem:ProjectReference", "-getItem:Compile", "-getItem:EmbeddedResource"]);
     var jsonStart = output.IndexOf('{', StringComparison.Ordinal);
     if (jsonStart < 0)
         throw new InvalidOperationException($"Failed to evaluate '{csprojPath}'. Output: '{output}'");
@@ -542,7 +569,29 @@ ProjectEvaluation EvaluateProject(string csprojPath)
         }
     }
 
-    return new ProjectEvaluation(csprojPath, isPackable, references);
+    // The files compiled or embedded from outside the directory of the project (the files of the directory are mapped to the
+    // project by GetCsproj)
+    var linkedFiles = new List<string>();
+    var projectDirectory = FullPath.FromPath(csprojPath).Parent;
+    foreach (var itemType in (string[])["Compile", "EmbeddedResource"])
+    {
+        if (!root.TryGetProperty("Items", out var allItems) || !allItems.TryGetProperty(itemType, out var fileItems))
+            continue;
+
+        foreach (var item in fileItems.EnumerateArray())
+        {
+            if (item.GetProperty("FullPath").GetString() is not { } includedFile)
+                continue;
+
+            var includedPath = FullPath.FromPath(includedFile);
+            if (!includedPath.IsChildOf(projectDirectory) && includedPath.IsChildOf(rootPath) && File.Exists(includedPath))
+            {
+                linkedFiles.Add(includedPath);
+            }
+        }
+    }
+
+    return new ProjectEvaluation(csprojPath, isPackable, references, linkedFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList());
 }
 
 static void RunProcess(string fileName, string[] arguments)
@@ -596,4 +645,4 @@ internal sealed class ProjectUpdateInfo
     public string? DependencySource { get; init; }
 }
 
-internal sealed record ProjectEvaluation(string File, bool IsPackable, List<string> References);
+internal sealed record ProjectEvaluation(string File, bool IsPackable, List<string> References, List<string> LinkedFiles);

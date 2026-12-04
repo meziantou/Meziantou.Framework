@@ -18,6 +18,10 @@ fails.
 - **CSS values.** A value with more than 1,000 repetitions of a component of its grammar (e.g. more than 1,000 tracks
   listed in `grid-template-columns`, or 1,000 families in `font-family`) is invalid: the parser backtracks through the
   repetitions, and a fixed limit keeps the time it takes small and the same on every platform.
+- **Nesting limits.** A regular expression of a `pattern` attribute or of a URL pattern (`URLPattern`) whose groups or
+  character classes are nested more than 256 levels deep is invalid, and the tags of the text of a WebVTT cue that are
+  nested more than 256 levels deep are ignored: the parsers are recursive, and a limit keeps them from overflowing the
+  stack.
 - **Layout.** The layout engine is internal: it runs when a web API reads the geometry, and its results are read through
   the web APIs only (CSSOM View, the computed styles, the observers; see [Layout and geometry](05-LoadingPages/05-LayoutAndGeometry.md)).
   It does not implement:
@@ -85,6 +89,9 @@ fails.
 - **Reporting API.** The `deprecation` and `intervention` reports are only generated for the features listed in
   [Network requests](05-LoadingPages/02-NetworkRequests.md#responses) (the synchronous `XMLHttpRequest` requests of a
   window, `preventDefault()` in the listeners that are passive by default), and there is no Crash Reporting API.
+- **Web Cryptography.** The Ed25519 and Ed448 algorithms are implemented by the library (the base class library does not
+  provide them): their signing is not constant-time (the arithmetic of the scalars uses `BigInteger`), so its duration
+  can leak information about the private key to a script that measures it.
 - **Signature-based Subresource Integrity** does not support the `signature` attribute of the inline scripts of
   earlier drafts, nor the `'ed25519-…'` sources of Content Security Policy.
 - **Compression dictionaries**: the `dcb` streams whose dictionary and data exceed the window of the stream are not
@@ -100,6 +107,21 @@ fails.
   `layoutDuration` and forced style and layout durations of 0, and no `presentationTime`.
 - The scripts run in your process: read [Running untrusted pages](06-Scripting/04-RunningUntrustedPages.md) before you
   load pages you do not control.
+
+## Running in a browser (WebAssembly)
+
+The library can run in a browser application (Blazor WebAssembly...) to parse, query, modify, sanitize and serialize
+documents. The members that need what a browser application does not have are marked with
+`[UnsupportedOSPlatform("browser")]`, so the platform compatibility analyzer (CA1416) reports their use:
+
+- The HTTP loader ([DocumentLoader.Create](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader.Create)):
+  it configures a `SocketsHttpHandler`. A loader of your own can return the resources.
+- The scripts (the constructor of [ScriptEngine](cref:Meziantou.Framework.WebPlatform.Scripting.ScriptEngine)): the
+  workers need threads, and Web Cryptography and Web Authentication use the native cryptography of the platform.
+
+The other features degrade: there is no hyphenation (`hyphens: auto`, its dictionaries are compressed with Brotli), the
+responses compressed with a dictionary (`dcb`) are network errors, and the layout of a tree nested too deep for the
+stack of the thread throws an `InsufficientExecutionStackException` instead of continuing on a new thread.
 
 ## Experimental APIs
 

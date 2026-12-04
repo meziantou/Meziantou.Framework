@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using System.Runtime.Versioning;
 using Meziantou.Framework.MsQuic;
 using Meziantou.Framework.WebPlatform.Urls;
 using Meziantou.Framework.WebTransport;
@@ -7,11 +8,12 @@ using Meziantou.Framework.WebTransport;
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 /// <summary>
-/// A <see cref="DocumentLoader"/> that gets the resources with HTTP requests (see <see cref="DocumentLoader.Create"/>): the
+/// A <see cref="DocumentLoader"/> that gets the resources with HTTP requests (see <see cref="DocumentLoader.Create(HttpClient?)"/>): the
 /// method, the headers and the body of the request, and the cookies of <see cref="DocumentRequest.CookieJar"/> when
 /// <see cref="DocumentRequest.IncludeCredentials"/> is true.
 /// </summary>
-internal sealed class HttpDocumentLoader(HttpClient httpClient) : DocumentLoader
+[UnsupportedOSPlatform("browser")]
+internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponseBodyLength = DocumentLoader.DefaultMaxResponseBodyLength) : DocumentLoader
 {
     // https://fetch.spec.whatwg.org/#http-redirect-fetch: a redirect chain longer than 20 is a network error
     private const int MaxRedirects = 20;
@@ -25,9 +27,14 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient) : DocumentLoader
         UseCookies = false,
         AutomaticDecompression = DecompressionMethods.All,
         PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-    })));
+    })
+    {
+        MaxResponseContentBufferSize = DefaultMaxResponseBodyLength,
+    }));
 
     public static HttpDocumentLoader Shared => SharedLoader.Value;
+
+    public HttpClient HttpClient => httpClient;
 
     public override async ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
     {
@@ -156,11 +163,21 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient) : DocumentLoader
                 {
                     var streamedResponse = response;
                     response = null;
-                    return new DocumentResource(ReadOnlyMemory<byte>.Empty) { Url = finalUrl, RedirectUrls = redirectUrls, StatusCode = (int)streamedResponse.StatusCode, StatusText = streamedResponse.ReasonPhrase ?? "", Headers = GetHeaders(streamedResponse), RemainingContentBytes = new ResponseChunks(streamedResponse, cancellationToken) };
+                    return new DocumentResource(ReadOnlyMemory<byte>.Empty) { Url = finalUrl, RedirectUrls = redirectUrls, StatusCode = (int)streamedResponse.StatusCode, StatusText = streamedResponse.ReasonPhrase ?? "", Headers = GetHeaders(streamedResponse), RemainingContentBytes = new ResponseChunks(streamedResponse, maxResponseBodyLength, cancellationToken) };
                 }
 
-                // The body of an HTTP error (e.g. a 404 page) is displayed, as for any response
-                var content = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+                // The body of an HTTP error (e.g. a 404 page) is displayed, as for any response. A body longer than the limit
+                // (once decompressed) or that stops arriving is a network error.
+                byte[] content;
+                try
+                {
+                    content = await ReadBodyAsync(response, maxResponseBodyLength, httpClient.Timeout, cancellationToken).ConfigureAwait(false);
+                }
+                catch (IOException)
+                {
+                    return null;
+                }
+
                 return new DocumentResource(content) { Url = finalUrl, RedirectUrls = redirectUrls, StatusCode = (int)response.StatusCode, StatusText = response.ReasonPhrase ?? "", Headers = GetHeaders(response) };
             }
             finally
@@ -173,18 +190,60 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient) : DocumentLoader
     }
 
     /// <summary>
+    /// Reads the body of a response: throws an <see cref="IOException"/> when the body is longer than
+    /// <paramref name="maxLength"/> bytes, or when no data arrives during <paramref name="inactivityTimeout"/>.
+    /// </summary>
+    private static async Task<byte[]> ReadBodyAsync(HttpResponseMessage response, long maxLength, TimeSpan inactivityTimeout, CancellationToken cancellationToken)
+    {
+        if (response.Content.Headers.ContentLength > maxLength)
+            throw new IOException("The body of the response is too long");
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        await using (stream.ConfigureAwait(false))
+        {
+            using var body = new MemoryStream();
+            var buffer = new byte[16384];
+            while (true)
+            {
+                timeout.CancelAfter(inactivityTimeout);
+                int count;
+                try
+                {
+                    count = await stream.ReadAsync(buffer, timeout.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    throw new IOException("The body of the response stopped arriving", ex);
+                }
+
+                if (count == 0)
+                    return body.ToArray();
+
+                if (body.Length + count > maxLength)
+                    throw new IOException("The body of the response is too long");
+
+                body.Write(buffer, 0, count);
+            }
+        }
+    }
+
+    /// <summary>
     /// The body of a response, read as it arrives (<see cref="DocumentResource.RemainingContentBytes"/>). The response is
     /// disposed at the end of the body, when an enumerator is disposed (even if it was never moved), or when the request is
-    /// canceled (even if the sequence is never enumerated).
+    /// canceled (even if the sequence is never enumerated). A body longer than the limit is an <see cref="IOException"/>
+    /// (a network error).
     /// </summary>
     private sealed class ResponseChunks : IAsyncEnumerable<ReadOnlyMemory<byte>>
     {
         private readonly HttpResponseMessage _response;
+        private readonly long _maxLength;
         private readonly CancellationTokenRegistration _registration;
 
-        public ResponseChunks(HttpResponseMessage response, CancellationToken requestCancellationToken)
+        public ResponseChunks(HttpResponseMessage response, long maxLength, CancellationToken requestCancellationToken)
         {
             _response = response;
+            _maxLength = maxLength;
             _registration = requestCancellationToken.Register(static state => ((HttpResponseMessage)state!).Dispose(), response);
         }
 
@@ -194,11 +253,16 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient) : DocumentLoader
         {
             var stream = await _response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             var buffer = new byte[8192];
+            var length = 0L;
             while (true)
             {
                 var count = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
                 if (count == 0)
                     yield break;
+
+                length += count;
+                if (length > _maxLength)
+                    throw new IOException("The body of the response is too long");
 
                 yield return buffer.AsMemory(0, count).ToArray();
             }

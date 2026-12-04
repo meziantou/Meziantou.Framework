@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.Http;
+using System.Runtime.Versioning;
 using System.Text;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
@@ -914,7 +915,7 @@ public sealed partial record BrowsingContextOptions
 /// <c>location.href = url</c>), the style sheets of the <c>@import</c> rules and, when a
 /// <see cref="BrowsingContextOptions.ScriptEngine"/> is set, the external scripts and the HTTP requests of <c>fetch()</c> and
 /// <c>XMLHttpRequest</c> (see <see cref="DocumentRequest.Destination"/>). The library never fetches anything by itself: the application provides
-/// a loader, for instance the HTTP loader returned by <see cref="Create"/>, which decides which resources are available.
+/// a loader, for instance the HTTP loader returned by <see cref="Create(HttpClient?)"/>, which decides which resources are available.
 /// </summary>
 /// <remarks>
 /// The library uses the following headers of the responses (<see cref="DocumentResource.Headers"/>); the other headers
@@ -932,9 +933,21 @@ public sealed partial record BrowsingContextOptions
 /// <item><c>Refresh</c>: the declarative refresh of the document (see <see cref="BrowsingContextOptions.DeclarativeRefreshEnabled"/>).</item>
 /// <item><c>X-Content-Type-Options</c>: <c>nosniff</c> blocks the scripts whose MIME type is not a JavaScript MIME type, and the style sheets whose MIME type is not <c>text/css</c>.</item>
 /// </list>
+/// <para>
+/// The <c>file:</c> URLs are requested only for the local files: as in the browsers, a document whose URL is not a
+/// <c>file:</c> URL (a document of the web, of a <c>data:</c> URL, a sandboxed document...) cannot navigate to a local file
+/// nor load one as a subresource, unless it is an <c>about:blank</c> or <c>about:srcdoc</c> frame of the same origin as a
+/// local file. The requests of <c>fetch()</c> and <c>XMLHttpRequest</c> never load a local file.
+/// </para>
 /// </remarks>
 public abstract class DocumentLoader
 {
+    /// <summary>
+    /// The maximum length of the body of a response of the loaders of <see cref="Create(HttpClient?)"/>, once decompressed
+    /// (256 MiB): a longer body is a network error.
+    /// </summary>
+    public const long DefaultMaxResponseBodyLength = 256 * 1024 * 1024;
+
     /// <summary>
     /// Returns a loader that gets the documents with HTTP GET requests (only <c>http:</c> and <c>https:</c> URLs; the other
     /// URLs are network errors). It sends and stores the cookies of <see cref="DocumentRequest.CookieJar"/>, and
@@ -946,11 +959,34 @@ public abstract class DocumentLoader
     /// does not follow the redirects, does not use cookies, and decompresses the responses.
     /// </param>
     /// <remarks>
+    /// <para>
     /// Any URL a document navigates to is requested (e.g. the <c>src</c> of its iframes). Do not use this loader with
     /// untrusted documents when the requests can reach private resources (server-side request forgery): use a client
     /// whose handler filters the destinations, or a custom <see cref="DocumentLoader"/>.
+    /// </para>
+    /// <para>
+    /// A body longer than <see cref="DefaultMaxResponseBodyLength"/> once decompressed (see
+    /// <see cref="Create(HttpClient?, long)"/>) is a network error, as is a body read at once (not as it arrives) whose
+    /// data stops arriving for the <see cref="HttpClient.Timeout"/> of the client.
+    /// </para>
     /// </remarks>
+    [UnsupportedOSPlatform("browser")]
     public static DocumentLoader Create(HttpClient? httpClient = null) => httpClient is null ? HttpDocumentLoader.Shared : new HttpDocumentLoader(httpClient);
+
+    /// <summary>
+    /// Returns a loader that gets the documents with HTTP GET requests, as <see cref="Create(HttpClient?)"/>, whose responses
+    /// have a body of <paramref name="maxResponseBodyLength"/> bytes at most.
+    /// </summary>
+    /// <param name="httpClient">The client used to send the requests (see <see cref="Create(HttpClient?)"/>).</param>
+    /// <param name="maxResponseBodyLength">
+    /// The maximum length of the body of a response, once decompressed: a longer body is a network error.
+    /// </param>
+    [UnsupportedOSPlatform("browser")]
+    public static DocumentLoader Create(HttpClient? httpClient, long maxResponseBodyLength)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxResponseBodyLength);
+        return new HttpDocumentLoader(httpClient ?? HttpDocumentLoader.Shared.HttpClient, maxResponseBodyLength);
+    }
 
     /// <summary>
     /// Sends a request of the fetch algorithm of the library (https://fetch.spec.whatwg.org/#http-network-fetch): the document

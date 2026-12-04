@@ -680,7 +680,7 @@ public sealed class WebSocket : EventTarget
             {
                 // The WebSocket of a WebSocketStream applies backpressure: a message is received when the readable asks for it
                 // (https://whatpr.org/websockets/48.html#apply-backpressure), so the server stops sending when the buffers are full
-                if (isMessageStart && _receivePermits is { } permits && !_receiveGateOpen && !permits.Wait(0))
+                if (isMessageStart && _receivePermits is { } permits && !_receiveGateOpen && !await permits.WaitAsync(0).ConfigureAwait(false))
                 {
                     _flowControl?.SetReceivePaused(paused: true);
                     await permits.WaitAsync().ConfigureAwait(false);

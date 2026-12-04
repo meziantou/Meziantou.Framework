@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Meziantou.Framework.Hashing;
 using Meziantou.Framework.WebPlatform.Cryptography;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Scripting;
 
@@ -235,6 +236,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 var nonce = CryptoBytes(args[2]);
                 var associatedData = CryptoBytes(args[3]);
                 var input = CryptoBytes(args[4]);
+                if (OperatingSystem.IsBrowser())
+                    throw BrowserPlatform.NotSupported("ChaCha20-Poly1305");
+
                 using var aead = new ChaCha20Poly1305(key);
                 if (Adapter.ToBoolean(args[0]))
                 {

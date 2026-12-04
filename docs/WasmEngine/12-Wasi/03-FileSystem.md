@@ -64,6 +64,19 @@ Assert.Equal("Done", File.ReadAllText(Path.Combine(directory, "output.txt")));
   number (`ino`), and the status of a file gives its number of links (`nlink`).
 - Windows lets only the administrators and the developer mode create symbolic links: elsewhere, `path_symlink` fails
   with `perm`.
+- Set [AllowSymbolicLinkCreation](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostFileSystem.AllowSymbolicLinkCreation)
+  to `false` to stop the program from creating symbolic links: `path_symlink` fails with `notsup`. Do it when the
+  programs of your machine read the directory and follow its links (see [The sandbox](#the-sandbox)).
+
+<!-- ref:../../../tests/Meziantou.Framework.WasmEngine.Wasi.Tests/WasiContextTests.cs;region=Wasi_HostFileSystemWithoutSymbolicLinks;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The programs of the machine read this directory and follow its links: the module cannot create links
+var files = new WasiHostFileSystem(directory) { AllowSymbolicLinkCreation = false };
+
+var exception = Assert.Throws<WasiException>(() => files.CreateSymbolicLink("link", "file.txt"));
+Assert.Equal(WasiErrno.NotSupported, exception.Errno);
+```
+<!-- endref -->
 
 ## Files in memory
 
@@ -140,20 +153,31 @@ outside of its directories:
   at its path, the paths relative to the directory and the listing of the directory fail with `notcapable`. WASI checks
   the path of the directory from the root again before each use.
 - [WasiHostFileSystem](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostFileSystem) never lets the operating system
-  follow a symbolic link: a path that goes through a link, or that opens or lists a link, fails with `notcapable`. It
-  also refuses to create a link whose `..` climb above the directory, counted from the location of the link (`perm`), as
-  the programs of your machine would follow it. The program can still move a link, or the directory that holds it, to a
-  place where its target is outside of the directory: do not let the programs of your machine follow the links of a
-  directory that an untrusted program can change.
-- The paths are UTF-8 without null characters (`ilseq`, `inval`), and 4,096 bytes at most (`nametoolong`).
+  follow a symbolic link: a path that goes through a link, or that opens or lists a link, fails with `notcapable`.
+- It refuses to create a link whose `..` climb above the directory, counted from the location of the link, and to move
+  a link to a place where its `..` would climb above the directory (`perm`), as the programs of your machine would
+  follow it. The program can still move the directory that holds a link to such a place: set
+  [AllowSymbolicLinkCreation](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostFileSystem.AllowSymbolicLinkCreation)
+  to `false` when the programs of your machine follow the links of a directory that an untrusted program can change.
+- The paths are UTF-8 without null characters (`ilseq`, `inval`), and 4,096 bytes at most (`nametoolong`). A name has
+  255 characters at most (`nametoolong`).
 - On Windows, [WasiHostFileSystem](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostFileSystem) also rejects the names
   that Windows would read differently (`\`, `:`, `*`, `?`, `"`, `<`, `>`, `|`, the control characters, the device names
-  such as `CON` or `NUL`, and the names that end with a dot or a space), and checks that the full path of each file is in
-  its directory.
+  such as `CON` or `NUL`, and the names that end with a dot or a space).
 
-The checks of a directory of the disk and the operations are not atomic: a process of your machine that replaces a
-directory with a link between the check and the operation could let the program access the target of the link. Do not
-give the program a directory that untrusted processes can change.
+### The other processes of your machine
+
+On Windows, Linux and macOS (64-bit processes),
+[WasiHostFileSystem](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostFileSystem) never uses the full path of a file.
+Each operation opens the directory, then each directory of the path relative to the previous one without following the
+links (`NtCreateFile` with `FILE_OPEN_REPARSE_POINT`, `openat` with `O_NOFOLLOW`), and acts on the last name relative to
+the last directory. A process of your machine that replaces a directory with a link during the operation cannot make it
+leave the directory: the operation fails, or acts on the directory that it opened.
+
+On the other platforms (the browser, FreeBSD, the 32-bit processes), the operations use the full paths: each directory
+of a path is checked before the operation, but the check and the operation are not atomic. A process that replaces a
+directory with a link between the two could let the program access the target of the link. Do not give the program a
+directory that untrusted processes can change there.
 
 ## Your own file system
 

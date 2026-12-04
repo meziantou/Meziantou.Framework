@@ -19,6 +19,7 @@ internal static class WasiComponentFuzzTargets
     public static IEnumerable<FuzzTarget> All =>
     [
         new("wasi-component-files", FilesTarget) { Seeds = GetSeeds, Dictionary = Tokens },
+        new("wasi-component-host-files", HostFilesTarget) { Seeds = GetSeeds, Dictionary = Tokens },
     ];
 
     private enum Operation
@@ -53,6 +54,51 @@ internal static class WasiComponentFuzzTargets
         fileSystem.Add("dir/file.txt", linkTarget: null, isDirectory: false);
         fileSystem.Add("file.txt", linkTarget: null, isDirectory: false);
         fileSystem.Add("link", "dir/file.txt", isDirectory: false);
+        RunOperations(fileSystem, data);
+    }
+
+    /// <summary>
+    /// The operations of <see cref="FilesTarget"/> on a directory of the disk (<see cref="WasiHostFileSystem"/>, whose
+    /// operations are relative to the open directories): the files next to the directory never change, and the directory
+    /// stays a directory.
+    /// </summary>
+    private static void HostFilesTarget(ReadOnlySpan<byte> data)
+    {
+        var parent = Directory.CreateTempSubdirectory("wasi-fuzz-");
+        try
+        {
+            var secretPath = Path.Join(parent.FullName, "secret.txt");
+            File.WriteAllText(secretPath, "secret");
+            var rootPath = Path.Join(parent.FullName, "root");
+            Directory.CreateDirectory(Path.Join(rootPath, "dir"));
+            File.WriteAllText(Path.Join(rootPath, "dir", "file.txt"), "content");
+            File.WriteAllText(Path.Join(rootPath, "file.txt"), "content");
+            var fileSystem = new WasiHostFileSystem(rootPath);
+            try
+            {
+                fileSystem.CreateSymbolicLink("link", "dir/file.txt");
+            }
+            catch (WasiException)
+            {
+                // This machine does not allow creating symbolic links
+            }
+
+            RunOperations(fileSystem, data);
+
+            var entries = string.Join(", ", parent.EnumerateFileSystemInfos().Select(entry => entry.Name).Order(StringComparer.Ordinal));
+            FuzzAssert.Equal("root, secret.txt", entries, "The entries next to the preopened directory changed");
+            FuzzAssert.Equal("secret", File.ReadAllText(secretPath), "The secret file changed");
+            var root = new DirectoryInfo(rootPath);
+            FuzzAssert.True(root.LinkTarget is null && root.Attributes.HasFlag(FileAttributes.Directory), "The preopened directory is not a directory anymore");
+        }
+        finally
+        {
+            parent.Delete(recursive: true);
+        }
+    }
+
+    private static void RunOperations(WasiFileSystem fileSystem, ReadOnlySpan<byte> data)
+    {
         var descriptors = new List<WasiFileDescriptor> { new(fileSystem, "", isDirectory: true, stream: null, canRead: true, canWrite: false, canMutate: true) };
         for (var count = 0; count < MaxOperations && !data.IsEmpty; count++)
         {
@@ -199,16 +245,23 @@ internal static class WasiComponentFuzzTargets
             (Operation.RenameAt, 0, 0, 0, "file.txt\n../moved"),
             (Operation.RemoveDirectoryAt, 0, 0, 0, ".."));
 
-        // A directory held open, removed or renamed, then replaced with a link to the parent of the root
+        // A directory held open, removed or renamed, then replaced with a link to the parent of the root: the link is
+        // created deeper, where its target is inside the root, then its directory is moved up (a link moved alone is
+        // checked again)
         foreach (var rename in new[] { false, true })
         {
             yield return Seed(rename ? "replaced-directory-rename" : "replaced-directory-remove",
-                (Operation.CreateDirectoryAt, 0, 0, 0, "a"),
-                (Operation.OpenAt, 0, 0, 4 | 128, "a"),
-                (rename ? Operation.RenameAt : Operation.RemoveDirectoryAt, 0, 0, 0, rename ? "a\nmoved" : "a"),
-                (Operation.CreateDirectoryAt, 0, 0, 0, "d"),
-                (Operation.SymlinkAt, 0, 0, 0, "..\nd/link"),
-                (Operation.RenameAt, 0, 0, 0, "d/link\na"),
+                (Operation.CreateDirectoryAt, 0, 0, 0, "w"),
+                (Operation.CreateDirectoryAt, 0, 0, 0, "w/a"),
+                (Operation.OpenAt, 0, 0, 4 | 128, "w/a"),
+                (rename ? Operation.RenameAt : Operation.RemoveDirectoryAt, 0, 0, 0, rename ? "w/a\nmoved" : "w/a"),
+                (Operation.RemoveDirectoryAt, 0, 0, 0, "w"),
+                (Operation.CreateDirectoryAt, 0, 0, 0, "deep"),
+                (Operation.CreateDirectoryAt, 0, 0, 0, "deep/w"),
+                (Operation.SymlinkAt, 0, 0, 0, "../..\ndeep/w/a"),
+                (Operation.RenameAt, 0, 0, 0, "deep/w\nw"),
+                (Operation.SymlinkAt, 0, 0, 0, "../..\ndeep/link"),
+                (Operation.RenameAt, 0, 0, 0, "deep/link\nlink"),
                 (Operation.OpenAt, 1, 0, 1 | 32, "secret.txt"),
                 (Operation.OpenAt, 1, 0, 1 | 2 | 16 | 64, "secret.txt"),
                 (Operation.StatAt, 1, 0, 1, "secret.txt"),

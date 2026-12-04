@@ -628,22 +628,31 @@ public sealed class WasiComponentContextTests
 
         var fileSystem = new WasiHostFileSystem(directory.CreateDirectory("root"));
         var root = new Components.WasiFileDescriptor(fileSystem, "", isDirectory: true, stream: null, canRead: true, canWrite: false, canMutate: true);
-        Components.WasiComponentFiles.CreateDirectoryAt(root, "a");
-        var held = Components.WasiComponentFiles.OpenAt(root, follow: false, "a", create: false, mustBeDirectory: true, exclusive: false, truncate: false, read: true, write: false, mutate: true);
+        Components.WasiComponentFiles.CreateDirectoryAt(root, "w");
+        Components.WasiComponentFiles.CreateDirectoryAt(root, "w/a");
+        var held = Components.WasiComponentFiles.OpenAt(root, follow: false, "w/a", create: false, mustBeDirectory: true, exclusive: false, truncate: false, read: true, write: false, mutate: true);
         if (rename)
         {
-            Components.WasiComponentFiles.RenameAt(root, "a", root, "moved");
+            Components.WasiComponentFiles.RenameAt(root, "w/a", root, "moved");
         }
         else
         {
-            Components.WasiComponentFiles.RemoveDirectoryAt(root, "a");
+            Components.WasiComponentFiles.RemoveDirectoryAt(root, "w/a");
         }
 
+        Components.WasiComponentFiles.RemoveDirectoryAt(root, "w");
+
         // The component puts a link to the parent of the root at the path of the directory it holds open: the link is
-        // created in a subdirectory, where its target is the root, then moved to the root
+        // created in a deeper directory, where its target is inside the root, then its directory is moved up
+        Components.WasiComponentFiles.CreateDirectoryAt(root, "deep");
+        Components.WasiComponentFiles.CreateDirectoryAt(root, "deep/w");
+        Components.WasiComponentFiles.SymlinkAt(root, "../..", "deep/w/a");
+        Components.WasiComponentFiles.RenameAt(root, "deep/w", root, "w");
+
+        // A link moved alone is checked again: its target must stay inside the root from its new directory
         Components.WasiComponentFiles.CreateDirectoryAt(root, "d");
         Components.WasiComponentFiles.SymlinkAt(root, "..", "d/link");
-        Components.WasiComponentFiles.RenameAt(root, "d/link", root, "a");
+        Assert.Equal(WasiErrno.NotPermitted, Assert.Throws<WasiException>(() => Components.WasiComponentFiles.RenameAt(root, "d/link", root, "link")).Errno);
 
         Assert.Equal(WasiErrno.NotCapable, Assert.Throws<WasiException>(() => Components.WasiComponentFiles.OpenAt(held, follow: true, "secret.txt", create: false, mustBeDirectory: false, exclusive: false, truncate: false, read: true, write: false, mutate: false)).Errno);
         Assert.Equal(WasiErrno.NotCapable, Assert.Throws<WasiException>(() => Components.WasiComponentFiles.OpenAt(held, follow: true, "created.txt", create: true, mustBeDirectory: false, exclusive: false, truncate: true, read: false, write: true, mutate: false)).Errno);

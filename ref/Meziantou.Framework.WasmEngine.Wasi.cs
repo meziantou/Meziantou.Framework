@@ -195,6 +195,7 @@ namespace Meziantou.Framework.WasmEngine.Wasi
 
     public sealed class WasiHostFileSystem : Meziantou.Framework.WasmEngine.Wasi.WasiFileSystem
     {
+        public bool AllowSymbolicLinkCreation { get => throw null; init { } }
         public override bool IsReadOnly { get => throw null; }
         public string RootDirectory { get => throw null; }
         public WasiHostFileSystem(string rootDirectory, bool isReadOnly = false) { }

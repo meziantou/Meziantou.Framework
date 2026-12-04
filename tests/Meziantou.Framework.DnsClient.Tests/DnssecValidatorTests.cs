@@ -204,6 +204,73 @@ public sealed class DnssecValidatorTests
     }
 
     [Fact]
+    public async Task ValidateAsync_SecureDnameWithSynthesizedCname()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.SignedDnameResponse);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+        Assert.Empty(result.Issues);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_SecureDnameWithoutSynthesizedCname()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.DnameWithoutCnameResponse);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_BogusWhenCnameDoesNotMatchTheDnameSynthesis()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.ForgedSynthesizedCnameResponse);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.MissingRrsig);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_SecureNxDomainAfterDname()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.NxDomainAfterDnameResponse);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_SecureNoDataAfterCname()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.CnameNoDataResponse);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_BogusNoDataAfterCnameWithoutDenialRecords()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.CnameNoDataWithoutDenialResponse);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidDenialProof);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_BogusNoDataAfterCnameWhenTheTargetHasTheType()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.CnameToExistingDataResponse);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidDenialProof);
+    }
+
+    [Fact]
     public async Task ValidateAsync_SecureNxDomainAfterCname()
     {
         var fixture = DnssecTestFixture.Create();
@@ -505,6 +572,20 @@ public sealed class DnssecValidatorTests
 
         public required DnsResponseMessage NxDomainAfterCnameResponse { get; init; }
 
+        public required DnsResponseMessage SignedDnameResponse { get; init; }
+
+        public required DnsResponseMessage DnameWithoutCnameResponse { get; init; }
+
+        public required DnsResponseMessage ForgedSynthesizedCnameResponse { get; init; }
+
+        public required DnsResponseMessage NxDomainAfterDnameResponse { get; init; }
+
+        public required DnsResponseMessage CnameNoDataResponse { get; init; }
+
+        public required DnsResponseMessage CnameNoDataWithoutDenialResponse { get; init; }
+
+        public required DnsResponseMessage CnameToExistingDataResponse { get; init; }
+
         public static DnssecTestFixture Create(bool dsMismatch = false, ushort? exampleKeyFlags = null, WwwDsProof wwwDsProof = WwwDsProof.NsecNoData)
         {
             var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -679,6 +760,23 @@ public sealed class DnssecValidatorTests
             var danglingAliasSignature = CreateSignature([danglingAlias], DnsQueryType.CNAME, "example.com", exampleKey, exampleRsa, now);
             var nxDomainAfterCnameResponse = CreateMessage("dangling.example.com", DnsQueryType.A, [danglingAlias, danglingAliasSignature], [nxDomainNsec, nxDomainNsecSignature, nxDomainWildcardNsec, nxDomainWildcardNsecSignature], DnsResponseCode.NameError);
 
+            // old.example.com is a signed DNAME to example.com. The CNAME a server synthesizes from it is not signed: it is
+            // covered by the DNAME when it is the synthesis (RFC 6672 section 5.3.1).
+            var dname = CreateRecord(new DnsDnameRecord { Target = "example.com" }, "old.example.com", DnsQueryType.DNAME);
+            var dnameSignature = CreateSignature([dname], DnsQueryType.DNAME, "example.com", exampleKey, exampleRsa, now);
+            var synthesizedCname = CreateRecord(new DnsCnameRecord { CanonicalName = "www.example.com" }, "www.old.example.com", DnsQueryType.CNAME);
+            var signedDnameResponse = CreateMessage("www.old.example.com", DnsQueryType.A, [dname, dnameSignature, synthesizedCname, a, aSignature]);
+            var dnameWithoutCnameResponse = CreateMessage("www.old.example.com", DnsQueryType.A, [dname, dnameSignature, a, aSignature]);
+            var forgedCname = CreateRecord(new DnsCnameRecord { CanonicalName = "alias.example.com" }, "www.old.example.com", DnsQueryType.CNAME);
+            var forgedSynthesizedCnameResponse = CreateMessage("www.old.example.com", DnsQueryType.A, [dname, dnameSignature, forgedCname, alias, aliasSignature, a, aSignature]);
+            var missingSynthesizedCname = CreateRecord(new DnsCnameRecord { CanonicalName = "missing.example.com" }, "missing.old.example.com", DnsQueryType.CNAME);
+            var nxDomainAfterDnameResponse = CreateMessage("missing.old.example.com", DnsQueryType.A, [dname, dnameSignature, missingSynthesizedCname], [nxDomainNsec, nxDomainNsecSignature, nxDomainWildcardNsec, nxDomainWildcardNsecSignature], DnsResponseCode.NameError);
+
+            // A signed CNAME to a name that has no record of the queried type: the NODATA proof is for the target
+            var cnameNoDataResponse = CreateMessage("alias.example.com", DnsQueryType.MX, [alias, aliasSignature], [noDataNsec, noDataNsecSignature]);
+            var cnameNoDataWithoutDenialResponse = CreateMessage("alias.example.com", DnsQueryType.MX, [alias, aliasSignature]);
+            var cnameToExistingDataResponse = CreateMessage("alias.example.com", DnsQueryType.A, [alias, aliasSignature], [noDataNsec, noDataNsecSignature]);
+
             // A genuine wildcard signature (Labels = 2, i.e. "*.example.com") replayed for a name that has real data,
             // with no NSEC proving the queried name is absent.
             var wildcardA = CreateRecord(new DnsARecord { Address = IPAddress.Parse("192.0.2.99") }, "shadowed.example.com", DnsQueryType.A);
@@ -717,6 +815,13 @@ public sealed class DnssecValidatorTests
                 OtherClassFirstResponse = otherClassFirstResponse,
                 NxDomainWithAnswerResponse = nxDomainWithAnswerResponse,
                 NxDomainAfterCnameResponse = nxDomainAfterCnameResponse,
+                SignedDnameResponse = signedDnameResponse,
+                DnameWithoutCnameResponse = dnameWithoutCnameResponse,
+                ForgedSynthesizedCnameResponse = forgedSynthesizedCnameResponse,
+                NxDomainAfterDnameResponse = nxDomainAfterDnameResponse,
+                CnameNoDataResponse = cnameNoDataResponse,
+                CnameNoDataWithoutDenialResponse = cnameNoDataWithoutDenialResponse,
+                CnameToExistingDataResponse = cnameToExistingDataResponse,
             };
         }
 

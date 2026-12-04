@@ -105,9 +105,13 @@ A [Secure](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Se
   class) is [Bogus](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Bogus), with the issue [InvalidData](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationIssueCode.InvalidData): it was not validated, so it is not returned under a
   Secure status. For a Secure response, every record of [Answers](cref:Meziantou.Framework.DnsClient.Response.DnsResponseMessage.Answers) was validated, and
   [GetIPAddresses](cref:Meziantou.Framework.DnsClient.Response.DnsRecordExtensions.GetIPAddresses) returns only validated addresses.
+- The CNAME a server synthesizes from a DNAME has no signature (RFC 6672). It is accepted when it points to the name the
+  validated DNAME gives, and validated with its own signature otherwise. When the server omits it, the chain goes on to
+  the name the DNAME gives.
 - An answer synthesized from a wildcard comes with the proof that the queried name does not exist.
-- An NXDOMAIN or NODATA answer comes with the NSEC or NSEC3 records that prove it. After a CNAME chain, the NXDOMAIN is
-  proven for the last name of the chain. An NXDOMAIN response whose answer section answers the question is Bogus.
+- An NXDOMAIN or NODATA answer comes with the NSEC or NSEC3 records that prove it. When the answer section has a CNAME
+  or DNAME chain that does not end with the RRset of the question type, the NXDOMAIN or NODATA is proven for the last
+  name of the chain. An NXDOMAIN response whose answer section answers the question is Bogus.
 - The authority and additional sections are not covered, except for the NSEC and NSEC3 records of the proofs: the NS
   records of a referral and the glue addresses are not validated.
 

@@ -187,6 +187,25 @@ internal static partial class DnsSeeds
         ]);
         var nxdomainWithAnswer = CreateResponse("missing.example.com", DnsQueryType.A, [Record("missing.example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Parse("203.0.113.68") })], DnsResponseCode.NameError, nxdomainNsecAuthorities);
 
+        // A signed DNAME with the unsigned CNAME a server synthesizes from it, and a CNAME to a name without the type
+        var dname = CreateResponse("www.old.example.com", DnsQueryType.A,
+        [
+            Record("old.example.com", DnsQueryType.DNAME, new DnsDnameRecordData { Target = "example.com" }),
+            Record("old.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.DNAME, 13, 3, "example.com")),
+            Record("www.old.example.com", DnsQueryType.CNAME, new DnsCnameRecordData { CanonicalName = "www.example.com" }),
+            Record("www.example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Parse("192.0.2.1") }),
+            Record("www.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.A, 13, 3, "example.com")),
+        ]);
+        var cnameNoData = CreateResponse("alias.example.com", DnsQueryType.AAAA,
+        [
+            Record("alias.example.com", DnsQueryType.CNAME, new DnsCnameRecordData { CanonicalName = "www.example.com" }),
+            Record("alias.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.CNAME, 13, 3, "example.com")),
+        ], DnsResponseCode.NoError,
+        [
+            Record("www.example.com", DnsQueryType.NSEC, new DnsNsecRecordData { NextDomainName = "z.example.com", TypeBitMaps = [DnsQueryType.A, DnsQueryType.RRSIG, DnsQueryType.NSEC] }),
+            Record("www.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC, 13, 3, "example.com")),
+        ]);
+
         yield return Dnssec("positive", positive, chain);
         yield return Dnssec("cname", cname, chain);
         yield return Dnssec("wildcard", wildcard, chain);
@@ -203,6 +222,8 @@ internal static partial class DnsSeeds
         yield return Dnssec("extra-owner", extraOwner, chain);
         yield return Dnssec("extra-class", extraClass, chain);
         yield return Dnssec("nxdomain-with-answer", nxdomainWithAnswer, chain);
+        yield return Dnssec("dname", dname, chain);
+        yield return Dnssec("cname-nodata", cnameNoData, chain);
     }
 
     public static IEnumerable<FuzzSeed> GetFilterListSeeds()

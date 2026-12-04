@@ -91,6 +91,10 @@ internal sealed class DnssecValidator
         var outcomes = new List<ValidationOutcome>(chain.Rrsets.Count + 1);
         foreach (var rrset in chain.Rrsets)
         {
+            // RFC 6672 section 5.3.1: the CNAME synthesized from a DNAME is not signed; the DNAME it matches covers it
+            if (chain.SynthesizedCnames.Contains(rrset, ReferenceEqualityComparer.Instance))
+                continue;
+
             outcomes.Add(await ValidateRrsetAsync(rrset.Records, rrset.Signatures, cancellationToken).ConfigureAwait(false));
 
             // RFC 4035 5.3.4: an RRset synthesized from a wildcard needs a denial proving the queried name has no
@@ -101,8 +105,9 @@ internal sealed class DnssecValidator
             }
         }
 
-        // An NXDOMAIN that follows a CNAME or DNAME chain denies the last name of the chain, not the question name
-        if (isNameError)
+        // A chain that does not end with the RRset of the question type ends with a denial: an NXDOMAIN or a NODATA for
+        // the last name of the chain, not for the question name
+        if (!chain.IsAnswered)
         {
             var denial = await ValidateDenialAsync(response, chain.Target, question.Type, knownKeys: null, denialKind, cancellationToken).ConfigureAwait(false);
             outcomes.Add(denial.Outcome);
@@ -798,6 +803,7 @@ internal sealed class DnssecValidator
     private static AnswerChain SelectAnswerChain(IReadOnlyList<DnsRecordRrset> rrsets, DnsQuestion question)
     {
         var selected = new List<DnsRecordRrset>();
+        var synthesizedCnames = new List<DnsRecordRrset>();
         var target = DnssecCanonicalizer.NormalizeName(question.Name);
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var candidates = rrsets.Where(rrset => rrset.RecordClass == question.QueryClass).ToArray();
@@ -809,28 +815,78 @@ internal sealed class DnssecValidator
             if (match is not null)
             {
                 selected.Add(match);
-                return new(selected, target, IsAnswered: true);
+                return new(selected, synthesizedCnames, target, IsAnswered: true);
             }
 
-            // A DNAME redirects the names below its owner. The CNAME it synthesizes for the current name, if present,
-            // carries the chain forward; otherwise the chain ends here.
-            var dname = candidates.FirstOrDefault(rrset =>
-                rrset.Type is DnsQueryType.DNAME && DnssecCanonicalizer.IsAncestorOrEqual(rrset.Name, target));
+            var cname = candidates.FirstOrDefault(rrset =>
+                rrset.Type is DnsQueryType.CNAME && DnssecCanonicalizer.CompareCanonicalNames(rrset.Name, target) is 0);
+            var cnameTarget = cname is { Records: [DnsCnameRecord cnameRecord] } ? DnssecCanonicalizer.NormalizeName(cnameRecord.CanonicalName) : null;
+
+            // RFC 6672: a DNAME redirects the names below its owner (not the owner itself). The CNAME a server synthesizes
+            // for the current name is covered by the DNAME when it points to the synthesized name; the chain goes on to
+            // that name even when the server did not include the CNAME.
+            var dname = GetApplicableDname(candidates, target);
+            var synthesizedTarget = dname is null ? null : SynthesizeDnameTarget(target, dname);
             if (dname is not null && !selected.Contains(dname, ReferenceEqualityComparer.Instance))
             {
                 selected.Add(dname);
             }
 
-            var cname = candidates.FirstOrDefault(rrset =>
-                rrset.Type is DnsQueryType.CNAME && DnssecCanonicalizer.CompareCanonicalNames(rrset.Name, target) is 0);
-            if (cname is null)
+            if (synthesizedTarget is not null && (cname is null || (cnameTarget is not null && DnssecCanonicalizer.CompareCanonicalNames(cnameTarget, synthesizedTarget) is 0)))
+            {
+                if (cname is not null)
+                {
+                    selected.Add(cname);
+                    synthesizedCnames.Add(cname);
+                }
+
+                target = synthesizedTarget;
+                continue;
+            }
+
+            // Any other CNAME is a record of the zone, validated with its own signature
+            if (cname is null || cnameTarget is null)
                 break;
 
             selected.Add(cname);
-            target = DnssecCanonicalizer.NormalizeName(((DnsCnameRecord)cname.Records[0]).CanonicalName);
+            target = cnameTarget;
         }
 
-        return new(selected, target, IsAnswered: false);
+        return new(selected, synthesizedCnames, target, IsAnswered: false);
+    }
+
+    /// <summary>Returns the DNAME whose owner is the deepest proper ancestor of <paramref name="name"/>, if any.</summary>
+    private static DnsRecordRrset? GetApplicableDname(IReadOnlyList<DnsRecordRrset> rrsets, string name)
+    {
+        DnsRecordRrset? result = null;
+        foreach (var rrset in rrsets)
+        {
+            if (rrset.Type is not DnsQueryType.DNAME || !DnssecCanonicalizer.IsAncestorOrEqual(rrset.Name, name) || DnssecCanonicalizer.CompareCanonicalNames(rrset.Name, name) is 0)
+                continue;
+
+            if (result is null || DnssecCanonicalizer.CountLabels(rrset.Name) > DnssecCanonicalizer.CountLabels(result.Name))
+            {
+                result = rrset;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>RFC 6672 section 2.2: replaces the DNAME owner suffix of <paramref name="name"/> with the DNAME target.</summary>
+    private static string? SynthesizeDnameTarget(string name, DnsRecordRrset dname)
+    {
+        if (dname.Records is not [DnsDnameRecord record])
+            return null;
+
+        var labels = DnsNameComparer.SplitLabels(DnssecCanonicalizer.NormalizeName(name));
+        var prefixLength = labels.Length - DnssecCanonicalizer.CountLabels(dname.Name);
+        if (prefixLength <= 0)
+            return null;
+
+        var prefix = string.Join('.', labels, 0, prefixLength);
+        var target = DnssecCanonicalizer.NormalizeName(record.Target);
+        return target.Length is 0 ? prefix : prefix + "." + target;
     }
     /// <summary>
     /// Determines whether an RRset was synthesized from a wildcard, i.e. every RRSIG covers fewer labels than the
@@ -971,8 +1027,11 @@ internal sealed class DnssecValidator
 
     private sealed record DnsRecordRrset(string Name, DnsQueryType Type, DnsQueryClass RecordClass, IReadOnlyList<DnsRecord> Records, IReadOnlyList<DnsRrsigRecord> Signatures);
 
-    /// <summary>The RRsets on the path from the question name to its answer, and the last name of that path.</summary>
-    private sealed record AnswerChain(IReadOnlyList<DnsRecordRrset> Rrsets, string Target, bool IsAnswered);
+    /// <summary>
+    /// The RRsets on the path from the question name to its answer, the CNAMEs among them that are synthesized from a
+    /// DNAME, and the last name of that path.
+    /// </summary>
+    private sealed record AnswerChain(IReadOnlyList<DnsRecordRrset> Rrsets, IReadOnlyList<DnsRecordRrset> SynthesizedCnames, string Target, bool IsAnswered);
 
     /// <summary>The outcome of a denial of existence, and the validated NSEC and NSEC3 records when it is Secure.</summary>
     private sealed class DenialProof

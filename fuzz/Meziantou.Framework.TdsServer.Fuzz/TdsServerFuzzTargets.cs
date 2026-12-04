@@ -955,8 +955,15 @@ public static partial class TdsServerFuzzTargets
     private static TdsColumn CreateStreamedColumn(TdsResultSet resultSet, int index, bool declareMaxLength)
     {
         var column = resultSet.Columns[index];
-        var length = declareMaxLength ? resultSet.Rows.Select(row => GetLength(column.ColumnType, row[index])).DefaultIfEmpty(0).Max() : 0;
-        var isLengthValid = length >= 1 && length <= (column.ColumnType is TdsColumnType.Binary ? 8000 : 4000);
+        // A char or nchar column has a fixed length, which a streamed result set must declare
+        var isFixedLength = column.ColumnType is TdsColumnType.Char or TdsColumnType.NChar;
+        var length = declareMaxLength || isFixedLength ? resultSet.Rows.Select(row => GetLength(column.ColumnType, row[index])).DefaultIfEmpty(0).Max() : 0;
+        if (isFixedLength)
+        {
+            length = Math.Max(length, 1);
+        }
+
+        var isLengthValid = length >= 1 && length <= (column.ColumnType is TdsColumnType.Binary or TdsColumnType.VarChar or TdsColumnType.Char ? 8000 : 4000);
         return new TdsColumn(column.Name, column.ColumnType, column.IsNullable)
         {
             Scale = column.ColumnType is TdsColumnType.Decimal ? GetDecimalScale(resultSet, index) : null,
@@ -1004,6 +1011,11 @@ public static partial class TdsServerFuzzTargets
             TdsColumnType.Money => other ? (object)int32 : int64 / 10000m,
             TdsColumnType.SmallMoney => other ? (object)(short)int32 : int32 / 10000m,
             TdsColumnType.NVarChar or TdsColumnType.Variant or TdsColumnType.UserDefined or TdsColumnType.Table or TdsColumnType.Xml => other ? (object)int32 : CreateText(bytes[0], ref data),
+
+            // A varchar value has one byte per character: repeat it past the 8000 bytes of a varchar(8000). A char or
+            // nchar value is short, as its column cannot be longer than 8000 bytes.
+            TdsColumnType.VarChar => other ? (object)int32 : CreateText(bytes[0], ref data, minimumRepeatedLength: 8001),
+            TdsColumnType.Char or TdsColumnType.NChar => other ? (object)int32 : CreateText((byte)(bytes[0] & 0x7F), ref data),
             TdsColumnType.Json => (selector >> 4) switch
             {
                 0 => (object)int32,
@@ -1035,10 +1047,10 @@ public static partial class TdsServerFuzzTargets
     }
 
     /// <summary>A text of up to 127 bytes, repeated past the 4000 characters that fit in an nvarchar(4000) when the length has its high bit.</summary>
-    private static string CreateText(byte length, ref ReadOnlySpan<byte> data)
+    private static string CreateText(byte length, ref ReadOnlySpan<byte> data, int minimumRepeatedLength = 4001)
     {
         var text = FuzzText.Decode(ReadBytes(ref data, length & 0x7F));
-        return (length & 0x80) != 0 ? string.Concat(Enumerable.Repeat(text.Length == 0 ? "x" : text, (4001 / Math.Max(text.Length, 1)) + 1)) : text;
+        return (length & 0x80) != 0 ? string.Concat(Enumerable.Repeat(text.Length == 0 ? "x" : text, (minimumRepeatedLength / Math.Max(text.Length, 1)) + 1)) : text;
     }
 
     /// <summary>Up to 127 bytes, repeated past the 8000 bytes that fit in a varbinary(8000) when the length has its high bit.</summary>
@@ -1098,7 +1110,7 @@ public static partial class TdsServerFuzzTargets
     /// <summary>Checks that the decoded tokens hold the info messages, the columns and the values of the result.</summary>
     /// <param name="protocol">
     /// What the client reads: without JSONSUPPORT, JSON is sent as nvarchar(max), and before TDS 7.2, the (max) types as
-    /// ntext and image. Before TDS 7.3, the date and time types are sent as text.
+    /// text, ntext and image. Before TDS 7.3, the date and time types are sent as text.
     /// </param>
     private static void CheckDecodedResult(TdsQueryResult result, TdsWire.DecodedTabularResult decoded, TdsClientProtocol protocol)
     {
@@ -1131,16 +1143,41 @@ public static partial class TdsServerFuzzTargets
                     FuzzAssert.Equal(expectedLength, decodedColumn.Length, $"The json column {expectedColumn.Name} must be a (max) or ntext column");
                 }
 
+                var fixedLength = GetFixedTextLength(resultSet, column, protocol);
+                if (fixedLength > 0)
+                {
+                    FuzzAssert.Equal(fixedLength * (expectedColumn.ColumnType is TdsColumnType.NChar ? 2 : 1), decodedColumn.Length, $"The length of the {expectedColumn.ColumnType} column {expectedColumn.Name}");
+                }
+
                 var scale = expectedColumn.ColumnType is TdsColumnType.Decimal ? expectedColumn.Scale ?? GetDecimalScale(resultSet, column) : (byte)0;
                 for (var row = 0; row < resultSet.Rows.Count; row++)
                 {
                     var value = column < resultSet.Rows[row].Count ? resultSet.Rows[row][column] : null;
                     var expected = value is null ? null : GetWireValue(expectedColumn.ColumnType, value, scale, protocol);
+                    if (fixedLength > 0 && expected is string text)
+                    {
+                        expected = text.PadRight(fixedLength);
+                    }
+
                     var actual = decodedResultSet.Rows[row][column];
                     FuzzAssert.True(AreWireValuesEqual(expected, actual),$"The value {FuzzAssert.Format(value)} of the {expectedColumn.ColumnType} column {expectedColumn.Name} must be decoded as {FuzzAssert.Format(expected)}, not {FuzzAssert.Format(actual)}");
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Gets the length, in characters, of a char or nchar column: its declared length, or else the length of its longest
+    /// value, and at least 1. The values are padded with spaces to it. Returns 0 for the other types.
+    /// </summary>
+    private static int GetFixedTextLength(TdsResultSet resultSet, int column, TdsClientProtocol protocol)
+    {
+        var expectedColumn = resultSet.Columns[column];
+        if (expectedColumn.ColumnType is not (TdsColumnType.Char or TdsColumnType.NChar))
+            return 0;
+
+        var length = expectedColumn.MaxLength ?? resultSet.Rows.Select(row => column < row.Count && row[column] is { } value ? ((string)GetWireValue(expectedColumn.ColumnType, value, 0, protocol)).Length : 0).DefaultIfEmpty(0).Max();
+        return Math.Max(length, 1);
     }
 
     private static bool AreWireValuesEqual(object? expected, object? actual) => (expected, actual) switch
@@ -1196,9 +1233,12 @@ public static partial class TdsServerFuzzTargets
                 _ => JsonSerializer.Serialize(value),
             }),
 
+            // char, varchar and text values are encoded with code page 1252
+            TdsColumnType.Char or TdsColumnType.VarChar => RoundTrip(TdsWire.Windows1252, Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""),
+
             // The other types are sent as UTF-16 text. The encoder replaces an unpaired surrogate with U+FFFD, which is
             // what SqlClient decodes it to anyway.
-            _ => Encoding.Unicode.GetString(Encoding.Unicode.GetBytes(columnType is TdsColumnType.NVarChar ? Convert.ToString(value, CultureInfo.InvariantCulture) ?? "" : value.ToString() ?? "")),
+            _ => Encoding.Unicode.GetString(Encoding.Unicode.GetBytes(columnType is TdsColumnType.NVarChar or TdsColumnType.NChar ? Convert.ToString(value, CultureInfo.InvariantCulture) ?? "" : value.ToString() ?? "")),
         };
 
         static string RoundTrip(Encoding encoding, string text) => encoding.GetString(encoding.GetBytes(text));

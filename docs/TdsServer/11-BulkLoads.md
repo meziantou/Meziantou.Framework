@@ -78,8 +78,8 @@ Return the columns of the table, in order. `SqlBulkCopy` maps the source columns
 does with SQL Server. Return `null` when the table does not exist: `WriteToServer` then throws an
 `InvalidOperationException` whose inner `SqlException` is the error 208 "Invalid object name".
 
-The columns are declared with the widest SQL type of their [TdsColumnType](cref:Meziantou.Framework.Tds.Handler.TdsColumnType): text is `nvarchar(max)`, binary data
-`varbinary(max)`, and decimals `decimal(38, 10)`, so `SqlBulkCopy` rounds a decimal value to 10 decimal places. Set
+The columns are declared with the widest SQL type of their [TdsColumnType](cref:Meziantou.Framework.Tds.Handler.TdsColumnType): text is `nvarchar(max)` or `varchar(max)`,
+`char` and `nchar` are `char(8000)` and `nchar(4000)`, binary data `varbinary(max)`, and decimals `decimal(38, 10)`, so `SqlBulkCopy` rounds a decimal value to 10 decimal places. Set
 [Scale](cref:Meziantou.Framework.Tds.Handler.TdsColumn.Scale) or [MaxLength](cref:Meziantou.Framework.Tds.Handler.TdsColumn.MaxLength) to declare another size: `SqlBulkCopy` throws when a text or binary
 value is longer.
 A column with `isNullable: false` makes `SqlBulkCopy` throw on a `null` value before it sends the rows.

@@ -301,10 +301,9 @@ namespace Meziantou.Framework.DnsClient.Response
         SignatureExpired = 11,
         SignatureVerificationFailed = 12,
         InvalidDenialProof = 13,
-        TrustChainIncomplete = 14,
-        InvalidData = 15,
-        ChainQueryFailed = 16,
-        QueryBudgetExceeded = 17,
+        InvalidData = 14,
+        ChainQueryFailed = 15,
+        QueryBudgetExceeded = 16,
     }
 
     public sealed class DnssecValidationResult

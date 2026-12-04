@@ -45,8 +45,6 @@ public enum DnssecValidationIssueCode
     /// <summary>An authenticated denial proof was missing or invalid.</summary>
     InvalidDenialProof,
 
-    /// <summary>The DNSSEC trust chain could not be completed.</summary>
-    TrustChainIncomplete,
 
     /// <summary>The response is not valid DNSSEC data.</summary>
     InvalidData,

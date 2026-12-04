@@ -128,11 +128,12 @@ internal static partial class DnsSeeds
             Record("a.example.com", DnsQueryType.NSEC, new DnsNsecRecordData { NextDomainName = "c.example.com", TypeBitMaps = [DnsQueryType.TXT, DnsQueryType.RRSIG, DnsQueryType.NSEC] }),
             Record("a.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC, 13, 3, "example.com")),
         ]);
-        var nxdomainNsec = CreateResponse("missing.example.com", DnsQueryType.A, [], DnsResponseCode.NameError,
+        DnsResourceRecord[] nxdomainNsecAuthorities =
         [
             Record("example.com", DnsQueryType.NSEC, new DnsNsecRecordData { NextDomainName = "www.example.com", TypeBitMaps = [DnsQueryType.A, DnsQueryType.NS, DnsQueryType.SOA, DnsQueryType.RRSIG, DnsQueryType.NSEC, DnsQueryType.DNSKEY] }),
             Record("example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC, 13, 2, "example.com")),
-        ]);
+        ];
+        var nxdomainNsec = CreateResponse("missing.example.com", DnsQueryType.A, [], DnsResponseCode.NameError, nxdomainNsecAuthorities);
         var nxdomainNsec3 = CreateResponse("missing.example.com", DnsQueryType.A, [], DnsResponseCode.NameError,
         [
             Record("0p9mhaveqvm6t7vbl5lop2u3t2rp3tom.example.com", DnsQueryType.NSEC3, new DnsNsec3RecordData { HashAlgorithm = 1, Iterations = 0, Salt = [], NextHashedOwnerName = new byte[20], TypeBitMaps = [DnsQueryType.A, DnsQueryType.RRSIG] }),
@@ -151,6 +152,41 @@ internal static partial class DnsSeeds
             Record("org", DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC, 13, 1, ".")),
         ]);
 
+        // www.example.com is not a zone cut: the signed proof that it has no DS must not make an unsigned answer Insecure
+        var wwwNoDs = CreateResponse("www.example.com", DnsQueryType.DS, [], DnsResponseCode.NoError,
+        [
+            Record("www.example.com", DnsQueryType.NSEC, new DnsNsecRecordData { NextDomainName = "z.example.com", TypeBitMaps = [DnsQueryType.A, DnsQueryType.RRSIG, DnsQueryType.NSEC] }),
+            Record("www.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC, 13, 3, "example.com")),
+        ]);
+        var wwwNxDomainDs = CreateResponse("www.example.com", DnsQueryType.DS, [], DnsResponseCode.NameError,
+        [
+            Record("example.com", DnsQueryType.NSEC, new DnsNsecRecordData { NextDomainName = "z.example.com", TypeBitMaps = [DnsQueryType.A, DnsQueryType.NS, DnsQueryType.SOA, DnsQueryType.RRSIG, DnsQueryType.NSEC, DnsQueryType.DNSKEY] }),
+            Record("example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC, 13, 2, "example.com")),
+        ]);
+        var stripped = CreateResponse("www.example.com", DnsQueryType.A, [Record("www.example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Parse("192.0.2.1") })]);
+        var nonApexSigner = CreateResponse("www.example.com", DnsQueryType.A, [Record("www.example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Parse("192.0.2.1") }), Record("www.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.A, 13, 3, "www.example.com"))]);
+        var nodataWithoutNsec = CreateResponse("www.example.com", DnsQueryType.MX, []);
+        var nsec3Owner = Nsec3OwnerName("sub.example.com", "example.com");
+        var nsec3Cut = CreateResponse("sub.example.com", DnsQueryType.DS, [], DnsResponseCode.NoError,
+        [
+            Record(nsec3Owner, DnsQueryType.NSEC3, new DnsNsec3RecordData { HashAlgorithm = 1, Iterations = 0, Salt = [], NextHashedOwnerName = [.. Enumerable.Repeat((byte)0xFF, 20)], TypeBitMaps = [DnsQueryType.NS] }),
+            Record(nsec3Owner, DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC3, 13, 3, "example.com")),
+        ]);
+        var underNsec3Cut = CreateResponse("host.sub.example.com", DnsQueryType.A, [Record("host.sub.example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Parse("192.0.2.3") })]);
+        var extraOwner = CreateResponse("www.example.com", DnsQueryType.A,
+        [
+            Record("www.example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Parse("192.0.2.1") }),
+            Record("www.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.A, 13, 3, "example.com")),
+            Record("evil.invalid", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Parse("203.0.113.66") }),
+        ]);
+        var extraClass = CreateResponse("www.example.com", DnsQueryType.A,
+        [
+            Record("www.example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Parse("192.0.2.1") }),
+            Record("www.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.A, 13, 3, "example.com")),
+            new DnsResourceRecord { Name = "www.example.com", Type = DnsQueryType.A, Class = DnsQueryClass.CH, TimeToLive = 3600, Data = new DnsARecordData { Address = IPAddress.Parse("203.0.113.67") } },
+        ]);
+        var nxdomainWithAnswer = CreateResponse("missing.example.com", DnsQueryType.A, [Record("missing.example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Parse("203.0.113.68") })], DnsResponseCode.NameError, nxdomainNsecAuthorities);
+
         yield return Dnssec("positive", positive, chain);
         yield return Dnssec("cname", cname, chain);
         yield return Dnssec("wildcard", wildcard, chain);
@@ -159,6 +195,14 @@ internal static partial class DnsSeeds
         yield return Dnssec("nodata", nodata, chain);
         yield return Dnssec("unsigned", unsigned, [root, orgNoDs]);
         yield return Dnssec("truncated", [.. positive[..2], (byte)(positive[2] | 0x02), .. positive[3..]], chain);
+        yield return Dnssec("stripped-nodata-not-a-cut", stripped, [.. chain, wwwNoDs]);
+        yield return Dnssec("stripped-nxdomain-not-a-cut", stripped, [.. chain, wwwNxDomainDs]);
+        yield return Dnssec("non-apex-signer", nonApexSigner, [.. chain, wwwNoDs]);
+        yield return Dnssec("nodata-without-nsec", nodataWithoutNsec, [.. chain, wwwNoDs]);
+        yield return Dnssec("nsec3-unsigned-delegation", underNsec3Cut, [.. chain, nsec3Cut]);
+        yield return Dnssec("extra-owner", extraOwner, chain);
+        yield return Dnssec("extra-class", extraClass, chain);
+        yield return Dnssec("nxdomain-with-answer", nxdomainWithAnswer, chain);
     }
 
     public static IEnumerable<FuzzSeed> GetFilterListSeeds()
@@ -405,6 +449,30 @@ internal static partial class DnsSeeds
                 yield return new FuzzSeed(prefix.Length is 0 ? name : string.Create(CultureInfo.InvariantCulture, $"{prefix[0]}-{name}"), (byte[])[.. prefix, .. message]);
             }
         }
+    }
+
+    /// <summary>Returns the owner name of the NSEC3 record of <paramref name="name"/> (SHA-1, no salt, no extra iteration).</summary>
+    private static string Nsec3OwnerName(string name, string zoneName)
+    {
+        const string Base32HexAlphabet = "0123456789abcdefghijklmnopqrstuv";
+        var hash = ClientCanonicalizer.ComputeNsec3Hash(name, new ClientRecords.DnsNsec3Record { HashAlgorithm = 1 });
+        var label = new System.Text.StringBuilder();
+        var buffer = 0;
+        var bits = 0;
+        foreach (var value in hash)
+        {
+            buffer = (buffer << 8) | value;
+            bits += 8;
+            while (bits >= 5)
+            {
+                label.Append(Base32HexAlphabet[(buffer >> (bits - 5)) & 0x1F]);
+                bits -= 5;
+            }
+
+            buffer &= (1 << bits) - 1;
+        }
+
+        return label + "." + zoneName;
     }
 
     private static FuzzSeed Dnssec(string name, byte[] response, byte[][] chain)

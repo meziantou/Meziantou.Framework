@@ -20320,8 +20320,10 @@ namespace Meziantou.Framework.WebPlatform.Media
     public abstract class MediaBackend
     {
         public abstract Meziantou.Framework.WebPlatform.Media.MediaTypeSupport CanPlayType(string mimeType, System.Collections.Generic.IReadOnlyList<string> codecs);
+        public static Meziantou.Framework.WebPlatform.Media.MediaBackend Combine(params System.ReadOnlySpan<Meziantou.Framework.WebPlatform.Media.MediaBackend> backends) => throw null;
         public abstract Meziantou.Framework.WebPlatform.Media.MediaPlayer? CreatePlayer(Meziantou.Framework.WebPlatform.Media.MediaResource resource);
         public virtual Meziantou.Framework.WebPlatform.Media.MediaSegmentParser? CreateSegmentParser(string mimeType, System.Collections.Generic.IReadOnlyList<string> codecs) => throw null;
+        public virtual Meziantou.Framework.WebPlatform.Media.MediaResourceMatch Match(Meziantou.Framework.WebPlatform.Media.MediaResource resource) => throw null;
     }
 
     public abstract class MediaCaptureBackend
@@ -20578,6 +20580,13 @@ namespace Meziantou.Framework.WebPlatform.Media
         public string Url { get => throw null; }
     }
 
+    public enum MediaResourceMatch
+    {
+        NotSupported = 0,
+        NeedMoreData = 1,
+        Supported = 2,
+    }
+
     public sealed class MediaSampleEncryption
     {
         public const int KeyIdLength = 16;
@@ -20763,6 +20772,7 @@ namespace Meziantou.Framework.WebPlatform.Media
         public override Meziantou.Framework.WebPlatform.Media.MediaTypeSupport CanPlayType(string mimeType, System.Collections.Generic.IReadOnlyList<string> codecs) => throw null;
         public override Meziantou.Framework.WebPlatform.Media.MediaPlayer? CreatePlayer(Meziantou.Framework.WebPlatform.Media.MediaResource resource) => throw null;
         public override Meziantou.Framework.WebPlatform.Media.MediaSegmentParser? CreateSegmentParser(string mimeType, System.Collections.Generic.IReadOnlyList<string> codecs) => throw null;
+        public override Meziantou.Framework.WebPlatform.Media.MediaResourceMatch Match(Meziantou.Framework.WebPlatform.Media.MediaResource resource) => throw null;
     }
 }
 namespace Meziantou.Framework.WebPlatform.Rendering

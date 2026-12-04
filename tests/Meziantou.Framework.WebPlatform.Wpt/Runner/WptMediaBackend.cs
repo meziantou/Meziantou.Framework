@@ -19,6 +19,8 @@ internal sealed class WptMediaBackend : MediaBackend
 
     public override MediaSegmentParser? CreateSegmentParser(string mimeType, IReadOnlyList<string> codecs) => MetadataMediaBackend.Instance.CreateSegmentParser(mimeType, codecs);
 
+    public override MediaResourceMatch Match(MediaResource resource) => MetadataMediaBackend.Instance.Match(resource);
+
     public override MediaPlayer? CreatePlayer(MediaResource resource)
     {
         if (MetadataMediaBackend.ReadMetadata(resource) is not { } info)

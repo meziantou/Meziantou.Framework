@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Dom.FileApi;
 using Meziantou.Framework.WebPlatform.Html;
 using Meziantou.Framework.WebPlatform.Media;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
@@ -230,6 +231,34 @@ public sealed class ScreenshotTests : IDisposable
         using var screenshot = context.TakeScreenshot();
         Assert.Equal(Colors.White, screenshot.GetPixel(5, 5));
         Assert.Equal(Colors.Blue, screenshot.GetPixel(25, 15));
+    }
+
+    [Fact]
+    public async Task Video_ImagesAndMediaExample()
+    {
+        #region WebPlatformImaging_ImagesAndMedia
+        using var context = new BrowsingContext(new BrowsingContextOptions
+        {
+            // Paints the pages: the images, the posters of the videos, the canvases
+            RenderingBackend = new ImagingRenderingBackend(),
+
+            // Reads the duration, the dimensions and the tracks of the audio and video resources
+            MediaBackend = MetadataMediaBackend.Instance,
+        });
+
+        await context.NavigateAsync("https://example.com/", _ => "<video style='width: 40px; height: 20px; background: blue'></video>");
+        var video = (HtmlVideoElement)context.Document.QuerySelector("video")!;
+
+        // A WAVE file of 2 seconds of silence: 8 kHz, 8-bit mono PCM
+        byte[] wave = [.. "RIFF"u8, 0, 0, 0, 0, .. "WAVEfmt "u8, 16, 0, 0, 0, 1, 0, 1, 0, 0x40, 0x1F, 0, 0, 0x40, 0x1F, 0, 0, 1, 0, 8, 0, .. "data"u8, 0x80, 0x3E, 0, 0, .. new byte[16000]];
+        video.SrcObject = new Blob([wave]);
+        await context.EventLoop.RunUntilIdleAsync();
+        Assert.Equal(2, video.Duration);
+
+        // The video has no frame: its background is painted
+        using var screenshot = context.TakeScreenshot();
+        Assert.Equal(new Rgba32(0, 0, 255), screenshot.GetPixel(20, 15));
+        #endregion
     }
 
     [Fact]

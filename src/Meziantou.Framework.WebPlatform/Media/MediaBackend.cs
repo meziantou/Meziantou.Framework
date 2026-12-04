@@ -51,6 +51,40 @@ public abstract class MediaBackend
     public abstract MediaPlayer? CreatePlayer(MediaResource resource);
 
     /// <summary>
+    /// Tells whether the backend plays a media resource, without creating its player: the backends combined by
+    /// <see cref="Combine"/> are asked in order, and the first one that answers <see cref="MediaResourceMatch.Supported"/>
+    /// creates the player. A backend that recognizes the format but needs more bytes to read the metadata answers
+    /// <see cref="MediaResourceMatch.NeedMoreData"/>, so that the next backends are not asked before it can decide.
+    /// </summary>
+    /// <remarks>
+    /// The default implementation returns <see cref="MediaResourceMatch.Supported"/>: <see cref="CreatePlayer"/> decides, and a
+    /// null player gives the resource to the next backend, also when the backend would have played it once more bytes were
+    /// received. Override this method in a backend that is combined with others to read the incomplete resources.
+    /// </remarks>
+    /// <param name="resource">The media resource.</param>
+    /// <returns>Whether the backend plays the resource.</returns>
+    public virtual MediaResourceMatch Match(MediaResource resource) => MediaResourceMatch.Supported;
+
+    /// <summary>
+    /// Combines media backends: the first one that plays a media resource (<see cref="Match"/>) creates its player, the
+    /// first one that creates a <c>SourceBuffer</c> parser of a type creates it, and <c>canPlayType()</c> is the most confident
+    /// answer of the backends. Put the backends that decode the media before the ones that only read the metadata, such as
+    /// <see cref="MetadataMediaBackend"/>.
+    /// </summary>
+    /// <param name="backends">The backends, in order of priority.</param>
+    /// <returns>The combined backend.</returns>
+    public static MediaBackend Combine(params ReadOnlySpan<MediaBackend> backends)
+    {
+        foreach (var backend in backends)
+        {
+            if (backend is null)
+                throw new ArgumentException("The backends must not be null", nameof(backends));
+        }
+
+        return new CompositeMediaBackend(backends.ToArray());
+    }
+
+    /// <summary>
     /// Creates the byte stream parser of a <c>SourceBuffer</c> of the Media Source Extensions
     /// (https://w3c.github.io/media-source/): the backend parses the initialization segments and the media segments appended
     /// by the scripts (<see cref="MediaSegmentParser"/>), and the library implements <c>MediaSource</c> and
@@ -80,6 +114,23 @@ public enum MediaTypeSupport
 
     /// <summary>The backend is confident that it can play the type: <c>canPlayType()</c> returns <c>probably</c>.</summary>
     Probably,
+}
+
+/// <summary>The answer of <see cref="MediaBackend.Match"/>: whether a backend plays a media resource.</summary>
+public enum MediaResourceMatch
+{
+    /// <summary>The backend does not play the resource (an unknown format, or a resource it cannot render): the next backend is asked.</summary>
+    NotSupported,
+
+    /// <summary>
+    /// The backend recognizes the format of an incomplete resource, but the bytes received so far do not describe its
+    /// metadata: the next backends are not asked, and the backend is asked again when more bytes are received. Once the
+    /// resource is complete, this answer is <see cref="NotSupported"/>.
+    /// </summary>
+    NeedMoreData,
+
+    /// <summary>The backend plays the resource: it creates its player (<see cref="MediaBackend.CreatePlayer"/>).</summary>
+    Supported,
 }
 
 /// <summary>Whether the media elements are allowed to play without a user gesture (<see cref="BrowsingContextOptions.MediaAutoplayPolicy"/>).</summary>

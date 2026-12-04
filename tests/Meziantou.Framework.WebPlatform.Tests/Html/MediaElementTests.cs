@@ -1178,6 +1178,177 @@ public sealed class MediaElementTests : IDisposable
         #endregion
     }
 
+    [Theory]
+    [InlineData("webm", -1, true, MediaResourceMatch.Supported)]
+    [InlineData("webm", -1, false, MediaResourceMatch.Supported)]
+    [InlineData("webm", 3, false, MediaResourceMatch.NeedMoreData)]
+    [InlineData("webm", 3, true, MediaResourceMatch.NotSupported)]
+    [InlineData("webm", 40, false, MediaResourceMatch.NeedMoreData)]
+    [InlineData("webm", 40, true, MediaResourceMatch.NotSupported)]
+    [InlineData("text", -1, false, MediaResourceMatch.NotSupported)]
+    [InlineData("text", -1, true, MediaResourceMatch.NotSupported)]
+    public void MetadataBackend_Match(string format, int length, bool isComplete, MediaResourceMatch expected)
+    {
+        var file = format is "text" ? Encoding.UTF8.GetBytes("not a media file") : TestMediaFiles.Create(format);
+        var content = length < 0 ? file : file[..length];
+        var resource = new MediaResource("https://example.com/file", contentType: null, content, isComplete, isVideoElement: true, _clock);
+        Assert.Equal(expected, MetadataMediaBackend.Instance.Match(resource));
+        Assert.Equal(expected is MediaResourceMatch.Supported, MetadataMediaBackend.Instance.CreatePlayer(resource) is not null);
+    }
+
+    [Fact]
+    public void CombinedBackend_TheFirstBackendThatPlaysTheResourceCreatesThePlayer()
+    {
+        var fake = new FakeMediaBackend();
+        _files["/file"] = TestMediaFiles.Create("wav");
+        var backend = MediaBackend.Combine(fake, MetadataMediaBackend.Instance);
+
+        // The fake backend does not play the WAVE file: the metadata backend does
+        var document = Load("<audio src='/file'></audio>", backend);
+        var audio = Media<HtmlAudioElement>(document);
+        Advance(0.1);
+        Assert.Equal((HtmlMediaElement.HaveEnoughData, 2.0), (audio.ReadyState, audio.Duration));
+        Assert.Empty(fake.Players);
+
+        // The fake backend plays its own resources
+        document = Load("<audio src='/movie?duration=7'></audio>", backend);
+        audio = Media<HtmlAudioElement>(document);
+        Advance(0.1);
+        Assert.Equal(7, audio.Duration);
+        Assert.Single(fake.Players);
+    }
+
+    [Fact]
+    public async Task CombinedBackend_WaitsForABackendThatNeedsMoreData()
+    {
+        // The metadata backend reads the first bytes of the WAVE file, but the first backend needs the whole file
+        var file = TestMediaFiles.Create("wav");
+        _streamStart = file[..4044];
+        var document = Load("<audio src='/stream'></audio>", MediaBackend.Combine(new WholeFileMediaBackend(), MetadataMediaBackend.Instance));
+        var audio = Media<HtmlAudioElement>(document);
+        Advance(0.1);
+        Assert.Equal(HtmlMediaElement.HaveNothing, audio.ReadyState);
+
+        await _stream!.Writer.WriteAsync(file[4044..], TestContext.Current.CancellationToken);
+        _stream.Writer.Complete();
+        for (var i = 0; i < 1000 && audio.ReadyState != HtmlMediaElement.HaveEnoughData; i++)
+        {
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+            Advance(0.01);
+        }
+
+        Assert.Equal((HtmlMediaElement.HaveEnoughData, 9.0), (audio.ReadyState, audio.Duration));
+    }
+
+    [Fact]
+    public void CombinedBackend_CanPlayTypeIsTheMostConfidentAnswer()
+    {
+        var document = Load("<video></video>", MediaBackend.Combine(new FakeMediaBackend(), MetadataMediaBackend.Instance));
+        var video = Media<HtmlVideoElement>(document);
+        Assert.Equal("maybe", video.CanPlayType("video/fake"));
+        Assert.Equal("probably", video.CanPlayType("video/fake; codecs=f1"));
+        Assert.Equal("maybe", video.CanPlayType("video/webm"));
+        Assert.Equal("probably", video.CanPlayType("audio/mpeg"));
+        Assert.Equal("", video.CanPlayType("video/quicktime"));
+    }
+
+    [Fact]
+    public void CombinedBackend_CreatesTheSegmentParserOfTheFirstBackendThatSupportsTheType()
+    {
+        var backend = MediaBackend.Combine(new FakeMediaBackend(), MetadataMediaBackend.Instance);
+        using (var parser = backend.CreateSegmentParser("video/webm", []))
+        {
+            Assert.NotNull(parser);
+        }
+
+        Assert.Null(backend.CreateSegmentParser("video/fake", []));
+        Assert.Null(MediaBackend.Combine().CreatePlayer(new MediaResource("", contentType: null, TestMediaFiles.Create("wav"), isComplete: true, isVideoElement: false, _clock)));
+        Assert.Throws<ArgumentException>(() => MediaBackend.Combine(MetadataMediaBackend.Instance, null!));
+    }
+
+    [Fact]
+    public async Task CombinedBackend_Example()
+    {
+        #region WebPlatform_CombineMediaBackends
+        using var context = new BrowsingContext(new BrowsingContextOptions
+        {
+            // The first backend that plays a media resource creates its player: the backend of the tone files comes first,
+            // and the metadata backend plays the other files
+            MediaBackend = MediaBackend.Combine(new ToneMediaBackend(), MetadataMediaBackend.Instance),
+        });
+
+        await context.NavigateAsync("https://example.com/", _ => "<audio></audio>");
+        var audio = (HtmlAudioElement)context.Document.QuerySelector("audio")!;
+
+        // A tone file of 3 seconds, played by the first backend
+        byte[] tone = [.. "TONE"u8, 3];
+        audio.SrcObject = new Blob([tone]);
+        await context.EventLoop.RunUntilIdleAsync();
+        Assert.Equal(3, audio.Duration);
+
+        // A WAVE file of 2 seconds of silence, played by the metadata backend
+        byte[] wave = [.. "RIFF"u8, 0, 0, 0, 0, .. "WAVEfmt "u8, 16, 0, 0, 0, 1, 0, 1, 0, 0x40, 0x1F, 0, 0, 0x40, 0x1F, 0, 0, 1, 0, 8, 0, .. "data"u8, 0x80, 0x3E, 0, 0, .. new byte[16000]];
+        audio.SrcObject = new Blob([wave]);
+        await context.EventLoop.RunUntilIdleAsync();
+        Assert.Equal(2, audio.Duration);
+        #endregion
+    }
+
+    #region WebPlatform_CombineMediaBackends_Backend
+    /// <summary>The backend of a format of its own: "TONE", then the duration in seconds. It needs the whole file.</summary>
+    private sealed class ToneMediaBackend : MediaBackend
+    {
+        public override MediaTypeSupport CanPlayType(string mimeType, IReadOnlyList<string> codecs)
+            => mimeType is "audio/x-tone" && codecs.Count == 0 ? MediaTypeSupport.Probably : MediaTypeSupport.NotSupported;
+
+        public override MediaResourceMatch Match(MediaResource resource)
+        {
+            // The next backends are not asked while the format cannot be identified, or while the file is incomplete
+            var content = resource.Content.Span;
+            if (content.Length < 4)
+                return resource.IsComplete ? MediaResourceMatch.NotSupported : MediaResourceMatch.NeedMoreData;
+
+            if (!content.StartsWith("TONE"u8))
+                return MediaResourceMatch.NotSupported;
+
+            if (!resource.IsComplete)
+                return MediaResourceMatch.NeedMoreData;
+
+            return content.Length == 5 ? MediaResourceMatch.Supported : MediaResourceMatch.NotSupported;
+        }
+
+        public override MediaPlayer? CreatePlayer(MediaResource resource)
+        {
+            if (Match(resource) is not MediaResourceMatch.Supported)
+                return null;
+
+            return new TonePlayer(resource.TimeProvider, resource.Content.Span[4]);
+        }
+
+        // The player plays with the clock of the event loop
+        private sealed class TonePlayer(TimeProvider timeProvider, double duration) : MediaPlayer(timeProvider)
+        {
+            public override double Duration => duration;
+        }
+    }
+    #endregion
+
+    /// <summary>A backend that plays the WAVE files once they are complete (9 s): it needs more data before.</summary>
+    private sealed class WholeFileMediaBackend : MediaBackend
+    {
+        public override MediaTypeSupport CanPlayType(string mimeType, IReadOnlyList<string> codecs) => mimeType is "audio/wav" ? MediaTypeSupport.Maybe : MediaTypeSupport.NotSupported;
+
+        public override MediaResourceMatch Match(MediaResource resource)
+        {
+            if (!resource.Content.Span.StartsWith("RIFF"u8))
+                return MediaResourceMatch.NotSupported;
+
+            return resource.IsComplete ? MediaResourceMatch.Supported : MediaResourceMatch.NeedMoreData;
+        }
+
+        public override MediaPlayer? CreatePlayer(MediaResource resource) => Match(resource) is MediaResourceMatch.Supported ? new FakeMediaPlayer(resource, "MEDIA duration=9") : null;
+    }
+
     #region WebPlatform_UserAgentUI_PictureInPicture
     private sealed class FloatingVideoWindows : UserAgentUIBackend
     {

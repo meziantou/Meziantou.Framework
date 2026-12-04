@@ -54,6 +54,9 @@ internal static partial class MediaContainer
     private const int MaxSamples = 1 << 20;
     private const int MaxFrameSearch = 1 << 17;
 
+    /// <summary>The number of bytes <see cref="SniffContainer"/> needs to identify all the containers (<c>RIFF</c>, the size, <c>WAVE</c>).</summary>
+    public const int SignatureLength = 12;
+
     /// <summary>
     /// Returns the metadata of the media file, or <see langword="null"/> when the bytes are not a media file of a known
     /// container or when no track can be read (e.g. the headers are missing). This method never throws on malformed

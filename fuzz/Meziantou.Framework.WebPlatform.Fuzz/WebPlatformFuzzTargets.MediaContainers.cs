@@ -31,7 +31,8 @@ public static partial class WebPlatformFuzzTargets
     /// or not negative, the audio tracks have no size, the sizes of the video start at 0 and are sorted by time, and the
     /// result does not depend on the run. A prefix of the file (a resource that is not complete) is read too: when it has
     /// the entire description of the tracks (the movie box of MP4, the Tracks element of WebM, the first pages of Ogg), it has
-    /// the tracks of the file.
+    /// the tracks of the file. The answer of <see cref="MetadataMediaBackend.Match"/> agrees with the metadata, with
+    /// <see cref="MetadataMediaBackend.CreatePlayer"/> and with the backend combined by <see cref="MediaBackend.Combine"/>.
     /// </summary>
     public static void MediaContainerTarget(ReadOnlySpan<byte> data)
     {
@@ -54,6 +55,28 @@ public static partial class WebPlatformFuzzTargets
         {
             FuzzAssert.True(prefixInfo.Tracks.Select(track => (track.Id, track.IsVideo, track.Codec)).SequenceEqual(info.Tracks.Select(track => (track.Id, track.IsVideo, track.Codec))), "A prefix that has all the tracks does not have the tracks of the file");
         }
+
+        var bytes = data.ToArray();
+        var match = CheckMediaResourceMatch(bytes, isComplete: true);
+        FuzzAssert.Equal(info is not null, match is MediaResourceMatch.Supported, "Match does not agree with the metadata of a complete resource");
+
+        var prefixMatch = CheckMediaResourceMatch(bytes.AsMemory(0, prefix.Length), isComplete: false);
+        FuzzAssert.Equal(prefixInfo is { HasAllTracks: true }, prefixMatch is MediaResourceMatch.Supported, "Match does not agree with the metadata of an incomplete resource");
+        if (prefixMatch is MediaResourceMatch.NotSupported)
+        {
+            FuzzAssert.True(prefix.Length >= MediaContainer.SignatureLength && MediaContainer.SniffContainer(prefix) is null, "An incomplete resource of a known container is not supported");
+        }
+    }
+
+    private static MediaResourceMatch CheckMediaResourceMatch(ReadOnlyMemory<byte> content, bool isComplete)
+    {
+        var resource = new MediaResource("https://example.com/", contentType: null, content, isComplete, isVideoElement: true, TimeProvider.System);
+        var match = MetadataMediaBackend.Instance.Match(resource);
+        FuzzAssert.True(!isComplete || match is not MediaResourceMatch.NeedMoreData, "A complete resource needs more data");
+        FuzzAssert.Equal(match, MediaBackend.Combine(MetadataMediaBackend.Instance).Match(resource), "The combined backend does not agree with its backend");
+        using var player = MetadataMediaBackend.Instance.CreatePlayer(resource);
+        FuzzAssert.Equal(match is MediaResourceMatch.Supported, player is not null, "Match does not agree with CreatePlayer");
+        return match;
     }
 
     private static void CheckMediaContainerInfo(MediaContainerInfo? info, string? container)

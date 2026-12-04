@@ -134,6 +134,20 @@ public sealed class MetadataMediaBackend : MediaBackend
     private static bool IsSegmentCodecSupported(string codec)
         => codec is "avc1" or "avc3" or "mp4a" or "vp09" or "av01" or "Opus" or "fLaC" or "iamf" or "V_VP8" or "V_VP9" or "V_AV1" or "A_VORBIS" or "A_OPUS";
 
+    /// <summary>
+    /// Tells whether the backend plays a media resource: <see cref="MediaResourceMatch.Supported"/> when the bytes received so
+    /// far describe all the tracks of a supported container, <see cref="MediaResourceMatch.NeedMoreData"/> when an incomplete
+    /// resource is too short to identify its container or does not describe all its tracks yet, and
+    /// <see cref="MediaResourceMatch.NotSupported"/> otherwise.
+    /// </summary>
+    /// <inheritdoc/>
+    public override MediaResourceMatch Match(MediaResource resource)
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+
+        return Read(resource, out _);
+    }
+
     /// <inheritdoc/>
     public override MediaPlayer? CreatePlayer(MediaResource resource)
     {
@@ -151,16 +165,34 @@ public sealed class MetadataMediaBackend : MediaBackend
     /// </summary>
     internal static MediaContainerInfo? ReadMetadata(MediaResource resource)
     {
+        return Read(resource, out var info) is MediaResourceMatch.Supported ? info : null;
+    }
+
+    private static MediaResourceMatch Read(MediaResource resource, out MediaContainerInfo? info)
+    {
         // The format is sniffed: the Content-Type of the response is ignored (e.g. the files served as text/plain)
-        if (MediaContainer.Parse(resource.Content.Span) is not { } info)
-            return null;
+        var content = resource.Content.Span;
+        info = MediaContainer.Parse(content);
+        if (info is null)
+        {
+            if (resource.IsComplete)
+                return MediaResourceMatch.NotSupported;
+
+            // The container is known, but its headers are not received yet; or too few bytes are received to know it
+            return MediaContainer.SniffContainer(content) is not null || content.Length < MediaContainer.SignatureLength
+                ? MediaResourceMatch.NeedMoreData
+                : MediaResourceMatch.NotSupported;
+        }
 
         // The tracks of the media resource are known once: a player created from the first tracks of the header would miss
         // the other ones
         if (!resource.IsComplete && !info.HasAllTracks)
-            return null;
+        {
+            info = null;
+            return MediaResourceMatch.NeedMoreData;
+        }
 
-        return info;
+        return MediaResourceMatch.Supported;
     }
 }
 

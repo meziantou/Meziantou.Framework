@@ -1,0 +1,8 @@
+<!DOCTYPE r0oot [
+  <!ELEMENT root ANY>
+  <!ATTLIST root a CDATA #IMPLIED>
+  <!ENTITY e "entity text">
+  <!ENTITY % p "<!
+ATTLIST a r CDATA #IMPLIED>x">
+]>
+<root a='&e;'>&e;</root>

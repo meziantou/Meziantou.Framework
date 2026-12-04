@@ -170,7 +170,9 @@ A replacement does not take the trivia of the node it replaces: use [WithTriviaF
 [Formatter.Format](cref:Meziantou.Framework.Language.Xml.Formatter.Format) lays a document out again: each element whose content is only elements, comments and processing
 instructions gets each child on its own line, indented one level deeper. It is the only API of these packages that
 reformats, and it never changes text: an element that contains text or CDATA, and the elements under
-`xml:space="preserve"`, are kept as they are.
+`xml:space="preserve"`, are kept as they are. Like an XML processor, it writes each line break of the document (`\r\n`,
+`\r` or `\n`) as `\n`, in the internal subset of the document type too, while a carriage return written as a character
+reference (`&#xD;`) stays one.
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs;region=Formatter_Format;format=md-fenced-code-block;dedent=true -->
 ```csharp

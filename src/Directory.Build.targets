@@ -100,9 +100,6 @@
     <SupportedPlatform Include="browser" />
   </ItemGroup>
 
-  <!-- A package that uses the internals of a referenced project only works with the version it was built with: the internals
-       change without notice between versions. The dependencies on the referenced projects that grant InternalsVisibleTo to
-       this assembly are packed with an exact version range ([x.y.z]) instead of a minimum version. -->
   <Target Name="_GetInternalsVisibleToAssemblies" Returns="@(_InternalsVisibleToAssembly)">
     <ItemGroup>
       <_InternalsVisibleToAssembly Include="$(MSBuildProjectFullPath)" InternalsVisibleToAssembly="%(InternalsVisibleTo.Identity)" Condition="'@(InternalsVisibleTo)' != ''" />

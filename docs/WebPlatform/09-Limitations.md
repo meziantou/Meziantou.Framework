@@ -18,6 +18,10 @@ fails.
 - **CSS values.** A value with more than 1,000 repetitions of a component of its grammar (e.g. more than 1,000 tracks
   listed in `grid-template-columns`, or 1,000 families in `font-family`) is invalid: the parser backtracks through the
   repetitions, and a fixed limit keeps the time it takes small and the same on every platform.
+- **Nesting limits.** A regular expression of a `pattern` attribute or of a URL pattern (`URLPattern`) whose groups or
+  character classes are nested more than 256 levels deep is invalid, and the tags of the text of a WebVTT cue that are
+  nested more than 256 levels deep are ignored: the parsers are recursive, and a limit keeps them from overflowing the
+  stack.
 - **Layout.** The layout engine is internal: it runs when a web API reads the geometry, and its results are read through
   the web APIs only (CSSOM View, the computed styles, the observers; see [Layout and geometry](05-LoadingPages/05-LayoutAndGeometry.md)).
   It does not implement:

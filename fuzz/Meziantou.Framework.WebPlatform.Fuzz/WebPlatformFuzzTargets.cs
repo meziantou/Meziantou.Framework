@@ -72,14 +72,111 @@ public static partial class WebPlatformFuzzTargets
         "<table>", "<tr>", "<td>", "</table>", "<select>", "<option>", "<p>", "</p>", "<head>", "<body>", "<html>", "<frameset>",
     ];
 
+    /// <summary>The tokens of the HTML target: tags, attributes, character references and the markup of the parser states.</summary>
+    private static readonly string[] HtmlTokens =
+    [
+        "<", ">", "</", "/>", "<!--", "-->", "<!DOCTYPE html>", "<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.01//EN\">", "<![CDATA[", "]]>", "<?",
+        "&amp;", "&lt;", "&#x41;", "&#65;", "&notin;", "&not", "=", "\"", "'", "\r\n", "\u0000",
+        "<html>", "<head>", "<body>", "<title>", "<style>", "</style>", "<script>", "</script>", "<template>", "</template>",
+        "<template shadowrootmode=open>", "<table>", "<tr>", "<td>", "<caption>", "<select>", "<option>", "<optgroup>", "<selectedcontent>",
+        "<form>", "<input>", "<textarea>", "<button>", "<p>", "<b>", "<i>", "<a href=x>", "<li>", "<dd>", "<frameset>", "<noscript>",
+        "<plaintext>", "<xmp>", "<iframe>", "<svg>", "<math>", "<foreignObject>", "<annotation-xml encoding=text/html>", "<mi>", "<desc>",
+    ];
+
+    /// <summary>The tokens of the XML target.</summary>
+    private static readonly string[] XmlTokens =
+    [
+        "<?xml version=\"1.0\"?>", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>", "<!DOCTYPE r [", "]>", "<!ENTITY e \"v\">",
+        "<!ELEMENT r ANY>", "<!ATTLIST r a CDATA #IMPLIED>", "&e;", "&amp;", "&#x10FFFF;", "<![CDATA[", "]]>", "<!--", "-->", "<?pi data?>",
+        "<r>", "</r>", "<a/>", "xmlns=\"http://www.w3.org/1999/xhtml\"", "xmlns:svg=\"http://www.w3.org/2000/svg\"", "xmlns:p=\"urn:p\"",
+        "p:a=\"1\"", "xml:space=\"preserve\"", "xml:lang=\"en\"",
+    ];
+
+    /// <summary>The tokens of the CSS target: at-rules, functions and the tokens of the CSS syntax.</summary>
+    private static readonly string[] CssTokens =
+    [
+        "{", "}", "(", ")", "[", "]", ";", ":", ",", "/*", "*/", "!important", "url(", "\\", "\"", "'", "<!--", "-->", "#", ".", "%", "e+1", "--x",
+        "@media", "@supports", "@import", "@layer", "@container", "@font-face", "@keyframes", "@page", "@namespace", "@property", "@scope",
+        "@starting-style", "@counter-style", "@font-feature-values", "@position-try", "@view-transition", "@charset \"utf-8\";",
+        "var(", "calc(", "min(", "max(", "clamp(", "attr(", "env(", "if(", "rgb(", "color-mix(", "light-dark(", "linear-gradient(", "image-set(",
+        "&", ">", "+", "~", "*", "::before", ":hover", ":is(", ":has(", ":nth-child(2n+1 of", "U+0-7F",
+    ];
+
+    /// <summary>The tokens of the selectors target.</summary>
+    private static readonly string[] SelectorsTokens =
+    [
+        "*", "#", ".", "[", "]", "=", "~=", "|=", "^=", "$=", "*=", " i]", " s]", "|", "*|", ",", " ", ">", "+", "~", "&", "(", ")", "\\",
+        ":is(", ":where(", ":not(", ":has(", ":nth-child(", ":nth-last-child(", ":nth-of-type(", "2n+1", "odd", "even", " of ",
+        ":first-child", ":last-child", ":only-child", ":empty", ":root", ":scope", ":checked", ":disabled", ":required", ":valid",
+        ":invalid", ":placeholder-shown", ":lang(", ":dir(", ":defined", ":host", ":host(", ":open", ":popover-open", ":target",
+        "::before", "::after", "::part(", "::slotted(", "::placeholder", "::selection", "::picker(select)", "div", "p", "svg|*",
+    ];
+
+    /// <summary>The tokens of the URL targets.</summary>
+    private static readonly string[] UrlTokens =
+    [
+        "http://", "https://", "file:///", "file://host/", "data:", "blob:", "javascript:", "mailto:", "ws://", "about:blank", "//", "\\\\",
+        "@", ":", "user:pass@", ":8080", ":0", ":65536", "/", "/.", "/..", "/%2e%2E/", "?", "#", "%", "%00", "%25", "%FF", "%C3%A9",
+        "[", "]", "[::1]", "[1:2::3]", "[::ffff:192.168.0.1]", "127.0.0.1", "0x7f.1", "0300.0250.0.1", "4294967295", "4294967296", "xn--", "xn--nxasmq6b",
+        "é", "\u00AD", "\u200B", "\uFF0E", "\t", "\n", " ", "C|", "c:/",
+    ];
+
+    /// <summary>The tokens of the URL pattern target: the syntax of the patterns and of their regular expressions.</summary>
+    private static readonly string[] UrlPatternTokens =
+    [
+        ":id", ":name*", ":name+", ":name?", "*", "{", "}", "}?", "}*", "}+", "(", ")", "(\\d+)", "(.*)", "(?:", "(?=", "(?!", "(?<=", "(?<n>",
+        "[", "]", "[^", "[a-z]", "\\", "|", "^", "$", "\\p{L}", "\\q{", "--", "&&", "?", "#", "https://", "*://", "https://*.example.com/",
+        "/:path*", "?q=:value", "#:hash",
+    ];
+
+    /// <summary>The tokens of the cookies target: the attributes of the Set-Cookie header.</summary>
+    private static readonly string[] CookieTokens =
+    [
+        "=", ";", "; ", "\n", "Domain=", "Domain=.example.com", "Path=/", "Path=", "Expires=Wed, 21 Oct 2015 07:28:00 GMT", "Max-Age=0",
+        "Max-Age=-1", "Max-Age=99999999999", "Secure", "HttpOnly", "SameSite=Strict", "SameSite=Lax", "SameSite=None", "Partitioned",
+        "Priority=High", "__Secure-", "__Host-", "__Http-", "__Host-Http-", "\"", "\t", "\u0000", "%",
+    ];
+
+    /// <summary>The tokens of the font target: the signatures and the tags of the tables (binary).</summary>
+    private static readonly string[] FontTokens =
+    [
+        "\u0000\u0001\u0000\u0000", "OTTO", "true", "ttcf", "wOFF", "wOF2", "head", "hhea", "hmtx", "maxp", "cmap", "name", "OS/2", "post",
+        "glyf", "loca", "CFF ", "CFF2", "GPOS", "GSUB", "GDEF", "BASE", "MATH", "kern", "fvar", "gvar", "avar", "HVAR", "MVAR", "STAT",
+        "COLR", "CPAL", "SVG ", "sbix", "CBDT", "CBLC", "\u00FF\u00FF", "\u0000\u0000", "\u0080\u0000",
+    ];
+
+    /// <summary>The tokens of the text decoder target: the byte order marks and the escapes of the encodings (binary).</summary>
+    private static readonly string[] TextDecoderTokens =
+    [
+        "\u00EF\u00BB\u00BF", "\u00FE\u00FF", "\u00FF\u00FE", "\u001B$B", "\u001B$@", "\u001B(B", "\u001B(J", "\u001B(I", "\u001B$)C",
+        "\u008E", "\u008F", "\u0081\u0030\u0081\u0030", "\u0084\u0031\u00A4\u0039", "\u00A1\u00A1", "\u0082\u00A0", "\u00C3\u00A9",
+        "\u00F0\u009F\u0098\u0080", "\u00ED\u00A0\u0080", "\u00F4\u0090\u0080\u0080", "\u00D8\u0000\u00DC\u0000", "\u0000\u00D8",
+    ];
+
+    /// <summary>The tokens of the inflate target: the headers and the block headers of the formats (binary).</summary>
+    private static readonly string[] InflateTokens =
+    [
+        "\u001F\u008B\u0008\u0000", "\u001F\u008B\u0008\u001F", "\u0078\u009C", "\u0078\u0001", "\u0078\u00DA", "\u0078\u00BB",
+        "\u0001\u0000\u0000\u00FF\u00FF", "\u0000\u0000\u00FF\u00FF", "\u0003\u0000", "\u0004\u00C0", "\u0005\u00C1",
+        "\u0000\u0000\u0000\u0000", "\u00FF\u00FF\u00FF\u00FF", "\u000B\u0002\u0080", "\u0006",
+    ];
+
+    /// <summary>The tokens of the WebAssembly target: the header, the section ids and the names of the custom sections (binary).</summary>
+    private static readonly string[] WasmTokens =
+    [
+        "\u0000asm\u0001\u0000\u0000\u0000", "\u0000asm", "\u0001\u0000\u0000\u0000", "\u0000\u0004name", "\u0000\u000FsourceMappingURL",
+        "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\u0008", "\u0009", "\u000A", "\u000B", "\u000C", "\u000D",
+        "\u0060", "\u007F", "\u007E", "\u007D", "\u007C", "\u0070", "\u006F", "\u0000\u0001memory", "\u0080\u0080\u0080\u0080\u0000", "\u00FF\u00FF\u00FF\u00FF\u000F",
+    ];
+
     /// <summary>The targets: the text targets receive the decoded input (<see cref="FuzzText.Decode"/>), the binary targets the bytes.</summary>
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
-        new("webplatform-html", data => Html(FuzzText.Decode(data))) { Seeds = () => GetSeeds("html") },
+        new("webplatform-html", data => Html(FuzzText.Decode(data))) { Seeds = () => GetSeeds("html"), Dictionary = HtmlTokens },
         new("webplatform-html-streaming", HtmlStreaming) { Seeds = () => GetSeeds("html-streaming"), Dictionary = HtmlStreamingTokens },
-        new("webplatform-xml", data => Xml(FuzzText.Decode(data))) { Seeds = () => GetSeeds("xml") },
-        new("webplatform-css", data => Css(FuzzText.Decode(data))) { Seeds = () => GetSeeds("css") },
-        new("webplatform-selectors", data => Selectors(FuzzText.Decode(data))) { Seeds = () => GetSeeds("selectors") },
+        new("webplatform-xml", data => Xml(FuzzText.Decode(data))) { Seeds = () => GetSeeds("xml"), Dictionary = XmlTokens },
+        new("webplatform-css", data => Css(FuzzText.Decode(data))) { Seeds = () => GetSeeds("css"), Dictionary = CssTokens },
+        new("webplatform-selectors", data => Selectors(FuzzText.Decode(data))) { Seeds = () => GetSeeds("selectors"), Dictionary = SelectorsTokens },
         new("webplatform-sibling-selectors", data => SiblingSelectors(FuzzText.Decode(data))) { Seeds = GetSiblingSelectorsSeeds, Dictionary = SiblingSelectorsTokens },
         new("webplatform-style", data => Style(FuzzText.Decode(data.Length > StyleMaxLength ? data[..StyleMaxLength] : data))) { Seeds = () => GetSeeds("style"), Dictionary = StyleTokens },
         new("webplatform-layout-style-groups", data => LayoutStyleGroups(FuzzText.Decode(data.Length > LayoutStyleGroupsMaxLength ? data[..LayoutStyleGroupsMaxLength] : data))) { Seeds = GetLayoutStyleGroupsSeeds, Dictionary = LayoutStyleGroupsTokens },
@@ -87,15 +184,15 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-xpath", data => XPath(FuzzText.Decode(data.Length > XPathMaxLength ? data[..XPathMaxLength] : data))) { Seeds = () => GetSeeds("xpath") },
         new("webplatform-xslt", Xslt) { Seeds = GetXsltSeeds, Dictionary = XsltTokens },
         new("webplatform-sanitizer", data => Sanitizer(FuzzText.Decode(data))) { Seeds = GetSanitizerSeeds, Dictionary = SanitizerTokens },
-        new("webplatform-url", data => Url(FuzzText.Decode(data))) { Seeds = () => GetSeeds("url") },
+        new("webplatform-url", data => Url(FuzzText.Decode(data))) { Seeds = () => GetSeeds("url"), Dictionary = UrlTokens },
         new("webplatform-urlencoded", UrlEncoded) { Seeds = GetUrlEncodedSeeds, Dictionary = UrlEncodedTokens },
         new("webplatform-ordered-set", OrderedSet) { Seeds = GetOrderedSetSeeds, Dictionary = OrderedSetTokens },
-        new("webplatform-urlpattern", data => UrlPattern(FuzzText.Decode(data))) { Seeds = () => GetSeeds("url") },
-        new("webplatform-font", data => Font(data.ToArray())) { Seeds = () => GetSeeds("font") },
-        new("webplatform-text-decoder", TextDecoding) { Seeds = () => GetSeeds("text-decoder") },
-        new("webplatform-cookies", Cookies) { Seeds = () => GetSeeds("cookies") },
-        new("webplatform-inflate", Inflate) { Seeds = GetInflateSeeds },
-        new("webplatform-wasm", Wasm) { Seeds = () => GetSeeds("wasm") },
+        new("webplatform-urlpattern", data => UrlPattern(FuzzText.Decode(data))) { Seeds = () => GetSeeds("url"), Dictionary = UrlPatternTokens },
+        new("webplatform-font", data => Font(data.ToArray())) { Seeds = () => GetSeeds("font"), Dictionary = FontTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("webplatform-text-decoder", TextDecoding) { Seeds = () => GetSeeds("text-decoder"), Dictionary = TextDecoderTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("webplatform-cookies", Cookies) { Seeds = () => GetSeeds("cookies"), Dictionary = CookieTokens },
+        new("webplatform-inflate", Inflate) { Seeds = GetInflateSeeds, Dictionary = InflateTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("webplatform-wasm", Wasm) { Seeds = () => GetSeeds("wasm"), Dictionary = WasmTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("webplatform-wasm-module-cache", WasmModuleCacheTarget) { Seeds = GetWasmModuleCacheSeeds, Dictionary = WasmModuleCacheTokens },
         new("webplatform-encoding-sniff", EncodingSniff) { Seeds = GetEncodingSniffSeeds },
         new("webplatform-webvtt", WebVttFile) { Seeds = () => GetSeeds("webvtt").Select((seed, index) => seed with { Data = (byte[])[(byte)index, .. seed.Data.Span] }) },

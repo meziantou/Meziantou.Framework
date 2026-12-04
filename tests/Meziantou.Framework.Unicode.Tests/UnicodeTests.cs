@@ -4550,10 +4550,37 @@ public sealed class UnicodeTests
     [InlineData("a-!")] // Not a base-36 digit
     [InlineData("a-b")] // Truncated
     [InlineData("99999999999")] // Overflow
+    [InlineData("-!")] // Not a base-36 digit after a leading delimiter
     public void Punycode_RejectsInvalidInput(string value)
     {
         Assert.False(UnicodeIdna.TryDecodePunycode(value, out var result));
         Assert.Null(result);
+    }
+
+    // RFC 3492, section 6.2: the code points before the last delimiter are basic, even when there is none.
+    [Theory]
+    [InlineData("")]
+    [InlineData("ü")]
+    [InlineData("他们")]
+    public void Punycode_DecodesLeadingDelimiter(string decoded)
+    {
+        Assert.True(UnicodeIdna.TryEncodePunycode(decoded, out var encoded));
+        Assert.True(UnicodeIdna.TryDecodePunycode("-" + encoded, out var actual));
+        Assert.Equal(decoded, actual);
+    }
+
+    [Theory]
+    [InlineData("ü")]
+    [InlineData("他们")]
+    public void Idna_RejectsAceLabelWithLeadingDelimiter(string label)
+    {
+        Assert.True(UnicodeIdna.TryEncodePunycode(label, out var encoded));
+        Assert.True(UnicodeIdna.TryToAscii("xn--" + encoded + ".example", out _));
+
+        var domainName = "xn---" + encoded + ".example";
+        Assert.False(UnicodeIdna.TryToAscii(domainName, out _));
+        _ = UnicodeIdna.ToUnicode(domainName, out var hasErrors);
+        Assert.True(hasErrors);
     }
 
     [Fact]
@@ -4631,7 +4658,8 @@ public sealed class UnicodeTests
     [Fact]
     public void Punycode_EncodesWhatItDecodes()
     {
-        // The decoding is unique: TryToAscii relies on it to reject a long ACE label without decoding it
+        // The decoding is unique: TryToAscii relies on it to reject a long ACE label without decoding it. Only a
+        // leading delimiter, which an encoder never writes and which TryToAscii rejects, decodes like the rest of the value.
         // Every value of 1 to 4 characters
         const string Alphabet = "abcdefghijklmnopqrstuvwxyz0123456789-";
         var value = new char[4];
@@ -4648,9 +4676,17 @@ public sealed class UnicodeTests
                     remainder /= Alphabet.Length;
                 }
 
-                if (UnicodeIdna.TryDecodePunycode(value.AsSpan(0, length), out var decoded))
+                var input = value.AsSpan(0, length);
+                if (UnicodeIdna.TryDecodePunycode(input, out var decoded))
                 {
                     decodedCount++;
+                    if (input.LastIndexOf('-') == 0)
+                    {
+                        Assert.True(UnicodeIdna.TryDecodePunycode(input[1..], out var withoutDelimiter));
+                        Assert.Equal(withoutDelimiter, decoded);
+                        continue;
+                    }
+
                     Assert.True(UnicodeIdna.TryEncodePunycode(decoded, out var encoded));
                     Assert.Equal(new string(value, 0, length), encoded);
                 }

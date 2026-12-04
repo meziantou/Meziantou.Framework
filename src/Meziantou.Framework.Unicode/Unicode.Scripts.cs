@@ -20,9 +20,11 @@ public static partial class Unicode
     /// string mixed on their own. Unassigned and private-use characters, whose script is
     /// <c>Unknown</c>, do not: they only match each other.
     /// <para>
-    /// The empty string is single-script. Han, Hiragana, Katakana, Hangul, Bopomofo and Latin are
-    /// augmented so that Japanese, Korean and Han text mixed with Latin, which legitimately combine
-    /// scripts, is not reported as mixed.
+    /// The empty string is single-script. Han, Hiragana, Katakana, Hangul and Bopomofo are augmented
+    /// so that Japanese (Han with kana), Korean (Han with Hangul) and Chinese (Han with Bopomofo) text,
+    /// which legitimately combine scripts, is not reported as mixed. Han and Latin are also augmented
+    /// with Hntl, so that Han text mixed with Latin is not reported as mixed either. Latin mixed with
+    /// kana, Hangul or Bopomofo is still mixed.
     /// </para>
     /// </remarks>
     /// <seealso href="https://unicode.org/reports/tr39/" />

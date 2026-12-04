@@ -55,6 +55,7 @@ Assert.False(Unicode.IsMixedScript("user123")); // digits match any script
 
 - Digits, punctuation and combining marks match any script: they never make a string mixed on their own.
 - Japanese and Korean text, which mixes Han with Hiragana, Katakana or Hangul, is not mixed.
+- Han mixed with Latin is not mixed, but Latin mixed with Hiragana, Katakana or Hangul is.
 - The empty string is single-script.
 
 ## Replace look-alike characters

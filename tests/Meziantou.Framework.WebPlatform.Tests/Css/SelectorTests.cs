@@ -363,6 +363,25 @@ public sealed class SelectorTests
         Assert.Equal(["a4"], Ids("div > :has(+ span p)"));
         Assert.Empty(Ids("a:has(+ a + a + p)"));
         Assert.Empty(Ids("#a5:has(~ *)"));
+        Assert.Equal(["a1", "a2"], Ids("a:has(~ p + a ~ a)"));
+        Assert.Equal(["a1"], Ids("a:has(+ a ~ a + span)"));
+        Assert.Equal(["a1", "a2"], Ids("div > :has(~ p ~ * + span)"));
+        Assert.True(document.GetElementById("a1")!.Matches(":has(~ p + a ~ a)"));
+        Assert.False(document.GetElementById("a4")!.Matches(":has(~ a ~ a)"));
+        Assert.True(document.GetElementById("p1")!.Matches(":has(+ a ~ * ~ a)"));
+        Assert.False(document.GetElementById("p1")!.Matches(":has(+ a + * ~ span)"));
+    }
+
+    [Fact]
+    public void Matches_HasSiblings_LargeParent()
+    {
+        // The following siblings of the anchor are matched once against the compound selectors of a :has() with only sibling
+        // combinators: trying the previous siblings of each candidate is quadratic for each anchor
+        var document = Parse("<!DOCTYPE html><div>" + string.Concat(Enumerable.Repeat("<i></i>", 2000)) + "<b></b><i></i></div>");
+        var children = document.QuerySelector("div")!.Children.Cast<Element>().ToArray();
+        Assert.All(children[..^2], child => Assert.True(child.Matches(":has(~ b ~ i)")));
+        Assert.All(children[^2..], child => Assert.False(child.Matches(":has(~ b ~ i)")));
+        Assert.All(children[..^3], child => Assert.False(child.Matches(":has(~ i + i ~ b + b)")));
     }
 
     [Theory]

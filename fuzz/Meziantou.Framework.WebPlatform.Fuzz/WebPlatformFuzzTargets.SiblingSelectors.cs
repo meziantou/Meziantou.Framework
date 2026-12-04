@@ -95,10 +95,12 @@ public static partial class WebPlatformFuzzTargets
             FuzzAssert.Equal(i + 1 < children.Length && children[i + 1].LocalName == "span", child.Matches(":has(+ span)"), ":has(+ span) " + position);
             FuzzAssert.Equal(i + 2 < children.Length && children[i + 2].LocalName == "i", child.Matches(":has(+ * + i)"), ":has(+ * + i) " + position);
             FuzzAssert.Equal(children.Skip(i + 1).SkipWhile(e => e.LocalName != "b").Skip(1).Any(e => e.LocalName == "i"), child.Matches(":has(~ b ~ i)"), ":has(~ b ~ i) " + position);
+            FuzzAssert.Equal(Enumerable.Range(i + 1, Math.Max(0, children.Length - i - 2)).Any(j => children[j].LocalName == "i" && children[j + 1].LocalName == "b"), child.Matches(":has(~ i + b)"), ":has(~ i + b) " + position);
+            FuzzAssert.Equal(children.Skip(i + 2).Any(e => e.LocalName == "p"), child.Matches(":has(+ * ~ p)"), ":has(+ * ~ p) " + position);
         }
 
         // The queries match the same elements as the elements one by one
-        foreach (var selector in (string[])["p:last-of-type", "span:nth-of-type(odd)", "div > :has(~ b)", ":only-of-type", "p ~ span", "i ~ b ~ p", ":nth-child(odd of p, i)", ":nth-last-child(2 of span)", ":has(~ p)", ":has(~ b ~ i)", ":not(:has(~ span))"])
+        foreach (var selector in (string[])["p:last-of-type", "span:nth-of-type(odd)", "div > :has(~ b)", ":only-of-type", "p ~ span", "i ~ b ~ p", ":nth-child(odd of p, i)", ":nth-last-child(2 of span)", ":has(~ p)", ":has(~ b ~ i)", ":has(~ i + b)", ":not(:has(~ span))"])
         {
             var expected = children.Where(e => e.Matches(selector));
             FuzzAssert.True(expected.SequenceEqual(parent.QuerySelectorAll(selector).Cast<Element>()), $"The query {selector} does not match the elements that match it");

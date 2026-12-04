@@ -133,6 +133,25 @@ public static partial class PdfFuzzTargets
                     FuzzAssert.False(PdfModificationAnalyzer.IsPermitted(modification!, PdfCertificationLevel.FormFillingAndAnnotations, fieldLock: null), "An object appended without a cross-reference entry replaces the content of a page, and the modification is permitted");
                 }
 
+                // An update redefines the content with another generation: the references to the signed object resolve to
+                // the null object, and the signed object is reported as removed
+                var regenerated = string.Create(CultureInfo.InvariantCulture, $"\n{contents.ObjectNumber} 1 obj\nnull\nendobj\n");
+                var regeneratedUpdate = string.Create(CultureInfo.InvariantCulture, $"xref\n{contents.ObjectNumber} 1\n{file.Length + 1:D10} 00001 n \ntrailer\n<< /Size 100000 /Root {root.ObjectNumber} {root.Generation} R /Prev {signed.Reader.LastXrefOffset} >>\nstartxref\n{file.Length + Encoding.ASCII.GetByteCount(regenerated)}\n%%EOF\n");
+                var removed = PdfDocument.Open([.. file, .. Encoding.ASCII.GetBytes(regenerated + regeneratedUpdate)], ReadOptions);
+                if (!signed.Reader.IsRepaired && !removed.Reader!.IsRepaired && removed.Objects.GetEntry(contents.ObjectNumber) is { State: not IndirectObjectState.Free, Reference.Generation: 1 })
+                {
+                    var modification = PdfModificationAnalyzer.Compare(signed, removed).Find(item => item.ObjectNumber == contents.ObjectNumber && !item.IsNewObject);
+                    FuzzAssert.True(modification is { Kind: PdfModificationKind.Other }, "An object of another generation replaces the content of a page, and the removal is not reported");
+                }
+
+                // An update whose trailer gives another catalog changes the document, although no entry changes
+                var otherRoot = string.Create(CultureInfo.InvariantCulture, $"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 100000 /Root {page.Reference.ObjectNumber} {page.Reference.Generation} R /Prev {signed.Reader.LastXrefOffset} >>\nstartxref\n{file.Length}\n%%EOF\n");
+                var rerooted = PdfDocument.Open([.. file, .. Encoding.ASCII.GetBytes(otherRoot)], ReadOptions);
+                if (!signed.Reader.IsRepaired && !rerooted.Reader!.IsRepaired && rerooted.Trailer[PdfNames.Root] is PdfReference { } newRoot && newRoot.ObjectNumber != root.ObjectNumber)
+                {
+                    FuzzAssert.True(PdfModificationAnalyzer.Compare(signed, rerooted).Exists(item => item is { ObjectNumber: 0, Kind: PdfModificationKind.Other }), "An update gives another catalog, and the modification is not reported");
+                }
+
                 break;
             }
 

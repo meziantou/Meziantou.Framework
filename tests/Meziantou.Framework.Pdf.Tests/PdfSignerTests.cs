@@ -1318,13 +1318,14 @@ public sealed class PdfSignerTests
     [Theory]
     [InlineData("WrongEntry")]
     [InlineData("StreamLengthPastTheEnd")]
+    [InlineData("StreamLengthToTheEndOfTheRevision")]
     [InlineData("WrongObjectStreamEntry")]
     public void AnObjectThatAnUpdateShadowsIsAModification(string attack)
     {
         // A signed revision whose object is not where its cross-reference entry says (another signer kept the entry): the
         // update appends bytes that change the object, without an entry for it
         using var certificate = CreateCertificate("rsa");
-        var (original, shadowed, objectNumber, append) = CreateShadowAttack(attack);
+        var (original, shadowed, objectNumber, append) = CreateShadowAttack(attack, certificate);
         var certified = CertifyThenReplaceOriginal(original, shadowed, certificate);
         Assert.True(PdfSignatureVerifier.Verify(certified).Single().IsValid);
 
@@ -1342,11 +1343,12 @@ public sealed class PdfSignerTests
     [Theory]
     [InlineData("WrongEntry")]
     [InlineData("StreamLengthPastTheEnd")]
+    [InlineData("StreamLengthToTheEndOfTheRevision")]
     [InlineData("WrongObjectStreamEntry")]
     public void TheSignerRewritesAFileWhoseObjectsAppendedBytesCanChange(string attack)
     {
         using var certificate = CreateCertificate("rsa");
-        var (_, shadowed, _, append) = CreateShadowAttack(attack);
+        var (_, shadowed, _, append) = CreateShadowAttack(attack, certificate);
         var certified = PdfSigner.Sign(PdfDocument.Open(shadowed), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.NoChanges });
 
         // The file is saved whole: every object is at its entry, and the bytes the attack appends do not change it
@@ -1363,11 +1365,131 @@ public sealed class PdfSignerTests
         Assert.Empty(signature.Modifications);
     }
 
+    [Theory]
+    [InlineData("Root")]
+    [InlineData("ID")]
+    [InlineData("Encrypt")]
+    public void AnUpdateThatChangesTheTrailerIsAModification(string entry)
+    {
+        using var certificate = CreateCertificate("rsa");
+        var (certified, attacked, options) = CreateTrailerAttack(entry, certificate);
+        Assert.True(PdfSignatureVerifier.Verify(certified, options).Single().IsValid);
+
+        var signature = PdfSignatureVerifier.Verify(attacked, options).Single();
+        Assert.True(signature.IsDocumentIntact);
+        Assert.False(signature.AreModificationsPermitted);
+        Assert.Contains(signature.Modifications, modification => modification is { ObjectNumber: 0, Kind: PdfModificationKind.Other });
+    }
+
+    [Fact]
+    public void AnUpdateThatKeepsTheTrailerIsNotAModificationOfTheTrailer()
+    {
+        // An update of the library changes the second part of the identifier only
+        using var certificate = CreateCertificate("rsa");
+        var certified = PdfSigner.Sign(CreateTwoPages(), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.FormFillingAndAnnotations });
+        var document = PdfDocument.Open(certified);
+        document.Pages[0].Annotations.AddLink(new PdfRectangle(20, 20, 30, 30), new Uri("https://example.com/"));
+        var changed = SaveIncremental(document);
+        Assert.NotEqual(GetTrailerEntry(certified, PdfNames.ID), GetTrailerEntry(changed, PdfNames.ID));
+
+        var signature = PdfSignatureVerifier.Verify(changed).Single();
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.DoesNotContain(signature.Modifications, modification => modification.ObjectNumber == 0);
+    }
+
+    [Fact]
+    public void AnObjectReplacedByAnotherGenerationIsAModification()
+    {
+        // The update defines the object 5 with the generation 1: the references "5 0 R" of the signed revision resolve to
+        // the null object, and the content of the page is removed
+        using var certificate = CreateCertificate("rsa");
+        var certified = PdfSigner.Sign(CreateTwoPages(), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.FormFillingAndAnnotations });
+        var root = (PdfReference)PdfDocument.Open(certified).Trailer[PdfNames.Root]!;
+
+        var changed = HandWrittenPdf.AppendUpdate(certified, [(5, "null")], $"<< /Size 1000 /Root {root.ObjectNumber} 0 R /Prev {{prev}} >>", generation: 1);
+        Assert.Null(PdfDocument.Open(changed).Pages[1].Dictionary.Get<PdfStream>(PdfNames.Contents));
+
+        AssertIsForbidden(changed);
+        Assert.Contains(PdfSignatureVerifier.Verify(changed).Single().Modifications, modification => modification is { ObjectNumber: 5, Kind: PdfModificationKind.Other, IsNewObject: false });
+    }
+
+    /// <summary>
+    /// Creates a certified file and an update that only changes its trailer: another catalog that the signed revision
+    /// already has (unreferenced), another first part of the identifier, or another encryption dictionary with the same keys.
+    /// </summary>
+    private static (byte[] Certified, byte[] Attacked, PdfReadOptions? Options) CreateTrailerAttack(string entry, X509Certificate2 certificate)
+    {
+        var signatureOptions = new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.NoChanges };
+        switch (entry)
+        {
+            case "Root":
+            {
+                // The object 50 is a catalog whose page tree is another one: it must reference the form and the
+                // certification the signature adds, whose numbers are found by signing the file once
+                var first = PdfSigner.Sign(PdfDocument.Open(CreateFile("<< >>")), signatureOptions);
+                var catalog = PdfDocument.Open(first).Catalog;
+                var form = (PdfReference)catalog[PdfNames.AcroForm]!;
+                var docMdp = (PdfReference)catalog.Get<PdfDictionary>(PdfName.Create("Perms"))![PdfName.Create("DocMDP")]!;
+                var certified = PdfSigner.Sign(PdfDocument.Open(CreateFile(string.Create(CultureInfo.InvariantCulture, $"<< /Type /Catalog /Pages 7 0 R /AcroForm {form.ObjectNumber} 0 R /Perms << /DocMDP {docMdp.ObjectNumber} 0 R >> >>"))), signatureOptions);
+                Assert.Equal(form.ObjectNumber, ((PdfReference)PdfDocument.Open(certified).Catalog[PdfNames.AcroForm]!).ObjectNumber);
+
+                var attacked = HandWrittenPdf.AppendUpdate(certified, [], $"<< /Size 1000 /Root 50 0 R /Prev {{prev}} /ID {GetTrailerEntry(certified, PdfNames.ID)} >>");
+                Assert.Null(PdfDocument.Open(certified).Pages[0].Dictionary[PdfNames.Contents]);
+                Assert.NotNull(PdfDocument.Open(attacked).Pages[0].Dictionary[PdfNames.Contents]);
+                return (certified, attacked, null);
+            }
+
+            case "ID":
+            {
+                var certified = PdfSigner.Sign(CreateTwoPages(), signatureOptions);
+                var attacked = HandWrittenPdf.AppendUpdate(certified, [], $"<< /Size 1000 /Root 1 0 R /Prev {{prev}} /ID [<00112233445566778899AABBCCDDEEFF> <00112233445566778899AABBCCDDEEFF>] >>");
+                return (certified, attacked, null);
+            }
+
+            case "Encrypt":
+            {
+                // The update gives a copy of the encryption dictionary: the keys are the same, the encryption is another object
+                var options = new PdfReadOptions { Password = "user" };
+                var document = CreateTwoPages();
+                document.Encryption = new PdfEncryption("user", "owner") { Algorithm = PdfEncryptionAlgorithm.AesWith128BitKey };
+                var certified = PdfSigner.Sign(PdfDocument.Open(document.ToByteArray(), options), signatureOptions);
+                var encrypt = Serialize(PdfReference.ResolveIfReference(PdfDocument.Open(certified, options).Trailer[PdfNames.Encrypt]!));
+                var attacked = HandWrittenPdf.AppendUpdate(certified, [], $"<< /Size 1000 /Root 1 0 R /Prev {{prev}} /ID {GetTrailerEntry(certified, PdfNames.ID, options)} /Encrypt {encrypt} >>");
+                Assert.Equal(GetContent(PdfDocument.Open(certified, options)).GetDecodedData(), GetContent(PdfDocument.Open(attacked, options)).GetDecodedData());
+                return (certified, attacked, options);
+            }
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(entry));
+        }
+
+        static byte[] CreateFile(string alternateCatalog) => new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .Add(7, "<< /Type /Pages /Kids [8 0 R] /Count 1 >>")
+            .Add(8, "<< /Type /Page /Parent 7 0 R /MediaBox [0 0 100 100] /Contents 9 0 R >>")
+            .Add(9, HandWrittenPdf.Stream("1 0 0 rg 0 0 100 100 re f"))
+            .Add(50, alternateCatalog)
+            .ToArray();
+    }
+
+    /// <summary>Gets an entry of the trailer of a file, written as in a file.</summary>
+    private static string GetTrailerEntry(byte[] file, PdfName key, PdfReadOptions? options = null) => Serialize(PdfDocument.Open(file, options).Trailer[key]!);
+
+    private static string Serialize(PdfObject value)
+    {
+        var writer = new Writing.PdfByteWriter(64);
+        Writing.PdfObjectSerializer.Write(writer, value, Writing.ReferenceWriter.Identity);
+        return Encoding.Latin1.GetString(writer.WrittenSpan);
+    }
+
     /// <summary>
     /// Creates a file whose objects are where their entries say, the same file where an object is not (with the same
-    /// length), and the update that changes this object in the second one without a cross-reference entry.
+    /// length), and the update that changes this object in the second one without a cross-reference entry. The length of
+    /// the file the certificate signs depends on the certificate.
     /// </summary>
-    private static (byte[] Original, byte[] Shadowed, int ObjectNumber, Func<byte[], byte[]> Append) CreateShadowAttack(string attack)
+    private static (byte[] Original, byte[] Shadowed, int ObjectNumber, Func<byte[], byte[]> Append) CreateShadowAttack(string attack, X509Certificate2 certificate)
     {
         const string Replacement = "1 0 0 rg 0 0 100 100 re f";
         static string Trailer(byte[] file) => $"<< /Size 1000 /Root {((PdfReference)PdfDocument.Open(file).Trailer[PdfNames.Root]!).ObjectNumber} 0 R /Prev {{prev}} >>";
@@ -1398,6 +1520,19 @@ public sealed class PdfSignerTests
                     padding = padding.PadRight(dataStart + Length - file.Length) + "\nendstream\nendobj\n";
                     return HandWrittenPdf.AppendUpdate([.. file, .. Encoding.Latin1.GetBytes(padding)], [], Trailer(file));
                 });
+            }
+
+            case "StreamLengthToTheEndOfTheRevision":
+            {
+                // The /Length of the content of the page ends at the end of the signed revision: the endstream keyword after
+                // it is missing there, and its data ends at its first endstream keyword. The update starts with the keyword:
+                // the /Length is right, and the data runs to the end of the signed revision
+                const string Content = "0 0 10 10 re f";
+                var original = CreateTwoPagesFile(HandWrittenPdf.Stream(Content).Replace("/Length 14", "/Length 0000000014", StringComparison.Ordinal)).ToArray();
+                var revisionLength = PdfSigner.Sign(PdfDocument.Open(original), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.NoChanges }).Length;
+                var length = revisionLength - Encoding.Latin1.GetString(original).IndexOf(Content, StringComparison.Ordinal);
+                var shadowed = CreateTwoPagesFile(HandWrittenPdf.Stream(Content).Replace("/Length 14", "/Length " + length.ToString("D10", CultureInfo.InvariantCulture), StringComparison.Ordinal)).ToArray();
+                return (original, shadowed, 5, file => HandWrittenPdf.AppendUpdate([.. file, .. "\nendstream\nendobj\n"u8], [], Trailer(file)));
             }
 
             case "WrongObjectStreamEntry":

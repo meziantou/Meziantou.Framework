@@ -89,6 +89,14 @@ internal sealed class PdfModificationAnalyzer
     {
         var result = new List<PdfModification>();
 
+        // The trailer is no object: an update that changes the catalog, the encryption or the identifier of the file changes
+        // the document without changing the cross-reference entry of an object. It is reported as the object 0, which is
+        // always free (7.5.4)
+        if (IsTrailerChanged())
+        {
+            result.Add(new PdfModification(0, PdfModificationKind.Other, fieldName: null, isNewObject: false));
+        }
+
         // An entry whose offset did not change locates the same object in both revisions only when the signed revision has
         // the object at this offset, and its bytes do not depend on the end of the revision: otherwise the bytes of an
         // update change the object (the last object of this number, a stream whose /Length goes past the revision)
@@ -116,11 +124,12 @@ internal sealed class PdfModificationAnalyzer
             }
         }
 
-        // The objects the current document no longer has
+        // The objects the current document no longer has. An object of another generation with the same number removes the
+        // signed one too: the references to the signed object resolve to the null object (7.3.10)
         foreach (var entry in _signed.Objects.Entries.Where(entry => entry.State is not IndirectObjectState.Free))
         {
             var number = entry.Reference.ObjectNumber;
-            if (_current.Objects.GetEntry(number) is null or { State: IndirectObjectState.Free })
+            if (_current.Objects.GetEntry(number) is not { State: not IndirectObjectState.Free } current || current.Reference.Generation != entry.Reference.Generation)
             {
                 result.Add(new PdfModification(number, PdfModificationKind.Other, _signedMap.Known.TryGetValue(number, out var known) ? known.FieldName : null, isNewObject: false));
             }
@@ -138,6 +147,38 @@ internal sealed class PdfModificationAnalyzer
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the trailer of the current document gives another catalog (/Root, 7.5.5), another
+    /// encryption (/Encrypt, 7.6), or another first part of the identifier of the file (/ID, 14.4) than the signed revision:
+    /// another catalog is another document, even made of objects of the signed revision, and the keys of an encrypted file
+    /// are computed from its encryption dictionary and from the first part of its identifier (7.6.4.3.2), so that the
+    /// strings and the streams of the objects whose entries did not change are read differently. The second part of the
+    /// identifier changes with each update (14.4), and a file without identifier that is not encrypted may get one.
+    /// </summary>
+    private bool IsTrailerChanged()
+    {
+        var signed = _signed.Trailer;
+        var current = _current.Trailer;
+        if (!AreSameEntry(signed[PdfNames.Root], current[PdfNames.Root]) || !AreSameEntry(signed[PdfNames.Encrypt], current[PdfNames.Encrypt]))
+            return true;
+
+        var signedId = GetFirstId(signed);
+        if (signedId is null && signed[PdfNames.Encrypt] is null or PdfNull)
+            return false;
+
+        return !(signedId ?? []).AsSpan().SequenceEqual(GetFirstId(current) ?? []);
+
+        static byte[]? GetFirstId(PdfDictionary trailer) => trailer.GetResolved(PdfNames.ID) is PdfArray ids && ids.TryGetResolved<PdfString>(0, out var first) ? first.Span.ToArray() : null;
+
+        static bool AreSameEntry(PdfObject? left, PdfObject? right) => (left, right) switch
+        {
+            (null or PdfNull, null or PdfNull) => true,
+            (PdfReference leftReference, PdfReference rightReference) => leftReference.ObjectNumber == rightReference.ObjectNumber && leftReference.Generation == rightReference.Generation,
+            (null or PdfNull or PdfReference, _) or (_, null or PdfNull or PdfReference) => false,
+            _ => AreEqual(left, right),
+        };
     }
 
     /// <summary>Gets a value indicating whether an object stream was written again after the signed revision: its objects may have changed although their cross-reference entries did not.</summary>

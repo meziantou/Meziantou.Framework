@@ -169,9 +169,10 @@ internal sealed class HandWrittenPdf
 
     /// <summary>
     /// Appends an incremental update to a file: objects, a cross-reference table of these objects and a trailer with /Prev.
-    /// The objects of <paramref name="unlisted"/> are appended before them, without an entry in the table.
+    /// The objects of <paramref name="unlisted"/> are appended before them, without an entry in the table. The objects
+    /// and their entries have the generation <paramref name="generation"/>.
     /// </summary>
-    public static byte[] AppendUpdate(byte[] original, IEnumerable<(int Number, string Body)> objects, string trailer, IEnumerable<(int Number, string Body)>? unlisted = null)
+    public static byte[] AppendUpdate(byte[] original, IEnumerable<(int Number, string Body)> objects, string trailer, IEnumerable<(int Number, string Body)>? unlisted = null, int generation = 0)
     {
         var output = new MemoryStream();
         output.Write(original);
@@ -186,14 +187,14 @@ internal sealed class HandWrittenPdf
         foreach (var (number, body) in objects)
         {
             offsets.Add((number, output.Length));
-            Write(output, string.Create(CultureInfo.InvariantCulture, $"{number} 0 obj\n{body}\nendobj\n"));
+            Write(output, string.Create(CultureInfo.InvariantCulture, $"{number} {generation} obj\n{body}\nendobj\n"));
         }
 
         var xrefOffset = output.Length;
         Write(output, offsets.Count == 0 ? "xref\n0 1\n0000000000 65535 f \n" : "xref\n");
         foreach (var (number, offset) in offsets.OrderBy(o => o.Number))
         {
-            Write(output, string.Create(CultureInfo.InvariantCulture, $"{number} 1\n{offset:D10} 00000 n \n"));
+            Write(output, string.Create(CultureInfo.InvariantCulture, $"{number} 1\n{offset:D10} {generation:D5} n \n"));
         }
 
         Write(output, "trailer\n" + trailer.Replace("{prev}", prev, StringComparison.Ordinal) + "\n");

@@ -38,8 +38,9 @@ internal sealed class PdfObjectParser
     public bool StreamEndsAfterWindow { get; private set; }
 
     /// <summary>
-    /// Gets a value indicating whether the /Length of a stream goes past the end of the input: its data ends at its
-    /// endstream keyword, and the bytes appended to the file can make the /Length right.
+    /// Gets a value indicating whether the /Length of a stream goes past the end of the input, or the bytes after its
+    /// /Length are cut short by the end of the input: its data ends at its endstream keyword, and the bytes appended to
+    /// the file can make the /Length right.
     /// </summary>
     public bool StreamLengthPastEnd { get; private set; }
 
@@ -199,7 +200,8 @@ internal sealed class PdfObjectParser
 
             // The keyword that follows the data, after an optional end of line (7.3.8.1)
             var end = start + declaredLength;
-            var after = GetBytesAfter(end, MaxWhitespaceAfterStream + 16);
+            const int LookAhead = MaxWhitespaceAfterStream + 16;
+            var after = GetBytesAfter(end, LookAhead);
             var whitespace = 0;
             while (whitespace < after.Length && PdfLexer.IsWhitespace(after[whitespace]))
             {
@@ -222,6 +224,14 @@ internal sealed class PdfObjectParser
                 SetStreamData(stream, start, (int)declaredLength);
                 MoveTo(end + whitespace);
                 return;
+            }
+
+            // The input ends before the bytes that decide whether the /Length is right: the data ends at the endstream
+            // keyword below, and bytes appended to the file (an incremental update that starts with the endstream keyword)
+            // make the data end at the /Length instead
+            if (after.Length + whitespace < LookAhead)
+            {
+                StreamLengthPastEnd = true;
             }
         }
 

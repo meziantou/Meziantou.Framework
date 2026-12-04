@@ -60,8 +60,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
             var hooks = CreateObject();
             Adapter.Set(hooks, Key("interfaces"), interfaces);
-            Adapter.Set(hooks, Key("intrinsics"), Intrinsics);
-            Adapter.Set(hooks, Key("internals"), Agent.CryptoInternals ??= EvaluateBuiltIn("new WeakMap()"));
+            Adapter.Set(hooks, Key("intrinsics"), BuiltInIntrinsics);
+            Adapter.Set(hooks, Key("internals"), Agent.CryptoInternals ??= CreateInternalSlotMap());
             Adapter.Set(hooks, Key("SharedArrayBuffer"), SharedArrayBufferConstructor ?? Adapter.Undefined);
             Adapter.Set(hooks, Key("isSecureContext"), Adapter.FromBoolean(IsSecureContext));
 

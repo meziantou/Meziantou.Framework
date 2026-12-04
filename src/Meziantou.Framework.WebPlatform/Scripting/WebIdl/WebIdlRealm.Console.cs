@@ -40,13 +40,13 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         var console = Adapter.CreateObject(Adapter.CreateObject(ObjectPrototype));
         Adapter.DefineOwnProperty(console, Adapter.GetWellKnownSymbol(JsWellKnownSymbol.ToStringTag), JsPropertyDescriptor<TValue>.Data(Key("console"), writable: false, enumerable: false, configurable: true));
 
-        // The intrinsics used by the formatter, got before the scripts can replace them
-        _consoleString = EvaluateBuiltIn("String");
-        _consoleParseInt = EvaluateBuiltIn("parseInt");
-        _consoleParseFloat = EvaluateBuiltIn("parseFloat");
-        _consoleIsView = EvaluateBuiltIn("ArrayBuffer.isView");
-        _consoleObjectToString = EvaluateBuiltIn("Object.prototype.toString");
-        _consoleError = EvaluateBuiltIn("Error");
+        // The intrinsics used by the formatter, read when the realm was created (the console object is created on first access, after the scripts may have replaced them)
+        _consoleString = GetIntrinsic("String_");
+        _consoleParseInt = GetIntrinsic("parseInt");
+        _consoleParseFloat = GetIntrinsic("parseFloat");
+        _consoleIsView = GetIntrinsic("ArrayBufferIsView");
+        _consoleObjectToString = GetIntrinsic("objectToString");
+        _consoleError = GetIntrinsic("Error_");
 
         // The operations of the namespace: every argument is optional, so their length is 0
         void Define(string name, Action<ReadOnlySpan<TValue>> steps)

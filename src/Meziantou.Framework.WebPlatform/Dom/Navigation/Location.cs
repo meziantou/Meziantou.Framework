@@ -30,7 +30,7 @@ public sealed class Location
     internal Window Window => _window;
 
     /// <summary>https://html.spec.whatwg.org/multipage/nav-history-apis.html#relevant-document</summary>
-    private Document? RelevantDocument => _window.BrowsingContext?.Document;
+    internal Document? RelevantDocument => _window.BrowsingContext?.Document;
 
     /// <summary>
     /// https://html.spec.whatwg.org/multipage/nav-history-apis.html#concept-location-url. As in the browsers, the URL of a

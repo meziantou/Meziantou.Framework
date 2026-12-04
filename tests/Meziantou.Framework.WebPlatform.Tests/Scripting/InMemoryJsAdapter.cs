@@ -375,6 +375,10 @@ internal readonly struct InMemoryJsAdapter(InMemoryRealm realm) : IJsAdapter<InM
         "Object.prototype" => ((InMemoryRealm)realm).ObjectPrototype,
         "Function.prototype" => ((InMemoryRealm)realm).FunctionPrototype,
         "Array.prototype" => ((InMemoryRealm)realm).ArrayPrototype,
+
+        // The intrinsics of the scripts of the implementation (Intrinsics.js), read when a realm is created: the scripts
+        // themselves (Fetch.js...) cannot run in this adapter
+        _ when code.StartsWith("// The intrinsics used by the scripts of the implementation", StringComparison.Ordinal) => new InMemoryObject(prototype: null),
         _ => throw new NotSupportedException("The in-memory adapter does not evaluate JavaScript code: " + code),
     };
 

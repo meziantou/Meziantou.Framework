@@ -119,7 +119,6 @@ internal sealed class JsAudioWorkletProcessCall<TAdapter, TValue>(WebIdlRealm<TA
     private TValue?[][] _inputArrays = [];
     private TValue?[][] _outputArrays = [];
     private TValue?[] _parameterArrays = [];
-    private TValue? _freeze;
 
     public override void Prepare(int[] inputChannels, int[] outputChannels, string[] parameterNames, int[] parameterLengths, int frames)
     {
@@ -209,11 +208,7 @@ internal sealed class JsAudioWorkletProcessCall<TAdapter, TValue>(WebIdlRealm<TA
         return false;
     }
 
-    private TValue Freeze(TValue value)
-    {
-        _freeze ??= realm.EvaluateBuiltIn("Object.freeze");
-        return realm.Adapter.Call(_freeze, realm.Adapter.Undefined, [value]);
-    }
+    private TValue Freeze(TValue value) => realm.Freeze(value);
 
     /// <summary>Creates the frozen array of the frozen arrays of the Float32Arrays of the channels.</summary>
     private (TValue Array, TValue?[][] Channels) CreateChannelArrays(int[] channels)

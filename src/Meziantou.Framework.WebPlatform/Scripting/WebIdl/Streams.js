@@ -11,75 +11,38 @@
   'use strict';
 
   // ------------------------------------------------------------------------------------------------------------------
-  // Intrinsics: captured when the realm is created (Intrinsics.js), the page may have replaced the properties of the
-  // global object and of the built-in objects since
+  // Intrinsics
   // ------------------------------------------------------------------------------------------------------------------
 
-  const intrinsics = hooks.intrinsics;
-  const apply = intrinsics['Reflect.apply'];
-  const ownKeys = intrinsics['Reflect.ownKeys'];
-  const ObjectCreate = intrinsics['Object.create'];
-  const defineProperty = intrinsics['Object.defineProperty'];
-  const getOwnPropertyDescriptor = intrinsics['Object.getOwnPropertyDescriptor'];
-  const getPrototypeOf = intrinsics['Object.getPrototypeOf'];
-  const ObjectPrototype = intrinsics['Object.prototype'];
+  // The intrinsics of the realm, read when the realm was created (Intrinsics.js): the page may have patched the global
+  // object before this script is evaluated
+  const {
+    apply, ownKeys, ObjectCreate, ObjectPrototype, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, MathMin, MathMax, MathTrunc,
+    NumberIsNaN, DateNow, TypeError_, RangeError_, Promise_, promiseThen, promiseReject: promiseRejectFunction, weakMapGet, weakMapSet,
+    Set_, SymbolAsyncIterator, SymbolIterator, SymbolToStringTag, ArrayBuffer_, arrayBufferSlice, arrayBufferByteLength,
+    arrayBufferDetached, arrayBufferResizable, arrayBufferTransfer, Uint8Array_, DataView_, typedArrayPrototype, typedArrayName,
+    typedArrayBuffer, typedArrayByteOffset, typedArrayByteLength, typedArrayLength, typedArraySet, dataViewBuffer, dataViewByteOffset,
+    dataViewByteLength, typedArrayConstructors, stringCharCodeAt: StringPrototypeCharCodeAt,
+  } = hooks.intrinsics;
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
-  const MathMin = intrinsics['Math.min'];
-  const MathTrunc = intrinsics['Math.trunc'];
-  const NumberIsInteger = intrinsics['Number.isInteger'];
-  const TypeError_ = intrinsics.TypeError;
-  const RangeError_ = intrinsics.RangeError;
-  const Promise_ = intrinsics.Promise;
-  const promiseThen = intrinsics['Promise.prototype.then'];
-  const promiseRejectFunction = intrinsics['Promise.reject'];
-  const WeakMap_ = intrinsics.WeakMap;
-  const weakMapGet = intrinsics['WeakMap.prototype.get'];
-  const weakMapSet = intrinsics['WeakMap.prototype.set'];
-  const SymbolAsyncIterator = intrinsics['Symbol.asyncIterator'];
-  const SymbolIterator = intrinsics['Symbol.iterator'];
-  const SymbolToStringTag = intrinsics['Symbol.toStringTag'];
-  const ArrayBuffer_ = intrinsics.ArrayBuffer;
-  const arrayBufferSlice = intrinsics['ArrayBuffer.prototype.slice'];
-  const arrayBufferByteLength = intrinsics['get ArrayBuffer.prototype.byteLength'];
-  const arrayBufferDetached = intrinsics['get ArrayBuffer.prototype.detached'];
-  const arrayBufferResizable = intrinsics['get ArrayBuffer.prototype.resizable'];
-  const arrayBufferTransfer = intrinsics['ArrayBuffer.prototype.transfer'];
   // %SharedArrayBuffer% (the global object has no SharedArrayBuffer property when the agent cluster is not cross-origin isolated)
-  const sharedArrayBufferByteLength = typeof hooks.SharedArrayBuffer === 'function' ? intrinsics['get SharedArrayBuffer.prototype.byteLength'] : null;
-  const Uint8Array_ = intrinsics.Uint8Array;
-  const DataView_ = intrinsics.DataView;
-  const typedArrayPrototype = intrinsics['%TypedArray%.prototype'];
-  const typedArrayName = intrinsics['get %TypedArray%.prototype[@@toStringTag]'];
-  const typedArrayBuffer = intrinsics['get %TypedArray%.prototype.buffer'];
-  const typedArrayByteOffset = intrinsics['get %TypedArray%.prototype.byteOffset'];
-  const typedArrayByteLength = intrinsics['get %TypedArray%.prototype.byteLength'];
-  const typedArrayLength = intrinsics['get %TypedArray%.prototype.length'];
-  const typedArraySet = intrinsics['%TypedArray%.prototype.set'];
-  const dataViewBuffer = intrinsics['get DataView.prototype.buffer'];
-  const dataViewByteOffset = intrinsics['get DataView.prototype.byteOffset'];
-  const dataViewByteLength = intrinsics['get DataView.prototype.byteLength'];
+  const sharedArrayBufferByteLength = typeof hooks.SharedArrayBuffer === 'function' ? getter(hooks.SharedArrayBuffer.prototype, 'byteLength') : null;
   const AsyncIteratorPrototype = getPrototypeOf(getPrototypeOf(async function* () {}).prototype);
-  const typedArrayConstructors = ObjectCreate(null);
   const elementSizes = ObjectCreate(null);
-  const typedArrayKinds = [['Int8Array', 1], ['Uint8Array', 1], ['Uint8ClampedArray', 1], ['Int16Array', 2], ['Uint16Array', 2], ['Int32Array', 4], ['Uint32Array', 4], ['Float16Array', 2], ['Float32Array', 4], ['Float64Array', 8], ['BigInt64Array', 8], ['BigUint64Array', 8]];
-  for (let i = 0; i < typedArrayKinds.length; i++) {
-    const name = typedArrayKinds[i][0];
-    if (typeof intrinsics[name] === 'function') {
-      typedArrayConstructors[name] = intrinsics[name];
-      elementSizes[name] = typedArrayKinds[i][1];
-    }
+  const typedArraySizes = [['Int8Array', 1], ['Uint8Array', 1], ['Uint8ClampedArray', 1], ['Int16Array', 2], ['Uint16Array', 2], ['Int32Array', 4], ['Uint32Array', 4], ['Float16Array', 2], ['Float32Array', 4], ['Float64Array', 8], ['BigInt64Array', 8], ['BigUint64Array', 8]];
+  for (let i = 0; i < typedArraySizes.length; i++) {
+    const name = typedArraySizes[i][0];
+    if (typedArrayConstructors[name] !== undefined) elementSizes[name] = typedArraySizes[i][1];
   }
 
-  const { AbortController: AbortController_, AbortSignal: AbortSignal_, TextEncoder: TextEncoder_, TextDecoder: TextDecoder_ } = hooks.interfaces;
-  const abortControllerSignal = getter(AbortController_.prototype, 'signal');
-  const abortControllerAbort = AbortController_.prototype.abort;
-  const abortSignalAborted = getter(AbortSignal_.prototype, 'aborted');
-  const abortSignalReason = getter(AbortSignal_.prototype, 'reason');
+  const { AbortController: AbortController_, TextDecoder: TextDecoder_ } = hooks.interfaces;
+  // The original members of the interfaces (not the properties of the prototypes, which the page can replace)
+  const {
+    'AbortController.signal': abortControllerSignal, 'AbortController.abort': abortControllerAbort, 'AbortSignal.aborted': abortSignalAborted,
+    'AbortSignal.reason': abortSignalReason, 'TextDecoder.encoding': textDecoderEncoding, 'TextDecoder.fatal': textDecoderFatal,
+    'TextDecoder.ignoreBOM': textDecoderIgnoreBOM, 'TextDecoder.decode': textDecoderDecode,
+  } = hooks.members;
   const addAbortAlgorithm = hooks.addAbortAlgorithm;
-  const textDecoderEncoding = getter(TextDecoder_.prototype, 'encoding');
-  const textDecoderFatal = getter(TextDecoder_.prototype, 'fatal');
-  const textDecoderIgnoreBOM = getter(TextDecoder_.prototype, 'ignoreBOM');
-  const textDecoderDecode = TextDecoder_.prototype.decode;
 
   // ------------------------------------------------------------------------------------------------------------------
   // Internal slots
@@ -114,32 +77,31 @@
     return record;
   }
 
-  // Appends an item to an array of this script without [[Set]]: the setters that the page may define on Array.prototype or
-  // Object.prototype do not see the item
-  const append = (list, item) => { defineProperty(list, list.length, { __proto__: null, value: item, writable: true, enumerable: true, configurable: true }); };
-
-  // A FIFO list (the queues and the lists of requests of the specification). The items are stored in an object without
-  // prototype, and the fields are defined by the class: the setters that the page may define on Object.prototype or
-  // Array.prototype do not see them.
+  // A FIFO list (the queues and the lists of requests of the specification)
   class List {
-    items = ObjectCreate(null);
-    head = 0;
-    tail = 0;
+    constructor() {
+      this.items = [];
+      this.head = 0;
+    }
 
-    get size() { return this.tail - this.head; }
+    get size() { return this.items.length - this.head; }
 
-    append(item) { this.items[this.tail++] = item; }
+    append(item) { this.items[this.items.length] = item; }
 
     peek() { return this.items[this.head]; }
 
     shift() {
-      if (this.head === this.tail) return undefined;
       const item = this.items[this.head];
-      delete this.items[this.head];
+      this.items[this.head] = undefined;
       this.head++;
-      if (this.head === this.tail) {
+      if (this.head === this.items.length) {
+        this.items = [];
         this.head = 0;
-        this.tail = 0;
+      } else if (this.head >= 1024) {
+        const items = [];
+        for (let i = this.head; i < this.items.length; i++) items[items.length] = this.items[i];
+        this.items = items;
+        this.head = 0;
       }
 
       return item;
@@ -147,7 +109,7 @@
 
     toArray() {
       const result = [];
-      for (let i = this.head; i < this.tail; i++) append(result, this.items[i]);
+      for (let i = this.head; i < this.items.length; i++) result[result.length] = this.items[i];
       return result;
     }
   }
@@ -1445,11 +1407,11 @@
         const error = apply(abortSignalReason, signal, []);
         const actions = [];
         if (!preventAbort) {
-          append(actions, () => (dest.state === 'writable' ? writableStreamAbort(dest, error) : promiseResolvedWith(undefined)));
+          actions[actions.length] = () => (dest.state === 'writable' ? writableStreamAbort(dest, error) : promiseResolvedWith(undefined));
         }
 
         if (!preventCancel) {
-          append(actions, () => (source.state === 'readable' ? readableStreamCancel(source, error) : promiseResolvedWith(undefined)));
+          actions[actions.length] = () => (source.state === 'readable' ? readableStreamCancel(source, error) : promiseResolvedWith(undefined));
         }
 
         shutdownWithAnAction(() => {
@@ -1994,7 +1956,7 @@
       const pullIntoDescriptor = controller.pendingPullIntos.peek();
       if (readableByteStreamControllerFillPullIntoDescriptorFromQueue(controller, pullIntoDescriptor)) {
         readableByteStreamControllerShiftPendingPullInto(controller);
-        append(filledPullIntos, pullIntoDescriptor);
+        filledPullIntos[filledPullIntos.length] = pullIntoDescriptor;
       }
     }
 
@@ -2094,7 +2056,7 @@
     if (readableStreamHasBYOBReader(stream)) {
       const filledPullIntos = [];
       while (filledPullIntos.length < readableStreamGetNumReadIntoRequests(stream)) {
-        append(filledPullIntos, readableByteStreamControllerShiftPendingPullInto(controller));
+        filledPullIntos[filledPullIntos.length] = readableByteStreamControllerShiftPendingPullInto(controller);
       }
 
       for (const pullIntoDescriptor of filledPullIntos) readableByteStreamControllerCommitPullIntoDescriptor(stream, pullIntoDescriptor);
@@ -3711,7 +3673,7 @@
             return;
           }
 
-          append(chunks, cloneAsUint8Array(chunk));
+          chunks[chunks.length] = cloneAsUint8Array(chunk);
           length += apply(typedArrayByteLength, chunk, []);
           readLoop();
         },
@@ -4035,10 +3997,6 @@
   // calls the callbacks given to its functions from a task of the event loop of the global object. The handles of the
   // sessions and of the streams are opaque objects of the library.
   const wtHooks = hooks.webTransport;
-  const MathFloor = Math.floor;
-  const NumberIsNaN = Number.isNaN;
-  const ArrayIsArray = Array.isArray;
-  const DateNow = Date.now;
 
   // The defaults of the user agent for the queues of datagrams (https://w3c.github.io/webtransport/#datagram-duplex-stream-create)
   const defaultIncomingDatagramsHighWaterMark = 1024;
@@ -4563,7 +4521,6 @@
 
   defineInterface(WebTransportDatagramDuplexStream, 'WebTransportDatagramDuplexStream', { createWritable: 0 });
 
-  const MathMax = Math.max;
 
   // unrestricted double?: null or 0 is no maximum age, a negative value or NaN is a RangeError
   function convertMaxAge(value) {
@@ -4694,7 +4651,7 @@
     const abortAlgorithm = () => promiseResolvedWith(undefined);
     const controller = createObject(realm, 'WritableStreamDefaultController');
     setUpWritableStreamDefaultController(stream, controller, () => undefined, writeAlgorithm, closeAlgorithm, abortAlgorithm, 1, () => 1);
-    append(duplex.writables, stream);
+    duplex.writables[duplex.writables.length] = stream;
     return stream;
   }
 
@@ -4742,7 +4699,6 @@
     return true;
   }
 
-  const StringPrototypeCharCodeAt = String.prototype.charCodeAt;
 
   function convertStringSequence(value, context) {
     if (value === undefined) return [];
@@ -4751,7 +4707,7 @@
     if (typeof iteratorMethod !== 'function') throw new TypeError_(`${context} is not iterable`);
     const result = [];
     for (const item of { [SymbolIterator]: () => apply(iteratorMethod, value, []) }) {
-      append(result, `${item}`);
+      result[result.length] = `${item}`;
     }
 
     return result;
@@ -4774,7 +4730,7 @@
       const hash = ObjectCreate(null);
       hash.algorithm = algorithm;
       hash.value = copyWebSocketMessageBytes(hashValue);
-      append(result, hash);
+      result[result.length] = hash;
     }
 
     return result;
@@ -4995,7 +4951,6 @@
 
   defineInterface(WebTransport, 'WebTransport', { constructor: 1, exportKeyingMaterial: 3 });
 
-  const Set_ = Set;
 
   // https://w3c.github.io/webtransport/#dom-webtransport-createbidirectionalstream and createUnidirectionalStream
   function createStream(object, options, bidirectional, name) {

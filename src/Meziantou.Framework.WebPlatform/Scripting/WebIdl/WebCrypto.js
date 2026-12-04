@@ -12,50 +12,20 @@
   'use strict';
 
   // ------------------------------------------------------------------------------------------------------------------
-  // Intrinsics: captured when the realm is created (Intrinsics.js), the page may have replaced the properties of the
-  // global object and of the built-in objects since
+  // Intrinsics
   // ------------------------------------------------------------------------------------------------------------------
 
-  const intrinsics = hooks.intrinsics;
-  const apply = intrinsics['Reflect.apply'];
-  const ObjectCreate = intrinsics['Object.create'];
-  const defineProperty = intrinsics['Object.defineProperty'];
-  const getOwnPropertyDescriptor = intrinsics['Object.getOwnPropertyDescriptor'];
-  const getPrototypeOf = intrinsics['Object.getPrototypeOf'];
-  const ownKeys = intrinsics['Reflect.ownKeys'];
+  // The intrinsics of the realm, read when the realm was created (Intrinsics.js): the page may have patched the global
+  // object before this script is evaluated
+  const {
+    apply, ObjectCreate, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, ownKeys, TypeError_, Promise_, weakMapGet, weakMapSet,
+    SymbolIterator, SymbolToStringTag, ArrayBuffer_, Array_, Uint8Array_, arrayBufferByteLength, typedArrayName, typedArrayBuffer,
+    typedArrayByteOffset, typedArrayByteLength, typedArraySet, typedArraySlice, dataViewBuffer, dataViewByteOffset, dataViewByteLength,
+    arrayPush, arrayIncludes, JSONParse, JSONStringify, NumberIsNaN, MathTrunc, MathFloor, StringFromCharCode, stringCharCodeAt, BigInt_,
+  } = hooks.intrinsics;
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
-  const TypeError_ = intrinsics.TypeError;
-  const Promise_ = intrinsics.Promise;
-  const weakMapGet = intrinsics['WeakMap.prototype.get'];
-  const weakMapSet = intrinsics['WeakMap.prototype.set'];
-  const SymbolIterator = intrinsics['Symbol.iterator'];
-  const SymbolToStringTag = intrinsics['Symbol.toStringTag'];
-  const ArrayBuffer_ = intrinsics.ArrayBuffer;
-  const Array_ = intrinsics.Array;
-  const BigInt_ = intrinsics.BigInt;
-  const Uint8Array_ = intrinsics.Uint8Array;
-  const arrayBufferByteLength = intrinsics['get ArrayBuffer.prototype.byteLength'];
   // %SharedArrayBuffer% (the global object has no SharedArrayBuffer property when the agent cluster is not cross-origin isolated)
-  const sharedArrayBufferByteLength = typeof hooks.SharedArrayBuffer === 'function' ? intrinsics['get SharedArrayBuffer.prototype.byteLength'] : null;
-  const typedArrayPrototype = intrinsics['%TypedArray%.prototype'];
-  const typedArrayName = intrinsics['get %TypedArray%.prototype[@@toStringTag]'];
-  const typedArrayBuffer = intrinsics['get %TypedArray%.prototype.buffer'];
-  const typedArrayByteOffset = intrinsics['get %TypedArray%.prototype.byteOffset'];
-  const typedArrayByteLength = intrinsics['get %TypedArray%.prototype.byteLength'];
-  const typedArraySet = intrinsics['%TypedArray%.prototype.set'];
-  const typedArraySlice = intrinsics['%TypedArray%.prototype.slice'];
-  const dataViewBuffer = intrinsics['get DataView.prototype.buffer'];
-  const dataViewByteOffset = intrinsics['get DataView.prototype.byteOffset'];
-  const dataViewByteLength = intrinsics['get DataView.prototype.byteLength'];
-  const arrayPush = intrinsics['Array.prototype.push'];
-  const arrayIncludes = intrinsics['Array.prototype.includes'];
-  const JSONParse = intrinsics['JSON.parse'];
-  const JSONStringify = intrinsics['JSON.stringify'];
-  const NumberIsNaN = intrinsics['Number.isNaN'];
-  const MathTrunc = intrinsics['Math.trunc'];
-  const MathFloor = intrinsics['Math.floor'];
-  const StringFromCharCode = intrinsics['String.fromCharCode'];
-  const stringCharCodeAt = intrinsics['String.prototype.charCodeAt'];
+  const sharedArrayBufferByteLength = typeof hooks.SharedArrayBuffer === 'function' ? getter(hooks.SharedArrayBuffer.prototype, 'byteLength') : null;
 
   const { DOMException: DOMException_, QuotaExceededError: QuotaExceededError_ } = hooks.interfaces;
   const internals = hooks.internals;

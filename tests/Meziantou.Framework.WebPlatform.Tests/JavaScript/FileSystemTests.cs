@@ -21,6 +21,30 @@ public sealed class FileSystemTests : IDisposable
         TestScriptEngines.Dispose(_engine);
     }
 
+    // The asynchronous iterators of a directory keep their states with the intrinsics of the realm, not with the functions of
+    // the global object that the page patched before the interface was created
+    [Fact]
+    public async Task DirectoryIterator_PatchedWeakMap_DoesNotExposeTheStateOfTheIterators()
+    {
+        var document = Load("""
+            <script>
+            (async () => {
+              const states = [];
+              const set = WeakMap.prototype.set;
+              WeakMap.prototype.set = function (key, value) { states.push(value); return set.call(this, key, value); };
+              const root = await navigator.storage.getDirectory();
+              await root.getFileHandle('file.txt', { create: true });
+              const names = [];
+              for await (const name of root.keys()) names.push(name);
+              WeakMap.prototype.set = set;
+              document.title = names.join() + ' | ' + states.filter(state => state !== null && typeof state === 'object' && 'target' in state).length;
+            })().catch(e => { document.title = 'error: ' + e; });
+            </script>
+            """);
+
+        Assert.Equal("file.txt | 0", await WaitForTitleAsync(document));
+    }
+
     private Document Load(string html, string url = "https://example.com/dir/page.html", bool scripting = true, FileSystemBackend? fileSystem = null, StorageOptions? storage = null, WebPlatformFeatures? features = null)
     {
         var context = _contexts.Create(new BrowsingContextOptions

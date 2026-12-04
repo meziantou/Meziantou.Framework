@@ -61,8 +61,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
             var hooks = CreateObject();
             Adapter.Set(hooks, Key("interfaces"), interfaces);
-            Adapter.Set(hooks, Key("intrinsics"), Intrinsics);
-            Adapter.Set(hooks, Key("internals"), Agent.ObservableInternals ??= EvaluateBuiltIn("new WeakMap()"));
+            Adapter.Set(hooks, Key("intrinsics"), BuiltInIntrinsics);
+            Adapter.Set(hooks, Key("internals"), Agent.ObservableInternals ??= CreateInternalSlotMap());
+            Adapter.Set(hooks, Key("members"), GetBuiltInScriptMembers("AbortController.signal", "AbortController.abort", "AbortSignal.aborted", "AbortSignal.reason", "AbortSignal.any", "EventTarget.addEventListener"));
 
             // https://dom.spec.whatwg.org/#abortsignal-add: returns a function that removes the algorithm
             // (https://dom.spec.whatwg.org/#abortsignal-remove). The exceptions of the algorithm are thrown by abort().

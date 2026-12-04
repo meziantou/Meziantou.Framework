@@ -27,15 +27,17 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// <summary>The constructor steps of an interface: returns the new .NET object.</summary>
     internal delegate object ConstructorSteps(WebIdlRealm<TAdapter, TValue> realm, ReadOnlySpan<TValue> arguments);
 
+    private static string? s_intrinsicsScript;
+
     private readonly Dictionary<string, (TValue InterfaceObject, TValue Prototype)> _interfaceObjects = new(StringComparer.Ordinal);
     private TValue? _createPromiseCapability;
     private TValue? _markAsHandled;
     private TValue? _waitForAll;
     private TValue? _jsonParse;
     private TValue? _reflectSet;
+    private TValue? _objectFreeze;
+    private Dictionary<string, object>? _builtInScriptMembers;
     private TValue? _toPrimitiveSymbol;
-    private static string? s_intrinsicsScript;
-    private TValue? _intrinsics;
     private readonly Dictionary<InterfaceBinding<TAdapter, TValue>, TValue> _unforgeableHolders = [];
 
     internal WebIdlRealm(WebIdlAgent<TAdapter, TValue> agent, GlobalScope global, object engineRealm)
@@ -47,6 +49,11 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         Global = Adapter.GetGlobalObject(engineRealm);
         ObjectPrototype = EvaluateBuiltIn("Object.prototype");
         FunctionPrototype = EvaluateBuiltIn("Function.prototype");
+
+        // Read before any script of the page runs: the scripts of the implementation are evaluated later, when the page
+        // may have patched the global object
+        BuiltInIntrinsics = EvaluateBuiltIn(s_intrinsicsScript ??= LoadEmbeddedScript("Meziantou.Framework.WebPlatform.Scripting.WebIdl.Intrinsics.js"));
+        JsRealmIntrinsics.Register(engineRealm, BuiltInIntrinsics);
     }
 
     /// <summary>Gets the bindings of the engine.</summary>
@@ -74,10 +81,23 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     public TValue FunctionPrototype { get; }
 
     /// <summary>
-    /// Gets the intrinsics used by the scripts of the bindings, captured when the realm is created (an object of the realm
-    /// returned by Intrinsics.js, not exposed to the scripts of the page).
+    /// Gets the intrinsics of the realm used by the scripts of the implementation (Intrinsics.js), read when the realm is
+    /// created: a frozen object without prototype, given to the scripts as <c>hooks.intrinsics</c>.
     /// </summary>
-    internal TValue Intrinsics => _intrinsics ?? throw new InvalidOperationException("The realm is not initialized");
+    internal TValue BuiltInIntrinsics { get; }
+
+    /// <summary>
+    /// Creates a WeakMap with the intrinsic constructor of the realm (not the WeakMap property of the global object, which
+    /// the page can replace): the map of the internal slots of the objects of a script of the implementation.
+    /// </summary>
+    internal TValue CreateInternalSlotMap() => Adapter.RunInRealm(EngineRealm, () =>
+    {
+        var constructor = Adapter.Get(BuiltInIntrinsics, Key("WeakMap_"));
+        return Adapter.Construct(constructor, [], constructor);
+    });
+
+    /// <summary>Returns an intrinsic of the realm (a property of the object of Intrinsics.js), read when the realm was created.</summary>
+    internal TValue GetIntrinsic(string name) => Adapter.Get(BuiltInIntrinsics, Key(name));
 
     /// <summary>
     /// Whether the realm is a secure context (https://html.spec.whatwg.org/multipage/webappapis.html#secure-context): the
@@ -140,10 +160,6 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// </summary>
     internal void Initialize()
     {
-        // The realm is initialized before any script of the page runs: the intrinsics of the scripts of the bindings, which
-        // are evaluated when they are first used, are the original ones (see Intrinsics.js)
-        _intrinsics = Adapter.Call(EvaluateBuiltIn(s_intrinsicsScript ??= LoadEmbeddedScript("Meziantou.Framework.WebPlatform.Scripting.WebIdl.Intrinsics.js")), Adapter.Undefined, []);
-
         // https://html.spec.whatwg.org/multipage/webappapis.html#creating-a-new-javascript-realm: the SharedArrayBuffer
         // property is deleted when the agent cluster is not cross-origin isolated (the intrinsic constructor is kept for the
         // structured serialization)
@@ -489,7 +505,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         else if (binding.Name == "DOMException")
         {
             // https://webidl.spec.whatwg.org/#es-DOMException-specialness
-            parentPrototype = EvaluateBuiltIn("Error.prototype");
+            parentPrototype = GetIntrinsic("ErrorPrototype");
         }
 #pragma warning disable WEBPLATEXP0014 // The source phase imports are experimental for the consumers of the package only
         else if ((binding.Flags & InterfaceBindingFlags.ModuleSource) != InterfaceBindingFlags.None && Adapter.GetAbstractModuleSource() is { } abstractModuleSource)
@@ -502,8 +518,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         else if ((binding.Flags & InterfaceBindingFlags.Function) != InterfaceBindingFlags.None)
         {
             // https://webassembly.github.io/js-types/js-api/#exported-functions: WebAssembly.Function extends Function
-            parentInterfaceObject = EvaluateBuiltIn("Function");
-            parentPrototype = EvaluateBuiltIn("Function.prototype");
+            parentInterfaceObject = GetIntrinsic("Function_");
+            parentPrototype = FunctionPrototype;
         }
         else
         {
@@ -659,7 +675,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         }
 
         // Most attributes are never used: their functions are created on first access, in this realm
-        Adapter.DefineLazyAccessorProperty(target, Key(name), new LazyAttribute(this, name, getter, setter, returnsPromise), hasSetter: setter is not null, enumerable, configurable);
+        var attribute = new LazyAttribute(this, name, getter, setter, returnsPromise);
+        RecordBuiltInScriptMember(name, attribute);
+        Adapter.DefineLazyAccessorProperty(target, Key(name), attribute, hasSetter: setter is not null, enumerable, configurable);
     }
 
     /// <summary>The functions of an attribute, created on first access in the realm (one object per attribute, instead of closures).</summary>
@@ -732,7 +750,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     }
 
     /// <summary>The Reflect.set function of the realm.</summary>
-    internal TValue ReflectSet => _reflectSet ??= EvaluateBuiltIn("Reflect.set");
+    internal TValue ReflectSet => _reflectSet ??= GetIntrinsic("ReflectSet");
 
     /// <summary>The this value of an attribute or an operation: the global object when it is undefined or null.</summary>
     private TValue ThisOrGlobal(TValue thisValue) => Adapter.IsUndefined(thisValue) || Adapter.IsNull(thisValue) ? Global : thisValue;
@@ -762,7 +780,54 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         }
 
         // Most operations are never used: their functions are created on first access, in this realm
-        Adapter.DefineLazyDataProperty(target, Key(name), new LazyOperation(this, name, length, operation, ceReactions, returnsPromise), writable: configurable, enumerable, configurable);
+        var lazyOperation = new LazyOperation(this, name, length, operation, ceReactions, returnsPromise);
+        RecordBuiltInScriptMember(name, lazyOperation);
+        Adapter.DefineLazyDataProperty(target, Key(name), lazyOperation, writable: configurable, enumerable, configurable);
+    }
+
+    /// <summary>
+    /// Records a member of an interface whose members the scripts of the implementation call (Fetch.js, Streams.js...): the
+    /// scripts get functions created from the definitions (<see cref="GetBuiltInScriptMembers"/>), not the properties of the
+    /// interface objects and prototypes, which the page can replace before the scripts are evaluated. The names of the
+    /// static and regular members of these interfaces are distinct.
+    /// </summary>
+    private void RecordBuiltInScriptMember(string name, object member)
+    {
+        if (_definingInterface is "Headers" or "AbortSignal" or "AbortController" or "Blob" or "URLSearchParams" or "TextDecoder" or "EventTarget")
+        {
+            (_builtInScriptMembers ??= new(StringComparer.Ordinal))[_definingInterface + "." + name] = member;
+        }
+    }
+
+    /// <summary>
+    /// Returns an object without prototype whose properties are the original functions of members of interfaces (an
+    /// operation, or the getter of an attribute), named <c>Interface.member</c>: the <c>hooks.members</c> of the scripts of
+    /// the implementation. A member that is not exposed is undefined.
+    /// </summary>
+    internal TValue GetBuiltInScriptMembers(params ReadOnlySpan<string> names)
+    {
+        var members = Adapter.CreateObject(Adapter.Null);
+        foreach (var name in names)
+        {
+            Adapter.DefineOwnProperty(members, Key(name), JsPropertyDescriptor<TValue>.Data(GetBuiltInScriptMember(name), writable: false, enumerable: true, configurable: false));
+        }
+
+        return members;
+    }
+
+    /// <summary>Returns the original function of a member of an interface (see <see cref="GetBuiltInScriptMembers"/>).</summary>
+    internal TValue GetBuiltInScriptMember(string name)
+    {
+        // The interface object is created first: it records the members
+        GetInterfaceObject(name[..name.IndexOf('.', StringComparison.Ordinal)]);
+        return _builtInScriptMembers is not null && _builtInScriptMembers.TryGetValue(name, out var member)
+            ? member switch
+            {
+                LazyOperation lazy => lazy.CreateValue(),
+                LazyAttribute attribute => attribute.CreateGetter(),
+                _ => Adapter.Undefined,
+            }
+            : Adapter.Undefined;
     }
 
     /// <summary>The function of an operation, created on first access in the realm (one object per operation, instead of closures).</summary>
@@ -794,16 +859,17 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// <summary>https://webidl.spec.whatwg.org/#es-iterator: the value iterators of the interfaces with indexed properties use the methods of Array.prototype.</summary>
     internal void DefineValueIterator(TValue prototype, bool iterable)
     {
-        var arrayPrototype = EvaluateBuiltIn("Array.prototype");
+        // The intrinsic methods (%Array.prototype.values%...), read when the realm was created: the interface can be created
+        // after the page replaced the methods of Array.prototype
         if (iterable)
         {
-            foreach (var name in new[] { "entries", "keys", "values", "forEach" })
-            {
-                DefineMethod(prototype, Key(name), Adapter.Get(arrayPrototype, Key(name)), enumerable: true);
-            }
+            DefineMethod(prototype, Key("entries"), GetIntrinsic("arrayEntries"), enumerable: true);
+            DefineMethod(prototype, Key("keys"), GetIntrinsic("arrayKeys"), enumerable: true);
+            DefineMethod(prototype, Key("values"), GetIntrinsic("arrayValues"), enumerable: true);
+            DefineMethod(prototype, Key("forEach"), GetIntrinsic("arrayForEach"), enumerable: true);
         }
 
-        DefineMethod(prototype, Adapter.GetWellKnownSymbol(JsWellKnownSymbol.Iterator), Adapter.Get(arrayPrototype, Key("values")), enumerable: false);
+        DefineMethod(prototype, Adapter.GetWellKnownSymbol(JsWellKnownSymbol.Iterator), GetIntrinsic("arrayValues"), enumerable: false);
     }
 
     /// <summary>
@@ -826,39 +892,42 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         // current pairs of the target, so they see the changes made during the iteration. Their prototype is the iterator
         // prototype object of the interface (https://webidl.spec.whatwg.org/#es-iterator-prototype-object).
         var definePairIterators = EvaluateBuiltIn("""
-            (function (prototype, pairAt, name) {
-              const iterators = new WeakMap();
-              const iteratorPrototype = Object.create(Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]())));
-              Object.defineProperty(iteratorPrototype, 'next', { value: { next() {
-                const iterator = iterators.get(Object(this));
-                if (iterator === undefined) throw new TypeError(`next() called on an object that is not a ${name} iterator`);
-                const pair = pairAt.call(iterator.target, iterator.index);
+            (function (intrinsics, prototype, pairAt, name) {
+              // The intrinsics of the realm (Intrinsics.js): the interface can be created after the page patched the global
+              // object (e.g. WeakMap.prototype.get, which would receive the states of the iterators)
+              const { apply, ObjectCreate, Object_, defineProperty, WeakMap_, weakMapGet, weakMapSet, TypeError_, IteratorPrototype, SymbolIterator, SymbolToStringTag } = intrinsics;
+              const iterators = new WeakMap_();
+              const iteratorPrototype = ObjectCreate(IteratorPrototype);
+              defineProperty(iteratorPrototype, 'next', { __proto__: null, value: { next() {
+                const iterator = apply(weakMapGet, iterators, [Object_(this)]);
+                if (iterator === undefined) throw new TypeError_(`next() called on an object that is not a ${name} iterator`);
+                const pair = apply(pairAt, iterator.target, [iterator.index]);
                 if (pair === undefined) return { value: undefined, done: true };
                 iterator.index++;
                 return { value: iterator.kind === 'key' ? pair[0] : iterator.kind === 'value' ? pair[1] : pair, done: false };
               } }.next, writable: true, enumerable: true, configurable: true });
-              Object.defineProperty(iteratorPrototype, Symbol.toStringTag, { value: name + ' Iterator', configurable: true });
+              defineProperty(iteratorPrototype, SymbolToStringTag, { __proto__: null, value: name + ' Iterator', configurable: true });
               const createIterator = (target, kind) => {
-                pairAt.call(target, -1);
-                const iterator = Object.create(iteratorPrototype);
-                iterators.set(iterator, { target, kind, index: 0 });
+                apply(pairAt, target, [-1]);
+                const iterator = ObjectCreate(iteratorPrototype);
+                apply(weakMapSet, iterators, [iterator, { __proto__: null, target, kind, index: 0 }]);
                 return iterator;
               };
-              const define = (name, value) => Object.defineProperty(prototype, name, { value: value, writable: true, enumerable: true, configurable: true });
+              const define = (name, value) => defineProperty(prototype, name, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
               define('entries', { entries() { return createIterator(this, 'key+value'); } }.entries);
               define('keys', { keys() { return createIterator(this, 'key'); } }.keys);
               define('values', { values() { return createIterator(this, 'value'); } }.values);
               define('forEach', { forEach(callback, thisArg = undefined) {
-                let pair = pairAt.call(this, 0);
-                if (typeof callback !== 'function') throw new TypeError('The callback is not a function');
-                for (let i = 0; pair !== undefined; pair = pairAt.call(this, ++i)) {
-                  callback.call(thisArg, pair[1], pair[0], this);
+                let pair = apply(pairAt, this, [0]);
+                if (typeof callback !== 'function') throw new TypeError_('The callback is not a function');
+                for (let i = 0; pair !== undefined; pair = apply(pairAt, this, [++i])) {
+                  apply(callback, thisArg, [pair[1], pair[0], this]);
                 }
               } }.forEach);
-              Object.defineProperty(prototype, Symbol.iterator, { value: prototype.entries, writable: true, enumerable: false, configurable: true });
+              defineProperty(prototype, SymbolIterator, { __proto__: null, value: prototype.entries, writable: true, enumerable: false, configurable: true });
             })
             """);
-        Adapter.Call(definePairIterators, Adapter.Undefined, [prototype, pairAtFunction, Adapter.FromString(binding.Name)]);
+        Adapter.Call(definePairIterators, Adapter.Undefined, [BuiltInIntrinsics, prototype, pairAtFunction, Adapter.FromString(binding.Name)]);
     }
 
     /// <summary>
@@ -938,30 +1007,33 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         }
 
         var define = EvaluateBuiltIn("""
-            (function (prototype, f) {
-              const defineMethod = (name, value) => Object.defineProperty(prototype, name, { value: value, writable: true, enumerable: true, configurable: true });
-              Object.defineProperty(prototype, 'size', { get: Object.getOwnPropertyDescriptor({ get size() { return f.size.call(this); } }, 'size').get, enumerable: true, configurable: true });
-              defineMethod('has', { has(value) { return f.has.call(this, value); } }.has);
+            (function (intrinsics, prototype, f) {
+              // The intrinsics of the realm (Intrinsics.js): the interface can be created after the page patched the global object
+              const { apply, defineProperty, getOwnPropertyDescriptor, TypeError_, SymbolIterator } = intrinsics;
+              const defineMethod = (name, value) => defineProperty(prototype, name, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
+              defineProperty(prototype, 'size', { __proto__: null, get: getOwnPropertyDescriptor({ get size() { return apply(f.size, this, []); } }, 'size').get, enumerable: true, configurable: true });
+              defineMethod('has', { has(value) { return apply(f.has, this, [value]); } }.has);
               const iterate = function* (set, pair) {
-                const next = f.values.call(set);
+                const next = apply(f.values, set, []);
                 for (let value = next(); value !== undefined; value = next()) yield pair ? [value, value] : value;
               };
               defineMethod('values', { values() { return iterate(this, false); } }.values);
               defineMethod('keys', { keys() { return iterate(this, false); } }.keys);
               defineMethod('entries', { entries() { return iterate(this, true); } }.entries);
               defineMethod('forEach', { forEach(callback, thisArg = undefined) {
-                if (typeof callback !== 'function') throw new TypeError('The callback is not a function');
-                for (const value of iterate(this, false)) callback.call(thisArg, value, value, this);
+                if (typeof callback !== 'function') throw new TypeError_('The callback is not a function');
+                const next = apply(f.values, this, []);
+                for (let value = next(); value !== undefined; value = next()) apply(callback, thisArg, [value, value, this]);
               } }.forEach);
               if (f.add) {
-                defineMethod('add', { add(value) { return f.add.call(this, value); } }.add);
-                defineMethod('delete', { delete(value) { return f.delete.call(this, value); } }.delete);
-                defineMethod('clear', { clear() { return f.clear.call(this); } }.clear);
+                defineMethod('add', { add(value) { return apply(f.add, this, [value]); } }.add);
+                defineMethod('delete', { delete(value) { return apply(f.delete, this, [value]); } }.delete);
+                defineMethod('clear', { clear() { return apply(f.clear, this, []); } }.clear);
               }
-              Object.defineProperty(prototype, Symbol.iterator, { value: prototype.values, writable: true, enumerable: false, configurable: true });
+              defineProperty(prototype, SymbolIterator, { __proto__: null, value: prototype.values, writable: true, enumerable: false, configurable: true });
             })
             """);
-        Adapter.Call(define, Adapter.Undefined, [prototype, functions]);
+        Adapter.Call(define, Adapter.Undefined, [BuiltInIntrinsics, prototype, functions]);
     }
 
     /// <summary>
@@ -1060,29 +1132,32 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         }
 
         var define = EvaluateBuiltIn("""
-            (function (prototype, f) {
-              const defineMethod = (name, value) => Object.defineProperty(prototype, name, { value: value, writable: true, enumerable: true, configurable: true });
-              Object.defineProperty(prototype, 'size', { get: Object.getOwnPropertyDescriptor({ get size() { return f.size.call(this); } }, 'size').get, enumerable: true, configurable: true });
+            (function (intrinsics, prototype, f) {
+              // The intrinsics of the realm (Intrinsics.js): the interface can be created after the page patched the global object
+              const { apply, defineProperty, getOwnPropertyDescriptor, TypeError_, SymbolIterator } = intrinsics;
+              const defineMethod = (name, value) => defineProperty(prototype, name, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
+              defineProperty(prototype, 'size', { __proto__: null, get: getOwnPropertyDescriptor({ get size() { return apply(f.size, this, []); } }, 'size').get, enumerable: true, configurable: true });
               const iterate = function* (map, kind) {
-                const next = f.entries.call(map);
+                const next = apply(f.entries, map, []);
                 for (let entry = next(); entry !== undefined; entry = next()) yield kind === 'key' ? entry[0] : kind === 'value' ? entry[1] : entry;
               };
               defineMethod('entries', { entries() { return iterate(this, 'key+value'); } }.entries);
               defineMethod('keys', { keys() { return iterate(this, 'key'); } }.keys);
               defineMethod('values', { values() { return iterate(this, 'value'); } }.values);
               defineMethod('forEach', { forEach(callback, thisArg = undefined) {
-                if (typeof callback !== 'function') throw new TypeError('The callback is not a function');
-                for (const [key, value] of iterate(this, 'key+value')) callback.call(thisArg, value, key, this);
+                if (typeof callback !== 'function') throw new TypeError_('The callback is not a function');
+                const next = apply(f.entries, this, []);
+                for (let entry = next(); entry !== undefined; entry = next()) apply(callback, thisArg, [entry[1], entry[0], this]);
               } }.forEach);
-              defineMethod('get', { get(key) { return f.get.call(this, key); } }.get);
-              defineMethod('has', { has(key) { return f.has.call(this, key); } }.has);
-              if (f.set) defineMethod('set', { set(key, value) { return f.set.call(this, key, value); } }.set);
-              if (f.delete) defineMethod('delete', { delete(key) { return f.delete.call(this, key); } }.delete);
-              if (f.clear) defineMethod('clear', { clear() { return f.clear.call(this); } }.clear);
-              Object.defineProperty(prototype, Symbol.iterator, { value: prototype.entries, writable: true, enumerable: false, configurable: true });
+              defineMethod('get', { get(key) { return apply(f.get, this, [key]); } }.get);
+              defineMethod('has', { has(key) { return apply(f.has, this, [key]); } }.has);
+              if (f.set) defineMethod('set', { set(key, value) { return apply(f.set, this, [key, value]); } }.set);
+              if (f.delete) defineMethod('delete', { delete(key) { return apply(f.delete, this, [key]); } }.delete);
+              if (f.clear) defineMethod('clear', { clear() { return apply(f.clear, this, []); } }.clear);
+              defineProperty(prototype, SymbolIterator, { __proto__: null, value: prototype.entries, writable: true, enumerable: false, configurable: true });
             })
             """);
-        Adapter.Call(define, Adapter.Undefined, [prototype, functions]);
+        Adapter.Call(define, Adapter.Undefined, [BuiltInIntrinsics, prototype, functions]);
     }
 
     /// <summary>Runs the getter of a static attribute (e.g. CSS.highlights) with the window of the realm as the current global object.</summary>
@@ -1182,8 +1257,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         }
         catch (Exception ex) when (Adapter.TryGetThrownValue(ex, out TValue? reason))
         {
-            var promiseConstructor = Adapter.Get(Global, Key("Promise"));
-            return Adapter.Call(Adapter.Get(promiseConstructor, Key("reject")), promiseConstructor, [reason]);
+            return Adapter.Call(_promiseReject ??= GetIntrinsic("rejectPromise"), Adapter.Undefined, [reason]);
         }
     }
 
@@ -1195,8 +1269,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         }
         catch (Exception ex) when (Adapter.TryGetThrownValue(ex, out TValue? reason))
         {
-            var promiseConstructor = Adapter.Get(Global, Key("Promise"));
-            return Adapter.Call(Adapter.Get(promiseConstructor, Key("reject")), promiseConstructor, [reason]);
+            return Adapter.Call(_promiseReject ??= GetIntrinsic("rejectPromise"), Adapter.Undefined, [reason]);
         }
     }
 
@@ -1426,7 +1499,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         if (binding.Name == "Location")
         {
             Adapter.OrdinaryDefineOwnProperty(instance, Key("valueOf"), JsPropertyDescriptor<TValue>.Data(Adapter.Get(ObjectPrototype, Key("valueOf")), writable: false, enumerable: false, configurable: false));
-            Adapter.OrdinaryDefineOwnProperty(instance, _toPrimitiveSymbol ??= EvaluateBuiltIn("Symbol.toPrimitive"), JsPropertyDescriptor<TValue>.Data(Adapter.Undefined, writable: false, enumerable: false, configurable: false));
+            Adapter.OrdinaryDefineOwnProperty(instance, _toPrimitiveSymbol ??= GetIntrinsic("SymbolToPrimitive"), JsPropertyDescriptor<TValue>.Data(Adapter.Undefined, writable: false, enumerable: false, configurable: false));
         }
     }
 
@@ -1636,10 +1709,19 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         }
 
         var window = target as Dom.Window ?? ((Dom.Location)target).Window;
-        if (Agent.CurrentRealm is not { } currentRealm || ReferenceEquals(currentRealm.GlobalScope, window) || Document.IsSameOriginDomain(currentRealm.GlobalScope.EnvironmentDocument, window.Document))
+        if (Agent.CurrentRealm is not { } currentRealm)
             return;
 
-        throw currentRealm.ToJsException(new DomException("Blocked a frame from accessing a cross-origin frame", "SecurityError"));
+        var callerDocument = currentRealm.GlobalScope.EnvironmentDocument;
+        if (!ReferenceEquals(currentRealm.GlobalScope, window) && !Document.IsSameOriginDomain(callerDocument, window.Document))
+            throw currentRealm.ToJsException(new DomException("Blocked a frame from accessing a cross-origin frame", "SecurityError"));
+
+        // The members of a Location object (https://html.spec.whatwg.org/multipage/nav-history-apis.html#the-location-interface)
+        // also check its relevant Document: the active document of the browsing context of the window, which is another
+        // document when the document of the window is not the active one (e.g. it is in the back/forward cache, and the
+        // browsing context navigated to another origin)
+        if (target is Dom.Location { RelevantDocument: { } relevantDocument } && !ReferenceEquals(relevantDocument, callerDocument) && !Document.IsSameOriginDomain(callerDocument, relevantDocument))
+            throw currentRealm.ToJsException(new DomException("Blocked a frame from accessing a cross-origin frame", "SecurityError"));
     }
 
     // ----------------------------------------------------------------------------------------------------------------
@@ -1654,7 +1736,17 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
     /// <summary>Creates an error object of this realm (e.g. <c>TypeError</c>).</summary>
     public TValue CreateError(string constructorName, string message)
-        => Adapter.Construct(Adapter.Get(Global, Key(constructorName)), [Adapter.FromString(message)], Adapter.Get(Global, Key(constructorName)));
+    {
+        // The intrinsic constructor (e.g. %TypeError%), not the property of the global object, which the page can replace;
+        // a constructor that is not an intrinsic of Intrinsics.js is the property of the global object
+        var constructor = GetIntrinsic(constructorName + "_");
+        if (!Adapter.IsCallable(constructor))
+        {
+            constructor = Adapter.Get(Global, Key(constructorName));
+        }
+
+        return Adapter.Construct(constructor, [Adapter.FromString(message)], constructor);
+    }
 
     /// <summary>Converts a .NET exception thrown by the DOM to the JavaScript exception a browser would throw.</summary>
     public Exception ToJsException(Exception exception)
@@ -1702,7 +1794,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         {
             try
             {
-                _jsonParse ??= EvaluateBuiltIn("JSON.parse");
+                _jsonParse ??= GetIntrinsic("JSONParse");
                 jsonValue = Adapter.RunInRealm(EngineRealm, () => Adapter.Call(_jsonParse, Adapter.Undefined, [Adapter.FromString(json.Text)]));
             }
             catch (Exception ex) when (Adapter.TryGetThrownValue(ex, out _))
@@ -1962,7 +2054,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     }
 
     /// <summary>Freezes an object (<c>Object.freeze</c>), e.g. an element of a frozen array that the specification freezes.</summary>
-    internal TValue Freeze(TValue value) => Adapter.Call(EvaluateBuiltIn("Object.freeze"), Adapter.Undefined, [value]);
+    internal TValue Freeze(TValue value) => Adapter.Call(_objectFreeze ??= GetIntrinsic("ObjectFreeze"), Adapter.Undefined, [value]);
 
     /// <summary>Converts a task to a promise (https://webidl.spec.whatwg.org/#es-promise).</summary>
     internal TValue ToPromise(Task task) => ToPromiseCore(task, () => Adapter.Undefined);
@@ -1984,20 +2076,21 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
         if (task.IsCompleted)
         {
-            var promiseConstructor = Adapter.Get(Global, Key("Promise"));
+            // The intrinsic %Promise% (not the Promise property of the global object, which the page can replace)
+            var rejectPromise = _promiseReject ??= GetIntrinsic("rejectPromise");
             TValue result;
             if (task.IsFaulted)
             {
                 var reason = ToJsError(task.Exception!.InnerException!);
-                result = Adapter.RunInRealm(EngineRealm, () => Adapter.Call(Adapter.Get(promiseConstructor, Key("reject")), promiseConstructor, [reason]));
+                result = Adapter.RunInRealm(EngineRealm, () => Adapter.Call(rejectPromise, Adapter.Undefined, [reason]));
             }
             else if (task.IsCanceled)
             {
-                result = Adapter.Call(Adapter.Get(promiseConstructor, Key("reject")), promiseConstructor, [CreateError("Error", "The operation was canceled")]);
+                result = Adapter.Call(rejectPromise, Adapter.Undefined, [CreateError("Error", "The operation was canceled")]);
             }
             else
             {
-                result = Adapter.Call(Adapter.Get(promiseConstructor, Key("resolve")), promiseConstructor, [ConvertResult()]);
+                result = Adapter.Call(_promiseResolve ??= GetIntrinsic("resolvePromise"), Adapter.Undefined, [ConvertResult()]);
             }
 
             if (PromiseSlots.Contains(task))
@@ -2011,7 +2104,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
         // A pending task: the promise is resolved when the task completes (e.g. customElements.whenDefined())
 
-        _createPromiseCapability ??= EvaluateBuiltIn("(function () { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return [promise, resolve, reject]; })");
+        _createPromiseCapability ??= GetIntrinsic("createPromiseCapability");
         var capability = Adapter.Call(_createPromiseCapability, Adapter.Undefined, []);
         var promise = Adapter.Get(capability, Key("0"));
         var resolve = Adapter.Get(capability, Key("1"));
@@ -2060,7 +2153,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         if (!PromiseSlots.IsMarkedAsHandled(task))
             return;
 
-        _markAsHandled ??= EvaluateBuiltIn("(function (promise) { Promise.prototype.then.call(promise, undefined, () => {}); })");
+        _markAsHandled ??= GetIntrinsic("markAsHandled");
         Adapter.Call(_markAsHandled, Adapter.Undefined, [promise]);
     }
 
@@ -2070,34 +2163,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// </summary>
     internal void WaitForAll(IReadOnlyList<object?> values, Action successSteps, Action<object?> failureSteps)
     {
-        _waitForAll ??= EvaluateBuiltIn("""
-            (function () {
-              const then = Promise.prototype.then;
-              const resolve = Promise.resolve.bind(Promise);
-              const reject = Promise.reject.bind(Promise);
-              return function (values, rejected, success, failure) {
-                const total = values.length;
-                if (total === 0) {
-                  then.call(resolve(), () => success());
-                  return;
-                }
-
-                let fulfilledCount = 0;
-                let isRejected = false;
-                for (let i = 0; i < total; i++) {
-                  const promise = rejected[i] ? reject(values[i]) : resolve(values[i]);
-                  then.call(promise, () => {
-                    fulfilledCount++;
-                    if (fulfilledCount === total) success();
-                  }, reason => {
-                    if (isRejected) return;
-                    isRejected = true;
-                    failure(reason);
-                  });
-                }
-              };
-            })()
-            """);
+        _waitForAll ??= GetIntrinsic("waitForAll");
 
         var items = new TValue[values.Count];
         var rejected = new TValue[values.Count];
@@ -2140,7 +2206,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// <summary>Defines a legacy callback interface object (https://webidl.spec.whatwg.org/#legacy-callback-interface-object), e.g. NodeFilter.</summary>
     internal void DefineLegacyCallbackInterface(string name, (string Name, TValue Value)[] constants)
     {
-        var interfaceObject = EvaluateBuiltIn($"({{ {name}() {{ throw new TypeError(\"Illegal constructor\"); }} }}).{name}");
+        // A method (it is not a constructor) that throws the intrinsic %TypeError% (the interface object can be called after the
+        // page replaced the TypeError property of the global object)
+        var interfaceObject = Adapter.Call(EvaluateBuiltIn($"(function (TypeError) {{ return ({{ {name}() {{ throw new TypeError(\"Illegal constructor\"); }} }}).{name}; }})"), Adapter.Undefined, [GetIntrinsic("TypeError_")]);
         foreach (var (constantName, value) in constants)
         {
             Adapter.DefineOwnProperty(interfaceObject, Key(constantName), JsPropertyDescriptor<TValue>.Data(value, writable: false, enumerable: true, configurable: false));

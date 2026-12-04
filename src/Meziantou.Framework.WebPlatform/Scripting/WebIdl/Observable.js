@@ -10,51 +10,28 @@
   'use strict';
 
   // ------------------------------------------------------------------------------------------------------------------
-  // Intrinsics: captured when the realm is created (Intrinsics.js), the page may have replaced the properties of the
-  // global object and of the built-in objects since
+  // Intrinsics
   // ------------------------------------------------------------------------------------------------------------------
 
-  const intrinsics = hooks.intrinsics;
-  const apply = intrinsics['Reflect.apply'];
-  const ownKeys = intrinsics['Reflect.ownKeys'];
-  const ObjectCreate = intrinsics['Object.create'];
-  const defineProperty = intrinsics['Object.defineProperty'];
-  const getOwnPropertyDescriptor = intrinsics['Object.getOwnPropertyDescriptor'];
+  // The intrinsics of the realm, read when the realm was created (Intrinsics.js): the page may have patched the global
+  // object before this script is evaluated
+  const {
+    apply, ownKeys, ObjectCreate, defineProperty, getOwnPropertyDescriptor, MathTrunc, TypeError_, RangeError_, Promise_, promiseThen,
+    promiseReject: promiseRejectFunction, weakMapGet, weakMapSet, arrayPush, arraySlice, arrayIndexOf, arraySplice, SymbolAsyncIterator,
+    SymbolIterator, SymbolToStringTag, Error_, stringSplit, stringTrim, stringSlice, stringStartsWith, stringEndsWith, stringLastIndexOf,
+    NumberParseInt,
+  } = hooks.intrinsics;
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
-  const MathTrunc = intrinsics['Math.trunc'];
-  const TypeError_ = intrinsics.TypeError;
-  const RangeError_ = intrinsics.RangeError;
-  const Promise_ = intrinsics.Promise;
-  const promiseThen = intrinsics['Promise.prototype.then'];
-  const promiseRejectFunction = intrinsics['Promise.reject'];
-  const weakMapGet = intrinsics['WeakMap.prototype.get'];
-  const weakMapSet = intrinsics['WeakMap.prototype.set'];
-  const arrayPush = intrinsics['Array.prototype.push'];
-  const arraySlice = intrinsics['Array.prototype.slice'];
-  const arrayIndexOf = intrinsics['Array.prototype.indexOf'];
-  const arraySplice = intrinsics['Array.prototype.splice'];
-  const SymbolAsyncIterator = intrinsics['Symbol.asyncIterator'];
-  const SymbolIterator = intrinsics['Symbol.iterator'];
-  const SymbolToStringTag = intrinsics['Symbol.toStringTag'];
 
-  const { AbortController: AbortController_, AbortSignal: AbortSignal_, EventTarget: EventTarget_ } = hooks.interfaces;
-  const abortControllerSignal = getter(AbortController_.prototype, 'signal');
-  const abortControllerAbort = AbortController_.prototype.abort;
-  const abortSignalAborted = getter(AbortSignal_.prototype, 'aborted');
-  const abortSignalReason = getter(AbortSignal_.prototype, 'reason');
-  const abortSignalAny = AbortSignal_.any;
-  const addEventListener = EventTarget_.prototype.addEventListener;
+  const { AbortController: AbortController_, AbortSignal: AbortSignal_ } = hooks.interfaces;
+  // The original members of the interfaces (not the properties of the prototypes, which the page can replace)
+  const {
+    'AbortController.signal': abortControllerSignal, 'AbortController.abort': abortControllerAbort, 'AbortSignal.aborted': abortSignalAborted,
+    'AbortSignal.reason': abortSignalReason, 'AbortSignal.any': abortSignalAny, 'EventTarget.addEventListener': addEventListener,
+  } = hooks.members;
   const addAbortAlgorithm = hooks.addAbortAlgorithm;
   const hostReportException = hooks.reportException;
   const isFullyActive = hooks.isFullyActive;
-  const Error_ = intrinsics.Error;
-  const stringSplit = intrinsics['String.prototype.split'];
-  const stringTrim = intrinsics['String.prototype.trim'];
-  const stringSlice = intrinsics['String.prototype.slice'];
-  const stringStartsWith = intrinsics['String.prototype.startsWith'];
-  const stringEndsWith = intrinsics['String.prototype.endsWith'];
-  const stringLastIndexOf = intrinsics['String.prototype.lastIndexOf'];
-  const NumberParseInt = intrinsics['Number.parseInt'];
 
   // https://html.spec.whatwg.org/multipage/webappapis.html#report-an-exception: the host locates an error object where it
   // was created, and another value at the first frame of the stack that is in a script (this script has no URL)

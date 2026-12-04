@@ -80,9 +80,11 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 return Adapter.Get(Adapter.Get(namespaceObject, arguments[1]), Key("prototype"));
             });
             var createErrors = Adapter.Call(EvaluateBuiltIn("""
-                (function (realmPrototype) {
+                (function (intrinsics, realmPrototype) {
                   'use strict';
-                  const { construct, defineProperty, setPrototypeOf } = Reflect;
+                  // The intrinsics of the realm (Intrinsics.js): the namespace is created on first use, after the page may have
+                  // replaced the properties of the global object (e.g. Error)
+                  const { ReflectConstruct: construct, defineProperty, ReflectSetPrototypeOf: setPrototypeOf, ObjectCreate, Error_: Error, ErrorPrototype } = intrinsics;
                   const create = (name) => {
                     const constructor = { [name]: function (message, options) {
                       // OrdinaryCreateFromConstructor(newTarget, "%NativeError.prototype%"): the prototype is read before the message is converted
@@ -93,18 +95,18 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                       setPrototypeOf(error, prototype);
                       return error;
                     } }[name];
-                    defineProperty(constructor, 'length', { value: 1, writable: false, enumerable: false, configurable: true });
-                    const prototype = Object.create(Error.prototype);
-                    defineProperty(prototype, 'constructor', { value: constructor, writable: true, enumerable: false, configurable: true });
-                    defineProperty(prototype, 'message', { value: '', writable: true, enumerable: false, configurable: true });
-                    defineProperty(prototype, 'name', { value: name, writable: true, enumerable: false, configurable: true });
-                    defineProperty(constructor, 'prototype', { value: prototype, writable: false, enumerable: false, configurable: false });
+                    defineProperty(constructor, 'length', { __proto__: null, value: 1, writable: false, enumerable: false, configurable: true });
+                    const prototype = ObjectCreate(ErrorPrototype);
+                    defineProperty(prototype, 'constructor', { __proto__: null, value: constructor, writable: true, enumerable: false, configurable: true });
+                    defineProperty(prototype, 'message', { __proto__: null, value: '', writable: true, enumerable: false, configurable: true });
+                    defineProperty(prototype, 'name', { __proto__: null, value: name, writable: true, enumerable: false, configurable: true });
+                    defineProperty(constructor, 'prototype', { __proto__: null, value: prototype, writable: false, enumerable: false, configurable: false });
                     setPrototypeOf(constructor, Error);
                     return constructor;
                   };
                   return [create('CompileError'), create('LinkError'), create('RuntimeError')];
                 })
-                """), Adapter.Undefined, [realmPrototype]);
+                """), Adapter.Undefined, [BuiltInIntrinsics, realmPrototype]);
             _wasmCompileError = Adapter.Get(createErrors, Key("0"));
             _wasmLinkError = Adapter.Get(createErrors, Key("1"));
             _wasmRuntimeError = Adapter.Get(createErrors, Key("2"));
@@ -363,7 +365,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// <summary>Creates a promise of this realm, and its resolving functions.</summary>
     private (TValue Promise, TValue Resolve, TValue Reject) CreateWasmPromise()
     {
-        _createPromiseCapability ??= EvaluateBuiltIn("(function () { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return [promise, resolve, reject]; })");
+        _createPromiseCapability ??= GetIntrinsic("createPromiseCapability");
         var capability = Adapter.Call(_createPromiseCapability, Adapter.Undefined, []);
         return (Adapter.Get(capability, Key("0")), Adapter.Get(capability, Key("1")), Adapter.Get(capability, Key("2")));
     }
@@ -481,7 +483,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
     private bool IsTypeError(TValue value)
     {
-        var typeError = Adapter.Get(Global, Key("TypeError"));
+        var typeError = GetIntrinsic("TypeError_");
         return Adapter.IsObject(value) && Adapter.IsObject(typeError) && Adapter.ToBoolean(Adapter.Call(_wasmIsInstance ??= EvaluateBuiltIn("(function (value, constructor) { return value instanceof constructor; })"), Adapter.Undefined, [value, typeError]));
     }
 
@@ -521,7 +523,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             Adapter.DefineOwnProperty(exportsObject, Key(name), JsPropertyDescriptor<TValue>.Data(exportValue, writable: true, enumerable: true, configurable: true));
         }
 
-        _wasmObjectFreeze ??= EvaluateBuiltIn("Object.freeze");
+        _wasmObjectFreeze ??= GetIntrinsic("ObjectFreeze");
         Adapter.Call(_wasmObjectFreeze, Adapter.Undefined, [exportsObject]);
         return exportsObject;
     }
@@ -657,7 +659,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             ? Adapter.CreateGrowableSharedArrayBuffer(dataBlock, (_, newByteLength) => ResizeWasmMemoryBuffer(memoryObject, newByteLength))
             : Adapter.CreateFixedLengthSharedArrayBuffer(dataBlock, byteLength))
             ?? throw CreateTypeError("The script engine cannot create a SharedArrayBuffer of the bytes of a memory");
-        _wasmObjectFreeze ??= EvaluateBuiltIn("Object.freeze");
+        _wasmObjectFreeze ??= GetIntrinsic("ObjectFreeze");
         Adapter.Call(_wasmObjectFreeze, Adapter.Undefined, [buffer]);
         if (!resizable)
         {
@@ -931,7 +933,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 if (!Adapter.IsCallable(method))
                     throw CreateTypeError("The results of the function are not iterable");
 
-                _wasmIterableToList ??= EvaluateBuiltIn("(function (iterable, method) { const result = []; for (const value of { [Symbol.iterator]() { return method.call(iterable); } }) result.push(value); return result; })");
+                _wasmIterableToList ??= GetIntrinsic("iterableToList");
                 var list = Adapter.Call(_wasmIterableToList, Adapter.Undefined, [ret, method]);
                 var length = (int)Adapter.ToNumber(Adapter.Get(list, Key("length")));
                 if (length != resultTypes.Length)
@@ -1099,10 +1101,12 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         if (state.GcObjects.TryGetValue(gcObject, out var existing))
             return (TValue)existing;
 
-        _wasmCreateGcObject ??= EvaluateBuiltIn("""
-            (function () {
+        _wasmCreateGcObject ??= Adapter.Call(EvaluateBuiltIn("""
+            (function (intrinsics) {
               'use strict';
+              const { Proxy_, ObjectPreventExtensions, ObjectCreate, TypeError_ } = intrinsics;
               const handler = {
+                __proto__: null,
                 getPrototypeOf() { return null; },
                 setPrototypeOf() { return false; },
                 isExtensible() { return false; },
@@ -1111,13 +1115,13 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 defineProperty() { return false; },
                 has() { return false; },
                 get() { return undefined; },
-                set() { throw new TypeError('The properties of a WebAssembly object cannot be set'); },
-                deleteProperty() { throw new TypeError('The properties of a WebAssembly object cannot be deleted'); },
+                set() { throw new TypeError_('The properties of a WebAssembly object cannot be set'); },
+                deleteProperty() { throw new TypeError_('The properties of a WebAssembly object cannot be deleted'); },
                 ownKeys() { return []; },
               };
-              return function () { return new Proxy(Object.preventExtensions(Object.create(null)), handler); };
-            })()
-            """);
+              return function () { return new Proxy_(ObjectPreventExtensions(ObjectCreate(null)), handler); };
+            })
+            """), Adapter.Undefined, [BuiltInIntrinsics]);
         var result = Adapter.RunInRealm(EngineRealm, () => Adapter.Call(_wasmCreateGcObject, Adapter.Undefined, []));
         state.GcObjects.AddOrUpdate(gcObject, result);
         state.GcObjectAddresses.AddOrUpdate(result, gcObject);
@@ -1180,26 +1184,40 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         if (_wasmStreaming is null)
         {
             var fetch = Features.FetchEnabled ? GetFetch() : Adapter.Undefined;
-            var response = Features.FetchEnabled ? Adapter.Get(fetch, Key("Response")) : Adapter.Undefined;
             var create = EvaluateBuiltIn("""
-                (function (internals, arrayBuffer, headersGet) {
+                (function (intrinsics, internals, arrayBuffer, headersGet) {
                   'use strict';
-                  const apply = Reflect.apply;
-                  const weakMapGet = WeakMap.prototype.get;
-                  const then = Promise.prototype.then;
-                  const resolve = Promise.resolve.bind(Promise);
+                  // The intrinsics of the realm (Intrinsics.js): WebAssembly.compileStreaming() can be called after the page
+                  // patched the global object (e.g. WeakMap.prototype.get, which would receive the map of the internal slots
+                  // of the Request and Response objects)
+                  const { apply, weakMapGet, promiseThen: then, resolvePromise: resolve, TypeError_, stringCharCodeAt, stringSlice } = intrinsics;
+                  const isSpaceOrTab = (mimeType, index) => { const c = apply(stringCharCodeAt, mimeType, [index]); return c === 0x09 || c === 0x20; };
+                  // The essence of the MIME type, in ASCII lowercase (https://mimesniff.spec.whatwg.org/#mime-type-essence)
+                  const isWasmMimeType = (mimeType) => {
+                    let start = 0;
+                    let end = mimeType.length;
+                    while (start < end && isSpaceOrTab(mimeType, start)) start++;
+                    while (end > start && isSpaceOrTab(mimeType, end - 1)) end--;
+                    const expected = 'application/wasm';
+                    if (end - start !== expected.length) return false;
+                    for (let i = 0; i < expected.length; i++) {
+                      const c = apply(stringCharCodeAt, mimeType, [start + i]);
+                      if ((c >= 0x41 && c <= 0x5A ? c + 0x20 : c) !== apply(stringCharCodeAt, expected, [i])) return false;
+                    }
+
+                    return true;
+                  };
                   // https://webassembly.github.io/spec/web-api/#compile-a-potential-webassembly-response: the bytes of the response
                   return function (source, onBytes, onError) {
                     apply(then, resolve(source), [(unwrappedSource) => {
                       const record = internals !== null && ((typeof unwrappedSource === 'object' && unwrappedSource !== null) || typeof unwrappedSource === 'function') ? apply(weakMapGet, internals, [unwrappedSource]) : undefined;
-                      if (record === undefined || record.kind !== 'Response') return onError(new TypeError('The argument is not a Response'));
-                      let mimeType = apply(headersGet, record.headers, ['Content-Type']);
-                      if (mimeType === null) return onError(new TypeError("The response has no 'Content-Type' header"));
-                      mimeType = mimeType.replace(/^[\t ]+|[\t ]+$/g, '');
-                      if (mimeType.toLowerCase() !== 'application/wasm') return onError(new TypeError("The 'Content-Type' of the response is not 'application/wasm'"));
+                      if (record === undefined || record.kind !== 'Response') return onError(new TypeError_('The argument is not a Response'));
+                      const mimeType = apply(headersGet, record.headers, ['Content-Type']);
+                      if (mimeType === null) return onError(new TypeError_("The response has no 'Content-Type' header"));
+                      if (!isWasmMimeType(mimeType)) return onError(new TypeError_("The 'Content-Type' of the response is not 'application/wasm'"));
                       const response = record.response;
-                      if (response.type !== 'basic' && response.type !== 'cors' && response.type !== 'default') return onError(new TypeError('The response is not CORS-same-origin'));
-                      if (response.status < 200 || response.status > 299) return onError(new TypeError('The status of the response is not an ok status'));
+                      if (response.type !== 'basic' && response.type !== 'cors' && response.type !== 'default') return onError(new TypeError_('The response is not CORS-same-origin'));
+                      if (response.status < 200 || response.status > 299) return onError(new TypeError_('The status of the response is not an ok status'));
                       let bodyPromise;
                       try {
                         bodyPromise = apply(arrayBuffer, unwrappedSource, []);
@@ -1213,9 +1231,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 """);
             _wasmStreaming = Adapter.Call(create, Adapter.Undefined,
             [
+                BuiltInIntrinsics,
                 Agent.FetchInternals ?? Adapter.Null,
-                Adapter.IsObject(response) ? Adapter.Get(Adapter.Get(response, Key("prototype")), Key("arrayBuffer")) : Adapter.Undefined,
-                Adapter.Get(GetPrototype("Headers"), Key("get")),
+                Features.FetchEnabled ? Adapter.Get(Adapter.Get(fetch, Key("cacheSupport")), Key("responseArrayBuffer")) : Adapter.Undefined,
+                GetBuiltInScriptMember("Headers.get"),
             ]);
         }
 

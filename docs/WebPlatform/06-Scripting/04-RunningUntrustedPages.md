@@ -63,9 +63,12 @@ The library implements the security model of the browsers between the pages: the
 security policies (`Content-Security-Policy`), the sandboxed frames, mixed content and Trusted Types. They protect the
 pages from each other; they do not protect your process from a page.
 
-Some interfaces of the platform, such as `fetch()`, `Request`, `Response`, the streams and the Cache API, are written in
-JavaScript and run in the realm of the page. A page cannot use them to get around these protections by replacing the
-built-in functions (for example `Reflect.apply` or `Array.prototype`) before they are first used: they use the built-in
-functions of the realm as they were before the first script of the page ran. The body and the headers of an opaque
-response (`mode: 'no-cors'`) stay in .NET: a script cannot read them. The origin of a request and its `navigate` mode
-are set by .NET, not by the scripts.
+Some web APIs (`fetch()`, `Request` and `Response`, the streams, the Cache API, Web Crypto and observables) are written
+in JavaScript and run in the realm of the page. They use the built-ins that the realm had when it was created, not the
+ones of its global object: a page that replaces or patches them (e.g. `WeakMap.prototype.set` or `Array.prototype`)
+does not see the internal state of these objects, such as the body of an opaque response. The same applies to the
+other parts of the platform that run JavaScript code in the page: `structuredClone()` and `postMessage()` (which do not
+expose the key material of a non-extractable `CryptoKey`), `WebAssembly.compileStreaming()`, the promises returned by
+the web APIs, the errors that they throw, the observable arrays (e.g. `document.adoptedStyleSheets`), and the iterators
+of the interfaces and of the file system directories. These APIs also call the original methods of the interfaces (e.g.
+`Headers.prototype.append` or the getters of `AbortSignal`), not the ones that the page replaced.

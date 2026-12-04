@@ -187,8 +187,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             return false;
 
         return ReferenceEquals(key, Adapter.GetWellKnownSymbol(JsWellKnownSymbol.ToStringTag))
-            || ReferenceEquals(key, _hasInstanceSymbol ??= EvaluateBuiltIn("Symbol.hasInstance"))
-            || ReferenceEquals(key, _isConcatSpreadableSymbol ??= EvaluateBuiltIn("Symbol.isConcatSpreadable"));
+            || ReferenceEquals(key, _hasInstanceSymbol ??= GetIntrinsic("SymbolHasInstance"))
+            || ReferenceEquals(key, _isConcatSpreadableSymbol ??= GetIntrinsic("SymbolIsConcatSpreadable"));
     }
 
     /// <summary>
@@ -207,8 +207,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
         keys[^4] = Key("then");
         keys[^3] = Adapter.GetWellKnownSymbol(JsWellKnownSymbol.ToStringTag);
-        keys[^2] = _hasInstanceSymbol ??= EvaluateBuiltIn("Symbol.hasInstance");
-        keys[^1] = _isConcatSpreadableSymbol ??= EvaluateBuiltIn("Symbol.isConcatSpreadable");
+        keys[^2] = _hasInstanceSymbol ??= GetIntrinsic("SymbolHasInstance");
+        keys[^1] = _isConcatSpreadableSymbol ??= GetIntrinsic("SymbolIsConcatSpreadable");
         return keys;
     }
 

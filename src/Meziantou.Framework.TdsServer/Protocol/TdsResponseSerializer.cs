@@ -56,6 +56,10 @@ internal static class TdsResponseSerializer
     private static readonly DateTime SqlEpoch = new(1900, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
     private static readonly byte[] DefaultCollation = [0x09, 0x04, 0xD0, 0x00, 0x34];
 
+    // The code page of DefaultCollation (SQL_Latin1_General_CP1_CI_AS), which encodes char, varchar and text values.
+    // As SQL Server does, a character it does not have becomes a similar one (best fit), or '?'.
+    private static readonly Encoding DefaultCollationEncoding = TdsCollation.TryGetEncoding(DefaultCollation)!;
+
     /// <param name="jsonSupportVersion">The version of JSONSUPPORT that the client asks for, or 0 when it does not ask for it.</param>
     /// <param name="protocol">The protocol negotiated with the client.</param>
     public static byte[] CreateLoginSuccess(TdsAuthenticationResult authenticationResult, string programName, Version serverVersion, int packetSize, byte jsonSupportVersion, TdsClientProtocol protocol)
@@ -470,7 +474,7 @@ internal static class TdsResponseSerializer
     /// </para>
     /// <para>
     /// As SQL Server does for a client of an older TDS version, the date, time, datetime2 and datetimeoffset types of TDS
-    /// 7.3 are sent as nvarchar before TDS 7.3, and the max types and xml as ntext and image before TDS 7.2.
+    /// 7.3 are sent as nvarchar before TDS 7.3, and the max types and xml as text, ntext and image before TDS 7.2.
     /// </para>
     /// </remarks>
     private static ColumnEncoding GetColumnEncoding(TdsColumn column, IEnumerable<object?>? values, TdsClientProtocol protocol)
@@ -483,7 +487,14 @@ internal static class TdsResponseSerializer
         var encoding = GetColumnEncoding(column, values, protocol.IsJsonSupported);
         if (!protocol.IsTds72OrLater && (encoding.UsePartialLength || column.ColumnType is TdsColumnType.Xml))
         {
-            return encoding with { UsePartialLength = false, LegacyType = column.ColumnType is TdsColumnType.Binary ? LegacyType.Image : LegacyType.NText };
+            var legacyType = column.ColumnType switch
+            {
+                TdsColumnType.Binary => LegacyType.Image,
+                TdsColumnType.VarChar => LegacyType.Text,
+                _ => LegacyType.NText,
+            };
+
+            return encoding with { UsePartialLength = false, LegacyType = legacyType };
         }
 
         return encoding;
@@ -529,11 +540,26 @@ internal static class TdsResponseSerializer
             return new ColumnEncoding(UsePartialLength: false, scale, MaxVariableColumnLength);
         }
 
+        if (column.ColumnType is TdsColumnType.Char or TdsColumnType.NChar)
+        {
+            if (column.MaxLength is { } fixedLength)
+            {
+                return new ColumnEncoding(UsePartialLength: false, Scale: 0, GetDeclaredLength(column.ColumnType, fixedLength));
+            }
+
+            if (values is null)
+            {
+                throw new InvalidOperationException($"The {(column.ColumnType is TdsColumnType.Char ? "char" : "nchar")} column '{column.Name}' of a streamed result set needs a length. Set {nameof(TdsColumn)}.{nameof(TdsColumn.MaxLength)}.");
+            }
+
+            return new ColumnEncoding(UsePartialLength: false, Scale: 0, GetFixedTextLength(column, values));
+        }
+
         if (UsesTextEncoding(column.ColumnType) || column.ColumnType is TdsColumnType.Binary)
         {
             if (column.MaxLength is { } maxLength)
             {
-                return new ColumnEncoding(UsePartialLength: false, Scale: 0, (ushort)(column.ColumnType is TdsColumnType.Binary ? maxLength : maxLength * sizeof(char)));
+                return new ColumnEncoding(UsePartialLength: false, Scale: 0, GetDeclaredLength(column.ColumnType, maxLength));
             }
 
             if (values is null || values.Any(value => ExceedsFixedColumnLength(column, value)))
@@ -543,6 +569,42 @@ internal static class TdsResponseSerializer
         }
 
         return new ColumnEncoding(UsePartialLength: false, Scale: 0, MaxVariableColumnLength);
+    }
+
+    /// <summary>Converts the <see cref="TdsColumn.MaxLength"/> of a column, in characters or in bytes, to the length declared on the wire, in bytes.</summary>
+    private static ushort GetDeclaredLength(TdsColumnType columnType, int maxLength)
+    {
+        return (ushort)(columnType is TdsColumnType.Binary or TdsColumnType.VarChar or TdsColumnType.Char ? maxLength : maxLength * sizeof(char));
+    }
+
+    /// <summary>
+    /// Returns the length of a char or nchar column that does not declare one, in bytes: the length of the longest value,
+    /// and at least one character, as SQL Server does not have char(0).
+    /// </summary>
+    private static ushort GetFixedTextLength(TdsColumn column, IEnumerable<object?> values)
+    {
+        var textEncoding = GetTextEncoding(column.ColumnType);
+        var length = column.ColumnType is TdsColumnType.NChar ? sizeof(char) : 1;
+        foreach (var value in values)
+        {
+            if (value is not null)
+            {
+                length = Math.Max(length, textEncoding.GetByteCount(ConvertToSqlText(value, column.ColumnType)));
+            }
+        }
+
+        if (length > MaxVariableColumnLength)
+        {
+            throw new InvalidOperationException($"A value of the column '{column.Name}' is longer than the maximum length of a {(column.ColumnType is TdsColumnType.Char ? "char column (8000 bytes)" : "nchar column (4000 characters)")}.");
+        }
+
+        return (ushort)length;
+    }
+
+    /// <summary>Returns the encoding of the values of a column sent as text.</summary>
+    private static Encoding GetTextEncoding(TdsColumnType columnType)
+    {
+        return columnType is TdsColumnType.VarChar or TdsColumnType.Char ? DefaultCollationEncoding : Encoding.Unicode;
     }
 
     /// <summary>
@@ -574,6 +636,7 @@ internal static class TdsResponseSerializer
     private static bool UsesTextEncoding(TdsColumnType columnType)
     {
         return columnType is TdsColumnType.NVarChar
+            or TdsColumnType.VarChar
             or TdsColumnType.Variant
             or TdsColumnType.UserDefined
             or TdsColumnType.Table;
@@ -593,7 +656,7 @@ internal static class TdsResponseSerializer
                 : Encoding.UTF8.GetByteCount(value.ToString() ?? string.Empty) > MaxVariableColumnLength;
         }
 
-        return Encoding.Unicode.GetByteCount(ConvertToSqlText(value, column.ColumnType)) > MaxVariableColumnLength;
+        return GetTextEncoding(column.ColumnType).GetByteCount(ConvertToSqlText(value, column.ColumnType)) > MaxVariableColumnLength;
     }
 
     private static void WriteLoginAckToken(BinaryWriter writer, string programName, Version serverVersion, uint tdsVersion)
@@ -735,6 +798,11 @@ internal static class TdsResponseSerializer
             case LegacyType.NText:
                 writer.Write((byte)0x63); // NTEXT
                 writer.Write(int.MaxValue - 1); // the maximum length of SQL Server, in bytes
+                writer.Write(DefaultCollation);
+                return;
+            case LegacyType.Text:
+                writer.Write((byte)0x23); // TEXT
+                writer.Write(int.MaxValue);
                 writer.Write(DefaultCollation);
                 return;
             case LegacyType.Image:
@@ -891,6 +959,21 @@ internal static class TdsResponseSerializer
             case TdsColumnType.Json when !encoding.IsJsonSentAsText:
                 writer.Write((byte)0xF4); // JSON
                 break;
+            case TdsColumnType.Char:
+                writer.Write((byte)0xAF); // BIGCHAR
+                writer.Write(encoding.DeclaredLength);
+                writer.Write(DefaultCollation);
+                break;
+            case TdsColumnType.VarChar:
+                writer.Write((byte)0xA7); // BIGVARCHAR
+                writer.Write(encoding.DeclaredLength);
+                writer.Write(DefaultCollation);
+                break;
+            case TdsColumnType.NChar:
+                writer.Write((byte)0xEF); // NCHAR
+                writer.Write(encoding.DeclaredLength);
+                writer.Write(DefaultCollation);
+                break;
             default:
                 writer.Write((byte)0xE7); // NVARCHAR
                 writer.Write(encoding.DeclaredLength);
@@ -914,6 +997,9 @@ internal static class TdsResponseSerializer
                 return;
             case LegacyType.NText:
                 WriteTextPointerValue(writer, Encoding.Unicode.GetBytes(ConvertToSqlText(value, column.ColumnType)));
+                return;
+            case LegacyType.Text:
+                WriteTextPointerValue(writer, DefaultCollationEncoding.GetBytes(ConvertToSqlText(value, column.ColumnType)));
                 return;
             case LegacyType.Image:
                 WriteTextPointerValue(writer, value as byte[] ?? Encoding.UTF8.GetBytes(value.ToString() ?? string.Empty));
@@ -1054,7 +1140,12 @@ internal static class TdsResponseSerializer
                 break;
             default:
                 var text = ConvertToSqlText(value, column.ColumnType);
-                var payload = Encoding.Unicode.GetBytes(text);
+                var payload = GetTextEncoding(column.ColumnType).GetBytes(text);
+                if (column.ColumnType is TdsColumnType.Char or TdsColumnType.NChar && payload.Length < encoding.DeclaredLength)
+                {
+                    payload = PadWithSpaces(payload, encoding.DeclaredLength, column.ColumnType);
+                }
+
                 if (encoding.UsePartialLength)
                 {
                     WritePartiallyLengthPrefixed(writer, payload, payloadSizePerPacket);
@@ -1066,6 +1157,27 @@ internal static class TdsResponseSerializer
 
                 break;
         }
+    }
+
+    /// <summary>Pads a char or nchar value with spaces to the length of the column, as SQL Server stores it.</summary>
+    private static byte[] PadWithSpaces(byte[] payload, int length, TdsColumnType columnType)
+    {
+        var result = new byte[length];
+        payload.CopyTo(result, 0);
+        if (columnType is TdsColumnType.NChar)
+        {
+            // A UTF-16 space; the length of an nchar column is even
+            for (var i = payload.Length; i + 1 < result.Length; i += sizeof(char))
+            {
+                result[i] = (byte)' ';
+            }
+        }
+        else
+        {
+            result.AsSpan(payload.Length).Fill((byte)' ');
+        }
+
+        return result;
     }
 
     private static void WriteVariableLength(BinaryWriter writer, byte[] payload, TdsColumn column, ColumnEncoding encoding)
@@ -1099,7 +1211,7 @@ internal static class TdsResponseSerializer
             case LegacyType.NVarChar:
                 writer.Write(column.IsNullable ? (ushort)0xFFFF : (ushort)0);
                 return;
-            case LegacyType.NText or LegacyType.Image:
+            case LegacyType.NText or LegacyType.Text or LegacyType.Image:
                 writer.Write((byte)0); // no text pointer
                 return;
         }
@@ -1496,6 +1608,9 @@ internal static class TdsResponseSerializer
 
         /// <summary>A max column, json or xml, sent as ntext before TDS 7.2.</summary>
         NText,
+
+        /// <summary>A varchar(max) column, sent as text before TDS 7.2.</summary>
+        Text,
 
         /// <summary>A varbinary(max) column, sent as image before TDS 7.2.</summary>
         Image,

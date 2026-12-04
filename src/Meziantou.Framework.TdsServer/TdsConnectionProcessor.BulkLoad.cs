@@ -14,6 +14,9 @@ internal sealed partial class TdsConnectionProcessor
     /// <summary>The scale of the decimal columns of a destination table: decimal(38, 10) holds 28 digits before the decimal point.</summary>
     private const byte BulkLoadDecimalScale = 10;
 
+    /// <summary>The length of the char and nchar columns of a destination table that do not declare one: char(8000) and nchar(4000).</summary>
+    private const ushort MaxFixedTextLength = 8000;
+
     // sp_tablecollations_100 reports the collation of the text columns. It matches the collation of the result sets.
     private const string DefaultCollationName = "SQL_Latin1_General_CP1_CI_AS";
     private static readonly byte[] DefaultCollationBytes = [0x09, 0x04, 0xD0, 0x00, 0x34];
@@ -160,7 +163,7 @@ internal sealed partial class TdsConnectionProcessor
         collations.Columns.Add(new TdsColumn("collation_name", TdsColumnType.NVarChar));
         for (var i = 0; i < columns.Count; i++)
         {
-            var isText = columns[i].ColumnType is TdsColumnType.NVarChar or TdsColumnType.Variant or TdsColumnType.UserDefined or TdsColumnType.Table;
+            var isText = columns[i].ColumnType is TdsColumnType.NVarChar or TdsColumnType.NChar or TdsColumnType.VarChar or TdsColumnType.Char or TdsColumnType.Variant or TdsColumnType.UserDefined or TdsColumnType.Table;
             collations.Rows.Add([i + 1, columns[i].Name, isText ? DefaultCollationBytes : null, isText ? DefaultCollationName : null]);
         }
 
@@ -212,9 +215,9 @@ internal sealed partial class TdsConnectionProcessor
             var typeToken = response[position++];
             switch (typeToken)
             {
-                case 0x63 or 0x22:
-                    // ntext (with a collation) and image, then the table name, a US_VARCHAR
-                    position += 4 + (typeToken == 0x63 ? TdsCollation.Size : 0);
+                case 0x63 or 0x23 or 0x22:
+                    // ntext and text (with a collation) and image, then the table name, a US_VARCHAR
+                    position += 4 + (typeToken is 0x63 or 0x23 ? TdsCollation.Size : 0);
                     position += 2 + (BinaryPrimitives.ReadUInt16LittleEndian(response.AsSpan(position)) * 2);
                     break;
 
@@ -232,8 +235,18 @@ internal sealed partial class TdsConnectionProcessor
                     position += 2;
                     break;
 
-                case 0xE7 or 0xEF or 0xA7 or 0xAF:
+                case 0xE7 or 0xA7:
                     Widen(response.AsSpan(position), columns[i]);
+                    position += 2 + TdsCollation.Size;
+                    break;
+
+                case 0xEF or 0xAF:
+                    // char and nchar have no max type: they are sized from the values, which an empty result set does not have
+                    if (columns[i].MaxLength is null)
+                    {
+                        BinaryPrimitives.WriteUInt16LittleEndian(response.AsSpan(position), MaxFixedTextLength);
+                    }
+
                     position += 2 + TdsCollation.Size;
                     break;
             }

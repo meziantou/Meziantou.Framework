@@ -22,6 +22,9 @@ internal static class TdsWire
     public const byte Login7 = 0x10;
     public const byte PreLogin = 0x12;
 
+    /// <summary>The code page of the collation of the server, which encodes char, varchar and text values.</summary>
+    public static readonly Encoding Windows1252 = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
+
     private const ushort DoneError = 0x0002;
     private const ushort DoneAttention = 0x0020;
 
@@ -451,7 +454,7 @@ internal static class TdsWire
                         _ = client.IsTds72OrLater ? reader.ReadUInt32() : reader.ReadUInt16(); // user type
                         var flags = reader.ReadUInt16();
                         var column = ReadTypeInfo(ref reader, (flags & 0x0001) != 0, client);
-                        if (column.Type is 0x63 or 0x22)
+                        if (column.Type is 0x63 or 0x23 or 0x22)
                         {
                             // The table of a text column, a US_VARCHAR before TDS 7.2
                             _ = reader.ReadUtf16(reader.ReadUInt16() * 2);
@@ -523,7 +526,7 @@ internal static class TdsWire
         var type = reader.ReadByte();
         FuzzAssert.True(client.IsTds73OrLater || type is not (0x28 or 0x29 or 0x2A or 0x2B), $"The type 0x{type:X2} of TDS 7.3 must not be sent to a client of TDS 0x{client.TdsVersion:X8}");
         FuzzAssert.True(client.IsTds72OrLater || type is not (0xF1 or 0xF4), $"The type 0x{type:X2} of TDS 7.2 must not be sent to a client of TDS 0x{client.TdsVersion:X8}");
-        FuzzAssert.True(!client.IsTds72OrLater || type is not (0x63 or 0x22), $"The server sends the text type 0x{type:X2} only to a client older than TDS 7.2");
+        FuzzAssert.True(!client.IsTds72OrLater || type is not (0x63 or 0x23 or 0x22), $"The server sends the text type 0x{type:X2} only to a client older than TDS 7.2");
         var column = new DecodedColumn { Type = type, IsNullable = isNullable };
         switch (type)
         {
@@ -579,6 +582,23 @@ internal static class TdsWire
                 FuzzAssert.True(column.Length is 0xFFFF || (column.Length <= 8000 && column.Length % 2 == 0), $"Invalid nvarchar length {column.Length}");
                 FuzzAssert.True(client.IsTds72OrLater || column.Length is not 0xFFFF, "The (max) types must not be sent to a client older than TDS 7.2");
                 break;
+            case 0xA7 or 0xAF:
+                column.Length = reader.ReadUInt16();
+                _ = reader.ReadBytes(5); // collation
+                FuzzAssert.True((column.Length is 0xFFFF && type is 0xA7) || column.Length is >= 1 and <= 8000, $"Invalid length {column.Length} of the type 0x{type:X2}");
+                FuzzAssert.True(client.IsTds72OrLater || column.Length is not 0xFFFF, "The (max) types must not be sent to a client older than TDS 7.2");
+                break;
+            case 0xEF:
+                column.Length = reader.ReadUInt16();
+                _ = reader.ReadBytes(5); // collation
+                FuzzAssert.True(column.Length is >= 2 and <= 8000 && column.Length % 2 == 0, $"Invalid nchar length {column.Length}");
+                break;
+            case 0x23:
+                // text, as SQL Server declares it
+                column.Length = (int)reader.ReadUInt32();
+                _ = reader.ReadBytes(5); // collation
+                FuzzAssert.Equal(int.MaxValue, column.Length, "Invalid text length");
+                break;
             case 0x63:
                 // ntext, as SQL Server declares it
                 column.Length = (int)reader.ReadUInt32();
@@ -622,7 +642,7 @@ internal static class TdsWire
             case 0xF1 or 0xF4:
                 var document = ReadPlp(ref reader, payloadSizePerPacket);
                 return document is null ? null : column.Type is 0xF1 ? ReadUtf16(document) : Encoding.UTF8.GetString(document);
-            case 0x63 or 0x22:
+            case 0x63 or 0x23 or 0x22:
                 // A text pointer (16 bytes, 0 for NULL), a timestamp (8 bytes), then the length of the value and the value
                 var textPointerLength = reader.ReadByte();
                 if (textPointerLength is 0)
@@ -634,9 +654,12 @@ internal static class TdsWire
                 if (column.Type is 0x22)
                     return text.ToArray();
 
+                if (column.Type is 0x23)
+                    return Windows1252.GetString(text);
+
                 FuzzAssert.True(text.Length % 2 == 0, "An ntext value must have an even number of bytes");
                 return ReadUtf16(text);
-            case 0xA5 or 0xE7:
+            case 0xA5 or 0xE7 or 0xA7 or 0xAF or 0xEF:
                 byte[]? bytes;
                 if (column.Length is 0xFFFF)
                 {
@@ -651,6 +674,11 @@ internal static class TdsWire
 
                 if (column.Type is 0xA5 || bytes is null)
                     return bytes;
+
+                // The values of a char or nchar column are padded to its length
+                FuzzAssert.True(column.Type is not (0xAF or 0xEF) || bytes.Length == column.Length, $"A value of {bytes.Length} bytes of the fixed-length type 0x{column.Type:X2} must have the length of its column ({column.Length})");
+                if (column.Type is 0xA7 or 0xAF)
+                    return Windows1252.GetString(bytes);
 
                 FuzzAssert.True(bytes.Length % 2 == 0, "An nvarchar value must have an even number of bytes");
                 return ReadUtf16(bytes);

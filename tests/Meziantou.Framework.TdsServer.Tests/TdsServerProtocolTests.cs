@@ -516,6 +516,100 @@ public sealed class TdsServerProtocolTests
         Assert.Equal(["abc|" + longValue, "|def"], rows);
     }
 
+    [Fact]
+    public async Task SqlClient_ResultSet_NonUnicodeAndFixedLengthText_AreReadBySqlClient()
+    {
+        var longValue = new string('x', 9000);
+
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Char", TdsColumnType.Char) { MaxLength = 5 });
+        resultSet.Columns.Add(new TdsColumn("VarChar", TdsColumnType.VarChar) { MaxLength = 20 });
+        resultSet.Columns.Add(new TdsColumn("VarCharMax", TdsColumnType.VarChar));
+        resultSet.Columns.Add(new TdsColumn("NChar", TdsColumnType.NChar));
+        resultSet.Columns.Add(new TdsColumn("CharFromValues", TdsColumnType.Char));
+        resultSet.Rows.Add(["ab", "café €", longValue, "日本", "abc"]);
+        resultSet.Rows.Add([null, null, null, "x", "a"]);
+
+        var rows = await ReadResultSetAsync(resultSet, (reader, _) => string.Join('|', Enumerable.Range(0, reader.FieldCount).Select(i => reader.GetDataTypeName(i) + ":" + (reader.IsDBNull(i) ? "NULL" : reader.GetString(i)))));
+
+        Assert.Equal(
+            [
+                "char:ab   |varchar:café €|varchar:" + longValue + "|nchar:日本|char:abc",
+                "char:NULL|varchar:NULL|varchar:NULL|nchar:x |char:a  ",
+            ],
+            rows);
+    }
+
+    [Fact]
+    public async Task SqlClient_ResultSet_VarChar_ReplacesCharactersOutsideTheCodePage()
+    {
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Value", TdsColumnType.VarChar));
+        resultSet.Rows.Add(["a日bĀ"]);
+
+        var rows = await ReadStringColumnAsync(resultSet);
+
+        Assert.Equal(["a?bA"], rows);
+    }
+
+    [Fact]
+    public async Task SqlClient_ResultSet_CharValueLongerThanMaxLength_IsAnError()
+    {
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Value", TdsColumnType.Char) { MaxLength = 2 });
+        resultSet.Rows.Add(["abc"]);
+
+        var exception = await Assert.ThrowsAsync<SqlException>(() => ReadStringColumnAsync(resultSet));
+
+        Assert.Equal(50005, exception.Number);
+    }
+
+    [Theory]
+    [InlineData(TdsColumnType.Char, 0xAF, 5)]
+    [InlineData(TdsColumnType.VarChar, 0xA7, 20)]
+    [InlineData(TdsColumnType.NChar, 0xEF, 10)]
+    public void ResponseSerializer_NonUnicodeAndFixedLengthText_UseTheirTdsType(TdsColumnType columnType, byte expectedType, int expectedLength)
+    {
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Value", columnType) { MaxLength = columnType is TdsColumnType.VarChar ? 20 : 5 });
+        resultSet.Rows.Add(["é"]);
+        var result = new TdsQueryResult();
+        result.ResultSets.Add(resultSet);
+
+        foreach (var protocol in new[] { new TdsClientProtocol(TdsClientProtocol.Tds71, IsJsonSupported: false), new TdsClientProtocol(TdsClientProtocol.Tds74, IsJsonSupported: false) })
+        {
+            var response = TdsResponseSerializer.CreateQueryResponse(result, payloadSizePerPacket: 4088, protocol);
+
+            // COLMETADATA, the column count, the user type and the flags
+            var position = 3 + (protocol.IsTds72OrLater ? 4 : 2) + 2;
+            Assert.Equal(expectedType, response[position]);
+            Assert.Equal(expectedLength, BinaryPrimitives.ReadUInt16LittleEndian(response.AsSpan(position + 1)));
+            Assert.Equal([0x09, 0x04, 0xD0, 0x00, 0x34], response.AsSpan(position + 3, 5).ToArray());
+        }
+    }
+
+    [Fact]
+    public void ResponseSerializer_VarCharMax_IsSentAsTextBeforeTds72()
+    {
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Value", TdsColumnType.VarChar));
+        resultSet.Rows.Add([new string('é', 9000)]);
+        var result = new TdsQueryResult();
+        result.ResultSets.Add(resultSet);
+
+        var response = TdsResponseSerializer.CreateQueryResponse(result, payloadSizePerPacket: 4088, new TdsClientProtocol(TdsClientProtocol.Tds71, IsJsonSupported: false));
+
+        // TEXT, its maximum length and the collation
+        var position = 3 + 2 + 2;
+        Assert.Equal(0x23, response[position]);
+        Assert.Equal(int.MaxValue, BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(position + 1)));
+        Assert.Equal([0x09, 0x04, 0xD0, 0x00, 0x34], response.AsSpan(position + 5, 5).ToArray());
+
+        // The value is encoded with code page 1252: one byte per character
+        var lengthPosition = response.AsSpan().IndexOf(new byte[] { 0x28, 0x23, 0x00, 0x00, 0xE9 });
+        Assert.True(lengthPosition > 0);
+    }
+
     [Theory]
     [InlineData(512)]
     [InlineData(513)]
@@ -2734,6 +2828,9 @@ public sealed class TdsServerProtocolTests
             TdsColumnType.Variant => "variant",
             TdsColumnType.UserDefined => "userdefined",
             TdsColumnType.Table => "table",
+            TdsColumnType.Char => "char",
+            TdsColumnType.VarChar => "varchar",
+            TdsColumnType.NChar => "nchar",
             _ => throw new InvalidOperationException($"Unknown column type {columnType}"),
         };
     }
@@ -5508,7 +5605,7 @@ public sealed class TdsServerProtocolTests
         var (bufferedResultSet, _) = CreateResultSetWithAllDataTypes();
         var row = bufferedResultSet.Rows[0];
         var nulls = new object?[row.Count];
-        var columns = bufferedResultSet.Columns.Select(column => new TdsColumn(column.Name, column.ColumnType) { Scale = 10 }).Append(new TdsColumn("Long", TdsColumnType.NVarChar)).Append(new TdsColumn("LongBinary", TdsColumnType.Binary)).ToArray();
+        var columns = bufferedResultSet.Columns.Select(column => new TdsColumn(column.Name, column.ColumnType) { Scale = 10, MaxLength = column.ColumnType is TdsColumnType.Char or TdsColumnType.NChar ? 10 : null }).Append(new TdsColumn("Long", TdsColumnType.NVarChar)).Append(new TdsColumn("LongBinary", TdsColumnType.Binary)).ToArray();
         var rows = Enumerable.Range(0, 300).Select(i => (IReadOnlyList<object?>)[.. i % 3 == 0 ? nulls : row, new string((char)('a' + (i % 26)), i * 37), new byte[i * 11]]).ToArray();
 
         var bufferedResult = new TdsQueryResult();

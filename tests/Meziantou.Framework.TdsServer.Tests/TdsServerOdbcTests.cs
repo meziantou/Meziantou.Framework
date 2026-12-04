@@ -74,11 +74,15 @@ public sealed class TdsServerOdbcTests
             resultSet.Columns.Add(new TdsColumn("Money", TdsColumnType.Money));
             resultSet.Columns.Add(new TdsColumn("NVarChar", TdsColumnType.NVarChar) { MaxLength = 50 });
             resultSet.Columns.Add(new TdsColumn("NVarCharMax", TdsColumnType.NVarChar));
+            resultSet.Columns.Add(new TdsColumn("Char", TdsColumnType.Char) { MaxLength = 5 });
+            resultSet.Columns.Add(new TdsColumn("VarChar", TdsColumnType.VarChar) { MaxLength = 50 });
+            resultSet.Columns.Add(new TdsColumn("VarCharMax", TdsColumnType.VarChar));
+            resultSet.Columns.Add(new TdsColumn("NChar", TdsColumnType.NChar) { MaxLength = 3 });
             resultSet.Columns.Add(new TdsColumn("Binary", TdsColumnType.Binary) { MaxLength = 10 });
             resultSet.Columns.Add(new TdsColumn("Guid", TdsColumnType.Guid));
             resultSet.Columns.Add(new TdsColumn("DateTime", TdsColumnType.DateTime));
             resultSet.Columns.Add(new TdsColumn("Null", TdsColumnType.Int32));
-            resultSet.Rows.Add([(byte)1, (short)2, 3, 4L, true, 1.5f, 2.5d, 12.34m, 56.78m, "café", new string('x', 9000), new byte[] { 1, 2, 3 }, id, new DateTime(2026, 12, 2, 15, 30, 45), null]);
+            resultSet.Rows.Add([(byte)1, (short)2, 3, 4L, true, 1.5f, 2.5d, 12.34m, 56.78m, "café", new string('x', 9000), "ab", "café", new string('é', 9000), "é", new byte[] { 1, 2, 3 }, id, new DateTime(2026, 12, 2, 15, 30, 45), null]);
 
             var result = new TdsQueryResult();
             result.ResultSets.Add(resultSet);
@@ -102,6 +106,10 @@ public sealed class TdsServerOdbcTests
         Assert.Equal(56.78m, Convert.ToDecimal(reader["Money"], CultureInfo.InvariantCulture));
         Assert.Equal("café", reader["NVarChar"]);
         Assert.Equal(new string('x', 9000), reader["NVarCharMax"]);
+        Assert.Equal("ab   ", reader["Char"]);
+        Assert.Equal("café", reader["VarChar"]);
+        Assert.Equal(new string('é', 9000), reader["VarCharMax"]);
+        Assert.Equal("é  ", reader["NChar"]);
         Assert.Equal([1, 2, 3], (byte[])reader["Binary"]);
         Assert.Equal(id, Guid.Parse(Convert.ToString(reader["Guid"], CultureInfo.InvariantCulture)!));
         Assert.Equal(new DateTime(2026, 12, 2, 15, 30, 45), reader["DateTime"]);

@@ -11,7 +11,7 @@ namespace Meziantou.Framework.WasmEngine.Wasi.Internal;
 /// operation uses a descriptor of its directory (<c>openat</c> with <c>O_NOFOLLOW</c>, <c>fstatat</c>, <c>mkdirat</c>,
 /// <c>unlinkat</c>, <c>renameat</c>, ...), so that the links are never followed.
 /// </summary>
-internal sealed class UnixHostFileSystemBackend : HostFileSystemBackend
+internal sealed partial class UnixHostFileSystemBackend : HostFileSystemBackend
 {
     private const int ReadOnly = 0;
     private const int WriteOnly = 1;
@@ -540,6 +540,94 @@ internal sealed class UnixHostFileSystemBackend : HostFileSystemBackend
         public override void Dispose() => handle.Dispose();
     }
 
+#if NET11_0_OR_GREATER
+    private static partial class Interop
+    {
+        [LibraryImport("libc", EntryPoint = "openat", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int OpenAt(int directory, byte* path, int flags, int mode);
+
+        [LibraryImport("libc", EntryPoint = "openat", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int OpenAtDarwinArm64(int directory, byte* path, int flags, nint register3, nint register4, nint register5, nint register6, nint register7, nint mode);
+
+        [LibraryImport("libc", EntryPoint = "statx", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int Statx(int directory, byte* path, int flags, uint mask, byte* buffer);
+
+        [LibraryImport("libc", EntryPoint = "fstatat", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int FStatAt(int directory, byte* path, byte* buffer, int flags);
+
+        [LibraryImport("libc", EntryPoint = "fstatat$INODE64", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int FStatAtInode64(int directory, byte* path, byte* buffer, int flags);
+
+        [LibraryImport("libc", EntryPoint = "fstat", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int FStat(int descriptor, byte* buffer);
+
+        [LibraryImport("libc", EntryPoint = "fstat$INODE64", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int FStatInode64(int descriptor, byte* buffer);
+
+        [LibraryImport("libc", EntryPoint = "readlinkat", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial nint ReadLinkAt(int directory, byte* path, byte* buffer, nint size);
+
+        [LibraryImport("libc", EntryPoint = "fdopendir", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial nint FDOpenDir(int descriptor);
+
+        [LibraryImport("libc", EntryPoint = "fdopendir$INODE64", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial nint FDOpenDirInode64(int descriptor);
+
+        [LibraryImport("libc", EntryPoint = "readdir", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial byte* ReadDir(nint stream);
+
+        [LibraryImport("libc", EntryPoint = "readdir$INODE64", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial byte* ReadDirInode64(nint stream);
+
+        [LibraryImport("libc", EntryPoint = "closedir", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int CloseDir(nint stream);
+
+        [LibraryImport("libc", EntryPoint = "mkdirat", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int MkDirAt(int directory, byte* path, int mode);
+
+        [LibraryImport("libc", EntryPoint = "unlinkat", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int UnlinkAt(int directory, byte* path, int flags);
+
+        [LibraryImport("libc", EntryPoint = "renameat", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int RenameAt(int sourceDirectory, byte* source, int destinationDirectory, byte* destination);
+
+        [LibraryImport("libc", EntryPoint = "renameat2", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int RenameAt2(int sourceDirectory, byte* source, int destinationDirectory, byte* destination, uint flags);
+
+        [LibraryImport("libc", EntryPoint = "renameatx_np", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int RenameAtXNp(int sourceDirectory, byte* source, int destinationDirectory, byte* destination, uint flags);
+
+        [LibraryImport("libc", EntryPoint = "utimensat", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int UTimensAt(int directory, byte* path, long* times, int flags);
+
+        [LibraryImport("libc", EntryPoint = "symlinkat", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int SymLinkAt(byte* target, int directory, byte* path);
+
+        [LibraryImport("libc", EntryPoint = "linkat", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int LinkAt(int existingDirectory, byte* existingPath, int directory, byte* path, int flags);
+    }
+#else
     [SuppressMessage("Interoperability", "SYSLIB1054:Use 'LibraryImportAttribute' instead of 'DllImportAttribute' to generate P/Invoke marshalling code at compile time", Justification = "The code generated by the LibraryImport generator of .NET 10 does not compile under the updated memory safety rules")]
     private static class Interop
     {
@@ -627,4 +715,5 @@ internal sealed class UnixHostFileSystemBackend : HostFileSystemBackend
         [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
         internal static unsafe extern int LinkAt(int existingDirectory, byte* existingPath, int directory, byte* path, int flags);
     }
+#endif
 }

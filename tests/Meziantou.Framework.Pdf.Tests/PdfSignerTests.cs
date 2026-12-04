@@ -1237,6 +1237,22 @@ public sealed class PdfSignerTests
         Assert.DoesNotContain(signature.Modifications, modification => modification.ObjectNumber == 0);
     }
 
+    [Fact]
+    public void AnObjectReplacedByAnotherGenerationIsAModification()
+    {
+        // The update defines the object 5 with the generation 1: the references "5 0 R" of the signed revision resolve to
+        // the null object, and the content of the page is removed
+        using var certificate = CreateCertificate("rsa");
+        var certified = PdfSigner.Sign(CreateTwoPages(), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.FormFillingAndAnnotations });
+        var root = (PdfReference)PdfDocument.Open(certified).Trailer[PdfNames.Root]!;
+
+        var changed = HandWrittenPdf.AppendUpdate(certified, [(5, "null")], $"<< /Size 1000 /Root {root.ObjectNumber} 0 R /Prev {{prev}} >>", generation: 1);
+        Assert.Null(PdfDocument.Open(changed).Pages[1].Dictionary.Get<PdfStream>(PdfNames.Contents));
+
+        AssertIsForbidden(changed);
+        Assert.Contains(PdfSignatureVerifier.Verify(changed).Single().Modifications, modification => modification is { ObjectNumber: 5, Kind: PdfModificationKind.Other, IsNewObject: false });
+    }
+
     /// <summary>
     /// Creates a certified file and an update that only changes its trailer: another catalog that the signed revision
     /// already has (unreferenced), another first part of the identifier, or another encryption dictionary with the same keys.

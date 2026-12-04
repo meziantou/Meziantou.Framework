@@ -121,10 +121,11 @@ internal sealed class PdfModificationAnalyzer
             }
         }
 
-        // The objects the current document no longer has
+        // The objects the current document no longer has. An object of another generation with the same number removes the
+        // signed one too: the references to the signed object resolve to the null object (7.3.10)
         foreach (var entry in _signed.Objects.Entries.Where(entry => entry.State is not IndirectObjectState.Free))
         {
-            if (_current.Objects.GetEntry(entry.Reference.ObjectNumber) is null or { State: IndirectObjectState.Free })
+            if (_current.Objects.GetEntry(entry.Reference.ObjectNumber) is not { State: not IndirectObjectState.Free } current || current.Reference.Generation != entry.Reference.Generation)
             {
                 result.Add(new PdfModification(entry.Reference.ObjectNumber, PdfModificationKind.Other, fieldName: null, isNewObject: false));
             }

@@ -251,6 +251,8 @@ public static bool IsSignedByTrustedSigner(byte[] file, X509Certificate2 trusted
   (`/Encrypt`) or another first part of the file identifier (`/ID`, from which the keys of an encrypted file are
   computed) is reported as a [PdfModificationKind.Other](cref:Meziantou.Framework.Pdf.Signing.PdfModificationKind.Other) change of the object 0. The second part of the identifier
   changes with each update, and an update may add an identifier to a file that is not encrypted.
+- An object of the signed revision that an update redefines with another generation is reported as removed: the
+  references to the signed object resolve to the null object.
 
 The signatures of other tools are verified as well, in the formats above, with or without signed attributes, and RSA
 signatures with PKCS #1 v1.5 or PSS padding.

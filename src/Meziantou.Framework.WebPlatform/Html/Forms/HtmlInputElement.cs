@@ -1255,8 +1255,8 @@ public partial class HtmlInputElement : IEditableTextControl
             flags |= ValidityFlags.TypeMismatch;
         }
 
-        // patternMismatch
-        if (PatternApplies && GetAttributeValue("pattern") is { } pattern && GetCompiledPattern(pattern) is { } regex)
+        // patternMismatch: an empty value never mismatches, so the pattern is not compiled
+        if (PatternApplies && _value.Length > 0 && GetAttributeValue("pattern") is { } pattern && GetCompiledPattern(pattern) is { } regex)
         {
             var values = _type == InputType.Email && HasAttributeWithLocalName("multiple") ? _value.Split(',') : [_value];
             if (!values.All(value => IsPatternMatch(regex, value)))

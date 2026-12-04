@@ -1160,13 +1160,14 @@ public sealed class PdfSignerTests
     [Theory]
     [InlineData("WrongEntry")]
     [InlineData("StreamLengthPastTheEnd")]
+    [InlineData("StreamLengthToTheEndOfTheRevision")]
     [InlineData("WrongObjectStreamEntry")]
     public void AnObjectThatAnUpdateShadowsIsAModification(string attack)
     {
         // A signed revision whose object is not where its cross-reference entry says (another signer kept the entry): the
         // update appends bytes that change the object, without an entry for it
         using var certificate = CreateCertificate("rsa");
-        var (original, shadowed, objectNumber, append) = CreateShadowAttack(attack);
+        var (original, shadowed, objectNumber, append) = CreateShadowAttack(attack, certificate);
         var certified = CertifyThenReplaceOriginal(original, shadowed, certificate);
         Assert.True(PdfSignatureVerifier.Verify(certified).Single().IsValid);
 
@@ -1184,11 +1185,12 @@ public sealed class PdfSignerTests
     [Theory]
     [InlineData("WrongEntry")]
     [InlineData("StreamLengthPastTheEnd")]
+    [InlineData("StreamLengthToTheEndOfTheRevision")]
     [InlineData("WrongObjectStreamEntry")]
     public void TheSignerRewritesAFileWhoseObjectsAppendedBytesCanChange(string attack)
     {
         using var certificate = CreateCertificate("rsa");
-        var (_, shadowed, _, append) = CreateShadowAttack(attack);
+        var (_, shadowed, _, append) = CreateShadowAttack(attack, certificate);
         var certified = PdfSigner.Sign(PdfDocument.Open(shadowed), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.NoChanges });
 
         // The file is saved whole: every object is at its entry, and the bytes the attack appends do not change it
@@ -1326,9 +1328,10 @@ public sealed class PdfSignerTests
 
     /// <summary>
     /// Creates a file whose objects are where their entries say, the same file where an object is not (with the same
-    /// length), and the update that changes this object in the second one without a cross-reference entry.
+    /// length), and the update that changes this object in the second one without a cross-reference entry. The length of
+    /// the file the certificate signs depends on the certificate.
     /// </summary>
-    private static (byte[] Original, byte[] Shadowed, int ObjectNumber, Func<byte[], byte[]> Append) CreateShadowAttack(string attack)
+    private static (byte[] Original, byte[] Shadowed, int ObjectNumber, Func<byte[], byte[]> Append) CreateShadowAttack(string attack, X509Certificate2 certificate)
     {
         const string Replacement = "1 0 0 rg 0 0 100 100 re f";
         static string Trailer(byte[] file) => $"<< /Size 1000 /Root {((PdfReference)PdfDocument.Open(file).Trailer[PdfNames.Root]!).ObjectNumber} 0 R /Prev {{prev}} >>";
@@ -1359,6 +1362,19 @@ public sealed class PdfSignerTests
                     padding = padding.PadRight(dataStart + Length - file.Length) + "\nendstream\nendobj\n";
                     return HandWrittenPdf.AppendUpdate([.. file, .. Encoding.Latin1.GetBytes(padding)], [], Trailer(file));
                 });
+            }
+
+            case "StreamLengthToTheEndOfTheRevision":
+            {
+                // The /Length of the content of the page ends at the end of the signed revision: the endstream keyword after
+                // it is missing there, and its data ends at its first endstream keyword. The update starts with the keyword:
+                // the /Length is right, and the data runs to the end of the signed revision
+                const string Content = "0 0 10 10 re f";
+                var original = CreateTwoPagesFile(HandWrittenPdf.Stream(Content).Replace("/Length 14", "/Length 0000000014", StringComparison.Ordinal)).ToArray();
+                var revisionLength = PdfSigner.Sign(PdfDocument.Open(original), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.NoChanges }).Length;
+                var length = revisionLength - Encoding.Latin1.GetString(original).IndexOf(Content, StringComparison.Ordinal);
+                var shadowed = CreateTwoPagesFile(HandWrittenPdf.Stream(Content).Replace("/Length 14", "/Length " + length.ToString("D10", CultureInfo.InvariantCulture), StringComparison.Ordinal)).ToArray();
+                return (original, shadowed, 5, file => HandWrittenPdf.AppendUpdate([.. file, .. "\nendstream\nendobj\n"u8], [], Trailer(file)));
             }
 
             case "WrongObjectStreamEntry":

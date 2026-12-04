@@ -21,6 +21,13 @@ API documents for invalid input (e.g. a `DomException` for an invalid selector).
 | `webplatform-urlpattern` | Compiles a URL pattern (its regular expressions) and matches it |
 | `webplatform-font` | Loads a font file (OpenType, collection, WOFF, WOFF2) with the managed font reader, and reads the metrics, names, glyphs, advances, kerning and variations of its faces (binary input) |
 
+`fuzz/Meziantou.Framework.WebPlatform.JavaScript.Fuzz` runs scripts in a document with
+`Meziantou.Framework.WebPlatform.JavaScript`:
+
+| Target | What it does with the input |
+|---|---|
+| `webplatform-script` | Runs the input as a script of a document, with the limits of an untrusted page (time, memory, statements, recursion), then the tasks and the timers it queued (with a fake clock): a script fails with a JavaScript exception or is stopped by a limit, the engine still evaluates code afterwards, and the document can be serialized and parsed again. Its dictionary has the names of the DOM APIs |
+
 The initial corpus of each target is embedded in the project: the files of `Seeds/<target>`, and the bundled fonts of
 the library for the `webplatform-font` target. `Meziantou.Framework.Fuzzing.Tests` runs every target on its seeds in
 every CI build.

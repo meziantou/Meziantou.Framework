@@ -1,0 +1,10 @@
+const canvas = document.getElementById('canvas');
+const context = canvas.getContext('2d');
+context.fillStyle = 'rgb(255, 0, 0)';
+context.fillRect(0, 0, 5, 5);
+context.font = '10px sans-serif';
+context.fillText('a', 1, 8);
+const pixel = context.getImageData(1, 1, 1, 1).data;
+const rect = document.querySelector('p').getBoundingClientRect();
+document.querySelector('p').animate([{ opacity: 0 }, { opacity: 1 }], 100);
+document.title = [pixel[0], rect.width > 0, matchMedia('(min-width: 100px)').matches, CSS.supports('display', 'grid')].join();

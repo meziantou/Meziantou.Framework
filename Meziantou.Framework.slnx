@@ -863,6 +863,7 @@
     <Project Path="fuzz/Meziantou.Framework.WasmEngine.Wasi.Fuzz/Meziantou.Framework.WasmEngine.Wasi.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.WebPlatform.DevTools.Fuzz/Meziantou.Framework.WebPlatform.DevTools.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.WebPlatform.Fuzz/Meziantou.Framework.WebPlatform.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.WebPlatform.JavaScript.Fuzz/Meziantou.Framework.WebPlatform.JavaScript.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.WebTransport.Fuzz/Meziantou.Framework.WebTransport.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Yaml.Fuzz/Meziantou.Framework.Yaml.Fuzz.csproj" />
   </Folder>

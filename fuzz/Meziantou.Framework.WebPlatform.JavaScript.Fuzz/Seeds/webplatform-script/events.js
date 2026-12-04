@@ -1,0 +1,10 @@
+const button = document.querySelector('button');
+let count = 0;
+button.addEventListener('click', e => { count++; e.preventDefault(); }, { once: true });
+button.click();
+button.click();
+document.dispatchEvent(new CustomEvent('custom', { detail: { a: 1 }, bubbles: true }));
+const controller = new AbortController();
+window.addEventListener('message', e => { document.title = e.data; }, { signal: controller.signal });
+postMessage('message ' + count, '*');
+setTimeout(() => controller.abort(), 10);

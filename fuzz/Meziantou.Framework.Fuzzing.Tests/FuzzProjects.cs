@@ -74,6 +74,7 @@ internal static class FuzzProjects
         ("Meziantou.Framework.WasmEngine.Wasi.Fuzz", WasmEngine.Wasi.Fuzz.WasiFuzzTargets.All),
         ("Meziantou.Framework.WebPlatform.DevTools.Fuzz", WebPlatform.DevTools.Fuzz.DevToolsFuzzTargets.All),
         ("Meziantou.Framework.WebPlatform.Fuzz", WebPlatform.Fuzz.WebPlatformFuzzTargets.All),
+        ("Meziantou.Framework.WebPlatform.JavaScript.Fuzz", WebPlatform.JavaScript.Fuzz.WebPlatformJavaScriptFuzzTargets.All),
         ("Meziantou.Framework.WebTransport.Fuzz", WebTransport.Fuzz.WebTransportFuzzTargets.All),
         ("Meziantou.Framework.Yaml.Fuzz", Yaml.Fuzz.YamlFuzzTargets.All),
     ];

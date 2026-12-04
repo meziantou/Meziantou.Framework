@@ -1,0 +1,13 @@
+const form = document.forms.f;
+const input = form.q;
+input.value = 'ABC';
+const invalid = !input.checkValidity();
+input.pattern = '(a|b)*c';
+input.value = 'abac';
+form.addEventListener('submit', e => e.preventDefault());
+form.requestSubmit();
+const select = form.querySelector('select');
+select.selectedIndex = 0;
+new FormData(form).forEach((value, key) => { document.title += key + '=' + value; });
+form.reset();
+document.title += invalid + ':' + input.validity.patternMismatch;

@@ -89,6 +89,9 @@ fails.
 - **Reporting API.** The `deprecation` and `intervention` reports are only generated for the features listed in
   [Network requests](05-LoadingPages/02-NetworkRequests.md#responses) (the synchronous `XMLHttpRequest` requests of a
   window, `preventDefault()` in the listeners that are passive by default), and there is no Crash Reporting API.
+- **Web Cryptography.** The Ed25519 and Ed448 algorithms are implemented by the library (the base class library does not
+  provide them): their signing is not constant-time (the arithmetic of the scalars uses `BigInteger`), so its duration
+  can leak information about the private key to a script that measures it.
 - **Signature-based Subresource Integrity** does not support the `signature` attribute of the inline scripts of
   earlier drafts, nor the `'ed25519-…'` sources of Content Security Policy.
 - **Compression dictionaries**: the `dcb` streams whose dictionary and data exceed the window of the stream are not

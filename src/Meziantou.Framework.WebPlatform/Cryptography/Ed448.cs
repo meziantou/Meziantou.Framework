@@ -14,6 +14,10 @@ namespace Meziantou.Framework.WebPlatform.Cryptography;
 /// The verification applies the checks of Ed25519 (https://w3c.github.io/webcrypto/#ed25519-operations): it fails when
 /// the public key or the point R of the signature is not a valid encoding (including the non-canonical encodings) or is
 /// a point of small order, when S is not less than L, and it checks the cofactorless equation [S]B = R + [k]A.
+/// <para>
+/// The arithmetic modulo L of the signing (the scalars r and S = r + k * s) uses <see cref="BigInteger"/>, whose time
+/// depends on the values: the signing is not constant-time.
+/// </para>
 /// </remarks>
 internal static class Ed448
 {

@@ -211,6 +211,29 @@ internal static partial class DnsSeeds
             Record("*.wild.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC, 13, 4, "example.com")),
         ]);
 
+        // The signature of *.example.com replayed for x.a.example.com: the NSEC shows that a.example.com exists, so the
+        // wildcard does not answer it. Then a wildcard answer and an NXDOMAIN proven with NSEC3.
+        var wildcardBelowExistingName = CreateResponse("x.a.example.com", DnsQueryType.TXT, [Record("x.a.example.com", DnsQueryType.TXT, new DnsTxtRecordData { Text = ["wildcard"] }), Record("x.a.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.TXT, 13, 2, "example.com"))], DnsResponseCode.NoError,
+        [
+            Record("a.example.com", DnsQueryType.NSEC, new DnsNsecRecordData { NextDomainName = "b.example.com", TypeBitMaps = [DnsQueryType.A, DnsQueryType.RRSIG, DnsQueryType.NSEC] }),
+            Record("a.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC, 13, 3, "example.com")),
+        ]);
+        var nsec3CoverAllOwner = Nsec3OwnerName(new byte[20], "example.com");
+        var nsec3CoverAll = new DnsNsec3RecordData { HashAlgorithm = 1, Iterations = 0, Salt = [], NextHashedOwnerName = [.. Enumerable.Repeat((byte)0xFF, 20)], TypeBitMaps = [DnsQueryType.A, DnsQueryType.RRSIG] };
+        var wildcardNsec3 = CreateResponse("a.b.example.com", DnsQueryType.TXT, [Record("a.b.example.com", DnsQueryType.TXT, new DnsTxtRecordData { Text = ["wildcard"] }), Record("a.b.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.TXT, 13, 2, "example.com"))], DnsResponseCode.NoError,
+        [
+            Record(nsec3CoverAllOwner, DnsQueryType.NSEC3, nsec3CoverAll),
+            Record(nsec3CoverAllOwner, DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC3, 13, 3, "example.com")),
+        ]);
+        var apexNsec3Owner = Nsec3OwnerName("example.com", "example.com");
+        var nxdomainNsec3ClosestEncloser = CreateResponse("x.a.example.com", DnsQueryType.A, [], DnsResponseCode.NameError,
+        [
+            Record(apexNsec3Owner, DnsQueryType.NSEC3, new DnsNsec3RecordData { HashAlgorithm = 1, Iterations = 0, Salt = [], NextHashedOwnerName = [.. Enumerable.Repeat((byte)0xFF, 20)], TypeBitMaps = [DnsQueryType.NS, DnsQueryType.SOA, DnsQueryType.RRSIG, DnsQueryType.DNSKEY, DnsQueryType.NSEC3PARAM] }),
+            Record(apexNsec3Owner, DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC3, 13, 3, "example.com")),
+            Record(nsec3CoverAllOwner, DnsQueryType.NSEC3, nsec3CoverAll),
+            Record(nsec3CoverAllOwner, DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC3, 13, 3, "example.com")),
+        ]);
+
         yield return Dnssec("positive", positive, chain);
         yield return Dnssec("cname", cname, chain);
         yield return Dnssec("wildcard", wildcard, chain);
@@ -230,6 +253,9 @@ internal static partial class DnsSeeds
         yield return Dnssec("dname", dname, chain);
         yield return Dnssec("cname-nodata", cnameNoData, chain);
         yield return Dnssec("wildcard-nodata", wildcardNoData, chain);
+        yield return Dnssec("wildcard-below-existing-name", wildcardBelowExistingName, chain);
+        yield return Dnssec("wildcard-nsec3", wildcardNsec3, chain);
+        yield return Dnssec("nxdomain-nsec3-closest-encloser", nxdomainNsec3ClosestEncloser, chain);
     }
 
     public static IEnumerable<FuzzSeed> GetFilterListSeeds()
@@ -481,8 +507,13 @@ internal static partial class DnsSeeds
     /// <summary>Returns the owner name of the NSEC3 record of <paramref name="name"/> (SHA-1, no salt, no extra iteration).</summary>
     private static string Nsec3OwnerName(string name, string zoneName)
     {
+        return Nsec3OwnerName(ClientCanonicalizer.ComputeNsec3Hash(name, new ClientRecords.DnsNsec3Record { HashAlgorithm = 1 }), zoneName);
+    }
+
+    /// <summary>Returns the owner name of an NSEC3 record whose owner hash is <paramref name="hash"/>.</summary>
+    private static string Nsec3OwnerName(byte[] hash, string zoneName)
+    {
         const string Base32HexAlphabet = "0123456789abcdefghijklmnopqrstuv";
-        var hash = ClientCanonicalizer.ComputeNsec3Hash(name, new ClientRecords.DnsNsec3Record { HashAlgorithm = 1 });
         var label = new System.Text.StringBuilder();
         var buffer = 0;
         var bits = 0;

@@ -318,6 +318,63 @@ public sealed class DnssecValidatorTests
     }
 
     [Fact]
+    public async Task ValidateAsync_SecureWildcardAnswerWithNsec()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.WildcardAnswerNsecResponse);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_BogusWildcardAnswerWhenTheNsecShowsADeeperClosestEncloser()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.WildcardAnswerWrongClosestEncloserNsecResponse);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidDenialProof);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_SecureWildcardAnswerWithNsec3()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.WildcardAnswerNsec3Response);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_BogusWildcardAnswerWhenTheNsec3DoesNotCoverTheNextCloserName()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.WildcardAnswerWithoutNextCloserNsec3Response);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidDenialProof);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_SecureNxDomainWithNsec3()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.NxDomainNsec3Response);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_BogusNxDomainWhenTheNsec3DoesNotCoverTheNextCloserName()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.NxDomainNsec3WithoutNextCloserResponse);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidDenialProof);
+    }
+
+    [Fact]
     public async Task ValidateAsync_SecureNxDomainAfterCname()
     {
         var fixture = DnssecTestFixture.Create();
@@ -643,6 +700,18 @@ public sealed class DnssecValidatorTests
 
         public required DnsResponseMessage WildcardNoDataNsec3WithoutNextCloserResponse { get; init; }
 
+        public required DnsResponseMessage WildcardAnswerNsecResponse { get; init; }
+
+        public required DnsResponseMessage WildcardAnswerWrongClosestEncloserNsecResponse { get; init; }
+
+        public required DnsResponseMessage WildcardAnswerNsec3Response { get; init; }
+
+        public required DnsResponseMessage WildcardAnswerWithoutNextCloserNsec3Response { get; init; }
+
+        public required DnsResponseMessage NxDomainNsec3Response { get; init; }
+
+        public required DnsResponseMessage NxDomainNsec3WithoutNextCloserResponse { get; init; }
+
         public static DnssecTestFixture Create(bool dsMismatch = false, ushort? exampleKeyFlags = null, WwwDsProof wwwDsProof = WwwDsProof.NsecNoData)
         {
             var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -858,6 +927,56 @@ public sealed class DnssecValidatorTests
             var wildcardSignature = CreateSignature([wildcardA], DnsQueryType.A, "example.com", exampleKey, exampleRsa, now, inceptionOffset: null, expirationOffset: null, labels: 2);
             var wildcardWithoutDenialResponse = CreateMessage("shadowed.example.com", DnsQueryType.A, [wildcardA, wildcardSignature]);
 
+            // An answer from *.example.com (Labels = 2): the NSEC covers host.example.com and shows that example.com is
+            // its closest encloser, so the wildcard of the signature is the one that answers it
+            var wildcardHostA = CreateRecord(new DnsARecord { Address = IPAddress.Parse("192.0.2.98") }, "host.example.com", DnsQueryType.A);
+            var wildcardHostSignature = CreateSignature([wildcardHostA], DnsQueryType.A, "example.com", exampleKey, exampleRsa, now, inceptionOffset: null, expirationOffset: null, labels: 2);
+            var wildcardAnswerNsecResponse = CreateMessage("host.example.com", DnsQueryType.A, [wildcardHostA, wildcardHostSignature], [nxDomainNsec, nxDomainNsecSignature]);
+
+            // The same wildcard signature replayed for x.a.example.com: a.example.com exists, so *.example.com does not
+            // answer x.a.example.com. The NSEC covers x.a.example.com, but its owner shows that the closest encloser is
+            // a.example.com, not the example.com of the signature (RFC 4035 section 5.3.4).
+            var replayedWildcardA = CreateRecord(new DnsARecord { Address = IPAddress.Parse("192.0.2.97") }, "x.a.example.com", DnsQueryType.A);
+            var replayedWildcardSignature = CreateSignature([replayedWildcardA], DnsQueryType.A, "example.com", exampleKey, exampleRsa, now, inceptionOffset: null, expirationOffset: null, labels: 2);
+            var existingParentNsec = CreateNsec("a.example.com", "b.example.com", [DnsQueryType.A, DnsQueryType.NSEC, DnsQueryType.RRSIG]);
+            var existingParentNsecSignature = CreateSignature([existingParentNsec], DnsQueryType.NSEC, "example.com", exampleKey, exampleRsa, now);
+            var wildcardAnswerWrongClosestEncloserNsecResponse = CreateMessage("x.a.example.com", DnsQueryType.A, [replayedWildcardA, replayedWildcardSignature], [existingParentNsec, existingParentNsecSignature]);
+
+            // The NSEC3 version (RFC 5155 section 8.8): the NSEC3 must cover the next closer name of the closest encloser
+            // that the Labels field gives, host3.example.com here, and a.example.com for x.a.example.com
+            var wildcardHost3A = CreateRecord(new DnsARecord { Address = IPAddress.Parse("192.0.2.96") }, "host3.example.com", DnsQueryType.A);
+            var wildcardHost3Signature = CreateSignature([wildcardHost3A], DnsQueryType.A, "example.com", exampleKey, exampleRsa, now, inceptionOffset: null, expirationOffset: null, labels: 2);
+            var wildcardAnswerNsec3Response = CreateMessage(
+                "host3.example.com",
+                DnsQueryType.A,
+                [wildcardHost3A, wildcardHost3Signature],
+                SignEach([CreateNsec3("example.com", Decrement(HashNsec3("host3.example.com")), Increment(HashNsec3("host3.example.com")), flags: 0, [DnsQueryType.A, DnsQueryType.RRSIG])], exampleKey, exampleRsa, now));
+            var wildcardAnswerWithoutNextCloserNsec3Response = CreateMessage(
+                "x.a.example.com",
+                DnsQueryType.A,
+                [replayedWildcardA, replayedWildcardSignature],
+                SignEach([CreateNsec3("example.com", Decrement(HashNsec3("x.a.example.com")), Increment(HashNsec3("x.a.example.com")), flags: 0, [DnsQueryType.A, DnsQueryType.RRSIG])], exampleKey, exampleRsa, now));
+
+            // An NSEC3 NXDOMAIN proof (RFC 5155 section 8.4): the NSEC3 matching the closest encloser example.com, the NSEC3
+            // covering the next closer name, and the NSEC3 covering the wildcard *.example.com
+            var closestEncloserNsec3 = CreateNsec3("example.com", HashNsec3("example.com"), Increment(HashNsec3("example.com")), flags: 0, [DnsQueryType.NS, DnsQueryType.SOA, DnsQueryType.RRSIG, DnsQueryType.DNSKEY]);
+            var wildcardDenialNsec3 = CreateNsec3("example.com", Decrement(HashNsec3("*.example.com")), Increment(HashNsec3("*.example.com")), flags: 0, [DnsQueryType.A, DnsQueryType.RRSIG]);
+            var nxDomainNsec3Response = CreateMessage(
+                "missing3.example.com",
+                DnsQueryType.A,
+                [],
+                SignEach([closestEncloserNsec3, CreateNsec3("example.com", Decrement(HashNsec3("missing3.example.com")), Increment(HashNsec3("missing3.example.com")), flags: 0, [DnsQueryType.A, DnsQueryType.RRSIG]), wildcardDenialNsec3], exampleKey, exampleRsa, now),
+                DnsResponseCode.NameError);
+
+            // The NSEC3 covers x.a.example.com, not the next closer name a.example.com of the claimed closest encloser: a
+            // wildcard *.a.example.com could answer x.a.example.com, and this proof does not deny it
+            var nxDomainNsec3WithoutNextCloserResponse = CreateMessage(
+                "x.a.example.com",
+                DnsQueryType.A,
+                [],
+                SignEach([closestEncloserNsec3, CreateNsec3("example.com", Decrement(HashNsec3("x.a.example.com")), Increment(HashNsec3("x.a.example.com")), flags: 0, [DnsQueryType.A, DnsQueryType.RRSIG]), wildcardDenialNsec3], exampleKey, exampleRsa, now),
+                DnsResponseCode.NameError);
+
             // A correctly signed RRset for a name nobody asked about.
             var unrelatedAnswerResponse = CreateMessage("bank.example.com", DnsQueryType.A, [a, aSignature]);
 
@@ -902,6 +1021,12 @@ public sealed class DnssecValidatorTests
                 WildcardNoDataForExistingTypeResponse = wildcardNoDataForExistingTypeResponse,
                 WildcardNoDataNsec3Response = wildcardNoDataNsec3Response,
                 WildcardNoDataNsec3WithoutNextCloserResponse = wildcardNoDataNsec3WithoutNextCloserResponse,
+                WildcardAnswerNsecResponse = wildcardAnswerNsecResponse,
+                WildcardAnswerWrongClosestEncloserNsecResponse = wildcardAnswerWrongClosestEncloserNsecResponse,
+                WildcardAnswerNsec3Response = wildcardAnswerNsec3Response,
+                WildcardAnswerWithoutNextCloserNsec3Response = wildcardAnswerWithoutNextCloserNsec3Response,
+                NxDomainNsec3Response = nxDomainNsec3Response,
+                NxDomainNsec3WithoutNextCloserResponse = nxDomainNsec3WithoutNextCloserResponse,
             };
         }
 
@@ -1059,14 +1184,19 @@ public sealed class DnssecValidatorTests
 
     private static DnsResponseMessage CreateSignedMessage(string questionName, DnsQueryType questionType, IReadOnlyList<DnsRecord> authorities, DnsDnskeyRecord signerKey, RSA signerRsa, DateTimeOffset now)
     {
-        var signedAuthorities = new List<DnsRecord>();
-        foreach (var record in authorities)
+        return CreateMessage(questionName, questionType, [], SignEach(authorities, signerKey, signerRsa, now));
+    }
+
+    private static DnsRecord[] SignEach(IReadOnlyList<DnsRecord> records, DnsDnskeyRecord signerKey, RSA signerRsa, DateTimeOffset now)
+    {
+        var signedRecords = new List<DnsRecord>();
+        foreach (var record in records)
         {
-            signedAuthorities.Add(record);
-            signedAuthorities.Add(CreateSignature([record], record.RecordType, signerKey.Name, signerKey, signerRsa, now));
+            signedRecords.Add(record);
+            signedRecords.Add(CreateSignature([record], record.RecordType, signerKey.Name, signerKey, signerRsa, now));
         }
 
-        return CreateMessage(questionName, questionType, [], signedAuthorities.ToArray());
+        return signedRecords.ToArray();
     }
 
     private static DnsNsec3Record CreateNsec3(string zoneName, byte[] ownerHash, byte[] nextHash, byte flags, IReadOnlyList<DnsQueryType> types)

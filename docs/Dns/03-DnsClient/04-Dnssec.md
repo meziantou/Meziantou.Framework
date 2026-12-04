@@ -108,8 +108,12 @@ A [Secure](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Se
 - The CNAME a server synthesizes from a DNAME has no signature (RFC 6672). It is accepted when it points to the name the
   validated DNAME gives, and validated with its own signature otherwise. When the server omits it, the chain goes on to
   the name the DNAME gives.
-- An answer synthesized from a wildcard comes with the proof that the queried name does not exist.
-- An NXDOMAIN or NODATA answer comes with the NSEC or NSEC3 records that prove it. When the answer section has a CNAME
+- An answer synthesized from a wildcard comes with the proof that the queried name does not exist, and that no name
+  exists between it and the wildcard of the signature: the signature of `*.example.com` does not answer
+  `x.a.example.com` when `a.example.com` exists (RFC 4035 section 5.3.4, RFC 5155 section 8.8).
+- An NXDOMAIN or NODATA answer comes with the NSEC or NSEC3 records that prove it. With NSEC3, an NXDOMAIN proves the
+  closest existing parent of the name, that the name one label below it does not exist, and that the parent has no
+  wildcard (RFC 5155 section 8.4). When the answer section has a CNAME
   or DNAME chain that does not end with the RRset of the question type, the NXDOMAIN or NODATA is proven for the last
   name of the chain. An NXDOMAIN response whose answer section answers the question is Bogus. A NODATA for a name that
   only a wildcard answers proves that the name does not exist and that the wildcard has no record of the type.

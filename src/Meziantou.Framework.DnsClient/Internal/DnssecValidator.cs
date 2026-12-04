@@ -101,7 +101,7 @@ internal sealed class DnssecValidator
             // exact match, otherwise a captured wildcard signature can be replayed for a name with real data.
             if (IsWildcardExpansion(rrset))
             {
-                outcomes.Add(await ValidateWildcardDenialAsync(response, rrset.Name, rrset.Type, cancellationToken).ConfigureAwait(false));
+                outcomes.Add(await ValidateWildcardDenialAsync(response, rrset, cancellationToken).ConfigureAwait(false));
             }
         }
 
@@ -379,9 +379,14 @@ internal sealed class DnssecValidator
             : new(ValidationOutcome.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.InvalidDenialProof, "The denial records are signed but do not prove the requested denial.", questionName, questionType)));
     }
 
-    /// <summary>Determines whether a wildcard-expanded answer is accompanied by a proof that the queried name has no exact match (RFC 4035 section 5.3.4).</summary>
-    private async Task<ValidationOutcome> ValidateWildcardDenialAsync(DnsResponseMessage response, string questionName, DnsQueryType questionType, CancellationToken cancellationToken)
+    /// <summary>
+    /// Determines whether a wildcard-expanded answer is accompanied by a proof that the queried name has no exact match
+    /// and no closer match than the wildcard that signed it (RFC 4035 section 5.3.4, RFC 5155 section 8.8).
+    /// </summary>
+    private async Task<ValidationOutcome> ValidateWildcardDenialAsync(DnsResponseMessage response, DnsRecordRrset answer, CancellationToken cancellationToken)
     {
+        var questionName = answer.Name;
+        var questionType = answer.Type;
         var nsecRrsets = GroupRrsets(response.Authorities)
             .Where(rrset => rrset.Type is DnsQueryType.NSEC or DnsQueryType.NSEC3)
             .ToArray();
@@ -425,9 +430,53 @@ internal sealed class DnssecValidator
         if (combined.Status is not DnssecValidationStatus.Secure)
             return combined;
 
-        return CoversName(questionName, nsecRecords, nsec3Records, DenialKind.NameOrData)
-            ? ValidationOutcome.Secure()
-            : ValidationOutcome.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.InvalidDenialProof, "The answer was synthesized from a wildcard but no NSEC or NSEC3 proves the queried name does not exist.", questionName, questionType));
+        if (!CoversName(questionName, nsecRecords, nsec3Records, DenialKind.NameOrData))
+        {
+            return ValidationOutcome.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.InvalidDenialProof, "The answer was synthesized from a wildcard but no NSEC or NSEC3 proves the queried name does not exist.", questionName, questionType));
+        }
+
+        // The Labels field of the RRSIG gives the closest encloser of the wildcard that answered. The proof must show that
+        // no name exists between it and the queried name: otherwise the signature of a wildcard higher in the tree could
+        // be replayed for a name below an existing parent, which the wildcard does not answer.
+        foreach (var labels in answer.Signatures.Select(signature => signature.Labels).Distinct())
+        {
+            var closestEncloser = GetAncestorWithLabels(questionName, labels);
+            if (!ProvesWildcardClosestEncloser(questionName, closestEncloser, nsecRecords, nsec3Records))
+            {
+                return ValidationOutcome.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.InvalidDenialProof, "The answer was synthesized from a wildcard but the NSEC or NSEC3 records do not prove that the wildcard of the signature is the one that answers the queried name.", questionName, questionType));
+            }
+        }
+
+        return ValidationOutcome.Secure();
+    }
+
+    /// <summary>
+    /// Determines whether the denial records prove that <paramref name="closestEncloser"/> is the closest encloser of
+    /// <paramref name="name"/>: the NSEC that covers the name shows no deeper existing ancestor (RFC 4035 section 5.3.4),
+    /// or an NSEC3 covers the next closer name (RFC 5155 section 8.8).
+    /// </summary>
+    private static bool ProvesWildcardClosestEncloser(string name, string closestEncloser, List<DnsNsecRecord> nsecRecords, List<DnsNsec3Record> nsec3Records)
+    {
+        if (nsecRecords.Count > 0)
+        {
+            var nsecClosestEncloser = GetClosestEncloser(name, nsecRecords, []);
+            if (nsecClosestEncloser is not null && DnssecCanonicalizer.CompareCanonicalNames(nsecClosestEncloser, closestEncloser) is 0)
+                return true;
+        }
+
+        var nextCloser = GetNextCloserName(name, closestEncloser);
+        return nsec3Records.Any(nsec3 => IsOptOutUsable(nsec3, DenialKind.NameOrData) && Nsec3Covers(nsec3, nextCloser));
+    }
+
+    private static string GetAncestorWithLabels(string name, int labels)
+    {
+        var ancestor = DnssecCanonicalizer.NormalizeName(name);
+        while (ancestor.Length > 0 && DnssecCanonicalizer.CountLabels(ancestor) > labels)
+        {
+            ancestor = DnssecCanonicalizer.GetParentName(ancestor);
+        }
+
+        return ancestor;
     }
 
     /// <summary>Determines whether every signature on a denial RRset was made by a zone at or above the queried name.</summary>
@@ -629,15 +678,18 @@ internal sealed class DnssecValidator
 
     /// <summary>
     /// Proves that the name does not exist. RFC 4035 section 5.4 requires two proofs: one covering the queried name and
-    /// one showing that no wildcard at the closest encloser could have synthesized an answer.
+    /// one showing that no wildcard at the closest encloser could have synthesized an answer. With NSEC3 (RFC 5155
+    /// section 8.4), the proof covers the next closer name of the closest encloser, not only the queried name: a covered
+    /// queried name below an existing name the proof omits would let a wildcard of that name answer it.
     /// </summary>
     private static bool ProvesNameError(string questionName, IReadOnlyList<DnsNsecRecord> nsecRecords, IReadOnlyList<DnsNsec3Record> nsec3Records, DenialKind denialKind)
     {
-        if (!CoversName(questionName, nsecRecords, nsec3Records, denialKind))
-            return false;
-
         var closestEncloser = GetClosestEncloser(questionName, nsecRecords, nsec3Records);
         if (closestEncloser is null)
+            return false;
+
+        var nextCloser = GetNextCloserName(questionName, closestEncloser);
+        if (!CoversName(questionName, nsecRecords, [], denialKind) && !CoversName(nextCloser, [], nsec3Records, denialKind))
             return false;
 
         var wildcard = closestEncloser.Length is 0 ? "*" : "*." + closestEncloser;
@@ -933,6 +985,7 @@ internal sealed class DnssecValidator
         var target = DnssecCanonicalizer.NormalizeName(record.Target);
         return target.Length is 0 ? prefix : prefix + "." + target;
     }
+
     /// <summary>
     /// Determines whether an RRset was synthesized from a wildcard, i.e. every RRSIG covers fewer labels than the
     /// owner name has. RFC 4034 3.1.3 also forbids a label count greater than the owner's.

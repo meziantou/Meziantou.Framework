@@ -68,6 +68,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
             var hooks = CreateObject();
             Adapter.Set(hooks, Key("interfaces"), interfaces);
+            Adapter.Set(hooks, Key("intrinsics"), Intrinsics);
             Adapter.Set(hooks, Key("streams"), Adapter.Get(streams, Key("fetchSupport")));
             Adapter.Set(hooks, Key("internals"), Agent.FetchInternals ??= EvaluateBuiltIn("new WeakMap()"));
             Adapter.Set(hooks, Key("SharedArrayBuffer"), SharedArrayBufferConstructor ?? Adapter.Undefined);
@@ -179,6 +180,21 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             Define("fetch", 2, (_, args) => Fetch(args[0], args[1]));
             Define("fetchLater", 2, (_, args) => FetchLater(args[0], args[1]));
 
+            // Calls the callback once the body of an opaque internal response is read by the host (see ReadOpaqueBody):
+            // without arguments, or with (true, aborted) when it failed
+            Define("whenInternalBodyRead", 2, (_, args) =>
+            {
+                var callback = args[1];
+                if (FromHostValue<OpaqueInternalResponse>(args[0]) is not { } internalResponse)
+                {
+                    adapter.Call(callback, adapter.Undefined, []);
+                    return adapter.Undefined;
+                }
+
+                internalResponse.WhenComplete(() => adapter.Call(callback, adapter.Undefined, internalResponse.Failed ? [adapter.FromBoolean(true), adapter.FromBoolean(internalResponse.Aborted)] : []));
+                return adapter.Undefined;
+            });
+
             var result = Adapter.Call(EvaluateBuiltIn(script), Adapter.Undefined, [hooks]);
             _fetch = result;
             return result;
@@ -243,7 +259,12 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         return result;
     }
 
-    /// <summary>Creates the request of the fetch algorithm from a request serialized by Fetch.js.</summary>
+    /// <summary>
+    /// Creates the request of the fetch algorithm from a request serialized by Fetch.js. The scripts of the page run in the
+    /// realm of Fetch.js, so the serialized request is not trusted for what the security checks depend on: its origin is
+    /// the origin of the client, and its mode cannot be <c>navigate</c>, unless it is the request of a fetch event (the
+    /// handle of a <see cref="FetchEventRequestContext"/> kept by the host).
+    /// </summary>
     private FetchRequest CreateFetchRequest(TValue serialized, Document document)
     {
         var urlList = new List<UrlRecord>();
@@ -258,6 +279,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             urlList[0].PotentiallyDanglingMarkup = true;
         }
 
+        var fetchEvent = FromHostValue<FetchEventRequestContext>(Adapter.Get(serialized, Key("fetchEvent")));
         var body = Adapter.Get(serialized, Key("body"));
         var request = new FetchRequest(urlList[0])
         {
@@ -269,14 +291,16 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             BodyHasSource = Adapter.ToBoolean(Adapter.Get(serialized, Key("bodyHasSource"))),
             Client = document,
             // The origin of a request created from the request of a fetch event (e.g. a navigation) is kept, else it is the origin of the client
-            Origin = Adapter.Get(serialized, Key("origin")) is var origin && Adapter.IsString(origin) && Adapter.ToString(origin) is var originString && originString != "client" ? originString : document.SerializeOrigin(),
+            Origin = fetchEvent?.Origin ?? document.SerializeOrigin(),
             Referrer = Adapter.ToString(Adapter.Get(serialized, Key("referrer"))),
             ReferrerPolicy = Adapter.ToString(Adapter.Get(serialized, Key("referrerPolicy"))),
             Mode = Adapter.ToString(Adapter.Get(serialized, Key("mode"))) switch
             {
                 "same-origin" => RequestMode.SameOrigin,
                 "no-cors" => RequestMode.NoCors,
-                "navigate" => RequestMode.Navigate,
+                // https://fetch.spec.whatwg.org/#dom-request: only the request of a navigation keeps this mode
+                "navigate" when fetchEvent is { IsNavigation: true } => RequestMode.Navigate,
+                "navigate" => RequestMode.SameOrigin,
                 _ => RequestMode.Cors,
             },
             UseCorsPreflight = Adapter.ToBoolean(Adapter.Get(serialized, Key("useCorsPreflight"))),
@@ -308,21 +332,14 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         request.StreamsBody = request.Integrity.Length == 0 && request.Destination is not (RequestDestination.Script or RequestDestination.PaintWorklet or RequestDestination.Worker or RequestDestination.SharedWorker or RequestDestination.ServiceWorker);
 
         // The request of a fetch event fetched again by its service worker: the redirects of a navigation, and its cookies
-        if (Adapter.Get(serialized, Key("redirectChain")) is var redirectChain && Adapter.IsObject(redirectChain))
+        if (fetchEvent is not null)
         {
-            foreach (var item in ToList(redirectChain))
+            request.NavigationRedirectUrls.AddRange(fetchEvent.RedirectUrls);
+            if (request.Mode == RequestMode.Navigate)
             {
-                if (UrlParser.Parse(Adapter.ToString(item), baseUrl: null) is { } redirectUrl)
-                {
-                    request.NavigationRedirectUrls.Add(redirectUrl);
-                }
+                request.CookieContext = fetchEvent.CookieContext;
+                request.NavigationDestination = fetchEvent.Destination;
             }
-        }
-
-        if (request.Mode == RequestMode.Navigate && FromHostValue<FetchEventNavigationContext>(Adapter.Get(serialized, Key("navigation"))) is { } navigation)
-        {
-            request.CookieContext = navigation.CookieContext;
-            request.NavigationDestination = navigation.Destination;
         }
 
         return request;
@@ -368,8 +385,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
             done = true;
 
-            // The body of an opaque response is hidden from the scripts: the body of its internal response is read in the
-            // background (e.g. to give the response to a client of a service worker), and the abort of the fetch stops it
+            // The body of an opaque response is hidden from the scripts: the host reads the body of its internal response in
+            // the background (e.g. to give the response to a client of a service worker), and the abort of the fetch stops it
             var isOpaque = response.Type is FetchResponseType.Opaque or FetchResponseType.OpaqueRedirect;
             bodyReader = finished || response.IsNetworkError ? null : FetchBodyReader.Create(isOpaque ? response.Internal : response, controller.Token);
             if (bodyReader is null)
@@ -377,13 +394,30 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 Finish(disposeController: true);
             }
 
-            var reader = bodyReader is null ? null : CreateBodyReader(bodyReader, document, () => controller.IsCancellationRequested, Finish, controller.Cancel);
+            OpaqueInternalResponse? internalResponse = null;
+            TValue? reader = null;
+            if (isOpaque)
+            {
+                internalResponse = OpaqueInternalResponse.FromFetchResponse(response.Internal);
+                if (bodyReader is null)
+                {
+                    internalResponse.Complete(response.Internal.Body);
+                }
+                else
+                {
+                    ReadOpaqueBody(bodyReader, internalResponse, document, () => controller.IsCancellationRequested, Finish);
+                }
+            }
+            else if (bodyReader is not null)
+            {
+                reader = CreateBodyReader(bodyReader, document, () => controller.IsCancellationRequested, Finish, controller.Cancel);
+            }
 
             // https://w3c.github.io/long-animation-frames/#record-timing-info-for-promise-resolver: the promise of fetch() is settled.
             // Its invoker is "Promise" (the promise has no creation-time attribution): the reactions of the promises of the body
             // read from the response (text(), json()...) may run in the same microtask checkpoint
             GlobalScope.EventLoop.RecordPromiseResolverScript(GlobalScope, rejected: response.IsNetworkError);
-            adapter.Call(callback, adapter.Undefined, [isOpaque ? FromFetchResponse(response, internalBodyReader: reader) : FromFetchResponse(response, reader)]);
+            adapter.Call(callback, adapter.Undefined, [FromFetchResponse(response, reader, internalResponse)]);
         }
 
         fetchGroupRecord = document.FetchGroup.Add(() =>
@@ -521,10 +555,11 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
     /// <summary>
     /// Converts a response of the fetch algorithm to the object read by Fetch.js. The chunks of a body that arrives over time
-    /// are pulled from <paramref name="bodyReader"/> (see <see cref="CreateBodyReader"/>), and the ones of the body of the
-    /// internal response of an opaque response from <paramref name="internalBodyReader"/>.
+    /// are pulled from <paramref name="bodyReader"/> (see <see cref="CreateBodyReader"/>). The internal response of an opaque
+    /// response is kept by the host: Fetch.js gets a handle to <paramref name="internalResponse"/>, or to a new internal
+    /// response with the complete body of <see cref="FetchResponse.Internal"/>.
     /// </summary>
-    private TValue FromFetchResponse(FetchResponse response, TValue? bodyReader = null, TValue? internalBodyReader = null)
+    private TValue FromFetchResponse(FetchResponse response, TValue? bodyReader = null, OpaqueInternalResponse? internalResponse = null)
     {
         var result = CreateObject();
         SetMember(result, "type", Adapter.FromString(response.Type switch
@@ -558,26 +593,72 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         SetMember(result, "crossOriginResourcePolicy", HeaderList.Get(response.Internal.HeaderList, "Cross-Origin-Resource-Policy") is { } policy ? Adapter.FromString(policy) : Adapter.Null);
 
         // The internal response of an opaque response, given back to a client when a service worker answers its request with it
-        SetMember(result, "internal", response.Type is FetchResponseType.Opaque or FetchResponseType.OpaqueRedirect ? FromInternalResponse(response.Internal, streamed: internalBodyReader is not null) : Adapter.Null);
-        SetMember(result, "internalBodyReader", internalBodyReader ?? Adapter.Null);
+        if (response.Type is FetchResponseType.Opaque or FetchResponseType.OpaqueRedirect)
+        {
+            if (internalResponse is null)
+            {
+                internalResponse = OpaqueInternalResponse.FromFetchResponse(response.Internal);
+                internalResponse.Complete(response.Internal.Body);
+            }
+
+            SetMember(result, "internal", ToHostValue(internalResponse));
+        }
+        else
+        {
+            SetMember(result, "internal", Adapter.Null);
+        }
 
         // The headers of the internal response of a CORS response that the filtered response hides (e.g. Content-Range,
-        // which a media element needs when a service worker answers its range request with the response)
-        SetMember(result, "internalHeaders", response.Type == FetchResponseType.Cors && response.Internal.HeaderList.Count != response.HeaderList.Count ? FromHeaderList(response.Internal.HeaderList) : Adapter.Null);
+        // which a media element needs when a service worker answers its range request with the response): a handle, as
+        // the scripts cannot read them
+        SetMember(result, "internalHeaders", response.Type == FetchResponseType.Cors && response.Internal.HeaderList.Count != response.HeaderList.Count ? ToHostValue(new List<KeyValuePair<string, string>>(response.Internal.HeaderList)) : Adapter.Null);
         return result;
     }
 
-    /// <summary>The internal response of an opaque response; the body of a body read as it arrives is set by Fetch.js at its end.</summary>
-    private TValue FromInternalResponse(FetchResponse response, bool streamed = false)
+    /// <summary>
+    /// Reads the body of the internal response of an opaque response in the background: the scripts cannot read it. The
+    /// fetch is done at the end of the body, and the abort of the fetch stops the reading.
+    /// </summary>
+    private static void ReadOpaqueBody(FetchBodyReader reader, OpaqueInternalResponse internalResponse, Document document, Func<bool> isAborted, Action<bool> finish)
     {
-        var result = CreateObject();
-        SetMember(result, "status", Adapter.FromNumber(response.Status));
-        SetMember(result, "statusText", Adapter.FromString(response.StatusMessage));
-        SetMember(result, "headers", FromHeaderList(response.HeaderList));
-        SetMember(result, "body", !streamed && response.Body is { } body ? FromBuffer(JsBufferKind.Uint8Array, body) : Adapter.Null);
-        SetMember(result, "urlList", CreateArray(response.UrlList.Select(url => Adapter.FromString(url.Serialize())).ToArray()));
-        SetMember(result, "rangeRequested", Adapter.FromBoolean(response.RangeRequested));
-        return result;
+        var eventLoop = document.EnvironmentEventLoop;
+        eventLoop?.BeginOperation();
+        _ = ReadBodyAsync();
+
+        async Task ReadBodyAsync()
+        {
+            byte[]? body = null;
+            try
+            {
+                using var buffer = new MemoryStream();
+                while (await reader.ReadAsync().ConfigureAwait(false) is { } chunk)
+                {
+                    buffer.Write(chunk.Span);
+                }
+
+                body = buffer.ToArray();
+            }
+#pragma warning disable CA1031 // A failure of the body fails the internal response
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+            }
+
+            document.QueueGlobalTask(() =>
+            {
+                var aborted = isAborted();
+                finish(body is not null);
+                if (body is not null)
+                {
+                    internalResponse.Complete(body);
+                }
+                else
+                {
+                    internalResponse.Fail(aborted);
+                }
+            });
+            eventLoop?.EndOperation();
+        }
     }
 
     /// <summary>The destination of a request serialized by Fetch.js (https://fetch.spec.whatwg.org/#concept-request-destination).</summary>

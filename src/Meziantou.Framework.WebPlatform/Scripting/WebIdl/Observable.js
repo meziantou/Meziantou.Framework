@@ -10,30 +10,32 @@
   'use strict';
 
   // ------------------------------------------------------------------------------------------------------------------
-  // Intrinsics
+  // Intrinsics: captured when the realm is created (Intrinsics.js), the page may have replaced the properties of the
+  // global object and of the built-in objects since
   // ------------------------------------------------------------------------------------------------------------------
 
-  const apply = Reflect.apply;
-  const ownKeys = Reflect.ownKeys;
-  const ObjectCreate = Object.create;
-  const defineProperty = Object.defineProperty;
-  const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+  const intrinsics = hooks.intrinsics;
+  const apply = intrinsics['Reflect.apply'];
+  const ownKeys = intrinsics['Reflect.ownKeys'];
+  const ObjectCreate = intrinsics['Object.create'];
+  const defineProperty = intrinsics['Object.defineProperty'];
+  const getOwnPropertyDescriptor = intrinsics['Object.getOwnPropertyDescriptor'];
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
-  const MathTrunc = Math.trunc;
-  const TypeError_ = TypeError;
-  const RangeError_ = RangeError;
-  const Promise_ = Promise;
-  const promiseThen = Promise.prototype.then;
-  const promiseRejectFunction = Promise.reject;
-  const weakMapGet = WeakMap.prototype.get;
-  const weakMapSet = WeakMap.prototype.set;
-  const arrayPush = Array.prototype.push;
-  const arraySlice = Array.prototype.slice;
-  const arrayIndexOf = Array.prototype.indexOf;
-  const arraySplice = Array.prototype.splice;
-  const SymbolAsyncIterator = Symbol.asyncIterator;
-  const SymbolIterator = Symbol.iterator;
-  const SymbolToStringTag = Symbol.toStringTag;
+  const MathTrunc = intrinsics['Math.trunc'];
+  const TypeError_ = intrinsics.TypeError;
+  const RangeError_ = intrinsics.RangeError;
+  const Promise_ = intrinsics.Promise;
+  const promiseThen = intrinsics['Promise.prototype.then'];
+  const promiseRejectFunction = intrinsics['Promise.reject'];
+  const weakMapGet = intrinsics['WeakMap.prototype.get'];
+  const weakMapSet = intrinsics['WeakMap.prototype.set'];
+  const arrayPush = intrinsics['Array.prototype.push'];
+  const arraySlice = intrinsics['Array.prototype.slice'];
+  const arrayIndexOf = intrinsics['Array.prototype.indexOf'];
+  const arraySplice = intrinsics['Array.prototype.splice'];
+  const SymbolAsyncIterator = intrinsics['Symbol.asyncIterator'];
+  const SymbolIterator = intrinsics['Symbol.iterator'];
+  const SymbolToStringTag = intrinsics['Symbol.toStringTag'];
 
   const { AbortController: AbortController_, AbortSignal: AbortSignal_, EventTarget: EventTarget_ } = hooks.interfaces;
   const abortControllerSignal = getter(AbortController_.prototype, 'signal');
@@ -45,14 +47,14 @@
   const addAbortAlgorithm = hooks.addAbortAlgorithm;
   const hostReportException = hooks.reportException;
   const isFullyActive = hooks.isFullyActive;
-  const Error_ = Error;
-  const stringSplit = String.prototype.split;
-  const stringTrim = String.prototype.trim;
-  const stringSlice = String.prototype.slice;
-  const stringStartsWith = String.prototype.startsWith;
-  const stringEndsWith = String.prototype.endsWith;
-  const stringLastIndexOf = String.prototype.lastIndexOf;
-  const NumberParseInt = Number.parseInt;
+  const Error_ = intrinsics.Error;
+  const stringSplit = intrinsics['String.prototype.split'];
+  const stringTrim = intrinsics['String.prototype.trim'];
+  const stringSlice = intrinsics['String.prototype.slice'];
+  const stringStartsWith = intrinsics['String.prototype.startsWith'];
+  const stringEndsWith = intrinsics['String.prototype.endsWith'];
+  const stringLastIndexOf = intrinsics['String.prototype.lastIndexOf'];
+  const NumberParseInt = intrinsics['Number.parseInt'];
 
   // https://html.spec.whatwg.org/multipage/webappapis.html#report-an-exception: the host locates an error object where it
   // was created, and another value at the first frame of the stack that is in a script (this script has no URL)

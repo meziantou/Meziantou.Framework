@@ -10,43 +10,46 @@
   'use strict';
 
   // ------------------------------------------------------------------------------------------------------------------
-  // Intrinsics
+  // Intrinsics: captured when the realm is created (Intrinsics.js), the page may have replaced the properties of the
+  // global object and of the built-in objects since
   // ------------------------------------------------------------------------------------------------------------------
 
-  const apply = Reflect.apply;
-  const ObjectCreate = Object.create;
-  const defineProperty = Object.defineProperty;
-  const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
-  const ownKeys = Reflect.ownKeys;
+  const intrinsics = hooks.intrinsics;
+  const apply = intrinsics['Reflect.apply'];
+  const ObjectCreate = intrinsics['Object.create'];
+  const defineProperty = intrinsics['Object.defineProperty'];
+  const getOwnPropertyDescriptor = intrinsics['Object.getOwnPropertyDescriptor'];
+  const ownKeys = intrinsics['Reflect.ownKeys'];
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
-  const TypeError_ = TypeError;
-  const RangeError_ = RangeError;
-  const Promise_ = Promise;
-  const promiseReject = Promise.reject;
-  const weakMapGet = WeakMap.prototype.get;
-  const weakMapSet = WeakMap.prototype.set;
-  const SymbolToStringTag = Symbol.toStringTag;
-  const ArrayBuffer_ = ArrayBuffer;
-  const arrayBufferSlice = ArrayBuffer.prototype.slice;
-  const Uint8Array_ = Uint8Array;
-  const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
-  const typedArrayName = getter(typedArrayPrototype, SymbolToStringTag);
-  const typedArrayBuffer = getter(typedArrayPrototype, 'buffer');
-  const typedArrayByteOffset = getter(typedArrayPrototype, 'byteOffset');
-  const typedArrayByteLength = getter(typedArrayPrototype, 'byteLength');
-  const typedArraySet = typedArrayPrototype.set;
-  const dataViewBuffer = getter(DataView.prototype, 'buffer');
-  const dataViewByteOffset = getter(DataView.prototype, 'byteOffset');
-  const dataViewByteLength = getter(DataView.prototype, 'byteLength');
-  const arrayBufferByteLength = getter(ArrayBuffer.prototype, 'byteLength');
+  const TypeError_ = intrinsics.TypeError;
+  const RangeError_ = intrinsics.RangeError;
+  const Promise_ = intrinsics.Promise;
+  const promiseReject = intrinsics['Promise.reject'];
+  const weakMapGet = intrinsics['WeakMap.prototype.get'];
+  const weakMapSet = intrinsics['WeakMap.prototype.set'];
+  const SymbolToStringTag = intrinsics['Symbol.toStringTag'];
+  const ArrayBuffer_ = intrinsics.ArrayBuffer;
+  const arrayBufferSlice = intrinsics['ArrayBuffer.prototype.slice'];
+  const Uint8Array_ = intrinsics.Uint8Array;
+  const typedArrayName = intrinsics['get %TypedArray%.prototype[@@toStringTag]'];
+  const typedArrayBuffer = intrinsics['get %TypedArray%.prototype.buffer'];
+  const typedArrayByteOffset = intrinsics['get %TypedArray%.prototype.byteOffset'];
+  const typedArrayByteLength = intrinsics['get %TypedArray%.prototype.byteLength'];
+  const typedArraySet = intrinsics['%TypedArray%.prototype.set'];
+  const dataViewBuffer = intrinsics['get DataView.prototype.buffer'];
+  const dataViewByteOffset = intrinsics['get DataView.prototype.byteOffset'];
+  const dataViewByteLength = intrinsics['get DataView.prototype.byteLength'];
+  const arrayBufferByteLength = intrinsics['get ArrayBuffer.prototype.byteLength'];
   // %SharedArrayBuffer% (the global object has no SharedArrayBuffer property when the agent cluster is not cross-origin isolated)
-  const sharedArrayBufferByteLength = typeof hooks.SharedArrayBuffer === 'function' ? getter(hooks.SharedArrayBuffer.prototype, 'byteLength') : null;
-  const arrayBufferResizable = getter(ArrayBuffer.prototype, 'resizable');
-  const JSONParse = JSON.parse;
-  const JSONStringify = JSON.stringify;
-  const StringFromCharCode = String.fromCharCode;
-  const RegExpTest = RegExp.prototype.test;
+  const sharedArrayBufferByteLength = typeof hooks.SharedArrayBuffer === 'function' ? intrinsics['get SharedArrayBuffer.prototype.byteLength'] : null;
+  const arrayBufferResizable = intrinsics['get ArrayBuffer.prototype.resizable'];
+  const JSONParse = intrinsics['JSON.parse'];
+  const JSONStringify = intrinsics['JSON.stringify'];
+  const StringFromCharCode = intrinsics['String.fromCharCode'];
+  const RegExpTest = intrinsics['RegExp.prototype.test'];
+  const MathFloor = intrinsics['Math.floor'];
 
+  // The interface objects of the platform: the functions read from them only get values that the page can already get
   const { Headers: Headers_, AbortSignal: AbortSignal_, Blob: Blob_, FormData: FormData_, URLSearchParams: URLSearchParams_, TextDecoder: TextDecoder_, DOMException: DOMException_ } = hooks.interfaces;
   const headersAppend = Headers_.prototype.append;
   const abortSignalAny = AbortSignal_.any;
@@ -167,7 +170,7 @@
   function convertUnsignedShort(value) {
     let x = +value;
     if (x !== x || x === Infinity || x === -Infinity) return 0;
-    x = x < 0 ? -Math.floor(-x) : Math.floor(x);
+    x = x < 0 ? -MathFloor(-x) : MathFloor(x);
     x = x % 65536;
     return x < 0 ? x + 65536 : x;
   }
@@ -433,7 +436,7 @@
       blob() {
         try {
           const record = thisRecord(this, kind);
-          return consumeBody(record, (bytes) => record.realm.hooks.createBlob(bytes, hooks.extractMimeType(record.headers) ?? ''));
+          return consumeBody(record, (bytes) => record.realm.createBlob(bytes, hooks.extractMimeType(record.headers) ?? ''));
         } catch (e) {
           return promiseRejectedWith(e);
         }
@@ -449,7 +452,7 @@
       formData() {
         try {
           const record = thisRecord(this, kind);
-          return consumeBody(record, (bytes) => record.realm.hooks.parseFormData(bytes, hooks.extractMimeType(record.headers)));
+          return consumeBody(record, (bytes) => record.realm.parseFormData(bytes, hooks.extractMimeType(record.headers)));
         } catch (e) {
           return promiseRejectedWith(e);
         }
@@ -516,9 +519,9 @@
     // Whether the URL of the request is potentially dangling markup (the URL record keeps it, its serialization does not)
     request.danglingMarkup = false;
 
-    // The request of a fetch event (a navigation): the URLs of its redirects, and the data of the navigation kept by the host
-    request.redirectChain = [];
-    request.navigation = null;
+    // The request of a fetch event: a handle to the data kept by the host (its origin, and the URLs of the redirects and
+    // the cookies of a navigation), which the host trusts when the service worker fetches the request again
+    request.fetchEvent = null;
     return request;
   }
 
@@ -592,8 +595,7 @@
       newRequest.useCorsPreflight = request.useCorsPreflight;
       newRequest.blob = request.blob;
       newRequest.danglingMarkup = request.danglingMarkup;
-      newRequest.redirectChain = request.redirectChain;
-      newRequest.navigation = request.navigation;
+      newRequest.fetchEvent = request.fetchEvent;
       request = newRequest;
 
       // Step 13
@@ -606,8 +608,7 @@
         request.referrer = 'client';
         request.referrerPolicy = '';
         request.urlList = [request.urlList[request.urlList.length - 1]];
-        request.redirectChain = [];
-        request.navigation = null;
+        request.fetchEvent = null;
       }
 
       // Step 14: referrer
@@ -775,11 +776,12 @@
     // The data of the internal response used by the cross-origin resource policy check of the Cache API
     response.requestIncludesCredentials = true;
     response.crossOriginResourcePolicy = null;
-    // The internal response of an opaque response (its status, headers and body), kept for the fetches answered by a service worker
+    // The internal response of an opaque response (its status, headers and body), kept for the fetches answered by a
+    // service worker and by the Cache API: a handle to the internal response kept by the host, as the scripts cannot read
+    // it (its body may still be read in the background, see hooks.whenInternalBodyRead)
     response.internal = null;
-    // The state of the body of the internal response, when it arrives over time (see drainInternalBody), or null
-    response.internalBody = null;
-    // The headers of the internal response of a CORS response, when the filtered response hides some of them
+    // The headers of the internal response of a CORS response, when the filtered response hides some of them: a handle to
+    // the headers kept by the host
     response.internalHeaders = null;
     return response;
   }
@@ -904,49 +906,6 @@
   // fetch() (https://fetch.spec.whatwg.org/#fetch-method)
   // ------------------------------------------------------------------------------------------------------------------
 
-  // The body of the internal response of an opaque response that arrives over time: the scripts cannot read it, so it is
-  // read in the background, and the body of the internal response is set at its end. The waiters are called once it is
-  // read (or failed, e.g. the fetch was aborted).
-  function drainInternalBody(reader, internal) {
-    const state = ObjectCreate(null);
-    state.done = false;
-    state.error = null;
-    state.waiters = [];
-    const chunks = [];
-    let length = 0;
-    const finish = (error) => {
-      if (error === null) {
-        const bytes = new Uint8Array_(length);
-        let offset = 0;
-        for (let i = 0; i < chunks.length; i++) {
-          apply(typedArraySet, bytes, [chunks[i], offset]);
-          offset += apply(typedArrayByteLength, chunks[i], []);
-        }
-
-        internal.body = bytes;
-      }
-
-      state.done = true;
-      state.error = error;
-      const waiters = state.waiters;
-      state.waiters = [];
-      for (let i = 0; i < waiters.length; i++) waiters[i]();
-    };
-    const readNext = () => reader.read((chunk, failed, aborted) => {
-      if (failed) {
-        finish(aborted ? new DOMException_('The operation was aborted.', 'AbortError') : new TypeError_('Failed to fetch: the body of the response could not be read'));
-      } else if (chunk === null) {
-        finish(null);
-      } else {
-        chunks[chunks.length] = chunk;
-        length += apply(typedArrayByteLength, chunk, []);
-        readNext();
-      }
-    });
-    readNext();
-    return state;
-  }
-
   // https://fetch.spec.whatwg.org/#abort-fetch
   function abortFetch(deferred, request, responseObject, error) {
     deferred.reject(error);
@@ -977,14 +936,12 @@
     serialized.blob = request.blob;
     serialized.danglingMarkup = request.danglingMarkup;
     serialized.destination = request.destination;
-    serialized.origin = request.origin;
-    serialized.redirectChain = request.redirectChain;
-    serialized.navigation = request.mode === 'navigate' ? request.navigation : null;
+    serialized.fetchEvent = request.fetchEvent;
     return serialized;
   }
 
   // fetch() is an operation of the global object: 'this' is the global object or undefined (https://webidl.spec.whatwg.org/#dfn-create-operation-function)
-  const global = globalThis;
+  const global = intrinsics.globalThis;
   function fetch(input, init = undefined) {
     const deferred = newPromise();
     try {
@@ -1034,7 +991,6 @@
           fetched.crossOriginResourcePolicy = response.crossOriginResourcePolicy;
           fetched.body = response.bodyReader !== null ? bodyFromReader(response.bodyReader) : response.body === null ? null : bodyFromBytes(response.body);
           fetched.internal = response.internal;
-          fetched.internalBody = response.internalBodyReader === null ? null : drainInternalBody(response.internalBodyReader, response.internal);
           fetched.internalHeaders = response.internalHeaders;
           responseObject = createResponseObject(realm, fetched, hooks.createHeaders(response.headers, 'immutable'));
           deferred.resolve(responseObject);
@@ -1101,7 +1057,7 @@
     const request = requestRecord.request;
     const signal = requestRecord.signal;
     if (apply(abortSignalAborted, signal, [])) throw apply(abortSignalReason, signal, []);
-    if (activateAfter !== null && activateAfter < 0) throw new RangeError('The activateAfter option is negative');
+    if (activateAfter !== null && activateAfter < 0) throw new RangeError_('The activateAfter option is negative');
 
     // "If request's body is not null, and request's body length is null, then throw a TypeError": the requests whose
     // body is a ReadableStream object cannot be deferred. The other checks (the document, the URL, the quota) are done by
@@ -1200,27 +1156,32 @@
 
   // Reads the body of a request or a response (the body is disturbed): calls onBytes with the bytes, or null without body
   cacheSupport.readBody = (record, onBytes, onError) => {
-    // The body of the internal response of an opaque response is read once it is fully received
-    const internalBody = record.response.internalBody;
-    if (internalBody !== null && internalBody !== undefined) {
-      if (!internalBody.done) {
-        internalBody.waiters[internalBody.waiters.length] = () => cacheSupport.readBody(record, onBytes, onError);
-        return;
-      }
+    // The body of the internal response of an opaque response is read by the host: it is waited for (the bytes are not
+    // given to the scripts, the host reads them from the handle of the internal response)
+    const internal = record.response === undefined ? null : record.response.internal;
+    if (internal !== null && internal !== undefined) {
+      hooks.whenInternalBodyRead(internal, (failed, aborted) => {
+        if (failed === true) {
+          hooks.queueTask(() => onError(aborted ? new DOMException_('The operation was aborted.', 'AbortError') : new TypeError_('Failed to fetch: the body of the response could not be read')));
+          return;
+        }
 
-      if (internalBody.error !== null) {
-        hooks.queueTask(() => onError(internalBody.error));
-        return;
-      }
+        readBodyBytes(record, onBytes, onError);
+      });
+      return;
     }
 
+    readBodyBytes(record, onBytes, onError);
+  };
+
+  function readBodyBytes(record, onBytes, onError) {
     if (record.body === null) {
       onBytes(null);
       return;
     }
 
     streams.readAllBytes(record.body.stream, (bytes) => hooks.queueTask(() => onBytes(bytes)), (e) => hooks.queueTask(() => onError(e)));
-  };
+  }
 
   cacheSupport.fetch = (requestObject) => apply(fetch, undefined, [requestObject]);
 
@@ -1241,9 +1202,7 @@
     request.keepalive = serialized.keepalive;
     request.reloadNavigation = serialized.reloadNavigation;
     request.historyNavigation = serialized.historyNavigation;
-    request.origin = serialized.origin;
-    request.redirectChain = [...serialized.redirectChain];
-    request.navigation = serialized.navigation;
+    request.fetchEvent = serialized.fetchEvent;
     request.body = serialized.body === null ? null : bodyFromBytes(serialized.body);
     return createRequestObject(realm, request, hooks.createHeaders(serialized.headers, 'immutable'), signal);
   };
@@ -1289,14 +1248,16 @@
     return streams.readChunks(record.body.stream, onChunk, onEnd, onError);
   };
 
-  const realm = {
-    Request,
-    Response,
-    hooks,
-    newPromise,
-    promiseRejectedWith,
-    toArrayBuffer,
-    toUint8Array: (bytes) => new Uint8Array_(toArrayBuffer(bytes)),
-  };
+  // The functions of the realm used by the records of the objects created in it (the records are shared by the realms of
+  // the agent): the hooks of the host are not reachable from the records
+  const realm = ObjectCreate(null);
+  realm.Request = Request;
+  realm.Response = Response;
+  realm.newPromise = newPromise;
+  realm.promiseRejectedWith = promiseRejectedWith;
+  realm.toArrayBuffer = toArrayBuffer;
+  realm.toUint8Array = (bytes) => new Uint8Array_(toArrayBuffer(bytes));
+  realm.createBlob = hooks.createBlob;
+  realm.parseFormData = hooks.parseFormData;
   return { Request, Response, fetch, fetchLater, FetchLaterResult, cacheSupport };
 });

@@ -54,6 +54,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
             var hooks = CreateObject();
             Adapter.Set(hooks, Key("interfaces"), interfaces);
+            Adapter.Set(hooks, Key("intrinsics"), Intrinsics);
             Adapter.Set(hooks, Key("fetchSupport"), Adapter.Get(fetch, Key("cacheSupport")));
             Adapter.Set(hooks, Key("fetchSupportRequest"), Adapter.Get(fetch, Key("Request")));
 
@@ -284,21 +285,34 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     private CachedResponse ToCachedResponse(TValue serialized)
     {
         // An opaque response is stored with its internal response (e.g. the body of a cross-origin script that a service worker
-        // gives to a page): the scripts only see the filtered response
-        var internalResponse = Adapter.Get(serialized, Key("internal"));
-        var source = Adapter.IsObject(internalResponse) ? internalResponse : serialized;
-        var body = Adapter.Get(source, Key("body"));
+        // gives to a page), kept by the host: the scripts only see the filtered response
+        if (FromHostValue<OpaqueInternalResponse>(Adapter.Get(serialized, Key("internal"))) is { } internalResponse)
+        {
+            return new CachedResponse
+            {
+                Type = GetString(serialized, "type"),
+                Status = internalResponse.Status,
+                StatusText = internalResponse.StatusText,
+                Headers = internalResponse.Headers,
+                UrlList = internalResponse.UrlList,
+                RequestIncludesCredentials = Adapter.ToBoolean(Adapter.Get(serialized, Key("requestIncludesCredentials"))),
+                CrossOriginResourcePolicy = Adapter.Get(serialized, Key("crossOriginResourcePolicy")) is var opaquePolicy && Adapter.IsString(opaquePolicy) ? Adapter.AsString(opaquePolicy) : null,
+                Body = internalResponse.Body is { } internalBody ? internalBody : null,
+                RangeRequested = internalResponse.RangeRequested,
+            };
+        }
+
+        var body = Adapter.Get(serialized, Key("body"));
         return new CachedResponse
         {
             Type = GetString(serialized, "type"),
-            Status = (int)Adapter.ToNumber(Adapter.Get(source, Key("status"))),
-            StatusText = GetString(source, "statusText"),
-            Headers = ToHeaderList(Adapter.Get(source, Key("headers"))),
-            UrlList = [.. ToList(Adapter.Get(source, Key("urlList"))).Select(Adapter.ToString)],
+            Status = (int)Adapter.ToNumber(Adapter.Get(serialized, Key("status"))),
+            StatusText = GetString(serialized, "statusText"),
+            Headers = ToHeaderList(Adapter.Get(serialized, Key("headers"))),
+            UrlList = [.. ToList(Adapter.Get(serialized, Key("urlList"))).Select(Adapter.ToString)],
             RequestIncludesCredentials = Adapter.ToBoolean(Adapter.Get(serialized, Key("requestIncludesCredentials"))),
             CrossOriginResourcePolicy = Adapter.Get(serialized, Key("crossOriginResourcePolicy")) is var policy && Adapter.IsString(policy) ? Adapter.AsString(policy) : null,
             Body = Adapter.IsNull(body) || Adapter.IsUndefined(body) ? null : GetBytes(body),
-            RangeRequested = Adapter.IsObject(internalResponse) && Adapter.ToBoolean(Adapter.Get(internalResponse, Key("rangeRequested"))),
         };
     }
 
@@ -306,7 +320,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     {
         if (response.Type is "opaque" or "opaqueredirect")
         {
-            // The filtered response, and its internal response (https://fetch.spec.whatwg.org/#concept-filtered-response-opaque)
+            // The filtered response, and a handle to its internal response (https://fetch.spec.whatwg.org/#concept-filtered-response-opaque)
             var opaque = CreateObject();
             SetMember(opaque, "type", Adapter.FromString(response.Type));
             SetMember(opaque, "status", Adapter.FromNumber(0));
@@ -316,15 +330,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             SetMember(opaque, "requestIncludesCredentials", Adapter.FromBoolean(response.RequestIncludesCredentials));
             SetMember(opaque, "crossOriginResourcePolicy", response.CrossOriginResourcePolicy is { } opaquePolicy ? Adapter.FromString(opaquePolicy) : Adapter.Null);
             SetMember(opaque, "body", Adapter.Null);
-            SetMember(opaque, "internal", FromCachedResponse(new CachedResponse
-            {
-                Status = response.Status,
-                StatusText = response.StatusText,
-                Headers = response.Headers,
-                UrlList = response.UrlList,
-                Body = response.Body,
-            }));
-            SetMember(Adapter.Get(opaque, Key("internal")), "rangeRequested", Adapter.FromBoolean(response.RangeRequested));
+            var internalResponse = new OpaqueInternalResponse(response.Status, response.StatusText, response.Headers, response.UrlList, response.RangeRequested);
+            internalResponse.Complete(response.Body?.ToArray());
+            SetMember(opaque, "internal", ToHostValue(internalResponse));
             return opaque;
         }
 

@@ -8,25 +8,33 @@
 (function (hooks) {
   'use strict';
 
-  const apply = Reflect.apply;
-  const ObjectCreate = Object.create;
-  const ObjectFreeze = Object.freeze;
-  const defineProperty = Object.defineProperty;
-  const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
-  const ownKeys = Reflect.ownKeys;
-  const TypeError_ = TypeError;
-  const Promise_ = Promise;
-  const promiseReject = Promise.reject;
-  const weakMapGet = WeakMap.prototype.get;
-  const weakMapSet = WeakMap.prototype.set;
-  const SymbolIterator = Symbol.iterator;
-  const SymbolToStringTag = Symbol.toStringTag;
+  // The intrinsics captured when the realm is created (Intrinsics.js): the page may have replaced the properties of the
+  // global object and of the built-in objects since
+  const intrinsics = hooks.intrinsics;
+  const apply = intrinsics['Reflect.apply'];
+  const ObjectCreate = intrinsics['Object.create'];
+  const ObjectFreeze = intrinsics['Object.freeze'];
+  const defineProperty = intrinsics['Object.defineProperty'];
+  const getOwnPropertyDescriptor = intrinsics['Object.getOwnPropertyDescriptor'];
+  const ownKeys = intrinsics['Reflect.ownKeys'];
+  const TypeError_ = intrinsics.TypeError;
+  const Promise_ = intrinsics.Promise;
+  const promiseReject = intrinsics['Promise.reject'];
+  const promiseThen = intrinsics['Promise.prototype.then'];
+  const weakMapGet = intrinsics['WeakMap.prototype.get'];
+  const weakMapSet = intrinsics['WeakMap.prototype.set'];
+  const SymbolIterator = intrinsics['Symbol.iterator'];
+  const SymbolToStringTag = intrinsics['Symbol.toStringTag'];
   const isObject = (value) => (typeof value === 'object' && value !== null) || typeof value === 'function';
   const fetchSupport = hooks.fetchSupport;
-  const records = new WeakMap();
+  const records = new (intrinsics.WeakMap)();
 
   // https://webidl.spec.whatwg.org/#dfn-create-operation-function: the exceptions of the operations returning a promise reject the promise
   const promiseRejectedWith = (reason) => apply(promiseReject, Promise_, [reason]);
+
+  // Appends an item to an array of this script without [[Set]]: the setters that the page may define on Array.prototype or
+  // Object.prototype do not see the item (e.g. the records of the requests)
+  const append = (list, item) => { defineProperty(list, list.length, { __proto__: null, value: item, writable: true, enumerable: true, configurable: true }); };
 
   function newPromise() {
     const deferred = ObjectCreate(null);
@@ -92,7 +100,7 @@
     while (true) {
       const next = iterator.next();
       if (next.done) break;
-      defineProperty(items, items.length, { value: next.value, writable: true, enumerable: true, configurable: true });
+      defineProperty(items, items.length, { __proto__: null, value: next.value, writable: true, enumerable: true, configurable: true });
     }
 
     return items;
@@ -171,7 +179,7 @@
       return () => {
         if (single) return responses.length === 0 ? undefined : fetchSupport.createResponseObject(responses[0]);
         const list = [];
-        for (const response of responses) defineProperty(list, list.length, { value: fetchSupport.createResponseObject(response), writable: true, enumerable: true, configurable: true });
+        for (const response of responses) defineProperty(list, list.length, { __proto__: null, value: fetchSupport.createResponseObject(response), writable: true, enumerable: true, configurable: true });
         return ObjectFreeze(list);
       };
     });
@@ -230,7 +238,7 @@
           const requestRecord = fetchSupport.toRequestRecord(request);
           const url = requestRecord.request.urlList[requestRecord.request.urlList.length - 1];
           if (!isHttpUrl(url) || requestRecord.request.method !== 'GET') throw new TypeError_("Failed to execute 'addAll' on 'Cache': Request scheme or method is not supported");
-          requestRecords[requestRecords.length] = requestRecord;
+          append(requestRecords, requestRecord);
         }
 
         const deferred = newPromise();
@@ -242,7 +250,7 @@
         const fail = (e) => {
           if (failed) return;
           failed = true;
-          for (const controller of controllers) controller.abort();
+          for (let j = 0; j < controllers.length; j++) controllers[j].abort();
           deferred.reject(e);
         };
 
@@ -256,10 +264,10 @@
           const requestObject = fetchSupport.createRequestObject(fetchSupport.serializeRequest(requestRecord));
           // The fetches of the other requests are aborted when a fetch fails
           const controller = new hooks.interfaces.AbortController();
-          controllers[controllers.length] = controller;
+          append(controllers, controller);
           const signal = hooks.anySignal([requestRecord.signal, controller.signal]);
           const fetchRequest = new (hooks.fetchSupportRequest)(requestObject, { signal });
-          fetchSupport.fetch(fetchRequest).then((response) => {
+          apply(promiseThen, fetchSupport.fetch(fetchRequest), [(response) => {
             if (failed) return;
             const responseRecord = fetchSupport.getResponseRecord(response);
             const status = responseRecord.response.status;
@@ -279,10 +287,10 @@
               operation.request = fetchSupport.serializeRequest(requestRecord);
               operation.response = fetchSupport.serializeResponse(responseRecord, bytes);
               operation.options = null;
-              operations[i] = operation;
+              defineProperty(operations, i, { __proto__: null, value: operation, writable: true, enumerable: true, configurable: true });
               if (--remaining === 0) batch(record, operations, deferred, () => undefined);
             }, fail);
-          }, fail);
+          }, fail]);
         }
 
         return deferred.promise;
@@ -366,7 +374,7 @@
           const requests = hooks.queryRequests(record.handle, serialized, convertedOptions.ignoreSearch, convertedOptions.ignoreMethod, convertedOptions.ignoreVary);
           return () => {
             const list = [];
-            for (const item of requests) defineProperty(list, list.length, { value: fetchSupport.createRequestObject(item), writable: true, enumerable: true, configurable: true });
+            for (const item of requests) defineProperty(list, list.length, { __proto__: null, value: fetchSupport.createRequestObject(item), writable: true, enumerable: true, configurable: true });
             return ObjectFreeze(list);
           };
         });

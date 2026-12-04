@@ -12,47 +12,50 @@
   'use strict';
 
   // ------------------------------------------------------------------------------------------------------------------
-  // Intrinsics
+  // Intrinsics: captured when the realm is created (Intrinsics.js), the page may have replaced the properties of the
+  // global object and of the built-in objects since
   // ------------------------------------------------------------------------------------------------------------------
 
-  const apply = Reflect.apply;
-  const ObjectCreate = Object.create;
-  const defineProperty = Object.defineProperty;
-  const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
-  const getPrototypeOf = Object.getPrototypeOf;
-  const ownKeys = Reflect.ownKeys;
+  const intrinsics = hooks.intrinsics;
+  const apply = intrinsics['Reflect.apply'];
+  const ObjectCreate = intrinsics['Object.create'];
+  const defineProperty = intrinsics['Object.defineProperty'];
+  const getOwnPropertyDescriptor = intrinsics['Object.getOwnPropertyDescriptor'];
+  const getPrototypeOf = intrinsics['Object.getPrototypeOf'];
+  const ownKeys = intrinsics['Reflect.ownKeys'];
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
-  const TypeError_ = TypeError;
-  const Promise_ = Promise;
-  const weakMapGet = WeakMap.prototype.get;
-  const weakMapSet = WeakMap.prototype.set;
-  const SymbolIterator = Symbol.iterator;
-  const SymbolToStringTag = Symbol.toStringTag;
-  const ArrayBuffer_ = ArrayBuffer;
-  const Array_ = Array;
-  const Uint8Array_ = Uint8Array;
-  const arrayBufferByteLength = getter(ArrayBuffer.prototype, 'byteLength');
+  const TypeError_ = intrinsics.TypeError;
+  const Promise_ = intrinsics.Promise;
+  const weakMapGet = intrinsics['WeakMap.prototype.get'];
+  const weakMapSet = intrinsics['WeakMap.prototype.set'];
+  const SymbolIterator = intrinsics['Symbol.iterator'];
+  const SymbolToStringTag = intrinsics['Symbol.toStringTag'];
+  const ArrayBuffer_ = intrinsics.ArrayBuffer;
+  const Array_ = intrinsics.Array;
+  const BigInt_ = intrinsics.BigInt;
+  const Uint8Array_ = intrinsics.Uint8Array;
+  const arrayBufferByteLength = intrinsics['get ArrayBuffer.prototype.byteLength'];
   // %SharedArrayBuffer% (the global object has no SharedArrayBuffer property when the agent cluster is not cross-origin isolated)
-  const sharedArrayBufferByteLength = typeof hooks.SharedArrayBuffer === 'function' ? getter(hooks.SharedArrayBuffer.prototype, 'byteLength') : null;
-  const typedArrayPrototype = getPrototypeOf(Uint8Array.prototype);
-  const typedArrayName = getter(typedArrayPrototype, SymbolToStringTag);
-  const typedArrayBuffer = getter(typedArrayPrototype, 'buffer');
-  const typedArrayByteOffset = getter(typedArrayPrototype, 'byteOffset');
-  const typedArrayByteLength = getter(typedArrayPrototype, 'byteLength');
-  const typedArraySet = typedArrayPrototype.set;
-  const typedArraySlice = typedArrayPrototype.slice;
-  const dataViewBuffer = getter(DataView.prototype, 'buffer');
-  const dataViewByteOffset = getter(DataView.prototype, 'byteOffset');
-  const dataViewByteLength = getter(DataView.prototype, 'byteLength');
-  const arrayPush = Array.prototype.push;
-  const arrayIncludes = Array.prototype.includes;
-  const JSONParse = JSON.parse;
-  const JSONStringify = JSON.stringify;
-  const NumberIsNaN = Number.isNaN;
-  const MathTrunc = Math.trunc;
-  const MathFloor = Math.floor;
-  const StringFromCharCode = String.fromCharCode;
-  const stringCharCodeAt = String.prototype.charCodeAt;
+  const sharedArrayBufferByteLength = typeof hooks.SharedArrayBuffer === 'function' ? intrinsics['get SharedArrayBuffer.prototype.byteLength'] : null;
+  const typedArrayPrototype = intrinsics['%TypedArray%.prototype'];
+  const typedArrayName = intrinsics['get %TypedArray%.prototype[@@toStringTag]'];
+  const typedArrayBuffer = intrinsics['get %TypedArray%.prototype.buffer'];
+  const typedArrayByteOffset = intrinsics['get %TypedArray%.prototype.byteOffset'];
+  const typedArrayByteLength = intrinsics['get %TypedArray%.prototype.byteLength'];
+  const typedArraySet = intrinsics['%TypedArray%.prototype.set'];
+  const typedArraySlice = intrinsics['%TypedArray%.prototype.slice'];
+  const dataViewBuffer = intrinsics['get DataView.prototype.buffer'];
+  const dataViewByteOffset = intrinsics['get DataView.prototype.byteOffset'];
+  const dataViewByteLength = intrinsics['get DataView.prototype.byteLength'];
+  const arrayPush = intrinsics['Array.prototype.push'];
+  const arrayIncludes = intrinsics['Array.prototype.includes'];
+  const JSONParse = intrinsics['JSON.parse'];
+  const JSONStringify = intrinsics['JSON.stringify'];
+  const NumberIsNaN = intrinsics['Number.isNaN'];
+  const MathTrunc = intrinsics['Math.trunc'];
+  const MathFloor = intrinsics['Math.floor'];
+  const StringFromCharCode = intrinsics['String.fromCharCode'];
+  const stringCharCodeAt = intrinsics['String.prototype.charCodeAt'];
 
   const { DOMException: DOMException_, QuotaExceededError: QuotaExceededError_ } = hooks.interfaces;
   const internals = hooks.internals;
@@ -1960,9 +1963,9 @@
     checkHash(normalizedAlgorithm.hash);
     const modulusLength = normalizedAlgorithm.modulusLength;
     let publicExponent = 0n;
-    for (const b of normalizedAlgorithm.publicExponent) publicExponent = (publicExponent << 8n) | BigInt(b);
+    for (const b of normalizedAlgorithm.publicExponent) publicExponent = (publicExponent << 8n) | BigInt_(b);
     if (modulusLength < 256 || modulusLength > 16384 || modulusLength % 8 !== 0) throw operationError('The RSA modulus length is not supported');
-    if (publicExponent < 3n || publicExponent % 2n === 0n || publicExponent >= (1n << BigInt(modulusLength)) - 1n) throw operationError('The RSA public exponent is invalid');
+    if (publicExponent < 3n || publicExponent % 2n === 0n || publicExponent >= (1n << BigInt_(modulusLength)) - 1n) throw operationError('The RSA public exponent is invalid');
   }
 
   defineChecks(['RSASSA-PKCS1-v1_5', 'RSA-PSS', 'RSA-OAEP'], {

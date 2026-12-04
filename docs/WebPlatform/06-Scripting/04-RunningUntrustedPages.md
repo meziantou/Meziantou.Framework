@@ -62,3 +62,10 @@ loader at all.
 The library implements the security model of the browsers between the pages: the same-origin policy, CORS, the content
 security policies (`Content-Security-Policy`), the sandboxed frames, mixed content and Trusted Types. They protect the
 pages from each other; they do not protect your process from a page.
+
+Some interfaces of the platform, such as `fetch()`, `Request`, `Response`, the streams and the Cache API, are written in
+JavaScript and run in the realm of the page. A page cannot use them to get around these protections by replacing the
+built-in functions (for example `Reflect.apply` or `Array.prototype`) before they are first used: they use the built-in
+functions of the realm as they were before the first script of the page ran. The body and the headers of an opaque
+response (`mode: 'no-cors'`) stay in .NET: a script cannot read them. The origin of a request and its `navigate` mode
+are set by .NET, not by the scripts.

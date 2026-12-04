@@ -34,6 +34,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     private TValue? _jsonParse;
     private TValue? _reflectSet;
     private TValue? _toPrimitiveSymbol;
+    private static string? s_intrinsicsScript;
+    private TValue? _intrinsics;
     private readonly Dictionary<InterfaceBinding<TAdapter, TValue>, TValue> _unforgeableHolders = [];
 
     internal WebIdlRealm(WebIdlAgent<TAdapter, TValue> agent, GlobalScope global, object engineRealm)
@@ -70,6 +72,12 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
     /// <summary>Gets <c>Function.prototype</c> of the realm.</summary>
     public TValue FunctionPrototype { get; }
+
+    /// <summary>
+    /// Gets the intrinsics used by the scripts of the bindings, captured when the realm is created (an object of the realm
+    /// returned by Intrinsics.js, not exposed to the scripts of the page).
+    /// </summary>
+    internal TValue Intrinsics => _intrinsics ?? throw new InvalidOperationException("The realm is not initialized");
 
     /// <summary>
     /// Whether the realm is a secure context (https://html.spec.whatwg.org/multipage/webappapis.html#secure-context): the
@@ -132,6 +140,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// </summary>
     internal void Initialize()
     {
+        // The realm is initialized before any script of the page runs: the intrinsics of the scripts of the bindings, which
+        // are evaluated when they are first used, are the original ones (see Intrinsics.js)
+        _intrinsics = Adapter.Call(EvaluateBuiltIn(s_intrinsicsScript ??= LoadEmbeddedScript("Meziantou.Framework.WebPlatform.Scripting.WebIdl.Intrinsics.js")), Adapter.Undefined, []);
+
         // https://html.spec.whatwg.org/multipage/webappapis.html#creating-a-new-javascript-realm: the SharedArrayBuffer
         // property is deleted when the agent cluster is not cross-origin isolated (the intrinsic constructor is kept for the
         // structured serialization)

@@ -26,40 +26,40 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
         return value;
     }
 
-    private object? _hostValue;
+    // The .NET values held by the handles given to the scripts of the bindings. The table is shared by the realms: a
+    // Request or a Response object can be used by another realm of the agent (e.g. a same-origin frame).
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TValue, object> HostValues = [];
 
     /// <summary>
-    /// Wraps a .NET value that Fetch.js keeps in the record of a request or a response (the records are not exposed to the
-    /// scripts): a function that gives the value back to <see cref="FromHostValue"/>.
+    /// Wraps a .NET value that Fetch.js keeps in the record of a request or a response: an empty object whose identity
+    /// gives the value back to <see cref="FromHostValue"/>. A script that gets the handle cannot read the value, and a
+    /// script cannot forge a handle.
     /// </summary>
-    private TValue ToHostValue(object value) => Adapter.CreateFunction("", 0, (_, _) =>
+    private TValue ToHostValue(object value)
     {
-        _hostValue = value;
-        return Adapter.Undefined;
-    });
-
-    private T? FromHostValue<T>(TValue hostValue)
-        where T : class
-    {
-        if (!Adapter.IsCallable(hostValue))
-            return null;
-
-        _hostValue = null;
-        Adapter.Call(hostValue, Adapter.Undefined, []);
-        var value = _hostValue as T;
-        _hostValue = null;
-        return value;
+        var handle = CreateObject();
+        HostValues.AddOrUpdate(handle, value);
+        return handle;
     }
+
+    private static T? FromHostValue<T>(TValue hostValue)
+        where T : class
+        => HostValues.TryGetValue(hostValue, out var value) ? value as T : null;
 
     object IServiceWorkerFetchOperations.CreateRequest(FetchRequest request, AbortSignal abortSignal) => Adapter.RunInRealm(EngineRealm, () =>
     {
         var serialized = CreateObject();
         SetMember(serialized, "method", Adapter.FromString(request.Method));
-        // The URL of the Request object is the current URL of the request; the URLs of the redirects of a navigation and
-        // the context of its cookies are kept with it (see FetchRequest.NavigationRedirectUrls)
+        // The URL of the Request object is the current URL of the request; its origin, the URLs of the redirects of a
+        // navigation and the context of its cookies are kept by the host (see FetchRequest.NavigationRedirectUrls), and
+        // used when the service worker fetches the request again
         SetMember(serialized, "urlList", CreateArray([Adapter.FromString(request.CurrentUrl.Serialize())]));
-        SetMember(serialized, "redirectChain", CreateArray([.. request.UrlList.Take(request.UrlList.Count - 1).Select(url => Adapter.FromString(url.Serialize()))]));
-        SetMember(serialized, "navigation", request.Mode == RequestMode.Navigate ? ToHostValue(new FetchEventNavigationContext(request.CookieContext, request.Destination)) : Adapter.Null);
+        SetMember(serialized, "fetchEvent", ToHostValue(new FetchEventRequestContext(
+            request.Origin,
+            request.Mode == RequestMode.Navigate,
+            request.CookieContext,
+            request.Destination,
+            [.. request.UrlList.Take(request.UrlList.Count - 1)])));
         SetMember(serialized, "headers", FromHeaderList(request.HeaderList));
         SetMember(serialized, "mode", Adapter.FromString(request.Mode switch
         {
@@ -85,7 +85,6 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
         SetMember(serialized, "integrity", Adapter.FromString(request.Integrity));
         SetMember(serialized, "referrer", Adapter.FromString(request.Referrer));
         SetMember(serialized, "referrerPolicy", Adapter.FromString(request.ReferrerPolicy));
-        SetMember(serialized, "origin", Adapter.FromString(request.Origin));
         var destination = FetchMetadata.GetDestinationName(request.Destination);
         SetMember(serialized, "destination", Adapter.FromString(destination == "empty" ? "" : destination));
         SetMember(serialized, "keepalive", Adapter.FromBoolean(request.Keepalive));
@@ -170,9 +169,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
 
         if (type is "opaque" or "opaqueredirect")
         {
-            var internalValue = Adapter.Get(serialized, Key("internal"));
-            var internalResponse = Adapter.IsObject(internalValue) ? CreateResponse(internalValue) : FetchResponse.Create(0, "", [], body: null);
-            internalResponse.RangeRequested = Adapter.IsObject(internalValue) && Adapter.ToBoolean(Adapter.Get(internalValue, Key("rangeRequested")));
+            var internalResponse = FromHostValue<OpaqueInternalResponse>(Adapter.Get(serialized, Key("internal")))?.ToFetchResponse() ?? FetchResponse.Create(0, "", [], body: null);
             internalResponse.RequestIncludesCredentials = Adapter.ToBoolean(Adapter.Get(serialized, Key("requestIncludesCredentials")));
             return type == "opaque" ? internalResponse.ToOpaque() : internalResponse.ToOpaqueRedirect();
         }
@@ -187,9 +184,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
                 // The headers were already filtered: the CORS filter keeps them. The internal response has the headers of
                 // the response of the network, which the filtered response hides.
                 response.CorsExposedHeaderNames = [.. response.HeaderList.Select(header => header.Key)];
-                if (Adapter.Get(serialized, Key("internalHeaders")) is var internalHeaders && Adapter.IsObject(internalHeaders))
+                if (FromHostValue<List<KeyValuePair<string, string>>>(Adapter.Get(serialized, Key("internalHeaders"))) is { } internalHeaders)
                 {
-                    response.HeaderList = ToHeaderList(internalHeaders);
+                    response.HeaderList = [.. internalHeaders];
                 }
 
                 return response.ToCors();

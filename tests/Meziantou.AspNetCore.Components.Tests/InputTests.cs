@@ -84,6 +84,16 @@ public sealed class InputTests
     [InlineData("  javascript:alert(1)")]
     [InlineData("vbscript:msgbox(1)")]
     [InlineData("data:text/html;base64,PHNjcmlwdD4=")]
+    [InlineData("java\tscript:alert(1)")]
+    [InlineData("java\nscript:alert(1)")]
+    [InlineData("java\rscript:alert(1)")]
+    [InlineData("javascript\t:alert(1)")]
+    [InlineData("\tjava\r\nscript:alert(1)")]
+    [InlineData("\u0001javascript:alert(1)")]
+    [InlineData("\0javascript:alert(1)")]
+    [InlineData("\u001Fjavascript:alert(1)")]
+    [InlineData("\u0001 \u0008vbscript:msgbox(1)")]
+    [InlineData("d\ta\nt\ra:text/html,<script>alert(1)</script>")]
     public void InputUrlRejectsSchemesThatExecuteScript(string value)
     {
         Assert.False(TryParse<InputUrl<Uri>, Uri>(value, out _));
@@ -98,6 +108,21 @@ public sealed class InputTests
     {
         Assert.True(TryParse<InputUrl<Uri>, Uri>(value, out var parsed));
         Assert.Equal(value, parsed?.ToString());
+        Assert.True(TryParse<InputUrl<string>, string>(value, out var parsedString));
+        Assert.Equal(value, parsedString);
+    }
+
+    [Theory]
+    [InlineData("mailto:user@example.com")]
+    [InlineData("relative/javascript:alert(1)")]
+    [InlineData("?q=javascript:alert(1)")]
+    [InlineData("#javascript:alert(1)")]
+    [InlineData("/javascript:alert(1)")]
+    [InlineData("javascript2:alert(1)")]
+    public void InputUrlAcceptsUrlsWhoseSchemeDoesNotExecuteScript(string value)
+    {
+        Assert.True(TryParse<InputUrl<string>, string>(value, out var parsed));
+        Assert.Equal(value, parsed);
     }
 
     // TryParseValueFromString is protected, so reach it the way the framework does

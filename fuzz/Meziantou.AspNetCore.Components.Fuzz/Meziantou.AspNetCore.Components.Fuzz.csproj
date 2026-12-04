@@ -1,0 +1,18 @@
+<Project Sdk="Meziantou.NET.Sdk">
+  <!-- SharpFuzz targets of Meziantou.AspNetCore.Components. See fuzz/README.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The values of the unit tests of the input components are the seeds -->
+    <EmbeddedResource Include="..\..\tests\Meziantou.AspNetCore.Components.Tests\InputTests.cs" LogicalName="InputTests.cs" Link="Seeds\InputTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.AspNetCore.Components\Meziantou.AspNetCore.Components.csproj" />
+  </ItemGroup>
+</Project>

@@ -59,7 +59,7 @@ var markdown = HtmlToMarkdown.Convert(
     "<p>“Hello” ‘Hello’ — – … « »</p>",
     new HtmlToMarkdownOptions { UseSimplePunctuation = true });
 Assert.Equal("""
-    "Hello" 'Hello' \-\-\- \-\- ... \<\< \>\>
+    "Hello" 'Hello' \-\-\- \-\- ... &lt;&lt; &gt;&gt;
     """, markdown);
 ```
 <!-- endref -->

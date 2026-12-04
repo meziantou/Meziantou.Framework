@@ -197,8 +197,9 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-`\`, `*`, `_`, `` ` ``, `[`, `]`, `<`, `>` and `|` are always escaped. `#`, `+` and `-` are escaped at the start of a
-text, `-` and `~` in runs of two, a number followed by `.` or `)` at the start of a line, and `&` when it could start
+`\`, `*`, `_`, `` ` ``, `[`, `]` and `|` are always escaped. `<` and `>` are always written `&lt;` and `&gt;`: a backslash
+escape has no effect in an HTML block, which an element written as raw HTML can start on the line of the text. `#`, `+`
+and `-` are escaped at the start of a text, `-` and `~` in runs of two, a number followed by `.` or `)` at the start of a line, and `&` when it could start
 an entity: it is written `&amp;`, so the text `&copy;` does not become `©`. The rules are conservative: the output can hold an escape that is
 not needed, such as `\+` after a link, which renders the same.
 

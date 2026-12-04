@@ -151,6 +151,22 @@ public sealed class PdfFilterTests
         Assert.Equal(data, Predictor.Decode(Predictor.EncodePngUp(data, 6), parameters, Limit));
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4294967304)]
+    public void PredictorBitsPerComponentMustBeValid(long bitsPerComponent)
+    {
+        // A value that is 8 modulo 2^32 is not 8
+        var parameters = new PdfDictionary
+        {
+            [PdfNames.Predictor] = PdfInteger.Get(2),
+            [PdfNames.Columns] = PdfInteger.Get(3),
+            [PdfNames.BitsPerComponent] = PdfInteger.Get(bitsPerComponent),
+        };
+
+        Assert.Throws<InvalidPdfContentException>(() => Predictor.Decode([10, 5, 5], parameters, Limit));
+    }
+
     [Fact]
     public void TiffPredictor()
     {

@@ -164,14 +164,21 @@ public sealed class PdfLexerTests
         Assert.Equal(12, lexer.Next().IntegerValue);
     }
 
-    [Fact]
-    public void UnterminatedStringsEndAtTheEndOfInput()
+    [Theory]
+    [InlineData("(abc", "abc")]
+    [InlineData("(a(b)", "a(b)")]
+    [InlineData(@"(abc\)", "abc)")]
+    [InlineData("(a(b))", "a(b)")]
+    public void UnterminatedStringsEndAtTheEndOfInput(string text, string expected)
     {
-        var lexer = new PdfLexer("(abc"u8.ToArray());
+        // The last parenthesis of a string that is not closed (escaped, or the end of a nested pair) is part of the string
+        var lexer = new PdfLexer(Encoding.ASCII.GetBytes(text));
         var token = lexer.Next();
 
         Assert.Equal(PdfTokenKind.LiteralString, token.Kind);
-        Assert.Equal("abc", Encoding.ASCII.GetString(lexer.DecodeLiteralString(token)));
+        Assert.Equal(expected, Encoding.ASCII.GetString(lexer.DecodeLiteralString(token)));
+        byte[]? buffer = null;
+        Assert.Equal(expected, Encoding.ASCII.GetString(lexer.DecodeLiteralString(token, ref buffer)));
         Assert.Equal(PdfTokenKind.EndOfInput, lexer.Next().Kind);
     }
 

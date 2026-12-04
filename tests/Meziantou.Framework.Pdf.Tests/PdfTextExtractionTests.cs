@@ -603,6 +603,26 @@ public sealed class PdfTextExtractionTests
         return PdfDocument.Open(file.ToArray()).Pages[0];
     }
 
+    [Theory]
+    [InlineData(65, 900)]
+    [InlineData(4294967361, 667)]
+    [InlineData(-4294967231, 667)]
+    public void TheWidthsOfASimpleFontStartAtItsFirstCharacter(long firstChar, double expectedWidth)
+    {
+        // A /FirstChar outside the range of the codes does not wrap to a code: the widths of the dictionary are not used
+        var document = new PdfDocument();
+        var font = new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.Font,
+            [PdfNames.Subtype] = PdfName.Create("Type1"),
+            [PdfName.Create("BaseFont")] = PdfName.Create("Helvetica"),
+            [PdfNames.FirstChar] = PdfInteger.Get(firstChar),
+            [PdfName.Create("Widths")] = PdfArray.FromNumbers(900),
+        };
+
+        Assert.Equal(expectedWidth, document.TextDecoders.Get(font).GetWidth('A') * 1000, 6);
+    }
+
     [Fact]
     public void DecodersAreSharedByThePagesAndFollowTheChangesOfTheFont()
     {

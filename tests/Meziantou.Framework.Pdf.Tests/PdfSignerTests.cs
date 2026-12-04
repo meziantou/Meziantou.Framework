@@ -368,6 +368,36 @@ public sealed class PdfSignerTests
     }
 
     [Fact]
+    public void AFieldOfTheSignedRevisionThatIsNotInTheFormIsANewField()
+    {
+        // A field the signed revision has but its form does not (an object no one references, which the signer does not
+        // see) is a new field when an update adds it to the form and to a page: it is not the filling of a form
+        using var certificate = CreateCertificate("rsa");
+        var document = CreateDocumentWithTextField();
+        var hidden = document.Objects.Add(new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.Annot,
+            [PdfNames.Subtype] = PdfName.Create("Widget"),
+            [PdfName.Create("FT")] = PdfName.Create("Tx"),
+            [PdfName.Create("T")] = PdfString.FromText("Hidden"),
+            [PdfName.Create("V")] = PdfString.FromText("Shown after the signature"),
+            [PdfNames.Rect] = PdfArray.FromNumbers(10, 10, 300, 30),
+        });
+        document.Catalog[PdfName.Create("Planted")] = hidden;
+        var certified = PdfSigner.Sign(document, new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.FormFilling });
+
+        var changed = PdfDocument.Open(certified);
+        var planted = (PdfReference)changed.Catalog[PdfName.Create("Planted")]!;
+        changed.Catalog.Get<PdfDictionary>(PdfNames.AcroForm)!.Get<PdfArray>(PdfName.Create("Fields"))!.Add(planted);
+        changed.Pages[0].Dictionary[PdfNames.Annots] = new PdfArray(planted);
+        var info = PdfSignatureVerifier.Verify(SaveIncremental(changed)).Single();
+        Assert.True(info.IsDocumentIntact);
+        Assert.Contains(PdfModificationKind.Other, info.Modifications.Select(modification => modification.Kind));
+        Assert.False(info.AreModificationsPermitted);
+        Assert.False(info.IsValid);
+    }
+
+    [Fact]
     public void LockedFieldsCannotChange()
     {
         using var certificate = CreateCertificate("rsa");

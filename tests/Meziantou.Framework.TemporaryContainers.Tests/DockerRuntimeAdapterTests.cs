@@ -25,6 +25,20 @@ public sealed class DockerRuntimeAdapterTests
         Assert.Equal("""docker exec -c "echo \"hi\"" busybox""", command);
     }
 
+    [Theory]
+    [InlineData("C:\\data\\file.txt", "C:\\data\\file.txt")]
+    [InlineData("C:\\it's\\file.txt", "C:\\it''s\\file.txt")]
+    [InlineData("x\u2018; calc; \u2018", "x\u2018\u2018; calc; \u2018\u2018")]
+    [InlineData("x\u2019; calc; \u2019", "x\u2019\u2019; calc; \u2019\u2019")]
+    [InlineData("x\u201A; calc; \u201A", "x\u201A\u201A; calc; \u201A\u201A")]
+    [InlineData("x\u201B; calc; \u201B", "x\u201B\u201B; calc; \u201B\u201B")]
+    [InlineData("\u201Cdouble\u201D", "\u201Cdouble\u201D")]
+    public void EscapePowerShellSingleQuotedString_DoublesEverySingleQuote(string value, string expected)
+    {
+        // PowerShell ends a single-quoted string at the typographic single quotes too, not only at the apostrophe.
+        Assert.Equal(expected, ExecutableContainerRuntime.EscapePowerShellSingleQuotedString(value));
+    }
+
     [Fact]
     public void FormatCommand_RedactsEnvironmentVariableValues()
     {

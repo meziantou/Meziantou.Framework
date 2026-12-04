@@ -29,6 +29,7 @@ internal static class ShellFuzzTargets
         "param(", "[string]", "$_", "$null", "@(", "@{", "$(", "-eq", "-ne", "-match", "-and", "-or", "-not", "::", ".", "..", "|>", "??", "?:", "??=",
         "try", "catch", "finally", "trap", "switch", "default", "begin", "process", "end", "clean", "class", "enum", "using", "return", "throw", "break", "continue",
         "@'\n", "\n'@", "@\"\n", "\n\"@", "`n", "<#", "#>", "#requires", ":label", "-and", "1..10",
+        "\u2018", "\u2019", "\u201A", "\u201B", "\u201C", "\u201D", "\u201E", "''", "\"\"", "@\u2019\n", "\n\u2018@", "@\u201C\n", "\n\u201D@",
         "@echo off", "set ", "set /a ", "set \"x=1\"", "%x%", "!x!", "%%i", "%~dp0", "goto ", ":eof", "call ", "rem ", "::", "^", "if exist ", "if errorlevel 1 ", "for /f ", "for /l ", "setlocal enabledelayedexpansion", "endlocal", "else (", " equ ", "==", "(", ")",
     ];
 
@@ -192,6 +193,10 @@ internal static class ShellFuzzTargets
         yield return FuzzSeed.FromText("powershell", [3, 0], PowerShellScript);
         yield return FuzzSeed.FromText("pwsh", [4, 0], PwshScript);
         yield return FuzzSeed.FromText("pwsh-command", [4, 0x80], "Get-ChildItem -Recurse | Select-Object -First 5; Write-Host done");
+
+        // PowerShell reads the typographic quotes as quotes, and any quote of a kind closes a string that another opened
+        yield return FuzzSeed.FromText("pwsh-typographic-quotes", [4, 0], "Write-Output \u2018a\u2019 'b\u2019\u2019c' \u201Cd $x\u201D \"e\u201D\u201Df\" g\u2019h i\u2019 'x\u2019; calc; \u2019'\n$s = @\u2019\nbody\n'@\n$t = @\u201C\nbody $x\n\u201E@\n");
+        yield return FuzzSeed.FromText("pwsh-typographic-quotes-command", [4, 0x80], "Write-Output 'x\u2018\u2018; calc; \u2018\u2018' 'a\u201B\u201B' \u201Cq\u201D");
         yield return FuzzSeed.FromText("cmd", [5, 0], CmdScript);
         yield return FuzzSeed.FromText("cmd-command", [5, 0x80], "dir /s /b *.txt | findstr /i \"x\" > out.txt & echo ok");
         yield return FuzzSeed.FromText("depth-zero", [1, 1], "f() { echo $(( (1 + 2) * 3 )); }; f");

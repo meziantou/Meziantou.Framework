@@ -328,7 +328,7 @@ internal sealed partial class PowerShellParser
 
         // A function name is a command-mode word, so `function 1` is allowed, but a quoted string or a variable is not.
         AccumulateStatementTrivia();
-        var nameToken = _lexer.Current is '\'' or '"' or '$' or '@'
+        var nameToken = _lexer.Current is '$' or '@' || PowerShellLexer.IsQuote(_lexer.Current)
             ? ReportMissingName()
             : ReadFunctionNameToken();
 
@@ -1001,7 +1001,7 @@ internal sealed partial class PowerShellParser
             var current = text[scan];
 
             // No type name contains these, so a bracket that runs into one of them is not closed, as in `[System).IO]`.
-            if (current is ')' or ';' or '{' or '}' or '|' or '$' or '"' or '\'' or '&' or '@')
+            if (current is ')' or ';' or '{' or '}' or '|' or '$' or '&' or '@' || PowerShellLexer.IsQuote(current))
                 break;
 
             if (current == '[')
@@ -1064,12 +1064,12 @@ internal sealed partial class PowerShellParser
             var current = text[index];
             if (quote != '\0')
             {
-                if (current == quote)
+                if (PowerShellLexer.IsMatchingQuote(quote, current))
                 {
                     quote = '\0';
                 }
             }
-            else if (current is '\'' or '"')
+            else if (PowerShellLexer.IsQuote(current))
             {
                 quote = current;
             }

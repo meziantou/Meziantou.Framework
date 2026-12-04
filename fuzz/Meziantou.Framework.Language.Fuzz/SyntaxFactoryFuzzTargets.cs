@@ -4,11 +4,13 @@ using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Language.Css;
 using Meziantou.Framework.Language.Ini;
 using Meziantou.Framework.Language.Json;
+using Meziantou.Framework.Language.Shell;
 using Meziantou.Framework.Language.Toml;
 using CssFactory = Meziantou.Framework.Language.Css.SyntaxFactory;
 using CssKind = Meziantou.Framework.Language.Css.SyntaxKind;
 using IniFactory = Meziantou.Framework.Language.Ini.SyntaxFactory;
 using JsonFactory = Meziantou.Framework.Language.Json.SyntaxFactory;
+using ShellFactory = Meziantou.Framework.Language.Shell.SyntaxFactory;
 using TomlFactory = Meziantou.Framework.Language.Toml.SyntaxFactory;
 
 namespace Meziantou.Framework.Language.Fuzz;
@@ -17,7 +19,8 @@ namespace Meziantou.Framework.Language.Fuzz;
 /// The token factories that escape a value into syntax: the text of the token, parsed where the token goes, gives no
 /// diagnostics and a token with the same text and value, or the factory throws the exception it documents for a value it
 /// cannot write. And <see cref="TomlFactory.ParseValue"/>, which reproduces its text and reports diagnostics exactly when
-/// the text is not a value a key/value pair accepts.
+/// the text is not a value a key/value pair accepts. And the shell words of <see cref="ShellFactory.Word(string, ShellDialect)"/>
+/// and <see cref="ShellFactory.QuotedString"/>, which read back as one argument holding the value.
 /// </summary>
 internal static class SyntaxFactoryFuzzTargets
 {
@@ -26,6 +29,22 @@ internal static class SyntaxFactoryFuzzTargets
         "\"", "'", "\\", "\n", "\r\n", "\r", "\t", " ", "\0", "\u0001", "\u007F", "\u0085", "\u00A0", "\u2028", "\uFEFF", "\uD800", "\uDC00", "\uD83D\uDE00", "\uFFFD",
         "=", ":", ";", "#", "[", "]", "{", "}", ",", ".", "-", "--", "_", "0", "1", "-1", "a", "key", "C#", "a b", "\\u0041", "\\n", "/*",
         "[1, 2]", "{ a = 1 }", "'''", "\"\"\"", "inf", "nan", "1979-05-27T07:32:00Z", "07:32:00", "true", " # comment",
+        "$", "`", "|", "&", "(", ")", "*", "?", "~", "!", "%", "^", "<", ">", "$(", "${", "''", "\"\"",
+        "\u2018", "\u2019", "\u201A", "\u201B", "\u201C", "\u201D", "\u201E",
+    ];
+
+    /// <summary>The dialects of the shell modes. Bit 7 of the options byte picks <see cref="ShellFactory.QuotedString"/> instead of <see cref="ShellFactory.Word(string, ShellDialect)"/>.</summary>
+    private static readonly ShellDialect[] ShellDialects = [ShellDialect.Sh, ShellDialect.Bash, ShellDialect.Zsh, ShellDialect.PowerShell, ShellDialect.PowerShellCore, ShellDialect.Cmd];
+
+    /// <summary>
+    /// The values of the shell modes: what the shells act on, and the typographic quotes that PowerShell reads as quotes,
+    /// which once let a value close its string and run the rest as a command.
+    /// </summary>
+    private static readonly string[] ShellStrings =
+    [
+        "", "plain", "a b", "it's", "a\"b", "a$b", "$(cmd)", "a`b", "a\\b", "*.txt", "a;b", "a|b", "a&b", "x%PATH%", "a^b", "it's $x `cmd` \\ \"q\"",
+        "x\u2018; calc; \u2018", "x\u2019; calc; \u2019", "x\u201A; calc; \u201A", "x\u201B; calc; \u201B", "a\u2019", "\u2019a", "b; calc; \u2019",
+        "\u201Cdouble\u201D", "a\u201Eb", "'\u2018\u2019\u201A\u201B\u201C\u201D\u201E\"",
     ];
 
     private static readonly string[] Strings =
@@ -57,6 +76,7 @@ internal static class SyntaxFactoryFuzzTargets
         IniKey,
         IniSectionName,
         IniValue,
+        ShellWord,
     }
 
     public static IReadOnlyList<FuzzTarget> Targets { get; } =
@@ -66,12 +86,12 @@ internal static class SyntaxFactoryFuzzTargets
 
     /// <summary>
     /// Byte 0: the factory (<see cref="Mode"/>). Byte 1: the options (TOML: bit 0 reads TOML 1.0, the other bits the
-    /// nesting limit of <see cref="TomlFactory.ParseValue"/>; INI: the options of the language-ini target). Then the
-    /// value: a text, or the little-endian bytes of a number.
+    /// nesting limit of <see cref="TomlFactory.ParseValue"/>; INI: the options of the language-ini target; shell: the
+    /// dialect, and bit 7 quotes the value always). Then the value: a text, or the little-endian bytes of a number.
     /// </summary>
     private static void Run(ReadOnlySpan<byte> data)
     {
-        var mode = (Mode)(FuzzInput.ReadByte(ref data) % (byte)(Mode.IniValue + 1));
+        var mode = (Mode)(FuzzInput.ReadByte(ref data) % (byte)(Mode.ShellWord + 1));
         var flags = FuzzInput.ReadByte(ref data);
         var tomlOptions = new TomlParseOptions
         {
@@ -123,7 +143,32 @@ internal static class SyntaxFactoryFuzzTargets
             case Mode.IniKey or Mode.IniSectionName or Mode.IniValue:
                 IniToken(mode, FuzzText.Decode(data), ReadIniOptions(flags));
                 break;
+            case Mode.ShellWord:
+                ShellWord(FuzzText.Decode(data), flags);
+                break;
         }
+    }
+
+    /// <summary>
+    /// The word holds the value and, for the POSIX and PowerShell families, reads back as a single argument with that
+    /// value: no character of the value ends the word or its string early, which would let the rest run as a command.
+    /// Cmd has no escape for a quote inside a quoted string, so only the value of its words is checked.
+    /// </summary>
+    private static void ShellWord(string value, byte flags)
+    {
+        var dialect = FuzzInput.Pick(ShellDialects, (byte)(flags & 0x7F));
+        var alwaysQuote = (flags & 0x80) != 0;
+        var word = alwaysQuote ? ShellFactory.Word(ShellFactory.QuotedString(value, dialect)) : ShellFactory.Word(value, dialect);
+        var context = $"{(alwaysQuote ? "QuotedString" : "Word")}({FuzzAssert.Format(value)}, {dialect.Name})";
+        FuzzAssert.Equal(value, word.Value, $"{context} does not hold the value");
+        if (dialect.Family == ShellDialectFamily.Cmd)
+            return;
+
+        var text = "echo " + word.ToFullString();
+        var command = ShellSyntaxTree.ParseCommand(text, dialect) as ShellCommandSyntax;
+        FuzzAssert.True(command is not null, $"{context} in {FuzzAssert.Format(text)} is not a command");
+        FuzzAssert.Equal(1, command.Arguments.Length, $"{context} in {FuzzAssert.Format(text)} is not a single argument");
+        FuzzAssert.Equal(value, command.Arguments[0].Value, $"{context} in {FuzzAssert.Format(text)} does not read back as the value");
     }
 
     private static void TomlString(string value, TomlParseOptions options)
@@ -392,6 +437,15 @@ internal static class SyntaxFactoryFuzzTargets
                 // TOML 1.0 and 1.1, and INI options that change what needs quotes or escapes
                 var flags = (byte)(mode is Mode.IniKey or Mode.IniSectionName or Mode.IniValue ? i % 32 : i % 2);
                 yield return FuzzSeed.FromText(FormattableString.Invariant($"{mode}-{i}"), [(byte)mode, flags], Strings[i]);
+            }
+        }
+
+        for (var dialect = 0; dialect < ShellDialects.Length; dialect++)
+        {
+            for (var i = 0; i < ShellStrings.Length; i++)
+            {
+                yield return FuzzSeed.FromText(FormattableString.Invariant($"ShellWord-{ShellDialects[dialect].Name}-{i}"), [(byte)Mode.ShellWord, (byte)dialect], ShellStrings[i]);
+                yield return FuzzSeed.FromText(FormattableString.Invariant($"ShellQuotedString-{ShellDialects[dialect].Name}-{i}"), [(byte)Mode.ShellWord, (byte)(dialect | 0x80)], ShellStrings[i]);
             }
         }
 

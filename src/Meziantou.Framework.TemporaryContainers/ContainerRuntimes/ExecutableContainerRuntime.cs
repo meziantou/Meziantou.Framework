@@ -701,8 +701,23 @@ internal abstract class ExecutableContainerRuntime : ContainerRuntime
         return new LogEntry(stream, line, Timestamp: null);
     }
 
-    private static string EscapePowerShellSingleQuotedString(string value)
+    /// <summary>
+    /// Doubles every character that ends a PowerShell single-quoted string. Besides the ASCII apostrophe, PowerShell
+    /// treats the typographic single quotes U+2018 to U+201B as quotes, so a path holding one of them could otherwise
+    /// close the string and run the rest of the path as a command.
+    /// </summary>
+    internal static string EscapePowerShellSingleQuotedString(string value)
     {
-        return value.Replace("'", "''", StringComparison.Ordinal);
+        var result = new StringBuilder(value.Length);
+        foreach (var character in value)
+        {
+            result.Append(character);
+            if (character is '\'' or '\u2018' or '\u2019' or '\u201A' or '\u201B')
+            {
+                result.Append(character);
+            }
+        }
+
+        return result.ToString();
     }
 }

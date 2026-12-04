@@ -142,6 +142,23 @@ internal sealed class PowerShellLexer
     public static bool IsArgumentBoundary(char value) =>
         value is '\0' or ' ' or '\t' or '\f' or '\v' or '\r' or '\n' or '|' or ';' or '&' or ',' or ')' or '}';
 
+    /// <summary>
+    /// Returns whether <paramref name="value"/> delimits a verbatim string. Besides the ASCII apostrophe, PowerShell
+    /// accepts the typographic single quotes U+2018 to U+201B, and any of them closes a string that another opened.
+    /// </summary>
+    public static bool IsSingleQuote(char value) => value is '\'' or '\u2018' or '\u2019' or '\u201A' or '\u201B';
+
+    /// <summary>
+    /// Returns whether <paramref name="value"/> delimits an expandable string. Besides the ASCII quote, PowerShell
+    /// accepts the typographic double quotes U+201C to U+201E, and any of them closes a string that another opened.
+    /// </summary>
+    public static bool IsDoubleQuote(char value) => value is '"' or '\u201C' or '\u201D' or '\u201E';
+
+    public static bool IsQuote(char value) => IsSingleQuote(value) || IsDoubleQuote(value);
+
+    /// <summary>Returns whether <paramref name="value"/> closes a string that <paramref name="openingQuote"/> opened.</summary>
+    public static bool IsMatchingQuote(char openingQuote, char value) => IsSingleQuote(openingQuote) ? IsSingleQuote(value) : IsDoubleQuote(value);
+
     public static bool IsNameStart(char value) => char.IsLetter(value) || value == '_';
     public static bool IsNameCharacter(char value) => char.IsLetterOrDigit(value) || value == '_';
 

@@ -48,7 +48,13 @@ Assert.Equal("echo 'two words' plain", command.ToFullString());
 <!-- endref -->
 
 [SyntaxFactory.Word](cref:Meziantou.Framework.Language.Shell.SyntaxFactory.Word) and [QuotedString](cref:Meziantou.Framework.Language.Shell.SyntaxFactory.QuotedString) build a single argument the same way. Each dialect has its own quoting rules, so
-build the command for the shell that will run it.
+build the command for the shell that will run it:
+
+| Family | Quoting |
+| --- | --- |
+| POSIX | Single quotes. A value that holds a `'` is double-quoted instead, with `$`, `` ` ``, `"` and `\` escaped |
+| PowerShell | Single quotes, with every single quote doubled: `'` and the typographic `‘`, `’`, `‚` and `‛`, which PowerShell also reads as the end of the string. A value that holds any PowerShell quote, typographic double quotes included, is always quoted |
+| Cmd | Double quotes, with every `"` doubled. Cmd has no escape for a quote, so such a value does not read back as itself |
 
 ## Rename a command
 

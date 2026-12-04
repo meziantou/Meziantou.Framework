@@ -49,6 +49,8 @@ public static partial class CsvFuzzTargets
     // Shared, so that the reflection-based metadata is discovered once
     private static readonly CsvSerializerOptions SmallBufferSerializerOptions = new() { BufferSize = 16 };
 
+    private static readonly FuzzCsvContext SmallBufferCsvContext = new(new CsvSerializerOptions { BufferSize = 16 });
+
     // Shared for the same reason: the handler reports the errors to the state of the current deserialization
     private static readonly CsvSerializerOptions ErrorHandlerSerializerOptions = new() { DeserializationErrorHandler = OnDeserializationError };
 
@@ -83,9 +85,10 @@ public static partial class CsvFuzzTargets
 
     /// <summary>
     /// <c>dialect, chunks, text</c>: <c>dialect</c> picks the separator (bits 0-2), the quote (bits 3-5), and whether the first row is a header
-    /// (bit 6), and whether <c>#</c> starts comment lines (bit 7); <c>chunks</c> gives the size of the buffer and the number of elements each read returns. Every SIMD path, a <see cref="TextReader"/>
-    /// read in chunks, and the UTF-8 reader over a stream read in chunks give the same records. Without a header row, they are the records of the
-    /// reference parser.
+    /// (bit 6), and whether <c>#</c> starts comment lines (bit 7); <c>chunks</c> gives the size of the buffer and the number of elements each read returns,
+    /// and bit 7 pools the strings of the values. Every SIMD path, a <see cref="TextReader"/> read in chunks, a stream decoded to UTF-16, and the UTF-8 reader
+    /// over a stream read in chunks give the same records, read synchronously or asynchronously (the reads of the chunks complete asynchronously), and
+    /// with and without pooling the strings. Without a header row, they are the records of the reference parser.
     /// </summary>
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "ReadUtf16 and ReadUtf8 dispose the readers")]
     private static void Reader(ReadOnlySpan<byte> data)
@@ -97,7 +100,8 @@ public static partial class CsvFuzzTargets
         var quote = ReaderQuotes[(dialect >> 3) & 0x07];
         var hasHeaderRow = (dialect & 0x40) != 0;
         char? comment = (dialect & 0x80) != 0 ? '#' : null;
-        var options = new CsvReaderOptions { Separator = separator, Quote = quote, HasHeaderRow = hasHeaderRow, CommentCharacter = comment, BufferSize = 1 + (chunks % 17) };
+        var poolStrings = (chunks & 0x80) != 0;
+        var options = new CsvReaderOptions { Separator = separator, Quote = quote, HasHeaderRow = hasHeaderRow, CommentCharacter = comment, BufferSize = 1 + (chunks % 17), PoolStrings = poolStrings };
 
         if (separator is '\r' or '\n' || quote is '\r' or '\n' || quote == separator)
         {
@@ -120,6 +124,14 @@ public static partial class CsvFuzzTargets
         }
 
         FuzzAssert.Equal(expected, ReadUtf16(CsvReader.Create(new ChunkedTextReader(text, new ChunkSizer(chunks)), options)), "Reading the text in chunks gives different records");
+        FuzzAssert.Equal(expected, ReadUtf16(CsvReader.CreateFromString(text, options), async: true), "Reading the text asynchronously gives different records");
+        FuzzAssert.Equal(expected, ReadUtf16(CsvReader.Create(new ChunkedTextReader(text, new ChunkSizer(chunks)), options), async: true), "Reading the text in chunks asynchronously gives different records");
+
+        // A pooled string is the value of the field, not the value of a previous field with the same length or hash
+        if (poolStrings)
+        {
+            FuzzAssert.Equal(ReadUtf16(CsvReader.CreateFromString(text, options with { PoolStrings = false })), expected, "Pooling the strings gives different records");
+        }
 
         if (!hasHeaderRow)
         {
@@ -139,13 +151,26 @@ public static partial class CsvFuzzTargets
         }
 
         FuzzAssert.Equal(expectedUtf8, ReadUtf8(Utf8CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), options)), "Reading the UTF-8 data in chunks gives different records");
+        FuzzAssert.Equal(expectedUtf8, ReadUtf8(Utf8CsvReader.Create(bytes, options), async: true), "Reading the UTF-8 data asynchronously gives different records");
+        FuzzAssert.Equal(expectedUtf8, ReadUtf8(Utf8CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), options), async: true), "Reading the UTF-8 data in chunks asynchronously gives different records");
+        if (poolStrings)
+        {
+            FuzzAssert.Equal(ReadUtf8(Utf8CsvReader.Create(bytes, options with { PoolStrings = false })), expectedUtf8, "Pooling the strings of the UTF-8 reader gives different records");
+        }
+
+        // The stream reader removes a byte order mark, then the reader removes the next one
+        if (text is not ['\uFEFF', ..])
+        {
+            FuzzAssert.Equal(expectedUtf8, ReadUtf16(CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), Encoding.UTF8, options)), "Reading the decoded stream gives different records");
+            FuzzAssert.Equal(expectedUtf8, ReadUtf16(CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), Encoding.UTF8, options), async: true), "Reading the decoded stream asynchronously gives different records");
+        }
     }
 
     /// <summary>
     /// <c>dialect, chunks, text</c>, as <see cref="Reader"/>; bit 6 of <c>chunks</c> sets <see cref="CsvReaderOptions.ValidateColumnCount"/> and bit 7
     /// trims the spaces around the values. With a bad data handler that accepts every error, the readers return the records of non-strict mode; the errors
-    /// are the same whatever the SIMD path and the chunks, they are in the order of the data and point into the records, and strict mode throws the first
-    /// one. With a handler that skips every record with an error, the readers return the other records.
+    /// are the same whatever the SIMD path, the chunks and whether the data is read asynchronously, they are in the order of the data and point into the
+    /// records, and strict mode throws the first one, at the same position when reading asynchronously. With a handler that skips every record with an error, the readers return the other records.
     /// </summary>
     private static void ReaderBadData(ReadOnlySpan<byte> data)
     {
@@ -185,18 +210,13 @@ public static partial class CsvFuzzTargets
 
         var chunkedRecords = ReadWithErrors(options, o => CsvReader.Create(new ChunkedTextReader(text, new ChunkSizer(chunks)), o), CsvBadDataAction.Accept, out var chunkedErrors);
         FuzzAssert.Equal(accepted + "\n" + acceptedErrors, Describe([.. chunkedRecords]) + "\n" + DescribeErrors(chunkedErrors), "Reading the text in chunks reports different errors");
+        var asyncRecords = ReadWithErrors(options, o => CsvReader.Create(new ChunkedTextReader(text, new ChunkSizer(chunks)), o), CsvBadDataAction.Accept, out var asyncErrors, async: true);
+        FuzzAssert.Equal(accepted + "\n" + acceptedErrors, Describe([.. asyncRecords]) + "\n" + DescribeErrors(asyncErrors), "Reading the text in chunks asynchronously reports different errors");
 
-        // Strict mode throws the first error
-        try
-        {
-            ReadWithErrors(options with { Strict = true }, o => CsvReader.CreateFromString(text, o), action: null, out _);
-            FuzzAssert.True(errors.Count is 0, "Strict mode accepts data with errors: " + acceptedErrors);
-        }
-        catch (CsvException ex)
-        {
-            FuzzAssert.True(errors.Count > 0, "Strict mode throws for data without errors: " + ex.Message);
-            FuzzAssert.Equal(errors[0].Exception, ex.Message, "Strict mode does not throw the first error");
-        }
+        // Strict mode throws the first error, at the same position when reading asynchronously
+        var strict = ReadStrict(o => CsvReader.CreateFromString(text, o), async: false);
+        FuzzAssert.Equal(errors.Count > 0 ? errors[0].Exception : null, strict?.Message, "Strict mode does not throw the first error: " + acceptedErrors);
+        FuzzAssert.Equal(DescribeException(strict), DescribeException(ReadStrict(o => CsvReader.Create(new ChunkedTextReader(text, new ChunkSizer(chunks)), o), async: true)), "Strict mode throws another exception when reading asynchronously");
 
         // Skipping every record with an error returns the other records. A skipped header row makes the next row the header row, and the expected
         // number of columns comes from the first record that is not skipped: the records are compared when neither applies.
@@ -223,6 +243,38 @@ public static partial class CsvFuzzTargets
 
         var chunkedUtf8 = ReadWithErrors(options, o => Utf8CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), o), CsvBadDataAction.Accept, out var chunkedUtf8Errors);
         FuzzAssert.Equal(expectedUtf8, Describe([.. chunkedUtf8]) + "\n" + DescribeWithoutPositions(chunkedUtf8Errors), "Reading the UTF-8 data in chunks reports different errors");
+
+        // Reading asynchronously reports the errors at the same positions, in bytes
+        var memoryUtf8 = ReadWithErrors(options, o => Utf8CsvReader.Create(bytes, o), CsvBadDataAction.Accept, out var memoryUtf8Errors);
+        var asyncUtf8 = ReadWithErrors(options, o => Utf8CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), o), CsvBadDataAction.Accept, out var asyncUtf8Errors, async: true);
+        FuzzAssert.Equal(Describe([.. memoryUtf8]) + "\n" + DescribeErrors(memoryUtf8Errors), Describe([.. asyncUtf8]) + "\n" + DescribeErrors(asyncUtf8Errors), "Reading the UTF-8 data in chunks asynchronously reports different errors");
+        FuzzAssert.Equal(DescribeException(ReadStrictUtf8(o => Utf8CsvReader.Create(bytes, o), async: false)), DescribeException(ReadStrictUtf8(o => Utf8CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), o), async: true)), "Strict mode throws another exception when reading UTF-8 data asynchronously");
+
+        CsvException? ReadStrict(Func<CsvReaderOptions, CsvReader> create, bool async)
+        {
+            try
+            {
+                ReadWithErrors(options with { Strict = true }, create, action: null, out _, async);
+                return null;
+            }
+            catch (CsvException ex)
+            {
+                return ex;
+            }
+        }
+
+        CsvException? ReadStrictUtf8(Func<CsvReaderOptions, Utf8CsvReader> create, bool async)
+        {
+            try
+            {
+                ReadWithErrors(options with { Strict = true }, create, action: null, out _, async);
+                return null;
+            }
+            catch (CsvException ex)
+            {
+                return ex;
+            }
+        }
 
         static string DescribeErrors(List<BadData> errors) => string.Join("\n", errors);
 
@@ -503,7 +555,7 @@ public static partial class CsvFuzzTargets
         }
     }
 
-    private static List<string[]> ReadWithErrors(CsvReaderOptions options, Func<CsvReaderOptions, CsvReader> create, CsvBadDataAction? action, out List<BadData> errors)
+    private static List<string[]> ReadWithErrors(CsvReaderOptions options, Func<CsvReaderOptions, CsvReader> create, CsvBadDataAction? action, out List<BadData> errors, bool async = false)
     {
         var list = new List<BadData>();
         errors = list;
@@ -514,7 +566,7 @@ public static partial class CsvFuzzTargets
 
         using var reader = create(options);
         var records = new List<string[]>();
-        while (reader.Read())
+        while (async ? reader.ReadAsync().AsTask().GetAwaiter().GetResult() : reader.Read())
         {
             FuzzAssert.True(records.Count <= 1_000_000, "The reader returns too many records");
             records.Add(reader.Current.ToStringArray());
@@ -523,7 +575,7 @@ public static partial class CsvFuzzTargets
         return records;
     }
 
-    private static List<string[]> ReadWithErrors(CsvReaderOptions options, Func<CsvReaderOptions, Utf8CsvReader> create, CsvBadDataAction? action, out List<BadData> errors)
+    private static List<string[]> ReadWithErrors(CsvReaderOptions options, Func<CsvReaderOptions, Utf8CsvReader> create, CsvBadDataAction? action, out List<BadData> errors, bool async = false)
     {
         var list = new List<BadData>();
         errors = list;
@@ -534,7 +586,7 @@ public static partial class CsvFuzzTargets
 
         using var reader = create(options);
         var records = new List<string[]>();
-        while (reader.Read())
+        while (async ? reader.ReadAsync().AsTask().GetAwaiter().GetResult() : reader.Read())
         {
             FuzzAssert.True(records.Count <= 1_000_000, "The reader returns too many records");
             records.Add(reader.Current.ToStringArray());
@@ -821,8 +873,10 @@ public static partial class CsvFuzzTargets
     /// <c>dialect, options, rows</c>: <c>dialect</c> picks the separator (bits 0-2), the quote (bits 3-4), the end of line (bits 5-6), and whether
     /// the UTF-8 writer writes the rows (bit 7); <c>options</c> picks the quote mode (bits 0-1), whether formulas are escaped (bit 2) and the size of
     /// the buffer (the other bits). The rows are separated by <c>FF</c> and their values by <c>FE</c>; <c>FD</c> alone is <see langword="null"/>.
-    /// The writers write what a reference escaper writes, value by value; the UTF-8 writer writes the same data from the values as UTF-8 bytes.
+    /// The writers write what a reference escaper writes, value by value; the UTF-8 writer writes the same data from the values as UTF-8 bytes, and
+    /// the asynchronous methods write the same data to a stream or a text writer.
     /// </summary>
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "WriteRowsAsync disposes the writers")]
     private static void Writer(ReadOnlySpan<byte> data)
     {
         var dialect = FuzzInput.ReadByte(ref data);
@@ -884,6 +938,11 @@ public static partial class CsvFuzzTargets
             }
 
             FuzzAssert.Equal(FuzzAssert.Format(text), FuzzAssert.Format(Encoding.UTF8.GetString(bytesBuffer.WrittenSpan)), "The values written as UTF-8 bytes are not written as the same text");
+
+            // The asynchronous methods write the same bytes to a stream
+            using var stream = new MemoryStream();
+            WriteRowsAsync(Utf8CsvWriter.Create(stream, writerOptions, leaveOpen: true), rows).GetAwaiter().GetResult();
+            FuzzAssert.True(buffer.WrittenSpan.SequenceEqual(stream.ToArray()), "The asynchronous methods do not write the same UTF-8 data: " + FuzzAssert.Format(Encoding.UTF8.GetString(stream.ToArray())));
         }
         else
         {
@@ -897,6 +956,11 @@ public static partial class CsvFuzzTargets
             }
 
             text = builder.ToString();
+
+            // The asynchronous methods write the same text to a text writer
+            using var textWriter = new StringWriter(CultureInfo.InvariantCulture);
+            WriteRowsAsync(CsvWriter.Create(textWriter, writerOptions, leaveOpen: true), rows).GetAwaiter().GetResult();
+            FuzzAssert.Equal(FuzzAssert.Format(text), FuzzAssert.Format(textWriter.ToString()), "The asynchronous methods do not write the same text");
         }
 
         // UTF-8 cannot represent a lone surrogate: the UTF-8 writer writes a replacement character
@@ -908,6 +972,57 @@ public static partial class CsvFuzzTargets
 
         FuzzAssert.Equal(FuzzAssert.Format(expected.ToString()), FuzzAssert.Format(text), "The writer does not write what the reference escaper writes");
     }
+
+    // Writes the rows with WriteRowAsync, or with the values and EndRowAsync, flushes some of them with FlushAsync, and disposes the writer with DisposeAsync
+    private static async Task WriteRowsAsync(CsvWriter writer, List<string?[]> rows)
+    {
+        await using (writer.ConfigureAwait(false))
+        {
+            for (var i = 0; i < rows.Count; i++)
+            {
+                if (i % 2 is 0)
+                {
+                    await writer.WriteRowAsync(rows[i]).ConfigureAwait(false);
+                }
+                else
+                {
+                    writer.WriteFields(rows[i]);
+                    await writer.EndRowAsync().ConfigureAwait(false);
+                }
+
+                if (i % 3 is 2)
+                {
+                    await writer.FlushAsync().ConfigureAwait(false);
+                }
+            }
+        }
+    }
+
+    private static async Task WriteRowsAsync(Utf8CsvWriter writer, List<string?[]> rows)
+    {
+        await using (writer.ConfigureAwait(false))
+        {
+            for (var i = 0; i < rows.Count; i++)
+            {
+                if (i % 2 is 0)
+                {
+                    await writer.WriteRowAsync(rows[i]).ConfigureAwait(false);
+                }
+                else
+                {
+                    writer.WriteFields(rows[i]);
+                    await writer.EndRowAsync().ConfigureAwait(false);
+                }
+
+                if (i % 3 is 2)
+                {
+                    await writer.FlushAsync().ConfigureAwait(false);
+                }
+            }
+        }
+    }
+
+    private static string? DescribeException(CsvException? exception) => exception is null ? null : string.Create(CultureInfo.InvariantCulture, $"{exception.Message} {exception.RowIndex} {exception.LineNumber} {exception.Position} {exception.ColumnIndex} {exception.ColumnName}");
 
     /// <summary>
     /// <c>dialect, options, rows</c>: <c>dialect</c> picks the separator (bits 0-1), the comment character (bits 2-4), the quote (bits 5-6), and whether
@@ -1183,6 +1298,8 @@ public static partial class CsvFuzzTargets
     /// <c>records</c>: the records are separated by <c>FF</c>; each gives the values of the members of <see cref="FuzzRecord"/>. The serializer writes
     /// the same text with the generated metadata and with reflection, and the text reads back as the records, as UTF-16 and as UTF-8. The UTF-8
     /// bytes returned by <see cref="CsvSerializer.SerializeToUtf8Bytes{T}(IEnumerable{T}, CsvTypeInfo{T})"/> are the bytes written to a stream.
+    /// <c>SerializeAsync</c> writes the same data from a sequence and from an asynchronous sequence, and the overloads that read a
+    /// <see cref="TextReader"/> or a <see cref="Stream"/>, synchronously and asynchronously, read the records back (see <see cref="CheckDeserializeOverloads"/>).
     /// </summary>
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
@@ -1218,11 +1335,117 @@ public static partial class CsvFuzzTargets
         stream.Position = 0;
         var utf8Expected = string.Join('\n', records.Select(record => Describe(record, utf8: true)));
         FuzzAssert.Equal(utf8Expected, string.Join('\n', CsvSerializer.Deserialize(stream, typeInfo).Select(record => Describe(record, utf8: true))), "The records read back from UTF-8 are not the records written");
+
+        // The asynchronous methods write the same data, from a sequence and from an asynchronous sequence, with a buffer that is flushed once or often
+        foreach (var info in new[] { typeInfo, SmallBufferCsvContext.FuzzRecord })
+        {
+            FuzzAssert.Equal(text, SerializeToString(textWriter => CsvSerializer.SerializeAsync(textWriter, records, info)), "SerializeAsync does not write the text of Serialize");
+            FuzzAssert.Equal(text, SerializeToString(textWriter => CsvSerializer.SerializeAsync(textWriter, ToAsyncEnumerable(records), info)), "SerializeAsync does not write the text of Serialize from an asynchronous sequence");
+            FuzzAssert.True(utf8.AsSpan().SequenceEqual(SerializeToBytes(utf8Stream => CsvSerializer.SerializeAsync(utf8Stream, records, info))), "SerializeAsync does not write the UTF-8 data of Serialize");
+            FuzzAssert.True(utf8.AsSpan().SequenceEqual(SerializeToBytes(utf8Stream => CsvSerializer.SerializeAsync(utf8Stream, ToAsyncEnumerable(records), info))), "SerializeAsync does not write the UTF-8 data of Serialize from an asynchronous sequence");
+        }
+
+        CheckDeserializeOverloads(text, (byte)records.Count, typeInfo);
+
+        [SuppressMessage("Reliability", "CA2025:Do not pass 'IDisposable' instances into unawaited tasks", Justification = "The task completes before the writer is disposed")]
+        static string SerializeToString(Func<TextWriter, Task> serialize)
+        {
+            using var textWriter = new StringWriter(CultureInfo.InvariantCulture);
+            serialize(textWriter).GetAwaiter().GetResult();
+            return textWriter.ToString();
+        }
+
+        [SuppressMessage("Reliability", "CA2025:Do not pass 'IDisposable' instances into unawaited tasks", Justification = "The task completes before the stream is disposed")]
+        static byte[] SerializeToBytes(Func<Stream, Task> serialize)
+        {
+            using var utf8Stream = new MemoryStream();
+            serialize(utf8Stream).GetAwaiter().GetResult();
+            return utf8Stream.ToArray();
+        }
+    }
+
+    // Produces the records asynchronously, completing every other one on another thread
+    private static async IAsyncEnumerable<T> ToAsyncEnumerable<T>(IEnumerable<T> values)
+    {
+        var index = 0;
+        foreach (var value in values)
+        {
+            if (index++ % 2 is 1)
+            {
+                await Task.Yield();
+            }
+
+            yield return value;
+        }
+    }
+
+    /// <summary>
+    /// The overloads that read a <see cref="TextReader"/> or a UTF-8 <see cref="Stream"/>, whose reads return chunks of the data that complete
+    /// asynchronously, read the records that <see cref="CsvSerializer.Deserialize{T}(string, CsvTypeInfo{T})"/> reads, or throw the same exception, at
+    /// the same position. <see cref="CsvSerializer.DeserializeAsync{T}(TextReader, CsvTypeInfo{T}, CancellationToken)"/> returns the list of
+    /// <see cref="CsvSerializer.Deserialize{T}(TextReader, CsvTypeInfo{T})"/>, and the asynchronous enumeration returns the records of the enumeration
+    /// before the exception.
+    /// </summary>
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The readers and the streams over memory hold no resources")]
+    private static void CheckDeserializeOverloads(string text, byte chunks, CsvTypeInfo<FuzzRecord> typeInfo)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text);
+        Check(
+            "text",
+            () => CsvSerializer.Deserialize(text, typeInfo),
+            () => CsvSerializer.DeserializeAsync(new ChunkedTextReader(text, new ChunkSizer(chunks)), typeInfo).GetAwaiter().GetResult(),
+            () => CsvSerializer.DeserializeEnumerable(new ChunkedTextReader(text, new ChunkSizer(chunks)), typeInfo),
+            () => CsvSerializer.DeserializeAsyncEnumerable(new ChunkedTextReader(text, new ChunkSizer(chunks)), typeInfo).ToBlockingEnumerable());
+
+        // UTF-8 cannot represent a lone surrogate: the UTF-8 data is read with replacement characters
+        Check(
+            "UTF-8 data",
+            () => CsvSerializer.Deserialize(new MemoryStream(bytes), typeInfo),
+            () => CsvSerializer.DeserializeAsync(new ChunkedStream(bytes, new ChunkSizer(chunks)), typeInfo).GetAwaiter().GetResult(),
+            () => CsvSerializer.DeserializeEnumerable(new ChunkedStream(bytes, new ChunkSizer(chunks)), typeInfo),
+            () => CsvSerializer.DeserializeAsyncEnumerable(new ChunkedStream(bytes, new ChunkSizer(chunks)), typeInfo).ToBlockingEnumerable());
+
+        static void Check(string source, Func<IEnumerable<FuzzRecord>> deserialize, Func<IEnumerable<FuzzRecord>> deserializeAsync, Func<IEnumerable<FuzzRecord>> enumerate, Func<IEnumerable<FuzzRecord>> enumerateAsync)
+        {
+            var expected = DeserializeAll(deserialize);
+            FuzzAssert.Equal(expected, DeserializeAll(deserializeAsync), "DeserializeAsync does not read the records of Deserialize from the " + source);
+
+            var enumerated = DeserializeAll(enumerate);
+            FuzzAssert.Equal(enumerated, DeserializeAll(enumerateAsync), "DeserializeAsyncEnumerable does not read the records of DeserializeEnumerable from the " + source);
+            if (expected.Exception is null)
+            {
+                FuzzAssert.Equal(expected, enumerated, "DeserializeEnumerable does not read the records of Deserialize from the " + source);
+            }
+            else
+            {
+                FuzzAssert.Equal(expected.Exception, enumerated.Exception, "DeserializeEnumerable does not throw the exception of Deserialize from the " + source);
+            }
+        }
+
+        // The records read before the exception, and the exception
+        static (string Records, string? Exception) DeserializeAll(Func<IEnumerable<FuzzRecord>> deserialize)
+        {
+            var records = new StringBuilder();
+            try
+            {
+                foreach (var record in deserialize())
+                {
+                    records.Append(Describe(record)).Append('\n');
+                }
+            }
+            catch (CsvException ex)
+            {
+                return (records.ToString(), DescribeException(ex));
+            }
+
+            return (records.ToString(), null);
+        }
     }
 
     /// <summary>
     /// <c>text</c>: the serializer reads the text as <see cref="FuzzRecord"/> records with the generated metadata and with reflection, as UTF-16 and as
-    /// UTF-8. It throws only <see cref="CsvException"/>, and the four readings give the same records or all throw.
+    /// UTF-8. It throws only <see cref="CsvException"/>, and the four readings give the same records or all throw. The overloads that read a
+    /// <see cref="TextReader"/> or a <see cref="Stream"/>, synchronously and asynchronously, agree (see <see cref="CheckDeserializeOverloads"/>).
     /// </summary>
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
@@ -1237,6 +1460,8 @@ public static partial class CsvFuzzTargets
         var expectedUtf8 = TryDeserialize(() => CsvSerializer.Deserialize(Encoding.UTF8.GetString(bytes), FuzzCsvContext.Default.FuzzRecord));
         var actualUtf8 = TryDeserialize(() => CsvSerializer.Deserialize(new MemoryStream(bytes), FuzzCsvContext.Default.FuzzRecord));
         FuzzAssert.Equal(expectedUtf8, actualUtf8, "Reading UTF-8 data gives different records");
+
+        CheckDeserializeOverloads(text, (byte)text.Length, FuzzCsvContext.Default.FuzzRecord);
     }
 
     private static string TryDeserialize(Func<List<FuzzRecord>> deserialize)
@@ -1638,7 +1863,7 @@ public static partial class CsvFuzzTargets
         return string.Create(CultureInfo.InvariantCulture, $"{FuzzText.Escape(text)}|{record.Number}|{record.Ratio?.ToString("R", CultureInfo.InvariantCulture) ?? "null"}|{record.Kind}|{record.Date?.ToString("O", CultureInfo.InvariantCulture) ?? "null"}|{record.Flag}|{bytes}");
     }
 
-    private static string ReadUtf16(CsvReader reader)
+    private static string ReadUtf16(CsvReader reader, bool async = false)
     {
         using (reader)
         {
@@ -1648,7 +1873,7 @@ public static partial class CsvFuzzTargets
             {
                 // Each record consumes at least one character
                 FuzzAssert.True(records.Count <= 1_000_000, "The reader returns too many records");
-                if (!reader.Read())
+                if (!(async ? reader.ReadAsync().AsTask().GetAwaiter().GetResult() : reader.Read()))
                     break;
 
                 FuzzAssert.Equal((long)records.Count, reader.RowIndex, "The row index is not the index of the record");
@@ -1662,12 +1887,12 @@ public static partial class CsvFuzzTargets
         }
     }
 
-    private static string ReadUtf8(Utf8CsvReader reader)
+    private static string ReadUtf8(Utf8CsvReader reader, bool async = false)
     {
         using (reader)
         {
             var records = new List<string>();
-            while (reader.Read())
+            while (async ? reader.ReadAsync().AsTask().GetAwaiter().GetResult() : reader.Read())
             {
                 records.Add(DescribeRecord(reader.Current.ToStringArray(), reader.Header));
             }
@@ -1697,16 +1922,23 @@ public static partial class CsvFuzzTargets
         var index = 0;
         foreach (var (name, text) in GetTexts())
         {
-            // Comma and double quote, with and without a header, read whole or in small chunks; then other dialects
+            // Comma and double quote, with and without a header, read whole or in small chunks, with and without pooling the strings; then other dialects
             var dialect = (byte)((index % 4) switch { 0 => 0x00, 1 => 0x40, 2 => 0x09, _ => 0x10 | 0x03 });
             if (index % 5 is 0)
             {
                 dialect |= 0x80;
             }
 
-            yield return FuzzSeed.FromText(name, [dialect, (byte)(index % 3 is 0 ? 0 : 0x13)], text);
+            yield return FuzzSeed.FromText(name, [dialect, (byte)((index % 3 is 0 ? 0 : 0x13) | (index % 7 is 1 or 4 ? 0x80 : 0))], text);
             index++;
         }
+
+        // Pooled strings: repeated values, values that differ by one character, and values around the longest pooled length (32 characters)
+        var pooled = string.Concat(Enumerable.Repeat("a,b,ab,ba,\"a\",,é,😀\nab,ba,b,a,aa,\"\",😀,é\r\n", 3))
+            + new string('x', 32) + "," + new string('x', 31) + "y," + new string('x', 33) + "\n" + new string('x', 31) + "y," + new string('x', 32) + ",\"" + new string('x', 32) + "\"\n";
+        yield return FuzzSeed.FromText("pooled-strings", [0x00, 0x80], pooled);
+        yield return FuzzSeed.FromText("pooled-strings-header-chunks", [0x40, 0x93], pooled);
+        yield return FuzzSeed.FromText("pooled-strings-chunks", [0x00, 0xA5], pooled);
     }
 
     private static IEnumerable<FuzzSeed> GetReaderBadDataSeeds()

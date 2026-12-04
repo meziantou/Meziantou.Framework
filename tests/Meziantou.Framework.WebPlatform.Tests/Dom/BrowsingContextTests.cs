@@ -476,6 +476,24 @@ public sealed class BrowsingContextTests
     }
 
     [Theory]
+    [InlineData("sandbox", true)]
+    [InlineData("sandbox allow-scripts", false)]
+    [InlineData("sandbox allow-scripts, sandbox", true)]
+    [InlineData("sandbox allow-scripts; sandbox", false)]
+    [InlineData("sandbox allow-scripts é", false)]
+    [InlineData("sandbox allow-scripts\u000B", false)]
+    public void Navigate_ContentSecurityPolicySandbox_UsesTheFirstSandboxDirectiveOfEachPolicy(string header, bool scriptsSandboxed)
+    {
+        // https://w3c.github.io/webappsec-csp/#parse-serialized-policy: the duplicate directives and the directives that are
+        // not ASCII (or contain a control character) are ignored
+        using var context = new BrowsingContext();
+        context.Navigate("https://example.com/", _ => new DocumentResource("") { Headers = [new("Content-Security-Policy", header)] });
+        context.EventLoop.RunUntilIdle();
+
+        Assert.Equal(scriptsSandboxed, (context.Document.ActiveSandboxingFlags & SandboxingFlags.Scripts) != SandboxingFlags.None);
+    }
+
+    [Theory]
     [InlineData("https://example.com/", true)]
     [InlineData("http://example.com/", false)]
     public void WindowOpen_InitialDocumentIsASecureContextWhenItsCreatorIs(string url, bool secure)

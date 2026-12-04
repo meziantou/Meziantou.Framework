@@ -120,7 +120,9 @@ public sealed class OriginTests
     [Theory]
     [InlineData("allow-same-origin", "https://www.example.com")]
     [InlineData("ALLOW-SAME-ORIGIN", "https://www.example.com")]
-    [InlineData("allow-same-or\U00000130gin", "null")]
+    [InlineData("allow-same-orIgin", "https://www.example.com")]
+    // A directive that is not ASCII is ignored (https://w3c.github.io/webappsec-csp/#parse-serialized-policy): no sandbox
+    [InlineData("allow-same-or\U00000130gin", "https://www.example.com")]
     public void CspSandbox_KeywordsAreAsciiCaseInsensitive(string keyword, string expected)
     {
         using var scope = new BrowsingContextScope();
@@ -131,7 +133,10 @@ public sealed class OriginTests
 
     [Theory]
     [InlineData("allow-scripts", true)]
-    [InlineData("allow-\U0000017Fcripts", false)]
+    [InlineData("ALLOW-SCRIPTS", true)]
+    [InlineData("allow-scripts-", false)]
+    // A directive that is not ASCII is ignored (https://w3c.github.io/webappsec-csp/#parse-serialized-policy): no sandbox
+    [InlineData("allow-\U0000017Fcripts", true)]
     public void CspSandbox_AllowScriptsIsAsciiCaseInsensitive(string keyword, bool expected)
     {
         using var scope = new BrowsingContextScope();

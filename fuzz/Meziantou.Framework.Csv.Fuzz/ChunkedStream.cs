@@ -1,6 +1,9 @@
 namespace Meziantou.Framework.Csv.Fuzz;
 
-/// <summary>A read-only stream over bytes whose reads return the number of bytes a <see cref="ChunkSizer"/> gives, and complete synchronously.</summary>
+/// <summary>
+/// A read-only stream over bytes whose reads return the number of bytes a <see cref="ChunkSizer"/> gives. The synchronous reads complete
+/// synchronously, and the asynchronous reads complete asynchronously when the <see cref="ChunkSizer"/> says so.
+/// </summary>
 internal sealed class ChunkedStream(byte[] data, ChunkSizer sizer) : Stream
 {
     private int _position;
@@ -29,7 +32,13 @@ internal sealed class ChunkedStream(byte[] data, ChunkSizer sizer) : Stream
         return count;
     }
 
-    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => ValueTask.FromResult(Read(buffer.Span));
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        var count = Read(buffer.Span);
+        return sizer.CompletesAsynchronously ? Yield(count) : ValueTask.FromResult(count);
+    }
 
     public override void Flush()
     {
@@ -40,4 +49,11 @@ internal sealed class ChunkedStream(byte[] data, ChunkSizer sizer) : Stream
     public override void SetLength(long value) => throw new NotSupportedException();
 
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    // The caller awaits the read: its continuation runs on another thread, after the data is copied
+    private static async ValueTask<int> Yield(int count)
+    {
+        await Task.Yield();
+        return count;
+    }
 }

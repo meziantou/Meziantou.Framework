@@ -14,7 +14,8 @@ namespace Meziantou.Framework.Toml.Fuzz;
 /// <summary>
 /// Malformed TOML must only throw <see cref="TomlException"/>. <see cref="Utf8TomlReader"/> must read the same tokens
 /// whatever the size of the blocks it is given, <see cref="TomlDocument"/>, the nodes and the serializer must agree with
-/// each other, what they write must read back to the same values, and every pipeline must agree with
+/// each other, what they write must read back to the same values, the reflection-based serializer and the source-generated
+/// context must read the same typed values, and every pipeline must agree with
 /// <c>Meziantou.Framework.Language.Toml</c>, an independent implementation, about which documents are valid.
 /// </summary>
 public static partial class TomlFuzzTargets
@@ -66,6 +67,7 @@ public static partial class TomlFuzzTargets
         new("toml-reader", Reader) { Seeds = () => GetSeeds(index => [(byte)index]), Dictionary = Tokens },
         new("toml-differential", Differential) { Seeds = () => GetSeeds(prefix: []), Dictionary = Tokens },
         new("toml-numerics", Numerics) { Seeds = GetNumericsSeeds, Dictionary = [.. Tokens, .. NumericsTokens] },
+        new("toml-deserialize-typed", TomlTypedFuzzTarget.Run) { Seeds = () => [.. TomlTypedFuzzTarget.GetSeeds(), .. GetSeeds(index => [(byte)index])], Dictionary = [.. Tokens, .. TomlTypedFuzzTarget.Tokens] },
     ];
 
     /// <summary>

@@ -19,7 +19,8 @@ internal static class TdsBulkLoadParser
 
     private static readonly byte[] DefaultCollation = [0x09, 0x04, 0xD0, 0x00, 0x34];
 
-    public static (IReadOnlyList<TdsColumn> Columns, IReadOnlyList<IReadOnlyList<object?>> Rows) Parse(ReadOnlySpan<byte> payload)
+    /// <summary>Parses the payload, whose COLMETADATA token has the layout of <paramref name="protocol"/>: the user type of a column has 2 bytes before TDS 7.2.</summary>
+    public static (IReadOnlyList<TdsColumn> Columns, IReadOnlyList<IReadOnlyList<object?>> Rows) Parse(ReadOnlySpan<byte> payload, TdsClientProtocol protocol)
     {
         BulkColumn[]? columns = null;
         var rows = new List<IReadOnlyList<object?>>();
@@ -30,7 +31,7 @@ internal static class TdsBulkLoadParser
             switch (token)
             {
                 case ColumnMetadataToken when columns is null:
-                    columns = ReadColumnMetadata(payload, ref position);
+                    columns = ReadColumnMetadata(payload, ref position, userTypeLength: protocol.IsTds72OrLater ? 4 : 2);
                     break;
 
                 case RowToken when columns is not null:
@@ -49,13 +50,13 @@ internal static class TdsBulkLoadParser
         throw new InvalidDataException("The bulk load data does not end with a DONE token.");
     }
 
-    private static BulkColumn[] ReadColumnMetadata(ReadOnlySpan<byte> payload, ref int position)
+    private static BulkColumn[] ReadColumnMetadata(ReadOnlySpan<byte> payload, ref int position, int userTypeLength)
     {
         var count = ReadUInt16(payload, ref position);
         var columns = new BulkColumn[count];
         for (var i = 0; i < count; i++)
         {
-            _ = ReadBytes(payload, ref position, 4); // user type
+            _ = ReadBytes(payload, ref position, userTypeLength);
             var flags = ReadUInt16(payload, ref position);
             var typeToken = ReadBytes(payload, ref position, 1)[0];
             var (typeInfo, valueKind, fixedLength, columnType) = ReadTypeInfo(payload, ref position, typeToken);

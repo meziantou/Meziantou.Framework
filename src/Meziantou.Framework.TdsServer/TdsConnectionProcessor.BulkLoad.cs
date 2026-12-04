@@ -9,7 +9,6 @@ namespace Meziantou.Framework.Tds;
 
 internal sealed partial class TdsConnectionProcessor
 {
-    private const ushort DoneCount = 0x0010;
     private const byte DoneMore = 0x01;
 
     /// <summary>The scale of the decimal columns of a destination table: decimal(38, 10) holds 28 digits before the decimal point.</summary>
@@ -93,7 +92,7 @@ internal sealed partial class TdsConnectionProcessor
         IReadOnlyList<IReadOnlyList<object?>> rows;
         try
         {
-            (columns, rows) = TdsBulkLoadParser.Parse(packet.Payload);
+            (columns, rows) = TdsBulkLoadParser.Parse(packet.Payload, _protocol);
         }
         catch (InvalidDataException ex)
         {
@@ -133,12 +132,8 @@ internal sealed partial class TdsConnectionProcessor
             return TdsResponseSerializer.CreateQueryResponse(TdsQueryResult.FromError(result.Error), payloadSizePerPacket, _protocol);
         }
 
-        // DONE with DONE_COUNT: the number of rows copied
-        var done = new byte[13];
-        done[0] = 0xFD;
-        BinaryPrimitives.WriteUInt16LittleEndian(done.AsSpan(1), DoneCount);
-        BinaryPrimitives.WriteUInt64LittleEndian(done.AsSpan(5), (ulong)rows.Count);
-        return done;
+        // DONE with DONE_COUNT: the number of rows copied, in the layout of the TDS version of the client
+        return TdsResponseSerializer.CreateQueryResponse(new TdsQueryResult { RecordsAffected = rows.Count }, payloadSizePerPacket, _protocol);
     }
 
     /// <summary>
@@ -181,7 +176,7 @@ internal sealed partial class TdsConnectionProcessor
 
         var transactionCountResponse = CreateSingleResultResponse(transactionCountResultSet, payloadSizePerPacket, protocol);
         var tableColumnsResponse = CreateSingleResultResponse(tableColumns, payloadSizePerPacket, protocol);
-        WidenColumnMetadata(tableColumnsResponse, columns);
+        WidenColumnMetadata(tableColumnsResponse, columns, protocol);
         return [.. transactionCountResponse, .. tableColumnsResponse, .. TdsResponseSerializer.CreateQueryResponse(otherResults, payloadSizePerPacket, protocol)];
 
         static byte[] CreateSingleResultResponse(TdsResultSet resultSet, int payloadSizePerPacket, TdsClientProtocol protocol)
@@ -200,8 +195,9 @@ internal sealed partial class TdsConnectionProcessor
     /// Declares the columns of an empty result set with the widest types: the serializer sizes text, binary and decimal
     /// columns from their values, and <c>SqlBulkCopy</c> converts the rows to the declared types, so an empty result set
     /// would limit text to 4000 characters and round decimals to integers. The columns that declare their size keep it.
+    /// Before TDS 7.2, which has no (max) types and a 2-byte user type, the text columns already have the widest type.
     /// </summary>
-    private static void WidenColumnMetadata(byte[] response, IReadOnlyList<TdsColumn> columns)
+    private static void WidenColumnMetadata(byte[] response, IReadOnlyList<TdsColumn> columns, TdsClientProtocol protocol)
     {
         if (response.Length < 3 || response[0] != 0x81)
         {
@@ -212,10 +208,16 @@ internal sealed partial class TdsConnectionProcessor
         var position = 3;
         for (var i = 0; i < count; i++)
         {
-            position += 6; // user type and flags
+            position += (protocol.IsTds72OrLater ? 4 : 2) + 2; // user type and flags
             var typeToken = response[position++];
             switch (typeToken)
             {
+                case 0x63 or 0x22:
+                    // ntext (with a collation) and image, then the table name, a US_VARCHAR
+                    position += 4 + (typeToken == 0x63 ? TdsCollation.Size : 0);
+                    position += 2 + (BinaryPrimitives.ReadUInt16LittleEndian(response.AsSpan(position)) * 2);
+                    break;
+
                 case 0x26 or 0x68 or 0x6D or 0x6E or 0x6F or 0x24 or 0x29 or 0x2A or 0x2B or 0xF1:
                     position++; // length, scale or XML schema flag
                     break;
@@ -239,9 +241,9 @@ internal sealed partial class TdsConnectionProcessor
             position += 1 + (response[position] * 2); // column name
         }
 
-        static void Widen(Span<byte> declaredLength, TdsColumn column)
+        void Widen(Span<byte> declaredLength, TdsColumn column)
         {
-            if (column.MaxLength is null)
+            if (column.MaxLength is null && protocol.IsTds72OrLater)
             {
                 BinaryPrimitives.WriteUInt16LittleEndian(declaredLength, ushort.MaxValue);
             }

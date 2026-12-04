@@ -109,6 +109,14 @@ public sealed partial class CssMinifyFormatter
             }
 
             var tokenText = input.AsSpan(token.Start, token.End - token.Start);
+            if (token.Type == CssTokenType.Function)
+            {
+                // A "url(" function token followed by a string includes the whitespace before the string but the last code
+                // point, which is a whitespace token. The whitespace is not needed: without it, the text is parsed as the same
+                // tokens, so minifying the output again does not remove one more whitespace (fuzz regression)
+                tokenText = tokenText.TrimEnd(" \t\n\r\f");
+            }
+
             if (kind == CssTextKind.Value && removeLeadingZeros && token.Type is CssTokenType.Number or CssTokenType.Percentage or CssTokenType.Dimension)
             {
                 // "0.5" is written ".5", "-0.5" is written "-.5"

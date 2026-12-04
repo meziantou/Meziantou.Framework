@@ -34,6 +34,8 @@ public sealed class CssMinifyFormatterTests
     [InlineData("a { background-image: url(\"a.svg\" param(--c: f(hsl(990deg 50% 50%)r, rgb(1, 2, 3)5, rgb(1, 2, 3)\\61, rgb(1, 2, 3) r, rgb(1, 2, 3)%))) }", "a{background-image:url(\"a.svg\" param(--c: f(rgb(128,64,191)r,rgb(1,2,3)5,rgb(1,2,3)a,#010203 r,#010203%)))}")]
     // A "\" delimiter is followed by a newline: without it, "\)" would be an identifier and the parenthesis would not close the function (fuzz regression)
     [InlineData("a { background-image: url(\"a.svg\" param(--c: f(b\\\n ) \\\n)) }", "a{background-image:url(\"a.svg\" param(--c: f(b\\\n) \\\n))}")]
+    // The whitespace between "url(" and a string is removed: the "url(" token includes all of it but the last code point (fuzz regression)
+    [InlineData("a { background-image: \"\" url(\n\n\n\"a\" --(", "a{background-image:\"\" url(\"a\" --())}")]
     // At-rules
     [InlineData("@media screen and (min-width: 100px), print { a { color: red } }", "@media screen and (min-width:100px),print{a{color:red}}")]
     [InlineData("@media (400px <= width <= 700px) { a { color: red } }", "@media (400px<=width<=700px){a{color:red}}")]

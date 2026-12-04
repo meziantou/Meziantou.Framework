@@ -178,13 +178,20 @@ public static class UnicodeIdna
     /// <param name="value">The encoded label, such as <c>bcher-kva</c>.</param>
     /// <param name="result">The decoded label, such as <c>bücher</c>, when the method returns <see langword="true"/>.</param>
     /// <returns><see langword="true"/> when the label is valid Punycode.</returns>
+    /// <remarks>
+    /// As RFC 3492 specifies, the code points before the last delimiter (<c>-</c>) are copied as they are, even when
+    /// the delimiter is the first character: <c>-ca</c> decodes like <c>ca</c>, although an encoder never writes a
+    /// delimiter that has no basic code point before it. <see cref="ToUnicode(string, out bool)"/> and
+    /// <see cref="TryToAscii(string, out string?)"/> reject such an ACE label, which is not the encoding of its
+    /// decoded form.
+    /// </remarks>
     /// <seealso href="https://www.rfc-editor.org/rfc/rfc3492" />
     public static bool TryDecodePunycode(ReadOnlySpan<char> value, [NotNullWhen(true)] out string? result)
     {
         var output = new CharBuffer(stackalloc char[StackallocLength]);
         try
         {
-            result = Punycode.TryDecode(value, ref output) ? output.AsSpan().ToString() : null;
+            result = Punycode.TryDecode(value, ref output, allowLeadingDelimiter: true) ? output.AsSpan().ToString() : null;
             return result is not null;
         }
         finally
@@ -336,7 +343,9 @@ public static class UnicodeIdna
                 }
 
                 var start = labels.Length;
-                if (!Punycode.TryDecode(label[AcePrefix.Length..], ref labels))
+                // An ACE label is the encoding of its decoded form, and an encoder writes no delimiter without a basic
+                // code point before it.
+                if (!Punycode.TryDecode(label[AcePrefix.Length..], ref labels, allowLeadingDelimiter: false))
                 {
                     labels.Truncate(start);
                     labels.Append(label);
@@ -698,14 +707,24 @@ public static class UnicodeIdna
         private const int StackallocLabelLength = 64;
 
         /// <summary>Decodes a Punycode string (without the "xn--" prefix).</summary>
+        /// <param name="input">The encoded string.</param>
+        /// <param name="output">The buffer the decoded string is appended to.</param>
+        /// <param name="allowLeadingDelimiter">
+        /// Whether the last delimiter can be the first character, as RFC 3492 allows. An encoder never writes it there,
+        /// so <see langword="false"/> keeps the decoding unique: only the encoding of a text decodes to that text.
+        /// </param>
         /// <returns><see langword="false"/> when the string is not valid Punycode; part of the output may be written then.</returns>
         /// <remarks>
         /// RFC 3492 inserts each decoded code point into the output, which is quadratic with a list. The insertions are
         /// recorded instead, then their final positions are computed in reverse order with a Fenwick tree of the free
         /// slots: the last insertion at position <c>i</c> takes the <c>i</c>-th slot, and so on.
         /// </remarks>
-        public static bool TryDecode(scoped ReadOnlySpan<char> input, ref CharBuffer output)
+        public static bool TryDecode(scoped ReadOnlySpan<char> input, ref CharBuffer output, bool allowLeadingDelimiter)
         {
+            var lastDelimiter = input.LastIndexOf(Delimiter);
+            if (lastDelimiter == 0 && !allowLeadingDelimiter)
+                return false;
+
             // Every code point of the extended part takes at least one character. The buffer holds the values, the
             // positions, the decoded code points and the Fenwick tree.
             var bufferLength = (4 * input.Length) + 1;
@@ -713,7 +732,7 @@ public static class UnicodeIdna
             Span<int> buffer = input.Length <= StackallocLabelLength ? stackalloc int[(4 * StackallocLabelLength) + 1] : (rented = ArrayPool<int>.Shared.Rent(bufferLength));
             try
             {
-                return TryDecode(input, ref output, buffer[..bufferLength]);
+                return TryDecode(input, lastDelimiter, ref output, buffer[..bufferLength]);
             }
             finally
             {
@@ -724,9 +743,10 @@ public static class UnicodeIdna
             }
         }
 
-        private static bool TryDecode(scoped ReadOnlySpan<char> input, ref CharBuffer output, scoped Span<int> buffer)
+        private static bool TryDecode(scoped ReadOnlySpan<char> input, int lastDelimiter, ref CharBuffer output, scoped Span<int> buffer)
         {
-            var basicLength = Math.Max(input.LastIndexOf(Delimiter), 0);
+            // The code points before the last delimiter are basic, and the extended part starts after it.
+            var basicLength = Math.Max(lastDelimiter, 0);
             var values = buffer[..input.Length];
             var positions = buffer.Slice(input.Length, input.Length);
             var count = 0;
@@ -743,7 +763,7 @@ public static class UnicodeIdna
             var n = InitialN;
             var i = 0;
             var bias = InitialBias;
-            for (var index = basicLength > 0 ? basicLength + 1 : 0; index < input.Length;)
+            for (var index = lastDelimiter + 1; index < input.Length;)
             {
                 var oldI = i;
                 var w = 1;

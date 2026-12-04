@@ -24,8 +24,9 @@ public static partial class UnicodeFuzzTargets
     /// </list>
     /// <para>
     /// Punycode decodes what it encodes, and does not encode a text with unpaired surrogates. It also encodes what it
-    /// decodes, for a text without uppercase letters: the decoding is unique, which lets ToASCII reject a long ACE label
-    /// without decoding it.
+    /// decodes, for a text without uppercase letters and whose last delimiter is not its first character: the decoding
+    /// of the labels ToASCII accepts is unique, which lets it reject a long ACE label without decoding it. A text whose
+    /// last delimiter is its first character, which an encoder never writes, decodes like the text without it.
     /// </para>
     /// </summary>
     private static void Idna(ReadOnlySpan<byte> data)
@@ -61,10 +62,18 @@ public static partial class UnicodeFuzzTargets
             FuzzAssert.False(GetLoneSurrogates(text).Length == 0 && text.Length < 1000, $"TryEncodePunycode rejects {FuzzAssert.Format(text)}");
         }
 
-        if (UnicodeIdna.TryDecodePunycode(text, out var decodedText) && !text.AsSpan().ContainsAnyInRange('A', 'Z'))
+        if (UnicodeIdna.TryDecodePunycode(text, out var decodedText))
         {
-            FuzzAssert.True(UnicodeIdna.TryEncodePunycode(decodedText, out var reencoded), $"TryEncodePunycode rejects the decoding of {FuzzAssert.Format(text)}");
-            FuzzAssert.Equal(text, reencoded, "Punycode does not encode what it decodes");
+            if (text.AsSpan().LastIndexOf('-') == 0)
+            {
+                FuzzAssert.True(UnicodeIdna.TryDecodePunycode(text.AsSpan(1), out var withoutDelimiter), $"TryDecodePunycode rejects {FuzzAssert.Format(text[1..])}");
+                FuzzAssert.Equal(decodedText, withoutDelimiter, "A leading delimiter changes the decoding");
+            }
+            else if (!text.AsSpan().ContainsAnyInRange('A', 'Z'))
+            {
+                FuzzAssert.True(UnicodeIdna.TryEncodePunycode(decodedText, out var reencoded), $"TryEncodePunycode rejects the decoding of {FuzzAssert.Format(text)}");
+                FuzzAssert.Equal(text, reencoded, "Punycode does not encode what it decodes");
+            }
         }
     }
 
@@ -139,6 +148,8 @@ public static partial class UnicodeFuzzTargets
         yield return IdnaSeed("hyphens", 0x01, "-a-.ab--c.xn--abc");
         yield return IdnaSeed("std3", 0x02, "a_b.A B.$");
         yield return IdnaSeed("all-flags", 0x7F, "Fa\u00DF.xn--zz.\u05D0-.a\u200C");
+        yield return IdnaSeed("punycode-leading-delimiter", 0, "-kva");
+        yield return IdnaSeed("ace-leading-delimiter", 0x40, "xn---ca.xn---kva.example");
     }
 
     private static FuzzSeed IdnaSeed(string name, byte flags, string domainName) => new(name, (byte[])[flags, .. FuzzText.Encode(domainName)]);

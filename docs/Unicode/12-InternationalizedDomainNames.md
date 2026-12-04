@@ -34,6 +34,8 @@ Assert.Equal("b\u00FCcher", decoded);
 - Both map the name first: uppercase letters become lowercase, and the full-width forms and other variants become their
   usual characters.
 - [TryEncodePunycode](cref:Meziantou.Framework.UnicodeIdna.TryEncodePunycode) and [TryDecodePunycode](cref:Meziantou.Framework.UnicodeIdna.TryDecodePunycode) convert one label, without the `xn--` prefix.
+  As RFC 3492 specifies, `TryDecodePunycode` accepts a delimiter at the start of the label (`-ca` decodes like `ca`), but
+  `TryToAscii` and `ToUnicode` reject such an ACE label, because it is not the encoding of its decoded form.
 
 Unlike `System.Globalization.IdnMapping`, the conversion does not depend on the globalization library of the platform:
 the results are the same everywhere, including in globalization-invariant mode.

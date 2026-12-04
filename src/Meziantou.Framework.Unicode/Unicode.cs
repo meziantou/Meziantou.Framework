@@ -54,6 +54,12 @@ public static partial class Unicode
         return UnicodeConfusablesData.IsConfusable(rune.Value);
     }
 
+    /// <summary>Gets the characters of the Unicode Character Database, in code point order.</summary>
+    /// <remarks>
+    /// The collection lists the characters that <see cref="TryGetCharacterInfo(Rune, out UnicodeCharacterInfo)"/>
+    /// finds. Each enumeration decodes the names as it goes, without caching them;
+    /// <see cref="IReadOnlyCollection{T}.Count"/> is computed the first time it is read.
+    /// </remarks>
     public static IReadOnlyCollection<UnicodeCharacterInfo> AllCharacters => UnicodeCharacterInfos.AllCharacters;
 
     /// <summary>Gets information about a Unicode character.</summary>

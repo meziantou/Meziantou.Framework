@@ -1,6 +1,7 @@
 using System.Formats.Asn1;
 using System.Numerics;
 using System.Security.Cryptography;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Cryptography;
 
@@ -80,6 +81,9 @@ internal sealed class RsaKey
 
         if (publicExponent == CommonPublicExponent)
         {
+            if (OperatingSystem.IsBrowser())
+                throw BrowserPlatform.NotSupported("RSA key generation");
+
             using var rsa = RSA.Create();
             if (rsa.LegalKeySizes.Any(size => modulusLength >= size.MinSize && modulusLength <= size.MaxSize && (size.SkipSize == 0 || (modulusLength - size.MinSize) % size.SkipSize == 0)))
             {

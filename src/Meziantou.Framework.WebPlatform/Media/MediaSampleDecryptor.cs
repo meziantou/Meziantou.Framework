@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Media;
 
@@ -46,6 +47,9 @@ internal static class MediaSampleDecryptor
         {
             sample.CopyTo(destination);
         }
+
+        if (OperatingSystem.IsBrowser())
+            throw BrowserPlatform.NotSupported("The decryption of the encrypted media");
 
         using var aes = Aes.Create();
         aes.Key = key.ToArray();

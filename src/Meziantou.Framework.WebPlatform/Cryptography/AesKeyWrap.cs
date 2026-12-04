@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Cryptography;
 
@@ -25,6 +26,9 @@ internal static class AesKeyWrap
         {
             throw new ArgumentException("The key data must be a multiple of 64 bits, and at least 128 bits long.", nameof(keyData));
         }
+
+        if (OperatingSystem.IsBrowser())
+            throw BrowserPlatform.NotSupported("AES-KW");
 
         using var aes = Aes.Create();
         aes.SetKey(kek);
@@ -69,6 +73,9 @@ internal static class AesKeyWrap
         {
             throw new ArgumentException("The wrapped key must be a multiple of 64 bits, and at least 192 bits long.", nameof(wrapped));
         }
+
+        if (OperatingSystem.IsBrowser())
+            throw BrowserPlatform.NotSupported("AES-KW");
 
         using var aes = Aes.Create();
         aes.SetKey(kek);

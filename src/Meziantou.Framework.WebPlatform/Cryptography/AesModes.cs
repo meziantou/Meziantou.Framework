@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Cryptography;
 
@@ -111,6 +112,9 @@ internal static class AesModes
 
     private static Aes CreateAes(ReadOnlySpan<byte> key)
     {
+        if (OperatingSystem.IsBrowser())
+            throw BrowserPlatform.NotSupported("AES");
+
         var aes = Aes.Create();
         aes.Key = key.ToArray();
         return aes;

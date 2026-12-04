@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.WebAssembly;
 
 namespace Meziantou.Framework.WebPlatform.Scripting;
@@ -334,7 +335,13 @@ internal sealed class WasmSharedMemoryWaiters(WasmMemory target) : ISharedDataBl
 
         public WasmWaitSignal Signal { get; } = new();
 
-        public void Start() => _thread.UnsafeStart(this);
+        public void Start()
+        {
+            if (OperatingSystem.IsBrowser())
+                throw BrowserPlatform.NotSupported("Atomics.waitAsync on a shared WebAssembly memory");
+
+            _thread.UnsafeStart(this);
+        }
 
         /// <summary>The caller was notified while the thread was not waiting yet: the wait completes.</summary>
         public void CompleteByCaller()

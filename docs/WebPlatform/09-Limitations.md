@@ -108,6 +108,21 @@ fails.
 - The scripts run in your process: read [Running untrusted pages](06-Scripting/04-RunningUntrustedPages.md) before you
   load pages you do not control.
 
+## Running in a browser (WebAssembly)
+
+The library can run in a browser application (Blazor WebAssembly...) to parse, query, modify, sanitize and serialize
+documents. The members that need what a browser application does not have are marked with
+`[UnsupportedOSPlatform("browser")]`, so the platform compatibility analyzer (CA1416) reports their use:
+
+- The HTTP loader ([DocumentLoader.Create](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader.Create)):
+  it configures a `SocketsHttpHandler`. A loader of your own can return the resources.
+- The scripts (the constructor of [ScriptEngine](cref:Meziantou.Framework.WebPlatform.Scripting.ScriptEngine)): the
+  workers need threads, and Web Cryptography and Web Authentication use the native cryptography of the platform.
+
+The other features degrade: there is no hyphenation (`hyphens: auto`, its dictionaries are compressed with Brotli), the
+responses compressed with a dictionary (`dcb`) are network errors, and the layout of a tree nested too deep for the
+stack of the thread throws an `InsufficientExecutionStackException` instead of continuing on a new thread.
+
 ## Experimental APIs
 
 The members that implement proposals that no specification defines yet (such as [ContainerQueryList.OnChange](cref:Meziantou.Framework.WebPlatform.Css.Om.ContainerQueryList.OnChange)) have the

@@ -1,6 +1,7 @@
 using System.Formats.Asn1;
 using System.Numerics;
 using System.Security.Cryptography;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Cryptography;
 
@@ -40,6 +41,9 @@ internal sealed class EcKey
     /// <summary>Generates a key pair.</summary>
     public static EcKey Generate(EcCurve curve)
     {
+        if (OperatingSystem.IsBrowser())
+            throw BrowserPlatform.NotSupported("ECDSA");
+
         using var ecdsa = ECDsa.Create(curve.BclCurve);
         var parameters = ecdsa.ExportParameters(includePrivateParameters: true);
         return new EcKey(curve, Pad(parameters.Q.X!, curve.FieldLength), Pad(parameters.Q.Y!, curve.FieldLength), Pad(parameters.D!, curve.OrderLength));
@@ -192,6 +196,9 @@ internal sealed class EcKey
     /// <summary>The ECDSA signature (r || s, each the length of the order) of the digest of the message.</summary>
     public byte[] Sign(string hash, ReadOnlySpan<byte> message)
     {
+        if (OperatingSystem.IsBrowser())
+            throw BrowserPlatform.NotSupported("ECDSA");
+
         using var ecdsa = ECDsa.Create(ToParameters());
         return ecdsa.SignHash(Hashes.Digest(hash, message), DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
     }
@@ -201,6 +208,9 @@ internal sealed class EcKey
     {
         if (signature.Length != 2 * Curve.OrderLength)
             return false;
+
+        if (OperatingSystem.IsBrowser())
+            throw BrowserPlatform.NotSupported("ECDSA");
 
         using var ecdsa = ECDsa.Create(ToParameters());
         try
@@ -216,6 +226,9 @@ internal sealed class EcKey
     /// <summary>The ECDH shared secret (RFC 6090 section 4): the x coordinate of d * Q, the length of the field.</summary>
     public byte[] DeriveSharedSecret(EcKey publicKey)
     {
+        if (OperatingSystem.IsBrowser())
+            throw BrowserPlatform.NotSupported("ECDH");
+
         using var ecdh = ECDiffieHellman.Create(ToParameters());
         using var peer = ECDiffieHellman.Create(publicKey.ToParameters());
         return ecdh.DeriveRawSecretAgreement(peer.PublicKey);
@@ -384,6 +397,9 @@ internal sealed class EcCurve
     /// </remarks>
     public (BigInteger X, BigInteger Y) MultiplyGeneratorBlinded(ReadOnlySpan<byte> scalar)
     {
+        if (OperatingSystem.IsBrowser())
+            throw BrowserPlatform.NotSupported("ECDH");
+
         using var blinding = ECDiffieHellman.Create(BclCurve);
         var blindingParameters = blinding.ExportParameters(includePrivateParameters: true);
         try

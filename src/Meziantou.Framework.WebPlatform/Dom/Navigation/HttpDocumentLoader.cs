@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using System.Runtime.Versioning;
 using Meziantou.Framework.MsQuic;
 using Meziantou.Framework.WebPlatform.Urls;
 using Meziantou.Framework.WebTransport;
@@ -11,6 +12,7 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// method, the headers and the body of the request, and the cookies of <see cref="DocumentRequest.CookieJar"/> when
 /// <see cref="DocumentRequest.IncludeCredentials"/> is true.
 /// </summary>
+[UnsupportedOSPlatform("browser")]
 internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponseBodyLength = DocumentLoader.DefaultMaxResponseBodyLength) : DocumentLoader
 {
     // https://fetch.spec.whatwg.org/#http-redirect-fetch: a redirect chain longer than 20 is a network error

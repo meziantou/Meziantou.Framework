@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Compression;
 
@@ -17,6 +18,9 @@ internal sealed class Compressor : IDisposable
     public Compressor(CompressionFormat format)
     {
         _format = format;
+        if (format is CompressionFormat.Brotli && OperatingSystem.IsBrowser())
+            throw BrowserPlatform.NotSupported("Brotli");
+
         _stream = format switch
         {
             CompressionFormat.Brotli => new BrotliStream(_output, CompressionLevel.Optimal, leaveOpen: true),

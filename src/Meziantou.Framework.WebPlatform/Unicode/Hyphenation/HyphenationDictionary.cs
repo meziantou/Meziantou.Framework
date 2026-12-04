@@ -1,9 +1,10 @@
-using System.Buffers;
 using System.Buffers.Binary;
+using System.Buffers;
 using System.Collections.Frozen;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Unicode;
 
@@ -164,6 +165,10 @@ internal sealed partial class HyphenationDictionary
 
             locale = mapped;
         }
+
+        // The dictionaries are compressed with Brotli, which a browser application cannot decompress: there is no hyphenation
+        if (OperatingSystem.IsBrowser())
+            return null;
 
         return Registry.Indexes.TryGetValue(locale, out var index) ? Registry.Dictionaries[index].Value : null;
     }
@@ -332,6 +337,9 @@ internal sealed partial class HyphenationDictionary
 
     private static HyphenationDictionary Load(string locale, string resource)
     {
+        if (OperatingSystem.IsBrowser())
+            throw BrowserPlatform.NotSupported("Brotli");
+
         using var stream = typeof(HyphenationDictionary).Assembly.GetManifestResourceStream(ResourcePrefix + resource + ".hyph") ?? throw new InvalidOperationException($"The hyphenation dictionary '{resource}' is missing");
         var compressed = new byte[stream.Length];
         stream.ReadExactly(compressed);

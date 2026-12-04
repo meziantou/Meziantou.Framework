@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.Http;
+using System.Runtime.Versioning;
 using System.Text;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
@@ -969,6 +970,7 @@ public abstract class DocumentLoader
     /// data stops arriving for the <see cref="HttpClient.Timeout"/> of the client.
     /// </para>
     /// </remarks>
+    [UnsupportedOSPlatform("browser")]
     public static DocumentLoader Create(HttpClient? httpClient = null) => httpClient is null ? HttpDocumentLoader.Shared : new HttpDocumentLoader(httpClient);
 
     /// <summary>
@@ -979,6 +981,7 @@ public abstract class DocumentLoader
     /// <param name="maxResponseBodyLength">
     /// The maximum length of the body of a response, once decompressed: a longer body is a network error.
     /// </param>
+    [UnsupportedOSPlatform("browser")]
     public static DocumentLoader Create(HttpClient? httpClient, long maxResponseBodyLength)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxResponseBodyLength);

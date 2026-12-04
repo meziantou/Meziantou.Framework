@@ -1,5 +1,7 @@
 using System.Buffers;
 using System.IO.Compression;
+using System.Runtime.Versioning;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Compression;
 
@@ -9,14 +11,24 @@ namespace Meziantou.Framework.WebPlatform.Compression;
 /// </summary>
 internal abstract class Decompressor : IDisposable
 {
-    public static Decompressor Create(CompressionFormat format) => format switch
+    public static Decompressor Create(CompressionFormat format)
     {
-        CompressionFormat.Brotli => new BrotliDecompressor(),
-        CompressionFormat.Deflate => new Inflater(InflaterWrapper.ZLib),
-        CompressionFormat.DeflateRaw => new Inflater(InflaterWrapper.None),
-        CompressionFormat.Gzip => new Inflater(InflaterWrapper.Gzip),
-        _ => throw new ArgumentOutOfRangeException(nameof(format)),
-    };
+        if (format is CompressionFormat.Brotli)
+        {
+            if (OperatingSystem.IsBrowser())
+                throw BrowserPlatform.NotSupported("Brotli");
+
+            return new BrotliDecompressor();
+        }
+
+        return format switch
+        {
+            CompressionFormat.Deflate => new Inflater(InflaterWrapper.ZLib),
+            CompressionFormat.DeflateRaw => new Inflater(InflaterWrapper.None),
+            CompressionFormat.Gzip => new Inflater(InflaterWrapper.Gzip),
+            _ => throw new ArgumentOutOfRangeException(nameof(format)),
+        };
+    }
 
     /// <summary>Whether the end of the compressed input has been reached.</summary>
     public abstract bool IsEnded { get; }
@@ -47,6 +59,7 @@ internal abstract class Decompressor : IDisposable
 }
 
 /// <summary>A Brotli decoder (RFC 7932), using the decoder of the base class library.</summary>
+[UnsupportedOSPlatform("browser")]
 internal sealed class BrotliDecompressor : Decompressor
 {
     private BrotliDecoder _decoder;

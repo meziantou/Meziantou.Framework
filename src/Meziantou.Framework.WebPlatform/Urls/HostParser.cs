@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Numerics;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Encodings;
 using Meziantou.Framework.WebPlatform.Unicode;
@@ -124,7 +123,7 @@ internal static class HostParser
         if (parts.Count > 4)
             return null;
 
-        var numbers = new List<BigInteger>(parts.Count);
+        var numbers = new List<ulong>(parts.Count);
         foreach (var part in parts)
         {
             var result = ParseIPv4Number(part, out _);
@@ -140,20 +139,23 @@ internal static class HostParser
                 return null;
         }
 
-        if (numbers[^1] >= BigInteger.Pow(256, 5 - numbers.Count))
+        if (numbers[^1] >= 1UL << (8 * (5 - numbers.Count)))
             return null;
 
         var ipv4 = numbers[^1];
         for (var i = 0; i < numbers.Count - 1; i++)
         {
-            ipv4 += numbers[i] * BigInteger.Pow(256, 3 - i);
+            ipv4 += numbers[i] << (8 * (3 - i));
         }
 
         return (uint)ipv4;
     }
 
-    /// <summary>https://url.spec.whatwg.org/#ipv4-number-parser. Returns null on failure.</summary>
-    private static BigInteger? ParseIPv4Number(string input, out bool validationError)
+    /// <summary>
+    /// https://url.spec.whatwg.org/#ipv4-number-parser. Returns null on failure. The numbers greater than 2^32 are returned
+    /// as 2^32 (an IPv4 address cannot use them): the parsing is linear in the length of the input.
+    /// </summary>
+    private static ulong? ParseIPv4Number(string input, out bool validationError)
     {
         validationError = false;
         if (input.Length == 0)
@@ -175,9 +177,10 @@ internal static class HostParser
         }
 
         if (span.IsEmpty)
-            return BigInteger.Zero;
+            return 0;
 
-        BigInteger result = 0;
+        const ulong Overflow = 1UL << 32;
+        var result = 0UL;
         foreach (var c in span)
         {
             int digit;
@@ -201,7 +204,7 @@ internal static class HostParser
             if (digit >= radix)
                 return null;
 
-            result = (result * radix) + digit;
+            result = Math.Min((result * (ulong)radix) + (ulong)digit, Overflow);
         }
 
         return result;

@@ -91,7 +91,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IJsBufferOwner
         {
             // ArrayBuffer.prototype.transfer() detaches the buffer (and throws for a buffer with a detach key, e.g. the
             // buffer of a WebAssembly.Memory)
-            _arrayBufferTransfer ??= EvaluateBuiltIn("ArrayBuffer.prototype.transfer");
+            _arrayBufferTransfer ??= GetIntrinsic("arrayBufferTransfer");
             Adapter.RunInRealm(EngineRealm, () => Adapter.Call(_arrayBufferTransfer, buffer, [Adapter.FromNumber(0)]));
             return true;
         }

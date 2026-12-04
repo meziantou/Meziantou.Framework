@@ -6,6 +6,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 {
     private TValue? _promiseResolve;
     private TValue? _promiseThen;
+    private TValue? _promiseReject;
 
     /// <summary>Converts a value to a promise (https://webidl.spec.whatwg.org/#js-promise), returned as a task completed when the promise is settled.</summary>
     internal Task ToTask(TValue value) => ToTask<object?>(value, static (_, _) => null);
@@ -18,8 +19,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     internal Task<T> ToTask<T>(TValue value, Func<WebIdlRealm<TAdapter, TValue>, TValue, T> convert)
     {
         // PromiseResolve(%Promise%, V), then PerformPromiseThen with the reactions that complete the task
-        _promiseResolve ??= EvaluateBuiltIn("Promise.resolve.bind(Promise)");
-        _promiseThen ??= EvaluateBuiltIn("Promise.prototype.then");
+        _promiseResolve ??= GetIntrinsic("resolvePromise");
+        _promiseThen ??= GetIntrinsic("promiseThen");
         var promise = Adapter.Call(_promiseResolve, Adapter.Undefined, [value]);
 
         var completion = new TaskCompletionSource<T>();

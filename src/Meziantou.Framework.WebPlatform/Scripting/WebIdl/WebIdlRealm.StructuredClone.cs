@@ -7,73 +7,43 @@ namespace Meziantou.Framework.WebPlatform.Scripting;
 // the realm that serialized the value), which the realm of a destination deserializes as new objects of its own.
 public sealed partial class WebIdlRealm<TAdapter, TValue>
 {
-    // The internal slots are read with the intrinsic functions, captured when the helper is created (before the user code
-    // can replace them). The records: { t: type, v: value, ... }.
+    // The internal slots are read with the intrinsic functions of the realm (Intrinsics.js), read when the realm is created
+    // (before the user code can replace them). The records: { t: type, v: value, ... }.
     private const string StructuredCloneScript = """
-        (function (platformSerialize, platformDeserialize, platformCanTransfer, platformTransfer, dataCloneError, crossOriginIsolated, scriptPlatformObjects, fetchPlatformObjects, cryptoPlatformObjects, platformDeserializeCryptoKey, hasInternalSlot, setErrorStack, SharedArrayBuffer_, platformShareBuffer, platformReceiveBuffer, platformStreams) {
+        (function (intrinsics, platformSerialize, platformDeserialize, platformCanTransfer, platformTransfer, dataCloneError, crossOriginIsolated, scriptPlatformObjects, fetchPlatformObjects, cryptoPlatformObjects, platformDeserializeCryptoKey, hasInternalSlot, setErrorStack, SharedArrayBuffer_, platformShareBuffer, platformReceiveBuffer, platformStreams) {
           'use strict';
-          const getter = (o, k) => Object.getOwnPropertyDescriptor(o, k).get;
-          const getOwnPropertyDescriptorOrNull = (o, k) => Object.getOwnPropertyDescriptor(o, k) ?? null;
-          const tryCall = (f, v) => { try { return { ok: true, value: Reflect.apply(f, v, []) }; } catch { return { ok: false }; } };
-          const apply = Reflect.apply;
-          const booleanValueOf = Boolean.prototype.valueOf;
-          const numberValueOf = Number.prototype.valueOf;
-          const stringValueOf = String.prototype.valueOf;
-          const bigIntValueOf = typeof BigInt === 'function' ? BigInt.prototype.valueOf : null;
-          const symbolValueOf = Symbol.prototype.valueOf;
-          const dateGetTime = Date.prototype.getTime;
-          const regExpSource = getter(RegExp.prototype, 'source');
-          const regExpFlags = getter(RegExp.prototype, 'flags');
-          const regExpExec = RegExp.prototype.exec;
-          const arrayBufferByteLength = getter(ArrayBuffer.prototype, 'byteLength');
-          const arrayBufferSlice = ArrayBuffer.prototype.slice;
-          const arrayBufferResizable = getter(ArrayBuffer.prototype, 'resizable');
-          const arrayBufferMaxByteLength = getter(ArrayBuffer.prototype, 'maxByteLength');
-          const arrayBufferDetached = getter(ArrayBuffer.prototype, 'detached');
-          const arrayBufferResize = ArrayBuffer.prototype.resize;
-          const arrayBufferTransfer = ArrayBuffer.prototype.transfer;
+          // The intrinsics of the realm (Intrinsics.js), read when the realm was created: this script is evaluated on first
+          // use, after the page may have replaced the functions of the global object (e.g. WeakMap.prototype.get, which would
+          // receive the maps of the internal slots, or Map.prototype.set and the array iterator, which would receive the
+          // records, such as the key material of a CryptoKey). The loops do not use the iterators, and the property
+          // descriptors have no prototype (a getter of Object.prototype would read them).
+          const {
+            apply, getOwnPropertyDescriptor, defineProperty, ownKeys, ObjectCreate: objectCreate, ObjectKeys: keys, hasOwn, objectToString, ArrayIsArray: isArray,
+            booleanValueOf, numberValueOf, stringValueOf, bigIntValueOf, symbolValueOf, dateGetTime, regExpSource, regExpFlags,
+            arrayBufferByteLength, arrayBufferSlice, arrayBufferResizable, arrayBufferMaxByteLength, arrayBufferDetached, arrayBufferResize, arrayBufferTransfer,
+            typedArrayName, typedArrayBuffer, typedArrayByteOffset, typedArrayLength, typedArrayKeys, typedArraySet, typedArraySlice, typedArrayConstructors,
+            dataViewBuffer, dataViewByteOffset, dataViewByteLength, Map_, mapSize, mapEntries, mapSet, mapGet, mapHas, mapIteratorNext,
+            setSize, setValues, setAdd, setIteratorNext, weakMapHas, weakSetHas, weakMapGet, errorStackGetter, String_,
+          } = intrinsics;
+          const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
+          const tryCall = (f, v) => { try { return { ok: true, value: apply(f, v, []) }; } catch { return { ok: false }; } };
+          const regExpPrototype = intrinsics.RegExp_.prototype;
           // The global object has no SharedArrayBuffer property when the agent cluster is not cross-origin isolated: the
           // intrinsic constructor is given by the host
           const sharedArrayBufferByteLength = typeof SharedArrayBuffer_ === 'function' ? getter(SharedArrayBuffer_.prototype, 'byteLength') : null;
           const sharedArrayBufferGrowable = typeof SharedArrayBuffer_ === 'function' ? getter(SharedArrayBuffer_.prototype, 'growable') ?? null : null;
           const sharedArrayBufferMaxByteLength = typeof SharedArrayBuffer_ === 'function' ? getter(SharedArrayBuffer_.prototype, 'maxByteLength') ?? null : null;
-          const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
-          const typedArrayName = getter(typedArrayPrototype, Symbol.toStringTag);
-          const typedArrayBuffer = getter(typedArrayPrototype, 'buffer');
-          const typedArrayByteOffset = getter(typedArrayPrototype, 'byteOffset');
-          const typedArrayLength = getter(typedArrayPrototype, 'length');
-          const typedArrayKeys = typedArrayPrototype.keys;
-          const typedArraySet = typedArrayPrototype.set;
-          const typedArraySlice = typedArrayPrototype.slice;
-          const dataViewBuffer = getter(DataView.prototype, 'buffer');
-          const dataViewByteOffset = getter(DataView.prototype, 'byteOffset');
-          const dataViewByteLength = getter(DataView.prototype, 'byteLength');
-          const mapSize = getter(Map.prototype, 'size');
-          const mapEntries = Map.prototype.entries;
-          const mapSet = Map.prototype.set;
-          const setSize = getter(Set.prototype, 'size');
-          const setValues = Set.prototype.values;
-          const setAdd = Set.prototype.add;
-          const weakMapHas = WeakMap.prototype.has;
-          const weakSetHas = WeakSet.prototype.has;
-          const weakMapGet = WeakMap.prototype.get;
-          const errorStack = getOwnPropertyDescriptorOrNull(Error.prototype, 'stack');
-          const errorStackGetter = errorStack !== null && typeof errorStack.get === 'function' ? errorStack.get : null;
-          const objectToString = Object.prototype.toString;
-          const isArray = Array.isArray;
-          const keys = Object.keys;
-          const hasOwn = Object.prototype.hasOwnProperty;
-          const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
-          const defineProperty = Object.defineProperty;
           // The items and the fields are defined as data properties: the setters of the prototypes (e.g. a setter of
           // Object.prototype for an index) are not called
-          const objectCreate = Object.create;
-          const append = (array, item) => { defineProperty(array, array.length, { value: item, writable: true, enumerable: true, configurable: true }); };
-          const errorConstructors = { Error, EvalError, RangeError, ReferenceError, SyntaxError, TypeError, URIError };
-          const constructors = { Boolean, Number, String, Date, RegExp, ArrayBuffer, DataView, Map, Set, Array, Object, Uint8Array };
-          for (const name of ['Int8Array', 'Uint8Array', 'Uint8ClampedArray', 'Int16Array', 'Uint16Array', 'Int32Array', 'Uint32Array', 'BigInt64Array', 'BigUint64Array', 'Float16Array', 'Float32Array', 'Float64Array']) {
-            if (typeof globalThis[name] === 'function') constructors[name] = globalThis[name];
-          }
+          const append = (array, item) => { defineProperty(array, array.length, { __proto__: null, value: item, writable: true, enumerable: true, configurable: true }); };
+          const dataProperty = (value, enumerable) => ({ __proto__: null, value, writable: true, enumerable, configurable: true });
+          const errorConstructors = { __proto__: null, Error: intrinsics.Error_, EvalError: intrinsics.EvalError_, RangeError: intrinsics.RangeError_, ReferenceError: intrinsics.ReferenceError_, SyntaxError: intrinsics.SyntaxError_, TypeError: intrinsics.TypeError_, URIError: intrinsics.URIError_ };
+          const constructors = {
+            __proto__: null, Boolean: intrinsics.Boolean_, Number: intrinsics.Number_, String: String_, Date: intrinsics.Date_, RegExp: intrinsics.RegExp_, ArrayBuffer: intrinsics.ArrayBuffer_,
+            DataView: intrinsics.DataView_, Map: Map_, Set: intrinsics.Set_, Array: intrinsics.Array_, Object: intrinsics.Object_, Uint8Array: intrinsics.Uint8Array_,
+          };
+          const typedArrayNames = ownKeys(typedArrayConstructors);
+          for (let i = 0; i < typedArrayNames.length; i++) constructors[typedArrayNames[i]] = typedArrayConstructors[typedArrayNames[i]];
 
           const hasSlot = (f, v) => f !== null && tryCall(f, v).ok;
 
@@ -106,7 +76,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
           };
           const serializeProperties = (value, record, memory) => {
             record.p = [];
-            for (const key of keys(value)) {
+            const propertyKeys = keys(value);
+            for (let i = 0; i < propertyKeys.length; i++) {
+              const key = propertyKeys[i];
               if (apply(hasOwn, value, [key])) append(record.p, [key, serialize(value[key], memory)]);
             }
           };
@@ -116,9 +88,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             const type = typeof value;
             if (type === 'symbol') throw dataCloneError('A symbol could not be cloned');
             if ((type !== 'object' && type !== 'function') || value === null) return { t: 'primitive', v: value };
-            if (memory.has(value)) return memory.get(value);
+            if (apply(mapHas, memory, [value])) return apply(mapGet, memory, [value]);
             const record = objectCreate(null);
-            memory.set(value, record);
+            apply(mapSet, memory, [value, record]);
             let result;
             if ((result = tryCallSlot(slots.boolean, booleanValueOf, value)).ok) { record.t = 'Boolean'; record.v = result.value; }
             else if ((result = tryCallSlot(slots.number, numberValueOf, value)).ok) { record.t = 'Number'; record.v = result.value; }
@@ -126,7 +98,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             else if ((result = tryCallSlot(slots.string, stringValueOf, value)).ok) { record.t = 'String'; record.v = result.value; }
             else if (hasSlotOf(slots.symbol, symbolValueOf, value)) throw dataCloneError('A Symbol object could not be cloned');
             else if ((result = tryCallSlot(slots.date, dateGetTime, value)).ok) { record.t = 'Date'; record.v = result.value; }
-            else if (value !== RegExp.prototype && hasSlot(regExpFlags, value) && apply(objectToString, value, []) === '[object RegExp]') {
+            else if (value !== regExpPrototype && hasSlot(regExpFlags, value) && apply(objectToString, value, []) === '[object RegExp]') {
               record.t = 'RegExp'; record.source = apply(regExpSource, value, []); record.flags = apply(regExpFlags, value, []);
             }
             else if (hasSlotOf(slots.arrayBuffer, arrayBufferByteLength, value)) {
@@ -163,24 +135,29 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             }
             else if (hasSlotOf(slots.map, mapSize, value)) {
               record.t = 'Map'; record.entries = [];
-              const entries = [...apply(mapEntries, value, [])];
-              for (const [k, v] of entries) append(record.entries, [serialize(k, memory), serialize(v, memory)]);
+              // The entries are read before they are serialized (the serialization of a value can change the map)
+              const entries = [];
+              const iterator = apply(mapEntries, value, []);
+              for (let step = apply(mapIteratorNext, iterator, []); !step.done; step = apply(mapIteratorNext, iterator, [])) append(entries, step.value);
+              for (let i = 0; i < entries.length; i++) append(record.entries, [serialize(entries[i][0], memory), serialize(entries[i][1], memory)]);
             }
             else if (hasSlotOf(slots.set, setSize, value)) {
               record.t = 'Set'; record.values = [];
-              const values = [...apply(setValues, value, [])];
-              for (const v of values) append(record.values, serialize(v, memory));
+              const values = [];
+              const iterator = apply(setValues, value, []);
+              for (let step = apply(setIteratorNext, iterator, []); !step.done; step = apply(setIteratorNext, iterator, [])) append(values, step.value);
+              for (let i = 0; i < values.length; i++) append(record.values, serialize(values[i], memory));
             }
             else if (apply(objectToString, value, []) === '[object Error]') {
               record.t = 'Error';
               const name = value.name;
-              record.name = Object.prototype.hasOwnProperty.call(errorConstructors, name) ? name : 'Error';
+              record.name = apply(hasOwn, errorConstructors, [name]) ? name : 'Error';
               const message = getOwnPropertyDescriptor(value, 'message');
-              if (message !== undefined && 'value' in message) record.message = String(message.value);
+              if (message !== undefined && apply(hasOwn, message, ['value'])) record.message = String_(message.value);
               // The stack trace ([[Stack]] of https://tc39.es/proposal-error-stack-accessor/): an own data property (e.g. a
               // stack set by the engine or by the code), else the Error.prototype.stack accessor
               const stack = getOwnPropertyDescriptor(value, 'stack');
-              if (stack !== undefined) { if ('value' in stack && typeof stack.value === 'string') record.stack = stack.value; }
+              if (stack !== undefined) { if (apply(hasOwn, stack, ['value']) && typeof stack.value === 'string') record.stack = stack.value; }
               else if (errorStackGetter !== null && (result = tryCall(errorStackGetter, value)).ok && typeof result.value === 'string') record.stack = result.value;
               if (apply(hasOwn, value, ['cause'])) record.cause = serialize(value.cause, memory);
             }
@@ -192,7 +169,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
               if (errorStackGetter !== null && (result = tryCall(errorStackGetter, value)).ok && typeof result.value === 'string') {
                 const stack = getOwnPropertyDescriptor(value, 'stack');
                 if (stack === undefined) record.stack = result.value;
-                else if ('value' in stack && typeof stack.value === 'string') record.stack = stack.value;
+                else if (apply(hasOwn, stack, ['value']) && typeof stack.value === 'string') record.stack = stack.value;
               }
             }
             // The CryptoKey objects (WebCrypto.js) are serializable (https://w3c.github.io/webcrypto/#cryptokey-interface-serialization)
@@ -213,7 +190,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
           // https://html.spec.whatwg.org/multipage/structured-data.html#structureddeserialize
           function deserialize(record, memory) {
             if (record.t === 'primitive') return record.v;
-            if (memory.has(record)) return memory.get(record);
+            if (apply(mapHas, memory, [record])) return apply(mapGet, memory, [record]);
             let value;
             switch (record.t) {
               case 'Boolean': value = new constructors.Boolean(record.v); break;
@@ -225,7 +202,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
               case 'ArrayBuffer': {
                 const byteLength = apply(arrayBufferByteLength, record.v, []);
                 value = 'maxByteLength' in record ? new constructors.ArrayBuffer(byteLength, { maxByteLength: record.maxByteLength }) : new constructors.ArrayBuffer(byteLength);
-                new constructors.Uint8Array(value).set(new constructors.Uint8Array(record.v));
+                apply(typedArraySet, new constructors.Uint8Array(value), [new constructors.Uint8Array(record.v)]);
                 break;
               }
               // A new SharedArrayBuffer object of the realm, which shares the data block (it throws in another agent cluster)
@@ -242,45 +219,45 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
               }
               case 'Map':
                 value = new constructors.Map();
-                memory.set(record, value);
-                for (const [k, v] of record.entries) apply(mapSet, value, [deserialize(k, memory), deserialize(v, memory)]);
+                apply(mapSet, memory, [record, value]);
+                for (let i = 0; i < record.entries.length; i++) apply(mapSet, value, [deserialize(record.entries[i][0], memory), deserialize(record.entries[i][1], memory)]);
                 return value;
               case 'Set':
                 value = new constructors.Set();
-                memory.set(record, value);
-                for (const v of record.values) apply(setAdd, value, [deserialize(v, memory)]);
+                apply(mapSet, memory, [record, value]);
+                for (let i = 0; i < record.values.length; i++) apply(setAdd, value, [deserialize(record.values[i], memory)]);
                 return value;
               case 'Error':
                 value = new errorConstructors[record.name]();
-                if ('message' in record) defineProperty(value, 'message', { value: record.message, writable: true, enumerable: false, configurable: true });
+                if ('message' in record) defineProperty(value, 'message', dataProperty(record.message, false));
                 // The engines without a [[Stack]] internal slot have a stack own property
-                if ('stack' in record && !setErrorStack(value, record.stack)) defineProperty(value, 'stack', { value: record.stack, writable: true, enumerable: false, configurable: true });
+                if ('stack' in record && !setErrorStack(value, record.stack)) defineProperty(value, 'stack', dataProperty(record.stack, false));
                 if ('cause' in record) {
-                  memory.set(record, value);
-                  defineProperty(value, 'cause', { value: deserialize(record.cause, memory), writable: true, enumerable: false, configurable: true });
+                  apply(mapSet, memory, [record, value]);
+                  defineProperty(value, 'cause', dataProperty(deserialize(record.cause, memory), false));
                   return value;
                 }
                 break;
               case 'Array':
                 value = new constructors.Array(record.length);
-                memory.set(record, value);
-                for (const [k, v] of record.p) defineProperty(value, k, { value: deserialize(v, memory), writable: true, enumerable: true, configurable: true });
+                apply(mapSet, memory, [record, value]);
+                for (let i = 0; i < record.p.length; i++) defineProperty(value, record.p[i][0], dataProperty(deserialize(record.p[i][1], memory), true));
                 return value;
               case 'Object':
                 value = new constructors.Object();
-                memory.set(record, value);
-                for (const [k, v] of record.p) defineProperty(value, k, { value: deserialize(v, memory), writable: true, enumerable: true, configurable: true });
+                apply(mapSet, memory, [record, value]);
+                for (let i = 0; i < record.p.length; i++) defineProperty(value, record.p[i][0], dataProperty(deserialize(record.p[i][1], memory), true));
                 return value;
               case 'Platform':
                 value = platformDeserialize(record.v);
-                if ('stack' in record && !setErrorStack(value, record.stack)) defineProperty(value, 'stack', { value: record.stack, writable: true, enumerable: false, configurable: true });
+                if ('stack' in record && !setErrorStack(value, record.stack)) defineProperty(value, 'stack', dataProperty(record.stack, false));
                 break;
               case 'CryptoKey': value = platformDeserializeCryptoKey(record.v); break;
               // The transfer-receiving steps of a stream (https://streams.spec.whatwg.org/#transferrable-streams)
               case 'Stream': value = platformStreams().receive(record.kind, record.v); break;
             }
 
-            memory.set(record, value);
+            apply(mapSet, memory, [record, value]);
             return value;
           }
 
@@ -293,27 +270,28 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
           // https://html.spec.whatwg.org/multipage/structured-data.html#structuredserializewithtransfer: the ArrayBuffer
           // objects and the transferable platform objects (e.g. MessagePort, ReadableStream)
           function serializeWithTransfer(value, transferList) {
-            const memory = new Map();
+            const memory = new Map_();
             const buffers = [];
             const platformObjects = [];
             const streams = [];
-            for (const transferable of transferList) {
-              if (memory.has(transferable)) throw dataCloneError('An object could not be transferred twice');
+            for (let i = 0; i < transferList.length; i++) {
+              const transferable = transferList[i];
+              if (apply(mapHas, memory, [transferable])) throw dataCloneError('An object could not be transferred twice');
               if (hasSlotOf(slots.arrayBuffer, arrayBufferByteLength, transferable)) {
                 const record = objectCreate(null);
                 record.t = 'ArrayBuffer';
-                memory.set(transferable, record);
+                apply(mapSet, memory, [transferable, record]);
                 append(buffers, transferable);
               } else if (isTransferableStream(transferable)) {
                 const record = objectCreate(null);
                 record.t = 'Stream';
                 record.kind = apply(weakMapGet, scriptPlatformObjects, [transferable]).kind;
-                memory.set(transferable, record);
+                apply(mapSet, memory, [transferable, record]);
                 append(streams, transferable);
               } else if (platformCanTransfer(transferable, false)) {
                 const record = objectCreate(null);
                 record.t = 'Platform';
-                memory.set(transferable, record);
+                apply(mapSet, memory, [transferable, record]);
                 append(platformObjects, transferable);
               } else {
                 throw dataCloneError('The object could not be transferred');
@@ -321,29 +299,30 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             }
 
             const serialized = serialize(value, memory);
-            for (const transferable of buffers) {
-              if (apply(arrayBufferDetached, transferable, [])) throw dataCloneError('A detached ArrayBuffer could not be transferred');
+            for (let i = 0; i < buffers.length; i++) {
+              if (apply(arrayBufferDetached, buffers[i], [])) throw dataCloneError('A detached ArrayBuffer could not be transferred');
             }
 
             // The platform objects are checked after the serialization too (e.g. a detached MessagePort)
-            for (const transferable of platformObjects) platformCanTransfer(transferable, true);
+            for (let i = 0; i < platformObjects.length; i++) platformCanTransfer(platformObjects[i], true);
 
             // A locked stream cannot be transferred (the transfer steps of the streams): it is checked before any object is
             // transferred
-            for (const transferable of streams) platformStreams().validate(transferable);
+            for (let i = 0; i < streams.length; i++) platformStreams().validate(streams[i]);
 
-            for (const transferable of buffers) {
+            for (let i = 0; i < buffers.length; i++) {
+              const transferable = buffers[i];
               // The transferred buffer keeps the data, and the maximum length of a resizable buffer; the transferable is detached
-              const record = memory.get(transferable);
+              const record = apply(mapGet, memory, [transferable]);
               if (apply(arrayBufferResizable, transferable, [])) record.maxByteLength = apply(arrayBufferMaxByteLength, transferable, []);
               record.v = apply(arrayBufferTransfer, transferable, []);
             }
 
             // The transfer steps of the platform objects (e.g. a MessagePort is detached)
-            for (const transferable of platformObjects) memory.get(transferable).v = platformTransfer(transferable);
+            for (let i = 0; i < platformObjects.length; i++) apply(mapGet, memory, [platformObjects[i]]).v = platformTransfer(platformObjects[i]);
 
             // The transfer steps of the streams: the stream is piped through a message port, whose other side is received
-            for (const transferable of streams) memory.get(transferable).v = platformStreams().transfer(transferable);
+            for (let i = 0; i < streams.length; i++) apply(mapGet, memory, [streams[i]]).v = platformStreams().transfer(streams[i]);
             return serialized;
           }
 
@@ -353,10 +332,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
           return {
             serialize: (value, transferList, storage) => {
               forStorage = storage;
-              try { return transferList.length === 0 ? serialize(value, new Map()) : serializeWithTransfer(value, transferList); }
+              try { return transferList.length === 0 ? serialize(value, new Map_()) : serializeWithTransfer(value, transferList); }
               finally { forStorage = false; }
             },
-            deserialize: (record) => deserialize(record, new Map()),
+            deserialize: (record) => deserialize(record, new Map_()),
           };
         })
         """;
@@ -711,9 +690,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         }));
         var dataCloneError = Adapter.RunInRealm(EngineRealm, () => adapter.CreateFunction("dataCloneError", 1, (_, args) => ToJsError(new DomException(adapter.ToString(args[0]), "DataCloneError"))));
 
-        var scriptPlatformObjects = Agent.StreamInternals ??= EvaluateBuiltIn("new WeakMap()");
-        var fetchPlatformObjects = Agent.FetchInternals ??= EvaluateBuiltIn("new WeakMap()");
-        var cryptoPlatformObjects = Agent.CryptoInternals ??= EvaluateBuiltIn("new WeakMap()");
+        var scriptPlatformObjects = Agent.StreamInternals ??= CreateInternalSlotMap();
+        var fetchPlatformObjects = Agent.FetchInternals ??= CreateInternalSlotMap();
+        var cryptoPlatformObjects = Agent.CryptoInternals ??= CreateInternalSlotMap();
         var platformDeserializeCryptoKey = Adapter.RunInRealm(EngineRealm, () => adapter.CreateFunction("platformDeserializeCryptoKey", 1, (_, args) => DeserializeCryptoKey(args[0])));
         var setErrorStack = Adapter.RunInRealm(EngineRealm, () => adapter.CreateFunction("setErrorStack", 2, (_, args) => adapter.FromBoolean(adapter.TrySetErrorStack(args[0], adapter.ToString(args[1])))));
 
@@ -773,7 +752,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         // evaluated when a stream is first transferred or received
         var platformStreams = Adapter.RunInRealm(EngineRealm, () => adapter.CreateFunction("platformStreams", 0, (_, _) => GetStreamTransferSupport()));
 
-        var helpers = Adapter.Call(EvaluateBuiltIn(StructuredCloneScript), Adapter.Undefined, [platformSerialize, platformDeserialize, platformCanTransfer, platformTransfer, dataCloneError, Adapter.FromBoolean(GlobalScope.CrossOriginIsolated), scriptPlatformObjects, fetchPlatformObjects, cryptoPlatformObjects, platformDeserializeCryptoKey, hasInternalSlot, setErrorStack, SharedArrayBufferConstructor ?? Adapter.Undefined, platformShareBuffer, platformReceiveBuffer, platformStreams]);
+        var helpers = Adapter.Call(EvaluateBuiltIn(StructuredCloneScript), Adapter.Undefined, [BuiltInIntrinsics, platformSerialize, platformDeserialize, platformCanTransfer, platformTransfer, dataCloneError, Adapter.FromBoolean(GlobalScope.CrossOriginIsolated), scriptPlatformObjects, fetchPlatformObjects, cryptoPlatformObjects, platformDeserializeCryptoKey, hasInternalSlot, setErrorStack, SharedArrayBufferConstructor ?? Adapter.Undefined, platformShareBuffer, platformReceiveBuffer, platformStreams]);
         helper = (Adapter.Get(helpers, Adapter.FromString("serialize")), Adapter.Get(helpers, Adapter.FromString("deserialize")));
         _structuredClone = helper;
         return helper;

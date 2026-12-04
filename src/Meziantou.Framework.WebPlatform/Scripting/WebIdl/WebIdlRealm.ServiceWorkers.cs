@@ -26,31 +26,6 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
         return value;
     }
 
-    private object? _hostValue;
-
-    /// <summary>
-    /// Wraps a .NET value that Fetch.js keeps in the record of a request or a response (the records are not exposed to the
-    /// scripts): a function that gives the value back to <see cref="FromHostValue"/>.
-    /// </summary>
-    private TValue ToHostValue(object value) => Adapter.CreateFunction("", 0, (_, _) =>
-    {
-        _hostValue = value;
-        return Adapter.Undefined;
-    });
-
-    private T? FromHostValue<T>(TValue hostValue)
-        where T : class
-    {
-        if (!Adapter.IsCallable(hostValue))
-            return null;
-
-        _hostValue = null;
-        Adapter.Call(hostValue, Adapter.Undefined, []);
-        var value = _hostValue as T;
-        _hostValue = null;
-        return value;
-    }
-
     object IServiceWorkerFetchOperations.CreateRequest(FetchRequest request, AbortSignal abortSignal) => Adapter.RunInRealm(EngineRealm, () =>
     {
         var serialized = CreateObject();
@@ -58,8 +33,11 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
         // The URL of the Request object is the current URL of the request; the URLs of the redirects of a navigation and
         // the context of its cookies are kept with it (see FetchRequest.NavigationRedirectUrls)
         SetMember(serialized, "urlList", CreateArray([Adapter.FromString(request.CurrentUrl.Serialize())]));
-        SetMember(serialized, "redirectChain", CreateArray([.. request.UrlList.Take(request.UrlList.Count - 1).Select(url => Adapter.FromString(url.Serialize()))]));
-        SetMember(serialized, "navigation", request.Mode == RequestMode.Navigate ? ToHostValue(new FetchEventNavigationContext(request.CookieContext, request.Destination)) : Adapter.Null);
+        // The data that a script cannot set is kept by the host: the token of the request is given back by Fetch.js when the
+        // service worker fetches the request again (see CreateFetchRequest)
+        var token = CreateObject();
+        FetchEventRequests.AddOrUpdate(token, new FetchEventRequestContext(request.Origin, request.Mode == RequestMode.Navigate, [.. request.UrlList.Take(request.UrlList.Count - 1)], request.CookieContext, request.Destination));
+        SetMember(serialized, "fetchEvent", token);
         SetMember(serialized, "headers", FromHeaderList(request.HeaderList));
         SetMember(serialized, "mode", Adapter.FromString(request.Mode switch
         {

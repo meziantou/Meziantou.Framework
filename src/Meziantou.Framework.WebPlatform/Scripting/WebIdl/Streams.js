@@ -14,67 +14,35 @@
   // Intrinsics
   // ------------------------------------------------------------------------------------------------------------------
 
-  const apply = Reflect.apply;
-  const ownKeys = Reflect.ownKeys;
-  const ObjectCreate = Object.create;
-  const defineProperty = Object.defineProperty;
-  const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
-  const getPrototypeOf = Object.getPrototypeOf;
+  // The intrinsics of the realm, read when the realm was created (Intrinsics.js): the page may have patched the global
+  // object before this script is evaluated
+  const {
+    apply, ownKeys, ObjectCreate, ObjectPrototype, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, MathMin, MathMax, MathTrunc,
+    NumberIsNaN, DateNow, TypeError_, RangeError_, Promise_, promiseThen, promiseReject: promiseRejectFunction, weakMapGet, weakMapSet,
+    Set_, SymbolAsyncIterator, SymbolIterator, SymbolToStringTag, ArrayBuffer_, arrayBufferSlice, arrayBufferByteLength,
+    arrayBufferDetached, arrayBufferResizable, arrayBufferTransfer, Uint8Array_, DataView_, typedArrayPrototype, typedArrayName,
+    typedArrayBuffer, typedArrayByteOffset, typedArrayByteLength, typedArrayLength, typedArraySet, dataViewBuffer, dataViewByteOffset,
+    dataViewByteLength, typedArrayConstructors, stringCharCodeAt: StringPrototypeCharCodeAt,
+  } = hooks.intrinsics;
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
-  const MathMin = Math.min;
-  const MathTrunc = Math.trunc;
-  const NumberIsInteger = Number.isInteger;
-  const TypeError_ = TypeError;
-  const RangeError_ = RangeError;
-  const Promise_ = Promise;
-  const promiseThen = Promise.prototype.then;
-  const promiseRejectFunction = Promise.reject;
-  const WeakMap_ = WeakMap;
-  const weakMapGet = WeakMap.prototype.get;
-  const weakMapSet = WeakMap.prototype.set;
-  const SymbolAsyncIterator = Symbol.asyncIterator;
-  const SymbolIterator = Symbol.iterator;
-  const SymbolToStringTag = Symbol.toStringTag;
-  const ArrayBuffer_ = ArrayBuffer;
-  const arrayBufferSlice = ArrayBuffer.prototype.slice;
-  const arrayBufferByteLength = getter(ArrayBuffer.prototype, 'byteLength');
-  const arrayBufferDetached = getter(ArrayBuffer.prototype, 'detached');
-  const arrayBufferResizable = getter(ArrayBuffer.prototype, 'resizable');
-  const arrayBufferTransfer = ArrayBuffer.prototype.transfer;
   // %SharedArrayBuffer% (the global object has no SharedArrayBuffer property when the agent cluster is not cross-origin isolated)
   const sharedArrayBufferByteLength = typeof hooks.SharedArrayBuffer === 'function' ? getter(hooks.SharedArrayBuffer.prototype, 'byteLength') : null;
-  const Uint8Array_ = Uint8Array;
-  const DataView_ = DataView;
-  const typedArrayPrototype = getPrototypeOf(Uint8Array.prototype);
-  const typedArrayName = getter(typedArrayPrototype, SymbolToStringTag);
-  const typedArrayBuffer = getter(typedArrayPrototype, 'buffer');
-  const typedArrayByteOffset = getter(typedArrayPrototype, 'byteOffset');
-  const typedArrayByteLength = getter(typedArrayPrototype, 'byteLength');
-  const typedArrayLength = getter(typedArrayPrototype, 'length');
-  const typedArraySet = typedArrayPrototype.set;
-  const dataViewBuffer = getter(DataView.prototype, 'buffer');
-  const dataViewByteOffset = getter(DataView.prototype, 'byteOffset');
-  const dataViewByteLength = getter(DataView.prototype, 'byteLength');
   const AsyncIteratorPrototype = getPrototypeOf(getPrototypeOf(async function* () {}).prototype);
-  const typedArrayConstructors = ObjectCreate(null);
   const elementSizes = ObjectCreate(null);
-  for (const [name, size] of [['Int8Array', 1], ['Uint8Array', 1], ['Uint8ClampedArray', 1], ['Int16Array', 2], ['Uint16Array', 2], ['Int32Array', 4], ['Uint32Array', 4], ['Float16Array', 2], ['Float32Array', 4], ['Float64Array', 8], ['BigInt64Array', 8], ['BigUint64Array', 8]]) {
-    if (typeof globalThis[name] === 'function') {
-      typedArrayConstructors[name] = globalThis[name];
-      elementSizes[name] = size;
-    }
+  const typedArraySizes = [['Int8Array', 1], ['Uint8Array', 1], ['Uint8ClampedArray', 1], ['Int16Array', 2], ['Uint16Array', 2], ['Int32Array', 4], ['Uint32Array', 4], ['Float16Array', 2], ['Float32Array', 4], ['Float64Array', 8], ['BigInt64Array', 8], ['BigUint64Array', 8]];
+  for (let i = 0; i < typedArraySizes.length; i++) {
+    const name = typedArraySizes[i][0];
+    if (typedArrayConstructors[name] !== undefined) elementSizes[name] = typedArraySizes[i][1];
   }
 
-  const { AbortController: AbortController_, AbortSignal: AbortSignal_, TextEncoder: TextEncoder_, TextDecoder: TextDecoder_ } = hooks.interfaces;
-  const abortControllerSignal = getter(AbortController_.prototype, 'signal');
-  const abortControllerAbort = AbortController_.prototype.abort;
-  const abortSignalAborted = getter(AbortSignal_.prototype, 'aborted');
-  const abortSignalReason = getter(AbortSignal_.prototype, 'reason');
+  const { AbortController: AbortController_, TextDecoder: TextDecoder_ } = hooks.interfaces;
+  // The original members of the interfaces (not the properties of the prototypes, which the page can replace)
+  const {
+    'AbortController.signal': abortControllerSignal, 'AbortController.abort': abortControllerAbort, 'AbortSignal.aborted': abortSignalAborted,
+    'AbortSignal.reason': abortSignalReason, 'TextDecoder.encoding': textDecoderEncoding, 'TextDecoder.fatal': textDecoderFatal,
+    'TextDecoder.ignoreBOM': textDecoderIgnoreBOM, 'TextDecoder.decode': textDecoderDecode,
+  } = hooks.members;
   const addAbortAlgorithm = hooks.addAbortAlgorithm;
-  const textDecoderEncoding = getter(TextDecoder_.prototype, 'encoding');
-  const textDecoderFatal = getter(TextDecoder_.prototype, 'fatal');
-  const textDecoderIgnoreBOM = getter(TextDecoder_.prototype, 'ignoreBOM');
-  const textDecoderDecode = TextDecoder_.prototype.decode;
 
   // ------------------------------------------------------------------------------------------------------------------
   // Internal slots
@@ -4029,10 +3997,6 @@
   // calls the callbacks given to its functions from a task of the event loop of the global object. The handles of the
   // sessions and of the streams are opaque objects of the library.
   const wtHooks = hooks.webTransport;
-  const MathFloor = Math.floor;
-  const NumberIsNaN = Number.isNaN;
-  const ArrayIsArray = Array.isArray;
-  const DateNow = Date.now;
 
   // The defaults of the user agent for the queues of datagrams (https://w3c.github.io/webtransport/#datagram-duplex-stream-create)
   const defaultIncomingDatagramsHighWaterMark = 1024;
@@ -4105,7 +4069,7 @@
     getStats() {
       return promiseOperation(() => {
         const group = thisRecord(this, 'WebTransportSendGroup');
-        const stats = ObjectCreate(Object.prototype);
+        const stats = ObjectCreate(ObjectPrototype);
         let bytesWritten = 0;
         let bytesSent = 0;
         let bytesAcknowledged = 0;
@@ -4173,7 +4137,7 @@
     getStats() {
       return promiseOperation(() => {
         const send = thisSendStream(this).webTransportSend;
-        const stats = ObjectCreate(Object.prototype);
+        const stats = ObjectCreate(ObjectPrototype);
         stats.bytesWritten = send.bytesWritten;
         stats.bytesSent = send.bytesSent;
         stats.bytesAcknowledged = send.bytesAcknowledged;
@@ -4333,7 +4297,7 @@
     getStats() {
       return promiseOperation(() => {
         const receive = thisReceiveStream(this).webTransportReceive;
-        const stats = ObjectCreate(Object.prototype);
+        const stats = ObjectCreate(ObjectPrototype);
         stats.bytesReceived = receive.bytesReceived;
         stats.bytesRead = webTransportBytesRead(thisReceiveStream(this));
         return promiseResolvedWith(stats);
@@ -4557,7 +4521,6 @@
 
   defineInterface(WebTransportDatagramDuplexStream, 'WebTransportDatagramDuplexStream', { createWritable: 0 });
 
-  const MathMax = Math.max;
 
   // unrestricted double?: null or 0 is no maximum age, a negative value or NaN is a RangeError
   function convertMaxAge(value) {
@@ -4736,7 +4699,6 @@
     return true;
   }
 
-  const StringPrototypeCharCodeAt = String.prototype.charCodeAt;
 
   function convertStringSequence(value, context) {
     if (value === undefined) return [];
@@ -4858,8 +4820,8 @@
         const deferred = newPromise();
         const datagrams = transport.datagrams;
         const complete = (connectionStats) => {
-          const stats = connectionStats === null ? ObjectCreate(Object.prototype) : connectionStats;
-          const datagramStats = ObjectCreate(Object.prototype);
+          const stats = connectionStats === null ? ObjectCreate(ObjectPrototype) : connectionStats;
+          const datagramStats = ObjectCreate(ObjectPrototype);
           datagramStats.droppedIncoming = datagrams.droppedIncoming;
           datagramStats.expiredIncoming = datagrams.expiredIncoming;
           datagramStats.expiredOutgoing = datagrams.expiredOutgoing;
@@ -4954,7 +4916,7 @@
       const reason = wtHooks.truncateReason(reasonString);
       transport.connection.close(closeCode, reason);
       // Step 9: the closed promise gives the reason of the page, not the truncated one
-      const info = ObjectCreate(Object.prototype);
+      const info = ObjectCreate(ObjectPrototype);
       info.closeCode = closeCode;
       info.reason = reasonString;
       cleanupWebTransport(transport, wtHooks.domException('The WebTransport is closed', 'AbortError'), info);
@@ -4989,7 +4951,6 @@
 
   defineInterface(WebTransport, 'WebTransport', { constructor: 1, exportKeyingMaterial: 3 });
 
-  const Set_ = Set;
 
   // https://w3c.github.io/webtransport/#dom-webtransport-createbidirectionalstream and createUnidirectionalStream
   function createStream(object, options, bidirectional, name) {
@@ -5072,7 +5033,7 @@
     // https://w3c.github.io/webtransport/#session-termination: the server closed the session cleanly
     events.closed = (closeCode, reason) => {
       if (transport.state === 'closed' || transport.state === 'failed') return;
-      const info = ObjectCreate(Object.prototype);
+      const info = ObjectCreate(ObjectPrototype);
       info.closeCode = closeCode;
       info.reason = reason;
       cleanupWebTransport(transport, wtHooks.webTransportError('The session is closed', 'session', null), info);

@@ -13,46 +13,25 @@
   // Intrinsics
   // ------------------------------------------------------------------------------------------------------------------
 
-  const apply = Reflect.apply;
-  const ownKeys = Reflect.ownKeys;
-  const ObjectCreate = Object.create;
-  const defineProperty = Object.defineProperty;
-  const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+  // The intrinsics of the realm, read when the realm was created (Intrinsics.js): the page may have patched the global
+  // object before this script is evaluated
+  const {
+    apply, ownKeys, ObjectCreate, defineProperty, getOwnPropertyDescriptor, MathTrunc, TypeError_, RangeError_, Promise_, promiseThen,
+    promiseReject: promiseRejectFunction, weakMapGet, weakMapSet, arrayPush, arraySlice, arrayIndexOf, arraySplice, SymbolAsyncIterator,
+    SymbolIterator, SymbolToStringTag, Error_, stringSplit, stringTrim, stringSlice, stringStartsWith, stringEndsWith, stringLastIndexOf,
+    NumberParseInt,
+  } = hooks.intrinsics;
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
-  const MathTrunc = Math.trunc;
-  const TypeError_ = TypeError;
-  const RangeError_ = RangeError;
-  const Promise_ = Promise;
-  const promiseThen = Promise.prototype.then;
-  const promiseRejectFunction = Promise.reject;
-  const weakMapGet = WeakMap.prototype.get;
-  const weakMapSet = WeakMap.prototype.set;
-  const arrayPush = Array.prototype.push;
-  const arraySlice = Array.prototype.slice;
-  const arrayIndexOf = Array.prototype.indexOf;
-  const arraySplice = Array.prototype.splice;
-  const SymbolAsyncIterator = Symbol.asyncIterator;
-  const SymbolIterator = Symbol.iterator;
-  const SymbolToStringTag = Symbol.toStringTag;
 
-  const { AbortController: AbortController_, AbortSignal: AbortSignal_, EventTarget: EventTarget_ } = hooks.interfaces;
-  const abortControllerSignal = getter(AbortController_.prototype, 'signal');
-  const abortControllerAbort = AbortController_.prototype.abort;
-  const abortSignalAborted = getter(AbortSignal_.prototype, 'aborted');
-  const abortSignalReason = getter(AbortSignal_.prototype, 'reason');
-  const abortSignalAny = AbortSignal_.any;
-  const addEventListener = EventTarget_.prototype.addEventListener;
+  const { AbortController: AbortController_, AbortSignal: AbortSignal_ } = hooks.interfaces;
+  // The original members of the interfaces (not the properties of the prototypes, which the page can replace)
+  const {
+    'AbortController.signal': abortControllerSignal, 'AbortController.abort': abortControllerAbort, 'AbortSignal.aborted': abortSignalAborted,
+    'AbortSignal.reason': abortSignalReason, 'AbortSignal.any': abortSignalAny, 'EventTarget.addEventListener': addEventListener,
+  } = hooks.members;
   const addAbortAlgorithm = hooks.addAbortAlgorithm;
   const hostReportException = hooks.reportException;
   const isFullyActive = hooks.isFullyActive;
-  const Error_ = Error;
-  const stringSplit = String.prototype.split;
-  const stringTrim = String.prototype.trim;
-  const stringSlice = String.prototype.slice;
-  const stringStartsWith = String.prototype.startsWith;
-  const stringEndsWith = String.prototype.endsWith;
-  const stringLastIndexOf = String.prototype.lastIndexOf;
-  const NumberParseInt = Number.parseInt;
 
   // https://html.spec.whatwg.org/multipage/webappapis.html#report-an-exception: the host locates an error object where it
   // was created, and another value at the first frame of the stack that is in a script (this script has no URL)

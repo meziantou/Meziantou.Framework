@@ -188,6 +188,298 @@ public sealed class CrossOriginPolicyTests : IDisposable
         Assert.Equal("3", _cookies.GetCookies("https://example.com/").Single(cookie => cookie.Name == "script").Value);
     }
 
+    // The internal slots of the Request and Response objects of Fetch.js (the unfiltered response of an opaque response) are
+    // stored with the intrinsics of the realm, not with the functions of the global object that a page can patch
+    [Theory]
+    [InlineData("const set = WeakMap.prototype.set; WeakMap.prototype.set = function (key, value) { leaked.push(value); return set.call(this, key, value); };")]
+    [InlineData("const Original = WeakMap; window.WeakMap = class extends Original { set(key, value) { leaked.push(value); return super.set(key, value); } };")]
+    [InlineData("const apply = Reflect.apply; Reflect.apply = function (target, thisArgument, args) { leaked.push(...args); return apply(target, thisArgument, args); };")]
+    public void PatchedIntrinsics_DoNotExposeTheRecordsOfFetch(string patch)
+    {
+        AddCrossOriginSecret();
+        var document = LoadAndWaitForTitle($$"""
+            <script>
+              const leaked = [];
+              {{patch}}
+              fetch('https://other.example/secret', { mode: 'no-cors' })
+                .then(response => new Promise(resolve => setTimeout(() => resolve(response), 50)))
+                .then(response => {
+                  const records = leaked.filter(value => value !== null && typeof value === 'object' && 'kind' in value);
+                  const internals = records.filter(record => record.response && record.response.internal).map(record => record.response.internal);
+                  document.title = response.type + ',' + records.length + ',' + internals.map(internal => internal.status + ':' + (internal.body && new TextDecoder().decode(internal.body))).join();
+                }, e => document.title = 'error:' + e);
+            </script>
+            """);
+
+        Assert.Equal("opaque,0,", document.Title);
+    }
+
+    [Theory]
+    [InlineData("origin", "'https://other.example'")]
+    [InlineData("mode", "'navigate'")]
+    public void ForgedRequestRecord_DoesNotReadCrossOriginResponse(string member, string value)
+    {
+        AddCrossOriginSecret();
+        _cookies.SetCookie("https://other.example/", "session=1; Path=/; SameSite=None; Secure");
+        var document = LoadAndWaitForTitle($$"""
+            <script>
+              const leaked = [];
+              const set = WeakMap.prototype.set;
+              WeakMap.prototype.set = function (key, value) { leaked.push(value); return set.call(this, key, value); };
+              const request = new Request('https://other.example/secret');
+              const record = leaked.find(value => value !== null && typeof value === 'object' && value.kind === 'Request');
+              if (record) record.request.{{member}} = {{value}};
+              fetch(request).then(response => response.text()).then(text => document.title = 'read:' + text, () => document.title = 'blocked');
+            </script>
+            """);
+
+        Assert.Equal("blocked", document.Title);
+        lock (_loader.Requests)
+        {
+            Assert.All(_loader.Requests.Where(request => request.Url == "https://other.example/secret"), request => Assert.Null(request.GetCookieHeader()));
+        }
+    }
+
+    // The chunks of the body of an opaque response read in the background are not stored with a [[Set]] that runs the
+    // setters of Array.prototype
+    [Fact]
+    public void ArrayPrototypeSetter_DoesNotReadTheBodyOfAnOpaqueResponse()
+    {
+        AddCrossOriginSecret(streamed: true);
+        var document = LoadAndWaitForTitle("""
+            <script>
+              let leaked = '';
+              fetch('data:,x').then(() => {
+                Object.defineProperty(Array.prototype, '0', {
+                  set(value) {
+                    if (value instanceof Uint8Array) leaked += new TextDecoder().decode(value);
+                    Object.defineProperty(this, '0', { value, writable: true, enumerable: true, configurable: true });
+                  },
+                  configurable: true,
+                });
+                return fetch('https://other.example/secret', { mode: 'no-cors' });
+              })
+                .then(() => new Promise(resolve => setTimeout(resolve, 50)))
+                .then(() => {
+                  delete Array.prototype[0];
+                  document.title = 'leaked:' + leaked;
+                }, e => document.title = 'error:' + e);
+            </script>
+            """);
+
+        Assert.Equal("leaked:", document.Title);
+    }
+
+    // The structured clone algorithm reads the internal slots of the objects of Fetch.js with the intrinsics of the realm
+    [Fact]
+    public void PatchedIntrinsics_DoNotExposeTheRecordsOfFetchToStructuredClone()
+    {
+        AddCrossOriginSecret();
+        var document = LoadAndWaitForTitle("""
+            <script>
+              const maps = [];
+              const get = WeakMap.prototype.get;
+              fetch('https://other.example/secret', { mode: 'no-cors' })
+                .then(response => new Promise(resolve => setTimeout(() => resolve(response), 50)))
+                .then(response => {
+                  WeakMap.prototype.get = function (key) { maps.push(this); return get.call(this, key); };
+                  let error = '';
+                  try { structuredClone(response); } catch (e) { error = e.name; }
+                  WeakMap.prototype.get = get;
+                  const records = maps.map(map => get.call(map, response)).filter(record => record !== undefined);
+                  document.title = response.type + ',' + error + ',' + records.length;
+                }, e => document.title = 'error:' + e);
+            </script>
+            """);
+
+        Assert.Equal("opaque,DataCloneError,0", document.Title);
+    }
+
+    // The records of the structured clone algorithm (e.g. the key material of a non-extractable CryptoKey) are not given to
+    // the functions of the global object that a page can patch
+    [Theory]
+    [InlineData("WeakMap.prototype.get = function (key) { captured.push(this); return originalGet.call(this, key); }; restore = () => WeakMap.prototype.get = originalGet;")]
+    [InlineData("const set = Map.prototype.set; Map.prototype.set = function (key, value) { captured.push(key, value); return set.call(this, key, value); }; restore = () => Map.prototype.set = set;")]
+    [InlineData("const proto = Object.getPrototypeOf([][Symbol.iterator]()); const next = proto.next; proto.next = function () { const result = next.call(this); captured.push(result.value); return result; }; restore = () => proto.next = next;")]
+    [InlineData("Object.defineProperty(Object.prototype, 'get', { get() { captured.push(this.value); return undefined; }, configurable: true }); restore = () => delete Object.prototype.get;")]
+    public void PatchedIntrinsics_DoNotExposeTheRecordsOfStructuredClone(string patch)
+    {
+        var document = LoadAndWaitForTitle($$"""
+            <script>
+              const captured = [];
+              const originalGet = WeakMap.prototype.get;
+              let restore = () => {};
+              const leaks = (value, key) => {
+                if (value === null || typeof value !== 'object') return false;
+                if (value instanceof WeakMap) return originalGet.call(value, key) !== undefined;
+                if (Array.isArray(value)) return value.some(item => leaks(item, key));
+                return value.t === 'CryptoKey';
+              };
+              crypto.subtle.importKey('raw', new Uint8Array([1, 2, 3, 4]), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']).then(key => {
+                let clone = null;
+                {{patch}}
+                try { clone = structuredClone({ a: key, b: new Map([[1, key]]) }); } catch { }
+                restore();
+                document.title = 'leaked:' + captured.filter(value => leaks(value, key)).length + ',' + (clone !== null && clone.a instanceof CryptoKey && clone.b.get(1) instanceof CryptoKey);
+              }, e => document.title = 'error:' + e);
+            </script>
+            """);
+
+        Assert.Equal("leaked:0,true", document.Title);
+    }
+
+    // The built-in scripts (Fetch.js...) call the original members of the interfaces, not the ones that the page replaced
+    [Theory]
+    [InlineData("Headers.prototype.append = function () { throw new Error('patched'); };")]
+    [InlineData("AbortSignal.any = function () { throw new Error('patched'); };")]
+    [InlineData("Object.defineProperty(AbortSignal.prototype, 'aborted', { get() { throw new Error('patched'); } });")]
+    [InlineData("TextDecoder.prototype.decode = function () { return 'patched'; };")]
+    public void PatchedInterfaceMembers_DoNotChangeTheBuiltInScripts(string patch)
+    {
+        var document = LoadAndWaitForTitle($$"""
+            <script>
+              try {
+                {{patch}}
+                const request = new Request('https://example.com/x', { method: 'POST', headers: { a: '1' }, body: 'b' });
+                Promise.all([fetch('data:,x', { signal: new AbortController().signal }).then(response => response.text()), new Response(new Uint8Array([104, 105])).text()])
+                  .then(texts => document.title = request.headers.get('a') + ',' + texts.join(), e => document.title = 'error:' + e);
+              } catch (e) {
+                document.title = 'error:' + e;
+              }
+            </script>
+            """);
+
+        Assert.Equal("1,x,hi", document.Title);
+    }
+
+    // The promises of the platform are created with the intrinsic Promise constructor, whose resolving functions are not
+    // given to the page
+    [Fact]
+    public void PatchedPromise_DoesNotResolveThePromisesOfThePlatform()
+    {
+        var document = LoadAndWaitForTitle("""
+            <script>
+              const resolvers = [];
+              const Original = Promise;
+              window.Promise = class extends Original { constructor(executor) { super((resolve, reject) => { resolvers.push(resolve); executor(resolve, reject); }); } };
+              const promise = customElements.whenDefined('x-element');
+              for (const resolve of resolvers) { try { resolve('forged'); } catch { } }
+              promise.then(value => document.title = 'resolved:' + (typeof value === 'function' ? 'constructor' : value));
+              setTimeout(() => customElements.define('x-element', class extends HTMLElement { }), 20);
+            </script>
+            """);
+
+        Assert.Equal("resolved:constructor", document.Title);
+    }
+
+    // The values that the platform creates (errors, promises, observable arrays...) use the intrinsics of the realm, not the
+    // properties of the global object that the page replaced
+    [Theory]
+    [InlineData("Array.prototype.slice = function () { throw new Error('patched'); }; const sheet = new CSSStyleSheet(); document.adoptedStyleSheets[0] = sheet; document.title = String(document.adoptedStyleSheets.length === 1 && document.adoptedStyleSheets[0] === sheet);")]
+    [InlineData("Object.defineProperty(Array.prototype, '0', { set() { throw new Error('patched'); }, configurable: true }); const sheet = new CSSStyleSheet(); document.adoptedStyleSheets = []; document.adoptedStyleSheets[0] = sheet; delete Array.prototype[0]; document.title = String(document.adoptedStyleSheets[0] === sheet);")]
+    [InlineData("const Original = TypeError; window.TypeError = function () { return { forged: true }; }; try { new Event(); } catch (e) { document.title = String(e instanceof Original); }")]
+    [InlineData("const Original = TypeError; window.TypeError = function () { return { forged: true }; }; try { NodeFilter(); } catch (e) { document.title = String(e instanceof Original); }")]
+    [InlineData("customElements.define('x-element', class extends HTMLElement { }); const Original = Promise; window.Promise = { resolve: () => 'forged', reject: () => 'forged' }; document.title = String(customElements.whenDefined('x-element') instanceof Original);")]
+    public void PatchedGlobals_DoNotChangeTheValuesOfThePlatform(string script)
+    {
+        var document = LoadAndWaitForTitle($$"""
+            <script>
+              try {
+                {{script}}
+              } catch (e) {
+                document.title = 'error:' + e;
+              }
+            </script>
+            """);
+
+        Assert.Equal("true", document.Title);
+    }
+
+    // https://html.spec.whatwg.org/multipage/nav-history-apis.html#dom-location-href: the members of a Location object check
+    // the origin of its relevant document, the active document of its browsing context, which is not the document of the
+    // window when the window is in the back/forward cache
+    [Theory]
+    [InlineData("https://other.example/secret?token=42", "/popup.html,SecurityError,SecurityError,SecurityError,SecurityError,SecurityError,replaced")]
+    [InlineData("https://example.com/next.html?a=1", "/popup.html,https://example.com/next.html?a=1,?a=1,https://example.com/next.html?a=1,https://example.com,assigned,replaced")]
+    public void LocationOfAPreviousDocument_ChecksTheOriginOfTheActiveDocument(string url, string expected)
+    {
+        _loader.Resources["https://example.com/popup.html"] = new DocumentResource("");
+        _loader.Resources["https://example.com/a"] = new DocumentResource("");
+        _loader.Resources[url] = new DocumentResource("");
+        var document = LoadAndWaitForTitle($$"""
+            <script>
+              const popup = window.open('popup.html');
+              const isAt = (suffix) => {
+                try {
+                  return popup.document.readyState === 'complete' && popup.document.URL.endsWith(suffix);
+                } catch {
+                  return suffix === null;
+                }
+              };
+              const waitFor = (suffix, callback, count = 300) => isAt(suffix) || count === 0 ? setTimeout(callback, 0) : setTimeout(() => waitFor(suffix, callback, count - 1), 10);
+              waitFor('/popup.html', () => {
+                const location = popup.location;
+                const results = [location.pathname];
+                popup.opener = null;
+                location.href = '{{url}}';
+                waitFor(new URL('{{url}}').origin === window.origin ? '{{url}}' : null, () => {
+                  for (const read of [() => location.href, () => location.search, () => location.toString(), () => location.origin, () => (location.assign('https://example.com/a'), 'assigned')]) {
+                    try {
+                      results.push(read());
+                    } catch (e) {
+                      results.push(e.name);
+                    }
+                  }
+
+                  location.replace('https://example.com/a');
+                  results.push('replaced');
+                  document.title = results.join();
+                });
+              });
+            </script>
+            """);
+
+        Assert.Equal(expected, document.Title);
+    }
+
+    private void AddCrossOriginSecret(bool streamed = false)
+    {
+        KeyValuePair<string, string>[] headers = [new("Content-Type", "text/plain"), new("Set-Cookie", "stolen=1; Path=/")];
+        _loader.Resources["https://other.example/secret"] = streamed
+            ? new DocumentResource("top-"u8.ToArray()) { Headers = headers, RemainingContentBytes = StreamChunks("sec"u8.ToArray(), "ret"u8.ToArray()) }
+            : new DocumentResource("top-secret") { Headers = headers };
+    }
+
+    private static async IAsyncEnumerable<ReadOnlyMemory<byte>> StreamChunks(params byte[][] chunks)
+    {
+        foreach (var chunk in chunks)
+        {
+            await Task.Yield();
+            yield return chunk;
+        }
+    }
+
+    private Document LoadAndWaitForTitle(string html)
+    {
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            DocumentLoader = _loader,
+            CookieJar = _cookies,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+
+        var document = context.Navigate("https://example.com/", _ => new DocumentResource(html));
+        for (var i = 0; i < 500 && document.Title.Length == 0; i++)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            Thread.Sleep(10);
+        }
+
+        Assert.Empty(_errors);
+        return document;
+    }
+
     [Fact]
     public void Navigator_DescribesTheUserAgent()
     {

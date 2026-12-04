@@ -134,6 +134,7 @@ namespace Meziantou.Framework.Toml
     {
         public Meziantou.Framework.Toml.TomlDuplicateKeyHandling DuplicateKeyHandling { readonly get => throw null; set { } }
         public int MaxDepth { readonly get => throw null; set { } }
+        public int MaxInputLength { readonly get => throw null; set { } }
         public string? SourceName { readonly get => throw null; set { } }
     }
 

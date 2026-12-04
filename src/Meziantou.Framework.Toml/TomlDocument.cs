@@ -95,19 +95,21 @@ public sealed partial class TomlDocument : IDisposable
     /// </summary>
     /// <param name="utf8Toml">The UTF-8 bytes of the document. A UTF-8 byte order mark at the start is skipped.</param>
     /// <param name="options">The options of the parser.</param>
-    /// <exception cref="TomlException">The document is not valid TOML.</exception>
+    /// <exception cref="TomlException">The document is not valid TOML, or is longer than <see cref="TomlDocumentOptions.MaxInputLength"/> bytes.</exception>
     public static TomlDocument Parse(ReadOnlyMemory<byte> utf8Toml, TomlDocumentOptions options = default)
     {
+        options.ThrowIfInputTooLong(utf8Toml.Length, "bytes");
         return ParseCore(utf8Toml, ownedBuffer: null, options);
     }
 
     /// <summary>Parses a TOML document.</summary>
     /// <param name="toml">The text of the document.</param>
     /// <param name="options">The options of the parser.</param>
-    /// <exception cref="TomlException">The document is not valid TOML, or contains an unpaired surrogate.</exception>
+    /// <exception cref="TomlException">The document is not valid TOML, contains an unpaired surrogate, or is longer than <see cref="TomlDocumentOptions.MaxInputLength"/> characters.</exception>
     public static TomlDocument Parse(string toml, TomlDocumentOptions options = default)
     {
         ArgumentNullException.ThrowIfNull(toml);
+        options.ThrowIfInputTooLong(toml.Length, "characters");
         var buffer = TranscodeToUtf8(toml, options.SourceName, out var length);
         return ParseCore(buffer.AsMemory(0, length), buffer, options);
     }
@@ -115,24 +117,39 @@ public sealed partial class TomlDocument : IDisposable
     /// <summary>Parses a UTF-8 TOML document read from a stream.</summary>
     /// <param name="utf8Toml">The stream to read, up to its end.</param>
     /// <param name="options">The options of the parser.</param>
-    /// <exception cref="TomlException">The document is not valid TOML.</exception>
+    /// <exception cref="TomlException">The document is not valid TOML, or is longer than <see cref="TomlDocumentOptions.MaxInputLength"/> bytes. The stream is read no further than the limit.</exception>
     public static TomlDocument Parse(Stream utf8Toml, TomlDocumentOptions options = default)
     {
         ArgumentNullException.ThrowIfNull(utf8Toml);
-        var buffer = ReadToEnd(utf8Toml, out var length);
-        return ParseCore(buffer.AsMemory(0, length), buffer, options);
+        var buffer = ReadToEnd(utf8Toml, out var length, options.MaxInputLength);
+        return ParseRead(buffer, length, options);
     }
 
     /// <summary>Parses a UTF-8 TOML document read from a stream.</summary>
     /// <param name="utf8Toml">The stream to read, up to its end.</param>
     /// <param name="options">The options of the parser.</param>
     /// <param name="cancellationToken">A token to cancel the reading.</param>
-    /// <exception cref="TomlException">The document is not valid TOML.</exception>
+    /// <exception cref="TomlException">The document is not valid TOML, or is longer than <see cref="TomlDocumentOptions.MaxInputLength"/> bytes. The stream is read no further than the limit.</exception>
     public static async Task<TomlDocument> ParseAsync(Stream utf8Toml, TomlDocumentOptions options = default, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(utf8Toml);
-        var (buffer, length) = await ReadToEndAsync(utf8Toml, cancellationToken).ConfigureAwait(false);
-        return ParseCore(buffer.AsMemory(0, length), buffer, options);
+        var (buffer, length) = await ReadToEndAsync(utf8Toml, cancellationToken, options.MaxInputLength).ConfigureAwait(false);
+        return ParseRead(buffer, length, options);
+    }
+
+    private static TomlDocument ParseRead(byte[] rentedBuffer, int length, TomlDocumentOptions options)
+    {
+        try
+        {
+            options.ThrowIfInputTooLong(length, "bytes");
+        }
+        catch
+        {
+            ArrayPool<byte>.Shared.Return(rentedBuffer);
+            throw;
+        }
+
+        return ParseCore(rentedBuffer.AsMemory(0, length), rentedBuffer, options);
     }
 
     internal static byte[] TranscodeToUtf8(string toml, string? sourceName, out int length)

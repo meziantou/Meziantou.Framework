@@ -498,6 +498,8 @@ public static partial class TomlFuzzTargets
                 }
             }
 
+            CheckMaxInputLength(bytes, documentText.Text, options);
+
             clone = root.Clone();
             FuzzAssert.True(TomlNode.DeepEquals(node, TomlNode.Create(clone)), "The clone of the root element gives different values");
         }
@@ -505,6 +507,44 @@ public static partial class TomlFuzzTargets
         // The clone does not depend on the disposed document
         FuzzAssert.True(TomlNode.DeepEquals(node, TomlNode.Create(clone)), "The clone of the root element gives different values once the document is disposed");
         FuzzAssert.True(TomlNode.DeepEquals(node, TomlNode.Create(clone.Clone())), "The clone of a clone gives different values");
+    }
+
+    // A valid document is accepted when MaxInputLength is its length, and rejected before it is parsed when the limit is one less:
+    // characters for a string, bytes for UTF-8 bytes and a stream
+    private static void CheckMaxInputLength(byte[] bytes, string text, TomlDocumentOptions options)
+    {
+        using (TomlDocument.Parse(bytes, options with { MaxInputLength = bytes.Length }))
+        using (TomlDocument.Parse(text, options with { MaxInputLength = text.Length }))
+        using (var stream = new MemoryStream(bytes))
+        using (TomlDocument.Parse(stream, options with { MaxInputLength = bytes.Length }))
+        {
+        }
+
+        if (bytes.Length > 1)
+        {
+            var bytesOptions = options with { MaxInputLength = bytes.Length - 1 };
+            FuzzAssert.True(ThrowsTooLong(() => TomlDocument.Parse(bytes, bytesOptions)), "TomlDocument.Parse(ReadOnlyMemory<byte>) accepts input longer than MaxInputLength");
+            FuzzAssert.True(ThrowsTooLong(() => TomlDocument.Parse(new MemoryStream(bytes), bytesOptions)), "TomlDocument.Parse(Stream) accepts input longer than MaxInputLength");
+        }
+
+        if (text.Length > 1)
+        {
+            var textOptions = options with { MaxInputLength = text.Length - 1 };
+            FuzzAssert.True(ThrowsTooLong(() => TomlDocument.Parse(text, textOptions)), "TomlDocument.Parse(string) accepts input longer than MaxInputLength");
+        }
+
+        static bool ThrowsTooLong(Func<TomlDocument> parse)
+        {
+            try
+            {
+                parse().Dispose();
+                return false;
+            }
+            catch (TomlException ex)
+            {
+                return ex.Message.Contains(nameof(TomlDocumentOptions.MaxInputLength), StringComparison.Ordinal);
+            }
+        }
     }
 
     private static void CheckElement(TomlElement element, TomlNode node, DocumentText text, string path)

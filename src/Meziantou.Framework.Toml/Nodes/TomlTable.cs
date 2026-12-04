@@ -62,7 +62,7 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
     internal TomlPropertiesMetadata? PropertiesMetadata { get; set; }
 
     /// <summary>Parses a TOML document.</summary>
-    /// <exception cref="TomlException">The document is not valid TOML.</exception>
+    /// <exception cref="TomlException">The document is not valid TOML, or is longer than <see cref="TomlDocumentOptions.MaxInputLength"/>.</exception>
     public static TomlTable Parse(string toml, TomlDocumentOptions options = default)
     {
         using var document = TomlDocument.Parse(toml, options);
@@ -70,7 +70,7 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
     }
 
     /// <summary>Parses a UTF-8 TOML document.</summary>
-    /// <exception cref="TomlException">The document is not valid TOML.</exception>
+    /// <exception cref="TomlException">The document is not valid TOML, or is longer than <see cref="TomlDocumentOptions.MaxInputLength"/>.</exception>
     public static TomlTable Parse(ReadOnlyMemory<byte> utf8Toml, TomlDocumentOptions options = default)
     {
         using var document = TomlDocument.Parse(utf8Toml, options);
@@ -78,7 +78,7 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
     }
 
     /// <summary>Parses a UTF-8 TOML document read from a stream.</summary>
-    /// <exception cref="TomlException">The document is not valid TOML.</exception>
+    /// <exception cref="TomlException">The document is not valid TOML, or is longer than <see cref="TomlDocumentOptions.MaxInputLength"/>.</exception>
     public static TomlTable Parse(Stream utf8Toml, TomlDocumentOptions options = default)
     {
         using var document = TomlDocument.Parse(utf8Toml, options);

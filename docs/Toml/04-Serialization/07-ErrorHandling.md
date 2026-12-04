@@ -83,7 +83,9 @@ Assert.Null(config);
 - [MaxInputLength](cref:Meziantou.Framework.Toml.TomlSerializerOptions.MaxInputLength) limits the length of the input. The
   serializer reads the document into a [TomlDocument](cref:Meziantou.Framework.Toml.TomlDocument), which uses pooled memory
   proportional to the input and allocates no object per value: to check untrusted input without deserializing it, use
-  [TomlDocument](../09-ReadOnlyDocument.md) or [Utf8TomlReader](../08-Utf8Reader.md).
+  [TomlDocument](../09-ReadOnlyDocument.md), with
+  [TomlDocumentOptions.MaxInputLength](cref:Meziantou.Framework.Toml.TomlDocumentOptions.MaxInputLength), or
+  [Utf8TomlReader](../08-Utf8Reader.md).
 
 ## Errors of the values
 

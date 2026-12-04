@@ -90,6 +90,10 @@ the first error. [TomlDocumentOptions](cref:Meziantou.Framework.Toml.TomlDocumen
   last value of a key defined twice. A table defined twice is always an error.
 - [SourceName](cref:Meziantou.Framework.Toml.TomlDocumentOptions.SourceName): the name shown in the errors, such as a file
   path.
+- [MaxInputLength](cref:Meziantou.Framework.Toml.TomlDocumentOptions.MaxInputLength): the maximum length of the
+  document, in characters for a `string` and in bytes for UTF-8 bytes or a `Stream`. A longer document throws a
+  `TomlException` before it is parsed, and a `Stream` is not read further. There is no limit by default: set it when the
+  document comes from a user.
 
 [GetSourceSpan](cref:Meziantou.Framework.Toml.TomlElement.GetSourceSpan) returns where an element is in the document, and
 [GetRawText](cref:Meziantou.Framework.Toml.TomlElement.GetRawText) its text as written.

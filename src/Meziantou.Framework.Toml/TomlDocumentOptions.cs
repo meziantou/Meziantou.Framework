@@ -10,6 +10,7 @@ namespace Meziantou.Framework.Toml;
 public struct TomlDocumentOptions
 {
     private int _maxDepth;
+    private int _maxInputLength;
     private TomlDuplicateKeyHandling _duplicateKeyHandling;
 
     /// <summary>
@@ -24,6 +25,23 @@ public struct TomlDocumentOptions
         {
             ArgumentOutOfRangeException.ThrowIfNegative(value);
             _maxDepth = value;
+        }
+    }
+
+    /// <summary>Gets or sets the maximum length of the TOML input. 0, the default, means no limit.</summary>
+    /// <remarks>
+    /// The length is a number of characters for a <see cref="string"/>, and a number of bytes for UTF-8 bytes or a
+    /// <see cref="Stream"/>, which is read no further than the limit. Longer input throws a <see cref="TomlException"/>
+    /// before it is parsed.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int MaxInputLength
+    {
+        readonly get => _maxInputLength;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _maxInputLength = value;
         }
     }
 
@@ -47,6 +65,14 @@ public struct TomlDocumentOptions
 
     /// <summary>Gets or sets the name used in the location of errors, such as a file path.</summary>
     public string? SourceName { get; set; }
+
+    internal readonly void ThrowIfInputTooLong(long length, string unit)
+    {
+        if (_maxInputLength > 0 && length > _maxInputLength)
+        {
+            throw new TomlException($"The TOML input is longer than {_maxInputLength} {unit}. Change {nameof(TomlDocumentOptions)}.{nameof(MaxInputLength)} to allow longer input.");
+        }
+    }
 
     internal readonly int EffectiveMaxDepth => TomlDepthHelper.GetEffectiveMaxDepth(_maxDepth);
 }

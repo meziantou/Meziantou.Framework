@@ -180,6 +180,13 @@ public sealed class CffFont
         }
     }
 
+    /// <summary>Gets the components of a glyph the deprecated form of <c>endchar</c> makes of two others.</summary>
+    /// <param name="glyphId">The glyph.</param>
+    /// <param name="budget">The limits of the work of the decoding.</param>
+    /// <returns>The components, or <see langword="null"/> when the glyph is not made of two others.</returns>
+    internal CffAccentedGlyph? GetAccentedGlyph(int glyphId, ref GlyphBudget budget)
+        => (uint)glyphId < (uint)GlyphCount ? _cff.DecodeWithAccentedGlyphs(_table, glyphId, new GlyphBoundsSink(), ref budget) : null;
+
     /// <summary>The standard encoding (Adobe Technical Note #5176, appendix B): the codes of the AFM file of Times-Roman.</summary>
     private static string?[] CreateStandardEncoding()
     {

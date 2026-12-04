@@ -1496,7 +1496,7 @@ public static class TextShaper
 
         // The lookups of a stage are applied in the order of the lookup list, each one once: a lookup of several
         // features applies where any of them does.
-        lookups.Sort(static (left, right) => left.Stage != right.Stage ? left.Stage.CompareTo(right.Stage) : left.Index.CompareTo(right.Index));
+        lookups.Sort((left, right) => left.Stage != right.Stage ? left.Stage.CompareTo(right.Stage) : left.Index.CompareTo(right.Index));
         var unique = 0;
         for (var i = 0; i < lookups.Count; i++)
         {

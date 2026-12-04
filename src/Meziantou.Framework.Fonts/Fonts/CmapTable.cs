@@ -407,7 +407,8 @@ internal sealed class CmapTable
             else
             {
                 // Format 12 maps consecutive characters to consecutive glyphs; format 13 maps them to one glyph.
-                var glyph = FontBinary.UInt32(data, group + 8);
+                // The sum is computed in 64 bits: a glyph past the 32-bit range is missing, not a small glyph.
+                long glyph = FontBinary.UInt32(data, group + 8);
                 if (_format == 12)
                 {
                     glyph += (uint)codePoint - start;

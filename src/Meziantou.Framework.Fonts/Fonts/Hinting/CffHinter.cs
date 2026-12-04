@@ -172,7 +172,7 @@ internal sealed class CffHinter
 
             // In increasing order; of two edges at one height, the one aligned with a zone. An edge that would make
             // the map decrease is dropped.
-            _constraints.Sort(static (a, b) => a.Original != b.Original ? a.Original.CompareTo(b.Original) : b.Priority.CompareTo(a.Priority));
+            _constraints.Sort((a, b) => a.Original != b.Original ? a.Original.CompareTo(b.Original) : b.Priority.CompareTo(a.Priority));
             var start = _mapConstraints.Count;
             foreach (var constraint in _constraints)
             {

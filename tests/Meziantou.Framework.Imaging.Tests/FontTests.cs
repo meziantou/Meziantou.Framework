@@ -357,6 +357,34 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void AGlyphOfTheFullRepertoirePastTheLastGlyphIdIsMissing()
+    {
+        var builder = FontSamples.Boxes();
+        builder.CmapFormats = FontCmapFormats.Format12;
+        var codePoint = 0;
+        var data = FontTestSupport.PatchTable(builder.Build(), "cmap", table =>
+        {
+            // The last group starts at the last glyph ID of 32 bits: its third character would wrap around to glyph 1.
+            for (var i = 0; i < BinaryPrimitives.ReadUInt16BigEndian(table[2..]); i++)
+            {
+                var subtable = table[(int)BinaryPrimitives.ReadUInt32BigEndian(table[(8 + (i * 8))..])..];
+                if (BinaryPrimitives.ReadUInt16BigEndian(subtable) is 12)
+                {
+                    var group = subtable[(16 + ((int)(BinaryPrimitives.ReadUInt32BigEndian(subtable[12..]) - 1) * 12))..];
+                    codePoint = (int)BinaryPrimitives.ReadUInt32BigEndian(group) + 2;
+                    BinaryPrimitives.WriteUInt32BigEndian(group[4..], (uint)codePoint);
+                    BinaryPrimitives.WriteUInt32BigEndian(group[8..], uint.MaxValue);
+                }
+            }
+        });
+        var font = Font.Load(data);
+
+        Assert.NotEqual(0, codePoint);
+        Assert.Equal(0, font.Face.MapCodePoint(codePoint));
+        Assert.Equal(FontSamples.BoxA, font.Face.MapCodePoint('A'));
+    }
+
+    [Fact]
     public void AManyToOneCharacterMapGivesARangeOneGlyph()
     {
         // Format 13: a "last resort" map, where every character of a range has the same glyph.
@@ -895,7 +923,7 @@ public sealed class FontTests
         var sink = new FontTestSupport.SvgPathSink();
         var budget = new GlyphBudget(FontResourceLimits.Default);
         var accented = table.DecodeWithAccentedGlyphs(data, 0, sink, ref budget);
-        Assert.Equal(new CffAccentedGlyph(120, 180, 65, 194), accented);
+        Assert.Equal(new CffAccentedGlyph(120, 180, 65, 194, Width: null), accented);
         Assert.Equal("M0,0L10,0L10,10L0,0Z", sink.ToString());
 
         sink = new FontTestSupport.SvgPathSink();
@@ -3384,6 +3412,97 @@ public sealed class FontTests
             var original = face.GetCffHintValues(glyph)!;
             var subset = cff.GetHintValues(table, glyph);
             Assert.Equal((original.BlueValues, original.OtherBlues, original.StemSnapH, original.StdHW), (subset.BlueValues, subset.OtherBlues, subset.StemSnapH, subset.StdHW));
+        }
+    }
+
+    [Fact]
+    public void ASubsetWritesTheAccentedCffGlyphsWithTheOutlinesOfTheirComponents()
+    {
+        // The charset gives each glyph the standard string of its index: glyph 34 is A, glyph 124 is grave. Glyph 2 is
+        // made of A (code 65) and grave (code 193) by the deprecated form of endchar, with a width of 250.
+        var cff = new FontCffWriter();
+        for (var i = 0; i < 125; i++)
+        {
+            cff.CharStrings.Add(i switch
+            {
+                2 => new FontCharstring().Op(FontCharstring.EndChar, 250, 100, 200, 65, 193).ToArray(),
+                34 => new FontCharstring().Op(FontCharstring.RMoveTo, 10, 0).Op(FontCharstring.RLineTo, 500, 0, 0, 600, -500, 0).Op(FontCharstring.EndChar).ToArray(),
+                124 => new FontCharstring().Op(FontCharstring.RMoveTo, 20, 700).Op(FontCharstring.RLineTo, 100, 0, 0, 100).Op(FontCharstring.EndChar).ToArray(),
+                _ => new FontCharstring().Op(FontCharstring.EndChar).ToArray(),
+            });
+        }
+
+        var builder = new FontBuilder { CmapFormats = FontCmapFormats.Format4, UnitsPerEm = 1000 };
+        for (var i = 0; i < cff.CharStrings.Count; i++)
+        {
+            builder.AddGlyph(FontGlyph.Empty(500));
+        }
+
+        cff.Apply(builder);
+        var face = Font.Load(builder.Build()).Face;
+        Assert.True(face.TryGetTable(FontTags.Cff, out var original));
+
+        // The subset is CID-keyed: it has no standard encoding, and its glyphs that are not kept are empty
+        var table = FontSubsetter.SubsetCff(face, [2], "Subset");
+        Assert.True(CffFont.Load(table).IsCidKeyed);
+        // The font closes the base character again before the accent: an empty contour, which draws nothing
+        Assert.Equal(GetCffOutline(CffFont.Load(original.Span), 2).Replace("ZZ", "Z", StringComparison.Ordinal), GetCffOutline(CffFont.Load(table), 2));
+        Assert.Equal("M10,0L510,0L510,600L10,600L10,0ZM120,900L220,900L220,1000L120,900Z", GetCffOutline(CffFont.Load(table), 2));
+        Assert.Equal(string.Empty, GetCffOutline(CffFont.Load(table), 34));
+
+        // The charstring has the outlines without the deprecated form of endchar (which the font code rejects), and
+        // starts with the width: 250 (247 142), then rmoveto 10 0 (149 139 21)
+        var budget = new GlyphBudget(FontResourceLimits.Default);
+        CffTable.Read(table).Decode(table, 2, new GlyphBoundsSink(), ref budget);
+        Assert.True(table.AsSpan().IndexOf((byte[])[247, 142, 149, 139, 21]) >= 0);
+
+        static string GetCffOutline(CffFont font, int glyph)
+        {
+            var sink = new FontTestSupport.SvgPathSink();
+            var budget = new GlyphBudget(FontResourceLimits.Default);
+            font.DecodeOutline(glyph, sink, ref budget);
+            return sink.ToString();
+        }
+    }
+
+    [Fact]
+    public void ASubsetWithoutHintingRemovesTheInstructionsOfTheCompositeGlyphs()
+    {
+        // Glyph 3 of the sample is a composite glyph with instructions: its two components, then 3 bytes of instructions
+        var face = Font.Load(FontSamples.Deltas().Build()).Face;
+        var hinted = GetGlyph(FontSubsetter.SubsetTrueType(face, [3], keepHinting: true), 3);
+        var unhinted = GetGlyph(FontSubsetter.SubsetTrueType(face, [3], keepHinting: false), 3);
+        Assert.Equal(0x0100, GetFlags(hinted, 10 + 6) & 0x0100);
+
+        // Flags, glyph and two bytes of arguments; flags, glyph and two words of arguments: 24 bytes, a multiple of 4
+        Assert.HasCount(24, unhinted);
+        Assert.Equal(0, GetFlags(unhinted, 10) & 0x0100);
+        Assert.Equal(0, GetFlags(unhinted, 10 + 6) & 0x0100);
+        Assert.Equal(hinted.AsSpan(0, 16).ToArray(), unhinted.AsSpan(0, 16).ToArray());
+
+        static int GetFlags(byte[] glyph, int position) => BinaryPrimitives.ReadUInt16BigEndian(glyph.AsSpan(position));
+
+        // The subset has no character map, which the font code requires: its tables are read from its directory
+        static byte[] GetGlyph(byte[] font, int glyph)
+        {
+            var glyf = GetTable(font, "glyf");
+            var loca = GetTable(font, "loca");
+            var start = BinaryPrimitives.ReadUInt32BigEndian(loca[(glyph * 4)..]);
+            var end = BinaryPrimitives.ReadUInt32BigEndian(loca[((glyph + 1) * 4)..]);
+            return glyf[(int)start..(int)end].ToArray();
+        }
+
+        static ReadOnlySpan<byte> GetTable(byte[] font, string tag)
+        {
+            var tableCount = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4));
+            for (var i = 0; i < tableCount; i++)
+            {
+                var record = font.AsSpan(12 + (i * 16), 16);
+                if (record[..4].SequenceEqual(Encoding.ASCII.GetBytes(tag)))
+                    return font.AsSpan((int)BinaryPrimitives.ReadUInt32BigEndian(record[8..]), (int)BinaryPrimitives.ReadUInt32BigEndian(record[12..]));
+            }
+
+            throw new InvalidOperationException($"The font has no '{tag}' table.");
         }
     }
 

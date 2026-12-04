@@ -17,7 +17,8 @@ namespace Meziantou.Framework.Fonts;
 /// <item><description>
 /// CFF outlines (<see cref="SubsetCff"/>): a CID-keyed <c>CFF</c> table whose CIDs are the glyph identifiers (OpenType
 /// specification, "CFF"; Adobe Technical Note #5176): the charstrings of the glyphs that are not kept are
-/// <c>endchar</c>, the subroutines are kept whole.
+/// <c>endchar</c>, the subroutines are kept whole, and a glyph made of a base character and an accent by the
+/// deprecated form of <c>endchar</c> is written with the outlines of both.
 /// </description></item>
 /// <item><description>
 /// CFF2 outlines (<see cref="SubsetCff"/>): the same CID-keyed <c>CFF</c> table, with charstrings written from the outlines.
@@ -36,6 +37,7 @@ public static class FontSubsetter
     private const int MoreComponents = 0x0020;
     private const int HasXAndYScale = 0x0040;
     private const int HasTwoByTwo = 0x0080;
+    private const int HasInstructions = 0x0100;
 
     // The components a glyph may reference through every level of composites
     private const int MaxComponents = 65536;
@@ -222,7 +224,7 @@ public static class FontSubsetter
         if (face.Outlines != FontOutlineKind.Cff || !face.TryGetTable(FontTags.Cff, out var table))
             throw new ArgumentException("The face does not have CFF outlines", nameof(face));
 
-        return CffSubsetWriter.Write(table.Span, GetClosure(face, glyphs), fontName);
+        return CffSubsetWriter.Write(table.Span, GetClosure(face, glyphs), fontName, face.Data.Environment);
     }
 
     /// <summary>Writes an sfnt from its tables, sorted by tag, and sets the checksum adjustment of its <c>head</c> table.</summary>
@@ -336,20 +338,7 @@ public static class FontSubsetter
         {
             var flags = BinaryPrimitives.ReadUInt16BigEndian(data[position..]);
             result.Add(BinaryPrimitives.ReadUInt16BigEndian(data[(position + 2)..]));
-            position += 4 + ((flags & ArgumentsAreWords) != 0 ? 4 : 2);
-            if ((flags & HasScale) != 0)
-            {
-                position += 2;
-            }
-            else if ((flags & HasXAndYScale) != 0)
-            {
-                position += 4;
-            }
-            else if ((flags & HasTwoByTwo) != 0)
-            {
-                position += 8;
-            }
-
+            position += GetComponentLength(flags);
             if ((flags & MoreComponents) == 0)
                 break;
         }
@@ -357,7 +346,27 @@ public static class FontSubsetter
         return result;
     }
 
-    /// <summary>Removes the instructions of a simple glyph (the composite glyphs keep theirs: their flags say whether they have some).</summary>
+    /// <summary>Gets the length of a component of a composite glyph: its flags, its glyph, its arguments and its transformation.</summary>
+    private static int GetComponentLength(int flags)
+    {
+        var length = 4 + ((flags & ArgumentsAreWords) != 0 ? 4 : 2);
+        if ((flags & HasScale) != 0)
+        {
+            length += 2;
+        }
+        else if ((flags & HasXAndYScale) != 0)
+        {
+            length += 4;
+        }
+        else if ((flags & HasTwoByTwo) != 0)
+        {
+            length += 8;
+        }
+
+        return length;
+    }
+
+    /// <summary>Removes the instructions of a glyph.</summary>
     private static byte[] RemoveInstructions(ReadOnlySpan<byte> data)
     {
         if (data.Length < 12)
@@ -365,7 +374,7 @@ public static class FontSubsetter
 
         var contours = BinaryPrimitives.ReadInt16BigEndian(data);
         if (contours < 0)
-            return data.ToArray();
+            return RemoveCompositeInstructions(data);
 
         // header, end points of the contours, then the length of the instructions and the instructions
         var instructionsLengthOffset = 10 + (contours * 2);
@@ -381,5 +390,34 @@ public static class FontSubsetter
         data[..instructionsLengthOffset].CopyTo(result);
         data[instructionsEnd..].CopyTo(result.AsSpan(instructionsLengthOffset + 2));
         return result;
+    }
+
+    /// <summary>
+    /// Removes the instructions of a composite glyph: they follow its last component when the flags of a component have
+    /// <c>WE_HAVE_INSTRUCTIONS</c> (OpenType specification, "glyf", "Composite glyph description"). They can call the
+    /// functions and read the control values the subset does not keep, so the flag is cleared and the glyph ends after
+    /// its last component.
+    /// </summary>
+    private static byte[] RemoveCompositeInstructions(ReadOnlySpan<byte> data)
+    {
+        var result = data.ToArray();
+        var position = 10;
+        var hasInstructions = false;
+        while (position + 4 <= result.Length)
+        {
+            var flags = BinaryPrimitives.ReadUInt16BigEndian(result.AsSpan(position));
+            if ((flags & HasInstructions) != 0)
+            {
+                BinaryPrimitives.WriteUInt16BigEndian(result.AsSpan(position), (ushort)(flags & ~HasInstructions));
+                hasInstructions = true;
+            }
+
+            position += GetComponentLength(flags);
+            if ((flags & MoreComponents) == 0)
+                break;
+        }
+
+        // A glyph whose last component is cut keeps its bytes: the readers of the font reject it either way
+        return hasInstructions && position <= result.Length ? result[..position] : result;
     }
 }

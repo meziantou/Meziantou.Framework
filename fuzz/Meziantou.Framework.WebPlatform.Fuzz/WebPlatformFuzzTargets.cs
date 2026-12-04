@@ -251,7 +251,12 @@ public static partial class WebPlatformFuzzTargets
         // text ends in the "double escaped" state ("<!--" then "<script", left open at the end of the input): its end tag
         // does not end it. And the parser drops the line feed that follows a pre, listing or textarea start tag, which the
         // serialization does not add back, so each round trip removes one of the leading line feeds of their text
-        // (https://github.com/whatwg/html/pull/1815): the leading line feeds are removed before the round trips.
+        // (https://github.com/whatwg/html/pull/1815): the leading line feeds are removed before the round trips. And the
+        // selectedcontent element of a select without the multiple attribute that follows an option of the select: its
+        // insertion steps and post-connection steps clone the option selected at that time into it, and the parser then
+        // appends its serialized children (the previous clone) after the new clone, so each round trip adds a copy
+        // (https://html.spec.whatwg.org/multipage/form-elements.html#the-selectedcontent-element; the content model of
+        // selectedcontent is nothing, so such a document is not conforming).
         var markup = document.ToHtml();
         if (!markup.Contains("<plaintext", StringComparison.OrdinalIgnoreCase) && PrepareHtmlRoundTrips(document))
         {
@@ -355,7 +360,8 @@ public static partial class WebPlatformFuzzTargets
         }
 
         // Removes the leading line feeds of the pre, listing and textarea elements, and returns false when a script
-        // element has a text that its end tag does not end. The tree is walked without recursion: it can be deep.
+        // element has a text that its end tag does not end, or when an enabled selectedcontent element of a select without the
+        // multiple attribute follows an option of the select. The tree is walked without recursion: it can be deep.
         static bool PrepareHtmlRoundTrips(Document document)
         {
             var nodes = new Stack<Node>();
@@ -375,6 +381,15 @@ public static partial class WebPlatformFuzzTargets
                             var parsed = HtmlDocumentParser.ParseDocument("<script>" + script + "</script>");
                             if (parsed.Head?.FirstChild?.TextContent != script)
                                 return false;
+
+                            break;
+
+                        case "selectedcontent" when element is HtmlSelectedContentElement { Disabled: false, IsConnected: true } && element.Closest("select") is HtmlSelectElement { IsMultiple: false } select:
+                            foreach (var option in select.GetListOfOptions())
+                            {
+                                if ((option.CompareDocumentPosition(element) & Node.DocumentPositionFollowing) is not 0)
+                                    return false;
+                            }
 
                             break;
                     }

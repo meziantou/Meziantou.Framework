@@ -156,5 +156,7 @@ size gives is rejected before anything is allocated, so a small file that declar
 allocate it. The overloads that take an [ImageConfiguration](cref:Meziantou.Framework.Imaging.ImageConfiguration) reject
 a table larger than its [MaxLiveAllocationBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxLiveAllocationBytes)
 with an [ImageResourceLimitException](cref:Meziantou.Framework.Imaging.ImageResourceLimitException); the others use the
-default limits (512 MiB), which hold every table of the format. Lower the limit when the files come from users.
+default limits (512 MiB), which hold every table of the format. Lower the limit when the files come from users. A
+line holds at most 4,096 characters, so a file without line breaks is never read in memory as one line: a longer comment
+is skipped, and any other longer line throws a `FormatException`.
 

@@ -632,6 +632,41 @@ public sealed class ToneAdjustmentTests
     }
 
     [Fact]
+    public void CubeLut_LongLines_AreNotReadInMemory()
+    {
+        // A comment of any length is skipped; any other line longer than 4,096 characters is an error, before it is read
+        // whole. The longest line that is accepted is a title of 4,094 characters between its quotes
+        var comment = "LUT_1D_SIZE 2\r# " + new string('x', 8_000_000) + "\r0 0 0\r\n1 1 1";
+        var dataWithoutLineBreak = "LUT_1D_SIZE 2\n" + new string('0', 8_000_000);
+        var longestTitle = new string('t', CubeLut.MaxLineLength - 8);
+        Assert.Equal(longestTitle, CubeLut.Parse($"TITLE \"{longestTitle}\"\nLUT_1D_SIZE 2\n0 0 0\n1 1 1\n").Title);
+        var invalid = new[] { (dataWithoutLineBreak, 2), ($"TITLE \"{longestTitle}x\"\nLUT_1D_SIZE 2\n0 0 0\n1 1 1\n", 1), (new string(' ', 5000) + "# indented too far", 1) };
+        foreach (var seekable in (bool?[])[null, true, false])
+        {
+            Assert.Equal(2, Load(comment, seekable).Size);
+            foreach (var (text, line) in invalid)
+            {
+                var exception = Assert.Throws<FormatException>(() => Load(text, seekable));
+                Assert.StartsWith($"Invalid .cube file, line {line}: The line is longer than 4096 characters.", exception.Message);
+            }
+        }
+
+        static CubeLut Load(string text, bool? seekable)
+        {
+            using var stream = seekable is { } value ? new TestInputStream(Encoding.UTF8.GetBytes(text)) { Seekable = value } : null;
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            try
+            {
+                return stream is null ? CubeLut.Parse(text) : CubeLut.Load(stream);
+            }
+            finally
+            {
+                Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 1024 * 1024, "A line was read in memory");
+            }
+        }
+    }
+
+    [Fact]
     public void CubeLut_TextTooShortForItsSize_IsRejectedBeforeTheTableIsAllocated()
     {
         // The largest table takes 192 MiB: a text of a few lines must not allocate it, whether its length is known or not

@@ -368,7 +368,7 @@ public sealed class ToneAdjustmentTests
     [Fact]
     public void ToneCurve_FloatingPointSamples_AreNotClamped()
     {
-        using var image = new Image<RgbaFloat>(2, 1);
+        using var image = new Image<RgbaFloat>(2, 1, new RgbaFloat(0, 0, 0, 1));
         image.Frames[0][0, 0] = new RgbaFloat(4, -0.25f, float.NaN, 0.5f);
         image.Frames[0][1, 0] = new RgbaFloat(0.25f, 1, 0, 2);
         image.ApplyToneCurve(ToneCurve.CreateGamma(2), Ct);
@@ -890,5 +890,27 @@ public sealed class ToneAdjustmentTests
             Assert.Equal(new Rgba64(32768, 32768, 32768, ushort.MaxValue), rgba.Frames[0][x, 0]);
             Assert.Equal(new RgbaFloat(0.5f, 0.5f, 0.5f, 1), floats.Frames[0][x, 0]);
         }
+    }
+
+    [Fact]
+    public void CubeLut_Domain_CornersOfDomainAreLatticePoints()
+    {
+        // The bounds of the domain reach the points of the lattice, where both interpolations give the stored color. The
+        // color (1, 0, 1) is inside a cell of this domain (0.5 and 0.8 of the axes), where the interpolations differ
+        var lut = CubeLut.Parse("LUT_3D_SIZE 2\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 2 1.5 1.25\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 2\n0 1 1\n1 1 1\n");
+        var results = new Dictionary<LutInterpolation, (RgbaFloat Corner, RgbaFloat Inside)>();
+        foreach (var interpolation in (LutInterpolation[])[LutInterpolation.Tetrahedral, LutInterpolation.Trilinear])
+        {
+            using var image = new Image<RgbaFloat>(2, 1, new RgbaFloat(0, 0, 0, 1));
+            image.Frames[0][0, 0] = new RgbaFloat(2, 0, 1.25f, 1);
+            image.Frames[0][1, 0] = new RgbaFloat(1, 0, 1, 1);
+            image.ApplyLut(lut, interpolation, Ct);
+            results[interpolation] = (image.Frames[0][0, 0], image.Frames[0][1, 0]);
+        }
+
+        Assert.Equal(new RgbaFloat(1, 0, 2, 1), results[LutInterpolation.Tetrahedral].Corner);
+        Assert.Equal(new RgbaFloat(1, 0, 2, 1), results[LutInterpolation.Trilinear].Corner);
+        Assert.Equal(1.3f, results[LutInterpolation.Tetrahedral].Inside.B, 1e-6f);
+        Assert.Equal(1.2f, results[LutInterpolation.Trilinear].Inside.B, 1e-6f);
     }
 }

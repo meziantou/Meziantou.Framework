@@ -271,6 +271,53 @@ public sealed class DnssecValidatorTests
     }
 
     [Fact]
+    public async Task ValidateAsync_SecureWildcardNoDataWithNsec()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.WildcardNoDataNsecResponse);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_SecureWildcardNoDataAfterCname()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.CnameToWildcardNoDataResponse);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_BogusWildcardNoDataWhenTheWildcardHasTheType()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.WildcardNoDataForExistingTypeResponse);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidDenialProof);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_SecureWildcardNoDataWithNsec3()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.WildcardNoDataNsec3Response);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_BogusWildcardNoDataWithNsec3WithoutNextCloserProof()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.WildcardNoDataNsec3WithoutNextCloserResponse);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidDenialProof);
+    }
+
+    [Fact]
     public async Task ValidateAsync_SecureNxDomainAfterCname()
     {
         var fixture = DnssecTestFixture.Create();
@@ -586,6 +633,16 @@ public sealed class DnssecValidatorTests
 
         public required DnsResponseMessage CnameToExistingDataResponse { get; init; }
 
+        public required DnsResponseMessage WildcardNoDataNsecResponse { get; init; }
+
+        public required DnsResponseMessage CnameToWildcardNoDataResponse { get; init; }
+
+        public required DnsResponseMessage WildcardNoDataForExistingTypeResponse { get; init; }
+
+        public required DnsResponseMessage WildcardNoDataNsec3Response { get; init; }
+
+        public required DnsResponseMessage WildcardNoDataNsec3WithoutNextCloserResponse { get; init; }
+
         public static DnssecTestFixture Create(bool dsMismatch = false, ushort? exampleKeyFlags = null, WwwDsProof wwwDsProof = WwwDsProof.NsecNoData)
         {
             var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -777,6 +834,24 @@ public sealed class DnssecValidatorTests
             var cnameNoDataWithoutDenialResponse = CreateMessage("alias.example.com", DnsQueryType.MX, [alias, aliasSignature]);
             var cnameToExistingDataResponse = CreateMessage("alias.example.com", DnsQueryType.A, [alias, aliasSignature], [noDataNsec, noDataNsecSignature]);
 
+            // *.wild.example.com has only an A record. Its NSEC covers host.wild.example.com, so it proves both that the
+            // name does not exist and that the wildcard that would answer it has no MX (RFC 4035 section 3.1.3.4).
+            var wildcardNsec = CreateNsec("*.wild.example.com", "z.example.com", [DnsQueryType.A, DnsQueryType.NSEC, DnsQueryType.RRSIG]);
+            var wildcardNsecSignature = CreateSignature([wildcardNsec], DnsQueryType.NSEC, "example.com", exampleKey, exampleRsa, now);
+            var wildcardNoDataNsecResponse = CreateMessage("host.wild.example.com", DnsQueryType.MX, [], [wildcardNsec, wildcardNsecSignature]);
+            var wildAlias = CreateRecord(new DnsCnameRecord { CanonicalName = "host.wild.example.com" }, "wildalias.example.com", DnsQueryType.CNAME);
+            var wildAliasSignature = CreateSignature([wildAlias], DnsQueryType.CNAME, "example.com", exampleKey, exampleRsa, now);
+            var cnameToWildcardNoDataResponse = CreateMessage("wildalias.example.com", DnsQueryType.MX, [wildAlias, wildAliasSignature], [wildcardNsec, wildcardNsecSignature]);
+            var wildcardNoDataForExistingTypeResponse = CreateMessage("host.wild.example.com", DnsQueryType.A, [], [wildcardNsec, wildcardNsecSignature]);
+
+            // The NSEC3 version (RFC 5155 section 8.7): the closest encloser wild3.example.com, the NSEC3 covering the next
+            // closer name host.wild3.example.com, and the NSEC3 of *.wild3.example.com without MX
+            var wild3ClosestEncloser = CreateNsec3("example.com", HashNsec3("wild3.example.com"), Increment(HashNsec3("wild3.example.com")), flags: 0, []);
+            var wild3NextCloser = CreateNsec3("example.com", Decrement(HashNsec3("host.wild3.example.com")), Increment(HashNsec3("host.wild3.example.com")), flags: 0, [DnsQueryType.A, DnsQueryType.RRSIG]);
+            var wild3Wildcard = CreateNsec3("example.com", HashNsec3("*.wild3.example.com"), Increment(HashNsec3("*.wild3.example.com")), flags: 0, [DnsQueryType.A, DnsQueryType.RRSIG]);
+            var wildcardNoDataNsec3Response = CreateSignedMessage("host.wild3.example.com", DnsQueryType.MX, [wild3ClosestEncloser, wild3NextCloser, wild3Wildcard], exampleKey, exampleRsa, now);
+            var wildcardNoDataNsec3WithoutNextCloserResponse = CreateSignedMessage("host.wild3.example.com", DnsQueryType.MX, [wild3ClosestEncloser, wild3Wildcard], exampleKey, exampleRsa, now);
+
             // A genuine wildcard signature (Labels = 2, i.e. "*.example.com") replayed for a name that has real data,
             // with no NSEC proving the queried name is absent.
             var wildcardA = CreateRecord(new DnsARecord { Address = IPAddress.Parse("192.0.2.99") }, "shadowed.example.com", DnsQueryType.A);
@@ -822,6 +897,11 @@ public sealed class DnssecValidatorTests
                 CnameNoDataResponse = cnameNoDataResponse,
                 CnameNoDataWithoutDenialResponse = cnameNoDataWithoutDenialResponse,
                 CnameToExistingDataResponse = cnameToExistingDataResponse,
+                WildcardNoDataNsecResponse = wildcardNoDataNsecResponse,
+                CnameToWildcardNoDataResponse = cnameToWildcardNoDataResponse,
+                WildcardNoDataForExistingTypeResponse = wildcardNoDataForExistingTypeResponse,
+                WildcardNoDataNsec3Response = wildcardNoDataNsec3Response,
+                WildcardNoDataNsec3WithoutNextCloserResponse = wildcardNoDataNsec3WithoutNextCloserResponse,
             };
         }
 

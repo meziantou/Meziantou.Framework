@@ -575,11 +575,56 @@ internal sealed class DnssecValidator
                 return !nsec3.TypeBitMaps.Contains(questionType) && !nsec3.TypeBitMaps.Contains(DnsQueryType.CNAME);
         }
 
+        if (ProvesWildcardNoData(questionName, questionType, nsecRecords, nsec3Records, denialKind))
+            return true;
+
         // RFC 5155 section 8.6: a NODATA proof for a name covered by an opt-out span is only valid for DS queries.
         if (denialKind is DenialKind.Delegation && questionType is DnsQueryType.DS)
             return CoversName(questionName, nsecRecords, nsec3Records, denialKind);
 
         return false;
+    }
+
+    /// <summary>
+    /// Proves a NODATA answered by a wildcard: the name does not exist, and the wildcard at its closest encloser, which
+    /// would answer it, has no record of the type (RFC 4035 section 3.1.3.4, RFC 5155 section 8.7).
+    /// </summary>
+    private static bool ProvesWildcardNoData(string questionName, DnsQueryType questionType, IReadOnlyList<DnsNsecRecord> nsecRecords, IReadOnlyList<DnsNsec3Record> nsec3Records, DenialKind denialKind)
+    {
+        var closestEncloser = GetClosestEncloser(questionName, nsecRecords, nsec3Records);
+        if (closestEncloser is null)
+            return false;
+
+        var wildcard = closestEncloser.Length is 0 ? "*" : "*." + closestEncloser;
+
+        // NSEC: a record covers the name, and the record of the wildcard has neither the type nor CNAME
+        if (nsecRecords.Any(nsec => DnssecCanonicalizer.NsecCovers(nsec.Name, nsec.NextDomainName, questionName)))
+        {
+            foreach (var nsec in nsecRecords)
+            {
+                if (DnssecCanonicalizer.CompareCanonicalNames(nsec.Name, wildcard) is 0)
+                    return HasNeitherTypeNorCname(nsec.TypeBitMaps, questionType);
+            }
+        }
+
+        // NSEC3: a closest encloser proof (a record matches the closest encloser and another covers the next closer
+        // name), and the record of the wildcard has neither the type nor CNAME
+        var nextCloser = GetNextCloserName(questionName, closestEncloser);
+        if (nsec3Records.Any(nsec3 => Nsec3Matches(nsec3, closestEncloser)) && nsec3Records.Any(nsec3 => IsOptOutUsable(nsec3, denialKind) && Nsec3Covers(nsec3, nextCloser)))
+        {
+            foreach (var nsec3 in nsec3Records)
+            {
+                if (Nsec3Matches(nsec3, wildcard))
+                    return HasNeitherTypeNorCname(nsec3.TypeBitMaps, questionType);
+            }
+        }
+
+        return false;
+
+        static bool HasNeitherTypeNorCname(IReadOnlyList<DnsQueryType> types, DnsQueryType type)
+        {
+            return !types.Contains(type) && !types.Contains(DnsQueryType.CNAME);
+        }
     }
 
     /// <summary>

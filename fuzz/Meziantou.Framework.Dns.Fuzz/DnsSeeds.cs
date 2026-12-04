@@ -205,6 +205,11 @@ internal static partial class DnsSeeds
             Record("www.example.com", DnsQueryType.NSEC, new DnsNsecRecordData { NextDomainName = "z.example.com", TypeBitMaps = [DnsQueryType.A, DnsQueryType.RRSIG, DnsQueryType.NSEC] }),
             Record("www.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC, 13, 3, "example.com")),
         ]);
+        var wildcardNoData = CreateResponse("host.wild.example.com", DnsQueryType.MX, [], DnsResponseCode.NoError,
+        [
+            Record("*.wild.example.com", DnsQueryType.NSEC, new DnsNsecRecordData { NextDomainName = "z.example.com", TypeBitMaps = [DnsQueryType.A, DnsQueryType.RRSIG, DnsQueryType.NSEC] }),
+            Record("*.wild.example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC, 13, 4, "example.com")),
+        ]);
 
         yield return Dnssec("positive", positive, chain);
         yield return Dnssec("cname", cname, chain);
@@ -224,6 +229,7 @@ internal static partial class DnsSeeds
         yield return Dnssec("nxdomain-with-answer", nxdomainWithAnswer, chain);
         yield return Dnssec("dname", dname, chain);
         yield return Dnssec("cname-nodata", cnameNoData, chain);
+        yield return Dnssec("wildcard-nodata", wildcardNoData, chain);
     }
 
     public static IEnumerable<FuzzSeed> GetFilterListSeeds()

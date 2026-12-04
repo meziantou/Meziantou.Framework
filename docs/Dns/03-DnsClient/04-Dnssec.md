@@ -111,7 +111,8 @@ A [Secure](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Se
 - An answer synthesized from a wildcard comes with the proof that the queried name does not exist.
 - An NXDOMAIN or NODATA answer comes with the NSEC or NSEC3 records that prove it. When the answer section has a CNAME
   or DNAME chain that does not end with the RRset of the question type, the NXDOMAIN or NODATA is proven for the last
-  name of the chain. An NXDOMAIN response whose answer section answers the question is Bogus.
+  name of the chain. An NXDOMAIN response whose answer section answers the question is Bogus. A NODATA for a name that
+  only a wildcard answers proves that the name does not exist and that the wildcard has no record of the type.
 - The authority and additional sections are not covered, except for the NSEC and NSEC3 records of the proofs: the NS
   records of a referral and the glue addresses are not validated.
 

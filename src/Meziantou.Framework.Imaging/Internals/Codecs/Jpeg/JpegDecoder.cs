@@ -407,6 +407,16 @@ internal sealed class JpegDecoder : JpegDecodeObserver, IPartialFrameRenderer
         }
     }
 
+    /// <summary>Gets the number of bytes of the reference of a component of a hierarchical image: 16-bit samples.</summary>
+    /// <exception cref="ImageResourceLimitException">The reference cannot be held in one buffer.</exception>
+    internal static int GetReferenceLength(int width, int height, ImageResourceLimits limits)
+    {
+        if (!CheckedSizes.TryMultiply((long)width * height, sizeof(ushort), out var length) || length > CheckedSizes.MaxBufferLength)
+            throw CheckedSizes.CreateOverflowException(limits);
+
+        return (int)length;
+    }
+
     /// <summary>
     /// Ends a frame of a hierarchical image: every component must be decoded; the coefficients of a progressive frame are
     /// transformed into full planes, and the samples become the reference of the next frame (see the remarks of the class).
@@ -450,7 +460,7 @@ internal sealed class JpegDecoder : JpegDecodeObserver, IPartialFrameRenderer
             {
                 var component = _components[i];
                 var (width, height) = (component.CodedWidth, component.CodedHeight);
-                var buffer = references[i] = _context.Scope.Rent(checked(width * height * sizeof(ushort)), AllocationKind.DecoderState, clear: false);
+                var buffer = references[i] = _context.Scope.Rent(GetReferenceLength(width, height, _context.Limits), AllocationKind.DecoderState, clear: false);
                 sizes[i] = (width, height);
                 var reference = unsafe(MemoryMarshal.Cast<byte, ushort>(buffer.RawBuffer.AsSpan(0, width * height * sizeof(ushort))));
                 var previous = _references.Length == 0 ? default : unsafe(MemoryMarshal.Cast<byte, ushort>(_references[i]!.RawBuffer.AsSpan()));

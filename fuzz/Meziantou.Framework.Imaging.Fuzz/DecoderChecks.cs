@@ -20,7 +20,8 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// options agree with the load (DecoderChecks.Options.cs).</description></item>
 /// </list>
 /// The way the reader reads (short reads, a destination image, the refinements of the frames, the poster) depends on the length
-/// of the input.
+/// of the input. Half of the inputs, chosen by the parity of their bytes, are also decoded with the default limits of the sizes
+/// and a small live-allocation limit (<see cref="CheckLargeSizes"/>).
 /// </summary>
 internal static partial class DecoderChecks
 {
@@ -40,6 +41,26 @@ internal static partial class DecoderChecks
             MaxMetadataBytes = 1 << 20,
             MaxLiveAllocationBytes = 96L << 20,
         },
+    };
+
+    // The default limits of the sizes, which the tight limits stop long before: a mutated size reaches the arithmetic of the
+    // strides, the offsets and the buffer lengths, and fails at the live-allocation charge instead of allocating
+    private static readonly ImageConfiguration LargeSizeConfiguration = new()
+    {
+        Limits = new ImageResourceLimits
+        {
+            MaxEncodedBytes = 1 << 20,
+            MaxMetadataBytes = 1 << 20,
+            MaxLiveAllocationBytes = 16L << 20,
+        },
+    };
+
+    private static readonly ImageDecodeOptions LargeSizeDecodeOptions = new()
+    {
+        Configuration = LargeSizeConfiguration,
+        Conversion = new PixelConversionOptions { DiscardIncompatibleColorProfile = true, OutOfRangeSamples = OutOfRangeSampleHandling.Clip },
+        CmykConversion = CmykConversionOptions.Default,
+        CieLabConversion = CieLabConversionOptions.Default,
     };
 
     // Floating-point samples outside [0, 1] are clipped, so that the Rgba64 loads and the readers still compare them. The
@@ -169,6 +190,48 @@ internal static partial class DecoderChecks
         if (detected == ImageFormat.OpenExr)
         {
             CheckOpenExrOptions(input, eager);
+        }
+
+        var parity = 0;
+        foreach (var value in input)
+        {
+            parity ^= value;
+        }
+
+        if ((parity & 1) == 0)
+        {
+            CheckLargeSizes(input);
+        }
+    }
+
+    /// <summary>
+    /// Decodes an input with the default limits of the sizes and a small live-allocation limit: only documented exceptions, a
+    /// failed header identification means no load succeeds, and a load has the size of the identification.
+    /// </summary>
+    private static void CheckLargeSizes(byte[] input)
+    {
+        var header = Run(() => Image.Identify(input, new ImageIdentifyOptions { Configuration = LargeSizeConfiguration, Mode = ImageIdentifyMode.Header }));
+        _ = Run(() => Image.Identify(input, new ImageIdentifyOptions { Configuration = LargeSizeConfiguration, Mode = ImageIdentifyMode.FullScan }));
+        var eager = Run(() =>
+        {
+            using var image = Image.Load(input, LargeSizeDecodeOptions);
+            return DecodedSummary.Capture(image);
+        });
+        var typed = Run(() =>
+        {
+            using var image = Image.Load<Rgba64>(input, LargeSizeDecodeOptions);
+            return DecodedSummary.Capture(image);
+        });
+        foreach (var (name, outcome) in new[] { ("load", eager), ("Rgba64 load", typed) })
+        {
+            if (header.Exception is not null)
+            {
+                FuzzAssert.False(outcome.Succeeded, $"With the default size limits, the header identification fails ({Describe(header.Exception)}) but the {name} succeeds");
+            }
+            else if (outcome.Value is { } decoded)
+            {
+                FuzzAssert.True(header.Value!.Width == decoded.Width && header.Value.Height == decoded.Height, $"With the default size limits, the header identification ({Describe(header.Value)}) disagrees with the {name} ({decoded})");
+            }
         }
     }
 

@@ -31,7 +31,8 @@ namespace Meziantou.Framework.Imaging;
 /// the specification fits in) is an <see cref="ImageResourceLimitException"/>. The table grows with the lines that are
 /// read (less than twice its size while it is read, one and a half times for the largest), so that a text that declares a large table but does not hold
 /// its lines does not allocate it; a text, or a seekable stream, too short for the lines its size gives is rejected before
-/// the table is allocated.
+/// the table is allocated. A line holds at most 4,096 characters, so that a text without line breaks is not read in memory
+/// as one line: a longer comment is skipped, and any other longer line is an error.
 /// </para>
 /// </remarks>
 public sealed class CubeLut
@@ -44,6 +45,9 @@ public sealed class CubeLut
 
     /// <summary>The number of points the table is first allocated for: it doubles as the lines are read, up to the size of the table.</summary>
     private const int InitialCapacity = 4096;
+
+    /// <summary>The largest number of characters of a line, except a comment: a valid line is much shorter, even its title.</summary>
+    internal const int MaxLineLength = 4096;
 
     private readonly float[] _values;
     private readonly double[] _domainMin;
@@ -168,13 +172,14 @@ public sealed class CubeLut
         long consumed = 0;
         Span<double> numbers = stackalloc double[3];
         Span<double> range = stackalloc double[2];
-        while (reader.ReadLine() is { } line)
+        var lines = new LineReader(reader);
+        while (lines.TryReadLine(lineNumber + 1, out var line, out var lineLength))
         {
             lineNumber++;
 
             // At least one character of line break, except after the last line
-            consumed += line.Length + 1L;
-            var content = line.AsSpan().Trim();
+            consumed += lineLength + 1L;
+            var content = line.Trim();
             if (content.IsEmpty || content[0] == '#')
                 continue;
 
@@ -321,4 +326,89 @@ public sealed class CubeLut
 
     private static FormatException Error(int lineNumber, string message)
         => new(string.Create(CultureInfo.InvariantCulture, $"Invalid .cube file, line {lineNumber}: {message}"));
+
+    /// <summary>
+    /// Reads the lines of a text (ended by <c>\r</c>, <c>\n</c> or <c>\r\n</c>, as <see cref="TextReader.ReadLine"/> does) without
+    /// holding more than <see cref="MaxLineLength"/> characters of a line: a longer comment is skipped, and any other longer
+    /// line is an error.
+    /// </summary>
+    private sealed class LineReader(TextReader reader)
+    {
+        private readonly char[] _buffer = new char[4096];
+        private readonly char[] _line = new char[MaxLineLength];
+        private int _position;
+        private int _count;
+        private bool _end;
+
+        /// <summary>Reads the next line.</summary>
+        /// <param name="lineNumber">The number of the line, for the error.</param>
+        /// <param name="line">The characters of the line, the first <see cref="MaxLineLength"/> of a longer comment.</param>
+        /// <param name="length">The number of characters of the line, without its line break.</param>
+        /// <returns><see langword="false"/> at the end of the text.</returns>
+        public bool TryReadLine(int lineNumber, out ReadOnlySpan<char> line, out long length)
+        {
+            var stored = 0;
+            length = 0;
+            var started = false;
+            var skipped = false;
+            while (true)
+            {
+                if (_position == _count && !Fill())
+                {
+                    if (!started)
+                    {
+                        line = default;
+                        return false;
+                    }
+
+                    break;
+                }
+
+                started = true;
+                var available = _buffer.AsSpan(_position, _count - _position);
+                var index = available.IndexOfAny('\r', '\n');
+                var chunk = index < 0 ? available : available[..index];
+                length += chunk.Length;
+                if (!skipped)
+                {
+                    var copied = Math.Min(chunk.Length, _line.Length - stored);
+                    chunk[..copied].CopyTo(_line.AsSpan(stored));
+                    stored += copied;
+                    if (copied < chunk.Length)
+                    {
+                        if (_line.AsSpan().TrimStart() is not ['#', ..])
+                            throw Error(lineNumber, string.Create(CultureInfo.InvariantCulture, $"The line is longer than {MaxLineLength} characters."));
+
+                        skipped = true;
+                    }
+                }
+
+                _position += chunk.Length;
+                if (index >= 0)
+                {
+                    // A carriage return followed by a line feed ends one line
+                    if (_buffer[_position++] == '\r' && (_position < _count || Fill()) && _buffer[_position] == '\n')
+                    {
+                        _position++;
+                    }
+
+                    break;
+                }
+            }
+
+            line = _line.AsSpan(0, stored);
+            return true;
+        }
+
+        private bool Fill()
+        {
+            if (_end)
+                return false;
+
+            _position = 0;
+            _count = reader.Read(_buffer);
+            _end = _count == 0;
+            return !_end;
+        }
+    }
 }

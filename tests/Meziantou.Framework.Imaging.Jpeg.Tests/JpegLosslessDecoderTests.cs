@@ -900,6 +900,18 @@ public sealed class JpegLosslessDecoderTests
     }
 
     [Fact]
+    public void TheReferenceOfALargeHierarchicalFrameIsAResourceLimitNotAnOverflow()
+    {
+        // The limits can be raised above the size of one buffer: a 33000x33000 frame has samples of 1 byte that fit, but
+        // its 16-bit reference does not
+        var limits = new ImageResourceLimits { MaxLiveAllocationBytes = long.MaxValue / 2 };
+        Assert.Equal(2 * 13 * 9, JpegDecoder.GetReferenceLength(13, 9, limits));
+        var exception = Assert.Throws<ImageResourceLimitException>(() => JpegDecoder.GetReferenceLength(33000, 33000, limits));
+        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+        Assert.Throws<ImageResourceLimitException>(() => JpegDecoder.GetReferenceLength(int.MaxValue, int.MaxValue, limits));
+    }
+
+    [Fact]
     public void ARegionOfALosslessJpegLsOrHierarchicalImageHasThePixelsOfTheWholeImage()
     {
         // Frames without blocks write the area of the samples they decode, for every precision and sampling

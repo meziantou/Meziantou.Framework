@@ -39,7 +39,9 @@ internal sealed class LzmaDecoder : IDisposable
     private const int LenMid = LenLow + (LzmaConstants.NumPosStatesMax << LzmaConstants.LenNumLowBits);
     private const int LenHigh = LenMid + (LzmaConstants.NumPosStatesMax << LzmaConstants.LenNumMidBits);
 
+    // Rented: with lc = 8 and lp = 4, the literal coders alone take 6 MB, whatever the length of the data
     private ushort[] _probs = [];
+    private int _probsLength;
     private int _lc;
     private uint _lpMask;
     private uint _posMask;
@@ -104,10 +106,13 @@ internal sealed class LzmaDecoder : IDisposable
         _lpMask = (1u << lp) - 1;
         _posMask = (1u << pb) - 1;
         var count = Literal + (0x300 << (lc + lp));
-        if (_probs.Length != count)
+        if (_probs.Length < count)
         {
-            _probs = new ushort[count];
+            ReturnProbabilities();
+            _probs = ArrayPool<ushort>.Shared.Rent(count);
         }
+
+        _probsLength = count;
     }
 
     /// <summary>Decodes the lc/lp/pb byte of the LZMA properties.</summary>
@@ -129,7 +134,7 @@ internal sealed class LzmaDecoder : IDisposable
     /// <summary>Resets the probabilities, the state and the repeated distances.</summary>
     public void ResetState()
     {
-        _probs.AsSpan().Fill((ushort)(BitModelTotal >> 1));
+        _probs.AsSpan(0, _probsLength).Fill((ushort)(BitModelTotal >> 1));
         _state = 0;
         _rep0 = _rep1 = _rep2 = _rep3 = 0;
         _remainLen = 0;
@@ -565,6 +570,17 @@ internal sealed class LzmaDecoder : IDisposable
         {
             ArrayPool<byte>.Shared.Return(_window);
             _window = [];
+        }
+
+        ReturnProbabilities();
+    }
+
+    private void ReturnProbabilities()
+    {
+        if (_probs.Length > 0)
+        {
+            ArrayPool<ushort>.Shared.Return(_probs);
+            _probs = [];
         }
     }
 }

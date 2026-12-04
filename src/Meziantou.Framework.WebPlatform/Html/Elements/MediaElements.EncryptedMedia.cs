@@ -5,12 +5,6 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 // encrypted frames of an attached media source.
 public partial class HtmlMediaElement
 {
-    /// <summary>
-    /// The event types of the event handlers that Encrypted Media Extensions add to the media elements (both content and IDL
-    /// attributes): Trusted Types and the Sanitizer API treat their content attributes as the other event handlers.
-    /// </summary>
-    internal static IReadOnlyList<string> EncryptedMediaEventHandlerTypes { get; } = ["encrypted", "waitingforkey"];
-
     private MediaKeys? _mediaKeys;
     private bool _attachingMediaKeys;
 

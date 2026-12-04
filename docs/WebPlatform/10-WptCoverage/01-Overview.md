@@ -50,10 +50,10 @@ The features of `REQUIRES`:
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 28,485 | 30,265 | 78 | 94% |
-| [Tentative](#tentative-tests) | 1,785 | 3,084 | 172 | 61% |
+| [Tentative](#tentative-tests) | 1,787 | 3,084 | 172 | 61% |
 | [Reftests](#reftests) | 28,970 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,396** | **65,315** | **322** | **94%** |
+| **All** | **61,398** | **65,315** | **322** | **94%** |
 
 ## Failure reasons
 
@@ -61,7 +61,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 105
 - **TEST BUG**: 1,153
-- **NOT IMPLEMENTED**: 2,465
+- **NOT IMPLEMENTED**: 2,463
 - **REQUIRES**: 181
   - `layout`: 21
   - `media`: 16
@@ -565,7 +565,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`svg-aam`](svg-aam.md#tentative-tests) | 0 | 2 | 0 | 0% |
 | [`touch-events`](touch-events.md#tentative-tests) | 1 | 2 | 0 | 50% |
 | [`trust-tokens`](trust-tokens.md#tentative-tests) | 0 | 3 | 0 | 0% |
-| [`trusted-types`](trusted-types.md#tentative-tests) | 6 | 9 | 0 | 67% |
+| [`trusted-types`](trusted-types.md#tentative-tests) | 8 | 9 | 0 | 89% |
 | [`uievents`](uievents.md#tentative-tests) | 1 | 3 | 0 | 33% |
 | [`urlpattern`](urlpattern.md#tentative-tests) | 3 | 3 | 0 | 100% |
 | [`wai-aria`](wai-aria.md#tentative-tests) | 8 | 14 | 0 | 57% |
@@ -587,7 +587,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 3 | 8 | 0 | 38% |
 | [`xhr`](xhr.md#tentative-tests) | 2 | 2 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 2 | 2 | 0 | 100% |
-| **Total (166 sections)** | **1,785** | **3,084** | **172** | **61%** |
+| **Total (166 sections)** | **1,787** | **3,084** | **172** | **61%** |
 
 ## Reftests
 

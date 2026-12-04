@@ -54,6 +54,32 @@ public sealed class SanitizerTests
         Assert.Equal("<p>a</p>", container.InnerHtml);
     }
 
+    [Theory]
+    [InlineData("animate", "onbegin")]
+    [InlineData("animate", "onend")]
+    [InlineData("animate", "onrepeat")]
+    [InlineData("set", "onbegin")]
+    [InlineData("animateMotion", "onend")]
+    [InlineData("animateTransform", "onrepeat")]
+    public void SetHtmlRemovesSvgAnimationEventHandlersFromCustomConfiguration(string element, string attribute)
+    {
+        var container = CreateContainer();
+        container.SetHtml($"<svg><{element} {attribute}=\"alert(1)\" dur=\"1s\"></{element}></svg>", new SetHtmlOptions { Sanitizer = new SanitizerConfig() });
+        Assert.Equal($"<svg><{element} dur=\"1s\"></{element}></svg>", container.InnerHtml);
+    }
+
+    [Fact]
+    public void SetHtmlRemovesSvgAnimationEventHandlersFromAllowedAttributes()
+    {
+        var container = CreateContainer();
+        container.SetHtml("<svg><set onbegin=\"alert(1)\" onend=\"alert(2)\" onrepeat=\"alert(3)\" to=\"1\"></set></svg>", new SetHtmlOptions
+        {
+            Sanitizer = new SanitizerConfig { Attributes = ["onbegin", "onend", "onrepeat", "to"] },
+        });
+
+        Assert.Equal("<svg><set to=\"1\"></set></svg>", container.InnerHtml);
+    }
+
     [Fact]
     public void ReplaceWithChildren()
     {

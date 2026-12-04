@@ -307,6 +307,7 @@ public sealed class EditingPlaintextOnlyTests : IDisposable
     [InlineData("foo []bar", "Select", "foo Selectbar")]
     // The content that runs scripts, the comments and the elements of the head are removed
     [InlineData("A[]B", "<meta charset=\"utf-8\"><style>b { color: red }</style><!--StartFragment--><b onclick=\"alert(1)\">x</b><script>alert(2)</script><a href=\"javascript:alert(3)\">y</a><!--EndFragment-->", "A<b>x</b><a>y</a>B")]
+    [InlineData("A[]B", "<svg><animate onbegin=\"alert(1)\" onend=\"alert(2)\" onrepeat=\"alert(3)\" dur=\"1s\"></animate></svg>", "A<svg><animate dur=\"1s\"></animate></svg>B")]
     public void Paste_InRichText_PastesTheHtml(string html, string clipboardHtml, string expected)
     {
         var (document, host) = Load(html, contentEditable: "true");

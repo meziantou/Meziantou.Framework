@@ -212,16 +212,10 @@ internal static class TrustedTypesAlgorithms
     /// Whether the attribute is the name of an event handler content attribute
     /// (https://html.spec.whatwg.org/multipage/webappapis.html#event-handler-content-attributes). The specification does not
     /// define the list (https://github.com/w3c/trusted-types/issues/520): the event handlers of the elements (including the
-    /// ones of body and frameset forwarded to the window) are used, whatever the element.
+    /// ones of body and frameset forwarded to the window, of the media elements and of the SVG animation elements) are used,
+    /// whatever the element.
     /// </summary>
-    private static bool IsEventHandlerContentAttribute(string attribute)
-    {
-        if (attribute.Length <= 2 || !attribute.StartsWith("on", StringComparison.Ordinal))
-            return false;
-
-        var type = attribute[2..];
-        return EventHandlerNames.Elements.Contains(type) || EventHandlerNames.WindowReflecting.Contains(type) || HtmlMediaElement.EncryptedMediaEventHandlerTypes.Contains(type, StringComparer.Ordinal);
-    }
+    private static bool IsEventHandlerContentAttribute(string attribute) => EventHandlerContentAttributes.IsEventHandlerContentAttribute(attribute);
 
     /// <summary>The element interface for a local name and a namespace (https://dom.spec.whatwg.org/#concept-element-interface), restricted to the interfaces of the Trusted Types tables.</summary>
     public static TrustedTypesElementInterface GetElementInterface(string localName, string? @namespace) => (@namespace, localName) switch

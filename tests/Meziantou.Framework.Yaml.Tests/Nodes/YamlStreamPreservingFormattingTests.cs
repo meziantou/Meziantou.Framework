@@ -25,6 +25,38 @@ public sealed class YamlStreamPreservingFormattingTests
         Assert.HasCount(2, Assert.IsType<YamlMapping>(reloaded[1]));
     }
 
+    // The empty item starts right after the '-': the space written before the new value moves its lines one column right
+    [Theory]
+    [InlineData("- \n- x\n", "- k: v\n  l: w\n- x\n")]
+    [InlineData("-\n- x\n", "- k: v\n  l: w\n- x\n")]
+    [InlineData("- # c\n- x\n", "- k: v\n  l: w # c\n- x\n")]
+    public void EmptySequenceItem_ReplacedByABlockMapping_IndentsItsEntriesAfterTheDash(string yaml, string expected)
+    {
+        var stream = Load(yaml);
+        var sequence = (YamlSequence)stream[0].Contents!;
+        sequence[0] = new YamlMapping { { new YamlValue("k"), new YamlValue("v") }, { new YamlValue("l"), new YamlValue("w") } };
+        var text = stream.ToStringPreservingFormatting();
+        Assert.Equal(expected, text);
+        var reloaded = (YamlSequence)Load(text)[0].Contents!;
+        Assert.HasCount(2, Assert.IsType<YamlMapping>(reloaded[0]));
+    }
+
+    // The items are replaced in place: the empty item becomes the compact mapping, whose added entry follows its first one
+    [Fact]
+    public void EmptySequenceItem_ReplacedByACompactMappingAfterARemovedItem_IndentsItsEntriesAfterTheDash()
+    {
+        var stream = Load("- |\n x\n- \n- one: t\n");
+        var sequence = (YamlSequence)stream[0].Contents!;
+        ((YamlMapping)sequence[2]).Add(new YamlValue("added"), new YamlValue("value"));
+        sequence.RemoveAt(0);
+        sequence.Add(new YamlValue("last"));
+
+        var text = stream.ToStringPreservingFormatting();
+        Assert.Equal("- null\n- one: t\n  added: value\n- last\n", text);
+        var reloaded = (YamlSequence)Load(text)[0].Contents!;
+        Assert.HasCount(2, Assert.IsType<YamlMapping>(reloaded[1]));
+    }
+
     [Fact]
     public void ChangedTagDirectives_AreWritten()
     {

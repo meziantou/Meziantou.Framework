@@ -915,8 +915,13 @@ internal static class YamlSourceEditor
         }
         else
         {
-            text = Emit(value, ColumnOf(source, snapshot.Start), inFlow: false);
-            if (end == start && (start == 0 || source[start - 1] is not (' ' or '\t' or '\n' or '\r')))
+            // An empty value can start right after its indicator: the space that separates the new value from it moves the
+            // value one column to the right. The lines of a block collection are indented to that column, or they would be
+            // read as the next node of the parent, such as an item of a sequence.
+            var needsSpace = end == start && (start == 0 || source[start - 1] is not (' ' or '\t' or '\n' or '\r'));
+            var valueColumn = ColumnOf(source, snapshot.Start);
+            text = Emit(value, needsSpace && isBlockCollection ? valueColumn + 1 : valueColumn, inFlow: false);
+            if (needsSpace)
             {
                 text = " " + text;
             }

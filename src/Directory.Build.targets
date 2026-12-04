@@ -100,6 +100,38 @@
     <SupportedPlatform Include="browser" />
   </ItemGroup>
 
+  <!-- A package that uses the internals of a referenced project only works with the version it was built with: the internals
+       change without notice between versions. The dependencies on the referenced projects that grant InternalsVisibleTo to
+       this assembly are packed with an exact version range ([x.y.z]) instead of a minimum version. -->
+  <Target Name="_GetInternalsVisibleToAssemblies" Returns="@(_InternalsVisibleToAssembly)">
+    <ItemGroup>
+      <_InternalsVisibleToAssembly Include="$(MSBuildProjectFullPath)" InternalsVisibleToAssembly="%(InternalsVisibleTo.Identity)" Condition="'@(InternalsVisibleTo)' != ''" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_UseExactVersionsForProjectReferencesGrantingInternals"
+          AfterTargets="_GetProjectReferenceVersions"
+          Condition="'@(_ProjectReferencesWithVersions)' != ''">
+    <MSBuild Projects="@(_ProjectReferencesWithVersions)"
+             Targets="_GetInternalsVisibleToAssemblies"
+             SkipNonexistentTargets="true"
+             SkipNonexistentProjects="true"
+             Properties="BuildProjectReferences=false;">
+      <Output TaskParameter="TargetOutputs" ItemName="_ProjectReferenceInternalsVisibleTo" />
+    </MSBuild>
+
+    <ItemGroup>
+      <_ProjectReferenceGrantingInternals Include="@(_ProjectReferenceInternalsVisibleTo)" Condition="'%(_ProjectReferenceInternalsVisibleTo.InternalsVisibleToAssembly)' == '$(AssemblyName)'" />
+      <_ProjectReferenceNotGrantingInternals Include="@(_ProjectReferencesWithVersions)" Exclude="@(_ProjectReferenceGrantingInternals)" />
+      <_ProjectReferenceWithExactVersion Include="@(_ProjectReferencesWithVersions)" Exclude="@(_ProjectReferenceNotGrantingInternals)" />
+      <_ProjectReferenceWithExactVersion>
+        <ProjectVersion>[%(ProjectVersion)]</ProjectVersion>
+      </_ProjectReferenceWithExactVersion>
+      <_ProjectReferencesWithVersions Remove="@(_ProjectReferenceWithExactVersion)" />
+      <_ProjectReferencesWithVersions Include="@(_ProjectReferenceWithExactVersion)" />
+    </ItemGroup>
+  </Target>
+
   <!-- The embedded resources that set Compression="Deflate" are compressed by the build -->
   <Import Project="$(MSBuildThisFileDirectory)../eng/CompressedEmbeddedResources.targets" />
 </Project>

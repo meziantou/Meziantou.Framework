@@ -168,6 +168,8 @@ public sealed partial record BrowsingContextOptions
     /// selection, the ready states, the events, <c>play()</c>, seeking...) but never decodes audio or video by itself. The
     /// default is null: the media elements have no media resource (nothing is fetched, no media event is fired,
     /// <c>canPlayType()</c> returns the empty string and <c>play()</c> is rejected with a <c>NotSupportedError</c>).
+    /// <see cref="Media.MetadataMediaBackend.Instance"/> reads the metadata of the common containers (MP4, WebM, Ogg, WAVE,
+    /// MP3, FLAC, AAC) without decoding them: the elements load and play their resources, with no video frame and no audio.
     /// </summary>
     public Media.MediaBackend? MediaBackend { get; init; }
 

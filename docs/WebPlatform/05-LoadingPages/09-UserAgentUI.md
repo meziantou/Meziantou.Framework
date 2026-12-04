@@ -454,7 +454,8 @@ in .NET), `document.exitPictureInPicture()`, `document.pictureInPictureElement`,
 `:picture-in-picture` pseudo-class. The library applies the rules of the specification:
 
 - The video needs its metadata and a video track, so the browsing context needs a
-  [media backend](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaBackend).
+  [media backend](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaBackend), such as the one that
+  reads the metadata of the files (see [Audio and video](12-AudioAndVideo.md)).
 - The `picture-in-picture` permissions policy feature (allowed everywhere by default) must allow it: otherwise the request
   fails with a `SecurityError` and a violation is reported.
 - When no video of the document is in Picture-in-Picture, the request needs a transient activation, which it consumes.

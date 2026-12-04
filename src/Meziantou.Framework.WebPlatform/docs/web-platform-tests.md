@@ -169,9 +169,9 @@
   test page is given to the library as the response of a navigation (no request is sent): its `Accept-CH` header opts
   its origin in, but its `Critical-CH` header cannot restart the navigation.
 - The media elements use the media backend of the runner (`Runner/WptMediaBackend.cs`, `BrowsingContextOptions.MediaBackend`,
-  see [Media elements](browsing-context.md#media-elements)), which decodes nothing: it recognizes the media files of the
-  test suite by the signature of their container (`Runner/WptMediaContainer.cs`: WebM/Matroska, MP4, Ogg, WAV, MP3, FLAC,
-  AAC), reads their duration, their tracks and the size of their video (including the changes of the size of the VP8, VP9
+  see [Media elements](browsing-context.md#media-elements)), which decodes nothing: it is the `MetadataMediaBackend` of
+  the library, which recognizes the media files by the signature of their container (`Media/Containers/MediaContainer.cs`:
+  WebM/Matroska, MP4, Ogg, WAV, MP3, FLAC, AAC), reads their duration, their tracks and the size of their video (including the changes of the size of the VP8, VP9
   and H.264 key frames), answers `canPlayType()` as a browser that plays these containers and their usual codecs, plays the
   resources with the virtual clock (the default playback of `MediaPlayer`) and gives opaque black frames of the size of the
   video: the tests that compare the pixels of the decoded frames fail. The frames of the two videos of the test suite
@@ -181,7 +181,7 @@
   arrives over time) only has its metadata (`HAVE_METADATA`). The media files are served with the MIME type of their
   extension, and the status of `pipe=status()` applies to the media resources.
 - The backend also parses the byte streams of the [Media Source Extensions](browsing-context.md#media-source-extensions)
-  (`Runner/WptMediaContainer.Segments.cs`, `MediaBackend.CreateSegmentParser()`): the ISO BMFF streams (an initialization
+  (`Media/Containers/MediaContainer.Segments.cs`, `MediaBackend.CreateSegmentParser()`): the ISO BMFF streams (an initialization
   segment is a `moov` box; a media segment is a `moof` box and its `mdat` box, whose samples give the decode timestamps,
   the composition offsets, the durations and the sync sample flags; the empty edits and the media time of the edit list
   shift the timestamps; an unknown top-level box is an error), the WebM streams (the EBML header up to the `Tracks`

@@ -1,5 +1,7 @@
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
+using Meziantou.Framework.WebPlatform.Media;
+using Meziantou.Framework.WebPlatform.Tests.Scripting;
 using Meziantou.Framework.Imaging;
 
 namespace Meziantou.Framework.WebPlatform.Imaging.Tests;
@@ -228,6 +230,168 @@ public sealed class ScreenshotTests : IDisposable
         using var screenshot = context.TakeScreenshot();
         Assert.Equal(Colors.White, screenshot.GetPixel(5, 5));
         Assert.Equal(Colors.Blue, screenshot.GetPixel(25, 15));
+    }
+
+    [Fact]
+    public void Video_MetadataBackendPaintsThePosterWhilePlaying()
+    {
+        // The metadata backend gives no frame: the poster frame stays painted after the metadata is read, while the video
+        // plays, and once it ended (the show poster flag is cleared by play())
+        _pages.Resources["/poster.png"] = (TestPages.CreatePng(2, 1, Colors.Red, Colors.Lime), "image/png");
+        _pages.Resources["/movie.webm"] = (CreateWebM(), "video/webm");
+        var context = _pages.Load("<video src=movie.webm poster=poster.png style='width: 100px; height: 50px; object-fit: fill'></video>", mediaBackend: MetadataMediaBackend.Instance);
+        var video = (HtmlVideoElement)context.Document.QuerySelector("video")!;
+        Advance(context, 0.1);
+        Assert.Equal((HtmlMediaElement.HaveEnoughData, 64u, 48u), (video.ReadyState, video.VideoWidth, video.VideoHeight));
+        AssertPoster();
+
+        _ = video.Play();
+        Advance(context, 1);
+        Assert.False(video.Paused);
+        AssertPoster();
+
+        Advance(context, 2);
+        Assert.True(video.Ended);
+        AssertPoster();
+
+        void AssertPoster()
+        {
+            using var screenshot = context.TakeScreenshot();
+            Assert.Equal(Colors.Red, screenshot.GetPixel(10, 25));
+            Assert.Equal(Colors.Lime, screenshot.GetPixel(90, 25));
+        }
+    }
+
+    [Fact]
+    public void Video_MetadataBackendWithoutPosterPaintsNothing()
+    {
+        // The box has the natural size of the video, and nothing is painted in it
+        _pages.Resources["/movie.webm"] = (CreateWebM(), "video/webm");
+        var context = _pages.Load("<video src=movie.webm style='background: transparent'></video>", mediaBackend: MetadataMediaBackend.Instance);
+        var video = (HtmlVideoElement)context.Document.QuerySelector("video")!;
+        Advance(context, 0.1);
+        _ = video.Play();
+        Advance(context, 0.5);
+        Assert.Equal("64px", context.Document.DefaultView!.GetComputedStyle(video).GetPropertyValue("width"));
+        Assert.Equal("48px", context.Document.DefaultView!.GetComputedStyle(video).GetPropertyValue("height"));
+
+        using var screenshot = context.TakeScreenshot();
+        Assert.Equal(Colors.White, screenshot.GetPixel(30, 20));
+    }
+
+    [Fact]
+    public void Video_MetadataBackendHasNoFrameToDraw()
+    {
+        // drawImage() draws nothing, and createImageBitmap() is rejected: the video has no frame
+        _pages.Resources["/movie.webm"] = (CreateWebM(), "video/webm");
+        using var engine = TestScriptEngines.CreateDisposable();
+        var context = _pages.Load("""
+            <video src=movie.webm></video><canvas width=10 height=10></canvas>
+            <script>
+              const video = document.querySelector('video');
+              video.addEventListener('canplaythrough', () => {
+                const context = document.querySelector('canvas').getContext('2d');
+                context.fillStyle = 'blue';
+                context.fillRect(0, 0, 10, 10);
+                context.drawImage(video, 0, 0, 10, 10);
+                const pixel = context.getImageData(5, 5, 1, 1).data.join(',');
+                createImageBitmap(video).then(() => document.title = 'bitmap', e => document.title = pixel + ' ' + e.name);
+              });
+            </script>
+            """, scriptEngine: engine, mediaBackend: MetadataMediaBackend.Instance);
+        Advance(context, 0.1);
+        Assert.Equal("0,0,255,255 InvalidStateError", context.Document.Title);
+    }
+
+    [Fact]
+    public void Video_MediaSourcePaintsThePosterWhilePlaying()
+    {
+        // The coded frames appended to a source buffer are not decoded: the poster frame stays painted while the video plays
+        _pages.Resources["/poster.png"] = (TestPages.CreatePng(2, 1, Colors.Red, Colors.Lime), "image/png");
+        var data = string.Join(',', SetClusterSizes(CreateWebM()));
+        using var engine = TestScriptEngines.CreateDisposable();
+        var context = _pages.Load($$"""
+            <video poster=poster.png style='width: 100px; height: 50px; object-fit: fill'></video>
+            <script>
+              const video = document.querySelector('video');
+              const source = new MediaSource();
+              video.src = URL.createObjectURL(source);
+              source.addEventListener('sourceopen', () => {
+                const buffer = source.addSourceBuffer('video/webm; codecs="vp8"');
+                buffer.addEventListener('updateend', () => video.play().then(() => document.title = 'playing'));
+                buffer.appendBuffer(new Uint8Array([{{data}}]));
+              });
+            </script>
+            """, scriptEngine: engine, mediaBackend: MetadataMediaBackend.Instance);
+        var video = (HtmlVideoElement)context.Document.QuerySelector("video")!;
+        Advance(context, 0.1);
+        Assert.Equal("playing", context.Document.Title);
+        Assert.True(video.ReadyState >= HtmlMediaElement.HaveCurrentData);
+        Assert.Equal((64u, 48u), (video.VideoWidth, video.VideoHeight));
+
+        using var screenshot = context.TakeScreenshot();
+        Assert.Equal(Colors.Red, screenshot.GetPixel(10, 25));
+        Assert.Equal(Colors.Lime, screenshot.GetPixel(90, 25));
+    }
+
+    /// <summary>Gives their size to the clusters of a WebM file (<see cref="WebMWriter"/> writes clusters of unknown size, which the Media Source Extensions do not support).</summary>
+    private static byte[] SetClusterSizes(byte[] webm)
+    {
+        ReadOnlySpan<byte> clusterHeader = [0x1F, 0x43, 0xB6, 0x75, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+        var start = webm.AsSpan().IndexOf(clusterHeader);
+        while (start >= 0)
+        {
+            var next = webm.AsSpan(start + clusterHeader.Length).IndexOf(clusterHeader);
+            var end = next < 0 ? webm.Length : start + clusterHeader.Length + next;
+            var size = (1L << 56) + end - start - clusterHeader.Length;
+            for (var i = 0; i < 8; i++)
+            {
+                webm[start + 4 + i] = (byte)(size >> (8 * (7 - i)));
+            }
+
+            start = next < 0 ? -1 : end;
+        }
+
+        return webm;
+    }
+
+    /// <summary>Runs the tasks and the timers of the event loop for a duration of the virtual clock.</summary>
+    private void Advance(BrowsingContext context, double seconds)
+    {
+        var eventLoop = context.EventLoop;
+        var remaining = TimeSpan.FromSeconds(seconds);
+        while (remaining > TimeSpan.Zero)
+        {
+            eventLoop.RunUntilIdle();
+            var next = eventLoop.PromoteDueTimers();
+            if (next is null || next.Value > remaining)
+                break;
+
+            if (next.Value > TimeSpan.Zero)
+            {
+                _pages.Clock.Advance(next.Value);
+                remaining -= next.Value;
+            }
+        }
+
+        if (remaining > TimeSpan.Zero)
+        {
+            _pages.Clock.Advance(remaining);
+        }
+
+        eventLoop.PromoteDueTimers();
+        eventLoop.RunUntilIdle();
+    }
+
+    /// <summary>A WebM file of 2 seconds with a VP8 video track of 64x48 (the frames are not decodable).</summary>
+    private static byte[] CreateWebM()
+    {
+        var writer = new WebMWriter([new WebMTrack(1, IsVideo: true, "V_VP8", Width: 64, Height: 48)]);
+        byte[] keyFrame = [0x10, 0, 0, 0x9D, 0x01, 0x2A, 64, 0, 48, 0, 0, 0, 0, 0];
+        writer.WriteFrame(1, 0, isKeyFrame: true, keyFrame);
+        writer.WriteFrame(1, 1000, isKeyFrame: false, [0x11, 0, 0]);
+        writer.WriteFrame(1, 2000, isKeyFrame: false, [0x11, 0, 0]);
+        return writer.TakeBytes();
     }
 
     [Fact]

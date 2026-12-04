@@ -332,6 +332,9 @@ public partial class HtmlMediaElement
 
         public override int VideoHeight => Snapshot.GetVideoSize(_position).Height;
 
+        // The coded frames of the source buffers are not decoded: the element keeps representing its poster frame
+        public override bool ProvidesVideoFrames => false;
+
         /// <summary>https://w3c.github.io/media-source/#dom-htmlmediaelement.buffered</summary>
         public override IReadOnlyList<MediaTimeRange> Buffered => source.IsWorkerClosing ? [] : Snapshot.Buffered;
 

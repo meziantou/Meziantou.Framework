@@ -110,6 +110,24 @@ public sealed class MediaSourceTests : IDisposable
     }
 
     [Fact]
+    public void MetadataBackend_ParsesTheWebMByteStream()
+    {
+        var file = string.Join(',', MediaElementTests.TestMediaFiles.Create("webm-sized-clusters"));
+        var document = Load($$"""
+            log.push(MediaSource.isTypeSupported('video/webm; codecs="vp8, opus"'), MediaSource.isTypeSupported('video/webm; codecs="theora"'), MediaSource.isTypeSupported('audio/mpeg'));
+            await open();
+            const buffer = source.addSourceBuffer('video/webm; codecs="vp8, opus"');
+            await append2(buffer, new Uint8Array([{{file}}]));
+            log.push('rs=' + video.readyState, video.videoWidth + 'x' + video.videoHeight, 'tracks=' + video.audioTracks.length + '/' + video.videoTracks.length, 'buffered=' + ranges(buffer.buffered));
+            done();
+            function append2(buffer, data) { buffer.appendBuffer(data); return event(buffer, 'updateend'); }
+            """, MetadataMediaBackend.Instance);
+
+        // Each cluster has one video frame: the duration of the last frame of a cluster is estimated
+        Assert.Equal("true|false|true|durationchange|loadedmetadata|rs=1|64x48|tracks=1/1|buffered=[0,0.033)[1,1.033)", document.Title);
+    }
+
+    [Fact]
     public void WithoutSegmentParser_NoTypeIsSupported()
     {
         var document = Load("log.push(MediaSource.isTypeSupported('video/fake; codecs=\"f1\"')); done();", new BackendWithoutMediaSource());

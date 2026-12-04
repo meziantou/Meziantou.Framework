@@ -1,13 +1,12 @@
 using System.Buffers.Binary;
-using Meziantou.Framework.WebPlatform.Media;
 
-namespace Meziantou.Framework.WebPlatform.Wpt.Runner;
+namespace Meziantou.Framework.WebPlatform.Media.Containers;
 
-// The Common Encryption of the fragmented MP4 files of the tests (ISO/IEC 23001-7): the pssh boxes of the movie are the
+// The Common Encryption of the fragmented MP4 files (ISO/IEC 23001-7): the pssh boxes of the movie are the
 // Initialization Data, the tenc box of a protected sample entry gives the scheme and the default key, the sample groups
 // 'seig' change the key of samples, and the sample auxiliary information (the senc box, or the saiz and saio boxes) gives the
 // initialization vector and the subsamples of each sample. The library decrypts the samples with the keys of the sessions.
-internal static partial class WptMediaContainer
+internal static partial class MediaContainer
 {
     /// <summary>
     /// The protection of a track: the scheme (schm), the defaults of its samples (tenc), and the 'seig' sample group
@@ -20,7 +19,7 @@ internal static partial class WptMediaContainer
 
     private sealed partial class Mp4SegmentParser
     {
-        // The limits protect against hostile inputs: the test files have a few dozen samples per fragment
+        // The limits protect against hostile inputs: the fragments of real streams have a few dozen samples
         private const int MaxSubsamples = 1024;
         private const int MaxSampleGroups = 1024;
 

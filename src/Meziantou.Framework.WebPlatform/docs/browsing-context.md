@@ -461,7 +461,12 @@ The library implements the processing model of the `audio` and `video` elements
 by itself: the media resources are read and played by a media backend, `BrowsingContextOptions.MediaBackend`. Without a
 backend (the default), the media elements have no media resource: nothing is fetched, no media event is fired,
 `networkState` stays `NETWORK_EMPTY`, `canPlayType()` returns the empty string and `play()` is rejected with a
-`NotSupportedError`.
+`NotSupportedError`. `MetadataMediaBackend.Instance` is a backend that reads the metadata of the files without decoding
+them (`Media/MetadataMediaBackend.cs`, with the container parser of `Media/Containers/`: ISO BMFF, Matroska/WebM, Ogg,
+RIFF/WAVE, MPEG audio, FLAC, ADTS): its players give the duration, the size of the video at the current position and the
+tracks, play with the default playback of `MediaPlayer`, and give no frame (`MediaPlayer.ProvidesVideoFrames` is false,
+so the video keeps representing its poster frame). The player of a `MediaSource` gives no frame either: the coded frames of
+the source buffers are not decoded.
 
 ```csharp
 using var context = new BrowsingContext(new BrowsingContextOptions

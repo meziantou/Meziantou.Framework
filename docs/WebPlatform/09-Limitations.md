@@ -59,8 +59,11 @@ fails.
   one that its `gAMA` and `cHRM` chunks describe). A truncated JPEG XL image shows its complete sections. The pages are sRGB: the colors of an
   image outside of the gamut of sRGB are clipped, and only the Display P3 and half-float canvases keep them (the images
   whose color profile has lookup tables and the `cICP` descriptions other than Display P3 are clipped to sRGB there too).
-- **Audio and video are not decoded.** The media elements run on a media backend that your application provides
-  ([BrowsingContextOptions.MediaBackend](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaBackend)); without it, they have no media. The Media Source Extensions parse the segments
+- **Audio and video are not decoded.** The media elements run on a media backend
+  ([BrowsingContextOptions.MediaBackend](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaBackend)); without it, they have no media.
+  [MetadataMediaBackend](cref:Meziantou.Framework.WebPlatform.Media.MetadataMediaBackend) reads the duration, the
+  dimensions and the tracks of the files and plays them, but a video paints only its poster frame and the audio is
+  silent (see [Audio and video](05-LoadingPages/12-AudioAndVideo.md)). The Media Source Extensions parse the segments
   with the backend but do not decode the frames. The media controls are not implemented, and Encrypted Media
   Extensions only implement the Clear Key key system, for the media data of the Media Source Extensions.
 - **There is no audio or video codec.** WebCodecs (`AudioDecoder`, `VideoDecoder`, `AudioEncoder`, `VideoEncoder`) and

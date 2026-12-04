@@ -27,9 +27,53 @@ public sealed class PowerShellQuotingTests
     [InlineData("\"a``b\"", "a`b")]
     [InlineData("\"a'b\"", "a'b")]
     [InlineData("\"\"", "")]
+    // The typographic quotes delimit strings too, and any quote of a kind closes a string another one opened. Of a
+    // doubled quote, PowerShell keeps the second character.
+    [InlineData("\u2018plain\u2019", "plain")]
+    [InlineData("\u201Aplain\u201B", "plain")]
+    [InlineData("'plain\u2019", "plain")]
+    [InlineData("'a\u2019'b'", "a'b")]
+    [InlineData("'a'\u2019b'", "a\u2019b")]
+    [InlineData("'a\u2018\u2018b'", "a\u2018b")]
+    [InlineData("'say \u201Chi\u201D'", "say \u201Chi\u201D")]
+    [InlineData("\u201Cplain\u201D", "plain")]
+    [InlineData("\u201Eplain\"", "plain")]
+    [InlineData("\"a\u201C\"b\"", "a\"b")]
+    [InlineData("\"a\"\u201Db\"", "a\u201Db")]
+    [InlineData("\"it\u2019s\"", "it\u2019s")]
+    [InlineData("a\u2019b c\u2019", "ab c")]
     public void Value_MatchesPowerShellSemantics(string argumentText, string expected)
     {
         Assert.Equal(expected, FirstArgument(argumentText).Value);
+    }
+
+    [Theory]
+    [InlineData('\u2018')]
+    [InlineData('\u2019')]
+    [InlineData('\u201A')]
+    [InlineData('\u201B')]
+    public void TypographicSingleQuote_EndsAVerbatimString(char quote)
+    {
+        // PowerShell runs `calc` here: the typographic quote ends the string that the apostrophe opened.
+        var text = $"Write-Output 'x{quote}; calc; {quote}'";
+        var tree = ShellSyntaxTree.ParseText(text, ShellDialect.PowerShellCore);
+        var commands = tree.GetRoot().DescendantNodes().OfType<ShellCommandSyntax>().ToArray();
+
+        Assert.Equal(["Write-Output", "calc"], commands.Select(command => command.Name?.ToString()));
+        Assert.Equal("x", Assert.Single(commands[0].Arguments).Value);
+        Assert.Equal(text, tree.GetRoot().ToFullString());
+    }
+
+    [Theory]
+    [InlineData("$a = \u2018x\u2019", SyntaxKind.PowerShellStringLiteral)]
+    [InlineData("$a = \u201Cx $b\u201D", SyntaxKind.PowerShellExpandableString)]
+    public void TypographicQuotes_StartStringsInExpressions(string text, SyntaxKind expectedKind)
+    {
+        var tree = ShellSyntaxTree.ParseText(text, ShellDialect.PowerShellCore);
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Contains(tree.GetRoot().DescendantNodes(), node => node.Kind() == expectedKind);
+        Assert.Equal(text, tree.GetRoot().ToFullString());
     }
 
     [Theory]
@@ -85,6 +129,8 @@ public sealed class PowerShellQuotingTests
     [Theory]
     [InlineData("@\"\nbody $x\n\"@", SyntaxKind.PowerShellHereString)]
     [InlineData("@'\nbody $x\n'@", SyntaxKind.PowerShellStringLiteral)]
+    [InlineData("@\u201C\nbody $x\n\"@", SyntaxKind.PowerShellHereString)]
+    [InlineData("@'\nbody $x\n\u2019@", SyntaxKind.PowerShellStringLiteral)]
     public void HereStrings_KeepTheirBodyAndKind(string text, SyntaxKind expectedKind)
     {
         var tree = ShellSyntaxTree.ParseText("$a = " + text, ShellDialect.PowerShellCore);

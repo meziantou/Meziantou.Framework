@@ -39,6 +39,10 @@ Assert.Equal(ShellDialect.PowerShellCore, dialect);
 A construct is parsed as one only in the dialects that have it. POSIX defines `$((1+2))`, so every POSIX dialect parses
 it as an arithmetic expansion, while the `((1+2))` arithmetic command is bash and zsh only, and stays plain text in sh.
 
+The PowerShell dialects read the typographic quotes as PowerShell does: `‘`, `’`, `‚` and `‛` delimit a single-quoted
+string like `'`, and `“`, `”` and `„` delimit a double-quoted string like `"`. Any quote of a kind closes a string that
+another one opened, so in `Write-Output 'x’; calc; ’'` the `’` ends the string and `calc` is a command of its own.
+
 ## One tree for every dialect
 
 Every dialect builds the same kind of tree, with node types shared where the shells agree, such as [ShellCommandSyntax](cref:Meziantou.Framework.Language.Shell.ShellCommandSyntax),

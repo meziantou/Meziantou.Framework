@@ -105,9 +105,10 @@ public static partial class SyntaxFactory
                 ? Quote(SyntaxKind.DoubleQuoteToken, EscapeParts(value, PosixDoubleQuoteSpecials))
                 : Quote(SyntaxKind.SingleQuoteToken, VerbatimParts(value)),
 
-            // PowerShell and cmd double the quote character inside the string rather than escaping it.
-            ShellDialectFamily.PowerShell => Quote(SyntaxKind.SingleQuoteToken, DoubledParts(value, '\'')),
-            _ => Quote(SyntaxKind.DoubleQuoteToken, DoubledParts(value, '"')),
+            // PowerShell and cmd double the quote character inside the string rather than escaping it. PowerShell
+            // also ends a single-quoted string at a typographic single quote, so each of those is doubled too.
+            ShellDialectFamily.PowerShell => Quote(SyntaxKind.SingleQuoteToken, DoubledParts(value, Green.PowerShellLexer.IsSingleQuote)),
+            _ => Quote(SyntaxKind.DoubleQuoteToken, DoubledParts(value, character => character == '"')),
         };
 
         static ShellQuotedStringSyntax Quote(SyntaxKind kind, ShellWordPartSyntax[] parts)
@@ -226,6 +227,11 @@ public static partial class SyntaxFactory
         if (text.Length == 0)
             return true;
 
+        // PowerShell gives some bare words a meaning of their own: `--` ends the parameters, `--%` passes the rest of the
+        // line as is, and a leading `@` splats a variable.
+        if (dialect.Family == ShellDialectFamily.PowerShell && (text is "--" or "--%" || text[0] == '@'))
+            return true;
+
         foreach (var character in text)
         {
             if (char.IsWhiteSpace(character))
@@ -234,8 +240,11 @@ public static partial class SyntaxFactory
             var isSpecial = dialect.Family switch
             {
                 ShellDialectFamily.Cmd => character is '%' or '!' or '^' or '&' or '|' or '<' or '>' or '(' or ')' or '"',
-                _ => character is '$' or '`' or '"' or '\'' or '\\' or '*' or '?' or '[' or ']' or '{' or '}' or '(' or ')'
-                    or '|' or '&' or ';' or '<' or '>' or '#' or '~' or '!',
+
+                // PowerShell reads the typographic quotes U+2018 to U+201E as quotes too, even in the middle of a bare
+                // word, and a comma builds an array.
+                ShellDialectFamily.PowerShell => IsPosixOrPowerShellSpecial(character) || Green.PowerShellLexer.IsQuote(character) || character == ',',
+                _ => IsPosixOrPowerShellSpecial(character),
             };
 
             if (isSpecial)
@@ -244,6 +253,14 @@ public static partial class SyntaxFactory
 
         return false;
     }
+
+    /// <summary>
+    /// The characters that the POSIX and PowerShell families act on in a bare word. A NUL character splits a bare word in
+    /// two for PowerShell and for the parser; POSIX shells refuse to run a script that holds one at all.
+    /// </summary>
+    private static bool IsPosixOrPowerShellSpecial(char character)
+        => character is '$' or '`' or '"' or '\'' or '\\' or '*' or '?' or '[' or ']' or '{' or '}' or '(' or ')'
+            or '|' or '&' or ';' or '<' or '>' or '#' or '~' or '!' or '\0';
 
     /// <summary>The characters a POSIX shell still acts on inside a double-quoted string.</summary>
     private static ReadOnlySpan<char> PosixDoubleQuoteSpecials => ['$', '`', '"', '\\'];
@@ -302,17 +319,25 @@ public static partial class SyntaxFactory
     }
 
     /// <summary>
-    /// Writes <paramref name="value"/> with every <paramref name="quote"/> doubled, keeping the original text as the
-    /// token's value so the part resolves to what was asked for.
+    /// Writes <paramref name="value"/> with every character that <paramref name="isQuote"/> accepts doubled, keeping
+    /// the original text as the token's value so the part resolves to what was asked for.
     /// </summary>
-    private static ShellWordPartSyntax[] DoubledParts(string value, char quote)
+    private static ShellWordPartSyntax[] DoubledParts(string value, Func<char, bool> isQuote)
     {
         if (value.Length == 0)
             return [];
 
-        var text = value.Replace(quote.ToString(), new string(quote, 2), StringComparison.Ordinal);
+        var text = new StringBuilder(value.Length);
+        foreach (var character in value)
+        {
+            text.Append(character);
+            if (isQuote(character))
+            {
+                text.Append(character);
+            }
+        }
 
-        return [ShellLiteralWordPart(Token(SyntaxKind.BareTextToken, text, value))];
+        return [ShellLiteralWordPart(Token(SyntaxKind.BareTextToken, text.ToString(), value))];
     }
 
     /// <summary>

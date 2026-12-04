@@ -531,7 +531,7 @@ internal sealed partial class PowerShellParser
     private bool IsExpressionStart()
     {
         var current = _lexer.Current;
-        if (current is '(' or '@' or '[' or '\'' or '"' or '{')
+        if (current is '(' or '@' or '[' or '{' || PowerShellLexer.IsQuote(current))
             return true;
 
         // A `$` that names nothing, as in `$ foo`, is a command word.
@@ -558,7 +558,7 @@ internal sealed partial class PowerShellParser
             if (next == '-')
                 return _lexer.Peek(2) != '%';
 
-            if (char.IsAsciiDigit(next) || next is '$' or '(' or '+' or '\'' or '"' or '[' or '@' or '!' or ',' or ';' or ')' or '}' or '|' or '&' || IsSpaceOrLineEnd(1))
+            if (char.IsAsciiDigit(next) || next is '$' or '(' or '+' or '[' or '@' or '!' or ',' or ';' or ')' or '}' or '|' or '&' || PowerShellLexer.IsQuote(next) || IsSpaceOrLineEnd(1))
                 return true;
 
             // A leading `-not` or `-split` is a unary operator, not the start of a command word.
@@ -890,7 +890,7 @@ internal sealed partial class PowerShellParser
         {
             // A quote that opens an argument closes it too: `Write-Output 'a'b` passes two arguments, while
             // `Write-Output a'b'c` passes the single argument `abc`. A here-string opens with `@`, not a quote.
-            var endsAtClosingQuote = atElementStart && _lexer.Current is '\'' or '"';
+            var endsAtClosingQuote = atElementStart && PowerShellLexer.IsQuote(_lexer.Current);
 
             var (trivia, fullStart) = takeTrivia ? TakeTrivia() : (null, _lexer.Position);
             var partAtElementStart = atElementStart;
@@ -955,11 +955,11 @@ internal sealed partial class PowerShellParser
             // `@` only splats or opens `@( )` at the start of an argument; `$PSScriptRoot@` ends with a literal `@`.
             case '@' when !atElementStart:
                 return ParseBareWordRun(leadingTrivia, fullStart);
-            case '\'':
+            case var quote when PowerShellLexer.IsSingleQuote(quote):
                 return ParseVerbatimString(leadingTrivia, fullStart);
             // An argument that starts with a value may go on with member access, indexing, or a method call, as in
             // `Write-Host $item.Name.ToUpper()` or `Join-Path (Get-Location).Path x`.
-            case '"':
+            case var quote when PowerShellLexer.IsDoubleQuote(quote):
                 return WrapExpression(leadingTrivia, fullStart, () => ParsePostfixOperators(ParseExpandableString(), argumentMode: true));
             case '`':
                 return ParseEscapeSequence(leadingTrivia, fullStart);
@@ -974,7 +974,7 @@ internal sealed partial class PowerShellParser
             // A `$` that names nothing is literal text: `Write-Output $` passes a single dollar sign.
             case '$' when !IsVariableNameStart(_lexer.Peek(1)):
                 return ParseBareWordRun(leadingTrivia, fullStart);
-            case '@' when _lexer.Peek(1) is '"' or '\'':
+            case '@' when PowerShellLexer.IsQuote(_lexer.Peek(1)):
                 return WrapExpression(leadingTrivia, fullStart, ParseMalformedHereStringHeader);
             case '$':
                 return WrapExpression(leadingTrivia, fullStart, () => ParsePostfixOperators(ParseVariableExpression(), argumentMode: true));
@@ -995,7 +995,7 @@ internal sealed partial class PowerShellParser
     /// </summary>
     private bool IsAtHereStringStart()
     {
-        if (_lexer.Current != '@' || _lexer.Peek(1) is not ('"' or '\''))
+        if (_lexer.Current != '@' || !PowerShellLexer.IsQuote(_lexer.Peek(1)))
             return false;
 
         var text = _lexer.Text;
@@ -1020,7 +1020,8 @@ internal sealed partial class PowerShellParser
         var start = _lexer.Position;
         while (!_lexer.IsAtEnd
             && !PowerShellLexer.IsArgumentBoundary(_lexer.Current)
-            && _lexer.Current is not '\'' and not '"' and not '`' and not '$' and not '(' and not '{')
+            && _lexer.Current is not '`' and not '$' and not '(' and not '{'
+            && !PowerShellLexer.IsQuote(_lexer.Current))
         {
             _lexer.Position++;
         }
@@ -1118,12 +1119,12 @@ internal sealed partial class PowerShellParser
         var terminated = false;
         while (!_lexer.IsAtEnd)
         {
-            if (_lexer.Current == '\'')
+            if (PowerShellLexer.IsSingleQuote(_lexer.Current))
             {
-                // Two single quotes stand for one literal quote.
-                if (_lexer.Peek(1) == '\'')
+                // Two single quotes stand for one literal quote: the second one, which is the one PowerShell keeps.
+                if (PowerShellLexer.IsSingleQuote(_lexer.Peek(1)))
                 {
-                    value.Append('\'');
+                    value.Append(_lexer.Peek(1));
                     _lexer.Position += 2;
                     continue;
                 }

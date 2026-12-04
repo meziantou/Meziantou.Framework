@@ -442,7 +442,7 @@ internal sealed partial class PowerShellParser
     private bool IsCastOperandStart()
     {
         var current = _lexer.Current;
-        if (current is '$' or '(' or '@' or '"' or '\'' or '[' or '!' or '{' || char.IsAsciiDigit(current))
+        if (current is '$' or '(' or '@' or '[' or '!' or '{' || PowerShellLexer.IsQuote(current) || char.IsAsciiDigit(current))
             return true;
 
         // A binary operator such as `-and` or `-is` is not an operand: `$x -is [int] -and $y`.
@@ -453,7 +453,7 @@ internal sealed partial class PowerShellParser
 
             var next = _lexer.Peek(1);
 
-            return char.IsAsciiDigit(next) || next is '$' or '(' or '@' or '"' or '\'' or '[' || (next == '.' && char.IsAsciiDigit(_lexer.Peek(2)));
+            return char.IsAsciiDigit(next) || next is '$' or '(' or '@' or '[' || PowerShellLexer.IsQuote(next) || (next == '.' && char.IsAsciiDigit(_lexer.Peek(2)));
         }
 
         return false;
@@ -623,11 +623,11 @@ internal sealed partial class PowerShellParser
         }
 
         // A member name may be quoted when it is not a valid identifier, as in `$xml.results.'test-case'`.
-        if (scan < text.Length && text[scan] is '\'' or '"')
+        if (scan < text.Length && PowerShellLexer.IsQuote(text[scan]))
         {
             var quote = text[scan];
             scan++;
-            while (scan < text.Length && text[scan] != quote)
+            while (scan < text.Length && !PowerShellLexer.IsMatchingQuote(quote, text[scan]))
             {
                 scan++;
             }
@@ -673,13 +673,13 @@ internal sealed partial class PowerShellParser
         while (index < text.Length)
         {
             var current = text[index];
-            if (current is '\'' or '"')
+            if (PowerShellLexer.IsQuote(current))
             {
                 var quote = current;
                 index++;
-                while (index < text.Length && text[index] != quote)
+                while (index < text.Length && !PowerShellLexer.IsMatchingQuote(quote, text[index]))
                 {
-                    index += text[index] == '`' && quote == '"' ? 2 : 1;
+                    index += text[index] == '`' && PowerShellLexer.IsDoubleQuote(quote) ? 2 : 1;
                 }
 
                 index++;
@@ -727,7 +727,7 @@ internal sealed partial class PowerShellParser
                 return ParseHashLiteral();
             case '@' when IsAtHereStringStart():
                 return ParseHereString();
-            case '@' when _lexer.Peek(1) is '"' or '\'':
+            case '@' when PowerShellLexer.IsQuote(_lexer.Peek(1)):
                 return ParseMalformedHereStringHeader();
             case '@' when PowerShellLexer.IsVariableNameCharacter(_lexer.Peek(1)):
                 // `@args` splats, which only an argument of a command can do.
@@ -739,9 +739,9 @@ internal sealed partial class PowerShellParser
                 return ParseParenthesizedExpression();
             case '{':
                 return ParseScriptBlock();
-            case '"':
+            case var quote when PowerShellLexer.IsDoubleQuote(quote):
                 return ParseExpandableString();
-            case '\'':
+            case var quote when PowerShellLexer.IsSingleQuote(quote):
                 return ParseVerbatimStringExpression();
             case '[':
                 return ParseTypeLiteral();
@@ -1177,14 +1177,16 @@ internal sealed partial class PowerShellParser
         var terminated = false;
         while (!_lexer.IsAtEnd)
         {
-            if (_lexer.Current == '"')
+            if (PowerShellLexer.IsDoubleQuote(_lexer.Current))
             {
-                // Two double quotes stand for one literal quote inside an expandable string.
-                if (_lexer.Peek(1) == '"')
+                // Two double quotes stand for one literal quote inside an expandable string: the second one, which is
+                // the one PowerShell keeps.
+                if (PowerShellLexer.IsDoubleQuote(_lexer.Peek(1)))
                 {
                     var escapeStart = _lexer.Position;
+                    var escapedQuote = _lexer.Peek(1).ToString();
                     _lexer.Position += 2;
-                    parts.Add(new ShellLiteralWordPartSyntax(_lexer.CreateToken(SyntaxKind.BareTextToken, escapeStart, null, escapeStart, "\"")));
+                    parts.Add(new ShellLiteralWordPartSyntax(_lexer.CreateToken(SyntaxKind.BareTextToken, escapeStart, null, escapeStart, escapedQuote)));
                     continue;
                 }
 
@@ -1236,7 +1238,7 @@ internal sealed partial class PowerShellParser
     {
         var start = _lexer.Position;
         _lexer.Position += minimumLength;
-        while (!_lexer.IsAtEnd && _lexer.Current is not '"' and not '`' and not '$')
+        while (!_lexer.IsAtEnd && _lexer.Current is not '`' and not '$' && !PowerShellLexer.IsDoubleQuote(_lexer.Current))
         {
             _lexer.Position++;
         }
@@ -1278,7 +1280,7 @@ internal sealed partial class PowerShellParser
             closeToken = _lexer.CreateToken(SyntaxKind.HereStringEndToken, closeStart, null, closeStart);
         }
 
-        var kind = quote == '"' ? SyntaxKind.PowerShellHereString : SyntaxKind.PowerShellStringLiteral;
+        var kind = PowerShellLexer.IsDoubleQuote(quote) ? SyntaxKind.PowerShellHereString : SyntaxKind.PowerShellStringLiteral;
 
         return new PowerShellExpandableStringSyntax(kind, openToken, (bodyText.Length == 0 ? null : (GreenNode?)body), closeToken);
     }
@@ -1351,10 +1353,10 @@ internal sealed partial class PowerShellParser
     private int FindHereStringTerminator(int index, char quote, int depth)
     {
         var text = _lexer.Text;
-        var expandable = quote == '"';
+        var expandable = PowerShellLexer.IsDoubleQuote(quote);
         while (index < text.Length)
         {
-            if (text[index] == quote && index + 1 < text.Length && text[index + 1] == '@' && IsAtLineStart(index))
+            if (PowerShellLexer.IsMatchingQuote(quote, text[index]) && index + 1 < text.Length && text[index + 1] == '@' && IsAtLineStart(index))
                 return index;
 
             if (expandable && depth < _options.MaxRecursionDepth && text[index] == '$' && index + 1 < text.Length && text[index + 1] == '(')
@@ -1393,14 +1395,14 @@ internal sealed partial class PowerShellParser
                 if (parenDepth == 0)
                     return index + 1;
             }
-            else if (current == '@' && index + 1 < text.Length && text[index + 1] is '"' or '\'' && IsHereStringOpenAt(index))
+            else if (current == '@' && index + 1 < text.Length && PowerShellLexer.IsQuote(text[index + 1]) && IsHereStringOpenAt(index))
             {
                 var innerQuote = text[index + 1];
                 var terminator = depth < _options.MaxRecursionDepth ? FindHereStringTerminator(index + 2, innerQuote, depth + 1) : -1;
                 index = terminator < 0 ? text.Length : terminator + 2;
                 continue;
             }
-            else if (current is '\'' or '"')
+            else if (PowerShellLexer.IsQuote(current))
             {
                 index = SkipQuotedString(index);
                 continue;
@@ -1420,16 +1422,16 @@ internal sealed partial class PowerShellParser
         index++;
         while (index < text.Length)
         {
-            if (quote == '"' && text[index] == '`')
+            if (PowerShellLexer.IsDoubleQuote(quote) && text[index] == '`')
             {
                 index += 2;
                 continue;
             }
 
-            if (text[index] == quote)
+            if (PowerShellLexer.IsMatchingQuote(quote, text[index]))
             {
                 // A doubled quote is an escaped quote, not the end of the string.
-                if (index + 1 < text.Length && text[index + 1] == quote)
+                if (index + 1 < text.Length && PowerShellLexer.IsMatchingQuote(quote, text[index + 1]))
                 {
                     index += 2;
                     continue;

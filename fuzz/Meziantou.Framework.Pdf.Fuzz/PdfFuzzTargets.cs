@@ -55,7 +55,15 @@ public static partial class PdfFuzzTargets
 
     private static readonly string[] FlowLayoutTokens = ["\n", "# ", "## ", "- ", "|", "---", " ", "W"];
 
-    private static readonly Rendering.PdfRenderOptions RenderOptions = new() { Dpi = 18, MaxOperations = 200_000, UseSystemFonts = false };
+    // A media box can be thousands of inches wide: the limit of the image rejects the pages larger than 2000 x 2000 pixels at 18 dpi,
+    // as the renderer would spend most of the time of an input painting their background
+    private static readonly Rendering.PdfRenderOptions RenderOptions = new()
+    {
+        Dpi = 18,
+        MaxOperations = 200_000,
+        UseSystemFonts = false,
+        Configuration = new Imaging.ImageConfiguration { Limits = new Imaging.ImageResourceLimits { MaxFramePixels = 4_000_000 } },
+    };
 
     private static readonly string[] EndOfFileTokens = ["startxref", "%%EOF", "stream", "endstream", "endobj", "%", "(", ")", "\\", "<", "<<", ">", ">>", "/", "[", "]", "{", "}", "\r", "\n", " ", "0", "12", "+1", "1.5"];
 
@@ -1454,7 +1462,7 @@ public static partial class PdfFuzzTargets
             return;
         }
 
-        byte[] before;
+        Imaging.Rgba32[] before;
         try
         {
             using var image = Rendering.PdfRenderer.RenderPage(document.Pages[0], RenderOptions);
@@ -1670,22 +1678,11 @@ public static partial class PdfFuzzTargets
         return seeds.Select((seed, index) => FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"redaction-{index}"), seed));
     }
 
-    private static byte[] Pixels(Imaging.Image<Imaging.Rgba32> image)
+    private static Imaging.Rgba32[] Pixels(Imaging.Image<Imaging.Rgba32> image)
     {
-        var result = new byte[image.Width * image.Height * 4];
-        var index = 0;
-        for (var y = 0; y < image.Height; y++)
-        {
-            for (var x = 0; x < image.Width; x++)
-            {
-                var pixel = image.Frames[0][x, y];
-                result[index++] = pixel.R;
-                result[index++] = pixel.G;
-                result[index++] = pixel.B;
-                result[index++] = pixel.A;
-            }
-        }
-
+        // A copy of the rows: the indexer of the frame takes a lease for each pixel
+        var result = new Imaging.Rgba32[image.Width * image.Height];
+        image.Frames[0].CopyPixelDataTo(result);
         return result;
     }
 

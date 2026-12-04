@@ -86,15 +86,15 @@ internal sealed class PdfModificationAnalyzer
     {
         var result = new List<PdfModification>();
 
-        // An entry of the signed revision whose offset is after its end does not locate its object (the object was found by
-        // scanning the file): the same offset in the current document is the one of an object appended by an update
-        var signedLength = _signed.Reader?.Input.Length ?? long.MaxValue;
+        // An entry whose offset did not change locates the same object in both revisions only when the signed revision has
+        // the object at this offset, and its bytes do not depend on the end of the revision: otherwise the bytes of an
+        // update change the object (the last object of this number, a stream whose /Length goes past the revision)
         foreach (var entry in _current.Objects.Entries.Where(entry => entry.State is not IndirectObjectState.Free).OrderBy(entry => entry.Reference.ObjectNumber))
         {
             var number = entry.Reference.ObjectNumber;
             var old = _signed.Objects.GetEntry(number);
             var isNew = old is null || old.State is IndirectObjectState.Free || old.Reference.Generation != entry.Reference.Generation;
-            if (!isNew && old!.Offset == entry.Offset && (old.ContainerNumber > 0 || old.Offset < signedLength) && old.ContainerNumber == entry.ContainerNumber && old.IndexInContainer == entry.IndexInContainer && !IsChangedContainer(entry.ContainerNumber))
+            if (!isNew && old!.Offset == entry.Offset && old.ContainerNumber == entry.ContainerNumber && old.IndexInContainer == entry.IndexInContainer && !IsChangedContainer(entry.ContainerNumber) && IsAtItsEntry(old))
                 continue;
 
             var value = _current.Objects.Resolve(entry.Reference);
@@ -133,11 +133,29 @@ internal sealed class PdfModificationAnalyzer
 
         if (!_changedContainers.TryGetValue(number, out var result))
         {
-            result = _signed.Objects.GetEntry(number) is not { } old || _current.Objects.GetEntry(number) is not { } entry || old.Offset != entry.Offset || old.ContainerNumber != entry.ContainerNumber;
+            result = _signed.Objects.GetEntry(number) is not { } old || _current.Objects.GetEntry(number) is not { } entry || old.Offset != entry.Offset || old.ContainerNumber != entry.ContainerNumber || !IsAtItsEntry(old);
             _changedContainers[number] = result;
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the signed revision has the object of an entry at the offset of the entry, and the
+    /// bytes of the object do not depend on the end of the revision: the same entry in the current document locates the
+    /// same object. An object of an object stream is the same when the object stream is (<see cref="IsChangedContainer"/>).
+    /// </summary>
+    private bool IsAtItsEntry(IndirectObjectEntry entry)
+    {
+        if (entry.ContainerNumber > 0)
+            return true;
+
+        // The objects of a repaired file end at the next object, which an update can add
+        if (_signed.Reader is not { IsRepaired: false } reader || _current.Reader is not { IsRepaired: false })
+            return false;
+
+        _signed.Objects.Resolve(entry.Reference);
+        return !reader.IsAffectedByAppendedBytes(entry.Reference.ObjectNumber);
     }
 
     /// <summary>

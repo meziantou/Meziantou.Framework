@@ -1,4 +1,5 @@
 using System.Formats.Asn1;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
@@ -1154,6 +1155,138 @@ public sealed class PdfSignerTests
 
         AssertIsForbidden(changed);
         Assert.Equal([4], PdfSignatureVerifier.Verify(changed).Single().Modifications.Select(modification => modification.ObjectNumber));
+    }
+
+    [Theory]
+    [InlineData("WrongEntry")]
+    [InlineData("StreamLengthPastTheEnd")]
+    [InlineData("WrongObjectStreamEntry")]
+    public void AnObjectThatAnUpdateShadowsIsAModification(string attack)
+    {
+        // A signed revision whose object is not where its cross-reference entry says (another signer kept the entry): the
+        // update appends bytes that change the object, without an entry for it
+        using var certificate = CreateCertificate("rsa");
+        var (original, shadowed, objectNumber, append) = CreateShadowAttack(attack);
+        var certified = CertifyThenReplaceOriginal(original, shadowed, certificate);
+        Assert.True(PdfSignatureVerifier.Verify(certified).Single().IsValid);
+
+        var attacked = append(certified);
+        var signedValue = PdfDocument.Open(certified).Objects.GetReferences().Single(reference => reference.ObjectNumber == objectNumber).Resolve();
+        var attackedValue = PdfDocument.Open(attacked).Objects.GetReferences().Single(reference => reference.ObjectNumber == objectNumber).Resolve();
+        Assert.NotEqual(GetBytes(signedValue), GetBytes(attackedValue));
+
+        AssertIsForbidden(attacked);
+        Assert.Contains(objectNumber, PdfSignatureVerifier.Verify(attacked).Single().Modifications.Select(modification => modification.ObjectNumber));
+
+        static byte[] GetBytes(PdfObject value) => value is PdfStream stream ? stream.GetDecodedData() : Encoding.Latin1.GetBytes(value.ToString()!);
+    }
+
+    [Theory]
+    [InlineData("WrongEntry")]
+    [InlineData("StreamLengthPastTheEnd")]
+    [InlineData("WrongObjectStreamEntry")]
+    public void TheSignerRewritesAFileWhoseObjectsAppendedBytesCanChange(string attack)
+    {
+        using var certificate = CreateCertificate("rsa");
+        var (_, shadowed, _, append) = CreateShadowAttack(attack);
+        var certified = PdfSigner.Sign(PdfDocument.Open(shadowed), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.NoChanges });
+
+        // The file is saved whole: every object is at its entry, and the bytes the attack appends do not change it
+        var document = PdfDocument.Open(certified);
+        foreach (var reference in document.Objects.GetReferences())
+        {
+            reference.Resolve();
+        }
+
+        Assert.False(document.Reader!.HasObjectsAffectedByAppendedBytes);
+        Assert.Empty(document.Diagnostics);
+        var signature = PdfSignatureVerifier.Verify(append(certified)).Single();
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.Empty(signature.Modifications);
+    }
+
+    /// <summary>
+    /// Creates a file whose objects are where their entries say, the same file where an object is not (with the same
+    /// length), and the update that changes this object in the second one without a cross-reference entry.
+    /// </summary>
+    private static (byte[] Original, byte[] Shadowed, int ObjectNumber, Func<byte[], byte[]> Append) CreateShadowAttack(string attack)
+    {
+        const string Replacement = "1 0 0 rg 0 0 100 100 re f";
+        static string Trailer(byte[] file) => $"<< /Size 1000 /Root {((PdfReference)PdfDocument.Open(file).Trailer[PdfNames.Root]!).ObjectNumber} 0 R /Prev {{prev}} >>";
+        switch (attack)
+        {
+            case "WrongEntry":
+            {
+                // The entry of the content of the page is the offset of the header of the catalog
+                var original = CreateTwoPagesFile();
+                var shadowed = CreateTwoPagesFile();
+                shadowed.EntryOffsets[5] = "%PDF-1.7\n".Length;
+                return (original.ToArray(), shadowed.ToArray(), 5, file => HandWrittenPdf.AppendUpdate(file, [], Trailer(file), unlisted: [(5, HandWrittenPdf.Stream(Replacement))]));
+            }
+
+            case "StreamLengthPastTheEnd":
+            {
+                // The /Length of the content of the page goes past the end of the signed revision: its data ends at its
+                // endstream keyword, until the update appends the bytes its /Length counts
+                const string Content = "0 0 10 10 re f";
+                const int Length = 12_000;
+                var original = CreateTwoPagesFile(HandWrittenPdf.Stream(Content).Replace("/Length 14", "/Length 0000000014", StringComparison.Ordinal)).ToArray();
+                var shadowed = CreateTwoPagesFile(HandWrittenPdf.Stream(Content).Replace("/Length 14", "/Length " + Length.ToString("D10", CultureInfo.InvariantCulture), StringComparison.Ordinal)).ToArray();
+                var dataStart = Encoding.Latin1.GetString(shadowed).IndexOf(Content, StringComparison.Ordinal);
+                return (original, shadowed, 5, file =>
+                {
+                    Assert.HasCountLessThan(dataStart + Length, file);
+                    var padding = "\n" + Replacement + "\n";
+                    padding = padding.PadRight(dataStart + Length - file.Length) + "\nendstream\nendobj\n";
+                    return HandWrittenPdf.AppendUpdate([.. file, .. Encoding.Latin1.GetBytes(padding)], [], Trailer(file));
+                });
+            }
+
+            case "WrongObjectStreamEntry":
+            {
+                // The entry of the object stream (object 6) is the offset of the header of the catalog
+                var original = CreateObjectStreamFile();
+                var shadowed = CreateObjectStreamFile();
+                shadowed.EntryOffsets[6] = "%PDF-1.7\n".Length;
+                const string Data = "4 0 5 11 (replaced) (same)";
+                return (original.ToArray(), shadowed.ToArray(), 4, file => HandWrittenPdf.AppendUpdate(file, [], Trailer(file), unlisted: [(6, HandWrittenPdf.Stream(Data, " /Type /ObjStm /N 2 /First 9"))]));
+            }
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(attack));
+        }
+
+        static HandWrittenPdf CreateTwoPagesFile(string? content = null) => new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Custom 6 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 5 0 R >>")
+            .Add(5, content ?? HandWrittenPdf.Stream("0 0 10 10 re f"))
+            .Add(6, "<< /Value 1 >>");
+
+        static HandWrittenPdf CreateObjectStreamFile() => new HandWrittenPdf { UseXrefStream = true }
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Custom 4 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .Add(4, "(original)")
+            .Add(5, "(same)")
+            .Compress(4, 5);
+    }
+
+    /// <summary>
+    /// Certifies a file, then replaces it in the certified file with a file of the same length, and signs again: the
+    /// certification of a file that another signer saved as it was.
+    /// </summary>
+    private static byte[] CertifyThenReplaceOriginal(byte[] original, byte[] replacement, X509Certificate2 certificate)
+    {
+        Assert.HasCount(original.Length, replacement);
+        var certified = PdfSigner.Sign(PdfDocument.Open(original), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.NoChanges });
+        Assert.Equal(original, certified.AsSpan(0, original.Length).ToArray());
+
+        // adbe.pkcs7.detached has the same length as ETSI.CAdES.detached: the offsets do not change
+        var replaced = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(certified).Replace("/ETSI.CAdES.detached", "/adbe.pkcs7.detached", StringComparison.Ordinal));
+        replacement.CopyTo(replaced, 0);
+        return ReplaceSignature(replaced, content => SignWithAttributes(content, certificate, includeSigningTime: true));
     }
 
     private static PdfDocument CreateTwoPages() => PdfDocument.Open(new HandWrittenPdf()

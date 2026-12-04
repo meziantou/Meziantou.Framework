@@ -66,6 +66,8 @@ Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<Room>("Target: war
 - A converter of a dictionary writes its string keys with [WriteDictionaryPropertyName](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteDictionaryPropertyName), like the built-in
   converters: it applies [DictionaryKeyPolicy](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.DictionaryKeyPolicy) and writes the key as [WritePropertyName](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WritePropertyName) does, faster for
   keys that are other strings each time.
+- A collection started where the writer expects a key, with [WriteStartMapping](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteStartMapping) or [WriteStartSequence](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteStartSequence), is that key: it is written as
+  an explicit key (`? key`), and the node written after its end is its value.
 - A converter of an array reads it with [CreateAnchoredArray](cref:Meziantou.Framework.Yaml.Serialization.YamlReader.CreateAnchoredArray), called on the start of the sequence, and
   [CompleteArray](cref:Meziantou.Framework.Yaml.Serialization.YamlReader.CompleteArray), called once the elements are read, so that the elements can refer to the array that
   contains them. A converter of another collection creates it and calls [RegisterAnchor](cref:Meziantou.Framework.Yaml.Serialization.YamlReader.RegisterAnchor) before it reads the elements.

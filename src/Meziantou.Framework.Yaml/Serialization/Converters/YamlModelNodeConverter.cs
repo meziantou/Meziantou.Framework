@@ -201,13 +201,16 @@ internal sealed class YamlModelNodeConverter : YamlConverter
                 for (var i = 0; i < mapping.Count; i++)
                 {
                     var pair = ((IList<KeyValuePair<YamlNode, YamlNode?>>)mapping)[i];
-                    if (pair.Key is not YamlValue keyValue)
+                    if (pair.Key is YamlValue keyValue)
                     {
-                        throw new YamlException(Mark.Empty, Mark.Empty, "Only scalar mapping keys are supported when serializing a YamlMapping.");
+                        WriteNodeProperties(writer, keyValue);
+                        writer.WritePropertyName(keyValue.Value, keyValue.Style);
                     }
-
-                    WriteNodeProperties(writer, keyValue);
-                    writer.WritePropertyName(keyValue.Value, keyValue.Style);
+                    else
+                    {
+                        // A collection key, such as "[a, b]: value", is written as an explicit key ("? key")
+                        WriteNode(writer, pair.Key);
+                    }
 
                     if (pair.Value is null)
                     {

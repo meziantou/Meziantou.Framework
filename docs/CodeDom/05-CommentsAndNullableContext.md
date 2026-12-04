@@ -44,6 +44,12 @@ A [CommentStatement](cref:Meziantou.Framework.CodeDom.CommentStatement) is a com
 have `CommentsBefore` and `CommentsAfter` too. The comments of an expression are inline comments (`/* ... */`) by
 default; `Add(text, CommentType)` chooses the kind of each comment.
 
+The text of a comment can come from anywhere: the generator keeps it inside the comment. A line comment and the XML
+documentation start each line of the text with `//` or `///`, and a line ends at every line terminator of C#: CR, LF,
+CRLF, and also U+0085 (next line), U+2028 (line separator) and U+2029 (paragraph separator), which end a comment for the
+compiler although few editors show them as line breaks. An inline comment whose text contains `*/` is written as a line
+comment.
+
 ## Nullable reference types
 
 Set [NullableContext](cref:Meziantou.Framework.CodeDom.NullableContext) on a compilation unit, a type, a member or a statement to write a `#nullable` directive, and use

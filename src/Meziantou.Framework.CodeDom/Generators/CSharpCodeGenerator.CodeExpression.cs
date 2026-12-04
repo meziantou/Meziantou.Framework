@@ -302,65 +302,78 @@ public partial class CSharpCodeGenerator
 
     protected virtual void WriteStringLiteral(IndentedTextWriter writer, string value)
     {
-        writer.Write("\"");
+        writer.Write('"');
         foreach (var c in value)
         {
-            switch (c)
-            {
-                case '"':
-                    writer.Write("\\\"");
-                    break;
-
-                case '\t':
-                    writer.Write(@"\t");
-                    break;
-
-                case '\r':
-                    writer.Write(@"\r");
-                    break;
-
-                case '\n':
-                    writer.Write(@"\n");
-                    break;
-
-                case '\a':
-                    writer.Write(@"\a");
-                    break;
-
-                case '\b':
-                    writer.Write(@"\b");
-                    break;
-
-                case '\f':
-                    writer.Write(@"\f");
-                    break;
-
-                case '\v':
-                    writer.Write(@"\v");
-                    break;
-
-                case '\0':
-                    writer.Write(@"\0");
-                    break;
-
-                case '\\':
-                    writer.Write(@"\\");
-                    break;
-
-                default:
-                    writer.Write(c);
-                    break;
-            }
+            WriteEscapedChar(writer, c, quote: '"');
         }
 
-        writer.Write("\"");
+        writer.Write('"');
     }
 
     protected virtual void WriteCharLiteral(IndentedTextWriter writer, char value)
     {
         writer.Write('\'');
-        writer.Write(value);
+        WriteEscapedChar(writer, value, quote: '\'');
         writer.Write('\'');
+    }
+
+    /// <summary>Writes a character of a regular string or character literal delimited by <paramref name="quote"/>.</summary>
+    private static void WriteEscapedChar(IndentedTextWriter writer, char c, char quote)
+    {
+        switch (c)
+        {
+            case '\t':
+                writer.Write(@"\t");
+                break;
+
+            case '\r':
+                writer.Write(@"\r");
+                break;
+
+            case '\n':
+                writer.Write(@"\n");
+                break;
+
+            case '\a':
+                writer.Write(@"\a");
+                break;
+
+            case '\b':
+                writer.Write(@"\b");
+                break;
+
+            case '\f':
+                writer.Write(@"\f");
+                break;
+
+            case '\v':
+                writer.Write(@"\v");
+                break;
+
+            case '\0':
+                writer.Write(@"\0");
+                break;
+
+            case '\\':
+                writer.Write(@"\\");
+                break;
+
+            // The other line terminators of C#: a literal cannot contain them
+            case NextLine or LineSeparator or ParagraphSeparator:
+                writer.Write(@"\u");
+                writer.Write(((int)c).ToString("X4", CultureInfo.InvariantCulture));
+                break;
+
+            default:
+                if (c == quote)
+                {
+                    writer.Write('\\');
+                }
+
+                writer.Write(c);
+                break;
+        }
     }
 
     protected virtual void WriteDecimalLiteral(IndentedTextWriter writer, decimal value)

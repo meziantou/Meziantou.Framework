@@ -21,6 +21,7 @@
     <ProjectReference Include="..\Meziantou.Framework.BloomFilters.Fuzz\Meziantou.Framework.BloomFilters.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.ByteSize.Fuzz\Meziantou.Framework.ByteSize.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Charts.Fuzz\Meziantou.Framework.Charts.Fuzz.csproj" />
+    <ProjectReference Include="..\Meziantou.Framework.CodeDom.Fuzz\Meziantou.Framework.CodeDom.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.CodeOwners.Fuzz\Meziantou.Framework.CodeOwners.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.CommandLine.Fuzz\Meziantou.Framework.CommandLine.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Compression.Fuzz\Meziantou.Framework.Compression.Fuzz.csproj" />

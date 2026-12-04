@@ -27,6 +27,7 @@ on:
           - bloomfilter
           - byte-size
           - charts
+          - codedom
           - codeowners
           - command-line
           - compression
@@ -134,6 +135,7 @@ env:
       { "project": "Meziantou.Framework.BloomFilters.Fuzz",        "component": "bloomfilter",           "day": 6 },
       { "project": "Meziantou.Framework.ByteSize.Fuzz",            "component": "byte-size",             "day": 4 },
       { "project": "Meziantou.Framework.Charts.Fuzz",              "component": "charts",                "day": 1 },
+      { "project": "Meziantou.Framework.CodeDom.Fuzz",             "component": "codedom",               "day": 2 },
       { "project": "Meziantou.Framework.CodeOwners.Fuzz",          "component": "codeowners",            "day": 1 },
       { "project": "Meziantou.Framework.CommandLine.Fuzz",         "component": "command-line",          "day": 1 },
       { "project": "Meziantou.Framework.Compression.Fuzz",         "component": "compression",           "day": 5 },

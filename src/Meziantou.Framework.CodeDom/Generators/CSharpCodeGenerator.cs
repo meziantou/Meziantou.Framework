@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.CodeDom;
 
 /// <summary>Generates C# code from a CodeDOM tree.</summary>
@@ -22,6 +24,13 @@ namespace Meziantou.Framework.CodeDom;
 /// </example>
 public partial class CSharpCodeGenerator
 {
+    // The line terminators of C# that StringReader.ReadLine does not split on
+    private const char NextLine = (char)0x0085;
+    private const char LineSeparator = (char)0x2028;
+    private const char ParagraphSeparator = (char)0x2029;
+
+    private static readonly SearchValues<char> LineTerminators = SearchValues.Create(['\r', '\n', NextLine, LineSeparator, ParagraphSeparator]);
+
     private static readonly Dictionary<string, string> PredefinedTypes = new(StringComparer.Ordinal)
     {
         [typeof(bool).FullName!] = "bool",
@@ -1209,19 +1218,7 @@ public partial class CSharpCodeGenerator
         if (comment is null)
             return;
 
-        using var sr = new StringReader(comment);
-        string? line;
-        while ((line = sr.ReadLine()) is not null)
-        {
-            if (string.IsNullOrEmpty(line))
-            {
-                writer.WriteLine("///");
-            }
-            else
-            {
-                writer.WriteLine("/// " + line);
-            }
-        }
+        WriteCommentLines(writer, comment, "///");
     }
 
     protected virtual void WriteLineComment(IndentedTextWriter writer, string? comment)
@@ -1232,18 +1229,35 @@ public partial class CSharpCodeGenerator
             return;
         }
 
-        using var sr = new StringReader(comment);
-        string? line;
-        while ((line = sr.ReadLine()) is not null)
+        WriteCommentLines(writer, comment, "//");
+    }
+
+    /// <summary>
+    /// Writes each line of <paramref name="comment"/> after <paramref name="prefix"/>. The text is split on every line
+    /// terminator of C# (CR, LF, CRLF, U+0085, U+2028 and U+2029), not only on CR and LF, so that no part of the text ends
+    /// the comment and is read as code.
+    /// </summary>
+    private static void WriteCommentLines(IndentedTextWriter writer, string comment, string prefix)
+    {
+        var remaining = comment.AsSpan();
+        while (!remaining.IsEmpty)
         {
-            if (string.IsNullOrEmpty(line))
+            var index = remaining.IndexOfAny(LineTerminators);
+            var line = index < 0 ? remaining : remaining[..index];
+            if (line.IsEmpty)
             {
-                writer.WriteLine("//");
+                writer.WriteLine(prefix);
             }
             else
             {
-                writer.WriteLine("// " + line);
+                writer.WriteLine(string.Concat(prefix, " ", line));
             }
+
+            if (index < 0)
+                break;
+
+            var terminatorLength = remaining[index] == '\r' && index + 1 < remaining.Length && remaining[index + 1] == '\n' ? 2 : 1;
+            remaining = remaining[(index + terminatorLength)..];
         }
     }
 

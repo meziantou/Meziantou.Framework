@@ -1,4 +1,8 @@
 #pragma warning disable MA0101 // String contains an implicit end of line character
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
 namespace Meziantou.Framework.CodeDom.Tests;
 
 public class CSharpCodeGeneratorTests
@@ -2291,5 +2295,180 @@ class MyClass
         var variable = new VariableDeclarationStatement("demo", new TypeReference(type));
         AssertCsharp(variable, @"global::MyNamespace.MyClass<T> demo;
 ");
+    }
+
+    private const string InjectedMarker = "InjectedCode";
+
+    // The line terminators of C#: a single-line comment ends at any of them
+    private static readonly string[] CSharpLineTerminators = ["\r", "\n", "\r\n", "\u0085", "\u2028", "\u2029"];
+
+    private static readonly string[] CommentPlacements =
+    [
+        "CommentStatement",
+        "StatementLineCommentBefore",
+        "StatementLineCommentAfter",
+        "StatementInlineCommentBefore",
+        "ExpressionInlineCommentBefore",
+        "ExpressionInlineCommentAfter",
+        "ExpressionInlineCommentWithEnd",
+        "MemberCommentBefore",
+        "TypeCommentBefore",
+        "NamespaceCommentAfter",
+        "CompilationUnitCommentBefore",
+        "XmlSummary",
+        "XmlParam",
+        "XmlTypeParam",
+        "XmlReturns",
+        "TypeXmlSummary",
+    ];
+
+    public static TheoryData<string, string> CommentInjectionData()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var placement in CommentPlacements)
+        {
+            foreach (var lineTerminator in CSharpLineTerminators)
+            {
+                data.Add(placement, lineTerminator);
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(CommentInjectionData))]
+    public void CSharpCodeGenerator_CommentTextDoesNotEscapeComment(string placement, string lineTerminator)
+    {
+        var text = "Gets the item." + lineTerminator + InjectedMarker + "();";
+
+        var unit = new CompilationUnit();
+        var ns = unit.AddNamespace("Demo");
+        var type = ns.AddType(new ClassDeclaration("Sample"));
+        var method = type.AddMember(new MethodDeclaration("Get") { ReturnType = typeof(int) });
+        method.AddArgument("value", typeof(int));
+        method.Parameters.Add(new TypeParameter("T"));
+        var expression = new LiteralExpression(1);
+        var statement = new ReturnStatement(expression);
+        var statements = new StatementCollection();
+
+        switch (placement)
+        {
+            case "CommentStatement":
+                statements.Add(new CommentStatement(text));
+                break;
+            case "StatementLineCommentBefore":
+                statement.CommentsBefore.Add(text, CommentType.LineComment);
+                break;
+            case "StatementLineCommentAfter":
+                statement.CommentsAfter.Add(text, CommentType.LineComment);
+                break;
+            case "StatementInlineCommentBefore":
+                statement.CommentsBefore.Add(text, CommentType.InlineComment);
+                break;
+            case "ExpressionInlineCommentBefore":
+                expression.CommentsBefore.Add(text);
+                break;
+            case "ExpressionInlineCommentAfter":
+                expression.CommentsAfter.Add(text);
+                break;
+            case "ExpressionInlineCommentWithEnd":
+                expression.CommentsBefore.Add("*/ " + text);
+                break;
+            case "MemberCommentBefore":
+                method.CommentsBefore.Add(text);
+                break;
+            case "TypeCommentBefore":
+                type.CommentsBefore.Add(text, CommentType.LineComment);
+                break;
+            case "NamespaceCommentAfter":
+                ns.CommentsAfter.Add(text, CommentType.LineComment);
+                break;
+            case "CompilationUnitCommentBefore":
+                unit.CommentsBefore.Add(text, CommentType.LineComment);
+                break;
+            case "XmlSummary":
+                method.XmlComments.AddSummary(text);
+                break;
+            case "XmlParam":
+                method.XmlComments.AddParam("value", text);
+                break;
+            case "XmlTypeParam":
+                method.XmlComments.AddTypeParam("T", text);
+                break;
+            case "XmlReturns":
+                method.XmlComments.AddReturn(text);
+                break;
+            case "TypeXmlSummary":
+                type.XmlComments.AddSummary(text);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(placement), placement, message: null);
+        }
+
+        statements.Add(statement);
+        method.Statements = statements;
+
+        var code = unit.ToCsharpString();
+        var tree = CSharpSyntaxTree.ParseText(code);
+        var root = tree.GetRoot();
+        Assert.DoesNotContain(root.DescendantTokens(), token => token.Text.Contains(InjectedMarker, StringComparison.Ordinal));
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Contains(InjectedMarker, code, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("abc")]
+    [InlineData("\"")]
+    [InlineData("\\")]
+    [InlineData("\t\a\b\f\v\0")]
+    [InlineData("\r")]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    [InlineData("\u0085")]
+    [InlineData("\u2028")]
+    [InlineData("\u2029")]
+    [InlineData("a\u2028\"; InjectedCode(); //")]
+    [InlineData("é€😀")]
+    public void CSharpCodeGenerator_StringLiteral_RoundTrips(string value)
+    {
+        var code = new LiteralExpression(value).ToCsharpString();
+
+        var expression = SyntaxFactory.ParseExpression(code);
+        Assert.Empty(expression.GetDiagnostics());
+        Assert.Equal(code.Length, expression.FullSpan.Length);
+        var literal = Assert.IsType<LiteralExpressionSyntax>(expression);
+        Assert.True(literal.Token.IsKind(SyntaxKind.StringLiteralToken));
+        Assert.Equal(value, literal.Token.ValueText);
+    }
+
+    [Theory]
+    [InlineData('a')]
+    [InlineData('"')]
+    [InlineData('\'')]
+    [InlineData('\\')]
+    [InlineData('\t')]
+    [InlineData('\a')]
+    [InlineData('\b')]
+    [InlineData('\f')]
+    [InlineData('\v')]
+    [InlineData('\0')]
+    [InlineData('\r')]
+    [InlineData('\n')]
+    [InlineData('\u0085')]
+    [InlineData('\u2028')]
+    [InlineData('\u2029')]
+    [InlineData('é')]
+    public void CSharpCodeGenerator_CharLiteral_RoundTrips(char value)
+    {
+        var code = new LiteralExpression(value).ToCsharpString();
+
+        var expression = SyntaxFactory.ParseExpression(code);
+        Assert.Empty(expression.GetDiagnostics());
+        Assert.Equal(code.Length, expression.FullSpan.Length);
+        var literal = Assert.IsType<LiteralExpressionSyntax>(expression);
+        Assert.True(literal.Token.IsKind(SyntaxKind.CharacterLiteralToken));
+        Assert.Equal(value, Assert.IsType<char>(literal.Token.Value));
     }
 }

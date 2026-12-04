@@ -1,0 +1,286 @@
+using System.Text.RegularExpressions;
+using Meziantou.Framework.Fuzzing;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace Meziantou.Framework.CodeDom.Fuzz;
+
+/// <summary>
+/// The text of a comment never escapes the comment: whatever the kind and the place of the comment (comment statement,
+/// line or inline comment before or after a code object, XML documentation), Roslyn reads the same tokens in the generated
+/// code as in the code generated without the comment, and no error. A string literal, and a character literal of each
+/// character, is read back by Roslyn as one literal token whose value is the original value.
+/// </summary>
+public static partial class CodeDomFuzzTargets
+{
+    private const int MaxCharLiterals = 64;
+
+    private static readonly string NextLine = new((char)0x0085, 1);
+    private static readonly string LineSeparator = new((char)0x2028, 1);
+    private static readonly string ParagraphSeparator = new((char)0x2029, 1);
+
+    private static readonly string[] LineTerminators = ["\r", "\n", "\r\n", NextLine, LineSeparator, ParagraphSeparator];
+
+    private static readonly Placement[] Placements = Enum.GetValues<Placement>();
+
+    private static readonly string[] Tokens =
+    [
+        "\r", "\n", "\r\n", NextLine, LineSeparator, ParagraphSeparator, "\t", "\f", "\v", "\0", " ",
+        "//", "///", "/*", "*/", "*", "/", "\"", "'", "\\", "\\u2028", "@\"", "$\"", "\"\"\"", "#", "#if X", "#endif", "#region", "#nullable enable",
+        "<summary>", "</summary>", "<", ">", "&", "&amp;", "<![CDATA[", "]]>", "<!--", "-->",
+        "{", "}", "(", ")", ";", "System.Diagnostics.Process.Start(\"calc\");", "return 0;", "class C { }",
+    ];
+
+    private enum Placement
+    {
+        CommentStatement,
+        StatementLineCommentBefore,
+        StatementLineCommentAfter,
+        StatementInlineCommentBefore,
+        StatementInlineCommentAfter,
+        ExpressionInlineCommentBefore,
+        ExpressionInlineCommentAfter,
+        ExpressionLineCommentBefore,
+        ExpressionLineCommentAfter,
+        MemberLineCommentBefore,
+        MemberInlineCommentBefore,
+        TypeLineCommentBefore,
+        TypeLineCommentAfter,
+        NamespaceLineCommentAfter,
+        CompilationUnitLineCommentBefore,
+        UsingDirectiveInlineCommentAfter,
+        XmlSummary,
+        XmlParam,
+        XmlTypeParam,
+        XmlReturns,
+        TypeXmlSummary,
+    }
+
+    public static IReadOnlyList<FuzzTarget> All { get; } =
+    [
+        new("codedom-comment", Comment) { Seeds = GetCommentSeeds, Dictionary = Tokens },
+        new("codedom-literal", Literal) { Seeds = GetLiteralSeeds, Dictionary = Tokens },
+    ];
+
+    /// <summary>The input is a placement byte, then the text of the comment.</summary>
+    private static void Comment(ReadOnlySpan<byte> data)
+    {
+        var placement = FuzzInput.Pick(Placements, FuzzInput.ReadByte(ref data));
+        var text = FuzzText.Decode(data);
+
+        string code;
+        try
+        {
+            code = CreateCompilationUnit(placement, text).ToCsharpString();
+        }
+        catch (ArgumentException) when (IsXmlPlacement(placement))
+        {
+            // XElement.ToString() rejects the characters that XML does not allow
+            return;
+        }
+
+        var expectedCode = CreateCompilationUnit(placement, text: null).ToCsharpString();
+        var expectedTokens = GetTokens(expectedCode, out _);
+        var tokens = GetTokens(code, out var tree);
+
+        var errors = tree.GetDiagnostics().Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error).ToList();
+        FuzzAssert.True(errors.Count is 0, $"The comment {FuzzAssert.Format(text)} at {placement} gives errors: {string.Join("; ", errors)}\n{code}");
+        FuzzAssert.True(tokens.SequenceEqual(expectedTokens), $"The comment {FuzzAssert.Format(text)} at {placement} changes the tokens of the code:\n{code}");
+    }
+
+    /// <summary>The input is the value of a string literal; its first characters are also written as character literals.</summary>
+    private static void Literal(ReadOnlySpan<byte> data)
+    {
+        var value = FuzzText.Decode(data);
+
+        var code = new LiteralExpression(value).ToCsharpString();
+        var token = ParseLiteral(code, SyntaxKind.StringLiteralToken);
+        FuzzAssert.Equal(value, token.ValueText, $"The string literal {code} does not read back as its value");
+
+        foreach (var c in value.AsSpan(0, Math.Min(value.Length, MaxCharLiterals)))
+        {
+            code = new LiteralExpression(c).ToCsharpString();
+            token = ParseLiteral(code, SyntaxKind.CharacterLiteralToken);
+            FuzzAssert.True(token.Value is char actual && actual == c, $"The character literal {code} does not read back as {FuzzAssert.Format(c.ToString())}");
+        }
+    }
+
+    private static SyntaxToken ParseLiteral(string code, SyntaxKind kind)
+    {
+        var expression = SyntaxFactory.ParseExpression(code);
+        var errors = expression.GetDiagnostics().Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error).ToList();
+        FuzzAssert.True(errors.Count is 0, $"The literal {FuzzAssert.Format(code)} gives errors: {string.Join("; ", errors)}");
+        FuzzAssert.Equal(code.Length, expression.FullSpan.Length, $"The literal {FuzzAssert.Format(code)} is not read as one expression");
+        FuzzAssert.True(expression is LiteralExpressionSyntax literal && literal.Token.IsKind(kind), $"The literal {FuzzAssert.Format(code)} is not read as a {kind}");
+        return ((LiteralExpressionSyntax)expression).Token;
+    }
+
+    private static List<(SyntaxKind Kind, string Text)> GetTokens(string code, out SyntaxTree tree)
+    {
+        tree = CSharpSyntaxTree.ParseText(code);
+        return tree.GetRoot().DescendantTokens().Select(token => (token.Kind(), token.Text)).ToList();
+    }
+
+    private static bool IsXmlPlacement(Placement placement) => placement is Placement.XmlSummary or Placement.XmlParam or Placement.XmlTypeParam or Placement.XmlReturns or Placement.TypeXmlSummary;
+
+    /// <summary>Creates a compilation unit with the comment <paramref name="text"/> at <paramref name="placement"/>, or without comment when <paramref name="text"/> is <see langword="null"/>.</summary>
+    private static CompilationUnit CreateCompilationUnit(Placement placement, string? text)
+    {
+        var unit = new CompilationUnit();
+        var usingDirective = unit.AddUsing("System");
+        var ns = unit.AddNamespace("Demo");
+        var type = ns.AddType(new ClassDeclaration("Sample"));
+        var method = type.AddMember(new MethodDeclaration("Get") { ReturnType = typeof(int) });
+        method.AddArgument("value", typeof(int));
+        method.Parameters.Add(new TypeParameter("T"));
+        var expression = new LiteralExpression(1);
+        var statement = new ReturnStatement(expression);
+        var statements = new StatementCollection();
+
+        if (text is not null)
+        {
+            switch (placement)
+            {
+                case Placement.CommentStatement:
+                    statements.Add(new CommentStatement(text));
+                    break;
+                case Placement.StatementLineCommentBefore:
+                    statement.CommentsBefore.Add(text, CommentType.LineComment);
+                    break;
+                case Placement.StatementLineCommentAfter:
+                    statement.CommentsAfter.Add(text, CommentType.LineComment);
+                    break;
+                case Placement.StatementInlineCommentBefore:
+                    statement.CommentsBefore.Add(text, CommentType.InlineComment);
+                    break;
+                case Placement.StatementInlineCommentAfter:
+                    statement.CommentsAfter.Add(text, CommentType.InlineComment);
+                    break;
+                case Placement.ExpressionInlineCommentBefore:
+                    expression.CommentsBefore.Add(text, CommentType.InlineComment);
+                    break;
+                case Placement.ExpressionInlineCommentAfter:
+                    expression.CommentsAfter.Add(text, CommentType.InlineComment);
+                    break;
+                case Placement.ExpressionLineCommentBefore:
+                    expression.CommentsBefore.Add(text, CommentType.LineComment);
+                    break;
+                case Placement.ExpressionLineCommentAfter:
+                    expression.CommentsAfter.Add(text, CommentType.LineComment);
+                    break;
+                case Placement.MemberLineCommentBefore:
+                    method.CommentsBefore.Add(text, CommentType.LineComment);
+                    break;
+                case Placement.MemberInlineCommentBefore:
+                    method.CommentsBefore.Add(text, CommentType.InlineComment);
+                    break;
+                case Placement.TypeLineCommentBefore:
+                    type.CommentsBefore.Add(text, CommentType.LineComment);
+                    break;
+                case Placement.TypeLineCommentAfter:
+                    type.CommentsAfter.Add(text, CommentType.LineComment);
+                    break;
+                case Placement.NamespaceLineCommentAfter:
+                    ns.CommentsAfter.Add(text, CommentType.LineComment);
+                    break;
+                case Placement.CompilationUnitLineCommentBefore:
+                    unit.CommentsBefore.Add(text, CommentType.LineComment);
+                    break;
+                case Placement.UsingDirectiveInlineCommentAfter:
+                    usingDirective.CommentsAfter.Add(text, CommentType.InlineComment);
+                    break;
+                case Placement.XmlSummary:
+                    method.XmlComments.AddSummary(text);
+                    break;
+                case Placement.XmlParam:
+                    method.XmlComments.AddParam("value", text);
+                    break;
+                case Placement.XmlTypeParam:
+                    method.XmlComments.AddTypeParam("T", text);
+                    break;
+                case Placement.XmlReturns:
+                    method.XmlComments.AddReturn(text);
+                    break;
+                case Placement.TypeXmlSummary:
+                    type.XmlComments.AddSummary(text);
+                    break;
+            }
+        }
+
+        statements.Add(statement);
+        method.Statements = statements;
+        return unit;
+    }
+
+    private static IEnumerable<FuzzSeed> GetCommentSeeds()
+    {
+        var index = 0;
+        foreach (var placement in Placements)
+        {
+            foreach (var text in GetPayloads())
+            {
+                yield return FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"payload-{index++}-{placement}"), [(byte)placement], text);
+            }
+        }
+
+        foreach (var text in GetTestStrings())
+        {
+            var placement = Placements[index % Placements.Length];
+            yield return FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"test-{index++}-{placement}"), [(byte)placement], text);
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetLiteralSeeds()
+    {
+        var index = 0;
+        foreach (var text in GetPayloads().Concat(GetTestStrings()))
+        {
+            yield return FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"literal-{index++}"), text);
+        }
+    }
+
+    /// <summary>Gets texts that try to end a comment or a literal and continue with code.</summary>
+    private static IEnumerable<string> GetPayloads()
+    {
+        foreach (var terminator in LineTerminators)
+        {
+            yield return "Gets the item." + terminator + "System.Diagnostics.Process.Start(\"calc\");";
+            yield return "a */ b" + terminator + "return 0;";
+            yield return terminator;
+            yield return "\"" + terminator + "\"; return 0; //";
+        }
+
+        yield return "*/ return 0; /*";
+        yield return "a\\";
+        yield return "'";
+        yield return "</summary><param name=\"x\">";
+        yield return new string((char)0xD800, 1);
+        yield return "a" + new string((char)0xDC00, 1) + "b";
+    }
+
+    /// <summary>Gets the regular string literals of the unit tests.</summary>
+    private static IEnumerable<string> GetTestStrings()
+    {
+        var source = FuzzResources.ReadText(typeof(CodeDomFuzzTargets).Assembly, "CSharpCodeGeneratorTests.cs");
+        var values = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Match match in StringLiteralRegex().Matches(source))
+        {
+            string value;
+            try
+            {
+                value = Regex.Unescape(match.Groups["value"].Value);
+            }
+            catch (ArgumentException)
+            {
+                continue;
+            }
+
+            if (values.Add(value))
+                yield return value;
+        }
+    }
+
+    [GeneratedRegex(@"(?<![@$""])""(?<value>(?:[^""\\\r\n]|\\.)*)""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex StringLiteralRegex();
+}

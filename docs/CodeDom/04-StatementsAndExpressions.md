@@ -48,6 +48,9 @@ Assert.Equal("null", nullLiteral.ToCsharpString());
 ```
 <!-- endref -->
 
+A string or `char` literal escapes the quote, the backslash, the control characters and every line terminator of C#
+(CR, LF, U+0085, U+2028 and U+2029), so any value is written as a literal that compiles to the same value.
+
 <!-- ref:../../tests/Meziantou.Framework.CodeDom.Tests/CSharpCodeGeneratorTests.cs;region=BinaryExpression_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
 var addition = new BinaryExpression(BinaryOperator.Add, 10, 20);

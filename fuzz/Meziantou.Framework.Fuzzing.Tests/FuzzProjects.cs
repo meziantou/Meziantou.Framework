@@ -19,6 +19,7 @@ internal static class FuzzProjects
         ("Meziantou.Framework.BloomFilters.Fuzz", BloomFilters.Fuzz.BloomFiltersFuzzTargets.All),
         ("Meziantou.Framework.ByteSize.Fuzz", ByteSizeFuzz.ByteSizeFuzzTargets.All),
         ("Meziantou.Framework.Charts.Fuzz", Charts.Fuzz.ChartsFuzzTargets.All),
+        ("Meziantou.Framework.CodeDom.Fuzz", CodeDom.Fuzz.CodeDomFuzzTargets.All),
         ("Meziantou.Framework.CodeOwners.Fuzz", CodeOwners.Fuzz.CodeOwnersFuzzTargets.All),
         ("Meziantou.Framework.CommandLine.Fuzz", CommandLineFuzz.CommandLineFuzzTargets.All),
         ("Meziantou.Framework.Compression.Fuzz", CompressionFuzz.CompressionFuzzTargets.All),

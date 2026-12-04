@@ -5944,9 +5944,11 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public abstract class DocumentLoader
     {
+        public const long DefaultMaxResponseBodyLength = 268435456L;
         public virtual System.Threading.Tasks.ValueTask<Meziantou.Framework.WebPlatform.Dom.DocumentResource?> ConnectWebSocketAsync(Meziantou.Framework.WebPlatform.Dom.DocumentRequest request, System.Threading.CancellationToken cancellationToken) => throw null;
         public virtual System.Threading.Tasks.ValueTask<Meziantou.Framework.WebPlatform.Dom.WebTransportConnection?> ConnectWebTransportAsync(Meziantou.Framework.WebPlatform.Dom.WebTransportConnectionRequest request, System.Threading.CancellationToken cancellationToken) => throw null;
         public static Meziantou.Framework.WebPlatform.Dom.DocumentLoader Create(System.Net.Http.HttpClient? httpClient = null) => throw null;
+        public static Meziantou.Framework.WebPlatform.Dom.DocumentLoader Create(System.Net.Http.HttpClient? httpClient, long maxResponseBodyLength) => throw null;
         public abstract System.Threading.Tasks.ValueTask<Meziantou.Framework.WebPlatform.Dom.DocumentResource?> LoadAsync(Meziantou.Framework.WebPlatform.Dom.DocumentRequest request, System.Threading.CancellationToken cancellationToken);
     }
 

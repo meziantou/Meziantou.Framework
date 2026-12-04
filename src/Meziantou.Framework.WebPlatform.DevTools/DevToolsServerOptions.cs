@@ -17,7 +17,7 @@ public sealed class DevToolsServerOptions
     /// Gets or sets the loader of the documents and of the resources of the pages (see <see cref="BrowsingContextOptions.DocumentLoader"/>).
     /// The default is null: nothing is fetched from the network, the pages can only use the content they are given (e.g.
     /// <c>page.setContent()</c>) and the responses of the interception of the requests (the <c>Fetch</c> domain, e.g.
-    /// <c>page.route()</c>). Use <see cref="DocumentLoader.Create"/> to let the pages load any URL (the clients can then make the
+    /// <c>page.route()</c>). Use <see cref="DocumentLoader.Create(System.Net.Http.HttpClient?)"/> to let the pages load any URL (the clients can then make the
     /// server send requests to any host: do not expose such a server to untrusted clients).
     /// </summary>
     public DocumentLoader? DocumentLoader { get; set; }

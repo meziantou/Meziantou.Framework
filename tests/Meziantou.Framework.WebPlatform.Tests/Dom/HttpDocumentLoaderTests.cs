@@ -141,6 +141,66 @@ public sealed class HttpDocumentLoaderTests
         Assert.Equal(DocumentReadyState.Complete, document.ReadyState);
     }
 
+    [Theory]
+    [InlineData(100, true, true)]
+    [InlineData(101, true, false)]
+    [InlineData(100, false, true)]
+    [InlineData(101, false, false)]
+    public async Task LoadAsync_BodyLongerThanTheLimit_IsANetworkError(int length, bool hasContentLength, bool expected)
+    {
+        using var handler = new StubHandler(_ =>
+        {
+            var body = System.Threading.Channels.Channel.CreateUnbounded<byte[]>();
+            body.Writer.TryWrite(new byte[length]);
+            body.Writer.Complete();
+            HttpContent content = hasContentLength ? new ByteArrayContent(new byte[length]) : new StreamContent(new ChannelStream(body.Reader));
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/plain");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        });
+
+        using var client = new HttpClient(handler);
+        var resource = await DocumentLoader.Create(client, maxResponseBodyLength: 100).LoadAsync(new DocumentRequest("https://example.com/"), TestContext.Current.CancellationToken);
+        Assert.Equal(expected, resource is not null);
+    }
+
+    [Fact]
+    public async Task LoadAsync_StreamedBodyLongerThanTheLimit_Throws()
+    {
+        using var handler = new StubHandler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[20_000]) };
+            response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/html");
+            return response;
+        });
+
+        using var client = new HttpClient(handler);
+        // The document of a navigation is read as it arrives
+        var resource = await DocumentLoader.Create(client, maxResponseBodyLength: 10_000).LoadAsync(new DocumentRequest("https://example.com/") { Mode = RequestMode.Navigate }, TestContext.Current.CancellationToken);
+        Assert.NotNull(resource?.RemainingContentBytes);
+        await Assert.ThrowsAsync<IOException>(async () =>
+        {
+            await foreach (var chunk in resource.RemainingContentBytes)
+            {
+            }
+        });
+    }
+
+    [Fact]
+    public async Task LoadAsync_BodyThatStopsArriving_IsANetworkError()
+    {
+        var body = System.Threading.Channels.Channel.CreateUnbounded<byte[]>();
+        body.Writer.TryWrite([1, 2, 3]);
+        using var handler = new StubHandler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new ChannelStream(body.Reader)) };
+            response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/plain");
+            return response;
+        });
+
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(200) };
+        Assert.Null(await DocumentLoader.Create(client).LoadAsync(new DocumentRequest("https://example.com/"), TestContext.Current.CancellationToken));
+    }
+
     /// <summary>A stream whose bytes are written to a channel.</summary>
     private sealed class ChannelStream(System.Threading.Channels.ChannelReader<byte[]> reader) : Stream
     {

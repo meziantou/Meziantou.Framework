@@ -1,0 +1,1 @@
+let o = {}; for (let i = 0; i < 30000; i++) o = Object.create(o); o[0] = 1; Reflect.set(o, 'x', 1, {}); let a = []; function F() {} for (let i = 0; i < 15000; i++) { F.prototype = a; a = Reflect.construct(Array, [], F); } try { a.foo; } catch {} try { 'foo' in a; } catch {} try { a.foo = 1; } catch {}

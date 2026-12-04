@@ -1662,6 +1662,85 @@ public sealed class JsEngineTests
             """).AsString());
     }
 
+    // [[Get]], [[Set]] and [[HasProperty]] walk a long chain of ordinary prototypes in a loop, without using the .NET stack
+    [Theory]
+    [InlineData("o[0] = 1; o[0] + ':' + Object.keys(o)", "1:0")]
+    [InlineData("o.foo = 1; o.foo + ':' + Object.keys(o)", "1:foo")]
+    [InlineData("const r = {}; Reflect.set(o, 'foo', 1, r) + ':' + r.foo + ':' + o.foo", "true:1:undefined")]
+    [InlineData("Reflect.set(o, 0, 1, o) + ':' + o[0]", "true:1")]
+    [InlineData("root.bar = 2; o.bar + ':' + ('bar' in o) + ':' + ('baz' in o) + ':' + (0 in o)", "2:true:false:false")]
+    [InlineData("Object.defineProperty(root, 0, { set(v) { this.set = v; } }); o[0] = 3; o.set + ':' + Object.hasOwn(o, 0)", "3:false")]
+    [InlineData("root.foo = 1; Object.freeze(root); o.foo = 2", "TypeError")]
+    public void LongChainOfOrdinaryPrototypes(string operation, string expected)
+    {
+        string? result = null;
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var engine = new JsEngine(new JsEngineOptions { RecursionLimit = int.MaxValue });
+                var realm = engine.CreateRealm();
+                result = realm.Execute($$"""
+                    'use strict';
+                    const root = {};
+                    let o = root;
+                    for (let i = 0; i < 1e6; i++) o = Object.create(o);
+                    try { {{operation}} } catch (e) { e.name }
+                    """).ToString();
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+        }, maxStackSize: 256 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Null(error);
+        Assert.Equal(expected, result);
+    }
+
+    // The internal methods of an exotic prototype (an array) are a call: a long chain of arrays throws a RangeError instead
+    // of overflowing the stack of the thread (which would terminate the process)
+    [Theory]
+    [InlineData("a.foo", 10_000)]
+    [InlineData("a.foo", int.MaxValue)]
+    [InlineData("a[1e6]", int.MaxValue)]
+    [InlineData("'foo' in a", 10_000)]
+    [InlineData("'foo' in a", int.MaxValue)]
+    [InlineData("1e6 in a", int.MaxValue)]
+    [InlineData("a.foo = 1", 10_000)]
+    [InlineData("a.foo = 1", int.MaxValue)]
+    [InlineData("Reflect.set(a, 'foo', 1, {})", int.MaxValue)]
+    [InlineData("Reflect.set(Object.create(a), 'foo', 1)", int.MaxValue)]
+    public void LongChainOfArrayPrototypesThrowsARangeError(string operation, int recursionLimit)
+    {
+        string? result = null;
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var engine = new JsEngine(new JsEngineOptions { RecursionLimit = recursionLimit });
+                var realm = engine.CreateRealm();
+                result = realm.Execute($$"""
+                    let a = [];
+                    function F() {}
+                    for (let i = 0; i < 100_000; i++) { F.prototype = a; a = Reflect.construct(Array, [], F); }
+                    try { {{operation}}; 'no error' } catch (e) { e.name }
+                    """).AsString();
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+        }, maxStackSize: 256 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Null(error);
+        Assert.Equal("RangeError", result);
+    }
+
     [Fact]
     public void SyntaxErrorsHaveTheirLocation()
     {

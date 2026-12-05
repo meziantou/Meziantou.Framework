@@ -10,7 +10,7 @@ internal static class TickGenerator
     /// <summary>Returns about <paramref name="count"/> round values (1, 2 or 5 times a power of 10) between two values.</summary>
     public static double[] Ticks(double start, double stop, double count)
     {
-        if (!(count > 0) || !double.IsFinite(start) || !double.IsFinite(stop))
+        if (!(count > 0) || !double.IsFinite(count) || !double.IsFinite(start) || !double.IsFinite(stop))
             return [];
 
         if (start == stop)
@@ -18,7 +18,8 @@ internal static class TickGenerator
 
         var reverse = stop < start;
         var (i1, i2, increment) = reverse ? TickSpec(stop, start, count) : TickSpec(start, stop, count);
-        if (!(i2 >= i1))
+        // Infinite indexes would allocate an array as large as possible
+        if (!(i2 >= i1) || !double.IsFinite(i2 - i1))
             return [];
 
         var n = (int)(i2 - i1 + 1);
@@ -47,7 +48,7 @@ internal static class TickGenerator
     /// <summary>Extends a domain to round values, as d3's <c>linear.nice</c>.</summary>
     public static (double Start, double Stop) Nice(double start, double stop, double count)
     {
-        if (start == stop || !double.IsFinite(start) || !double.IsFinite(stop) || !(count > 0))
+        if (start == stop || !double.IsFinite(start) || !double.IsFinite(stop) || !(count > 0) || !double.IsFinite(count))
             return (start, stop);
 
         var reverse = stop < start;
@@ -60,7 +61,7 @@ internal static class TickGenerator
         for (var iteration = 0; iteration < 10; iteration++)
         {
             var step = TickIncrement(start, stop, count);
-            if (step == previousStep)
+            if (step == previousStep || !double.IsFinite(step))
                 break;
 
             if (step > 0)
@@ -168,10 +169,10 @@ internal static class TickGenerator
         var factor = error >= E10 ? 10 : error >= E5 ? 5 : error >= E2 ? 2 : 1;
         double i1;
         double i2;
-        double increment;
-        if (power < 0)
+        // The inverse of a subnormal step overflows, so such a step is used as is, as a step of 1 or more
+        var increment = Math.Pow(10, -power) / factor;
+        if (power < 0 && double.IsFinite(increment))
         {
-            increment = Math.Pow(10, -power) / factor;
             i1 = JsRound(start * increment);
             i2 = JsRound(stop * increment);
             if (i1 / increment < start)
@@ -188,7 +189,8 @@ internal static class TickGenerator
         }
         else
         {
-            increment = Math.Pow(10, power) * factor;
+            // The power of the smallest subnormal step underflows to 0
+            increment = Math.Max(Math.Pow(10, power) * factor, double.Epsilon);
             i1 = JsRound(start / increment);
             i2 = JsRound(stop / increment);
             if (i1 * increment < start)

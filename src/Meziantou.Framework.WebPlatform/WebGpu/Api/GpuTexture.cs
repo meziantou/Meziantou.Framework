@@ -117,9 +117,11 @@ public sealed class GpuTexture : GpuObjectBase
     [IdlMember("destroy", "https://gpuweb.github.io/gpuweb/#dom-gputexture-destroy")]
     public void Destroy()
     {
-        // The current texture of a canvas is destroyed when it is presented
-        if (CanvasContext is not null)
-            return;
+        // The content of the current texture of a canvas is kept in its drawing buffer
+        if (!IsDestroyed)
+        {
+            CanvasContext?.OnTextureDestroyed(this);
+        }
 
         DestroyCore();
     }

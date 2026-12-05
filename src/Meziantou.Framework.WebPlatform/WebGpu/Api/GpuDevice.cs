@@ -14,7 +14,10 @@ public sealed class GpuDevice : EventTarget
     private readonly Gpu _gpu;
     private readonly List<ErrorScope> _errorScopes = [];
     private readonly TaskCompletionSource<GpuDeviceLostInfo> _lost = new();
+    private const int MinPruneThreshold = 64;
+
     private readonly List<WeakReference<GpuBuffer>> _buffers = [];
+    private int _buffersPruneThreshold = MinPruneThreshold;
 
     internal GpuDevice(Gpu gpu, GpuBackendDevice backend, GpuSupportedFeatures features, GpuSupportedLimits limits, GpuAdapterInfo adapterInfo, GpuDeviceDescriptor descriptor)
     {
@@ -92,7 +95,14 @@ public sealed class GpuDevice : EventTarget
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         var buffer = GpuBuffer.Create(this, descriptor);
-        _buffers.RemoveAll(static reference => !reference.TryGetTarget(out _));
+
+        // The references of the collected buffers are removed when the list doubles (not by every call: the cost stays linear)
+        if (_buffers.Count >= _buffersPruneThreshold)
+        {
+            _buffers.RemoveAll(static reference => !reference.TryGetTarget(out _));
+            _buffersPruneThreshold = Math.Max(MinPruneThreshold, _buffers.Count * 2);
+        }
+
         _buffers.Add(new WeakReference<GpuBuffer>(buffer));
         return buffer;
     }
@@ -255,6 +265,14 @@ public sealed class GpuDevice : EventTarget
     public Task<GpuError?> PopErrorScope()
     {
         var result = new TaskCompletionSource<GpuError?>();
+
+        // A lost device reports no error: the promise is resolved with null, and the stack is unchanged
+        if (IsLost)
+        {
+            Global.QueueGlobalTask(() => result.TrySetResult(null));
+            return result.Task;
+        }
+
         if (_errorScopes.Count == 0)
         {
             Global.QueueGlobalTask(() => result.TrySetException(new DomException("There is no error scope to pop.", "OperationError")));

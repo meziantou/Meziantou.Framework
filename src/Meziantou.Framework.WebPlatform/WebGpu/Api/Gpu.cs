@@ -245,6 +245,7 @@ public sealed class GpuAdapter
         _consumed = true;
         var backendDevice = _adapter.CreateDevice(features, limits);
         var device = new GpuDevice(_gpu, backendDevice, new GpuSupportedFeatures(features), new GpuSupportedLimits(limits), new GpuAdapterInfo(_adapter.Info), descriptor);
+        _gpu.Devices.RemoveAll(static reference => !reference.TryGetTarget(out _));
         _gpu.Devices.Add(new WeakReference<GpuDevice>(device));
         global.QueueGlobalTask(() => result.TrySetResult(device));
         return result.Task;

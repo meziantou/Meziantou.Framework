@@ -334,6 +334,9 @@ internal abstract class WgslExpression : WgslNode
 
     /// <summary>The expression is an override-expression (its value is known at pipeline creation).</summary>
     public bool IsOverride { get; set; }
+
+    /// <summary>The depth of the tree of the expression (1 for a leaf): the passes over the expressions recurse that deep.</summary>
+    public int Depth { get; set; } = 1;
 }
 
 internal sealed class WgslLiteralExpression : WgslExpression

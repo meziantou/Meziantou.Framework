@@ -219,10 +219,12 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
                 return new ImageBitmap(pixels);
             }
 
+            case WebGpu.GpuCanvasContext context:
+                return new ImageBitmap(context.TransferToImageBitmap());
+
             case ICanvasPixelContext context:
             {
-                // The drawing buffer is presented: it is cleared before the next draw (https://registry.khronos.org/webgl/specs/latest/1.0/#2.2),
-                // the current texture of a WebGPU context expires
+                // The drawing buffer is presented: it is cleared before the next draw (https://registry.khronos.org/webgl/specs/latest/1.0/#2.2)
                 var pixels = context.Present();
                 return new ImageBitmap(pixels);
             }

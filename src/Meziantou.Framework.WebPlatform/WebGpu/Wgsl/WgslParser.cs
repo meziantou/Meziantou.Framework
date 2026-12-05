@@ -9,6 +9,12 @@ internal sealed class WgslParser
     /// <summary>The maximum nesting of the expressions and of the statements (the parser recurses).</summary>
     public const int MaxNesting = 127;
 
+    /// <summary>
+    /// The maximum depth of the tree of an expression: the chains of binary operators, indexes and members are not nested, but
+    /// the checker and the compiler recurse through them, so a deeper tree would overflow the stack.
+    /// </summary>
+    public const int MaxExpressionDepth = 1024;
+
     internal static readonly HashSet<string> Keywords = new(StringComparer.Ordinal)
     {
         "alias", "break", "case", "const", "const_assert", "continue", "continuing", "default", "diagnostic", "discard", "else", "enable",
@@ -542,7 +548,32 @@ internal sealed class WgslParser
 
         var identifier = new WgslIdentifierExpression { Name = name.Text, TemplateArguments = template };
         identifier.SetSpan(start, PreviousEnd);
+        if (template is not null)
+        {
+            SetDepth(identifier, GetMaxDepth(template, 0));
+        }
+
         return identifier;
+    }
+
+    /// <summary>Sets the depth of an expression from the depth of its deepest operand, and fails when the expression is too deep.</summary>
+    private void SetDepth(WgslExpression expression, int operandDepth)
+    {
+        expression.Depth = operandDepth + 1;
+        if (expression.Depth > MaxExpressionDepth)
+        {
+            _diagnostics.Fail(expression.Offset, expression.Length, "the expression is too deep");
+        }
+    }
+
+    private static int GetMaxDepth(List<WgslExpression> expressions, int depth)
+    {
+        foreach (var expression in expressions)
+        {
+            depth = Math.Max(depth, expression.Depth);
+        }
+
+        return depth;
     }
 
     private List<WgslExpression> ParseTemplateList()
@@ -1166,6 +1197,7 @@ internal sealed class WgslParser
     {
         var expression = new WgslBinaryExpression { Operator = op, Left = left, Right = right };
         expression.SetSpan(start, PreviousEnd);
+        SetDepth(expression, Math.Max(left.Depth, right.Depth));
         return expression;
     }
 
@@ -1216,6 +1248,7 @@ internal sealed class WgslParser
             Leave();
             var expression = new WgslUnaryExpression { Operator = first, Operand = inner };
             expression.SetSpan(start, PreviousEnd);
+            SetDepth(expression, inner.Depth);
             return expression;
         }
 
@@ -1227,6 +1260,7 @@ internal sealed class WgslParser
             Leave();
             var expression = new WgslUnaryExpression { Operator = unaryOperator, Operand = operand };
             expression.SetSpan(start, PreviousEnd);
+            SetDepth(expression, operand.Depth);
             return expression;
         }
 
@@ -1236,30 +1270,28 @@ internal sealed class WgslParser
 
     private WgslExpression ParsePostfix(WgslExpression expression, int start)
     {
-        var depth = 0;
         while (true)
         {
             if (Accept("["))
             {
                 var index = ParseExpression();
                 Expect("]");
-                expression = new WgslIndexExpression { Base = expression, Index = index };
-                expression.SetSpan(start, PreviousEnd);
+                var indexed = new WgslIndexExpression { Base = expression, Index = index };
+                indexed.SetSpan(start, PreviousEnd);
+                SetDepth(indexed, Math.Max(expression.Depth, index.Depth));
+                expression = indexed;
             }
             else if (Accept("."))
             {
                 var member = ExpectName();
-                expression = new WgslMemberExpression { Base = expression, Member = member.Text };
-                expression.SetSpan(start, PreviousEnd);
+                var accessed = new WgslMemberExpression { Base = expression, Member = member.Text };
+                accessed.SetSpan(start, PreviousEnd);
+                SetDepth(accessed, expression.Depth);
+                expression = accessed;
             }
             else
             {
                 return expression;
-            }
-
-            if (++depth > 1024)
-            {
-                _diagnostics.Fail(Current, "the expression is too deep");
             }
         }
     }
@@ -1304,6 +1336,7 @@ internal sealed class WgslParser
                     Leave();
                     Expect(")");
                     call.SetSpan(start, PreviousEnd);
+                    SetDepth(call, GetMaxDepth(call.Arguments, identifier.Depth));
                     return call;
                 }
 
@@ -1317,6 +1350,7 @@ internal sealed class WgslParser
                 Expect(")");
                 var parenthesized = new WgslParenthesizedExpression { Inner = inner };
                 parenthesized.SetSpan(start, PreviousEnd);
+                SetDepth(parenthesized, inner.Depth);
                 return parenthesized;
             }
 

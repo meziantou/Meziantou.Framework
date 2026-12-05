@@ -140,6 +140,25 @@ public sealed class WgslTests
     }
 
     [Fact]
+    public void Compile_ExpressionDepth()
+    {
+        // The chains of binary operators are not nested, but the passes recurse through them: the depth of a tree is limited
+        var tooDeep = CompileError("@group(0) @binding(0) var<storage, read_write> out: array<f32>;\n@compute @workgroup_size(1) fn main() { out[0] = out[1]" + string.Concat(Enumerable.Repeat(" + 1", 100_000)) + "; }");
+        Assert.Equal("the expression is too deep", tooDeep.Text);
+
+        var tooDeepIndexes = CompileError("fn f() { var a: array<f32, 1>; _ = a" + string.Concat(Enumerable.Repeat("[0]", 2000)) + "; }");
+        Assert.Equal("the expression is too deep", tooDeepIndexes.Text);
+
+        // The deepest expressions are compiled and run on a stack of 1 MB (the stack of the threads of the thread pool on Windows)
+        var source = "@group(0) @binding(0) var<storage, read_write> out: array<f32>;\n@compute @workgroup_size(1) fn main() { out[0] = out[1]" + string.Concat(Enumerable.Repeat(" + 1", WgslParser.MaxExpressionDepth - 3)) + "; }";
+        byte[]? data = null;
+        var thread = new Thread(() => data = Execute(source, 8), maxStackSize: 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Equal((float)(WgslParser.MaxExpressionDepth - 3), BitConverter.ToSingle(data!, 0));
+    }
+
+    [Fact]
     public void Compile_ErrorPosition()
     {
         var error = CompileError("fn f() {\n  let a = b;\n}");

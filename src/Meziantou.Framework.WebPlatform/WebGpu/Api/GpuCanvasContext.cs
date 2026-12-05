@@ -119,20 +119,51 @@ public sealed class GpuCanvasContext : ICanvasPixelContext
         if (_currentTexture is not null)
             return _currentTexture;
 
-        var device = configuration.Device;
-        var texture = GpuTexture.Create(device, descriptor, this);
-        if (texture.IsValid && _drawingBuffer is not null && texture.Storage is not null)
+        // A new frame starts transparent black; the canvas shows the previous frame until then
+        ReplaceDrawingBuffer();
+        var texture = GpuTexture.Create(configuration.Device, descriptor, this);
+        _currentTexture = texture;
+
+        // The texture of a canvas element expires when the rendering of its document is updated
+        if (Canvas is HtmlCanvasElement element && element.NodeDocument.EventLoop is { } eventLoop)
         {
-            var bytesPerRow = (ulong)_drawingBufferWidth * (ulong)texture.FormatInfo.BlockBytes;
-            device.Backend.WriteTexture(new GpuTextureCopyRegion(texture, 0, default, GpuTextureAspect.All), _drawingBuffer, new GpuTexelLayout(0, bytesPerRow, (ulong)_drawingBufferHeight), new GpuExtent(texture.Width, texture.Height, 1));
+            eventLoop.AddGpuCanvasContext(this);
         }
 
-        _currentTexture = texture;
         return texture;
     }
 
     /// <summary>The current texture was rendered to: the canvas is presented again.</summary>
     internal void OnTextureChanged() => _host.OnBitmapChanged();
+
+    /// <summary>
+    /// A texture of the context is destroyed by <c>destroy()</c>: the content of the current texture is kept in the drawing
+    /// buffer, and <see cref="GetCurrentTexture"/> returns the destroyed texture until it expires.
+    /// </summary>
+    internal void OnTextureDestroyed(GpuTexture texture)
+    {
+        if (ReferenceEquals(texture, _currentTexture))
+        {
+            SaveCurrentTexture();
+        }
+    }
+
+    /// <summary>
+    /// The rendering of the document of the canvas is updated (https://gpuweb.github.io/gpuweb/#abstract-opdef-update-the-rendering-of-the-webgpu-canvas):
+    /// the current texture expires, and the canvas shows its drawing buffer.
+    /// </summary>
+    internal void OnRenderingUpdated() => ExpireCurrentTexture();
+
+    /// <summary>
+    /// Returns the image of <c>transferToImageBitmap()</c>: the content of the canvas, whose drawing buffer is replaced by
+    /// transparent black (https://gpuweb.github.io/gpuweb/#abstract-opdef-replace-the-drawing-buffer).
+    /// </summary>
+    internal BitmapPixels TransferToImageBitmap()
+    {
+        var bitmap = GetBitmap();
+        ReplaceDrawingBuffer();
+        return bitmap;
+    }
 
     private GpuTextureDescriptor CreateTextureDescriptor(GpuCanvasConfiguration configuration) => new()
     {
@@ -225,7 +256,8 @@ public sealed class GpuCanvasContext : ICanvasPixelContext
 
     BitmapPixels ICanvasPixelContext.GetBitmap() => GetBitmap();
 
-    // The frame is presented: the current texture expires, and the next one starts transparent black
+    // The frame is presented: the current texture expires (its content stays in the drawing buffer, which the canvas shows
+    // until the next frame), and the next one starts transparent black
     BitmapPixels ICanvasPixelContext.Present()
     {
         var bitmap = GetBitmap();
@@ -233,7 +265,6 @@ public sealed class GpuCanvasContext : ICanvasPixelContext
         {
             _currentTexture.DestroyCore();
             _currentTexture = null;
-            _drawingBuffer = null;
         }
 
         return bitmap;

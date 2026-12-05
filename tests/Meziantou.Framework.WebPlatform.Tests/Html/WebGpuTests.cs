@@ -1,6 +1,7 @@
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Html;
 
@@ -9,6 +10,7 @@ public sealed class WebGpuTests : IDisposable
     private readonly BrowsingContextScope _contexts = new();
     private readonly List<ScriptError> _errors = [];
     private readonly ScriptEngine _engine = TestScriptEngines.Create();
+    private Document? _document;
 
     public void Dispose()
     {
@@ -16,19 +18,29 @@ public sealed class WebGpuTests : IDisposable
         TestScriptEngines.Dispose(_engine);
     }
 
-    // The script sets document.title; it runs in an async function, with the adapter and the device
-    private string Run(string script, Func<BrowsingContextOptions, BrowsingContextOptions>? configure = null)
+    // The script sets document.title; it runs in an async function, with the adapter and the device. The clock is advanced by
+    // 'frames' animation frames
+    private string Run(string script, Func<BrowsingContextOptions, BrowsingContextOptions>? configure = null, int frames = 0)
     {
+        var clock = new FakeTimeProvider();
         var options = new BrowsingContextOptions
         {
             ScriptEngine = _engine,
+            TimeProvider = clock,
             UnhandledScriptError = (_, error) => _errors.Add(error),
         };
 
         var context = _contexts.Create(configure is null ? options : configure(options));
         var document = context.Navigate("https://example.com/", _ => "<canvas id=c width=2 height=2></canvas><script>(async () => {\n" + script + "\n})().catch(e => document.title = 'error: ' + e.name + ': ' + e.message);</script>");
         _contexts.EventLoop.RunUntilIdle();
+        for (var i = 0; i < frames; i++)
+        {
+            clock.Advance(TimeSpan.FromMilliseconds(20));
+            _contexts.EventLoop.RunUntilIdle();
+        }
+
         Assert.Empty(_errors);
+        _document = document;
         return document.Title;
     }
 
@@ -155,6 +167,86 @@ public sealed class WebGpuTests : IDisposable
             """);
 
         Assert.Equal("true,,,InvalidStateError,true,2,rgba8unorm,premultiplied,0 0 255 255,", result);
+    }
+
+    // Reads the top-left pixel of the canvas 'c' (copied to a texture)
+    private const string ReadCanvas = """
+        async function readCanvas() {
+            const copy = device.createTexture({ size: [2, 2], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC });
+            device.queue.copyExternalImageToTexture({ source: document.getElementById('c') }, { texture: copy }, [2, 2]);
+            const buffer = device.createBuffer({ size: 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            const encoder = device.createCommandEncoder();
+            encoder.copyTextureToBuffer({ texture: copy }, { buffer }, [1, 1]);
+            device.queue.submit([encoder.finish()]);
+            await buffer.mapAsync(GPUMapMode.READ);
+            return Array.from(new Uint8Array(buffer.getMappedRange())).join(' ');
+        }
+
+        function clear(texture, color) {
+            const encoder = device.createCommandEncoder();
+            encoder.beginRenderPass({ colorAttachments: [{ view: texture.createView(), loadOp: 'clear', storeOp: 'store', clearValue: color }] }).end();
+            device.queue.submit([encoder.finish()]);
+        }
+
+        """;
+
+    [Fact]
+    public void CanvasContext_ExpiresTheCurrentTextureWhenTheRenderingIsUpdated()
+    {
+        var result = Run(CreateDevice + ReadCanvas + """
+            const context = document.getElementById('c').getContext('webgpu');
+            context.configure({ device, format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+            const texture = context.getCurrentTexture();
+            clear(texture, [0, 1, 0, 1]);
+
+            // The canvas shows the frame until the next one, which starts transparent black (shown opaque: the alpha mode is 'opaque')
+            await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)));
+            const results = [await readCanvas()];
+            const next = context.getCurrentTexture();
+            results.push(next !== texture, await readCanvas());
+
+            // A destroyed texture is still the current texture, and cannot be used
+            clear(next, [1, 0, 0, 1]);
+            next.destroy();
+            results.push(next === context.getCurrentTexture());
+            device.pushErrorScope('validation');
+            clear(next, [0, 0, 1, 1]);
+            const error = await device.popErrorScope();
+            results.push(error?.constructor.name, await readCanvas());
+            document.title = results.join();
+            """, frames: 5);
+
+        Assert.Equal("0 255 0 255,true,0 0 0 255,true,GPUValidationError,255 0 0 255", result);
+    }
+
+    [Fact]
+    public void CanvasContext_ShowsTheFrameAtEveryPaint()
+    {
+        var result = Run(CreateDevice + ReadCanvas + """
+            const context = document.getElementById('c').getContext('webgpu');
+            context.configure({ device, format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+            clear(context.getCurrentTexture(), [0, 1, 0, 1]);
+            document.title = 'drawn';
+            """, frames: 2);
+
+        Assert.Equal("drawn", result);
+        var canvas = (HtmlCanvasElement)_document!.GetElementById("c")!;
+        var context = (ICanvasPixelContext)canvas.RenderingContext!;
+        Assert.Equal("0 255 0 255", string.Join(' ', context.Present().Rgba[..4]));
+        Assert.Equal("0 255 0 255", string.Join(' ', context.Present().Rgba[..4]));
+    }
+
+    [Fact]
+    public void Errors_ArePoppedAsNullOnceTheDeviceIsLost()
+    {
+        var result = Run(CreateDevice + """
+            device.pushErrorScope('validation');
+            device.createBuffer({ size: 4, usage: 0 });
+            device.destroy();
+            document.title = [await device.popErrorScope(), await device.popErrorScope(), await device.popErrorScope()].map(e => String(e)).join();
+            """);
+
+        Assert.Equal("null,null,null", result);
     }
 
     // Runs a compute shader on a storage buffer of 'size' bytes at binding 0 (and an optional uniform buffer at binding 1), then reads the buffer back

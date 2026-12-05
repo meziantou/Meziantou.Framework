@@ -524,7 +524,8 @@ operations (see [Paint worklet images](#paint-worklet-images)).
   open (`InvalidStateError`), the page paints the bitmap without the open layers, and a paint callback ends its open layers.
   The filter of a layer is a CSS filter: the `CanvasFilter` objects are ignored.
 - Not implemented: `CanvasFilter` objects, the presentation of the `toneMapping` (the pages are painted in sRGB), HDR gradient colors and intermediate layers and effects,
-  the text clusters of `TextMetrics`, HTML-in-canvas (`drawElementImage()`), WebGL and WebGPU.
+  the text clusters of `TextMetrics`, HTML-in-canvas (`drawElementImage()`). The WebGL and WebGPU contexts draw with the
+  software implementations of the library, on the CPU.
 
 ## Display list
 

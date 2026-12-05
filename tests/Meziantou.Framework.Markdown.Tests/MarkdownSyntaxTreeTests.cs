@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Markdown.Parsing;
@@ -2378,8 +2377,10 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText(new string('[', 200_000) + "مرحبا", new MarkdownParseOptions { Extensions = MarkdownExtensions.Globalization });
 
-        var stopwatch = Stopwatch.StartNew();
+        // The CPU time of the thread does not include the time spent waiting for a core on a busy CI runner
+        var stopwatch = ThreadCpuStopwatch.StartNew();
         var html = MarkdownHtmlRenderer.ToHtml(tree);
+        stopwatch.Stop();
 
         Assert.StartsWith("<p dir=\"rtl\">[[", html, StringComparison.Ordinal);
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"Rendering took {stopwatch.Elapsed}");
@@ -2394,8 +2395,8 @@ public sealed class MarkdownSyntaxTreeTests
     {
         // Compare two sizes instead of using a fixed time limit, which depends on the speed of the machine.
         // Four times the input is about four times slower when linear, and sixteen times when quadratic.
-        // The fastest of two runs of each size reduces the noise of a busy machine, and a large size that runs fast enough
-        // passes anyway.
+        // The CPU time of the thread does not include the time spent waiting for a core on a busy CI runner, the fastest of
+        // two runs of each size reduces the remaining noise, and a large size that runs fast enough passes anyway.
         Measure(10_000);
         var small = Min(Measure(50_000), Measure(50_000));
         var large = Min(Measure(200_000), Measure(200_000));
@@ -2408,8 +2409,8 @@ public sealed class MarkdownSyntaxTreeTests
             var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.Advanced };
             var text = prefix + string.Concat(Enumerable.Repeat(repeated, count)) + suffix;
 
-            var stopwatch = Stopwatch.StartNew();
-            var tree = MarkdownSyntaxTree.ParseText(text, options);
+            var stopwatch = ThreadCpuStopwatch.StartNew();
+            var tree =MarkdownSyntaxTree.ParseText(text, options);
             var html = MarkdownHtmlRenderer.ToHtml(tree);
             var elapsed = stopwatch.Elapsed;
 

@@ -613,7 +613,8 @@ internal sealed partial class WgslChecker
                 WgslLayout.CheckUniformLayout(type, span, _diagnostics, _languageFeatures.Contains("uniform_buffer_standard_layout") || _options.LanguageFeatures.Contains("uniform_buffer_standard_layout"));
                 break;
             case WgslAddressSpace.Storage:
-                if (!type.IsHostShareable)
+                // An array sized by an override has a creation-fixed footprint: only the workgroup variables can have one
+                if (!type.IsHostShareable || ContainsOverrideSizedArray(type))
                 {
                     _diagnostics.Fail(span.Offset, span.Length, $"the type {type.Name} cannot be used in the storage address space");
                 }
@@ -647,6 +648,20 @@ internal sealed partial class WgslChecker
             _diagnostics.Fail(span.Offset, span.Length, $"atomic types cannot be used in the {WgslNames.Format(addressSpace)} address space");
         }
     }
+
+    private static bool ContainsOverrideSizedArray(WgslType type) => type switch
+    {
+        WgslArrayType array => array.OverrideCount is not null || ContainsOverrideSizedArray(array.Element),
+        WgslStructType structure => structure.Members.Exists(member => ContainsOverrideSizedArray(member.Type)),
+        _ => false,
+    };
+
+    private static bool ContainsRuntimeSizedArray(WgslType type) => type switch
+    {
+        WgslArrayType array => array.IsRuntimeSized,
+        WgslStructType structure => structure.Members.Count > 0 && ContainsRuntimeSizedArray(structure.Members[^1].Type),
+        _ => false,
+    };
 
     internal static bool ContainsAtomic(WgslType type) => type switch
     {
@@ -1169,6 +1184,17 @@ internal sealed partial class WgslChecker
                 if (addressSpace == WgslAddressSpace.Immediate && !IsImmediateStoreType(storeType))
                 {
                     _diagnostics.Fail(template[1].Offset, template[1].Length, $"the type {storeType.Name} cannot be used in the immediate address space");
+                }
+
+                // The store type must be one of the address space (https://gpuweb.github.io/gpuweb/wgsl/#address-space)
+                if (addressSpace is WgslAddressSpace.Function or WgslAddressSpace.Private or WgslAddressSpace.Uniform && ContainsAtomic(storeType))
+                {
+                    _diagnostics.Fail(template[1].Offset, template[1].Length, $"atomic types cannot be used in the {WgslNames.Format(addressSpace)} address space");
+                }
+
+                if (addressSpace != WgslAddressSpace.Storage && ContainsRuntimeSizedArray(storeType))
+                {
+                    _diagnostics.Fail(template[1].Offset, template[1].Length, $"the runtime-sized arrays cannot be used in the {WgslNames.Format(addressSpace)} address space");
                 }
 
                 return new WgslPointerType(addressSpace, storeType, access);

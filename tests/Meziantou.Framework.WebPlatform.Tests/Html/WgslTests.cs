@@ -84,6 +84,7 @@ public sealed class WgslTests
     [InlineData("requires immediate_address_space; struct S { a: u32, b: mat2x2f } var<immediate> data: S; @compute @workgroup_size(1) fn main() { let p: ptr<immediate, S> = &data; _ = (*p).b; }")]
     [InlineData("var<immediate> a: u32; var<immediate> b: u32; @compute @workgroup_size(1) fn main_a() { _ = a; } @compute @workgroup_size(1) fn main_b() { _ = b; }")]
     [InlineData("enable dual_source_blending; struct S { @location(0) @blend_src(0) a: vec4f, @location(0) @blend_src(1) b: vec4f }")]
+    [InlineData("const a = -((-9223372036854775807 - 1)); const_assert a == (-9223372036854775807 - 1); const_assert 0 << 64u == 0; const b = 10; const_assert b--3 == 13;")]
     public void Compile_Valid(string source)
     {
         CompileOk(source);
@@ -169,6 +170,13 @@ public sealed class WgslTests
     [InlineData("fn f() { var<immediate> data: u32; }", "function address space")]
     [InlineData("var<immediate> a: u32; var<immediate> b: u32; fn read_b() -> u32 { return b; } @compute @workgroup_size(1) fn main() { _ = a + read_b(); }", "immediate variables 'a' and 'b'")]
     [InlineData("@diagnostic(off, derivative_uniformity) @diagnostic(warning, derivative_uniformity) fn f() { }", "duplicate diagnostic attributes")]
+    [InlineData("fn f() { loop { } }", "the loop never ends")]
+    [InlineData("@vertex fn main() -> @builtin(position) vec4f { discard; return vec4f(); }", "'discard' statement cannot be used in a vertex shader")]
+    [InlineData("alias p = ptr<private, atomic<u32>>;", "atomic types cannot be used in the private address space")]
+    [InlineData("alias p = ptr<function, array<i32>>;", "runtime-sized arrays")]
+    [InlineData("override n = 4; @group(0) @binding(0) var<storage> a: array<u32, n>;", "storage address space")]
+    [InlineData("fn f() { return; for (;;) { continue; } }", "the loop never ends")]
+    [InlineData("@group(0) @binding(0) var t: texture_2d<f32>; @group(0) @binding(1) var s: sampler; @fragment fn main() { let d = dpdx(1); if d > 0 { _ = textureSample(t, s, vec2f()); } }", "uniform control flow")]
     [InlineData("enable dual_source_blending; struct S { @location(0) @blend_src(0) a: vec4f, @location(0) @blend_src(1) b: vec4f, @location(1) c: vec4f }", "")]
     [InlineData("enable dual_source_blending; struct S { @location(0) @blend_src(0) a: vec4f, @location(0) @blend_src(1) b: vec4i }", "")]
     public void Compile_Invalid(string source, string expectedMessage)
@@ -323,6 +331,8 @@ public sealed class WgslTests
     [InlineData("@group(0) @binding(0) var t: texture_2d<f32>; @group(0) @binding(1) var s: sampler; @fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f { if uv.x > 0.5 { return textureSample(t, s, uv); } return vec4f(); }")]
     [InlineData("@fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f { var c = vec4f(); if uv.x > 0.5 { c = vec4f(dpdx(uv.x)); } return c; }")]
     [InlineData("@fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f { if uv.x > 0.5 { return vec4f(dpdx(uv.x)); } return vec4f(); }")]
+    [InlineData("fn store(p: ptr<function, u32>) { *p = 0u; } @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { var x = array(i, i); store(&x[0]); if x[1] == 0u { workgroupBarrier(); } }")]
+    [InlineData("fn keep(p: ptr<function, u32>, c: bool) { if c { *p = 0u; } } @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { var x = i; keep(&x, true); if x == 0u { workgroupBarrier(); } }")]
     public void Uniformity_Error(string source)
     {
         var error = CompileError(source);
@@ -339,6 +349,7 @@ public sealed class WgslTests
     [InlineData("@compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { loop { if i == 0u { break; } } workgroupBarrier(); }")]
     [InlineData("@fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f { if uv.x > 0.5 { discard; } return vec4f(dpdx(uv.x)); }")]
     [InlineData("diagnostic(off, derivative_uniformity); @fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f { if uv.x > 0.5 { return vec4f(dpdx(uv.x)); } return vec4f(); }")]
+    [InlineData("fn store(p: ptr<function, u32>) { *p = 0u; } @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { var x = i; store(&x); if x == 0u { workgroupBarrier(); } }")]
     public void Uniformity_Valid(string source)
     {
         CompileOk(source);

@@ -1183,9 +1183,21 @@ internal sealed class WgslParser
         }
 
         var left = ParseMultiplicativeExpression(unary, start);
-        while (Current.Kind == WgslTokenKind.Punctuator && Current.Text is "+" or "-")
+        while (Current.Kind == WgslTokenKind.Punctuator && Current.Text is "+" or "-" or "--")
         {
-            var op = Advance().Text;
+            // "--" is not a token of an expression (the tokenization is context-aware): "a--b" is "a - -b"
+            string op;
+            if (Current.Text == "--")
+            {
+                var token = Current;
+                _tokens[_position] = new WgslToken(WgslTokenKind.Punctuator, "-", token.Offset + 1, 1);
+                op = "-";
+            }
+            else
+            {
+                op = Advance().Text;
+            }
+
             var rightStart = Current.Offset;
             var right = ParseMultiplicativeExpression(ParseUnaryExpression(), rightStart);
             left = MakeBinary(GetBinaryOperator(op), left, right, start);

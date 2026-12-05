@@ -87,6 +87,10 @@ internal static class ImageBitmapFactory
     /// </summary>
     internal static BitmapPixels GetSourceBitmap(GlobalScope global, object image, ImageBitmapOptions options)
     {
+        // An SVG image is rendered at its natural size
+        if (GetSvgImage(image) is var (svgDocument, svgCorsSameOrigin))
+            return RenderSvgImage(global, svgDocument, svgCorsSameOrigin, sourceRect: null, options) ?? throw InvalidState("The image cannot be decoded");
+
         var convertColors = options.ColorSpaceConversion != ColorSpaceConversion.None;
         switch (image)
         {

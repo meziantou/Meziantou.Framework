@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Rendering;
 
 namespace Meziantou.Framework.WebPlatform.WebGpu;
 
@@ -46,7 +47,7 @@ public sealed class GpuCanvasContext : ICanvasPixelContext
 
     /// <summary>Configures the context: the device, the format and the usage of the textures.</summary>
     /// <param name="configuration">The configuration.</param>
-    /// <exception cref="TypeErrorException">The format is not a supported canvas format, or requires a feature the device does not enable.</exception>
+    /// <exception cref="TypeErrorException">The format is not a supported canvas format or requires a feature the device does not enable, or the usage includes <c>TRANSIENT_ATTACHMENT</c>.</exception>
     /// <seealso href="https://gpuweb.github.io/gpuweb/#dom-gpucanvascontext-configure"/>
     [IdlMember("configure", "https://gpuweb.github.io/gpuweb/#dom-gpucanvascontext-configure")]
     public void Configure(GpuCanvasConfiguration configuration)
@@ -62,6 +63,9 @@ public sealed class GpuCanvasContext : ICanvasPixelContext
 
         if (configuration.Format is not (GpuTextureFormat.Bgra8unorm or GpuTextureFormat.Rgba8unorm or GpuTextureFormat.Rgba16float))
             throw new TypeErrorException($"The format '{configuration.Format.ToIdlString()}' is not a supported canvas format.");
+
+        if ((configuration.Usage & GpuTextureUsage.TransientAttachment) != 0)
+            throw new TypeErrorException("The textures of a canvas cannot be transient attachments.");
 
         ExpireCurrentTexture();
         _configuration = configuration;
@@ -124,6 +128,16 @@ public sealed class GpuCanvasContext : ICanvasPixelContext
         var texture = GpuTexture.Create(configuration.Device, descriptor, this);
         _currentTexture = texture;
 
+        // The automatic expiry task: the texture is valid until the end of the task that got it, as in the browsers
+        // (https://gpuweb.github.io/gpuweb/#abstract-opdef-queue-an-automatic-expiry-task)
+        configuration.Device.Global.QueueGlobalTask(() =>
+        {
+            if (_currentTexture == texture)
+            {
+                ExpireCurrentTexture();
+            }
+        });
+
         // The texture of a canvas element expires when the rendering of its document is updated
         if (Canvas is HtmlCanvasElement element && element.NodeDocument.EventLoop is { } eventLoop)
         {
@@ -167,7 +181,7 @@ public sealed class GpuCanvasContext : ICanvasPixelContext
 
     private GpuTextureDescriptor CreateTextureDescriptor(GpuCanvasConfiguration configuration) => new()
     {
-        Size = new uint[] { (uint)Math.Max(1, _host.BitmapWidth), (uint)Math.Max(1, _host.BitmapHeight), 1 },
+        Size = new uint[] { (uint)Math.Max(0, _host.BitmapWidth), (uint)Math.Max(0, _host.BitmapHeight), 1 },
         Format = configuration.Format,
         Usage = configuration.Usage,
         ViewFormats = [.. configuration.ViewFormats],
@@ -242,12 +256,9 @@ public sealed class GpuCanvasContext : ICanvasPixelContext
             rgba[(i * 4) + 3] = (byte)Math.Floor((alpha * 255) + 0.5);
         }
 
-        if (configuration.ColorSpace == PredefinedColorSpace.DisplayP3)
-        {
-            CanvasRenderingContext2DBase.ConvertColorSpace(rgba, PredefinedColorSpace.DisplayP3, PredefinedColorSpace.Srgb);
-        }
-
-        return new BitmapPixels(width, height, rgba);
+        // The pixels keep the color space of the canvas, so the colors out of the sRGB gamut are not clipped
+        var colorSpace = configuration.ColorSpace == PredefinedColorSpace.DisplayP3 ? RenderingColorSpace.DisplayP3 : RenderingColorSpace.Srgb;
+        return new BitmapPixels(width, height, rgba, colorSpace: colorSpace);
     }
 
     bool ICanvasPixelContext.IsOpaque => _configuration?.AlphaMode == GpuCanvasAlphaMode.Opaque;

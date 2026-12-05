@@ -166,6 +166,8 @@ internal static class WgslConstEvaluator
     public static WgslConst Unary(WgslUnaryOperator op, WgslConst operand) => Map(operand, operand.Type, scalar => op switch
     {
         WgslUnaryOperator.Negate when scalar.Type.IsFloat => MakeFloat(scalar.Type, -scalar.Float),
+        // The negation of the largest negative integer is itself (https://gpuweb.github.io/gpuweb/wgsl/#arithmetic-expr)
+        WgslUnaryOperator.Negate when scalar.Type.Kind == WgslScalarKind.AbstractInt && scalar.Int == long.MinValue => scalar,
         WgslUnaryOperator.Negate => MakeWrappingInt(scalar.Type, -(BigInteger)scalar.Int),
         WgslUnaryOperator.LogicalNot => WgslScalarConst.CreateBool(!scalar.Bool),
         WgslUnaryOperator.BitwiseNot => WgslScalarConst.CreateInt(scalar.Type, ~scalar.Int),
@@ -317,6 +319,12 @@ internal static class WgslConstEvaluator
     private static WgslScalarConst ShiftLeft(WgslScalarType type, long value, long amount)
     {
         var bits = type.Kind == WgslScalarKind.AbstractInt ? 64 : 32;
+
+        // An abstract value may be shifted by any amount: every bit shifted out must be the sign bit of the result, so only 0
+        // can be shifted by 64 bits or more
+        if (type.Kind == WgslScalarKind.AbstractInt && amount >= bits)
+            return value == 0 ? WgslScalarConst.CreateInt(type, 0) : throw new WgslConstEvalException($"the shift overflows {type.Name}");
+
         if (amount < 0 || amount >= bits)
             throw new WgslConstEvalException($"the shift amount {amount} must be less than {bits}");
 

@@ -423,6 +423,94 @@ public sealed class WebGpuTests : IDisposable
         """;
 
     [Fact]
+    public void CanvasContext_ValidatesTheConfigurationAndKeepsTheColorSpace()
+    {
+        var result = Run(CreateDevice + ReadCanvas + """
+            const results = [];
+            const canvas = document.createElement('canvas');
+            canvas.width = 0;
+            const context = canvas.getContext('webgpu');
+            try { context.configure({ device, format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TRANSIENT_ATTACHMENT }); } catch (e) { results.push(e.name); }
+
+            // A canvas of size zero is a validation error, and its texture is invalid until the canvas is resized
+            for (const create of [() => context.configure({ device, format: 'rgba8unorm' }), () => context.getCurrentTexture().createView()]) {
+                device.pushErrorScope('validation');
+                create();
+                results.push((await device.popErrorScope())?.constructor.name);
+            }
+
+            canvas.width = 1;
+            results.push(context.getCurrentTexture().width);
+
+            // A display-p3 canvas keeps the colors that are out of the sRGB gamut
+            const p3 = document.getElementById('c').getContext('webgpu');
+            p3.configure({ device, format: 'rgba8unorm', colorSpace: 'display-p3' });
+            clear(p3.getCurrentTexture(), [0, 0.4, 0, 1]);
+            const copy = device.createTexture({ size: [2, 2], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC });
+            device.queue.copyExternalImageToTexture({ source: document.getElementById('c') }, { texture: copy, colorSpace: 'display-p3' }, [2, 2]);
+            const buffer = device.createBuffer({ size: 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            const encoder = device.createCommandEncoder();
+            encoder.copyTextureToBuffer({ texture: copy }, { buffer }, [1, 1]);
+            device.queue.submit([encoder.finish()]);
+            await buffer.mapAsync(GPUMapMode.READ);
+            results.push(Array.from(new Uint8Array(buffer.getMappedRange())).join(' '));
+
+            // The 16-bit normalized formats can be the destination of a copy of an image
+            const tier1 = await (await navigator.gpu.requestAdapter()).requestDevice({ requiredFeatures: ['texture-formats-tier1'] });
+            const r16 = tier1.createTexture({ size: [2, 2], format: 'r16unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST });
+            tier1.pushErrorScope('validation');
+            tier1.queue.copyExternalImageToTexture({ source: document.getElementById('c') }, { texture: r16 }, [2, 2]);
+            results.push((await tier1.popErrorScope())?.constructor.name ?? 'ok');
+            document.title = results.join();
+            """);
+
+        Assert.Equal("TypeError,GPUValidationError,GPUValidationError,1,0 102 0 255,ok", result);
+    }
+
+    [Fact]
+    public void CanvasContext_ReturnsANewTextureAtEveryAnimationFrame()
+    {
+        var result = Run(CreateDevice + """
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 2;
+            canvas.style.position = 'fixed';
+            canvas.style.opacity = '50%';
+            document.body.appendChild(canvas);
+            const context = canvas.getContext('webgpu');
+            context.configure({ device, format: 'bgra8unorm', usage: GPUTextureUsage.COPY_SRC | GPUTextureUsage.RENDER_ATTACHMENT });
+            const results = [];
+            let previous;
+            await new Promise(resolve => {
+                let frames = 0;
+                function frame() {
+                    const texture = context.getCurrentTexture();
+                    if (previous) {
+                        results.push(texture !== previous);
+                    }
+
+                    const encoder = device.createCommandEncoder();
+                    encoder.beginRenderPass({ colorAttachments: [{ view: texture.createView(), clearValue: [1, 0, 0, 1], loadOp: 'clear', storeOp: 'store' }] }).end();
+                    const buffer = device.createBuffer({ size: 512, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+                    encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow: 256 }, [2, 2]);
+                    device.queue.submit([encoder.finish()]);
+                    buffer.mapAsync(GPUMapMode.READ);
+                    previous = texture;
+                    if (frames++ < 3) {
+                        requestAnimationFrame(frame);
+                    } else {
+                        resolve();
+                    }
+                }
+
+                requestAnimationFrame(frame);
+            });
+            document.title = results.join();
+            """, frames: 10);
+
+        Assert.Equal("true,true,true", result);
+    }
+
+    [Fact]
     public void CanvasContext_ExpiresTheCurrentTextureWhenTheRenderingIsUpdated()
     {
         var result = Run(CreateDevice + ReadCanvas + """
@@ -437,12 +525,13 @@ public sealed class WebGpuTests : IDisposable
             const next = context.getCurrentTexture();
             results.push(next !== texture, await readCanvas());
 
-            // A destroyed texture is still the current texture, and cannot be used
-            clear(next, [1, 0, 0, 1]);
-            next.destroy();
-            results.push(next === context.getCurrentTexture());
+            // The texture expires at the end of the task that got it. A destroyed texture is still the current texture, and cannot be used
+            const current = context.getCurrentTexture();
+            clear(current, [1, 0, 0, 1]);
+            current.destroy();
+            results.push(current !== next && current === context.getCurrentTexture());
             device.pushErrorScope('validation');
-            clear(next, [0, 0, 1, 1]);
+            clear(current, [0, 0, 1, 1]);
             const error = await device.popErrorScope();
             results.push(error?.constructor.name, await readCanvas());
             document.title = results.join();

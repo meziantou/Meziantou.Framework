@@ -97,11 +97,13 @@ to remove the API: `navigator.gpu` and the `GPU*` interfaces are not exposed, an
   stencil, blending (with the dual-source factors), multisampling with 4 samples (sample masks, alpha-to-coverage,
   resolve), and the per-sample shading.
 - The canvas shows its current texture when the page is painted (with a [rendering backend](01-Overview.md)), and
-  `toDataURL()`, `toBlob()`, `drawImage()` and `copyExternalImageToTexture()` read it. The current texture of a `canvas`
-  element expires when the rendering of its document is updated (after the animation frame callbacks): the canvas shows
-  that frame until the next `getCurrentTexture()`, which returns a new texture, transparent black.
+  `toDataURL()`, `toBlob()`, `drawImage()` and `copyExternalImageToTexture()` read it, in the color space of the canvas
+  (`display-p3` keeps the colors out of the sRGB gamut). The current texture expires at the end of the task that got it,
+  as in the browsers, or when the rendering of the document is updated: the canvas shows that frame until the next
+  `getCurrentTexture()`, which returns a new texture, transparent black. Render to the texture in the task that gets it.
   `transferToImageBitmap()` of an `OffscreenCanvas` returns the frame and clears the canvas. `importExternalTexture()` and
-  `copyExternalImageToTexture()` accept the images, canvases, image bitmaps, videos and video frames.
+  `copyExternalImageToTexture()` accept the images (SVG images included), canvases, image bitmaps, videos and video
+  frames.
 
 ## Limits
 
@@ -115,5 +117,7 @@ The [WPT coverage](../10-WptCoverage/webgpu.md) gives the results of the WebGPU 
 - The WGSL language features `texture_and_sampler_let`, `subgroup_id`, `subgroup_uniformity`, `swizzle_assignment`,
   `linear_indexing`, `fragment_depth`, `buffer_view` and `unrestricted_aliasing` are not supported:
   `navigator.gpu.wgslLanguageFeatures` does not list them, and a `requires` directive that names one is an error.
+- The frames of a video come from the [media backend](../05-LoadingPages/12-AudioAndVideo.md):
+  `MetadataMediaBackend` decodes no frame, so the external textures and the copies of its videos are black.
 - The precision of the floating-point operations is the one of .NET: the results of the transcendental functions may
   differ in the last bits from a GPU, within the accuracy that WGSL allows.

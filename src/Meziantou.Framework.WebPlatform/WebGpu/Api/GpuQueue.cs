@@ -9,14 +9,6 @@ namespace Meziantou.Framework.WebPlatform.WebGpu;
 [IdlInterface("GPUQueue", "https://gpuweb.github.io/gpuweb/#gpuqueue")]
 public sealed class GpuQueue : GpuObjectBase
 {
-    private static readonly HashSet<GpuTextureFormat> ExternalImageFormats =
-    [
-        GpuTextureFormat.R8unorm, GpuTextureFormat.R16float, GpuTextureFormat.R32float,
-        GpuTextureFormat.Rg8unorm, GpuTextureFormat.Rg16float, GpuTextureFormat.Rg32float,
-        GpuTextureFormat.Rgba8unorm, GpuTextureFormat.Rgba8unormSrgb, GpuTextureFormat.Bgra8unorm, GpuTextureFormat.Bgra8unormSrgb,
-        GpuTextureFormat.Rgb10a2unorm, GpuTextureFormat.Rgba16float, GpuTextureFormat.Rgba32float,
-    ];
-
     internal GpuQueue(GpuDevice device, string? label)
         : base(device, label)
     {
@@ -341,7 +333,9 @@ public sealed class GpuQueue : GpuObjectBase
         if (texture.SampleCount != 1)
             return "The destination must not be multisampled.";
 
-        if (!ExternalImageFormats.Contains(texture.Format))
+        // A renderable plain color format of unorm, unorm-srgb, float or ufloat components (not snorm, uint or sint)
+        var info = texture.FormatInfo;
+        if (info.Kind != GpuFormatKind.Color || !info.IsRenderable(device.EnabledFeatures) || info.SampleType is not (GpuFormatSampleType.Float or GpuFormatSampleType.UnfilterableFloat) || texture.Format.ToIdlString().Contains("snorm", StringComparison.Ordinal))
             return $"The format '{texture.Format.ToIdlString()}' cannot be the destination of an external image copy.";
 
         return null;

@@ -66,7 +66,12 @@ internal sealed partial class WgslChecker
         // The built-in functions and the module-scope variables used by the entry point
         foreach (var name in function.TransitiveBuiltins)
         {
-            if (WgslBuiltins.Get(name) is { Stages: { } stages } && Array.IndexOf(stages, stage) < 0)
+            // The discard statement is recorded with the built-in functions: only the fragment shaders can use it
+            if (name == "discard" && stage != WgslShaderStage.Fragment)
+            {
+                _diagnostics.Fail(function.NameOffset, function.Name.Length, $"the 'discard' statement cannot be used in a {Format(stage)} shader");
+            }
+            else if (WgslBuiltins.Get(name) is { Stages: { } stages } && Array.IndexOf(stages, stage) < 0)
             {
                 _diagnostics.Fail(function.NameOffset, function.Name.Length, $"the built-in function '{name}' cannot be used in a {Format(stage)} shader");
             }

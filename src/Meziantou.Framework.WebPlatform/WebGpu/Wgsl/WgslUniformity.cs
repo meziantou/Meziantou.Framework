@@ -919,8 +919,10 @@ internal sealed class WgslUniformity
 
         var node = Join(cf, value, reference.Index);
 
-        // A partial write (a member, an element, through a pointer) keeps the other parts of the previous value
-        var whole = target is WgslIdentifierExpression or WgslParenthesizedExpression { Inner: WgslIdentifierExpression };
+        // A partial write (a member, an element, through a pointer) keeps the other parts of the previous value. The contents
+        // of a pointer parameter are a whole for the function: the caller keeps the other parts of a partial pointer
+        var whole = target is WgslIdentifierExpression or WgslParenthesizedExpression { Inner: WgslIdentifierExpression }
+            || (target is WgslUnaryExpression { Operator: WgslUnaryOperator.Dereference, Operand: WgslIdentifierExpression { Resolved: var resolved } } && resolved == reference.Root && reference.Root is WgslValueDeclaration { Kind: WgslValueKind.Parameter });
         if (!whole && _state.TryGetValue(reference.Root, out var previous))
         {
             node = Join(node, previous);
@@ -990,9 +992,11 @@ internal sealed class WgslUniformity
                     if (references[i] is not { Root: { } root })
                         continue;
 
+                    // The tags give the dependency on the value before the call; a pointer to a part of the variable
+                    // (&a[i]) leaves the other parts unchanged
                     var node = NewNode();
                     Edge(node, after);
-                    if (before.TryGetValue(root, out var previous))
+                    if (!IsWholeVariable(call.Arguments[i]) && before.TryGetValue(root, out var previous))
                     {
                         Edge(node, previous);
                     }
@@ -1038,6 +1042,16 @@ internal sealed class WgslUniformity
         return (after, result);
     }
 
+    private static bool IsWholeVariable(WgslExpression argument)
+    {
+        while (argument is WgslParenthesizedExpression parenthesized)
+        {
+            argument = parenthesized.Inner;
+        }
+
+        return argument is WgslUnaryExpression { Operator: WgslUnaryOperator.AddressOf, Operand: WgslIdentifierExpression };
+    }
+
     private void BuiltinCall(WgslCallExpression call, WgslBuiltinCallTarget target, int cf, int[] values, Location?[] references, int result)
     {
         var name = call.Callee.Name;
@@ -1054,8 +1068,10 @@ internal sealed class WgslUniformity
 
             case "dpdx" or "dpdxCoarse" or "dpdxFine" or "dpdy" or "dpdyCoarse" or "dpdyFine" or "fwidth" or "fwidthCoarse" or "fwidthFine"
                 or "textureSample" or "textureSampleBias" or "textureSampleCompare":
+                // The derivatives and the implicit level of detail depend on the other invocations of the quad: the result is non-uniform
                 Require(GetSeverity("derivative_uniformity"), cf, call, $"'{name}' must only be called from uniform control flow");
-                break;
+                Edge(result, MayBeNonUniform);
+                return;
 
             case "atomicStore":
                 return;

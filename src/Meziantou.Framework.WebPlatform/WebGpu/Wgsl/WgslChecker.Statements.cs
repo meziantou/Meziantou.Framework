@@ -130,7 +130,7 @@ internal sealed partial class WgslChecker
                 _constructs.Add(Construct.Loop);
                 var behavior = CheckCompound(@while.Body);
                 _constructs.RemoveAt(_constructs.Count - 1);
-                return LoopBehavior(behavior | Behavior.Break);
+                return LoopBehavior(@while, behavior | Behavior.Break);
             }
 
             case WgslBreakStatement @break:
@@ -360,15 +360,22 @@ internal sealed partial class WgslChecker
         }
 
         PopScope();
-        return LoopBehavior(behavior);
+        return LoopBehavior(loop, behavior);
     }
 
-    private static Behavior LoopBehavior(Behavior behavior)
+    // A loop that neither breaks nor returns has no behavior: it is an error (https://gpuweb.github.io/gpuweb/wgsl/#behaviors-rules)
+    private Behavior LoopBehavior(WgslStatement loop, Behavior behavior)
     {
         if (behavior.HasFlag(Behavior.Break))
             return (behavior | Behavior.Next) & ~(Behavior.Break | Behavior.Continue);
 
-        return behavior & ~(Behavior.Continue | Behavior.Next);
+        var result = behavior & ~(Behavior.Continue | Behavior.Next);
+        if (result == Behavior.None)
+        {
+            _diagnostics.Fail(loop.Offset, loop.Length, "the loop never ends: it has no 'break' and no 'return'");
+        }
+
+        return result;
     }
 
     private Behavior CheckFor(WgslForStatement statement)
@@ -401,7 +408,7 @@ internal sealed partial class WgslChecker
             behavior |= Behavior.Break;
         }
 
-        return LoopBehavior(behavior);
+        return LoopBehavior(statement, behavior);
     }
 
     private void CheckLocalDeclaration(WgslDeclaration declaration)

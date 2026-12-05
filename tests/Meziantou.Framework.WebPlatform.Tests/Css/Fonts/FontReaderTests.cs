@@ -580,4 +580,42 @@ public sealed class FontReaderTests
         // The adjustment of another glyph is unknown
         Assert.Null(font.GetHalfWidthAdjustment(codePoint, (ushort)(glyph + 1), isVertical, language));
     }
+
+    [Fact]
+    public void CompressedResource_ReadsEveryResourceOfTheBuild()
+    {
+        var assembly = typeof(BundledFonts).Assembly;
+
+        // Meziantou.Framework.Fonts, which the tests also see the internal types of, has a CompressedResource type of the same name
+        var open = assembly.GetType("Meziantou.Framework.CompressedResource", throwOnError: true)!.GetMethod("Open")!.CreateDelegate<Func<System.Reflection.Assembly, string, Stream>>();
+        Span<byte> signature = stackalloc byte[4];
+        var count = 0;
+        foreach (var name in assembly.GetManifestResourceNames())
+        {
+            // The build compresses a resource into a zip archive whose only entry is named "content" (eng/CompressedEmbeddedResources.targets)
+            using var resourceStream = assembly.GetManifestResourceStream(name)!;
+            if (resourceStream.ReadAtLeast(signature, signature.Length, throwOnEndOfStream: false) != signature.Length || !signature.SequenceEqual("PK\u0003\u0004"u8))
+                continue;
+
+            resourceStream.Position = 0;
+            using var archive = new System.IO.Compression.ZipArchive(resourceStream, System.IO.Compression.ZipArchiveMode.Read);
+            if (archive.Entries is not [{ FullName: "content" } entry])
+                continue;
+
+            using var expected = new MemoryStream();
+            using (var entryStream = entry.Open())
+            {
+                entryStream.CopyTo(expected);
+            }
+
+            using var stream = open(assembly, name);
+            using var actual = new MemoryStream();
+            stream.CopyTo(actual);
+            Assert.Equal(expected.ToArray(), actual.ToArray());
+            count++;
+        }
+
+        // The WebIDL scripts and the Ahem font
+        Assert.Equal(7, count);
+    }
 }

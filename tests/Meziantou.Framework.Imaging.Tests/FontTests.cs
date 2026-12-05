@@ -4791,4 +4791,177 @@ public sealed class FontTests
             base.Dispose(disposing);
         }
     }
+
+    [Fact]
+    public void CompressedResource_ReadsEveryResourceOfTheBuild()
+    {
+        var assembly = typeof(Meziantou.Framework.Fonts.AfmFontMetrics).Assembly;
+        var count = 0;
+        foreach (var name in assembly.GetManifestResourceNames())
+        {
+            var expected = ReadContentWithZipArchive(assembly, name);
+            if (expected is null)
+                continue;
+
+            using var stream = CompressedResource.Open(assembly, name);
+            Assert.Equal(expected, ReadAllBytes(stream));
+            count++;
+        }
+
+        // The 14 standard fonts and the 2 glyph lists
+        Assert.Equal(16, count);
+        Assert.Null(CompressedResource.TryOpen(assembly, "missing"));
+        Assert.Throws<InvalidOperationException>(() => CompressedResource.Open(assembly, "missing"));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(100_000)]
+    public void CompressedResource_ReadsTheArchivesOfZipArchive(int length)
+    {
+        var content = new byte[length];
+        // Half noise, half zeros: Deflate compresses the zeros only
+        for (var i = 0; i < length / 2; i++)
+        {
+            content[i] = (byte)(((uint)i * 2654435761u) >> 24);
+        }
+
+        var archive = CreateCompressedResource(content);
+
+        // An empty entry is stored, the others are compressed with Deflate
+        Assert.Equal(length is 0 ? 0 : 8, BinaryPrimitives.ReadUInt16LittleEndian(archive.AsSpan(8)));
+        Assert.Equal(content, CompressedResource.ReadContent(new MemoryStream(archive), "resource"));
+    }
+
+    [Theory]
+    [InlineData("empty")]
+    [InlineData("truncated header")]
+    [InlineData("signature")]
+    [InlineData("encrypted")]
+    [InlineData("data descriptor")]
+    [InlineData("zip64")]
+    [InlineData("method")]
+    [InlineData("stored sizes")]
+    [InlineData("name past the end")]
+    [InlineData("truncated data")]
+    [InlineData("invalid Deflate data")]
+    [InlineData("uncompressed size too small")]
+    [InlineData("uncompressed size too large")]
+    [InlineData("uncompressed size beyond the ratio of Deflate")]
+    [InlineData("compressed size too large")]
+    [InlineData("two entries")]
+    public void CompressedResource_RejectsInvalidArchives(string mutation)
+    {
+        var archive = CreateCompressedResource(Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("StartFontMetrics 4.1\n", 100))));
+        var header = archive.AsSpan();
+        var compressedSize = BinaryPrimitives.ReadUInt32LittleEndian(header[18..]);
+        var uncompressedSize = BinaryPrimitives.ReadUInt32LittleEndian(header[22..]);
+        switch (mutation)
+        {
+            case "empty":
+                archive = [];
+                break;
+            case "truncated header":
+                archive = archive[..20];
+                break;
+            case "signature":
+                header[0] = (byte)'X';
+                break;
+            case "encrypted":
+                header[6] |= 0x01;
+                break;
+            case "data descriptor":
+                header[6] |= 0x08;
+                break;
+            case "zip64":
+                BinaryPrimitives.WriteUInt32LittleEndian(header[18..], uint.MaxValue);
+                break;
+            case "method":
+                BinaryPrimitives.WriteUInt16LittleEndian(header[8..], 14); // LZMA
+                break;
+            case "stored sizes":
+                BinaryPrimitives.WriteUInt16LittleEndian(header[8..], 0);
+                break;
+            case "name past the end":
+                BinaryPrimitives.WriteUInt16LittleEndian(header[26..], ushort.MaxValue);
+                break;
+            case "truncated data":
+                archive = archive[..(30 + 7 + 10)];
+                break;
+            case "invalid Deflate data":
+                header[30 + 7] = 0xFF; // A block of the reserved type 3
+                break;
+            case "uncompressed size too small":
+                BinaryPrimitives.WriteUInt32LittleEndian(header[22..], uncompressedSize - 1);
+                break;
+            case "uncompressed size too large":
+                BinaryPrimitives.WriteUInt32LittleEndian(header[22..], uncompressedSize + 1);
+                break;
+            case "uncompressed size beyond the ratio of Deflate":
+                BinaryPrimitives.WriteUInt32LittleEndian(header[22..], (compressedSize * 1032) + 1);
+                break;
+            case "compressed size too large":
+                BinaryPrimitives.WriteUInt32LittleEndian(header[18..], compressedSize + (uint)archive.Length);
+                break;
+            case "two entries":
+                using (var stream = new MemoryStream())
+                {
+                    using (var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+                    {
+                        WriteEntry(zip, "content", [1, 2, 3]);
+                        WriteEntry(zip, "other", [4, 5, 6]);
+                    }
+
+                    archive = stream.ToArray();
+                }
+
+                break;
+        }
+
+        var exception = Assert.Throws<InvalidDataException>(() => CompressedResource.ReadContent(new MemoryStream(archive), "My.Resource"));
+        Assert.StartsWith("The resource 'My.Resource' is not a compressed resource: ", exception.Message);
+    }
+
+    /// <summary>Writes a compressed resource as the build does (eng/CompressedEmbeddedResources.targets): a zip archive whose only entry is named "content".</summary>
+    private static byte[] CreateCompressedResource(byte[] content)
+    {
+        using var stream = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            WriteEntry(zip, "content", content);
+        }
+
+        return stream.ToArray();
+    }
+
+    private static void WriteEntry(System.IO.Compression.ZipArchive zip, string name, byte[] content)
+    {
+        using var entryStream = zip.CreateEntry(name, System.IO.Compression.CompressionLevel.SmallestSize).Open();
+        entryStream.Write(content);
+    }
+
+    /// <summary>Reads a resource of the build with <see cref="System.IO.Compression.ZipArchive"/>, or returns <see langword="null"/> when the build did not compress it.</summary>
+    private static byte[]? ReadContentWithZipArchive(System.Reflection.Assembly assembly, string name)
+    {
+        using var stream = assembly.GetManifestResourceStream(name)!;
+        Span<byte> signature = stackalloc byte[4];
+        if (stream.ReadAtLeast(signature, signature.Length, throwOnEndOfStream: false) != signature.Length || !signature.SequenceEqual("PK\u0003\u0004"u8))
+            return null;
+
+        stream.Position = 0;
+        using var archive = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read);
+        if (archive.Entries is not [{ FullName: "content" } entry])
+            return null;
+
+        using var entryStream = entry.Open();
+        return ReadAllBytes(entryStream);
+    }
+
+    private static byte[] ReadAllBytes(Stream stream)
+    {
+        using var memoryStream = new MemoryStream();
+        stream.CopyTo(memoryStream);
+        return memoryStream.ToArray();
+    }
 }

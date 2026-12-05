@@ -178,19 +178,31 @@ internal static partial class ConformanceWriter
     };
 
     /// <summary>
+    /// Gets the types of actions a conformance level allows (ISO 19005-1, 6.6.1; ISO 19005-2, 6.5.1; ISO 19005-4,
+    /// 6.6.1): PDF/A-4 allows the JavaScript actions, and PDF/A-4e the SetOCGState and GoTo3DView actions of its 3D
+    /// content (ISO 19005-4, Annex B).
+    /// </summary>
+    private static string[] GetAllowedActions(PdfAConformance conformance) => PdfALevel.GetPart(conformance) switch
+    {
+        1 => ["GoTo", "GoToR", "Thread", "URI", "Named", "SubmitForm"],
+        2 or 3 => ["GoTo", "GoToR", "GoToE", "Thread", "URI", "Named", "SubmitForm"],
+        _ when conformance == PdfAConformance.PdfA4E => ["GoTo", "GoToR", "GoToE", "Thread", "URI", "Named", "SubmitForm", "JavaScript", "RichMediaExecute", "GoToDp", "SetOCGState", "GoTo3DView"],
+        _ => ["GoTo", "GoToR", "GoToE", "Thread", "URI", "Named", "SubmitForm", "JavaScript", "RichMediaExecute", "GoToDp"],
+    };
+
+    /// <summary>Gets a value indicating whether PDF/A-4 allows a trigger of the additional actions of an annotation that is not a widget (ISO 19005-4, 6.6.3): the cursor and the focus.</summary>
+    private static bool IsAllowedPdfA4Trigger(PdfName trigger) => trigger.Value is "E" or "X" or "D" or "U" or "Fo" or "Bl";
+
+    /// <summary>
     /// Checks the actions (ISO 19005-1, 6.6; ISO 19005-2, 6.5 and 6.4.1; ISO 19005-4, 6.6 and 6.4.1): the types of
     /// actions each part allows, the four named actions of navigation, no action on the widgets, and no additional
     /// actions on the catalog, the pages, the fields and the widgets (PDF/A-4: only those of the annotations, which do
     /// not run on their own).
     /// </summary>
-    private static void CheckActions(PdfDocument document, int part, List<string> errors)
+    private static void CheckActions(PdfDocument document, PdfAConformance conformance, List<string> errors)
     {
-        string[] allowed = part switch
-        {
-            1 => ["GoTo", "GoToR", "Thread", "URI", "Named", "SubmitForm"],
-            2 or 3 => ["GoTo", "GoToR", "GoToE", "Thread", "URI", "Named", "SubmitForm"],
-            _ => ["GoTo", "GoToR", "GoToE", "Thread", "URI", "Named", "SubmitForm", "JavaScript", "RichMediaExecute", "GoToDp"],
-        };
+        var part = PdfALevel.GetPart(conformance);
+        var allowed = GetAllowedActions(conformance);
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         void CheckAction(PdfObject? value, string where, int depth)
         {
@@ -233,7 +245,7 @@ internal static partial class ConformanceWriter
             if (part == 4)
             {
                 // ISO 19005-4, 6.6.3: the triggers of the annotations only (cursor and focus)
-                if (!isFormField && additionalActions.Any(entry => entry.Key.Value is not ("E" or "X" or "D" or "U" or "Fo" or "Bl")))
+                if (!isFormField && additionalActions.Any(entry => !IsAllowedPdfA4Trigger(entry.Key)))
                 {
                     errors.Add($"PDF/A-4 allows the E, X, D, U, Fo and Bl additional actions only: {where} has others (AA)");
                 }
@@ -362,7 +374,10 @@ internal static partial class ConformanceWriter
         return subtype switch
         {
             "Text" or "Link" or "FreeText" or "Line" or "Square" or "Circle" or "Highlight" or "Underline" or "Squiggly" or "StrikeOut" or "Stamp" or "Ink" or "Popup" or "Widget" or "PrinterMark" or "TrapNet" => true,
-            "Polygon" or "PolyLine" or "Caret" or "FileAttachment" or "Watermark" or "Redact" => part > 1,
+            "Polygon" or "PolyLine" or "Caret" or "Watermark" or "Redact" => part > 1,
+
+            // ISO 19005-4, 6.3.1: the file attachments are annotations of PDF/A-4f only
+            "FileAttachment" => part is 2 or 3 || conformance == PdfAConformance.PdfA4F,
             "Projection" => part == 4,
             "3D" or "RichMedia" => conformance == PdfAConformance.PdfA4E,
             _ => false,

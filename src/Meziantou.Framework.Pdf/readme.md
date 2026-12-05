@@ -19,8 +19,9 @@ A fully managed PDF library for .NET, written from ISO 32000-2 (PDF 2.0): read, 
   cross-reference streams); the file is streamed to the output through a bounded buffer; the output depends only on the
   document and the options, except the random keys and vectors of the encryption
 - **Conformance**: PDF/A-1 (b, a), PDF/A-2 (b, u, a), PDF/A-3 (b, u, a) and PDF/A-4 (4, 4e, 4f) output
-  (`PdfDocument.PdfAConformance`), the conversion of existing documents to PDF/A-2 and PDF/A-3 (b, u)
-  (`PdfDocument.ConvertToPdfA`: actions, appearances, substitute fonts, LZW, metadata), PDF/UA-1 and PDF/UA-2 (`PdfDocument.PdfUAConformance`), and Tagged PDF: a structure tree with a role map, alternate descriptions,
+  (`PdfDocument.PdfAConformance`), the conversion of existing documents to every level of PDF/A
+  (`PdfDocument.ConvertToPdfA`: actions, appearances, substitute fonts, LZW, metadata, and for PDF/A-1 the
+  transparency that changes nothing, layers, 16-bit images), PDF/UA-1 and PDF/UA-2 (`PdfDocument.PdfUAConformance`), and Tagged PDF: a structure tree with a role map, alternate descriptions,
   languages and artifacts (`PdfDocument.StructureTree`, `PdfContentBuilder.BeginStructureElement`); the documents are
   validated by veraPDF in the tests, and an inspector of the accessibility issues of existing documents
   (`PdfAccessibilityInspector`)
@@ -263,7 +264,8 @@ the conformance tests validate the documents the library writes with veraPDF.
 | PDF/A-1b, PDF/A-1a | PDF 1.4 | A 1.4 header and a cross-reference table, without object streams; an sRGB output intent of version 2; the `CIDSet` of the font subsets. No transparency (alpha, blend modes, soft masks, images with an alpha channel, transparency groups), no LZW or JPEG 2000 filter, no layers, no embedded files, no ICC profile of version 4 |
 | PDF/A-2b, -2u, -2a | PDF 1.7 | The embedded files are PDF/A-1 or PDF/A-2 documents |
 | PDF/A-3b, -3u, -3a | PDF 1.7 | The embedded files, of any format, have a MIME type and a relationship |
-| PDF/A-4, PDF/A-4e | PDF 2.0 | No document information dictionary; the embedded files are PDF/A-1, -2 or -4 documents |
+| PDF/A-4 | PDF 2.0 | No document information dictionary; the embedded files are PDF/A-1, -2 or -4 documents |
+| PDF/A-4e | PDF 2.0 | PDF/A-4 with 3D and rich media content, and embedded files of any format |
 | PDF/A-4f | PDF 2.0 | PDF/A-4 with at least one embedded file, of any format |
 
 <!-- ref:../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_PdfA;format=md-fenced-code-block;dedent=true -->

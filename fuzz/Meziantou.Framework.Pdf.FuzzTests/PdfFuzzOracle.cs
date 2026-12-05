@@ -193,7 +193,15 @@ internal static class PdfFuzzOracle
         {
             CheckRedaction(PdfDocument.Open(data, options), options, pageCount);
             CheckWatermark(PdfDocument.Open(data, options), options, pageCount);
-            CheckPdfAConversion(PdfDocument.Open(data, options), options, pageCount);
+
+            // One level of each version of PDF the parts are based on, chosen by the input so that each case converts once
+            var level = (data.Length % 3) switch
+            {
+                0 => PdfAConformance.PdfA3B,
+                1 => PdfAConformance.PdfA1B,
+                _ => PdfAConformance.PdfA4,
+            };
+            CheckPdfAConversion(PdfDocument.Open(data, options), level, options, pageCount);
         }
     }
 
@@ -381,13 +389,13 @@ internal static class PdfFuzzOracle
         CheckReadBack(document.ToByteArray(), options, pageCount, "after a watermark");
     }
 
-    /// <summary>Converts the document to PDF/A-3b: when the conversion succeeds, the save, which checks the same requirements, writes it, and it is read back.</summary>
-    private static void CheckPdfAConversion(PdfDocument document, PdfReadOptions options, int pageCount)
+    /// <summary>Converts the document to a level of PDF/A: when the conversion succeeds, the save, which checks the same requirements, writes it, and it is read back.</summary>
+    private static void CheckPdfAConversion(PdfDocument document, PdfAConformance level, PdfReadOptions options, int pageCount)
     {
         PdfAConversionResult result;
         try
         {
-            result = document.ConvertToPdfA(PdfAConformance.PdfA3B);
+            result = document.ConvertToPdfA(level);
         }
         catch (Exception ex) when (ex is InvalidPdfContentException or UnsupportedPdfFeatureException or PdfResourceLimitException or InvalidOperationException)
         {

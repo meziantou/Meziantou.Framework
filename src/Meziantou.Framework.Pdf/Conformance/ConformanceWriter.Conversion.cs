@@ -10,12 +10,14 @@ using Meziantou.Framework.Pdf.Text;
 namespace Meziantou.Framework.Pdf.Conformance;
 
 /// <summary>
-/// The conversion of an existing document to PDF/A-2 or PDF/A-3 (levels b and u): it removes what PDF/A does not allow
+/// The conversion of an existing document to PDF/A (ISO 19005-1, -2, -3 and -4): it removes what PDF/A does not allow
 /// and completes what it needs, without moving anything on the pages, then checks the document as the save does.
 /// </summary>
 internal static partial class ConformanceWriter
 {
-    private static readonly string[] AllowedActions = ["GoTo", "GoToR", "GoToE", "Thread", "URI", "Named", "SubmitForm"];
+    private static readonly PdfName AlternatePresentationsName = PdfName.Create("AlternatePresentations");
+    private static readonly PdfName PresStepsName = PdfName.Create("PresSteps");
+    private static readonly PdfName RequirementsName = PdfName.Create("Requirements");
     private static readonly PdfName XfaName = PdfName.Create("XFA");
     private static readonly PdfName NeedsRenderingName = PdfName.Create("NeedsRendering");
     private static readonly PdfName PSName = PdfName.Create("PS");
@@ -48,23 +50,31 @@ internal static partial class ConformanceWriter
             Change("Removed the encryption");
         }
 
-        if (document.Version > PdfVersion.Pdf17)
-        {
-            document.Version = PdfVersion.Pdf17;
-            document.Catalog.Remove(PdfNames.Version);
-            Change("Set the version of the document to PDF 1.7");
-        }
-
-        RemoveForbiddenActions(document, Change);
+        SetVersion(document, part, Change);
+        RemoveForbiddenActions(document, conformance, Change);
         RemoveDynamicForms(document, Change);
+        RemovePresentations(document, part, Change);
         GenerateFieldAppearances(document, Change);
         FixAnnotations(document, conformance, Change, violations);
-        FixEmbeddedFiles(document, part, Change);
+        FixEmbeddedFiles(document, conformance, Change);
         ReencodeLzwStreams(document, Change, violations);
         FixInlineImages(document, Change, violations);
         FixResources(document, Change);
-        FixOptionalContent(document, Change);
+        if (part == 1)
+        {
+            RemoveOptionalContent(document, Change, violations);
+        }
+        else
+        {
+            FixOptionalContent(document, Change);
+        }
+
         EmbedSubstituteFonts(document, Change);
+        if (part == 1)
+        {
+            FixPdfA1(document, Change, violations);
+        }
+
         FixColorSpaces(document, part, options, Change, violations);
         FixInformation(document, Change);
         if (!options.KeepXmpMetadata && document.Catalog.ContainsKey(PdfNames.Metadata))
@@ -73,8 +83,8 @@ internal static partial class ConformanceWriter
             Change("Removed the XMP metadata: the save writes it again from the document information");
         }
 
-        // The level a includes the level u: the text of every glyph (ISO 19005-2, 6.2.11.7.2)
-        if (conformance is PdfAConformance.PdfA2U or PdfAConformance.PdfA3U or PdfAConformance.PdfA2A or PdfAConformance.PdfA3A)
+        // The level a includes the level u: the text of every glyph (ISO 19005-1, 6.3.8; ISO 19005-2, 6.2.11.7.2)
+        if (conformance is PdfAConformance.PdfA2U or PdfAConformance.PdfA3U or PdfAConformance.PdfA1A or PdfAConformance.PdfA2A or PdfAConformance.PdfA3A)
         {
             var pageNumber = 0;
             foreach (var page in document.Pages)
@@ -107,12 +117,51 @@ internal static partial class ConformanceWriter
     }
 
     /// <summary>
-    /// Removes the actions PDF/A-2 and PDF/A-3 do not allow (ISO 19005-2, 6.5 and 6.4.1): the types other than GoTo,
-    /// GoToR, GoToE, Thread, URI, Named (NextPage, PrevPage, FirstPage, LastPage) and SubmitForm, an action whose next
-    /// actions have one, the JavaScript of the document, the actions of the widgets and every additional action.
+    /// Sets the version of the document to the version of PDF the part is based on (ISO 19005-1, 6.1.2: PDF 1.4;
+    /// ISO 19005-2, 6.1.2: PDF 1.7 at most; ISO 19005-4, 6.1.2 and 6.1.12: PDF 2.0), and removes the version of the
+    /// catalog when it is another one.
     /// </summary>
-    private static void RemoveForbiddenActions(PdfDocument document, Action<string> change)
+    private static void SetVersion(PdfDocument document, int part, Action<string> change)
     {
+        var (version, text) = part switch
+        {
+            1 => (PdfVersion.Pdf14, "1.4"),
+            4 => (PdfVersion.Pdf20, "2.0"),
+            _ => (document.Version > PdfVersion.Pdf17 ? PdfVersion.Pdf17 : document.Version, "1.7"),
+        };
+        var changed = document.Version != version;
+        if (changed)
+        {
+            document.Version = version;
+            change($"Set the version of the document to PDF {text}");
+        }
+
+        // PDF/A-2 and PDF/A-3 keep a version of the catalog of PDF 1.7 at most: the version of the document is the later one
+        var removeCatalogVersion = part switch
+        {
+            1 => true,
+            4 => document.Catalog.GetResolved(PdfNames.Version) is not PdfName name || !name.Value.StartsWith("2.", StringComparison.Ordinal),
+            _ => changed,
+        };
+        if (removeCatalogVersion && document.Catalog.ContainsKey(PdfNames.Version))
+        {
+            document.Catalog.Remove(PdfNames.Version);
+            change($"Removed the version of the catalog: the document is a PDF {text} document");
+        }
+    }
+
+    /// <summary>
+    /// Removes the actions the level does not allow (ISO 19005-1, 6.6; ISO 19005-2, 6.5 and 6.4.1; ISO 19005-4, 6.6
+    /// and 6.4.1): the types of actions the part does not allow (<see cref="GetAllowedActions"/>), the named actions
+    /// other than NextPage, PrevPage, FirstPage and LastPage, an action whose next actions have one, the actions of the
+    /// widgets, the JavaScript of the document (but in PDF/A-4, which allows the JavaScript actions), and the additional
+    /// actions: every one before PDF/A-4; in PDF/A-4, those of the catalog and the pages, and the triggers of the
+    /// annotations other than the cursor and the focus.
+    /// </summary>
+    private static void RemoveForbiddenActions(PdfDocument document, PdfAConformance conformance, Action<string> change)
+    {
+        var part = PdfALevel.GetPart(conformance);
+        var allowedActions = GetAllowedActions(conformance);
         bool IsAllowed(PdfObject? value, int depth, out string? type)
         {
             type = null;
@@ -123,7 +172,7 @@ internal static partial class ConformanceWriter
             {
                 case PdfDictionary action:
                     type = action.GetName(PdfNames.S)?.Value;
-                    if (type is not null && !AllowedActions.Contains(type, StringComparer.Ordinal))
+                    if (type is not null && !allowedActions.Contains(type, StringComparer.Ordinal))
                         return false;
 
                     if (type == "Named" && action.GetName(PdfNames.N)?.Value is not ("NextPage" or "PrevPage" or "FirstPage" or "LastPage"))
@@ -152,11 +201,32 @@ internal static partial class ConformanceWriter
             }
         }
 
-        void RemoveAdditionalActions(PdfDictionary owner)
+        // PDF/A-4 keeps the additional actions of the fields and the widgets, and the triggers of the cursor and the
+        // focus of the other annotations (ISO 19005-4, 6.6.3), when they run actions it allows
+        void RemoveAdditionalActions(PdfDictionary owner, bool isFormField)
         {
-            if (owner.Remove(AdditionalActionsName))
+            if (!owner.ContainsKey(AdditionalActionsName))
+                return;
+
+            if (part != 4 || owner.GetResolved(AdditionalActionsName) is not PdfDictionary additionalActions)
             {
+                owner.Remove(AdditionalActionsName);
                 change("Removed the additional actions (AA)");
+                return;
+            }
+
+            foreach (var (trigger, action) in additionalActions.ToList())
+            {
+                if ((!isFormField && !IsAllowedPdfA4Trigger(trigger)) || !IsAllowed(action, depth: 0, out _))
+                {
+                    additionalActions.Remove(trigger);
+                    change("Removed the additional actions PDF/A-4 does not allow (AA)");
+                }
+            }
+
+            if (additionalActions.Count == 0)
+            {
+                owner.Remove(AdditionalActionsName);
             }
         }
 
@@ -166,18 +236,21 @@ internal static partial class ConformanceWriter
             RemoveAction(catalog, OpenActionName);
         }
 
-        RemoveAdditionalActions(catalog);
-        if (catalog.Get<PdfDictionary>(PdfNames.Names) is { } names && names.Remove(JavaScriptName))
+        RemoveAdditionalActions(catalog, isFormField: false);
+        if (catalog.Get<PdfDictionary>(PdfNames.Names) is { } names && names.Get<PdfDictionary>(JavaScriptName) is { } scripts
+            && (part != 4 || EnumerateNameTreeValues(scripts).Any(action => !IsAllowed(action, depth: 0, out _))))
         {
+            names.Remove(JavaScriptName);
             change("Removed the JavaScript of the document");
         }
 
         foreach (var page in document.Pages)
         {
-            RemoveAdditionalActions(page.Dictionary);
+            RemoveAdditionalActions(page.Dictionary, isFormField: false);
             foreach (var annotation in page.Annotations)
             {
-                if (annotation.Subtype == "Widget")
+                var isWidget = annotation.Subtype == "Widget";
+                if (isWidget)
                 {
                     if (annotation.Dictionary.Remove(PdfNames.A))
                     {
@@ -189,7 +262,7 @@ internal static partial class ConformanceWriter
                     RemoveAction(annotation.Dictionary, PdfNames.A);
                 }
 
-                RemoveAdditionalActions(annotation.Dictionary);
+                RemoveAdditionalActions(annotation.Dictionary, isFormField: isWidget);
             }
         }
 
@@ -200,7 +273,40 @@ internal static partial class ConformanceWriter
 
         foreach (var field in EnumerateFields(document))
         {
-            RemoveAdditionalActions(field);
+            if (field.GetName(PdfNames.Subtype)?.Value != "Widget")
+            {
+                RemoveAction(field, PdfNames.A);
+            }
+
+            RemoveAdditionalActions(field, isFormField: true);
+        }
+    }
+
+    /// <summary>
+    /// Removes the alternate presentations of the document and the presentation steps of its pages (ISO 19005-2, 6.10;
+    /// ISO 19005-4, 6.11), and, for PDF/A-4, the requirements of the document (ISO 19005-4, 6.12).
+    /// </summary>
+    private static void RemovePresentations(PdfDocument document, int part, Action<string> change)
+    {
+        if (part == 1)
+            return;
+
+        if (document.Catalog.Get<PdfDictionary>(PdfNames.Names)?.Remove(AlternatePresentationsName) is true)
+        {
+            change("Removed the alternate presentations of the document");
+        }
+
+        foreach (var page in document.Pages)
+        {
+            if (page.Dictionary.Remove(PresStepsName))
+            {
+                change("Removed the presentation steps of the pages (PresSteps)");
+            }
+        }
+
+        if (part == 4 && document.Catalog.Remove(RequirementsName))
+        {
+            change("Removed the requirements of the document (Requirements)");
         }
     }
 
@@ -237,12 +343,14 @@ internal static partial class ConformanceWriter
     }
 
     /// <summary>
-    /// Removes the annotations PDF/A-2 does not allow (3D, Sound, Screen, Movie, RichMedia and the types of no
-    /// specification), keeps the normal appearance only, and generates the appearance of the annotations that have none
-    /// (ISO 19005-2, 6.3).
+    /// Removes the annotations the level does not allow (<see cref="IsAllowedAnnotation"/>), keeps the normal appearance
+    /// only, and generates the appearance of the annotations that have none (ISO 19005-2, 6.3; ISO 19005-4, 6.3).
+    /// PDF/A-1 does not need the appearances (ISO 19005-1, 6.5.3): they are not generated, as the appearance of a
+    /// highlight uses a blend mode, which is transparency.
     /// </summary>
     private static void FixAnnotations(PdfDocument document, PdfAConformance conformance, Action<string> change, List<string> violations)
     {
+        var part = PdfALevel.GetPart(conformance);
         var pageNumber = 0;
         foreach (var page in document.Pages)
         {
@@ -269,7 +377,7 @@ internal static partial class ConformanceWriter
                     continue;
                 }
 
-                if (subtype is "Popup" or "Link" || HasNoSize(dictionary))
+                if (part == 1 || subtype is "Popup" or "Link" || (part == 4 && subtype == "Projection") || HasNoSize(dictionary))
                     continue;
 
                 if (PdfRectangle.TryRead(dictionary.Get<PdfArray>(PdfNames.Rect), out var rectangle) && AppearanceGenerator.Generate(page, dictionary, rectangle) is { } appearance)
@@ -286,22 +394,27 @@ internal static partial class ConformanceWriter
     }
 
     /// <summary>
-    /// Makes the embedded files meet PDF/A-2 (ISO 19005-2, 6.8: PDF/A documents only, the others are removed) or
-    /// PDF/A-3 (ISO 19005-3, 6.8: a name, a MIME type and a relationship, and an association with the document).
+    /// Makes the embedded files meet the level: PDF/A-1 has none (ISO 19005-1, 6.1.11: they are removed, and the file
+    /// specifications other objects refer to lose their embedded file), PDF/A-2 and PDF/A-4 embed PDF/A documents only
+    /// (ISO 19005-2, 6.8; ISO 19005-4, 6.9: the others are removed); the file specifications have a name, and for
+    /// PDF/A-3 and PDF/A-4 a MIME type, a relationship, and an association with the document (ISO 19005-3, 6.8;
+    /// ISO 19005-4, 6.9).
     /// </summary>
-    private static void FixEmbeddedFiles(PdfDocument document, int part, Action<string> change)
+    private static void FixEmbeddedFiles(PdfDocument document, PdfAConformance conformance, Action<string> change)
     {
+        var part = PdfALevel.GetPart(conformance);
         var reachable = GetReachableObjects(document);
         var files = GetEmbeddedFiles(document, reachable);
-        if (files.Count == 0)
+        if (files.Count == 0 && part != 1)
             return;
 
-        if (part == 2)
+        var embeddableParts = GetEmbeddableParts(conformance);
+        if (part == 1 || embeddableParts is not null)
         {
             var removed = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
             foreach (var file in files)
             {
-                if (GetPdfAPart(file) is 1 or 2)
+                if (embeddableParts is not null && GetPdfAPart(file) is { } embeddedPart && embeddableParts.Contains(embeddedPart))
                     continue;
 
                 document.EmbeddedFiles.Remove(file);
@@ -317,7 +430,12 @@ internal static partial class ConformanceWriter
                 }
 
                 removed.Add(file.Dictionary);
-                change($"Removed the embedded file '{file.FileName}': PDF/A-2 embeds PDF/A documents only (use PDF/A-3)");
+                change(part switch
+                {
+                    1 => $"Removed the embedded file '{file.FileName}': PDF/A-1 does not allow embedded files",
+                    2 => $"Removed the embedded file '{file.FileName}': PDF/A-2 embeds PDF/A documents only (use PDF/A-3)",
+                    _ => $"Removed the embedded file '{file.FileName}': PDF/A-4 embeds PDF/A documents only (use PDF/A-4f)",
+                });
             }
 
             if (removed.Count > 0)
@@ -328,11 +446,49 @@ internal static partial class ConformanceWriter
                     {
                         RemoveAssociatedFiles(holder, name, removed);
                     }
+
+                    // Another object, such as an action, may still refer to the file specification: it designates an
+                    // external file from now on (ISO 19005-1, 6.1.11: no file specification has the EF entry)
+                    if (part == 1 && removed.Contains(holder))
+                    {
+                        holder.Remove(PdfEmbeddedFile.EFName);
+                        holder.Remove(RelatedFilesName);
+                    }
                 }
+
+                files = [.. files.Where(file => !removed.Contains(file.Dictionary))];
+            }
+        }
+
+        if (part == 1)
+        {
+            // The name tree of the embedded files is not allowed either, even without files (ISO 19005-1, 6.1.11)
+            if (document.Catalog.Get<PdfDictionary>(PdfNames.Names) is { } names && names.Remove(EmbeddedFilesName))
+            {
+                if (names.Count == 0)
+                {
+                    document.Catalog.Remove(PdfNames.Names);
+                }
+
+                change("Removed the name tree of the embedded files: PDF/A-1 does not allow embedded files");
             }
 
             return;
         }
+
+        foreach (var file in files)
+        {
+            if (file.Dictionary.GetText(PdfNames.F) is null || file.Dictionary.GetText(PdfEmbeddedFile.UFName) is null)
+            {
+                var name = file.FileName;
+                file.Dictionary[PdfNames.F] ??= PdfString.FromText(name);
+                file.Dictionary[PdfEmbeddedFile.UFName] ??= PdfString.FromText(name);
+                change("Completed the names of the embedded files (F and UF)");
+            }
+        }
+
+        if (part == 2 || files.Count == 0)
+            return;
 
         // The files associated with a part of the document (a page, a structure element...) are not files of the document
         var associatedWithAPart = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
@@ -351,14 +507,6 @@ internal static partial class ConformanceWriter
         var associated = document.Catalog.Get<PdfArray>(PdfEmbeddedFile.AFName);
         foreach (var file in files)
         {
-            var name = file.FileName;
-            if (file.Dictionary.GetText(PdfNames.F) is null || file.Dictionary.GetText(PdfEmbeddedFile.UFName) is null)
-            {
-                file.Dictionary[PdfNames.F] ??= PdfString.FromText(name);
-                file.Dictionary[PdfEmbeddedFile.UFName] ??= PdfString.FromText(name);
-                change("Completed the names of the embedded files (F and UF)");
-            }
-
             if (file.MimeType is null && file.Stream is { } stream)
             {
                 stream.Dictionary[PdfNames.Subtype] = OctetStreamName;
@@ -831,7 +979,8 @@ internal static partial class ConformanceWriter
     /// <summary>
     /// Gives the device color spaces a meaning (ISO 19005-2, 6.2.4.3): the output intent of the options when the
     /// document has none, and an sRGB <c>DefaultRGB</c> color space when the document paints with <c>DeviceRGB</c> and
-    /// the output intent is not RGB. <c>DeviceCMYK</c> needs a CMYK output intent: the library has no CMYK profile.
+    /// the output intent is not RGB (with the profile of version 2 for PDF/A-1, ISO 19005-1, 6.2.3). <c>DeviceCMYK</c>
+    /// needs a CMYK output intent: the library has no CMYK profile.
     /// </summary>
     private static void FixColorSpaces(PdfDocument document, int part, PdfAConversionOptions options, Action<string> change, List<string> violations)
     {
@@ -881,7 +1030,7 @@ internal static partial class ConformanceWriter
         if (rgbErrors.Count > 0 && intentSpace != "RGB ")
         {
             var srgb = new PdfStream(new PdfDictionary { [PdfNames.N] = PdfInteger.Get(3) });
-            srgb.SetData(IccProfile.Srgb.Data.Span);
+            srgb.SetData(part == 1 ? SrgbV2Profile.Data : IccProfile.Srgb.Data.Span);
             var colorSpace = new PdfArray(ICCBasedName, document.Objects.Add(srgb));
             ForEachResources(document, resources =>
             {

@@ -1109,14 +1109,328 @@ public sealed class PdfDocumentTests
     }
 
     [Theory]
-    [InlineData(PdfAConformance.PdfA1B)]
-    [InlineData(PdfAConformance.PdfA4)]
     [InlineData(PdfAConformance.None)]
+    [InlineData((PdfAConformance)99)]
     public void ConvertToPdfA_RejectsTheLevelsItDoesNotSupport(PdfAConformance conformance)
     {
         var document = new PdfDocument();
 
         Assert.Throws<ArgumentOutOfRangeException>(() => document.ConvertToPdfA(conformance));
+    }
+
+    [Fact]
+    public void Example_ConvertToPdfAWithAFallback()
+    {
+        // A page with transparency, which PDF/A-1 does not allow
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /ExtGState << /GS0 << /ca 0.5 >> >> >> /Contents 4 0 R >>")
+            .Add(4, HandWrittenPdf.Stream("/GS0 gs 0 0 100 100 re f"))
+            .ToArray();
+
+        #region Pdf_ConvertToPdfA1
+        var document = PdfDocument.Open(file);
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA1B);
+        if (!result.Succeeded)
+        {
+            // PDF/A-1 has no transparency, no layers and no embedded files. The conversion changed the document: open
+            // the file again to convert it to another level
+            document = PdfDocument.Open(file);
+            result = document.ConvertToPdfA(PdfAConformance.PdfA2B);
+        }
+        #endregion
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        Assert.Equal(PdfAConformance.PdfA2B, document.PdfAConformance);
+    }
+
+    [Fact]
+    public void ConvertToPdfA_ConvertsToPdfA1()
+    {
+        var document = PdfDocument.Open(CreateDocumentToConvert());
+
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA1B);
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        Assert.Equal(PdfAConformance.PdfA1B, document.PdfAConformance);
+        Assert.Contains("Set the version of the document to PDF 1.4", result.Changes);
+        Assert.Contains("Removed the JavaScript actions", result.Changes);
+        Assert.Contains("Decoded the LZWDecode streams: they are compressed with FlateDecode", result.Changes);
+        var pdf = document.ToByteArray();
+        Assert.StartsWith("%PDF-1.4", Encoding.Latin1.GetString(pdf, 0, 8), StringComparison.Ordinal);
+        var read = PdfDocument.Open(pdf);
+        Assert.Equal("Hello, archive", read.Pages[0].ExtractText());
+        var xmp = Encoding.UTF8.GetString(read.GetXmpMetadata()!);
+        Assert.Contains("<pdfaid:part>1</pdfaid:part>", xmp, StringComparison.Ordinal);
+        Assert.Contains("<pdfaid:conformance>B</pdfaid:conformance>", xmp, StringComparison.Ordinal);
+        Assert.Null(read.Catalog[PdfName.Create("OpenAction")]);
+
+        // PDF/A-1 does not need the appearances of the annotations: none is generated
+        Assert.Null(read.Pages[0].Annotations[0].Dictionary[PdfName.Create("AP")]);
+    }
+
+    [Fact]
+    public void ConvertToPdfA_PdfA1RemovesTheTransparencyThatChangesNothing()
+    {
+        var document = OpenForPdfA("q /GS0 gs 10 0 0 10 0 0 cm /Im0 Do Q", pageEntries: "/Group << /S /Transparency /CS /DeviceRGB >>");
+        var profile = new PdfStream(new PdfDictionary { [PdfNames.N] = PdfInteger.Get(3) });
+        profile.SetData(Imaging.Metadata.IccProfile.Srgb.Data.Span);
+        var mask = new PdfStream(new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.XObject,
+            [PdfNames.Subtype] = PdfName.Create("Image"),
+            [PdfNames.Width] = PdfInteger.Get(3),
+            [PdfNames.Height] = PdfInteger.Get(2),
+            [PdfNames.ColorSpace] = PdfName.Create("DeviceGray"),
+            [PdfNames.BitsPerComponent] = PdfInteger.Get(1),
+        });
+
+        // Two rows of 3 bits: the padding bits are not samples
+        mask.SetData([0b1110_0000, 0b1110_1010]);
+        var image = new PdfStream(new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.XObject,
+            [PdfNames.Subtype] = PdfName.Create("Image"),
+            [PdfNames.Width] = PdfInteger.Get(3),
+            [PdfNames.Height] = PdfInteger.Get(2),
+            [PdfNames.ColorSpace] = new PdfArray(PdfName.Create("ICCBased"), document.Objects.Add(profile)),
+            [PdfNames.BitsPerComponent] = PdfInteger.Get(16),
+            [PdfNames.SMask] = document.Objects.Add(mask),
+        });
+        image.SetData([.. Enumerable.Range(0, 36).Select(i => (byte)(i * 7))]);
+        var resources = document.Pages[0].Resources!;
+        resources[PdfNames.XObject] = new PdfDictionary { [PdfName.Create("Im0")] = document.Objects.Add(image) };
+        resources[PdfNames.ExtGState] = new PdfDictionary
+        {
+            [PdfName.Create("GS0")] = new PdfDictionary
+            {
+                [PdfName.Create("ca")] = PdfInteger.Get(1),
+                [PdfName.Create("CA")] = PdfInteger.Get(1),
+                [PdfName.Create("BM")] = new PdfArray(PdfName.Create("Normal"), PdfName.Create("Multiply")),
+                [PdfNames.SMask] = PdfName.Create("None"),
+            },
+        };
+
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA1B);
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        Assert.Contains("Replaced the sRGB profiles of version 4 with the sRGB profile of version 2", result.Changes);
+        Assert.Contains("Removed the soft masks of the images that are opaque everywhere", result.Changes);
+        Assert.Contains("Reduced the images of 16 bits per component to 8 bits", result.Changes);
+        Assert.Contains("Replaced the lists of blend modes that start with Normal with Normal", result.Changes);
+        Assert.Contains("Removed the transparency groups of the pages and the forms: nothing in the document is transparent", result.Changes);
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Null(read.Pages[0].Dictionary[PdfNames.Group]);
+        var readImage = Assert.IsType<PdfStream>(PdfReference.ResolveIfReference(read.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.XObject)![PdfName.Create("Im0")]!));
+        Assert.Equal(8, readImage.Dictionary.GetInteger(PdfNames.BitsPerComponent));
+        Assert.False(readImage.Dictionary.ContainsKey(PdfNames.SMask));
+        Assert.Equal(Enumerable.Range(0, 18).Select(i => (byte)(i * 14)), readImage.GetDecodedData());
+        var readProfile = Assert.IsType<PdfStream>(((PdfArray)readImage.Dictionary.GetResolved(PdfNames.ColorSpace)!).GetResolved(1));
+        Assert.Equal(2, readProfile.GetDecodedData()[8]);
+        var state = read.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.ExtGState)!.Get<PdfDictionary>(PdfName.Create("GS0"))!;
+        Assert.Equal(PdfName.Create("Normal"), state[PdfName.Create("BM")]);
+    }
+
+    [Fact]
+    public void ConvertToPdfA_PdfA1ReportsTheTransparencyThatShows()
+    {
+        var document = OpenForPdfA("q /GS0 gs 0 0 10 10 re f Q", "<< /ExtGState << /GS0 << /ca 0.5 /BM /Multiply >> >> >>", pageEntries: "/Group << /S /Transparency >>");
+
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA1B);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(PdfAConformance.None, document.PdfAConformance);
+        Assert.Contains("PDF/A-1 does not allow transparency: a graphics state has a constant alpha other than 1 (ca)", result.Violations);
+        Assert.Contains("PDF/A-1 does not allow transparency: a graphics state has the blend mode Multiply", result.Violations);
+        Assert.Contains("PDF/A-1 does not allow transparency: a page is a transparency group", result.Violations);
+        Assert.NotNull(document.Pages[0].Dictionary[PdfNames.Group]);
+
+        // An image whose soft mask is not opaque everywhere keeps it
+        var image = OpenForPdfA("q 10 0 0 10 0 0 cm /Im0 Do Q", "<< /XObject << /Im0 5 0 R >> >>", objects: [
+            HandWrittenPdf.Stream("ÿ\u0080", " /Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /SMask 6 0 R"),
+            HandWrittenPdf.Stream("ÿþ", " /Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8")]);
+        Assert.Contains("PDF/A-1 does not allow transparency: an image has a soft mask (SMask), such as an alpha channel", image.ConvertToPdfA(PdfAConformance.PdfA1B).Violations);
+    }
+
+    [Theory]
+    [InlineData("", "", true)]
+    [InlineData("/OFF [5 0 R]", "", false)]
+    [InlineData("/BaseState /OFF", "", false)]
+    [InlineData("/BaseState /OFF /ON [5 0 R]", "", true)]
+    [InlineData("", "/P /AllOff", false)]
+    public void ConvertToPdfA_PdfA1RemovesTheOptionalContentWhenEveryGroupIsVisible(string configuration, string policy, bool removed)
+    {
+        var document = OpenForPdfA(
+            "/OC /L0 BDC 0 0 10 10 re f EMC /Fm Do",
+            "<< /Properties << /L0 5 0 R >> /XObject << /Fm 6 0 R >> >>",
+            catalogEntries: "/OCProperties << /OCGs [5 0 R] /D << " + configuration + " >> >>",
+            objects: ["<< /Type /OCG /Name (Layer) >>", HandWrittenPdf.Stream("", " /Type /XObject /Subtype /Form /BBox [0 0 1 1] /OC 7 0 R"), "<< /Type /OCMD /OCGs [5 0 R] " + policy + " >>"]);
+
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA1B);
+
+        Assert.Equal(removed, result.Succeeded);
+        if (removed)
+        {
+            Assert.Contains("Removed the optional content (OCProperties and the OC entries): every group was visible, as PDF/A-1 shows them", result.Changes);
+            var read = PdfDocument.Open(document.ToByteArray());
+            Assert.False(read.Catalog.ContainsKey(PdfName.Create("OCProperties")));
+            var form = Assert.IsType<PdfStream>(PdfReference.ResolveIfReference(read.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.XObject)![PdfName.Create("Fm")]!));
+            Assert.False(form.Dictionary.ContainsKey(PdfName.Create("OC")));
+        }
+        else
+        {
+            Assert.Contains(result.Violations, violation => violation.StartsWith("PDF/A-1 does not allow optional content, and ", StringComparison.Ordinal));
+            Assert.True(document.Catalog.ContainsKey(PdfName.Create("OCProperties")));
+        }
+    }
+
+    [Fact]
+    public void ConvertToPdfA_PdfA1RemovesTheEmbeddedFiles()
+    {
+        var source = new PdfDocument();
+        var page = source.Pages.Add(PdfSize.A4);
+        var file = source.EmbeddedFiles.Add("data.csv", "a,b"u8);
+        page.Annotations.AddFileAttachment(PdfRectangle.FromSize(10, 10, 16, 20), file);
+        var document = PdfDocument.Open(source.ToByteArray());
+
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA1B);
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        Assert.Contains("Removed the FileAttachment annotations", result.Changes);
+        Assert.Contains("Removed the embedded file 'data.csv': PDF/A-1 does not allow embedded files", result.Changes);
+        var pdf = document.ToByteArray();
+        var read = PdfDocument.Open(pdf);
+        Assert.Empty(read.EmbeddedFiles);
+        Assert.Empty(read.Pages[0].Annotations);
+        Assert.DoesNotContain("/EmbeddedFiles", Encoding.Latin1.GetString(pdf), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ConvertToPdfA_PdfA1ReportsTheFontSubsetsWithoutCidSet()
+    {
+        var document = OpenForPdfA("", "<< /Font << /F1 5 0 R >> >>", objects: [
+            "<< /Type /Font /Subtype /Type0 /BaseFont /ABCDEF+Noto /Encoding /Identity-H /DescendantFonts [6 0 R] >>",
+            "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /ABCDEF+Noto /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 7 0 R /CIDToGIDMap /Identity >>",
+            "<< /Type /FontDescriptor /FontName /ABCDEF+Noto /Flags 4 /FontBBox [0 0 1000 1000] /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 8 0 R >>",
+            HandWrittenPdf.Stream("")]);
+
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA1B);
+
+        Assert.Contains("PDF/A-1 needs the CIDSet of the font subset 'ABCDEF+Noto' (ISO 19005-1, 6.3.5): the library does not write it for the fonts of the file", result.Violations);
+    }
+
+    [Theory]
+    [InlineData(PdfAConformance.PdfA4, null)]
+    [InlineData(PdfAConformance.PdfA4E, "E")]
+    [InlineData(PdfAConformance.PdfA4F, "F")]
+    public void ConvertToPdfA_ConvertsToPdfA4(PdfAConformance conformance, string? level)
+    {
+        var document = PdfDocument.Open(CreateDocumentToConvert());
+        if (conformance == PdfAConformance.PdfA4F)
+        {
+            document.EmbeddedFiles.Add("data.csv", "a,b"u8);
+        }
+
+        var result = document.ConvertToPdfA(conformance);
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        Assert.Equal(conformance, document.PdfAConformance);
+        Assert.Contains("Set the version of the document to PDF 2.0", result.Changes);
+        Assert.Contains("Removed the Launch actions", result.Changes);
+        Assert.Contains("Removed the additional actions PDF/A-4 does not allow (AA)", result.Changes);
+        Assert.DoesNotContain("Removed the JavaScript actions", result.Changes);
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal(PdfVersion.Pdf20, read.Version);
+        Assert.Null(read.Trailer[PdfNames.Info]);
+        var xmp = Encoding.UTF8.GetString(read.GetXmpMetadata()!);
+        Assert.Contains("<pdfaid:part>4</pdfaid:part>", xmp, StringComparison.Ordinal);
+        Assert.Contains("<pdfaid:rev>2020</pdfaid:rev>", xmp, StringComparison.Ordinal);
+        Assert.Equal(level is not null, xmp.Contains("pdfaid:conformance", StringComparison.Ordinal));
+        if (level is not null)
+        {
+            Assert.Contains("<pdfaid:conformance>" + level + "</pdfaid:conformance>", xmp, StringComparison.Ordinal);
+        }
+
+        // PDF/A-4 allows the JavaScript actions
+        Assert.NotNull(read.Catalog[PdfName.Create("OpenAction")]);
+        Assert.Null(read.Pages[0].Dictionary[PdfName.Create("AA")]);
+        Assert.NotNull(read.Pages[0].Annotations[0].Dictionary[PdfName.Create("AP")]);
+        Assert.Equal(conformance == PdfAConformance.PdfA4F ? 1 : 0, read.EmbeddedFiles.Count);
+    }
+
+    [Fact]
+    public void ConvertToPdfA_PdfA4KeepsTheActionsItAllows()
+    {
+        var document = OpenForPdfA(
+            catalogEntries: "/Version /1.7 /AA << /WC << /S /JavaScript /JS (1) >> >> /Requirements [<< /Type /Requirement /S /EnableJavaScripts >>]",
+            pageEntries: "/Annots [5 0 R] /PresSteps << >>",
+            objects: "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /F 4 /AA << /E << /S /JavaScript /JS (1) >> /PO << /S /JavaScript /JS (2) >> /X << /S /Launch /F (a.exe) >> >> >>");
+
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA4);
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        Assert.Contains("Removed the version of the catalog: the document is a PDF 2.0 document", result.Changes);
+        Assert.Contains("Removed the additional actions PDF/A-4 does not allow (AA)", result.Changes);
+        Assert.Contains("Removed the presentation steps of the pages (PresSteps)", result.Changes);
+        Assert.Contains("Removed the requirements of the document (Requirements)", result.Changes);
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.True(read.Catalog[PdfNames.Version] is null or PdfName { Value: "2.0" });
+        Assert.Null(read.Catalog[PdfName.Create("AA")]);
+        Assert.Null(read.Catalog[PdfName.Create("Requirements")]);
+        Assert.Equal(["E"], read.Pages[0].Annotations[0].Dictionary.Get<PdfDictionary>(PdfName.Create("AA"))!.Keys.Select(key => key.Value));
+    }
+
+    [Theory]
+    [InlineData(PdfAConformance.PdfA4, false, false)]
+    [InlineData(PdfAConformance.PdfA4E, true, false)]
+    [InlineData(PdfAConformance.PdfA4F, true, true)]
+    public void ConvertToPdfA_PdfA4EmbedsTheFilesItAllows(PdfAConformance conformance, bool keepsTheFile, bool keepsTheAnnotation)
+    {
+        var source = new PdfDocument();
+        var page = source.Pages.Add(PdfSize.A4);
+        var file = source.EmbeddedFiles.Add("data.csv", "a,b"u8);
+        page.Annotations.AddFileAttachment(PdfRectangle.FromSize(10, 10, 16, 20), file);
+        var document = PdfDocument.Open(source.ToByteArray());
+
+        var result = document.ConvertToPdfA(conformance);
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        Assert.Equal(!keepsTheFile, result.Changes.Contains("Removed the embedded file 'data.csv': PDF/A-4 embeds PDF/A documents only (use PDF/A-4f)"));
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal(keepsTheFile ? 1 : 0, read.EmbeddedFiles.Count);
+        Assert.Equal(keepsTheAnnotation ? 1 : 0, read.Pages[0].Annotations.Count);
+        if (keepsTheFile)
+        {
+            var embedded = read.EmbeddedFiles.Single();
+            Assert.Equal("application/octet-stream", embedded.MimeType);
+            Assert.NotNull(embedded.Dictionary.GetName(PdfName.Create("AFRelationship")));
+        }
+    }
+
+    [Fact]
+    public void Example_ConvertToPdfA4F()
+    {
+        var file = CreateDocumentToConvert();
+
+        #region Pdf_ConvertToPdfA4F
+        var document = PdfDocument.Open(file);
+        document.EmbeddedFiles.Add("data.csv", "Product,Price\nBook,12\n"u8, new PdfEmbeddedFileOptions
+        {
+            MimeType = "text/csv",
+            Relationship = PdfAssociatedFileRelationship.Data,
+        });
+
+        // PDF/A-4f embeds files of any format. PDF/A-4 is based on PDF 2.0: the save writes the document information in
+        // the XMP metadata only
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA4F);
+        var pdf = result.Succeeded ? document.ToByteArray() : null;
+        #endregion
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        var read = PdfDocument.Open(pdf!);
+        Assert.Equal(PdfVersion.Pdf20, read.Version);
+        Assert.Equal("data.csv", read.EmbeddedFiles.Single().FileName);
     }
 
     [Fact]
@@ -1257,6 +1571,7 @@ public sealed class PdfDocumentTests
         document.Pages.Add(PdfSize.A4);
 
         Assert.Throws<InvalidOperationException>(() => document.ConvertToPdfA(PdfAConformance.PdfA2A));
+        Assert.Throws<InvalidOperationException>(() => document.ConvertToPdfA(PdfAConformance.PdfA1A));
         document.AutoTag();
         Assert.NotNull(document.ConvertToPdfA(PdfAConformance.PdfA3A));
     }
@@ -1554,10 +1869,12 @@ public sealed class PdfDocumentTests
         Assert.Equal(PdfVersion.Pdf20, read.Version);
         Assert.Null(read.Trailer[PdfNames.Info]);
 
-        // PDF/A-4e, as PDF/A-4, embeds PDF/A documents only
+        // PDF/A-4e, as PDF/A-4f, embeds files of any format; PDF/A-4 embeds PDF/A documents only
         if (conformance == PdfAConformance.PdfA4E)
         {
             document.EmbeddedFiles.Add("data.csv", "a,b"u8);
+            Assert.Single(PdfDocument.Open(document.ToByteArray()).EmbeddedFiles);
+            document.PdfAConformance = PdfAConformance.PdfA4;
             Assert.Contains("'data.csv' is not a PDF/A-1, PDF/A-2, PDF/A-4 document", Assert.Throws<InvalidOperationException>(() => document.ToByteArray()).Message, StringComparison.Ordinal);
         }
     }
@@ -5397,7 +5714,9 @@ public sealed class PdfDocumentTests
     [InlineData("Stamp", true, true)]
     public void PdfAAllowsSomeAnnotations(string subtype, bool allowedByPdfA1, bool allowedByPdfA2)
     {
-        foreach (var (conformance, allowed) in new[] { (PdfAConformance.PdfA1B, allowedByPdfA1), (PdfAConformance.PdfA2B, allowedByPdfA2), (PdfAConformance.PdfA3B, allowedByPdfA2), (PdfAConformance.PdfA4, allowedByPdfA2), (PdfAConformance.PdfA4E, allowedByPdfA2 || subtype == "3D") })
+        // The file attachments are annotations of PDF/A-4f only, among the levels of PDF/A-4
+        var allowedByPdfA4 = allowedByPdfA2 && subtype != "FileAttachment";
+        foreach (var (conformance, allowed) in new[] { (PdfAConformance.PdfA1B, allowedByPdfA1), (PdfAConformance.PdfA2B, allowedByPdfA2), (PdfAConformance.PdfA3B, allowedByPdfA2), (PdfAConformance.PdfA4, allowedByPdfA4), (PdfAConformance.PdfA4E, allowedByPdfA4 || subtype == "3D") })
         {
             var errors = GetPdfAErrors(Open(), conformance);
             Assert.Equal(!allowed, errors.Contains($"does not allow the {subtype} annotations", StringComparison.Ordinal));

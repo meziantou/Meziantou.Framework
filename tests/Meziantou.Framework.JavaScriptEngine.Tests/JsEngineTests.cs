@@ -277,6 +277,31 @@ public sealed class JsEngineTests
     }
 
     [Fact]
+    public void RemoveRealm_TheCodeOfTheRemovedRealmStillRuns()
+    {
+        using var engine = new JsEngine();
+        var realm1 = engine.CreateRealm();
+        var realm2 = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm1.GlobalObject.SetProperty("add", realm2.Execute("(a, b) => a + b"));
+        }
+
+        Assert.True(engine.RemoveRealm(realm2));
+        Assert.False(engine.RemoveRealm(realm2));
+        Assert.Equal([realm1], engine.Realms);
+
+        var result = realm1.Execute("add(1, 2)");
+        using (engine.Enter())
+        {
+            Assert.Equal("3", JsOperations.ToString(result));
+        }
+
+        using var otherEngine = new JsEngine();
+        Assert.Throws<ArgumentException>(() => otherEngine.RemoveRealm(realm1));
+    }
+
+    [Fact]
     public void BuiltinMethodTablesAreSharedByTheRealms()
     {
         // The realms share the static tables of the built-in methods, and the sizes they learn: each realm still gets its own

@@ -65,8 +65,11 @@ public sealed class WebIdlAgent<TAdapter, TValue>
     where TAdapter : struct, IJsAdapter<TValue>
     where TValue : class
 {
-    private readonly Dictionary<GlobalScope, WebIdlRealm<TAdapter, TValue>> _realms = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<object, WebIdlRealm<TAdapter, TValue>> _realmsByEngineRealm = new(ReferenceEqualityComparer.Instance);
+    // The realms live as long as their global object or their engine realm: the agent does not keep alive the realms of the
+    // discarded browsing contexts, whose objects can still be used by the scripts of other realms
+    private readonly ConditionalWeakTable<GlobalScope, WebIdlRealm<TAdapter, TValue>> _realms = [];
+    private readonly ConditionalWeakTable<object, WebIdlRealm<TAdapter, TValue>> _realmsByEngineRealm = [];
+    private int _createdRealmCount;
     private object? _initialRealm;
 
     private const string CachesNeverCreateValues = "The ConditionalWeakTable caches never create their values with GetOrCreateValue (the only member that requires a public parameterless constructor)";
@@ -102,10 +105,10 @@ public sealed class WebIdlAgent<TAdapter, TValue>
     public Func<object>? RealmFactory { get; set; }
 
     /// <summary>Gets the realms.</summary>
-    public IEnumerable<WebIdlRealm<TAdapter, TValue>> Realms => _realms.Values;
+    public IEnumerable<WebIdlRealm<TAdapter, TValue>> Realms => _realms.Select(static entry => entry.Value);
 
-    /// <summary>Whether a platform object can have a relevant realm that is not the current realm.</summary>
-    internal bool HasMultipleRealms => _realms.Count > 1;
+    /// <summary>Whether a platform object can have a relevant realm that is not the current realm (a realm was created after the first one).</summary>
+    internal bool HasMultipleRealms => _createdRealmCount > 1;
 
     /// <summary>
     /// The realm of the JavaScript objects created for the platform objects nested in the result that is being converted
@@ -182,7 +185,7 @@ public sealed class WebIdlAgent<TAdapter, TValue>
     internal TValue? CryptoInternals { get; set; }
 
     /// <summary>Returns the realm of a global object, or null when it was not created.</summary>
-    public WebIdlRealm<TAdapter, TValue>? TryGetRealm(GlobalScope global) => _realms.GetValueOrDefault(global);
+    public WebIdlRealm<TAdapter, TValue>? TryGetRealm(GlobalScope global) => _realms.TryGetValue(global, out var realm) ? realm : null;
 
     /// <summary>Returns the realm of a global object, creating it on first use.</summary>
     public WebIdlRealm<TAdapter, TValue> GetRealm(GlobalScope global)
@@ -203,8 +206,9 @@ public sealed class WebIdlAgent<TAdapter, TValue>
         }
 
         realm = Adapter.RunInRealm(engineRealm, () => new WebIdlRealm<TAdapter, TValue>(this, global, engineRealm));
-        _realms[global] = realm;
-        _realmsByEngineRealm[engineRealm] = realm;
+        _realms.AddOrUpdate(global, realm);
+        _realmsByEngineRealm.AddOrUpdate(engineRealm, realm);
+        _createdRealmCount++;
         Wrappers.AddOrUpdate(global, realm.Global);
         Adapter.RunInRealm(engineRealm, () =>
         {
@@ -224,10 +228,10 @@ public sealed class WebIdlAgent<TAdapter, TValue>
     }
 
     /// <summary>Returns the realm of an engine realm, or null.</summary>
-    public WebIdlRealm<TAdapter, TValue>? GetRealm(object engineRealm) => _realmsByEngineRealm.GetValueOrDefault(engineRealm);
+    public WebIdlRealm<TAdapter, TValue>? GetRealm(object engineRealm) => _realmsByEngineRealm.TryGetValue(engineRealm, out var realm) ? realm : null;
 
     /// <summary>Gets the realm of the running execution context, or null when it is not the realm of a global object.</summary>
-    public WebIdlRealm<TAdapter, TValue>? CurrentRealm => _realmsByEngineRealm.GetValueOrDefault(Adapter.CurrentRealm);
+    public WebIdlRealm<TAdapter, TValue>? CurrentRealm => GetRealm(Adapter.CurrentRealm);
 
     /// <summary>Returns the realm whose global object is <paramref name="global"/>, or null.</summary>
     public WebIdlRealm<TAdapter, TValue>? GetRealmByGlobal(TValue global)
@@ -236,7 +240,7 @@ public sealed class WebIdlAgent<TAdapter, TValue>
         if (WindowProxyBrowsingContexts.TryGetValue(global, out var browsingContext))
             return browsingContext.ActiveWindow is { } activeWindow ? GetRealm(activeWindow) : null;
 
-        foreach (var realm in _realms.Values)
+        foreach (var (_, realm) in _realms)
         {
             if (ReferenceEquals(realm.Global, global))
                 return realm;
@@ -269,7 +273,7 @@ public sealed class WebIdlAgent<TAdapter, TValue>
 
     private WebIdlRealm<TAdapter, TValue>? FindRealmByPrototype(TValue prototype)
     {
-        foreach (var candidate in _realms.Values)
+        foreach (var (_, candidate) in _realms)
         {
             if (ReferenceEquals(candidate.FunctionPrototype, prototype) || ReferenceEquals(candidate.ObjectPrototype, prototype))
                 return candidate;

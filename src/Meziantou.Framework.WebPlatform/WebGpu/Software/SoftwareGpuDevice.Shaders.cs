@@ -20,7 +20,7 @@ internal sealed partial class SoftwareGpuDevice
     /// Creates the memory roots of a program: the memory of the lanes, the workgroup memory, the immediate data, then the
     /// buffers of the bind groups (with their dynamic offsets).
     /// </summary>
-    private static ShaderRoot[] CreateRoots(ShaderProgram program, int lanes, GpuBoundGroup?[] bindGroups, byte[] immediates)
+    public static ShaderRoot[] CreateRoots(ShaderProgram program, int lanes, GpuBoundGroup?[] bindGroups, byte[] immediates)
     {
         var roots = new ShaderRoot[ShaderProgram.FirstBindingRoot + program.Bindings.Count(static binding => binding.Root >= 0)];
         roots[ShaderProgram.LaneRoot] = new ShaderRoot(new byte[Math.Max(1, program.LaneMemorySize * lanes)], 0, program.LaneMemorySize, program.LaneMemorySize);
@@ -50,6 +50,30 @@ internal sealed partial class SoftwareGpuDevice
         }
 
         return roots;
+    }
+
+    /// <summary>The textures and the samplers of a program, indexed as its bindings.</summary>
+    public static ShaderResource?[] CreateResources(ShaderProgram program, GpuBoundGroup?[] bindGroups)
+    {
+        var resources = new ShaderResource?[program.Bindings.Count];
+        for (var i = 0; i < resources.Length; i++)
+        {
+            var binding = program.Bindings[i];
+            if (binding.Root >= 0)
+                continue;
+
+            var variable = binding.Variable;
+            resources[i] = bindGroups[variable.Group]!.Group.Resources[(uint)variable.Binding] switch
+            {
+                GpuTextureResource texture => new ShaderTexture(texture.View),
+                GpuSamplerResource sampler => new ShaderSampler(sampler.Sampler.Descriptor),
+                GpuExternalTextureResource { View: { } view } => new ShaderTexture(view),
+                GpuExternalTextureResource { ExternalTexture.Frame: { } frame } => new ShaderTexture(frame),
+                _ => null,
+            };
+        }
+
+        return resources;
     }
 
     private void ExecuteDispatch(GpuDispatchCommand dispatch)
@@ -82,6 +106,7 @@ internal sealed partial class SoftwareGpuDevice
         var workgroups = (long)countX * countY * countZ;
         var budget = new ShaderBudget(Options.ShaderStepBudget);
         var sharedRoots = CreateRoots(program, lanes, dispatch.BindGroups, dispatch.Immediates);
+        var resources = CreateResources(program, dispatch.BindGroups);
 
         ShaderExecution CreateExecution()
         {
@@ -89,6 +114,7 @@ internal sealed partial class SoftwareGpuDevice
             roots[ShaderProgram.LaneRoot] = new ShaderRoot(new byte[Math.Max(1, program.LaneMemorySize * lanes)], 0, program.LaneMemorySize, program.LaneMemorySize);
             roots[ShaderProgram.WorkgroupRoot] = new ShaderRoot(new byte[program.WorkgroupMemorySize], 0, program.WorkgroupMemorySize);
             var execution = program.CreateExecution(lanes, roots, budget);
+            execution.Resources = resources;
 
             // The built-in values that do not depend on the workgroup
             foreach (var input in program.Inputs)
@@ -177,8 +203,5 @@ internal sealed partial class SoftwareGpuDevice
         register[((componentOffset + 2) * lanes) + lane] = z;
     }
 
-    private void ExecuteRenderCommands(GpuRenderPassCommand pass)
-    {
-        _ = pass;
-    }
+    private void ExecuteRenderCommands(GpuRenderPassCommand pass) => new SoftwareRenderer(Options, pass).Run();
 }

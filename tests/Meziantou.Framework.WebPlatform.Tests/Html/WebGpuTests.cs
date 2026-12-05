@@ -279,6 +279,263 @@ public sealed class WebGpuTests : IDisposable
         Assert.Equal("unknown,OperationError", result);
     }
 
+    // Creates the shader modules, submits the commands (a validation error rejects) and reads the pixels of an rgba8unorm texture
+    private const string Render = """
+        async function createModule(code) {
+            const module = device.createShaderModule({ code });
+            const info = await module.getCompilationInfo();
+            if (info.messages.length > 0) throw new Error(info.messages.map(m => m.message).join('; '));
+            return module;
+        }
+
+        async function submit(encoder) {
+            device.pushErrorScope('validation');
+            device.queue.submit([encoder.finish()]);
+            const error = await device.popErrorScope();
+            if (error) throw new Error(error.message);
+        }
+
+        function createTarget(size, sampleCount = 1) {
+            return device.createTexture({ size: [size, size], format: 'rgba8unorm', sampleCount, usage: GPUTextureUsage.RENDER_ATTACHMENT | (sampleCount === 1 ? GPUTextureUsage.COPY_SRC : 0) });
+        }
+
+        async function readPixels(texture) {
+            const buffer = device.createBuffer({ size: 256 * texture.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            const encoder = device.createCommandEncoder();
+            encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow: 256 }, [texture.width, texture.height]);
+            await submit(encoder);
+            await buffer.mapAsync(GPUMapMode.READ);
+            const data = new Uint8Array(buffer.getMappedRange().slice(0));
+            return (x, y) => Array.from(data.subarray((y * 256) + (x * 4), (y * 256) + (x * 4) + 4)).join(' ');
+        }
+
+        function attachment(view, resolveTarget) {
+            return { view, resolveTarget, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] };
+        }
+
+        """;
+
+    [Fact]
+    public void Render_DrawsTheTrianglesWithTheVertexBuffers()
+    {
+        var result = Run(CreateDevice + Render + """
+            const module = await createModule(`
+                struct Output { @builtin(position) position: vec4f, @location(0) color: vec3f }
+
+                @vertex
+                fn vs(@location(0) position: vec2f, @location(1) color: vec3f) -> Output {
+                    return Output(vec4f(position, 0, 1), color);
+                }
+
+                @fragment
+                fn fs(input: Output, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+                    return vec4f(input.color, select(0.0, 1.0, front));
+                }`);
+            const pipeline = device.createRenderPipeline({
+                layout: 'auto',
+                vertex: { module, buffers: [{ arrayStride: 20, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }, { shaderLocation: 1, offset: 8, format: 'float32x3' }] }] },
+                fragment: { module, targets: [{ format: 'rgba8unorm' }] },
+                primitive: { cullMode: 'back' },
+            });
+
+            // A counter-clockwise triangle on the bottom left, a clockwise one on the top right (culled)
+            const vertices = new Float32Array([
+                -1, -1, 1, 0, 0, 1, -1, 0, 1, 0, -1, 1, 0, 0, 1,
+                1, 1, 1, 1, 1, 1, -1, 1, 1, 1, -1, 1, 1, 1, 1,
+            ]);
+            const buffer = device.createBuffer({ size: vertices.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+            device.queue.writeBuffer(buffer, 0, vertices);
+            const target = createTarget(8);
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginRenderPass({ colorAttachments: [attachment(target.createView())] });
+            pass.setPipeline(pipeline);
+            pass.setVertexBuffer(0, buffer);
+            pass.draw(6);
+            pass.end();
+            await submit(encoder);
+            const pixel = await readPixels(target);
+            document.title = [pixel(0, 7), pixel(2, 5), pixel(7, 0), pixel(5, 2)].join();
+            """);
+
+        Assert.Equal("223 16 16 255,96 80 80 255,0 0 0 0,0 0 0 0", result);
+    }
+
+    [Fact]
+    public void Render_TestsTheDepthAndBlendsTheColors()
+    {
+        var result = Run(CreateDevice + Render + """
+            const module = await createModule(`
+                struct Output { @builtin(position) position: vec4f, @location(0) @interpolate(flat) color: vec4f }
+
+                const depths = array(0.5, 0.75, 0.25);
+                const colors = array(vec4f(1, 0, 0, 1), vec4f(0, 1, 0, 1), vec4f(0, 0, 1, 0.25));
+
+                @vertex
+                fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> Output {
+                    let uv = vec2f(f32((vertex << 1u) & 2u), f32(vertex & 2u));
+                    return Output(vec4f(uv * 2 - 1, depths[instance], 1), colors[instance]);
+                }
+
+                @fragment
+                fn fs(input: Output) -> @location(0) vec4f {
+                    return input.color;
+                }`);
+            const pipeline = device.createRenderPipeline({
+                layout: 'auto',
+                vertex: { module },
+                fragment: { module, targets: [{ format: 'rgba8unorm', blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'zero' } } }] },
+                depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
+            });
+            const target = createTarget(4);
+            const depth = device.createTexture({ size: [4, 4], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginRenderPass({
+                colorAttachments: [attachment(target.createView())],
+                depthStencilAttachment: { view: depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
+            });
+            pass.setPipeline(pipeline);
+            pass.draw(3, 3);
+            pass.end();
+            await submit(encoder);
+            const pixel = await readPixels(target);
+            document.title = [pixel(0, 0), pixel(3, 3)].join();
+            """);
+
+        Assert.Equal("191 0 64 64,191 0 64 64", result);
+    }
+
+    [Fact]
+    public void Render_SamplesTheTextures()
+    {
+        var result = Run(CreateDevice + Render + """
+            const module = await createModule(`
+                @group(0) @binding(0) var source: texture_2d<f32>;
+                @group(0) @binding(1) var linear: sampler;
+
+                @vertex
+                fn vs(@builtin(vertex_index) vertex: u32) -> @builtin(position) vec4f {
+                    let uv = vec2f(f32((vertex << 1u) & 2u), f32(vertex & 2u));
+                    return vec4f(uv * 2 - 1, 0, 1);
+                }
+
+                @fragment
+                fn fs(@builtin(position) position: vec4f) -> @location(0) vec4f {
+                    let sampled = textureSample(source, linear, position.xy / 4);
+                    let loaded = textureLoad(source, vec2u(position.xy) / 2u, 0);
+                    return select(sampled, loaded, position.y > 2);
+                }`);
+            const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba8unorm' }] } });
+            const texture = device.createTexture({ size: [2, 2], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+            device.queue.writeTexture({ texture }, new Uint8Array([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255]), { bytesPerRow: 8 }, [2, 2]);
+            const bindGroup = device.createBindGroup({
+                layout: pipeline.getBindGroupLayout(0),
+                entries: [{ binding: 0, resource: texture.createView() }, { binding: 1, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear' }) }],
+            });
+            const target = createTarget(4);
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginRenderPass({ colorAttachments: [attachment(target.createView())] });
+            pass.setPipeline(pipeline);
+            pass.setBindGroup(0, bindGroup);
+            pass.draw(3);
+            pass.end();
+            await submit(encoder);
+            const pixel = await readPixels(target);
+            document.title = [pixel(0, 0), pixel(1, 0), pixel(1, 1), pixel(3, 3)].join();
+            """);
+
+        Assert.Equal("255 0 0 255,191 64 0 255,159 64 64 255,255 255 255 255", result);
+    }
+
+    [Fact]
+    public void Render_ResolvesTheMultisampledTarget()
+    {
+        var result = Run(CreateDevice + Render + """
+            const module = await createModule(`
+                @vertex
+                fn vs(@builtin(vertex_index) vertex: u32) -> @builtin(position) vec4f {
+                    let positions = array(vec2f(-1, -1), vec2f(1, -1), vec2f(-1, 1));
+                    return vec4f(positions[vertex], 0, 1);
+                }
+
+                @fragment
+                fn fs() -> @location(0) vec4f {
+                    return vec4f(0.8, 0.4, 0, 0.8);
+                }`);
+            const pipeline = device.createRenderPipeline({
+                layout: 'auto',
+                vertex: { module },
+                fragment: { module, targets: [{ format: 'rgba8unorm' }] },
+                multisample: { count: 4 },
+            });
+            const target = createTarget(4, 4);
+            const resolved = createTarget(4);
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginRenderPass({ colorAttachments: [attachment(target.createView(), resolved.createView())] });
+            pass.setPipeline(pipeline);
+            pass.draw(3);
+            pass.end();
+            await submit(encoder);
+            const pixel = await readPixels(resolved);
+            document.title = [pixel(0, 3), pixel(1, 1), pixel(2, 2), pixel(3, 0)].join();
+            """);
+
+        Assert.Equal("204 102 0 204,102 51 0 102,102 51 0 102,0 0 0 0", result);
+    }
+
+    [Fact]
+    public void Render_DrawsTheIndexedIndirectCommandsAndCountsTheOcclusion()
+    {
+        var result = Run(CreateDevice + Render + """
+            const module = await createModule(`
+                @vertex
+                fn vs(@location(0) position: vec2f) -> @builtin(position) vec4f {
+                    return vec4f(position, 0, 1);
+                }
+
+                @fragment
+                fn fs() -> @location(0) vec4f {
+                    return vec4f(0, 1, 0, 1);
+                }`);
+            const pipeline = device.createRenderPipeline({
+                layout: 'auto',
+                vertex: { module, buffers: [{ arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }] }] },
+                fragment: { module, targets: [{ format: 'rgba8unorm' }] },
+            });
+            function createBuffer(data, usage) {
+                const buffer = device.createBuffer({ size: Math.max(4, data.byteLength + 3 & ~3), usage: usage | GPUBufferUsage.COPY_DST });
+                device.queue.writeBuffer(buffer, 0, data.buffer, 0, data.byteLength + 3 & ~3);
+                return buffer;
+            }
+
+            // A quad on the right half of the target
+            const vertices = createBuffer(new Float32Array([0, -1, 1, -1, 0, 1, 1, 1]), GPUBufferUsage.VERTEX);
+            const indices = createBuffer(new Uint16Array([0, 1, 2, 2, 1, 3]), GPUBufferUsage.INDEX);
+            const indirect = createBuffer(new Uint32Array([6, 1, 0, 0, 0]), GPUBufferUsage.INDIRECT);
+            const querySet = device.createQuerySet({ type: 'occlusion', count: 1 });
+            const queryBuffer = device.createBuffer({ size: 256, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
+            const readback = device.createBuffer({ size: 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            const target = createTarget(4);
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginRenderPass({ colorAttachments: [attachment(target.createView())], occlusionQuerySet: querySet });
+            pass.setPipeline(pipeline);
+            pass.setVertexBuffer(0, vertices);
+            pass.setIndexBuffer(indices, 'uint16');
+            pass.beginOcclusionQuery(0);
+            pass.drawIndexedIndirect(indirect, 0);
+            pass.endOcclusionQuery();
+            pass.end();
+            encoder.resolveQuerySet(querySet, 0, 1, queryBuffer, 0);
+            encoder.copyBufferToBuffer(queryBuffer, 0, readback, 0, 8);
+            await submit(encoder);
+            await readback.mapAsync(GPUMapMode.READ);
+            const occlusion = new BigUint64Array(readback.getMappedRange())[0];
+            const pixel = await readPixels(target);
+            document.title = [pixel(1, 1), pixel(2, 0), pixel(3, 3), occlusion > 0n].join();
+            """);
+
+        Assert.Equal("0 0 0 0,0 255 0 255,0 255 0 255,true", result);
+    }
+
     [Fact]
     public void WebGpu_CanBeDisabled()
     {

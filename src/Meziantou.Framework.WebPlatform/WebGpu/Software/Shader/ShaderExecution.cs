@@ -219,6 +219,12 @@ internal sealed class ShaderExecution
     /// <summary>The helper lanes (fragment shaders): they compute the derivatives but have no side effect.</summary>
     public ulong[] Helpers { get; }
 
+    /// <summary>The textures and the samplers, indexed as the bindings of the program.</summary>
+    public ShaderResource?[] Resources { get; set; } = [];
+
+    /// <summary>The lanes are fragments in quads of 2×2 (lane 4q + i is the pixel (i % 2, i / 2) of the quad q): the derivatives are their differences.</summary>
+    public bool IsQuad { get; set; }
+
     public ShaderControlFrame? Control { get; set; }
 
     public ShaderFunctionFrame? Function { get; set; }

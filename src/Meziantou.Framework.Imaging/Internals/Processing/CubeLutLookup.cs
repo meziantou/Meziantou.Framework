@@ -20,7 +20,7 @@ internal sealed class CubeLutLookup(CubeLut lut, LutInterpolation interpolation)
         var values = lut.Values;
         double low = values[(3 * index) + channel];
         double high = values[(3 * (index + 1)) + channel];
-        return low + (position * (high - low));
+        return Lerp(low, high, position);
     }
 
     public override void MapColor(ref double red, ref double green, ref double blue)
@@ -221,8 +221,9 @@ internal sealed class CubeLutLookup(CubeLut lut, LutInterpolation interpolation)
         return position - index;
     }
 
+    /// <summary>The lanes of <see cref="Lerp(double, double, double)"/>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Vector<double> Lerp(Vector<double> a, Vector<double> b, Vector<double> t) => a + (t * (b - a));
+    private static Vector<double> Lerp(Vector<double> a, Vector<double> b, Vector<double> t) => Vector.ConditionalSelect(Vector.Equals(t, Vector<double>.One), b, a + (t * (b - a)));
 
     /// <summary>The lanes of <see cref="ColorLookup.Quantize"/>: values that are not numbers do not occur.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -241,7 +242,11 @@ internal sealed class CubeLutLookup(CubeLut lut, LutInterpolation interpolation)
         return position - index;
     }
 
-    private static double Lerp(double a, double b, double t) => a + (t * (b - a));
+    /// <summary>
+    /// Interpolates between two values of the table. The end of the way gives the second value exactly: a + (b - a) loses a
+    /// value much smaller than the first one (1 + (1E-44 - 1) is 0), and a point of the lattice would not give its color.
+    /// </summary>
+    private static double Lerp(double a, double b, double t) => t == 1 ? b : a + (t * (b - a));
 
     /// <summary>
     /// Blends the four corners of the tetrahedron of the cell that holds the color: the cell is split along its diagonal

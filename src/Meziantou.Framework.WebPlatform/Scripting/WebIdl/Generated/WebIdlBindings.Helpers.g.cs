@@ -445,6 +445,52 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
 
     private static readonly global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrameInit Defaults_WebCodecs_VideoFrameInit = new();
 
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayoutEntry Defaults_WebGpu_GpuBindGroupLayoutEntry = new() { Binding = default!, Visibility = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBinding Defaults_WebGpu_GpuBufferBinding = new() { Buffer = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuColorTargetState Defaults_WebGpu_GpuColorTargetState = new() { Format = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuComputePassDescriptor Defaults_WebGpu_GpuComputePassDescriptor = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuComputePassTimestampWrites Defaults_WebGpu_GpuComputePassTimestampWrites = new() { QuerySet = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuDepthStencilState Defaults_WebGpu_GpuDepthStencilState = new() { Format = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuFragmentState Defaults_WebGpu_GpuFragmentState = new() { Targets = default!, Module = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveState Defaults_WebGpu_GpuPrimitiveState = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuProgrammableStage Defaults_WebGpu_GpuProgrammableStage = new() { Module = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderBundleEncoderDescriptor Defaults_WebGpu_GpuRenderBundleEncoderDescriptor = new() { ColorFormats = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassColorAttachment Defaults_WebGpu_GpuRenderPassColorAttachment = new() { View = default!, LoadOp = default!, StoreOp = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassDepthStencilAttachment Defaults_WebGpu_GpuRenderPassDepthStencilAttachment = new() { View = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassDescriptor Defaults_WebGpu_GpuRenderPassDescriptor = new() { ColorAttachments = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassTimestampWrites Defaults_WebGpu_GpuRenderPassTimestampWrites = new() { QuerySet = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPipelineDescriptor Defaults_WebGpu_GpuRenderPipelineDescriptor = new() { Vertex = default!, Layout = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuRequestAdapterOptions Defaults_WebGpu_GpuRequestAdapterOptions = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerDescriptor Defaults_WebGpu_GpuSamplerDescriptor = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModuleCompilationHint Defaults_WebGpu_GpuShaderModuleCompilationHint = new() { EntryPoint = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyBufferInfo Defaults_WebGpu_GpuTexelCopyBufferInfo = new() { Buffer = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyBufferLayout Defaults_WebGpu_GpuTexelCopyBufferLayout = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureDescriptor Defaults_WebGpu_GpuTextureDescriptor = new() { Size = default!, Format = default!, Usage = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDescriptor Defaults_WebGpu_GpuTextureViewDescriptor = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexState Defaults_WebGpu_GpuVertexState = new() { Module = default! };
+
     internal static readonly string[] Enum_AacBitstreamFormat_Values = new[] { "aac", "adts" };
 
     internal static readonly string[] Enum_AccelerometerLocalCoordinateSystem_Values = new[] { "device", "screen" };
@@ -552,6 +598,66 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static readonly string[] Enum_FullscreenKeyboardLock_Values = new[] { "browser", "none" };
 
     internal static readonly string[] Enum_FullscreenNavigationUI_Values = new[] { "auto", "show", "hide" };
+
+    internal static readonly string[] Enum_GPUAddressMode_Values = new[] { "clamp-to-edge", "repeat", "mirror-repeat" };
+
+    internal static readonly string[] Enum_GPUAutoLayoutMode_Values = new[] { "auto" };
+
+    internal static readonly string[] Enum_GPUBlendFactor_Values = new[] { "zero", "one", "src", "one-minus-src", "src-alpha", "one-minus-src-alpha", "dst", "one-minus-dst", "dst-alpha", "one-minus-dst-alpha", "src-alpha-saturated", "constant", "one-minus-constant", "src1", "one-minus-src1", "src1-alpha", "one-minus-src1-alpha" };
+
+    internal static readonly string[] Enum_GPUBlendOperation_Values = new[] { "add", "subtract", "reverse-subtract", "min", "max" };
+
+    internal static readonly string[] Enum_GPUBufferBindingType_Values = new[] { "uniform", "storage", "read-only-storage" };
+
+    internal static readonly string[] Enum_GPUCanvasAlphaMode_Values = new[] { "opaque", "premultiplied" };
+
+    internal static readonly string[] Enum_GPUCompareFunction_Values = new[] { "never", "less", "equal", "less-equal", "greater", "not-equal", "greater-equal", "always" };
+
+    internal static readonly string[] Enum_GPUCullMode_Values = new[] { "none", "front", "back" };
+
+    internal static readonly string[] Enum_GPUErrorFilter_Values = new[] { "validation", "out-of-memory", "internal" };
+
+    internal static readonly string[] Enum_GPUFeatureName_Values = new[] { "core-features-and-limits", "depth-clip-control", "depth32float-stencil8", "texture-compression-bc", "texture-compression-bc-sliced-3d", "texture-compression-etc2", "texture-compression-astc", "texture-compression-astc-sliced-3d", "timestamp-query", "indirect-first-instance", "shader-f16", "rg11b10ufloat-renderable", "bgra8unorm-storage", "float32-filterable", "float32-blendable", "clip-distances", "dual-source-blending", "subgroups", "texture-formats-tier1", "texture-formats-tier2", "primitive-index", "texture-component-swizzle", "subgroup-size-control", "texture-compression-unaligned", "atomic-vec2u-min-max" };
+
+    internal static readonly string[] Enum_GPUFilterMode_Values = new[] { "nearest", "linear" };
+
+    internal static readonly string[] Enum_GPUFrontFace_Values = new[] { "ccw", "cw" };
+
+    internal static readonly string[] Enum_GPUIndexFormat_Values = new[] { "uint16", "uint32" };
+
+    internal static readonly string[] Enum_GPULoadOp_Values = new[] { "load", "clear" };
+
+    internal static readonly string[] Enum_GPUMipmapFilterMode_Values = new[] { "nearest", "linear" };
+
+    internal static readonly string[] Enum_GPUPipelineErrorReason_Values = new[] { "validation", "internal" };
+
+    internal static readonly string[] Enum_GPUPowerPreference_Values = new[] { "low-power", "high-performance" };
+
+    internal static readonly string[] Enum_GPUPrimitiveTopology_Values = new[] { "point-list", "line-list", "line-strip", "triangle-list", "triangle-strip" };
+
+    internal static readonly string[] Enum_GPUQueryType_Values = new[] { "occlusion", "timestamp" };
+
+    internal static readonly string[] Enum_GPUSamplerBindingType_Values = new[] { "filtering", "non-filtering", "comparison" };
+
+    internal static readonly string[] Enum_GPUStencilOperation_Values = new[] { "keep", "zero", "replace", "invert", "increment-clamp", "decrement-clamp", "increment-wrap", "decrement-wrap" };
+
+    internal static readonly string[] Enum_GPUStorageTextureAccess_Values = new[] { "write-only", "read-only", "read-write" };
+
+    internal static readonly string[] Enum_GPUStoreOp_Values = new[] { "store", "discard" };
+
+    internal static readonly string[] Enum_GPUTextureAspect_Values = new[] { "all", "stencil-only", "depth-only" };
+
+    internal static readonly string[] Enum_GPUTextureDimension_Values = new[] { "1d", "2d", "3d" };
+
+    internal static readonly string[] Enum_GPUTextureFormat_Values = new[] { "r8unorm", "r8snorm", "r8uint", "r8sint", "r16unorm", "r16snorm", "r16uint", "r16sint", "r16float", "rg8unorm", "rg8snorm", "rg8uint", "rg8sint", "r32uint", "r32sint", "r32float", "rg16unorm", "rg16snorm", "rg16uint", "rg16sint", "rg16float", "rgba8unorm", "rgba8unorm-srgb", "rgba8snorm", "rgba8uint", "rgba8sint", "bgra8unorm", "bgra8unorm-srgb", "rgb9e5ufloat", "rgb10a2uint", "rgb10a2unorm", "rg11b10ufloat", "rg32uint", "rg32sint", "rg32float", "rgba16unorm", "rgba16snorm", "rgba16uint", "rgba16sint", "rgba16float", "rgba32uint", "rgba32sint", "rgba32float", "stencil8", "depth16unorm", "depth24plus", "depth24plus-stencil8", "depth32float", "depth32float-stencil8", "bc1-rgba-unorm", "bc1-rgba-unorm-srgb", "bc2-rgba-unorm", "bc2-rgba-unorm-srgb", "bc3-rgba-unorm", "bc3-rgba-unorm-srgb", "bc4-r-unorm", "bc4-r-snorm", "bc5-rg-unorm", "bc5-rg-snorm", "bc6h-rgb-ufloat", "bc6h-rgb-float", "bc7-rgba-unorm", "bc7-rgba-unorm-srgb", "etc2-rgb8unorm", "etc2-rgb8unorm-srgb", "etc2-rgb8a1unorm", "etc2-rgb8a1unorm-srgb", "etc2-rgba8unorm", "etc2-rgba8unorm-srgb", "eac-r11unorm", "eac-r11snorm", "eac-rg11unorm", "eac-rg11snorm", "astc-4x4-unorm", "astc-4x4-unorm-srgb", "astc-5x4-unorm", "astc-5x4-unorm-srgb", "astc-5x5-unorm", "astc-5x5-unorm-srgb", "astc-6x5-unorm", "astc-6x5-unorm-srgb", "astc-6x6-unorm", "astc-6x6-unorm-srgb", "astc-8x5-unorm", "astc-8x5-unorm-srgb", "astc-8x6-unorm", "astc-8x6-unorm-srgb", "astc-8x8-unorm", "astc-8x8-unorm-srgb", "astc-10x5-unorm", "astc-10x5-unorm-srgb", "astc-10x6-unorm", "astc-10x6-unorm-srgb", "astc-10x8-unorm", "astc-10x8-unorm-srgb", "astc-10x10-unorm", "astc-10x10-unorm-srgb", "astc-12x10-unorm", "astc-12x10-unorm-srgb", "astc-12x12-unorm", "astc-12x12-unorm-srgb" };
+
+    internal static readonly string[] Enum_GPUTextureSampleType_Values = new[] { "float", "unfilterable-float", "depth", "sint", "uint" };
+
+    internal static readonly string[] Enum_GPUTextureViewDimension_Values = new[] { "1d", "2d", "2d-array", "cube", "cube-array", "3d" };
+
+    internal static readonly string[] Enum_GPUVertexFormat_Values = new[] { "uint8", "uint8x2", "uint8x4", "sint8", "sint8x2", "sint8x4", "unorm8", "unorm8x2", "unorm8x4", "snorm8", "snorm8x2", "snorm8x4", "uint16", "uint16x2", "uint16x4", "sint16", "sint16x2", "sint16x4", "unorm16", "unorm16x2", "unorm16x4", "snorm16", "snorm16x2", "snorm16x4", "float16", "float16x2", "float16x4", "float32", "float32x2", "float32x3", "float32x4", "uint32", "uint32x2", "uint32x3", "uint32x4", "sint32", "sint32x2", "sint32x3", "sint32x4", "unorm10-10-10-2", "unorm8x4-bgra", "snorm10-10-10-2" };
+
+    internal static readonly string[] Enum_GPUVertexStepMode_Values = new[] { "vertex", "instance" };
 
     internal static readonly string[] Enum_GamepadHapticEffectType_Values = new[] { "dual-rumble", "trigger-rumble" };
 
@@ -6312,6 +6418,602 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         return result;
     }
 
+    internal static TValue FromDictionary_WebGpu_GpuBindGroupDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "entries", r.FromSequence(value.Entries, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuBindGroupEntry(r, dictionaryValue) : r.Adapter.Null)));
+        r.SetMember(result, "layout", r.Wrap(value.Layout));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuBindGroupEntry(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupEntry value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "binding", r.FromNumber((double)value.Binding));
+        r.SetMember(result, "resource", r.ToJs((object?)value.Resource));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuBindGroupLayoutDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayoutDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "entries", r.FromSequence(value.Entries, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuBindGroupLayoutEntry(r, dictionaryValue) : r.Adapter.Null)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuBindGroupLayoutEntry(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayoutEntry value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "binding", r.FromNumber((double)value.Binding));
+        if (value.Buffer is not null) r.SetMember(result, "buffer", (value.Buffer is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuBufferBindingLayout(r, dictionaryValue) : r.Adapter.Null));
+        if (value.ExternalTexture is not null) r.SetMember(result, "externalTexture", (value.ExternalTexture is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuExternalTextureBindingLayout(r, dictionaryValue2) : r.Adapter.Null));
+        if (value.Sampler is not null) r.SetMember(result, "sampler", (value.Sampler is { } dictionaryValue3 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuSamplerBindingLayout(r, dictionaryValue3) : r.Adapter.Null));
+        if (value.StorageTexture is not null) r.SetMember(result, "storageTexture", (value.StorageTexture is { } dictionaryValue4 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuStorageTextureBindingLayout(r, dictionaryValue4) : r.Adapter.Null));
+        if (value.Texture is not null) r.SetMember(result, "texture", (value.Texture is { } dictionaryValue5 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuTextureBindingLayout(r, dictionaryValue5) : r.Adapter.Null));
+        r.SetMember(result, "visibility", r.FromNumber((double)value.Visibility));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuBlendComponent(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendComponent value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "dstFactor", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuBlendFactor(value.DstFactor)));
+        r.SetMember(result, "operation", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuBlendOperation(value.Operation)));
+        r.SetMember(result, "srcFactor", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuBlendFactor(value.SrcFactor)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuBlendState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendState value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "alpha", (value.Alpha is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuBlendComponent(r, dictionaryValue) : r.Adapter.Null));
+        r.SetMember(result, "color", (value.Color is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuBlendComponent(r, dictionaryValue2) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuBufferBinding(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBinding value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "buffer", r.Wrap(value.Buffer));
+        r.SetMember(result, "offset", r.FromNumber((double)value.Offset));
+        if (value.Size is not null) r.SetMember(result, "size", (value.Size.HasValue ? r.FromNumber((double)value.Size.GetValueOrDefault()) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuBufferBindingLayout(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBindingLayout value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "hasDynamicOffset", r.FromBoolean(value.HasDynamicOffset));
+        r.SetMember(result, "minBindingSize", r.FromNumber((double)value.MinBindingSize));
+        r.SetMember(result, "type", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuBufferBindingType(value.Type)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuBufferDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "mappedAtCreation", r.FromBoolean(value.MappedAtCreation));
+        r.SetMember(result, "size", r.FromNumber((double)value.Size));
+        r.SetMember(result, "usage", r.FromNumber((double)value.Usage));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuCanvasConfiguration(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuCanvasConfiguration value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "alphaMode", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuCanvasAlphaMode(value.AlphaMode)));
+        r.SetMember(result, "colorSpace", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_PredefinedColorSpace(value.ColorSpace)));
+        r.SetMember(result, "device", r.Wrap(value.Device));
+        r.SetMember(result, "format", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureFormat(value.Format)));
+        r.SetMember(result, "toneMapping", (value.ToneMapping is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_CanvasToneMapping(r, dictionaryValue) : r.Adapter.Null));
+        r.SetMember(result, "usage", r.FromNumber((double)value.Usage));
+        r.SetMember(result, "viewFormats", r.FromSequence(value.ViewFormats, static (r, e) => r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureFormat(e))));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuColorDict(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuColorDict value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "a", r.FromNumber((double)value.A));
+        r.SetMember(result, "b", r.FromNumber((double)value.B));
+        r.SetMember(result, "g", r.FromNumber((double)value.G));
+        r.SetMember(result, "r", r.FromNumber((double)value.R));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuColorTargetState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuColorTargetState value)
+    {
+        var result = r.CreateObject();
+        if (value.Blend is not null) r.SetMember(result, "blend", (value.Blend is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuBlendState(r, dictionaryValue) : r.Adapter.Null));
+        r.SetMember(result, "format", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureFormat(value.Format)));
+        r.SetMember(result, "writeMask", r.FromNumber((double)value.WriteMask));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuCommandBufferDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuCommandBufferDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuCommandEncoderDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuCommandEncoderDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuComputePassDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuComputePassDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        if (value.TimestampWrites is not null) r.SetMember(result, "timestampWrites", (value.TimestampWrites is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuComputePassTimestampWrites(r, dictionaryValue) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuComputePassTimestampWrites(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuComputePassTimestampWrites value)
+    {
+        var result = r.CreateObject();
+        if (value.BeginningOfPassWriteIndex is not null) r.SetMember(result, "beginningOfPassWriteIndex", (value.BeginningOfPassWriteIndex.HasValue ? r.FromNumber((double)value.BeginningOfPassWriteIndex.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.EndOfPassWriteIndex is not null) r.SetMember(result, "endOfPassWriteIndex", (value.EndOfPassWriteIndex.HasValue ? r.FromNumber((double)value.EndOfPassWriteIndex.GetValueOrDefault()) : r.Adapter.Null));
+        r.SetMember(result, "querySet", r.Wrap(value.QuerySet));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuComputePipelineDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuComputePipelineDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "layout", r.ToJs((object?)value.Layout));
+        r.SetMember(result, "compute", (value.Compute is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuProgrammableStage(r, dictionaryValue) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuCopyExternalImageDestInfo(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageDestInfo value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "aspect", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureAspect(value.Aspect)));
+        r.SetMember(result, "mipLevel", r.FromNumber((double)value.MipLevel));
+        r.SetMember(result, "origin", r.ToJs((object?)value.Origin));
+        r.SetMember(result, "texture", r.Wrap(value.Texture));
+        r.SetMember(result, "colorSpace", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_PredefinedColorSpace(value.ColorSpace)));
+        r.SetMember(result, "premultipliedAlpha", r.FromBoolean(value.PremultipliedAlpha));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuCopyExternalImageSourceInfo(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSourceInfo value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "flipY", r.FromBoolean(value.FlipY));
+        r.SetMember(result, "origin", r.ToJs((object?)value.Origin));
+        r.SetMember(result, "source", r.ToJs((object?)value.Source));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuDepthStencilState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuDepthStencilState value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "depthBias", r.FromNumber((double)value.DepthBias));
+        r.SetMember(result, "depthBiasClamp", r.FromNumber((double)value.DepthBiasClamp));
+        r.SetMember(result, "depthBiasSlopeScale", r.FromNumber((double)value.DepthBiasSlopeScale));
+        if (value.DepthCompare is not null) r.SetMember(result, "depthCompare", (value.DepthCompare.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuCompareFunction(value.DepthCompare.GetValueOrDefault())) : r.Adapter.Null));
+        if (value.DepthWriteEnabled is not null) r.SetMember(result, "depthWriteEnabled", r.FromBoolean(value.DepthWriteEnabled));
+        r.SetMember(result, "format", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureFormat(value.Format)));
+        r.SetMember(result, "stencilBack", (value.StencilBack is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuStencilFaceState(r, dictionaryValue) : r.Adapter.Null));
+        r.SetMember(result, "stencilFront", (value.StencilFront is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuStencilFaceState(r, dictionaryValue2) : r.Adapter.Null));
+        r.SetMember(result, "stencilReadMask", r.FromNumber((double)value.StencilReadMask));
+        r.SetMember(result, "stencilWriteMask", r.FromNumber((double)value.StencilWriteMask));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuDeviceDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuDeviceDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "defaultQueue", (value.DefaultQueue is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuQueueDescriptor(r, dictionaryValue) : r.Adapter.Null));
+        r.SetMember(result, "requiredFeatures", r.FromSequence(value.RequiredFeatures, static (r, e) => r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuFeatureName(e))));
+        r.SetMember(result, "requiredLimits", r.FromRecord(value.RequiredLimits, static (r, v) => v is null ? r.Adapter.Undefined : (v.HasValue ? r.FromNumber((double)v.GetValueOrDefault()) : r.Adapter.Null)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuExtent3DDict(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3DDict value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "depthOrArrayLayers", r.FromNumber((double)value.DepthOrArrayLayers));
+        r.SetMember(result, "height", r.FromNumber((double)value.Height));
+        r.SetMember(result, "width", r.FromNumber((double)value.Width));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuExternalTextureBindingLayout(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuExternalTextureBindingLayout value)
+    {
+        var result = r.CreateObject();
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuExternalTextureDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuExternalTextureDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "colorSpace", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_PredefinedColorSpace(value.ColorSpace)));
+        r.SetMember(result, "source", r.ToJs((object?)value.Source));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuFragmentState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuFragmentState value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "constants", r.FromRecord(value.Constants, static (r, v) => r.FromNumber((double)v)));
+        if (value.EntryPoint is not null) r.SetMember(result, "entryPoint", r.FromString(value.EntryPoint));
+        r.SetMember(result, "module", r.Wrap(value.Module));
+        r.SetMember(result, "targets", r.FromSequence(value.Targets, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuColorTargetState(r, dictionaryValue) : r.Adapter.Null)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuMultisampleState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuMultisampleState value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "alphaToCoverageEnabled", r.FromBoolean(value.AlphaToCoverageEnabled));
+        r.SetMember(result, "count", r.FromNumber((double)value.Count));
+        r.SetMember(result, "mask", r.FromNumber((double)value.Mask));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuObjectDescriptorBase(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuOrigin2DDict(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2DDict value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "x", r.FromNumber((double)value.X));
+        r.SetMember(result, "y", r.FromNumber((double)value.Y));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuOrigin3DDict(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3DDict value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "x", r.FromNumber((double)value.X));
+        r.SetMember(result, "y", r.FromNumber((double)value.Y));
+        r.SetMember(result, "z", r.FromNumber((double)value.Z));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuPipelineDescriptorBase(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineDescriptorBase value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "layout", r.ToJs((object?)value.Layout));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuPipelineErrorInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineErrorInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "reason", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuPipelineErrorReason(value.Reason)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuPipelineLayoutDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "bindGroupLayouts", r.FromSequence(value.BindGroupLayouts, static (r, e) => r.Wrap(e)));
+        r.SetMember(result, "immediateSize", r.FromNumber((double)value.ImmediateSize));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuPrimitiveState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveState value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "cullMode", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuCullMode(value.CullMode)));
+        r.SetMember(result, "frontFace", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuFrontFace(value.FrontFace)));
+        if (value.StripIndexFormat is not null) r.SetMember(result, "stripIndexFormat", (value.StripIndexFormat.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuIndexFormat(value.StripIndexFormat.GetValueOrDefault())) : r.Adapter.Null));
+        r.SetMember(result, "topology", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuPrimitiveTopology(value.Topology)));
+        r.SetMember(result, "unclippedDepth", r.FromBoolean(value.UnclippedDepth));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuProgrammableStage(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuProgrammableStage value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "constants", r.FromRecord(value.Constants, static (r, v) => r.FromNumber((double)v)));
+        if (value.EntryPoint is not null) r.SetMember(result, "entryPoint", r.FromString(value.EntryPoint));
+        r.SetMember(result, "module", r.Wrap(value.Module));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuQuerySetDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuQuerySetDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "count", r.FromNumber((double)value.Count));
+        r.SetMember(result, "type", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuQueryType(value.Type)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuQueueDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuQueueDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuRenderBundleDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderBundleDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuRenderBundleEncoderDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderBundleEncoderDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "colorFormats", r.FromSequence(value.ColorFormats, static (r, e) => (e.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureFormat(e.GetValueOrDefault())) : r.Adapter.Null)));
+        if (value.DepthStencilFormat is not null) r.SetMember(result, "depthStencilFormat", (value.DepthStencilFormat.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureFormat(value.DepthStencilFormat.GetValueOrDefault())) : r.Adapter.Null));
+        r.SetMember(result, "sampleCount", r.FromNumber((double)value.SampleCount));
+        r.SetMember(result, "depthReadOnly", r.FromBoolean(value.DepthReadOnly));
+        r.SetMember(result, "stencilReadOnly", r.FromBoolean(value.StencilReadOnly));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuRenderPassColorAttachment(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassColorAttachment value)
+    {
+        var result = r.CreateObject();
+        if (value.ClearValue is not null) r.SetMember(result, "clearValue", r.ToJs((object?)value.ClearValue));
+        if (value.DepthSlice is not null) r.SetMember(result, "depthSlice", (value.DepthSlice.HasValue ? r.FromNumber((double)value.DepthSlice.GetValueOrDefault()) : r.Adapter.Null));
+        r.SetMember(result, "loadOp", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuLoadOp(value.LoadOp)));
+        if (value.ResolveTarget is not null) r.SetMember(result, "resolveTarget", r.ToJs((object?)value.ResolveTarget));
+        r.SetMember(result, "storeOp", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuStoreOp(value.StoreOp)));
+        r.SetMember(result, "view", r.ToJs((object?)value.View));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuRenderPassDepthStencilAttachment(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassDepthStencilAttachment value)
+    {
+        var result = r.CreateObject();
+        if (value.DepthClearValue is not null) r.SetMember(result, "depthClearValue", (value.DepthClearValue.HasValue ? r.FromNumber((double)value.DepthClearValue.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.DepthLoadOp is not null) r.SetMember(result, "depthLoadOp", (value.DepthLoadOp.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuLoadOp(value.DepthLoadOp.GetValueOrDefault())) : r.Adapter.Null));
+        r.SetMember(result, "depthReadOnly", r.FromBoolean(value.DepthReadOnly));
+        if (value.DepthStoreOp is not null) r.SetMember(result, "depthStoreOp", (value.DepthStoreOp.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuStoreOp(value.DepthStoreOp.GetValueOrDefault())) : r.Adapter.Null));
+        r.SetMember(result, "stencilClearValue", r.FromNumber((double)value.StencilClearValue));
+        if (value.StencilLoadOp is not null) r.SetMember(result, "stencilLoadOp", (value.StencilLoadOp.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuLoadOp(value.StencilLoadOp.GetValueOrDefault())) : r.Adapter.Null));
+        r.SetMember(result, "stencilReadOnly", r.FromBoolean(value.StencilReadOnly));
+        if (value.StencilStoreOp is not null) r.SetMember(result, "stencilStoreOp", (value.StencilStoreOp.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuStoreOp(value.StencilStoreOp.GetValueOrDefault())) : r.Adapter.Null));
+        r.SetMember(result, "view", r.ToJs((object?)value.View));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuRenderPassDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "colorAttachments", r.FromSequence(value.ColorAttachments, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuRenderPassColorAttachment(r, dictionaryValue) : r.Adapter.Null)));
+        if (value.DepthStencilAttachment is not null) r.SetMember(result, "depthStencilAttachment", (value.DepthStencilAttachment is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuRenderPassDepthStencilAttachment(r, dictionaryValue2) : r.Adapter.Null));
+        r.SetMember(result, "maxDrawCount", r.FromNumber((double)value.MaxDrawCount));
+        if (value.OcclusionQuerySet is not null) r.SetMember(result, "occlusionQuerySet", r.Wrap(value.OcclusionQuerySet));
+        if (value.TimestampWrites is not null) r.SetMember(result, "timestampWrites", (value.TimestampWrites is { } dictionaryValue3 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuRenderPassTimestampWrites(r, dictionaryValue3) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuRenderPassLayout(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassLayout value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "colorFormats", r.FromSequence(value.ColorFormats, static (r, e) => (e.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureFormat(e.GetValueOrDefault())) : r.Adapter.Null)));
+        if (value.DepthStencilFormat is not null) r.SetMember(result, "depthStencilFormat", (value.DepthStencilFormat.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureFormat(value.DepthStencilFormat.GetValueOrDefault())) : r.Adapter.Null));
+        r.SetMember(result, "sampleCount", r.FromNumber((double)value.SampleCount));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuRenderPassTimestampWrites(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassTimestampWrites value)
+    {
+        var result = r.CreateObject();
+        if (value.BeginningOfPassWriteIndex is not null) r.SetMember(result, "beginningOfPassWriteIndex", (value.BeginningOfPassWriteIndex.HasValue ? r.FromNumber((double)value.BeginningOfPassWriteIndex.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.EndOfPassWriteIndex is not null) r.SetMember(result, "endOfPassWriteIndex", (value.EndOfPassWriteIndex.HasValue ? r.FromNumber((double)value.EndOfPassWriteIndex.GetValueOrDefault()) : r.Adapter.Null));
+        r.SetMember(result, "querySet", r.Wrap(value.QuerySet));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuRenderPipelineDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPipelineDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "layout", r.ToJs((object?)value.Layout));
+        if (value.DepthStencil is not null) r.SetMember(result, "depthStencil", (value.DepthStencil is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuDepthStencilState(r, dictionaryValue) : r.Adapter.Null));
+        if (value.Fragment is not null) r.SetMember(result, "fragment", (value.Fragment is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuFragmentState(r, dictionaryValue2) : r.Adapter.Null));
+        r.SetMember(result, "multisample", (value.Multisample is { } dictionaryValue3 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuMultisampleState(r, dictionaryValue3) : r.Adapter.Null));
+        r.SetMember(result, "primitive", (value.Primitive is { } dictionaryValue4 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuPrimitiveState(r, dictionaryValue4) : r.Adapter.Null));
+        r.SetMember(result, "vertex", (value.Vertex is { } dictionaryValue5 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuVertexState(r, dictionaryValue5) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuRequestAdapterOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuRequestAdapterOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "featureLevel", r.FromString(value.FeatureLevel));
+        r.SetMember(result, "forceFallbackAdapter", r.FromBoolean(value.ForceFallbackAdapter));
+        if (value.PowerPreference is not null) r.SetMember(result, "powerPreference", (value.PowerPreference.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuPowerPreference(value.PowerPreference.GetValueOrDefault())) : r.Adapter.Null));
+        r.SetMember(result, "xrCompatible", r.FromBoolean(value.XrCompatible));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuSamplerBindingLayout(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerBindingLayout value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "type", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuSamplerBindingType(value.Type)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuSamplerDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "addressModeU", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuAddressMode(value.AddressModeU)));
+        r.SetMember(result, "addressModeV", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuAddressMode(value.AddressModeV)));
+        r.SetMember(result, "addressModeW", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuAddressMode(value.AddressModeW)));
+        if (value.Compare is not null) r.SetMember(result, "compare", (value.Compare.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuCompareFunction(value.Compare.GetValueOrDefault())) : r.Adapter.Null));
+        r.SetMember(result, "lodMaxClamp", r.FromNumber((double)value.LodMaxClamp));
+        r.SetMember(result, "lodMinClamp", r.FromNumber((double)value.LodMinClamp));
+        r.SetMember(result, "magFilter", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuFilterMode(value.MagFilter)));
+        r.SetMember(result, "maxAnisotropy", r.FromNumber((double)value.MaxAnisotropy));
+        r.SetMember(result, "minFilter", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuFilterMode(value.MinFilter)));
+        r.SetMember(result, "mipmapFilter", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuMipmapFilterMode(value.MipmapFilter)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuShaderModuleCompilationHint(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModuleCompilationHint value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "entryPoint", r.FromString(value.EntryPoint));
+        if (value.Layout is not null) r.SetMember(result, "layout", r.ToJs((object?)value.Layout));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuShaderModuleDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModuleDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "code", r.FromString(value.Code));
+        r.SetMember(result, "compilationHints", r.FromSequence(value.CompilationHints, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuShaderModuleCompilationHint(r, dictionaryValue) : r.Adapter.Null)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuStencilFaceState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilFaceState value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "compare", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuCompareFunction(value.Compare)));
+        r.SetMember(result, "depthFailOp", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuStencilOperation(value.DepthFailOp)));
+        r.SetMember(result, "failOp", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuStencilOperation(value.FailOp)));
+        r.SetMember(result, "passOp", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuStencilOperation(value.PassOp)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuStorageTextureBindingLayout(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuStorageTextureBindingLayout value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "access", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuStorageTextureAccess(value.Access)));
+        r.SetMember(result, "format", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureFormat(value.Format)));
+        r.SetMember(result, "viewDimension", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureViewDimension(value.ViewDimension)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuTexelCopyBufferInfo(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyBufferInfo value)
+    {
+        var result = r.CreateObject();
+        if (value.BytesPerRow is not null) r.SetMember(result, "bytesPerRow", (value.BytesPerRow.HasValue ? r.FromNumber((double)value.BytesPerRow.GetValueOrDefault()) : r.Adapter.Null));
+        r.SetMember(result, "offset", r.FromNumber((double)value.Offset));
+        if (value.RowsPerImage is not null) r.SetMember(result, "rowsPerImage", (value.RowsPerImage.HasValue ? r.FromNumber((double)value.RowsPerImage.GetValueOrDefault()) : r.Adapter.Null));
+        r.SetMember(result, "buffer", r.Wrap(value.Buffer));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuTexelCopyBufferLayout(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyBufferLayout value)
+    {
+        var result = r.CreateObject();
+        if (value.BytesPerRow is not null) r.SetMember(result, "bytesPerRow", (value.BytesPerRow.HasValue ? r.FromNumber((double)value.BytesPerRow.GetValueOrDefault()) : r.Adapter.Null));
+        r.SetMember(result, "offset", r.FromNumber((double)value.Offset));
+        if (value.RowsPerImage is not null) r.SetMember(result, "rowsPerImage", (value.RowsPerImage.HasValue ? r.FromNumber((double)value.RowsPerImage.GetValueOrDefault()) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuTexelCopyTextureInfo(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyTextureInfo value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "aspect", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureAspect(value.Aspect)));
+        r.SetMember(result, "mipLevel", r.FromNumber((double)value.MipLevel));
+        r.SetMember(result, "origin", r.ToJs((object?)value.Origin));
+        r.SetMember(result, "texture", r.Wrap(value.Texture));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuTextureBindingLayout(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureBindingLayout value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "multisampled", r.FromBoolean(value.Multisampled));
+        r.SetMember(result, "sampleType", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureSampleType(value.SampleType)));
+        r.SetMember(result, "viewDimension", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureViewDimension(value.ViewDimension)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuTextureDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "dimension", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureDimension(value.Dimension)));
+        r.SetMember(result, "format", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureFormat(value.Format)));
+        r.SetMember(result, "mipLevelCount", r.FromNumber((double)value.MipLevelCount));
+        r.SetMember(result, "sampleCount", r.FromNumber((double)value.SampleCount));
+        r.SetMember(result, "size", r.ToJs((object?)value.Size));
+        if (value.TextureBindingViewDimension is not null) r.SetMember(result, "textureBindingViewDimension", (value.TextureBindingViewDimension.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureViewDimension(value.TextureBindingViewDimension.GetValueOrDefault())) : r.Adapter.Null));
+        r.SetMember(result, "usage", r.FromNumber((double)value.Usage));
+        r.SetMember(result, "viewFormats", r.FromSequence(value.ViewFormats, static (r, e) => r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureFormat(e))));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuTextureViewDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        if (value.ArrayLayerCount is not null) r.SetMember(result, "arrayLayerCount", (value.ArrayLayerCount.HasValue ? r.FromNumber((double)value.ArrayLayerCount.GetValueOrDefault()) : r.Adapter.Null));
+        r.SetMember(result, "aspect", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureAspect(value.Aspect)));
+        r.SetMember(result, "baseArrayLayer", r.FromNumber((double)value.BaseArrayLayer));
+        r.SetMember(result, "baseMipLevel", r.FromNumber((double)value.BaseMipLevel));
+        if (value.Dimension is not null) r.SetMember(result, "dimension", (value.Dimension.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureViewDimension(value.Dimension.GetValueOrDefault())) : r.Adapter.Null));
+        if (value.Format is not null) r.SetMember(result, "format", (value.Format.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureFormat(value.Format.GetValueOrDefault())) : r.Adapter.Null));
+        if (value.MipLevelCount is not null) r.SetMember(result, "mipLevelCount", (value.MipLevelCount.HasValue ? r.FromNumber((double)value.MipLevelCount.GetValueOrDefault()) : r.Adapter.Null));
+        r.SetMember(result, "swizzle", r.FromString(value.Swizzle));
+        r.SetMember(result, "usage", r.FromNumber((double)value.Usage));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuUncapturedErrorEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuUncapturedErrorEventInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "bubbles", r.FromBoolean(value.Bubbles));
+        r.SetMember(result, "cancelable", r.FromBoolean(value.Cancelable));
+        r.SetMember(result, "composed", r.FromBoolean(value.Composed));
+        r.SetMember(result, "error", r.Wrap(value.Error));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuVertexAttribute(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexAttribute value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "format", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuVertexFormat(value.Format)));
+        r.SetMember(result, "offset", r.FromNumber((double)value.Offset));
+        r.SetMember(result, "shaderLocation", r.FromNumber((double)value.ShaderLocation));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuVertexBufferLayout(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexBufferLayout value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "arrayStride", r.FromNumber((double)value.ArrayStride));
+        r.SetMember(result, "attributes", r.FromSequence(value.Attributes, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuVertexAttribute(r, dictionaryValue) : r.Adapter.Null)));
+        r.SetMember(result, "stepMode", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuVertexStepMode(value.StepMode)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebGpu_GpuVertexState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexState value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "constants", r.FromRecord(value.Constants, static (r, v) => r.FromNumber((double)v)));
+        if (value.EntryPoint is not null) r.SetMember(result, "entryPoint", r.FromString(value.EntryPoint));
+        r.SetMember(result, "module", r.Wrap(value.Module));
+        r.SetMember(result, "buffers", r.FromSequence(value.Buffers, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuVertexBufferLayout(r, dictionaryValue) : r.Adapter.Null)));
+        return result;
+    }
+
     internal static string FromEnum_Animations_AnimationPlayState(global::Meziantou.Framework.WebPlatform.Animations.AnimationPlayState value) => value switch
     {
         global::Meziantou.Framework.WebPlatform.Animations.AnimationPlayState.Idle => "idle",
@@ -8112,6 +8814,448 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         global::Meziantou.Framework.WebPlatform.WebCodecs.VideoTransferCharacteristics.Linear => "linear",
         global::Meziantou.Framework.WebPlatform.WebCodecs.VideoTransferCharacteristics.Pq => "pq",
         global::Meziantou.Framework.WebPlatform.WebCodecs.VideoTransferCharacteristics.Hlg => "hlg",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuAddressMode(global::Meziantou.Framework.WebPlatform.WebGpu.GpuAddressMode value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuAddressMode.ClampToEdge => "clamp-to-edge",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuAddressMode.Repeat => "repeat",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuAddressMode.MirrorRepeat => "mirror-repeat",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuAutoLayoutMode(global::Meziantou.Framework.WebPlatform.WebGpu.GpuAutoLayoutMode value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuAutoLayoutMode.Auto => "auto",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuBlendFactor(global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.Zero => "zero",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.One => "one",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.Src => "src",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.OneMinusSrc => "one-minus-src",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.SrcAlpha => "src-alpha",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.OneMinusSrcAlpha => "one-minus-src-alpha",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.Dst => "dst",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.OneMinusDst => "one-minus-dst",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.DstAlpha => "dst-alpha",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.OneMinusDstAlpha => "one-minus-dst-alpha",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.SrcAlphaSaturated => "src-alpha-saturated",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.Constant => "constant",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.OneMinusConstant => "one-minus-constant",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.Src1 => "src1",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.OneMinusSrc1 => "one-minus-src1",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.Src1Alpha => "src1-alpha",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.OneMinusSrc1Alpha => "one-minus-src1-alpha",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuBlendOperation(global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendOperation value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendOperation.Add => "add",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendOperation.Subtract => "subtract",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendOperation.ReverseSubtract => "reverse-subtract",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendOperation.Min => "min",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendOperation.Max => "max",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuBufferBindingType(global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBindingType value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBindingType.Uniform => "uniform",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBindingType.Storage => "storage",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBindingType.ReadOnlyStorage => "read-only-storage",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuBufferMapState(global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferMapState value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferMapState.Unmapped => "unmapped",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferMapState.Pending => "pending",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferMapState.Mapped => "mapped",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuCanvasAlphaMode(global::Meziantou.Framework.WebPlatform.WebGpu.GpuCanvasAlphaMode value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuCanvasAlphaMode.Opaque => "opaque",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuCanvasAlphaMode.Premultiplied => "premultiplied",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuCompareFunction(global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction.Never => "never",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction.Less => "less",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction.Equal => "equal",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction.LessEqual => "less-equal",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction.Greater => "greater",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction.NotEqual => "not-equal",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction.GreaterEqual => "greater-equal",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction.Always => "always",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuCompilationMessageType(global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompilationMessageType value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompilationMessageType.Error => "error",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompilationMessageType.Warning => "warning",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompilationMessageType.Info => "info",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuCullMode(global::Meziantou.Framework.WebPlatform.WebGpu.GpuCullMode value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuCullMode.None => "none",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuCullMode.Front => "front",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuCullMode.Back => "back",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuDeviceLostReason(global::Meziantou.Framework.WebPlatform.WebGpu.GpuDeviceLostReason value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuDeviceLostReason.Unknown => "unknown",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuDeviceLostReason.Destroyed => "destroyed",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuErrorFilter(global::Meziantou.Framework.WebPlatform.WebGpu.GpuErrorFilter value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuErrorFilter.Validation => "validation",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuErrorFilter.OutOfMemory => "out-of-memory",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuErrorFilter.Internal => "internal",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuFeatureName(global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.CoreFeaturesAndLimits => "core-features-and-limits",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.DepthClipControl => "depth-clip-control",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.Depth32floatStencil8 => "depth32float-stencil8",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TextureCompressionBc => "texture-compression-bc",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TextureCompressionBcSliced3d => "texture-compression-bc-sliced-3d",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TextureCompressionEtc2 => "texture-compression-etc2",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TextureCompressionAstc => "texture-compression-astc",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TextureCompressionAstcSliced3d => "texture-compression-astc-sliced-3d",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TimestampQuery => "timestamp-query",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.IndirectFirstInstance => "indirect-first-instance",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.ShaderF16 => "shader-f16",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.Rg11b10ufloatRenderable => "rg11b10ufloat-renderable",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.Bgra8unormStorage => "bgra8unorm-storage",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.Float32Filterable => "float32-filterable",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.Float32Blendable => "float32-blendable",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.ClipDistances => "clip-distances",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.DualSourceBlending => "dual-source-blending",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.Subgroups => "subgroups",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TextureFormatsTier1 => "texture-formats-tier1",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TextureFormatsTier2 => "texture-formats-tier2",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.PrimitiveIndex => "primitive-index",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TextureComponentSwizzle => "texture-component-swizzle",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.SubgroupSizeControl => "subgroup-size-control",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TextureCompressionUnaligned => "texture-compression-unaligned",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.AtomicVec2uMinMax => "atomic-vec2u-min-max",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuFilterMode(global::Meziantou.Framework.WebPlatform.WebGpu.GpuFilterMode value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFilterMode.Nearest => "nearest",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFilterMode.Linear => "linear",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuFrontFace(global::Meziantou.Framework.WebPlatform.WebGpu.GpuFrontFace value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFrontFace.Ccw => "ccw",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuFrontFace.Cw => "cw",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuIndexFormat(global::Meziantou.Framework.WebPlatform.WebGpu.GpuIndexFormat value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuIndexFormat.Uint16 => "uint16",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuIndexFormat.Uint32 => "uint32",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuLoadOp(global::Meziantou.Framework.WebPlatform.WebGpu.GpuLoadOp value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuLoadOp.Load => "load",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuLoadOp.Clear => "clear",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuMipmapFilterMode(global::Meziantou.Framework.WebPlatform.WebGpu.GpuMipmapFilterMode value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuMipmapFilterMode.Nearest => "nearest",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuMipmapFilterMode.Linear => "linear",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuPipelineErrorReason(global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineErrorReason value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineErrorReason.Validation => "validation",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineErrorReason.Internal => "internal",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuPowerPreference(global::Meziantou.Framework.WebPlatform.WebGpu.GpuPowerPreference value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuPowerPreference.LowPower => "low-power",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuPowerPreference.HighPerformance => "high-performance",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuPrimitiveTopology(global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveTopology value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveTopology.PointList => "point-list",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveTopology.LineList => "line-list",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveTopology.LineStrip => "line-strip",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveTopology.TriangleList => "triangle-list",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveTopology.TriangleStrip => "triangle-strip",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuQueryType(global::Meziantou.Framework.WebPlatform.WebGpu.GpuQueryType value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuQueryType.Occlusion => "occlusion",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuQueryType.Timestamp => "timestamp",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuSamplerBindingType(global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerBindingType value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerBindingType.Filtering => "filtering",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerBindingType.NonFiltering => "non-filtering",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerBindingType.Comparison => "comparison",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuStencilOperation(global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation.Keep => "keep",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation.Zero => "zero",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation.Replace => "replace",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation.Invert => "invert",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation.IncrementClamp => "increment-clamp",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation.DecrementClamp => "decrement-clamp",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation.IncrementWrap => "increment-wrap",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation.DecrementWrap => "decrement-wrap",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuStorageTextureAccess(global::Meziantou.Framework.WebPlatform.WebGpu.GpuStorageTextureAccess value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuStorageTextureAccess.WriteOnly => "write-only",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuStorageTextureAccess.ReadOnly => "read-only",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuStorageTextureAccess.ReadWrite => "read-write",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuStoreOp(global::Meziantou.Framework.WebPlatform.WebGpu.GpuStoreOp value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuStoreOp.Store => "store",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuStoreOp.Discard => "discard",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuTextureAspect(global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureAspect value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureAspect.All => "all",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureAspect.StencilOnly => "stencil-only",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureAspect.DepthOnly => "depth-only",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuTextureDimension(global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureDimension value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureDimension.OneD => "1d",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureDimension.TwoD => "2d",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureDimension.ThreeD => "3d",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuTextureFormat(global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R8unorm => "r8unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R8snorm => "r8snorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R8uint => "r8uint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R8sint => "r8sint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R16unorm => "r16unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R16snorm => "r16snorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R16uint => "r16uint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R16sint => "r16sint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R16float => "r16float",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg8unorm => "rg8unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg8snorm => "rg8snorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg8uint => "rg8uint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg8sint => "rg8sint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R32uint => "r32uint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R32sint => "r32sint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R32float => "r32float",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg16unorm => "rg16unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg16snorm => "rg16snorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg16uint => "rg16uint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg16sint => "rg16sint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg16float => "rg16float",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba8unorm => "rgba8unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba8unormSrgb => "rgba8unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba8snorm => "rgba8snorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba8uint => "rgba8uint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba8sint => "rgba8sint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bgra8unorm => "bgra8unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bgra8unormSrgb => "bgra8unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgb9e5ufloat => "rgb9e5ufloat",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgb10a2uint => "rgb10a2uint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgb10a2unorm => "rgb10a2unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg11b10ufloat => "rg11b10ufloat",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg32uint => "rg32uint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg32sint => "rg32sint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg32float => "rg32float",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba16unorm => "rgba16unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba16snorm => "rgba16snorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba16uint => "rgba16uint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba16sint => "rgba16sint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba16float => "rgba16float",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba32uint => "rgba32uint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba32sint => "rgba32sint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba32float => "rgba32float",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Stencil8 => "stencil8",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Depth16unorm => "depth16unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Depth24plus => "depth24plus",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Depth24plusStencil8 => "depth24plus-stencil8",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Depth32float => "depth32float",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Depth32floatStencil8 => "depth32float-stencil8",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc1RgbaUnorm => "bc1-rgba-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc1RgbaUnormSrgb => "bc1-rgba-unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc2RgbaUnorm => "bc2-rgba-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc2RgbaUnormSrgb => "bc2-rgba-unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc3RgbaUnorm => "bc3-rgba-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc3RgbaUnormSrgb => "bc3-rgba-unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc4RUnorm => "bc4-r-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc4RSnorm => "bc4-r-snorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc5RgUnorm => "bc5-rg-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc5RgSnorm => "bc5-rg-snorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc6hRgbUfloat => "bc6h-rgb-ufloat",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc6hRgbFloat => "bc6h-rgb-float",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc7RgbaUnorm => "bc7-rgba-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc7RgbaUnormSrgb => "bc7-rgba-unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Etc2Rgb8unorm => "etc2-rgb8unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Etc2Rgb8unormSrgb => "etc2-rgb8unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Etc2Rgb8a1unorm => "etc2-rgb8a1unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Etc2Rgb8a1unormSrgb => "etc2-rgb8a1unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Etc2Rgba8unorm => "etc2-rgba8unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Etc2Rgba8unormSrgb => "etc2-rgba8unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.EacR11unorm => "eac-r11unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.EacR11snorm => "eac-r11snorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.EacRg11unorm => "eac-rg11unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.EacRg11snorm => "eac-rg11snorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc4x4Unorm => "astc-4x4-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc4x4UnormSrgb => "astc-4x4-unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc5x4Unorm => "astc-5x4-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc5x4UnormSrgb => "astc-5x4-unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc5x5Unorm => "astc-5x5-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc5x5UnormSrgb => "astc-5x5-unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc6x5Unorm => "astc-6x5-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc6x5UnormSrgb => "astc-6x5-unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc6x6Unorm => "astc-6x6-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc6x6UnormSrgb => "astc-6x6-unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc8x5Unorm => "astc-8x5-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc8x5UnormSrgb => "astc-8x5-unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc8x6Unorm => "astc-8x6-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc8x6UnormSrgb => "astc-8x6-unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc8x8Unorm => "astc-8x8-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc8x8UnormSrgb => "astc-8x8-unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc10x5Unorm => "astc-10x5-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc10x5UnormSrgb => "astc-10x5-unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc10x6Unorm => "astc-10x6-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc10x6UnormSrgb => "astc-10x6-unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc10x8Unorm => "astc-10x8-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc10x8UnormSrgb => "astc-10x8-unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc10x10Unorm => "astc-10x10-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc10x10UnormSrgb => "astc-10x10-unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc12x10Unorm => "astc-12x10-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc12x10UnormSrgb => "astc-12x10-unorm-srgb",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc12x12Unorm => "astc-12x12-unorm",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc12x12UnormSrgb => "astc-12x12-unorm-srgb",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuTextureSampleType(global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureSampleType value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureSampleType.Float => "float",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureSampleType.UnfilterableFloat => "unfilterable-float",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureSampleType.Depth => "depth",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureSampleType.Sint => "sint",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureSampleType.Uint => "uint",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuTextureViewDimension(global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension.OneD => "1d",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension.TwoD => "2d",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension.TwoDArray => "2d-array",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension.Cube => "cube",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension.CubeArray => "cube-array",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension.ThreeD => "3d",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuVertexFormat(global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint8 => "uint8",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint8x2 => "uint8x2",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint8x4 => "uint8x4",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint8 => "sint8",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint8x2 => "sint8x2",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint8x4 => "sint8x4",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Unorm8 => "unorm8",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Unorm8x2 => "unorm8x2",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Unorm8x4 => "unorm8x4",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Snorm8 => "snorm8",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Snorm8x2 => "snorm8x2",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Snorm8x4 => "snorm8x4",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint16 => "uint16",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint16x2 => "uint16x2",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint16x4 => "uint16x4",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint16 => "sint16",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint16x2 => "sint16x2",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint16x4 => "sint16x4",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Unorm16 => "unorm16",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Unorm16x2 => "unorm16x2",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Unorm16x4 => "unorm16x4",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Snorm16 => "snorm16",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Snorm16x2 => "snorm16x2",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Snorm16x4 => "snorm16x4",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Float16 => "float16",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Float16x2 => "float16x2",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Float16x4 => "float16x4",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Float32 => "float32",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Float32x2 => "float32x2",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Float32x3 => "float32x3",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Float32x4 => "float32x4",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint32 => "uint32",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint32x2 => "uint32x2",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint32x3 => "uint32x3",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint32x4 => "uint32x4",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint32 => "sint32",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint32x2 => "sint32x2",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint32x3 => "sint32x3",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint32x4 => "sint32x4",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Unorm1010102 => "unorm10-10-10-2",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Unorm8x4Bgra => "unorm8x4-bgra",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Snorm1010102 => "snorm10-10-10-2",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebGpu_GpuVertexStepMode(global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexStepMode value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexStepMode.Vertex => "vertex",
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexStepMode.Instance => "instance",
         _ => value.ToString(),
     };
 
@@ -18311,6 +19455,1241 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         };
     }
 
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupDescriptor ToDictionary_WebGpu_GpuBindGroupDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUBindGroupDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "entries");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("GPUBindGroupDescriptor", "entries");
+        var m1 = r.ToSequence<global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupEntry>(m1_value, static (r, e) => WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuBindGroupEntry(r, e));
+        var m2_value = r.GetDictionaryMember(value, "layout");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("GPUBindGroupDescriptor", "layout");
+        var m2 = r.ToInterface<global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayout>(m2_value, "GPUBindGroupLayout");
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupDescriptor
+        {
+            Label = m0,
+            Entries = m1,
+            Layout = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupEntry ToDictionary_WebGpu_GpuBindGroupEntry(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUBindGroupEntry");
+        var m0_value = r.GetDictionaryMember(value, "binding");
+        if (r.Adapter.IsUndefined(m0_value)) throw r.MissingRequiredDictionaryMember("GPUBindGroupEntry", "binding");
+        var m0 = r.ToUnsignedLong(m0_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m1_value = r.GetDictionaryMember(value, "resource");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("GPUBindGroupEntry", "resource");
+        var m1 = WebIdlHelpers<TAdapter, TValue>.ToUnion_e6fbf18d(r, m1_value);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupEntry
+        {
+            Binding = m0,
+            Resource = WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_WebGpu_GpuBindingResource(r, m1),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayoutDescriptor ToDictionary_WebGpu_GpuBindGroupLayoutDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUBindGroupLayoutDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "entries");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("GPUBindGroupLayoutDescriptor", "entries");
+        var m1 = r.ToSequence<global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayoutEntry>(m1_value, static (r, e) => WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuBindGroupLayoutEntry(r, e));
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayoutDescriptor
+        {
+            Label = m0,
+            Entries = m1,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayoutEntry ToDictionary_WebGpu_GpuBindGroupLayoutEntry(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUBindGroupLayoutEntry");
+        var m0_value = r.GetDictionaryMember(value, "binding");
+        if (r.Adapter.IsUndefined(m0_value)) throw r.MissingRequiredDictionaryMember("GPUBindGroupLayoutEntry", "binding");
+        var m0 = r.ToUnsignedLong(m0_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m1_value = r.GetDictionaryMember(value, "buffer");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBindingLayout?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuBufferBindingLayout(r, m1_value) : default;
+        var m2_value = r.GetDictionaryMember(value, "externalTexture");
+        var m2_present = !r.Adapter.IsUndefined(m2_value);
+        var m2 = m2_present ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuExternalTextureBindingLayout?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuExternalTextureBindingLayout(r, m2_value) : default;
+        var m3_value = r.GetDictionaryMember(value, "sampler");
+        var m3_present = !r.Adapter.IsUndefined(m3_value);
+        var m3 = m3_present ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerBindingLayout?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuSamplerBindingLayout(r, m3_value) : default;
+        var m4_value = r.GetDictionaryMember(value, "storageTexture");
+        var m4_present = !r.Adapter.IsUndefined(m4_value);
+        var m4 = m4_present ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuStorageTextureBindingLayout?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuStorageTextureBindingLayout(r, m4_value) : default;
+        var m5_value = r.GetDictionaryMember(value, "texture");
+        var m5_present = !r.Adapter.IsUndefined(m5_value);
+        var m5 = m5_present ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureBindingLayout?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuTextureBindingLayout(r, m5_value) : default;
+        var m6_value = r.GetDictionaryMember(value, "visibility");
+        if (r.Adapter.IsUndefined(m6_value)) throw r.MissingRequiredDictionaryMember("GPUBindGroupLayoutEntry", "visibility");
+        var m6 = r.ToUnsignedLong(m6_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayoutEntry
+        {
+            Binding = m0,
+            Buffer = m1_present ? m1 : Defaults_WebGpu_GpuBindGroupLayoutEntry.Buffer,
+            ExternalTexture = m2_present ? m2 : Defaults_WebGpu_GpuBindGroupLayoutEntry.ExternalTexture,
+            Sampler = m3_present ? m3 : Defaults_WebGpu_GpuBindGroupLayoutEntry.Sampler,
+            StorageTexture = m4_present ? m4 : Defaults_WebGpu_GpuBindGroupLayoutEntry.StorageTexture,
+            Texture = m5_present ? m5 : Defaults_WebGpu_GpuBindGroupLayoutEntry.Texture,
+            Visibility = m6,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendComponent ToDictionary_WebGpu_GpuBlendComponent(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUBlendComponent");
+        var m0_value = r.GetDictionaryMember(value, "dstFactor");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"zero" : r.ToEnumerationValue(m0_value, "GPUBlendFactor", WebIdlHelpers<TAdapter, TValue>.Enum_GPUBlendFactor_Values);
+        var m1_value = r.GetDictionaryMember(value, "operation");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (string)"add" : r.ToEnumerationValue(m1_value, "GPUBlendOperation", WebIdlHelpers<TAdapter, TValue>.Enum_GPUBlendOperation_Values);
+        var m2_value = r.GetDictionaryMember(value, "srcFactor");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (string)"one" : r.ToEnumerationValue(m2_value, "GPUBlendFactor", WebIdlHelpers<TAdapter, TValue>.Enum_GPUBlendFactor_Values);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendComponent
+        {
+            DstFactor = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuBlendFactor(m0),
+            Operation = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuBlendOperation(m1),
+            SrcFactor = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuBlendFactor(m2),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendState ToDictionary_WebGpu_GpuBlendState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUBlendState");
+        var m0_value = r.GetDictionaryMember(value, "alpha");
+        if (r.Adapter.IsUndefined(m0_value)) throw r.MissingRequiredDictionaryMember("GPUBlendState", "alpha");
+        var m0 = WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuBlendComponent(r, m0_value);
+        var m1_value = r.GetDictionaryMember(value, "color");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("GPUBlendState", "color");
+        var m1 = WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuBlendComponent(r, m1_value);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendState
+        {
+            Alpha = m0,
+            Color = m1,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBinding ToDictionary_WebGpu_GpuBufferBinding(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUBufferBinding");
+        var m0_value = r.GetDictionaryMember(value, "buffer");
+        if (r.Adapter.IsUndefined(m0_value)) throw r.MissingRequiredDictionaryMember("GPUBufferBinding", "buffer");
+        var m0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer>(m0_value, "GPUBuffer");
+        var m1_value = r.GetDictionaryMember(value, "offset");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (ulong)(ulong)(0d) : r.ToUnsignedLongLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m2_value = r.GetDictionaryMember(value, "size");
+        var m2_present = !r.Adapter.IsUndefined(m2_value);
+        var m2 = m2_present ? (ulong?)r.ToUnsignedLongLong(m2_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange) : default;
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBinding
+        {
+            Buffer = m0,
+            Offset = m1,
+            Size = m2_present ? m2 : Defaults_WebGpu_GpuBufferBinding.Size,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBindingLayout ToDictionary_WebGpu_GpuBufferBindingLayout(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUBufferBindingLayout");
+        var m0_value = r.GetDictionaryMember(value, "hasDynamicOffset");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "minBindingSize");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (ulong)(ulong)(0d) : r.ToUnsignedLongLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m2_value = r.GetDictionaryMember(value, "type");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (string)"uniform" : r.ToEnumerationValue(m2_value, "GPUBufferBindingType", WebIdlHelpers<TAdapter, TValue>.Enum_GPUBufferBindingType_Values);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBindingLayout
+        {
+            HasDynamicOffset = m0,
+            MinBindingSize = m1,
+            Type = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuBufferBindingType(m2),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferDescriptor ToDictionary_WebGpu_GpuBufferDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUBufferDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "mappedAtCreation");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "size");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("GPUBufferDescriptor", "size");
+        var m2 = r.ToUnsignedLongLong(m2_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m3_value = r.GetDictionaryMember(value, "usage");
+        if (r.Adapter.IsUndefined(m3_value)) throw r.MissingRequiredDictionaryMember("GPUBufferDescriptor", "usage");
+        var m3 = r.ToUnsignedLong(m3_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferDescriptor
+        {
+            Label = m0,
+            MappedAtCreation = m1,
+            Size = m2,
+            Usage = m3,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuCanvasConfiguration ToDictionary_WebGpu_GpuCanvasConfiguration(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUCanvasConfiguration");
+        var m0_value = r.GetDictionaryMember(value, "alphaMode");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"opaque" : r.ToEnumerationValue(m0_value, "GPUCanvasAlphaMode", WebIdlHelpers<TAdapter, TValue>.Enum_GPUCanvasAlphaMode_Values);
+        var m1_value = r.GetDictionaryMember(value, "colorSpace");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (string)"srgb" : r.ToEnumerationValue(m1_value, "PredefinedColorSpace", WebIdlHelpers<TAdapter, TValue>.Enum_PredefinedColorSpace_Values);
+        var m2_value = r.GetDictionaryMember(value, "device");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("GPUCanvasConfiguration", "device");
+        var m2 = r.ToInterface<global::Meziantou.Framework.WebPlatform.WebGpu.GpuDevice>(m2_value, "GPUDevice");
+        var m3_value = r.GetDictionaryMember(value, "format");
+        if (r.Adapter.IsUndefined(m3_value)) throw r.MissingRequiredDictionaryMember("GPUCanvasConfiguration", "format");
+        var m3 = r.ToEnumerationValue(m3_value, "GPUTextureFormat", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureFormat_Values);
+        var m4_value = r.GetDictionaryMember(value, "toneMapping");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (global::Meziantou.Framework.WebPlatform.Dom.CanvasToneMapping)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_CanvasToneMapping(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_CanvasToneMapping(r, m4_value);
+        var m5_value = r.GetDictionaryMember(value, "usage");
+        var m5 = r.Adapter.IsUndefined(m5_value) ? (uint)(uint)(16d) : r.ToUnsignedLong(m5_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m6_value = r.GetDictionaryMember(value, "viewFormats");
+        var m6 = r.Adapter.IsUndefined(m6_value) ? (global::System.Collections.Generic.List<string>)new global::System.Collections.Generic.List<string>() : r.ToSequence<string>(m6_value, static (r, e) => r.ToEnumerationValue(e, "GPUTextureFormat", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureFormat_Values));
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuCanvasConfiguration
+        {
+            AlphaMode = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuCanvasAlphaMode(m0),
+            ColorSpace = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_PredefinedColorSpace(m1),
+            Device = m2,
+            Format = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureFormat(m3),
+            ToneMapping = m4,
+            Usage = m5,
+            ViewFormats = global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(m6!, e => WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureFormat(e))),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuColorDict ToDictionary_WebGpu_GpuColorDict(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUColorDict");
+        var m0_value = r.GetDictionaryMember(value, "a");
+        if (r.Adapter.IsUndefined(m0_value)) throw r.MissingRequiredDictionaryMember("GPUColorDict", "a");
+        var m0 = r.ToDouble(m0_value, restricted: true);
+        var m1_value = r.GetDictionaryMember(value, "b");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("GPUColorDict", "b");
+        var m1 = r.ToDouble(m1_value, restricted: true);
+        var m2_value = r.GetDictionaryMember(value, "g");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("GPUColorDict", "g");
+        var m2 = r.ToDouble(m2_value, restricted: true);
+        var m3_value = r.GetDictionaryMember(value, "r");
+        if (r.Adapter.IsUndefined(m3_value)) throw r.MissingRequiredDictionaryMember("GPUColorDict", "r");
+        var m3 = r.ToDouble(m3_value, restricted: true);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuColorDict
+        {
+            A = m0,
+            B = m1,
+            G = m2,
+            R = m3,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuColorTargetState ToDictionary_WebGpu_GpuColorTargetState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUColorTargetState");
+        var m0_value = r.GetDictionaryMember(value, "blend");
+        var m0_present = !r.Adapter.IsUndefined(m0_value);
+        var m0 = m0_present ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendState?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuBlendState(r, m0_value) : default;
+        var m1_value = r.GetDictionaryMember(value, "format");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("GPUColorTargetState", "format");
+        var m1 = r.ToEnumerationValue(m1_value, "GPUTextureFormat", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureFormat_Values);
+        var m2_value = r.GetDictionaryMember(value, "writeMask");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (uint)(uint)(15d) : r.ToUnsignedLong(m2_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuColorTargetState
+        {
+            Blend = m0_present ? m0 : Defaults_WebGpu_GpuColorTargetState.Blend,
+            Format = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureFormat(m1),
+            WriteMask = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuCommandBufferDescriptor ToDictionary_WebGpu_GpuCommandBufferDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUCommandBufferDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuCommandBufferDescriptor
+        {
+            Label = m0,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuCommandEncoderDescriptor ToDictionary_WebGpu_GpuCommandEncoderDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUCommandEncoderDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuCommandEncoderDescriptor
+        {
+            Label = m0,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuComputePassDescriptor ToDictionary_WebGpu_GpuComputePassDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUComputePassDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "timestampWrites");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuComputePassTimestampWrites?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuComputePassTimestampWrites(r, m1_value) : default;
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuComputePassDescriptor
+        {
+            Label = m0,
+            TimestampWrites = m1_present ? m1 : Defaults_WebGpu_GpuComputePassDescriptor.TimestampWrites,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuComputePassTimestampWrites ToDictionary_WebGpu_GpuComputePassTimestampWrites(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUComputePassTimestampWrites");
+        var m0_value = r.GetDictionaryMember(value, "beginningOfPassWriteIndex");
+        var m0_present = !r.Adapter.IsUndefined(m0_value);
+        var m0 = m0_present ? (uint?)r.ToUnsignedLong(m0_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange) : default;
+        var m1_value = r.GetDictionaryMember(value, "endOfPassWriteIndex");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (uint?)r.ToUnsignedLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange) : default;
+        var m2_value = r.GetDictionaryMember(value, "querySet");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("GPUComputePassTimestampWrites", "querySet");
+        var m2 = r.ToInterface<global::Meziantou.Framework.WebPlatform.WebGpu.GpuQuerySet>(m2_value, "GPUQuerySet");
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuComputePassTimestampWrites
+        {
+            BeginningOfPassWriteIndex = m0_present ? m0 : Defaults_WebGpu_GpuComputePassTimestampWrites.BeginningOfPassWriteIndex,
+            EndOfPassWriteIndex = m1_present ? m1 : Defaults_WebGpu_GpuComputePassTimestampWrites.EndOfPassWriteIndex,
+            QuerySet = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuComputePipelineDescriptor ToDictionary_WebGpu_GpuComputePipelineDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUComputePipelineDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "layout");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("GPUComputePipelineDescriptor", "layout");
+        var m1 = WebIdlHelpers<TAdapter, TValue>.ToUnion_77bc3d53(r, m1_value);
+        var m2_value = r.GetDictionaryMember(value, "compute");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("GPUComputePipelineDescriptor", "compute");
+        var m2 = WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuProgrammableStage(r, m2_value);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuComputePipelineDescriptor
+        {
+            Label = m0,
+            Layout = WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_WebGpu_GpuPipelineLayoutOrAutoLayoutMode(r, m1),
+            Compute = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageDestInfo ToDictionary_WebGpu_GpuCopyExternalImageDestInfo(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUCopyExternalImageDestInfo");
+        var m0_value = r.GetDictionaryMember(value, "aspect");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"all" : r.ToEnumerationValue(m0_value, "GPUTextureAspect", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureAspect_Values);
+        var m1_value = r.GetDictionaryMember(value, "mipLevel");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m2_value = r.GetDictionaryMember(value, "origin");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (object?)WebIdlHelpers<TAdapter, TValue>.ToUnion_4913f65d(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToUnion_4913f65d(r, m2_value);
+        var m3_value = r.GetDictionaryMember(value, "texture");
+        if (r.Adapter.IsUndefined(m3_value)) throw r.MissingRequiredDictionaryMember("GPUCopyExternalImageDestInfo", "texture");
+        var m3 = r.ToInterface<global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexture>(m3_value, "GPUTexture");
+        var m4_value = r.GetDictionaryMember(value, "colorSpace");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (string)"srgb" : r.ToEnumerationValue(m4_value, "PredefinedColorSpace", WebIdlHelpers<TAdapter, TValue>.Enum_PredefinedColorSpace_Values);
+        var m5_value = r.GetDictionaryMember(value, "premultipliedAlpha");
+        var m5 = r.Adapter.IsUndefined(m5_value) ? (bool)false : r.ToBoolean(m5_value);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageDestInfo
+        {
+            Aspect = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureAspect(m0),
+            MipLevel = m1,
+            Origin = (m2 is null ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3D?)null : WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_WebGpu_GpuOrigin3D(r, m2)),
+            Texture = m3,
+            ColorSpace = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_PredefinedColorSpace(m4),
+            PremultipliedAlpha = m5,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSourceInfo ToDictionary_WebGpu_GpuCopyExternalImageSourceInfo(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUCopyExternalImageSourceInfo");
+        var m0_value = r.GetDictionaryMember(value, "flipY");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "origin");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (object?)WebIdlHelpers<TAdapter, TValue>.ToUnion_0ac84c19(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToUnion_0ac84c19(r, m1_value);
+        var m2_value = r.GetDictionaryMember(value, "source");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("GPUCopyExternalImageSourceInfo", "source");
+        var m2 = WebIdlHelpers<TAdapter, TValue>.ToUnion_7b1c3ea9(r, m2_value);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSourceInfo
+        {
+            FlipY = m0,
+            Origin = (m1 is null ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2D?)null : WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_WebGpu_GpuOrigin2D(r, m1)),
+            Source = WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_WebGpu_GpuCopyExternalImageSource(r, m2),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuDepthStencilState ToDictionary_WebGpu_GpuDepthStencilState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUDepthStencilState");
+        var m0_value = r.GetDictionaryMember(value, "depthBias");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (int)(int)(0d) : r.ToLong(m0_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m1_value = r.GetDictionaryMember(value, "depthBiasClamp");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (float)(float)(0d) : r.ToFloat(m1_value, restricted: true);
+        var m2_value = r.GetDictionaryMember(value, "depthBiasSlopeScale");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (float)(float)(0d) : r.ToFloat(m2_value, restricted: true);
+        var m3_value = r.GetDictionaryMember(value, "depthCompare");
+        var m3_present = !r.Adapter.IsUndefined(m3_value);
+        var m3 = m3_present ? (string?)r.ToEnumerationValue(m3_value, "GPUCompareFunction", WebIdlHelpers<TAdapter, TValue>.Enum_GPUCompareFunction_Values) : default;
+        var m4_value = r.GetDictionaryMember(value, "depthWriteEnabled");
+        var m4_present = !r.Adapter.IsUndefined(m4_value);
+        var m4 = m4_present ? (bool?)r.ToBoolean(m4_value) : default;
+        var m5_value = r.GetDictionaryMember(value, "format");
+        if (r.Adapter.IsUndefined(m5_value)) throw r.MissingRequiredDictionaryMember("GPUDepthStencilState", "format");
+        var m5 = r.ToEnumerationValue(m5_value, "GPUTextureFormat", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureFormat_Values);
+        var m6_value = r.GetDictionaryMember(value, "stencilBack");
+        var m6 = r.Adapter.IsUndefined(m6_value) ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilFaceState)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuStencilFaceState(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuStencilFaceState(r, m6_value);
+        var m7_value = r.GetDictionaryMember(value, "stencilFront");
+        var m7 = r.Adapter.IsUndefined(m7_value) ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilFaceState)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuStencilFaceState(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuStencilFaceState(r, m7_value);
+        var m8_value = r.GetDictionaryMember(value, "stencilReadMask");
+        var m8 = r.Adapter.IsUndefined(m8_value) ? (uint)(uint)(4294967295d) : r.ToUnsignedLong(m8_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m9_value = r.GetDictionaryMember(value, "stencilWriteMask");
+        var m9 = r.Adapter.IsUndefined(m9_value) ? (uint)(uint)(4294967295d) : r.ToUnsignedLong(m9_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuDepthStencilState
+        {
+            DepthBias = m0,
+            DepthBiasClamp = m1,
+            DepthBiasSlopeScale = m2,
+            DepthCompare = m3_present ? (m3 is { } enumValue_m3 ? WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuCompareFunction(enumValue_m3) : (global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction?)null) : Defaults_WebGpu_GpuDepthStencilState.DepthCompare,
+            DepthWriteEnabled = m4_present ? m4 : Defaults_WebGpu_GpuDepthStencilState.DepthWriteEnabled,
+            Format = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureFormat(m5),
+            StencilBack = m6,
+            StencilFront = m7,
+            StencilReadMask = m8,
+            StencilWriteMask = m9,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuDeviceDescriptor ToDictionary_WebGpu_GpuDeviceDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUDeviceDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "defaultQueue");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuQueueDescriptor)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuQueueDescriptor(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuQueueDescriptor(r, m1_value);
+        var m2_value = r.GetDictionaryMember(value, "requiredFeatures");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (global::System.Collections.Generic.List<string>)new global::System.Collections.Generic.List<string>() : r.ToSequence<string>(m2_value, static (r, e) => r.ToEnumerationValue(e, "GPUFeatureName", WebIdlHelpers<TAdapter, TValue>.Enum_GPUFeatureName_Values));
+        var m3_value = r.GetDictionaryMember(value, "requiredLimits");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (global::System.Collections.Generic.List<global::System.Collections.Generic.KeyValuePair<string, ulong?>>)new global::System.Collections.Generic.List<global::System.Collections.Generic.KeyValuePair<string, ulong?>>() : r.ToRecord(m3_value, static (r, k) => r.ToDomString(k), static (r, e) => r.Adapter.IsUndefined(e) ? null : (ulong?)r.ToUnsignedLongLong(e, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange));
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuDeviceDescriptor
+        {
+            Label = m0,
+            DefaultQueue = m1,
+            RequiredFeatures = global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(m2!, e => WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuFeatureName(e))),
+            RequiredLimits = m3,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3DDict ToDictionary_WebGpu_GpuExtent3DDict(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUExtent3DDict");
+        var m0_value = r.GetDictionaryMember(value, "depthOrArrayLayers");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (uint)(uint)(1d) : r.ToUnsignedLong(m0_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m1_value = r.GetDictionaryMember(value, "height");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (uint)(uint)(1d) : r.ToUnsignedLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m2_value = r.GetDictionaryMember(value, "width");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("GPUExtent3DDict", "width");
+        var m2 = r.ToUnsignedLong(m2_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3DDict
+        {
+            DepthOrArrayLayers = m0,
+            Height = m1,
+            Width = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuExternalTextureBindingLayout ToDictionary_WebGpu_GpuExternalTextureBindingLayout(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUExternalTextureBindingLayout");
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuExternalTextureBindingLayout
+        {
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuExternalTextureDescriptor ToDictionary_WebGpu_GpuExternalTextureDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUExternalTextureDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "colorSpace");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (string)"srgb" : r.ToEnumerationValue(m1_value, "PredefinedColorSpace", WebIdlHelpers<TAdapter, TValue>.Enum_PredefinedColorSpace_Values);
+        var m2_value = r.GetDictionaryMember(value, "source");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("GPUExternalTextureDescriptor", "source");
+        var m2 = WebIdlHelpers<TAdapter, TValue>.ToUnion_87382961(r, m2_value);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuExternalTextureDescriptor
+        {
+            Label = m0,
+            ColorSpace = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_PredefinedColorSpace(m1),
+            Source = WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_WebGpu_HtmlVideoElementOrVideoFrame(r, m2),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuFragmentState ToDictionary_WebGpu_GpuFragmentState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUFragmentState");
+        var m0_value = r.GetDictionaryMember(value, "constants");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (global::System.Collections.Generic.List<global::System.Collections.Generic.KeyValuePair<string, double>>)new global::System.Collections.Generic.List<global::System.Collections.Generic.KeyValuePair<string, double>>() : r.ToRecord(m0_value, static (r, k) => r.ToUsvString(k), static (r, e) => r.ToDouble(e, restricted: true));
+        var m1_value = r.GetDictionaryMember(value, "entryPoint");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (string?)r.ToUsvString(m1_value) : default;
+        var m2_value = r.GetDictionaryMember(value, "module");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("GPUFragmentState", "module");
+        var m2 = r.ToInterface<global::Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModule>(m2_value, "GPUShaderModule");
+        var m3_value = r.GetDictionaryMember(value, "targets");
+        if (r.Adapter.IsUndefined(m3_value)) throw r.MissingRequiredDictionaryMember("GPUFragmentState", "targets");
+        var m3 = r.ToSequence<global::Meziantou.Framework.WebPlatform.WebGpu.GpuColorTargetState?>(m3_value, static (r, e) => (r.IsNullOrUndefined(e) ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuColorTargetState?)null : WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuColorTargetState(r, e)));
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuFragmentState
+        {
+            Constants = m0,
+            EntryPoint = m1_present ? m1 : Defaults_WebGpu_GpuFragmentState.EntryPoint,
+            Module = m2,
+            Targets = ((global::System.Collections.Generic.IReadOnlyList<global::Meziantou.Framework.WebPlatform.WebGpu.GpuColorTargetState>)m3!),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuMultisampleState ToDictionary_WebGpu_GpuMultisampleState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUMultisampleState");
+        var m0_value = r.GetDictionaryMember(value, "alphaToCoverageEnabled");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "count");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (uint)(uint)(1d) : r.ToUnsignedLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m2_value = r.GetDictionaryMember(value, "mask");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (uint)(uint)(4294967295d) : r.ToUnsignedLong(m2_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuMultisampleState
+        {
+            AlphaToCoverageEnabled = m0,
+            Count = m1,
+            Mask = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2DDict ToDictionary_WebGpu_GpuOrigin2DDict(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUOrigin2DDict");
+        var m0_value = r.GetDictionaryMember(value, "x");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m0_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m1_value = r.GetDictionaryMember(value, "y");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2DDict
+        {
+            X = m0,
+            Y = m1,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3DDict ToDictionary_WebGpu_GpuOrigin3DDict(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUOrigin3DDict");
+        var m0_value = r.GetDictionaryMember(value, "x");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m0_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m1_value = r.GetDictionaryMember(value, "y");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m2_value = r.GetDictionaryMember(value, "z");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m2_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3DDict
+        {
+            X = m0,
+            Y = m1,
+            Z = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineErrorInit ToDictionary_WebGpu_GpuPipelineErrorInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUPipelineErrorInit");
+        var m0_value = r.GetDictionaryMember(value, "reason");
+        if (r.Adapter.IsUndefined(m0_value)) throw r.MissingRequiredDictionaryMember("GPUPipelineErrorInit", "reason");
+        var m0 = r.ToEnumerationValue(m0_value, "GPUPipelineErrorReason", WebIdlHelpers<TAdapter, TValue>.Enum_GPUPipelineErrorReason_Values);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineErrorInit
+        {
+            Reason = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuPipelineErrorReason(m0),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutDescriptor ToDictionary_WebGpu_GpuPipelineLayoutDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUPipelineLayoutDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "bindGroupLayouts");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("GPUPipelineLayoutDescriptor", "bindGroupLayouts");
+        var m1 = r.ToSequence<global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayout?>(m1_value, static (r, e) => (r.IsNullOrUndefined(e) ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayout?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayout>(e, "GPUBindGroupLayout")));
+        var m2_value = r.GetDictionaryMember(value, "immediateSize");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m2_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutDescriptor
+        {
+            Label = m0,
+            BindGroupLayouts = ((global::System.Collections.Generic.IReadOnlyList<global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayout>)m1!),
+            ImmediateSize = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveState ToDictionary_WebGpu_GpuPrimitiveState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUPrimitiveState");
+        var m0_value = r.GetDictionaryMember(value, "cullMode");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"none" : r.ToEnumerationValue(m0_value, "GPUCullMode", WebIdlHelpers<TAdapter, TValue>.Enum_GPUCullMode_Values);
+        var m1_value = r.GetDictionaryMember(value, "frontFace");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (string)"ccw" : r.ToEnumerationValue(m1_value, "GPUFrontFace", WebIdlHelpers<TAdapter, TValue>.Enum_GPUFrontFace_Values);
+        var m2_value = r.GetDictionaryMember(value, "stripIndexFormat");
+        var m2_present = !r.Adapter.IsUndefined(m2_value);
+        var m2 = m2_present ? (string?)r.ToEnumerationValue(m2_value, "GPUIndexFormat", WebIdlHelpers<TAdapter, TValue>.Enum_GPUIndexFormat_Values) : default;
+        var m3_value = r.GetDictionaryMember(value, "topology");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (string)"triangle-list" : r.ToEnumerationValue(m3_value, "GPUPrimitiveTopology", WebIdlHelpers<TAdapter, TValue>.Enum_GPUPrimitiveTopology_Values);
+        var m4_value = r.GetDictionaryMember(value, "unclippedDepth");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (bool)false : r.ToBoolean(m4_value);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveState
+        {
+            CullMode = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuCullMode(m0),
+            FrontFace = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuFrontFace(m1),
+            StripIndexFormat = m2_present ? (m2 is { } enumValue_m2 ? WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuIndexFormat(enumValue_m2) : (global::Meziantou.Framework.WebPlatform.WebGpu.GpuIndexFormat?)null) : Defaults_WebGpu_GpuPrimitiveState.StripIndexFormat,
+            Topology = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuPrimitiveTopology(m3),
+            UnclippedDepth = m4,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuProgrammableStage ToDictionary_WebGpu_GpuProgrammableStage(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUProgrammableStage");
+        var m0_value = r.GetDictionaryMember(value, "constants");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (global::System.Collections.Generic.List<global::System.Collections.Generic.KeyValuePair<string, double>>)new global::System.Collections.Generic.List<global::System.Collections.Generic.KeyValuePair<string, double>>() : r.ToRecord(m0_value, static (r, k) => r.ToUsvString(k), static (r, e) => r.ToDouble(e, restricted: true));
+        var m1_value = r.GetDictionaryMember(value, "entryPoint");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (string?)r.ToUsvString(m1_value) : default;
+        var m2_value = r.GetDictionaryMember(value, "module");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("GPUProgrammableStage", "module");
+        var m2 = r.ToInterface<global::Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModule>(m2_value, "GPUShaderModule");
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuProgrammableStage
+        {
+            Constants = m0,
+            EntryPoint = m1_present ? m1 : Defaults_WebGpu_GpuProgrammableStage.EntryPoint,
+            Module = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuQuerySetDescriptor ToDictionary_WebGpu_GpuQuerySetDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUQuerySetDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "count");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("GPUQuerySetDescriptor", "count");
+        var m1 = r.ToUnsignedLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m2_value = r.GetDictionaryMember(value, "type");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("GPUQuerySetDescriptor", "type");
+        var m2 = r.ToEnumerationValue(m2_value, "GPUQueryType", WebIdlHelpers<TAdapter, TValue>.Enum_GPUQueryType_Values);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuQuerySetDescriptor
+        {
+            Label = m0,
+            Count = m1,
+            Type = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuQueryType(m2),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuQueueDescriptor ToDictionary_WebGpu_GpuQueueDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUQueueDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuQueueDescriptor
+        {
+            Label = m0,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderBundleDescriptor ToDictionary_WebGpu_GpuRenderBundleDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPURenderBundleDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderBundleDescriptor
+        {
+            Label = m0,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderBundleEncoderDescriptor ToDictionary_WebGpu_GpuRenderBundleEncoderDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPURenderBundleEncoderDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "colorFormats");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("GPURenderBundleEncoderDescriptor", "colorFormats");
+        var m1 = r.ToSequence<string?>(m1_value, static (r, e) => (r.IsNullOrUndefined(e) ? (string?)null : r.ToEnumerationValue(e, "GPUTextureFormat", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureFormat_Values)));
+        var m2_value = r.GetDictionaryMember(value, "depthStencilFormat");
+        var m2_present = !r.Adapter.IsUndefined(m2_value);
+        var m2 = m2_present ? (string?)r.ToEnumerationValue(m2_value, "GPUTextureFormat", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureFormat_Values) : default;
+        var m3_value = r.GetDictionaryMember(value, "sampleCount");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (uint)(uint)(1d) : r.ToUnsignedLong(m3_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m4_value = r.GetDictionaryMember(value, "depthReadOnly");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (bool)false : r.ToBoolean(m4_value);
+        var m5_value = r.GetDictionaryMember(value, "stencilReadOnly");
+        var m5 = r.Adapter.IsUndefined(m5_value) ? (bool)false : r.ToBoolean(m5_value);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderBundleEncoderDescriptor
+        {
+            Label = m0,
+            ColorFormats = global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(m1!, e => (e is { } enumValue_e ? WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureFormat(enumValue_e) : (global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat?)null))),
+            DepthStencilFormat = m2_present ? (m2 is { } enumValue_m2 ? WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureFormat(enumValue_m2) : (global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat?)null) : Defaults_WebGpu_GpuRenderBundleEncoderDescriptor.DepthStencilFormat,
+            SampleCount = m3,
+            DepthReadOnly = m4,
+            StencilReadOnly = m5,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassColorAttachment ToDictionary_WebGpu_GpuRenderPassColorAttachment(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPURenderPassColorAttachment");
+        var m0_value = r.GetDictionaryMember(value, "clearValue");
+        var m0_present = !r.Adapter.IsUndefined(m0_value);
+        var m0 = m0_present ? (object?)WebIdlHelpers<TAdapter, TValue>.ToUnion_01f76287(r, m0_value) : default;
+        var m1_value = r.GetDictionaryMember(value, "depthSlice");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (uint?)r.ToUnsignedLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange) : default;
+        var m2_value = r.GetDictionaryMember(value, "loadOp");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("GPURenderPassColorAttachment", "loadOp");
+        var m2 = r.ToEnumerationValue(m2_value, "GPULoadOp", WebIdlHelpers<TAdapter, TValue>.Enum_GPULoadOp_Values);
+        var m3_value = r.GetDictionaryMember(value, "resolveTarget");
+        var m3_present = !r.Adapter.IsUndefined(m3_value);
+        var m3 = m3_present ? (object?)WebIdlHelpers<TAdapter, TValue>.ToUnion_0bd05d7d(r, m3_value) : default;
+        var m4_value = r.GetDictionaryMember(value, "storeOp");
+        if (r.Adapter.IsUndefined(m4_value)) throw r.MissingRequiredDictionaryMember("GPURenderPassColorAttachment", "storeOp");
+        var m4 = r.ToEnumerationValue(m4_value, "GPUStoreOp", WebIdlHelpers<TAdapter, TValue>.Enum_GPUStoreOp_Values);
+        var m5_value = r.GetDictionaryMember(value, "view");
+        if (r.Adapter.IsUndefined(m5_value)) throw r.MissingRequiredDictionaryMember("GPURenderPassColorAttachment", "view");
+        var m5 = WebIdlHelpers<TAdapter, TValue>.ToUnion_0bd05d7d(r, m5_value);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassColorAttachment
+        {
+            ClearValue = m0_present ? (m0 is null ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuColor?)null : WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_WebGpu_GpuColor(r, m0)) : Defaults_WebGpu_GpuRenderPassColorAttachment.ClearValue,
+            DepthSlice = m1_present ? m1 : Defaults_WebGpu_GpuRenderPassColorAttachment.DepthSlice,
+            LoadOp = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuLoadOp(m2),
+            ResolveTarget = m3_present ? (m3 is null ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureOrTextureView?)null : WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_WebGpu_GpuTextureOrTextureView(r, m3)) : Defaults_WebGpu_GpuRenderPassColorAttachment.ResolveTarget,
+            StoreOp = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuStoreOp(m4),
+            View = WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_WebGpu_GpuTextureOrTextureView(r, m5),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassDepthStencilAttachment ToDictionary_WebGpu_GpuRenderPassDepthStencilAttachment(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPURenderPassDepthStencilAttachment");
+        var m0_value = r.GetDictionaryMember(value, "depthClearValue");
+        var m0_present = !r.Adapter.IsUndefined(m0_value);
+        var m0 = m0_present ? (float?)r.ToFloat(m0_value, restricted: true) : default;
+        var m1_value = r.GetDictionaryMember(value, "depthLoadOp");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (string?)r.ToEnumerationValue(m1_value, "GPULoadOp", WebIdlHelpers<TAdapter, TValue>.Enum_GPULoadOp_Values) : default;
+        var m2_value = r.GetDictionaryMember(value, "depthReadOnly");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "depthStoreOp");
+        var m3_present = !r.Adapter.IsUndefined(m3_value);
+        var m3 = m3_present ? (string?)r.ToEnumerationValue(m3_value, "GPUStoreOp", WebIdlHelpers<TAdapter, TValue>.Enum_GPUStoreOp_Values) : default;
+        var m4_value = r.GetDictionaryMember(value, "stencilClearValue");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m4_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m5_value = r.GetDictionaryMember(value, "stencilLoadOp");
+        var m5_present = !r.Adapter.IsUndefined(m5_value);
+        var m5 = m5_present ? (string?)r.ToEnumerationValue(m5_value, "GPULoadOp", WebIdlHelpers<TAdapter, TValue>.Enum_GPULoadOp_Values) : default;
+        var m6_value = r.GetDictionaryMember(value, "stencilReadOnly");
+        var m6 = r.Adapter.IsUndefined(m6_value) ? (bool)false : r.ToBoolean(m6_value);
+        var m7_value = r.GetDictionaryMember(value, "stencilStoreOp");
+        var m7_present = !r.Adapter.IsUndefined(m7_value);
+        var m7 = m7_present ? (string?)r.ToEnumerationValue(m7_value, "GPUStoreOp", WebIdlHelpers<TAdapter, TValue>.Enum_GPUStoreOp_Values) : default;
+        var m8_value = r.GetDictionaryMember(value, "view");
+        if (r.Adapter.IsUndefined(m8_value)) throw r.MissingRequiredDictionaryMember("GPURenderPassDepthStencilAttachment", "view");
+        var m8 = WebIdlHelpers<TAdapter, TValue>.ToUnion_0bd05d7d(r, m8_value);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassDepthStencilAttachment
+        {
+            DepthClearValue = m0_present ? m0 : Defaults_WebGpu_GpuRenderPassDepthStencilAttachment.DepthClearValue,
+            DepthLoadOp = m1_present ? (m1 is { } enumValue_m1 ? WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuLoadOp(enumValue_m1) : (global::Meziantou.Framework.WebPlatform.WebGpu.GpuLoadOp?)null) : Defaults_WebGpu_GpuRenderPassDepthStencilAttachment.DepthLoadOp,
+            DepthReadOnly = m2,
+            DepthStoreOp = m3_present ? (m3 is { } enumValue_m3 ? WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuStoreOp(enumValue_m3) : (global::Meziantou.Framework.WebPlatform.WebGpu.GpuStoreOp?)null) : Defaults_WebGpu_GpuRenderPassDepthStencilAttachment.DepthStoreOp,
+            StencilClearValue = m4,
+            StencilLoadOp = m5_present ? (m5 is { } enumValue_m5 ? WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuLoadOp(enumValue_m5) : (global::Meziantou.Framework.WebPlatform.WebGpu.GpuLoadOp?)null) : Defaults_WebGpu_GpuRenderPassDepthStencilAttachment.StencilLoadOp,
+            StencilReadOnly = m6,
+            StencilStoreOp = m7_present ? (m7 is { } enumValue_m7 ? WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuStoreOp(enumValue_m7) : (global::Meziantou.Framework.WebPlatform.WebGpu.GpuStoreOp?)null) : Defaults_WebGpu_GpuRenderPassDepthStencilAttachment.StencilStoreOp,
+            View = WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_WebGpu_GpuTextureOrTextureView(r, m8),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassDescriptor ToDictionary_WebGpu_GpuRenderPassDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPURenderPassDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "colorAttachments");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("GPURenderPassDescriptor", "colorAttachments");
+        var m1 = r.ToSequence<global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassColorAttachment?>(m1_value, static (r, e) => (r.IsNullOrUndefined(e) ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassColorAttachment?)null : WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuRenderPassColorAttachment(r, e)));
+        var m2_value = r.GetDictionaryMember(value, "depthStencilAttachment");
+        var m2_present = !r.Adapter.IsUndefined(m2_value);
+        var m2 = m2_present ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassDepthStencilAttachment?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuRenderPassDepthStencilAttachment(r, m2_value) : default;
+        var m3_value = r.GetDictionaryMember(value, "maxDrawCount");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (ulong)(ulong)(50000000d) : r.ToUnsignedLongLong(m3_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m4_value = r.GetDictionaryMember(value, "occlusionQuerySet");
+        var m4_present = !r.Adapter.IsUndefined(m4_value);
+        var m4 = m4_present ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuQuerySet?)r.ToInterface<global::Meziantou.Framework.WebPlatform.WebGpu.GpuQuerySet>(m4_value, "GPUQuerySet") : default;
+        var m5_value = r.GetDictionaryMember(value, "timestampWrites");
+        var m5_present = !r.Adapter.IsUndefined(m5_value);
+        var m5 = m5_present ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassTimestampWrites?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuRenderPassTimestampWrites(r, m5_value) : default;
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassDescriptor
+        {
+            Label = m0,
+            ColorAttachments = ((global::System.Collections.Generic.IReadOnlyList<global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassColorAttachment>)m1!),
+            DepthStencilAttachment = m2_present ? m2 : Defaults_WebGpu_GpuRenderPassDescriptor.DepthStencilAttachment,
+            MaxDrawCount = m3,
+            OcclusionQuerySet = m4_present ? m4 : Defaults_WebGpu_GpuRenderPassDescriptor.OcclusionQuerySet,
+            TimestampWrites = m5_present ? m5 : Defaults_WebGpu_GpuRenderPassDescriptor.TimestampWrites,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassTimestampWrites ToDictionary_WebGpu_GpuRenderPassTimestampWrites(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPURenderPassTimestampWrites");
+        var m0_value = r.GetDictionaryMember(value, "beginningOfPassWriteIndex");
+        var m0_present = !r.Adapter.IsUndefined(m0_value);
+        var m0 = m0_present ? (uint?)r.ToUnsignedLong(m0_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange) : default;
+        var m1_value = r.GetDictionaryMember(value, "endOfPassWriteIndex");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (uint?)r.ToUnsignedLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange) : default;
+        var m2_value = r.GetDictionaryMember(value, "querySet");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("GPURenderPassTimestampWrites", "querySet");
+        var m2 = r.ToInterface<global::Meziantou.Framework.WebPlatform.WebGpu.GpuQuerySet>(m2_value, "GPUQuerySet");
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassTimestampWrites
+        {
+            BeginningOfPassWriteIndex = m0_present ? m0 : Defaults_WebGpu_GpuRenderPassTimestampWrites.BeginningOfPassWriteIndex,
+            EndOfPassWriteIndex = m1_present ? m1 : Defaults_WebGpu_GpuRenderPassTimestampWrites.EndOfPassWriteIndex,
+            QuerySet = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPipelineDescriptor ToDictionary_WebGpu_GpuRenderPipelineDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPURenderPipelineDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "layout");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("GPURenderPipelineDescriptor", "layout");
+        var m1 = WebIdlHelpers<TAdapter, TValue>.ToUnion_77bc3d53(r, m1_value);
+        var m2_value = r.GetDictionaryMember(value, "depthStencil");
+        var m2_present = !r.Adapter.IsUndefined(m2_value);
+        var m2 = m2_present ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuDepthStencilState?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuDepthStencilState(r, m2_value) : default;
+        var m3_value = r.GetDictionaryMember(value, "fragment");
+        var m3_present = !r.Adapter.IsUndefined(m3_value);
+        var m3 = m3_present ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuFragmentState?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuFragmentState(r, m3_value) : default;
+        var m4_value = r.GetDictionaryMember(value, "multisample");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuMultisampleState)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuMultisampleState(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuMultisampleState(r, m4_value);
+        var m5_value = r.GetDictionaryMember(value, "primitive");
+        var m5 = r.Adapter.IsUndefined(m5_value) ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveState)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuPrimitiveState(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuPrimitiveState(r, m5_value);
+        var m6_value = r.GetDictionaryMember(value, "vertex");
+        if (r.Adapter.IsUndefined(m6_value)) throw r.MissingRequiredDictionaryMember("GPURenderPipelineDescriptor", "vertex");
+        var m6 = WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuVertexState(r, m6_value);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPipelineDescriptor
+        {
+            Label = m0,
+            Layout = WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_WebGpu_GpuPipelineLayoutOrAutoLayoutMode(r, m1),
+            DepthStencil = m2_present ? m2 : Defaults_WebGpu_GpuRenderPipelineDescriptor.DepthStencil,
+            Fragment = m3_present ? m3 : Defaults_WebGpu_GpuRenderPipelineDescriptor.Fragment,
+            Multisample = m4,
+            Primitive = m5,
+            Vertex = m6,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuRequestAdapterOptions ToDictionary_WebGpu_GpuRequestAdapterOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPURequestAdapterOptions");
+        var m0_value = r.GetDictionaryMember(value, "featureLevel");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"core" : r.ToDomString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "forceFallbackAdapter");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "powerPreference");
+        var m2_present = !r.Adapter.IsUndefined(m2_value);
+        var m2 = m2_present ? (string?)r.ToEnumerationValue(m2_value, "GPUPowerPreference", WebIdlHelpers<TAdapter, TValue>.Enum_GPUPowerPreference_Values) : default;
+        var m3_value = r.GetDictionaryMember(value, "xrCompatible");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (bool)false : r.ToBoolean(m3_value);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuRequestAdapterOptions
+        {
+            FeatureLevel = m0,
+            ForceFallbackAdapter = m1,
+            PowerPreference = m2_present ? (m2 is { } enumValue_m2 ? WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuPowerPreference(enumValue_m2) : (global::Meziantou.Framework.WebPlatform.WebGpu.GpuPowerPreference?)null) : Defaults_WebGpu_GpuRequestAdapterOptions.PowerPreference,
+            XrCompatible = m3,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerBindingLayout ToDictionary_WebGpu_GpuSamplerBindingLayout(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUSamplerBindingLayout");
+        var m0_value = r.GetDictionaryMember(value, "type");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"filtering" : r.ToEnumerationValue(m0_value, "GPUSamplerBindingType", WebIdlHelpers<TAdapter, TValue>.Enum_GPUSamplerBindingType_Values);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerBindingLayout
+        {
+            Type = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuSamplerBindingType(m0),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerDescriptor ToDictionary_WebGpu_GpuSamplerDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUSamplerDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "addressModeU");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (string)"clamp-to-edge" : r.ToEnumerationValue(m1_value, "GPUAddressMode", WebIdlHelpers<TAdapter, TValue>.Enum_GPUAddressMode_Values);
+        var m2_value = r.GetDictionaryMember(value, "addressModeV");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (string)"clamp-to-edge" : r.ToEnumerationValue(m2_value, "GPUAddressMode", WebIdlHelpers<TAdapter, TValue>.Enum_GPUAddressMode_Values);
+        var m3_value = r.GetDictionaryMember(value, "addressModeW");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (string)"clamp-to-edge" : r.ToEnumerationValue(m3_value, "GPUAddressMode", WebIdlHelpers<TAdapter, TValue>.Enum_GPUAddressMode_Values);
+        var m4_value = r.GetDictionaryMember(value, "compare");
+        var m4_present = !r.Adapter.IsUndefined(m4_value);
+        var m4 = m4_present ? (string?)r.ToEnumerationValue(m4_value, "GPUCompareFunction", WebIdlHelpers<TAdapter, TValue>.Enum_GPUCompareFunction_Values) : default;
+        var m5_value = r.GetDictionaryMember(value, "lodMaxClamp");
+        var m5 = r.Adapter.IsUndefined(m5_value) ? (float)(float)(32d) : r.ToFloat(m5_value, restricted: true);
+        var m6_value = r.GetDictionaryMember(value, "lodMinClamp");
+        var m6 = r.Adapter.IsUndefined(m6_value) ? (float)(float)(0d) : r.ToFloat(m6_value, restricted: true);
+        var m7_value = r.GetDictionaryMember(value, "magFilter");
+        var m7 = r.Adapter.IsUndefined(m7_value) ? (string)"nearest" : r.ToEnumerationValue(m7_value, "GPUFilterMode", WebIdlHelpers<TAdapter, TValue>.Enum_GPUFilterMode_Values);
+        var m8_value = r.GetDictionaryMember(value, "maxAnisotropy");
+        var m8 = r.Adapter.IsUndefined(m8_value) ? (ushort)(ushort)(1d) : r.ToUnsignedShort(m8_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.Clamp);
+        var m9_value = r.GetDictionaryMember(value, "minFilter");
+        var m9 = r.Adapter.IsUndefined(m9_value) ? (string)"nearest" : r.ToEnumerationValue(m9_value, "GPUFilterMode", WebIdlHelpers<TAdapter, TValue>.Enum_GPUFilterMode_Values);
+        var m10_value = r.GetDictionaryMember(value, "mipmapFilter");
+        var m10 = r.Adapter.IsUndefined(m10_value) ? (string)"nearest" : r.ToEnumerationValue(m10_value, "GPUMipmapFilterMode", WebIdlHelpers<TAdapter, TValue>.Enum_GPUMipmapFilterMode_Values);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerDescriptor
+        {
+            Label = m0,
+            AddressModeU = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuAddressMode(m1),
+            AddressModeV = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuAddressMode(m2),
+            AddressModeW = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuAddressMode(m3),
+            Compare = m4_present ? (m4 is { } enumValue_m4 ? WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuCompareFunction(enumValue_m4) : (global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction?)null) : Defaults_WebGpu_GpuSamplerDescriptor.Compare,
+            LodMaxClamp = m5,
+            LodMinClamp = m6,
+            MagFilter = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuFilterMode(m7),
+            MaxAnisotropy = m8,
+            MinFilter = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuFilterMode(m9),
+            MipmapFilter = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuMipmapFilterMode(m10),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModuleCompilationHint ToDictionary_WebGpu_GpuShaderModuleCompilationHint(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUShaderModuleCompilationHint");
+        var m0_value = r.GetDictionaryMember(value, "entryPoint");
+        if (r.Adapter.IsUndefined(m0_value)) throw r.MissingRequiredDictionaryMember("GPUShaderModuleCompilationHint", "entryPoint");
+        var m0 = r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "layout");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (object?)WebIdlHelpers<TAdapter, TValue>.ToUnion_77bc3d53(r, m1_value) : default;
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModuleCompilationHint
+        {
+            EntryPoint = m0,
+            Layout = m1_present ? (m1 is null ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutOrAutoLayoutMode?)null : WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_WebGpu_GpuPipelineLayoutOrAutoLayoutMode(r, m1)) : Defaults_WebGpu_GpuShaderModuleCompilationHint.Layout,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModuleDescriptor ToDictionary_WebGpu_GpuShaderModuleDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUShaderModuleDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "code");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("GPUShaderModuleDescriptor", "code");
+        var m1 = r.ToUsvString(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "compilationHints");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModuleCompilationHint>)new global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModuleCompilationHint>() : r.ToSequence<global::Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModuleCompilationHint>(m2_value, static (r, e) => WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuShaderModuleCompilationHint(r, e));
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModuleDescriptor
+        {
+            Label = m0,
+            Code = m1,
+            CompilationHints = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilFaceState ToDictionary_WebGpu_GpuStencilFaceState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUStencilFaceState");
+        var m0_value = r.GetDictionaryMember(value, "compare");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"always" : r.ToEnumerationValue(m0_value, "GPUCompareFunction", WebIdlHelpers<TAdapter, TValue>.Enum_GPUCompareFunction_Values);
+        var m1_value = r.GetDictionaryMember(value, "depthFailOp");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (string)"keep" : r.ToEnumerationValue(m1_value, "GPUStencilOperation", WebIdlHelpers<TAdapter, TValue>.Enum_GPUStencilOperation_Values);
+        var m2_value = r.GetDictionaryMember(value, "failOp");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (string)"keep" : r.ToEnumerationValue(m2_value, "GPUStencilOperation", WebIdlHelpers<TAdapter, TValue>.Enum_GPUStencilOperation_Values);
+        var m3_value = r.GetDictionaryMember(value, "passOp");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (string)"keep" : r.ToEnumerationValue(m3_value, "GPUStencilOperation", WebIdlHelpers<TAdapter, TValue>.Enum_GPUStencilOperation_Values);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilFaceState
+        {
+            Compare = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuCompareFunction(m0),
+            DepthFailOp = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuStencilOperation(m1),
+            FailOp = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuStencilOperation(m2),
+            PassOp = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuStencilOperation(m3),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuStorageTextureBindingLayout ToDictionary_WebGpu_GpuStorageTextureBindingLayout(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUStorageTextureBindingLayout");
+        var m0_value = r.GetDictionaryMember(value, "access");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"write-only" : r.ToEnumerationValue(m0_value, "GPUStorageTextureAccess", WebIdlHelpers<TAdapter, TValue>.Enum_GPUStorageTextureAccess_Values);
+        var m1_value = r.GetDictionaryMember(value, "format");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("GPUStorageTextureBindingLayout", "format");
+        var m1 = r.ToEnumerationValue(m1_value, "GPUTextureFormat", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureFormat_Values);
+        var m2_value = r.GetDictionaryMember(value, "viewDimension");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (string)"2d" : r.ToEnumerationValue(m2_value, "GPUTextureViewDimension", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureViewDimension_Values);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuStorageTextureBindingLayout
+        {
+            Access = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuStorageTextureAccess(m0),
+            Format = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureFormat(m1),
+            ViewDimension = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureViewDimension(m2),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyBufferInfo ToDictionary_WebGpu_GpuTexelCopyBufferInfo(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUTexelCopyBufferInfo");
+        var m0_value = r.GetDictionaryMember(value, "bytesPerRow");
+        var m0_present = !r.Adapter.IsUndefined(m0_value);
+        var m0 = m0_present ? (uint?)r.ToUnsignedLong(m0_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange) : default;
+        var m1_value = r.GetDictionaryMember(value, "offset");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (ulong)(ulong)(0d) : r.ToUnsignedLongLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m2_value = r.GetDictionaryMember(value, "rowsPerImage");
+        var m2_present = !r.Adapter.IsUndefined(m2_value);
+        var m2 = m2_present ? (uint?)r.ToUnsignedLong(m2_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange) : default;
+        var m3_value = r.GetDictionaryMember(value, "buffer");
+        if (r.Adapter.IsUndefined(m3_value)) throw r.MissingRequiredDictionaryMember("GPUTexelCopyBufferInfo", "buffer");
+        var m3 = r.ToInterface<global::Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer>(m3_value, "GPUBuffer");
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyBufferInfo
+        {
+            BytesPerRow = m0_present ? m0 : Defaults_WebGpu_GpuTexelCopyBufferInfo.BytesPerRow,
+            Offset = m1,
+            RowsPerImage = m2_present ? m2 : Defaults_WebGpu_GpuTexelCopyBufferInfo.RowsPerImage,
+            Buffer = m3,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyBufferLayout ToDictionary_WebGpu_GpuTexelCopyBufferLayout(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUTexelCopyBufferLayout");
+        var m0_value = r.GetDictionaryMember(value, "bytesPerRow");
+        var m0_present = !r.Adapter.IsUndefined(m0_value);
+        var m0 = m0_present ? (uint?)r.ToUnsignedLong(m0_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange) : default;
+        var m1_value = r.GetDictionaryMember(value, "offset");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (ulong)(ulong)(0d) : r.ToUnsignedLongLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m2_value = r.GetDictionaryMember(value, "rowsPerImage");
+        var m2_present = !r.Adapter.IsUndefined(m2_value);
+        var m2 = m2_present ? (uint?)r.ToUnsignedLong(m2_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange) : default;
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyBufferLayout
+        {
+            BytesPerRow = m0_present ? m0 : Defaults_WebGpu_GpuTexelCopyBufferLayout.BytesPerRow,
+            Offset = m1,
+            RowsPerImage = m2_present ? m2 : Defaults_WebGpu_GpuTexelCopyBufferLayout.RowsPerImage,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyTextureInfo ToDictionary_WebGpu_GpuTexelCopyTextureInfo(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUTexelCopyTextureInfo");
+        var m0_value = r.GetDictionaryMember(value, "aspect");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"all" : r.ToEnumerationValue(m0_value, "GPUTextureAspect", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureAspect_Values);
+        var m1_value = r.GetDictionaryMember(value, "mipLevel");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m2_value = r.GetDictionaryMember(value, "origin");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (object?)WebIdlHelpers<TAdapter, TValue>.ToUnion_4913f65d(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToUnion_4913f65d(r, m2_value);
+        var m3_value = r.GetDictionaryMember(value, "texture");
+        if (r.Adapter.IsUndefined(m3_value)) throw r.MissingRequiredDictionaryMember("GPUTexelCopyTextureInfo", "texture");
+        var m3 = r.ToInterface<global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexture>(m3_value, "GPUTexture");
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyTextureInfo
+        {
+            Aspect = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureAspect(m0),
+            MipLevel = m1,
+            Origin = (m2 is null ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3D?)null : WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_WebGpu_GpuOrigin3D(r, m2)),
+            Texture = m3,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureBindingLayout ToDictionary_WebGpu_GpuTextureBindingLayout(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUTextureBindingLayout");
+        var m0_value = r.GetDictionaryMember(value, "multisampled");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "sampleType");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (string)"float" : r.ToEnumerationValue(m1_value, "GPUTextureSampleType", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureSampleType_Values);
+        var m2_value = r.GetDictionaryMember(value, "viewDimension");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (string)"2d" : r.ToEnumerationValue(m2_value, "GPUTextureViewDimension", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureViewDimension_Values);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureBindingLayout
+        {
+            Multisampled = m0,
+            SampleType = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureSampleType(m1),
+            ViewDimension = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureViewDimension(m2),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureDescriptor ToDictionary_WebGpu_GpuTextureDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUTextureDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "dimension");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (string)"2d" : r.ToEnumerationValue(m1_value, "GPUTextureDimension", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureDimension_Values);
+        var m2_value = r.GetDictionaryMember(value, "format");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("GPUTextureDescriptor", "format");
+        var m2 = r.ToEnumerationValue(m2_value, "GPUTextureFormat", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureFormat_Values);
+        var m3_value = r.GetDictionaryMember(value, "mipLevelCount");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (uint)(uint)(1d) : r.ToUnsignedLong(m3_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m4_value = r.GetDictionaryMember(value, "sampleCount");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (uint)(uint)(1d) : r.ToUnsignedLong(m4_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m5_value = r.GetDictionaryMember(value, "size");
+        if (r.Adapter.IsUndefined(m5_value)) throw r.MissingRequiredDictionaryMember("GPUTextureDescriptor", "size");
+        var m5 = WebIdlHelpers<TAdapter, TValue>.ToUnion_a192fc3b(r, m5_value);
+        var m6_value = r.GetDictionaryMember(value, "textureBindingViewDimension");
+        var m6_present = !r.Adapter.IsUndefined(m6_value);
+        var m6 = m6_present ? (string?)r.ToEnumerationValue(m6_value, "GPUTextureViewDimension", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureViewDimension_Values) : default;
+        var m7_value = r.GetDictionaryMember(value, "usage");
+        if (r.Adapter.IsUndefined(m7_value)) throw r.MissingRequiredDictionaryMember("GPUTextureDescriptor", "usage");
+        var m7 = r.ToUnsignedLong(m7_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m8_value = r.GetDictionaryMember(value, "viewFormats");
+        var m8 = r.Adapter.IsUndefined(m8_value) ? (global::System.Collections.Generic.List<string>)new global::System.Collections.Generic.List<string>() : r.ToSequence<string>(m8_value, static (r, e) => r.ToEnumerationValue(e, "GPUTextureFormat", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureFormat_Values));
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureDescriptor
+        {
+            Label = m0,
+            Dimension = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureDimension(m1),
+            Format = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureFormat(m2),
+            MipLevelCount = m3,
+            SampleCount = m4,
+            Size = WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_WebGpu_GpuExtent3D(r, m5),
+            TextureBindingViewDimension = m6_present ? (m6 is { } enumValue_m6 ? WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureViewDimension(enumValue_m6) : (global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension?)null) : Defaults_WebGpu_GpuTextureDescriptor.TextureBindingViewDimension,
+            Usage = m7,
+            ViewFormats = global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(m8!, e => WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureFormat(e))),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDescriptor ToDictionary_WebGpu_GpuTextureViewDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUTextureViewDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "arrayLayerCount");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (uint?)r.ToUnsignedLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange) : default;
+        var m2_value = r.GetDictionaryMember(value, "aspect");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (string)"all" : r.ToEnumerationValue(m2_value, "GPUTextureAspect", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureAspect_Values);
+        var m3_value = r.GetDictionaryMember(value, "baseArrayLayer");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m3_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m4_value = r.GetDictionaryMember(value, "baseMipLevel");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m4_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m5_value = r.GetDictionaryMember(value, "dimension");
+        var m5_present = !r.Adapter.IsUndefined(m5_value);
+        var m5 = m5_present ? (string?)r.ToEnumerationValue(m5_value, "GPUTextureViewDimension", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureViewDimension_Values) : default;
+        var m6_value = r.GetDictionaryMember(value, "format");
+        var m6_present = !r.Adapter.IsUndefined(m6_value);
+        var m6 = m6_present ? (string?)r.ToEnumerationValue(m6_value, "GPUTextureFormat", WebIdlHelpers<TAdapter, TValue>.Enum_GPUTextureFormat_Values) : default;
+        var m7_value = r.GetDictionaryMember(value, "mipLevelCount");
+        var m7_present = !r.Adapter.IsUndefined(m7_value);
+        var m7 = m7_present ? (uint?)r.ToUnsignedLong(m7_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange) : default;
+        var m8_value = r.GetDictionaryMember(value, "swizzle");
+        var m8 = r.Adapter.IsUndefined(m8_value) ? (string)"rgba" : r.ToDomString(m8_value);
+        var m9_value = r.GetDictionaryMember(value, "usage");
+        var m9 = r.Adapter.IsUndefined(m9_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m9_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDescriptor
+        {
+            Label = m0,
+            ArrayLayerCount = m1_present ? m1 : Defaults_WebGpu_GpuTextureViewDescriptor.ArrayLayerCount,
+            Aspect = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureAspect(m2),
+            BaseArrayLayer = m3,
+            BaseMipLevel = m4,
+            Dimension = m5_present ? (m5 is { } enumValue_m5 ? WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureViewDimension(enumValue_m5) : (global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension?)null) : Defaults_WebGpu_GpuTextureViewDescriptor.Dimension,
+            Format = m6_present ? (m6 is { } enumValue_m6 ? WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuTextureFormat(enumValue_m6) : (global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat?)null) : Defaults_WebGpu_GpuTextureViewDescriptor.Format,
+            MipLevelCount = m7_present ? m7 : Defaults_WebGpu_GpuTextureViewDescriptor.MipLevelCount,
+            Swizzle = m8,
+            Usage = m9,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuUncapturedErrorEventInit ToDictionary_WebGpu_GpuUncapturedErrorEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUUncapturedErrorEventInit");
+        var m0_value = r.GetDictionaryMember(value, "bubbles");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "cancelable");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "composed");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "error");
+        if (r.Adapter.IsUndefined(m3_value)) throw r.MissingRequiredDictionaryMember("GPUUncapturedErrorEventInit", "error");
+        var m3 = r.ToInterface<global::Meziantou.Framework.WebPlatform.WebGpu.GpuError>(m3_value, "GPUError");
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuUncapturedErrorEventInit
+        {
+            Bubbles = m0,
+            Cancelable = m1,
+            Composed = m2,
+            Error = m3,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexAttribute ToDictionary_WebGpu_GpuVertexAttribute(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUVertexAttribute");
+        var m0_value = r.GetDictionaryMember(value, "format");
+        if (r.Adapter.IsUndefined(m0_value)) throw r.MissingRequiredDictionaryMember("GPUVertexAttribute", "format");
+        var m0 = r.ToEnumerationValue(m0_value, "GPUVertexFormat", WebIdlHelpers<TAdapter, TValue>.Enum_GPUVertexFormat_Values);
+        var m1_value = r.GetDictionaryMember(value, "offset");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("GPUVertexAttribute", "offset");
+        var m1 = r.ToUnsignedLongLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m2_value = r.GetDictionaryMember(value, "shaderLocation");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("GPUVertexAttribute", "shaderLocation");
+        var m2 = r.ToUnsignedLong(m2_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexAttribute
+        {
+            Format = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuVertexFormat(m0),
+            Offset = m1,
+            ShaderLocation = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexBufferLayout ToDictionary_WebGpu_GpuVertexBufferLayout(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUVertexBufferLayout");
+        var m0_value = r.GetDictionaryMember(value, "arrayStride");
+        if (r.Adapter.IsUndefined(m0_value)) throw r.MissingRequiredDictionaryMember("GPUVertexBufferLayout", "arrayStride");
+        var m0 = r.ToUnsignedLongLong(m0_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m1_value = r.GetDictionaryMember(value, "attributes");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("GPUVertexBufferLayout", "attributes");
+        var m1 = r.ToSequence<global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexAttribute>(m1_value, static (r, e) => WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuVertexAttribute(r, e));
+        var m2_value = r.GetDictionaryMember(value, "stepMode");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (string)"vertex" : r.ToEnumerationValue(m2_value, "GPUVertexStepMode", WebIdlHelpers<TAdapter, TValue>.Enum_GPUVertexStepMode_Values);
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexBufferLayout
+        {
+            ArrayStride = m0,
+            Attributes = m1,
+            StepMode = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuVertexStepMode(m2),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexState ToDictionary_WebGpu_GpuVertexState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "GPUVertexState");
+        var m0_value = r.GetDictionaryMember(value, "constants");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (global::System.Collections.Generic.List<global::System.Collections.Generic.KeyValuePair<string, double>>)new global::System.Collections.Generic.List<global::System.Collections.Generic.KeyValuePair<string, double>>() : r.ToRecord(m0_value, static (r, k) => r.ToUsvString(k), static (r, e) => r.ToDouble(e, restricted: true));
+        var m1_value = r.GetDictionaryMember(value, "entryPoint");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (string?)r.ToUsvString(m1_value) : default;
+        var m2_value = r.GetDictionaryMember(value, "module");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("GPUVertexState", "module");
+        var m2 = r.ToInterface<global::Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModule>(m2_value, "GPUShaderModule");
+        var m3_value = r.GetDictionaryMember(value, "buffers");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexBufferLayout?>)new global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexBufferLayout?>() : r.ToSequence<global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexBufferLayout?>(m3_value, static (r, e) => (r.IsNullOrUndefined(e) ? (global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexBufferLayout?)null : WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuVertexBufferLayout(r, e)));
+        return new global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexState
+        {
+            Constants = m0,
+            EntryPoint = m1_present ? m1 : Defaults_WebGpu_GpuVertexState.EntryPoint,
+            Module = m2,
+            Buffers = ((global::System.Collections.Generic.IReadOnlyList<global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexBufferLayout>)m3!),
+        };
+    }
+
     internal static global::Meziantou.Framework.WebPlatform.Animations.CompositeOperation ToEnum_Animations_CompositeOperation(string value) => value switch
     {
         "replace" => global::Meziantou.Framework.WebPlatform.Animations.CompositeOperation.Replace,
@@ -19577,6 +21956,425 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
     };
 
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuAddressMode ToEnum_WebGpu_GpuAddressMode(string value) => value switch
+    {
+        "clamp-to-edge" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuAddressMode.ClampToEdge,
+        "repeat" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuAddressMode.Repeat,
+        "mirror-repeat" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuAddressMode.MirrorRepeat,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuAutoLayoutMode ToEnum_WebGpu_GpuAutoLayoutMode(string value) => value switch
+    {
+        "auto" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuAutoLayoutMode.Auto,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor ToEnum_WebGpu_GpuBlendFactor(string value) => value switch
+    {
+        "zero" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.Zero,
+        "one" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.One,
+        "src" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.Src,
+        "one-minus-src" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.OneMinusSrc,
+        "src-alpha" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.SrcAlpha,
+        "one-minus-src-alpha" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.OneMinusSrcAlpha,
+        "dst" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.Dst,
+        "one-minus-dst" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.OneMinusDst,
+        "dst-alpha" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.DstAlpha,
+        "one-minus-dst-alpha" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.OneMinusDstAlpha,
+        "src-alpha-saturated" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.SrcAlphaSaturated,
+        "constant" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.Constant,
+        "one-minus-constant" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.OneMinusConstant,
+        "src1" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.Src1,
+        "one-minus-src1" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.OneMinusSrc1,
+        "src1-alpha" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.Src1Alpha,
+        "one-minus-src1-alpha" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor.OneMinusSrc1Alpha,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendOperation ToEnum_WebGpu_GpuBlendOperation(string value) => value switch
+    {
+        "add" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendOperation.Add,
+        "subtract" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendOperation.Subtract,
+        "reverse-subtract" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendOperation.ReverseSubtract,
+        "min" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendOperation.Min,
+        "max" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendOperation.Max,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBindingType ToEnum_WebGpu_GpuBufferBindingType(string value) => value switch
+    {
+        "uniform" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBindingType.Uniform,
+        "storage" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBindingType.Storage,
+        "read-only-storage" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBindingType.ReadOnlyStorage,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuCanvasAlphaMode ToEnum_WebGpu_GpuCanvasAlphaMode(string value) => value switch
+    {
+        "opaque" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuCanvasAlphaMode.Opaque,
+        "premultiplied" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuCanvasAlphaMode.Premultiplied,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction ToEnum_WebGpu_GpuCompareFunction(string value) => value switch
+    {
+        "never" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction.Never,
+        "less" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction.Less,
+        "equal" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction.Equal,
+        "less-equal" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction.LessEqual,
+        "greater" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction.Greater,
+        "not-equal" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction.NotEqual,
+        "greater-equal" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction.GreaterEqual,
+        "always" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction.Always,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuCullMode ToEnum_WebGpu_GpuCullMode(string value) => value switch
+    {
+        "none" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuCullMode.None,
+        "front" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuCullMode.Front,
+        "back" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuCullMode.Back,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuErrorFilter ToEnum_WebGpu_GpuErrorFilter(string value) => value switch
+    {
+        "validation" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuErrorFilter.Validation,
+        "out-of-memory" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuErrorFilter.OutOfMemory,
+        "internal" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuErrorFilter.Internal,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName ToEnum_WebGpu_GpuFeatureName(string value) => value switch
+    {
+        "core-features-and-limits" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.CoreFeaturesAndLimits,
+        "depth-clip-control" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.DepthClipControl,
+        "depth32float-stencil8" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.Depth32floatStencil8,
+        "texture-compression-bc" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TextureCompressionBc,
+        "texture-compression-bc-sliced-3d" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TextureCompressionBcSliced3d,
+        "texture-compression-etc2" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TextureCompressionEtc2,
+        "texture-compression-astc" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TextureCompressionAstc,
+        "texture-compression-astc-sliced-3d" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TextureCompressionAstcSliced3d,
+        "timestamp-query" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TimestampQuery,
+        "indirect-first-instance" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.IndirectFirstInstance,
+        "shader-f16" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.ShaderF16,
+        "rg11b10ufloat-renderable" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.Rg11b10ufloatRenderable,
+        "bgra8unorm-storage" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.Bgra8unormStorage,
+        "float32-filterable" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.Float32Filterable,
+        "float32-blendable" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.Float32Blendable,
+        "clip-distances" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.ClipDistances,
+        "dual-source-blending" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.DualSourceBlending,
+        "subgroups" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.Subgroups,
+        "texture-formats-tier1" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TextureFormatsTier1,
+        "texture-formats-tier2" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TextureFormatsTier2,
+        "primitive-index" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.PrimitiveIndex,
+        "texture-component-swizzle" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TextureComponentSwizzle,
+        "subgroup-size-control" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.SubgroupSizeControl,
+        "texture-compression-unaligned" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.TextureCompressionUnaligned,
+        "atomic-vec2u-min-max" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName.AtomicVec2uMinMax,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuFilterMode ToEnum_WebGpu_GpuFilterMode(string value) => value switch
+    {
+        "nearest" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFilterMode.Nearest,
+        "linear" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFilterMode.Linear,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuFrontFace ToEnum_WebGpu_GpuFrontFace(string value) => value switch
+    {
+        "ccw" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFrontFace.Ccw,
+        "cw" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuFrontFace.Cw,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuIndexFormat ToEnum_WebGpu_GpuIndexFormat(string value) => value switch
+    {
+        "uint16" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuIndexFormat.Uint16,
+        "uint32" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuIndexFormat.Uint32,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuLoadOp ToEnum_WebGpu_GpuLoadOp(string value) => value switch
+    {
+        "load" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuLoadOp.Load,
+        "clear" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuLoadOp.Clear,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuMipmapFilterMode ToEnum_WebGpu_GpuMipmapFilterMode(string value) => value switch
+    {
+        "nearest" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuMipmapFilterMode.Nearest,
+        "linear" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuMipmapFilterMode.Linear,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineErrorReason ToEnum_WebGpu_GpuPipelineErrorReason(string value) => value switch
+    {
+        "validation" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineErrorReason.Validation,
+        "internal" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineErrorReason.Internal,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuPowerPreference ToEnum_WebGpu_GpuPowerPreference(string value) => value switch
+    {
+        "low-power" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuPowerPreference.LowPower,
+        "high-performance" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuPowerPreference.HighPerformance,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveTopology ToEnum_WebGpu_GpuPrimitiveTopology(string value) => value switch
+    {
+        "point-list" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveTopology.PointList,
+        "line-list" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveTopology.LineList,
+        "line-strip" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveTopology.LineStrip,
+        "triangle-list" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveTopology.TriangleList,
+        "triangle-strip" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveTopology.TriangleStrip,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuQueryType ToEnum_WebGpu_GpuQueryType(string value) => value switch
+    {
+        "occlusion" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuQueryType.Occlusion,
+        "timestamp" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuQueryType.Timestamp,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerBindingType ToEnum_WebGpu_GpuSamplerBindingType(string value) => value switch
+    {
+        "filtering" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerBindingType.Filtering,
+        "non-filtering" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerBindingType.NonFiltering,
+        "comparison" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerBindingType.Comparison,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation ToEnum_WebGpu_GpuStencilOperation(string value) => value switch
+    {
+        "keep" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation.Keep,
+        "zero" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation.Zero,
+        "replace" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation.Replace,
+        "invert" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation.Invert,
+        "increment-clamp" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation.IncrementClamp,
+        "decrement-clamp" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation.DecrementClamp,
+        "increment-wrap" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation.IncrementWrap,
+        "decrement-wrap" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation.DecrementWrap,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuStorageTextureAccess ToEnum_WebGpu_GpuStorageTextureAccess(string value) => value switch
+    {
+        "write-only" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuStorageTextureAccess.WriteOnly,
+        "read-only" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuStorageTextureAccess.ReadOnly,
+        "read-write" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuStorageTextureAccess.ReadWrite,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuStoreOp ToEnum_WebGpu_GpuStoreOp(string value) => value switch
+    {
+        "store" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuStoreOp.Store,
+        "discard" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuStoreOp.Discard,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureAspect ToEnum_WebGpu_GpuTextureAspect(string value) => value switch
+    {
+        "all" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureAspect.All,
+        "stencil-only" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureAspect.StencilOnly,
+        "depth-only" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureAspect.DepthOnly,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureDimension ToEnum_WebGpu_GpuTextureDimension(string value) => value switch
+    {
+        "1d" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureDimension.OneD,
+        "2d" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureDimension.TwoD,
+        "3d" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureDimension.ThreeD,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat ToEnum_WebGpu_GpuTextureFormat(string value) => value switch
+    {
+        "r8unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R8unorm,
+        "r8snorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R8snorm,
+        "r8uint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R8uint,
+        "r8sint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R8sint,
+        "r16unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R16unorm,
+        "r16snorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R16snorm,
+        "r16uint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R16uint,
+        "r16sint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R16sint,
+        "r16float" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R16float,
+        "rg8unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg8unorm,
+        "rg8snorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg8snorm,
+        "rg8uint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg8uint,
+        "rg8sint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg8sint,
+        "r32uint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R32uint,
+        "r32sint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R32sint,
+        "r32float" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.R32float,
+        "rg16unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg16unorm,
+        "rg16snorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg16snorm,
+        "rg16uint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg16uint,
+        "rg16sint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg16sint,
+        "rg16float" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg16float,
+        "rgba8unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba8unorm,
+        "rgba8unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba8unormSrgb,
+        "rgba8snorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba8snorm,
+        "rgba8uint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba8uint,
+        "rgba8sint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba8sint,
+        "bgra8unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bgra8unorm,
+        "bgra8unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bgra8unormSrgb,
+        "rgb9e5ufloat" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgb9e5ufloat,
+        "rgb10a2uint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgb10a2uint,
+        "rgb10a2unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgb10a2unorm,
+        "rg11b10ufloat" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg11b10ufloat,
+        "rg32uint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg32uint,
+        "rg32sint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg32sint,
+        "rg32float" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rg32float,
+        "rgba16unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba16unorm,
+        "rgba16snorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba16snorm,
+        "rgba16uint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba16uint,
+        "rgba16sint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba16sint,
+        "rgba16float" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba16float,
+        "rgba32uint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba32uint,
+        "rgba32sint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba32sint,
+        "rgba32float" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Rgba32float,
+        "stencil8" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Stencil8,
+        "depth16unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Depth16unorm,
+        "depth24plus" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Depth24plus,
+        "depth24plus-stencil8" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Depth24plusStencil8,
+        "depth32float" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Depth32float,
+        "depth32float-stencil8" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Depth32floatStencil8,
+        "bc1-rgba-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc1RgbaUnorm,
+        "bc1-rgba-unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc1RgbaUnormSrgb,
+        "bc2-rgba-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc2RgbaUnorm,
+        "bc2-rgba-unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc2RgbaUnormSrgb,
+        "bc3-rgba-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc3RgbaUnorm,
+        "bc3-rgba-unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc3RgbaUnormSrgb,
+        "bc4-r-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc4RUnorm,
+        "bc4-r-snorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc4RSnorm,
+        "bc5-rg-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc5RgUnorm,
+        "bc5-rg-snorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc5RgSnorm,
+        "bc6h-rgb-ufloat" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc6hRgbUfloat,
+        "bc6h-rgb-float" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc6hRgbFloat,
+        "bc7-rgba-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc7RgbaUnorm,
+        "bc7-rgba-unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Bc7RgbaUnormSrgb,
+        "etc2-rgb8unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Etc2Rgb8unorm,
+        "etc2-rgb8unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Etc2Rgb8unormSrgb,
+        "etc2-rgb8a1unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Etc2Rgb8a1unorm,
+        "etc2-rgb8a1unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Etc2Rgb8a1unormSrgb,
+        "etc2-rgba8unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Etc2Rgba8unorm,
+        "etc2-rgba8unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Etc2Rgba8unormSrgb,
+        "eac-r11unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.EacR11unorm,
+        "eac-r11snorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.EacR11snorm,
+        "eac-rg11unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.EacRg11unorm,
+        "eac-rg11snorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.EacRg11snorm,
+        "astc-4x4-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc4x4Unorm,
+        "astc-4x4-unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc4x4UnormSrgb,
+        "astc-5x4-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc5x4Unorm,
+        "astc-5x4-unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc5x4UnormSrgb,
+        "astc-5x5-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc5x5Unorm,
+        "astc-5x5-unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc5x5UnormSrgb,
+        "astc-6x5-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc6x5Unorm,
+        "astc-6x5-unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc6x5UnormSrgb,
+        "astc-6x6-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc6x6Unorm,
+        "astc-6x6-unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc6x6UnormSrgb,
+        "astc-8x5-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc8x5Unorm,
+        "astc-8x5-unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc8x5UnormSrgb,
+        "astc-8x6-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc8x6Unorm,
+        "astc-8x6-unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc8x6UnormSrgb,
+        "astc-8x8-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc8x8Unorm,
+        "astc-8x8-unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc8x8UnormSrgb,
+        "astc-10x5-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc10x5Unorm,
+        "astc-10x5-unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc10x5UnormSrgb,
+        "astc-10x6-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc10x6Unorm,
+        "astc-10x6-unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc10x6UnormSrgb,
+        "astc-10x8-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc10x8Unorm,
+        "astc-10x8-unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc10x8UnormSrgb,
+        "astc-10x10-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc10x10Unorm,
+        "astc-10x10-unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc10x10UnormSrgb,
+        "astc-12x10-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc12x10Unorm,
+        "astc-12x10-unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc12x10UnormSrgb,
+        "astc-12x12-unorm" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc12x12Unorm,
+        "astc-12x12-unorm-srgb" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat.Astc12x12UnormSrgb,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureSampleType ToEnum_WebGpu_GpuTextureSampleType(string value) => value switch
+    {
+        "float" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureSampleType.Float,
+        "unfilterable-float" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureSampleType.UnfilterableFloat,
+        "depth" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureSampleType.Depth,
+        "sint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureSampleType.Sint,
+        "uint" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureSampleType.Uint,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension ToEnum_WebGpu_GpuTextureViewDimension(string value) => value switch
+    {
+        "1d" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension.OneD,
+        "2d" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension.TwoD,
+        "2d-array" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension.TwoDArray,
+        "cube" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension.Cube,
+        "cube-array" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension.CubeArray,
+        "3d" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension.ThreeD,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat ToEnum_WebGpu_GpuVertexFormat(string value) => value switch
+    {
+        "uint8" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint8,
+        "uint8x2" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint8x2,
+        "uint8x4" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint8x4,
+        "sint8" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint8,
+        "sint8x2" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint8x2,
+        "sint8x4" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint8x4,
+        "unorm8" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Unorm8,
+        "unorm8x2" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Unorm8x2,
+        "unorm8x4" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Unorm8x4,
+        "snorm8" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Snorm8,
+        "snorm8x2" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Snorm8x2,
+        "snorm8x4" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Snorm8x4,
+        "uint16" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint16,
+        "uint16x2" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint16x2,
+        "uint16x4" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint16x4,
+        "sint16" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint16,
+        "sint16x2" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint16x2,
+        "sint16x4" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint16x4,
+        "unorm16" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Unorm16,
+        "unorm16x2" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Unorm16x2,
+        "unorm16x4" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Unorm16x4,
+        "snorm16" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Snorm16,
+        "snorm16x2" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Snorm16x2,
+        "snorm16x4" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Snorm16x4,
+        "float16" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Float16,
+        "float16x2" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Float16x2,
+        "float16x4" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Float16x4,
+        "float32" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Float32,
+        "float32x2" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Float32x2,
+        "float32x3" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Float32x3,
+        "float32x4" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Float32x4,
+        "uint32" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint32,
+        "uint32x2" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint32x2,
+        "uint32x3" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint32x3,
+        "uint32x4" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Uint32x4,
+        "sint32" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint32,
+        "sint32x2" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint32x2,
+        "sint32x3" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint32x3,
+        "sint32x4" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Sint32x4,
+        "unorm10-10-10-2" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Unorm1010102,
+        "unorm8x4-bgra" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Unorm8x4Bgra,
+        "snorm10-10-10-2" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat.Snorm1010102,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexStepMode ToEnum_WebGpu_GpuVertexStepMode(string value) => value switch
+    {
+        "vertex" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexStepMode.Vertex,
+        "instance" => global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexStepMode.Instance,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
     internal static global::Meziantou.Framework.WebPlatform.Animations.EffectDuration ToUnionStruct_Animations_EffectDuration(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, object? value) => value switch
     {
         double v => v,
@@ -20035,6 +22833,82 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         _ => throw new global::System.InvalidCastException("The value cannot be converted to StringOrAudioSinkOptions"),
     };
 
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource ToUnionStruct_WebGpu_GpuBindingResource(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, object? value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuSampler v => v,
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexture v => v,
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureView v => v,
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer v => v,
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuExternalTexture v => v,
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBinding v => v,
+        _ => throw new global::System.InvalidCastException("The value cannot be converted to GpuBindingResource"),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuColor ToUnionStruct_WebGpu_GpuColor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, object? value) => value switch
+    {
+        double[] v => v,
+        global::System.Collections.Generic.List<double> v => v.ToArray(),
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuColorDict v => v,
+        _ => throw new global::System.InvalidCastException("The value cannot be converted to GpuColor"),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource ToUnionStruct_WebGpu_GpuCopyExternalImageSource(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, object? value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.HtmlVideoElement v => v,
+        global::Meziantou.Framework.WebPlatform.Dom.HtmlImageElement v => v,
+        global::Meziantou.Framework.WebPlatform.Dom.HtmlCanvasElement v => v,
+        global::Meziantou.Framework.WebPlatform.Dom.OffscreenCanvas v => v,
+        global::Meziantou.Framework.WebPlatform.Dom.ImageBitmap v => v,
+        global::Meziantou.Framework.WebPlatform.Dom.ImageData v => v,
+        global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame v => v,
+        _ => throw new global::System.InvalidCastException("The value cannot be converted to GpuCopyExternalImageSource"),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3D ToUnionStruct_WebGpu_GpuExtent3D(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, object? value) => value switch
+    {
+        uint[] v => v,
+        global::System.Collections.Generic.List<uint> v => v.ToArray(),
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3DDict v => v,
+        _ => throw new global::System.InvalidCastException("The value cannot be converted to GpuExtent3D"),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2D ToUnionStruct_WebGpu_GpuOrigin2D(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, object? value) => value switch
+    {
+        uint[] v => v,
+        global::System.Collections.Generic.List<uint> v => v.ToArray(),
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2DDict v => v,
+        _ => throw new global::System.InvalidCastException("The value cannot be converted to GpuOrigin2D"),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3D ToUnionStruct_WebGpu_GpuOrigin3D(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, object? value) => value switch
+    {
+        uint[] v => v,
+        global::System.Collections.Generic.List<uint> v => v.ToArray(),
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3DDict v => v,
+        _ => throw new global::System.InvalidCastException("The value cannot be converted to GpuOrigin3D"),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutOrAutoLayoutMode ToUnionStruct_WebGpu_GpuPipelineLayoutOrAutoLayoutMode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, object? value) => value switch
+    {
+        string enumValue when WebIdlHelpers<TAdapter, TValue>.TryToEnum_WebGpu_GpuAutoLayoutMode(enumValue, out var enumResult) => enumResult,
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayout v => v,
+        _ => throw new global::System.InvalidCastException("The value cannot be converted to GpuPipelineLayoutOrAutoLayoutMode"),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureOrTextureView ToUnionStruct_WebGpu_GpuTextureOrTextureView(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, object? value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexture v => v,
+        global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureView v => v,
+        _ => throw new global::System.InvalidCastException("The value cannot be converted to GpuTextureOrTextureView"),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebGpu.HtmlVideoElementOrVideoFrame ToUnionStruct_WebGpu_HtmlVideoElementOrVideoFrame(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, object? value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.HtmlVideoElement v => v,
+        global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame v => v,
+        _ => throw new global::System.InvalidCastException("The value cannot be converted to HtmlVideoElementOrVideoFrame"),
+    };
+
     /// <summary>(DOMString or SanitizerProcessingInstruction)</summary>
     internal static object? ToUnion_00dbe749(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
@@ -20044,6 +22918,18 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
             return WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_SanitizerProcessingInstruction(r, value);
         }
         return r.ToDomString(value);
+    }
+
+    /// <summary>(sequence&lt;double&gt; or GPUColorDict)</summary>
+    internal static object? ToUnion_01f76287(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.IsNullOrUndefined(value)) return WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuColorDict(r, value);
+        if (r.Adapter.IsObject(value))
+        {
+            if (r.HasIterator(value)) return r.ToSequence<double>(value, static (r, e) => r.ToDouble(e, restricted: true));
+            return WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuColorDict(r, value);
+        }
+        throw r.CreateTypeError("The value cannot be converted to (sequence<double> or GPUColorDict)");
     }
 
     /// <summary>(DOMString or sequence&lt;DOMString&gt;)?</summary>
@@ -20092,6 +22978,32 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         {
         }
         throw r.CreateTypeError("The value cannot be converted to (((HTMLImageElement or SVGImageElement) or HTMLVideoElement or HTMLCanvasElement or ImageBitmap or OffscreenCanvas or VideoFrame or CSSImageValue) or Blob or ImageData)");
+    }
+
+    /// <summary>(sequence&lt;unsigned long&gt; or GPUOrigin2DDict)</summary>
+    internal static object? ToUnion_0ac84c19(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.IsNullOrUndefined(value)) return WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuOrigin2DDict(r, value);
+        if (r.Adapter.IsObject(value))
+        {
+            if (r.HasIterator(value)) return r.ToSequence<uint>(value, static (r, e) => r.ToUnsignedLong(e, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange));
+            return WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuOrigin2DDict(r, value);
+        }
+        throw r.CreateTypeError("The value cannot be converted to (sequence<unsigned long> or GPUOrigin2DDict)");
+    }
+
+    /// <summary>(GPUTexture or GPUTextureView)</summary>
+    internal static object? ToUnion_0bd05d7d(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.Unwrap(value) is { } platformObject)
+        {
+            if (platformObject is global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexture) return platformObject;
+            if (platformObject is global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureView) return platformObject;
+        }
+        if (r.Adapter.IsObject(value))
+        {
+        }
+        throw r.CreateTypeError("The value cannot be converted to (GPUTexture or GPUTextureView)");
     }
 
     /// <summary>(DOMString or (ArrayBuffer or (Int8Array or Int16Array or Int32Array or Uint8Array or Uint16Array or Uint32Array or Uint8ClampedArray or BigInt64Array or BigUint64Array or Float16Array or Float32Array or Float64Array or DataView)))</summary>
@@ -20448,6 +23360,18 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         throw r.CreateTypeError("The value cannot be converted to (Uint32Array or sequence<unsigned long>)");
     }
 
+    /// <summary>(sequence&lt;unsigned long&gt; or GPUOrigin3DDict)</summary>
+    internal static object? ToUnion_4913f65d(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.IsNullOrUndefined(value)) return WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuOrigin3DDict(r, value);
+        if (r.Adapter.IsObject(value))
+        {
+            if (r.HasIterator(value)) return r.ToSequence<uint>(value, static (r, e) => r.ToUnsignedLong(e, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange));
+            return WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuOrigin3DDict(r, value);
+        }
+        throw r.CreateTypeError("The value cannot be converted to (sequence<unsigned long> or GPUOrigin3DDict)");
+    }
+
     /// <summary>(unsigned long or sequence&lt;unsigned long&gt;)</summary>
     internal static object? ToUnion_4bfa8986(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
@@ -20746,6 +23670,19 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         return r.ToDomString(value);
     }
 
+    /// <summary>(GPUPipelineLayout or GPUAutoLayoutMode)</summary>
+    internal static object? ToUnion_77bc3d53(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.Unwrap(value) is { } platformObject)
+        {
+            if (platformObject is global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayout) return platformObject;
+        }
+        if (r.Adapter.IsObject(value))
+        {
+        }
+        return r.ToEnumerationValue(value, "GPUAutoLayoutMode", WebIdlHelpers<TAdapter, TValue>.Enum_GPUAutoLayoutMode_Values);
+    }
+
     /// <summary>(ViewTransitionUpdateCallback or StartViewTransitionOptions)</summary>
     internal static object? ToUnion_7834526b(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
@@ -20756,6 +23693,25 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
             return WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_StartViewTransitionOptions(r, value);
         }
         throw r.CreateTypeError("The value cannot be converted to (ViewTransitionUpdateCallback or StartViewTransitionOptions)");
+    }
+
+    /// <summary>(ImageBitmap or ImageData or HTMLImageElement or HTMLVideoElement or VideoFrame or HTMLCanvasElement or OffscreenCanvas)</summary>
+    internal static object? ToUnion_7b1c3ea9(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.Unwrap(value) is { } platformObject)
+        {
+            if (platformObject is global::Meziantou.Framework.WebPlatform.Dom.ImageBitmap) return platformObject;
+            if (platformObject is global::Meziantou.Framework.WebPlatform.Dom.ImageData) return platformObject;
+            if (platformObject is global::Meziantou.Framework.WebPlatform.Dom.HtmlImageElement) return platformObject;
+            if (platformObject is global::Meziantou.Framework.WebPlatform.Dom.HtmlVideoElement) return platformObject;
+            if (platformObject is global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame) return platformObject;
+            if (platformObject is global::Meziantou.Framework.WebPlatform.Dom.HtmlCanvasElement) return platformObject;
+            if (platformObject is global::Meziantou.Framework.WebPlatform.Dom.OffscreenCanvas) return platformObject;
+        }
+        if (r.Adapter.IsObject(value))
+        {
+        }
+        throw r.CreateTypeError("The value cannot be converted to (ImageBitmap or ImageData or HTMLImageElement or HTMLVideoElement or VideoFrame or HTMLCanvasElement or OffscreenCanvas)");
     }
 
     /// <summary>(ReadableStream or (Blob or (ArrayBuffer or (Int8Array or Int16Array or Int32Array or Uint8Array or Uint16Array or Uint32Array or Uint8ClampedArray or BigInt64Array or BigUint64Array or Float16Array or Float32Array or Float64Array or DataView)) or FormData or URLSearchParams or USVString))?</summary>
@@ -20823,6 +23779,20 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         return r.ToDomString(value);
     }
 
+    /// <summary>(HTMLVideoElement or VideoFrame)</summary>
+    internal static object? ToUnion_87382961(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.Unwrap(value) is { } platformObject)
+        {
+            if (platformObject is global::Meziantou.Framework.WebPlatform.Dom.HtmlVideoElement) return platformObject;
+            if (platformObject is global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame) return platformObject;
+        }
+        if (r.Adapter.IsObject(value))
+        {
+        }
+        throw r.CreateTypeError("The value cannot be converted to (HTMLVideoElement or VideoFrame)");
+    }
+
     /// <summary>(USVString or URLPatternInit)</summary>
     internal static object? ToUnion_8931bb7e(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
@@ -20884,6 +23854,18 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         return r.ToDouble(value, restricted: false);
     }
 
+    /// <summary>(sequence&lt;unsigned long&gt; or GPUExtent3DDict)</summary>
+    internal static object? ToUnion_a192fc3b(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.IsNullOrUndefined(value)) return WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuExtent3DDict(r, value);
+        if (r.Adapter.IsObject(value))
+        {
+            if (r.HasIterator(value)) return r.ToSequence<uint>(value, static (r, e) => r.ToUnsignedLong(e, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange));
+            return WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuExtent3DDict(r, value);
+        }
+        throw r.CreateTypeError("The value cannot be converted to (sequence<unsigned long> or GPUExtent3DDict)");
+    }
+
     /// <summary>(DOMString or TrustedScriptURL)</summary>
     internal static object? ToUnion_a27fbd78(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
@@ -20895,6 +23877,17 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         {
         }
         return r.ToDomString(value);
+    }
+
+    /// <summary>(unsigned long long or undefined)</summary>
+    internal static object? ToUnion_a4c126da(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.Adapter.IsUndefined(value)) return null;
+        if (r.Adapter.IsObject(value))
+        {
+        }
+        if (r.Adapter.IsNumber(value)) return r.ToUnsignedLongLong(value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        return r.ToUnsignedLongLong(value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
     }
 
     /// <summary>(sequence&lt;sequence&lt;USVString&gt;&gt; or record&lt;USVString, USVString&gt; or USVString)</summary>
@@ -21340,6 +24333,25 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         return r.ToDomString(value);
     }
 
+    /// <summary>(GPUSampler or GPUTexture or GPUTextureView or GPUBuffer or GPUBufferBinding or GPUExternalTexture)</summary>
+    internal static object? ToUnion_e6fbf18d(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.IsNullOrUndefined(value)) return WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuBufferBinding(r, value);
+        if (r.Unwrap(value) is { } platformObject)
+        {
+            if (platformObject is global::Meziantou.Framework.WebPlatform.WebGpu.GpuSampler) return platformObject;
+            if (platformObject is global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexture) return platformObject;
+            if (platformObject is global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureView) return platformObject;
+            if (platformObject is global::Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer) return platformObject;
+            if (platformObject is global::Meziantou.Framework.WebPlatform.WebGpu.GpuExternalTexture) return platformObject;
+        }
+        if (r.Adapter.IsObject(value))
+        {
+            return WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebGpu_GpuBufferBinding(r, value);
+        }
+        throw r.CreateTypeError("The value cannot be converted to (GPUSampler or GPUTexture or GPUTextureView or GPUBuffer or GPUBufferBinding or GPUExternalTexture)");
+    }
+
     /// <summary>(float or MakeupGainOptions)</summary>
     internal static object? ToUnion_e8330aed(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
@@ -21585,6 +24597,20 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         try
         {
             result = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebAudio_MakeupGainOptions(value);
+            return true;
+        }
+        catch (global::System.ArgumentException)
+        {
+            result = default;
+            return false;
+        }
+    }
+
+    internal static bool TryToEnum_WebGpu_GpuAutoLayoutMode(string value, out global::Meziantou.Framework.WebPlatform.WebGpu.GpuAutoLayoutMode result)
+    {
+        try
+        {
+            result = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebGpu_GpuAutoLayoutMode(value);
             return true;
         }
         catch (global::System.ArgumentException)

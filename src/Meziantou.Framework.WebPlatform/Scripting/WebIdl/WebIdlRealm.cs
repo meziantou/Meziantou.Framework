@@ -1826,7 +1826,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             if (source.IsDetachedByHost)
                 return FromBuffer(JsBufferKind.ArrayBuffer, Memory<byte>.Empty);
 
-            if (System.Runtime.InteropServices.MemoryMarshal.TryGetArray<byte>(source.Bytes, out var segment) && segment is { Array: { } array, Offset: 0 } && segment.Count == array.Length
+            if (source.HostArray is { } array
                 && Adapter.RunInRealm(EngineRealm, () => Adapter.CreateArrayBufferWithData(array, detachKey)) is { } shared)
             {
                 source.Bind(shared, source.Bytes);

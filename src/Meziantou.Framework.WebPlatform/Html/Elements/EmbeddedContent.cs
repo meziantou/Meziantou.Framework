@@ -44,8 +44,8 @@ public partial class HtmlCanvasElement : ICanvasHost
     /// Returns the rendering context of the canvas (https://html.spec.whatwg.org/multipage/canvas.html#dom-canvas-getcontext):
     /// a <see cref="CanvasRenderingContext2D"/> for <c>"2d"</c>, an <see cref="ImageBitmapRenderingContext"/> for
     /// <c>"bitmaprenderer"</c>, a <see cref="WebGLRenderingContext"/> for <c>"webgl"</c> and <c>"experimental-webgl"</c>, and a
-    /// <see cref="WebGL2RenderingContext"/> for <c>"webgl2"</c> (created the first time), or null for a context type that is not
-    /// supported (<c>"webgpu"</c>) or that does not match the context of the canvas. The 2D context needs a rendering backend
+    /// <see cref="WebGL2RenderingContext"/> for <c>"webgl2"</c>, and a <see cref="WebGpu.GpuCanvasContext"/> for <c>"webgpu"</c>
+    /// (created the first time), or null for a context type that is not supported or that does not match the context of the canvas. The 2D context needs a rendering backend
     /// (<see cref="BrowsingContextOptions.RenderingBackend"/>): without one, <c>getContext("2d")</c> returns null. The options
     /// are a <see cref="CanvasRenderingContext2DSettings"/> for the 2D context and a <see cref="WebGLContextAttributes"/> for
     /// the WebGL contexts.
@@ -67,10 +67,24 @@ public partial class HtmlCanvasElement : ICanvasHost
         var operations = GetScriptValueOperations();
         var isWebGL = contextId is "webgl" or "experimental-webgl" or "webgl2";
         var value = operations.IsNullOrUndefined(options) ? null : options;
-        var settings = isWebGL ? null : operations.ToCanvasRenderingContext2DSettings(value);
+        var isWebGpu = contextId == "webgpu";
+        var settings = isWebGL || isWebGpu ? null : operations.ToCanvasRenderingContext2DSettings(value);
         var attributes = isWebGL ? operations.ToWebGLContextAttributes(value) : null;
         switch (RenderingContext)
         {
+            case null when isWebGpu:
+            {
+                var global = RelevantGlobal ?? GlobalScope.Current;
+                if (global is not null && !global.Options.EffectiveFeatures.WebGpuEnabled)
+                    return null;
+
+                RenderingContext = new WebGpu.GpuCanvasContext(this);
+                return RenderingContext;
+            }
+
+            case WebGpu.GpuCanvasContext context when isWebGpu:
+                return context;
+
             case null when contextId == "2d":
             {
                 var global = RelevantGlobal ?? GlobalScope.Current;

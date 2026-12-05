@@ -110,7 +110,10 @@ internal sealed class JsBufferSource(JsBufferKind kind, Memory<byte> bytes)
     /// (see <see cref="HostDetachKey"/>). When the script engine cannot share the array, the object is a copy of the bytes,
     /// and <see cref="Bytes"/> are the ones of the object once it is created.
     /// </summary>
-    public static JsBufferSource CreateDetachable(byte[] data, string detachKey) => new(JsBufferKind.ArrayBuffer, data) { HostDetachKey = detachKey };
+    public static JsBufferSource CreateDetachable(byte[] data, string detachKey) => new(JsBufferKind.ArrayBuffer, data) { HostDetachKey = detachKey, HostArray = data };
+
+    /// <summary>The array of a source created by <see cref="CreateDetachable"/>: the data block the script engine shares.</summary>
+    internal byte[]? HostArray { get; private init; }
 
     /// <summary>
     /// Detaches the <c>ArrayBuffer</c> of a source created by <see cref="CreateDetachable"/>

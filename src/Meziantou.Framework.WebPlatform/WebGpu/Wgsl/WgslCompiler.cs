@@ -1,5 +1,4 @@
 #pragma warning disable MA0048 // File name must match type name: the compiler and its result
-#pragma warning disable MA0182 // TEMP-WEBGPU: used by the API in the next step
 namespace Meziantou.Framework.WebPlatform.Wgsl;
 
 /// <summary>A compiled WGSL module: the checked syntax tree and the messages of the compilation.</summary>

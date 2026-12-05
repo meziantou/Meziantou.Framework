@@ -136,10 +136,21 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
         // The options are converted by every call, also when the context exists (their getters are called each time)
         var isWebGL = contextId is OffscreenRenderingContextId.WebGL or OffscreenRenderingContextId.WebGL2;
         var value = operations.IsNullOrUndefined(options) ? null : options;
-        var settings = isWebGL ? null : operations.ToCanvasRenderingContext2DSettings(value);
+        var isWebGpu = contextId == OffscreenRenderingContextId.WebGpu;
+        var settings = isWebGL || isWebGpu ? null : operations.ToCanvasRenderingContext2DSettings(value);
         var attributes = isWebGL ? operations.ToWebGLContextAttributes(value) : null;
         switch (RenderingContext)
         {
+            case null when isWebGpu:
+                if (global is not null && !global.Options.EffectiveFeatures.WebGpuEnabled)
+                    return null;
+
+                RenderingContext = new WebGpu.GpuCanvasContext(this);
+                return RenderingContext;
+
+            case WebGpu.GpuCanvasContext context when isWebGpu:
+                return context;
+
             case null when contextId == OffscreenRenderingContextId.TwoD:
             {
                 if (CanvasContexts.CreateBitmap(RelevantGlobal, backend: null, (int)Math.Min(_width, int.MaxValue), (int)Math.Min(_height, int.MaxValue), settings!) is not { } bitmap)

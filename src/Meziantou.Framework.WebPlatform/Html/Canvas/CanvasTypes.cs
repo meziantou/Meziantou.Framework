@@ -430,7 +430,7 @@ public enum OffscreenRenderingContextId
     [IdlMember("webgl2", "https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreenrenderingcontextid-webgl2")]
     WebGL2,
 
-    /// <summary>A WebGPU context (not supported).</summary>
+    /// <summary>A WebGPU context (<see cref="WebGpu.GpuCanvasContext"/>).</summary>
     /// <seealso href="https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreenrenderingcontextid-webgpu"/>
     [IdlMember("webgpu", "https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreenrenderingcontextid-webgpu")]
     WebGpu,

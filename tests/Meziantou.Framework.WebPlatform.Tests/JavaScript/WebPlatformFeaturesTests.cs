@@ -90,6 +90,7 @@ public sealed class WebPlatformFeaturesTests : IDisposable
           FullscreenEnabled: typeof Element.prototype.requestFullscreen + typeof document.exitFullscreen + ('fullscreenElement' in document) + ('fullscreenEnabled' in document) + ('fullscreen' in document) + ('onfullscreenchange' in document) + ('onfullscreenerror' in Element.prototype) + ('fullscreenElement' in ShadowRoot.prototype),
           PointerLockEnabled: typeof Element.prototype.requestPointerLock + typeof document.exitPointerLock + ('pointerLockElement' in document) + ('onpointerlockchange' in document) + ('onpointerlockerror' in document) + ('pointerLockElement' in ShadowRoot.prototype),
           PrioritizedTaskSchedulingEnabled: typeof scheduler + typeof Scheduler + typeof TaskController + typeof TaskSignal + typeof TaskPriorityChangeEvent,
+          WebGpuEnabled: typeof navigator.gpu + typeof GPU + typeof GPUDevice + typeof GPUBufferUsage + ('gpu' in navigator) + String(document.createElement('canvas').getContext('webgpu') !== null),
           WebLocksEnabled: typeof navigator.locks + typeof LockManager + typeof Lock,
           StorageManagerEnabled: typeof navigator.storage + typeof StorageManager,
           FileSystemEnabled: typeof FileSystemHandle + typeof FileSystemFileHandle + typeof FileSystemDirectoryHandle + typeof FileSystemWritableFileStream + String(typeof StorageManager !== 'undefined' && 'getDirectory' in StorageManager.prototype),

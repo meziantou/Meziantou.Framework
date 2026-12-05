@@ -467,7 +467,7 @@ async Task WriteUnicodeCharacterInfosFile()
 {
     var emojiProperties = await LoadEmojiProperties();
     var unicodeDataEntries = await LoadUnicodeDataEntries(emojiProperties);
-    var (content, resources) = UnicodeCharacterInfosWriter.Generate(unicodeDataEntries, UcdUrls.UnicodeData);
+    var (content, resource) = UnicodeCharacterInfosWriter.Generate(unicodeDataEntries, UcdUrls.UnicodeData);
     var dataPath = outputPath / "Data";
     if (File.Exists(unicodeCharacterInfosFilePath))
     {
@@ -487,11 +487,8 @@ async Task WriteUnicodeCharacterInfosFile()
         }
     }
 
-    foreach (var resource in resources)
-    {
-        if (await resource.WriteAsync(dataPath))
-            outputUpdated = true;
-    }
+    if (await resource.WriteAsync(dataPath))
+        outputUpdated = true;
 
     if (await WriteTextIfChanged(unicodeCharacterInfosFilePath, content))
         outputUpdated = true;
@@ -645,7 +642,7 @@ async Task WriteUnicodeScriptsFile()
 
     Console.WriteLine($"  Loaded {extensionRanges.Count} script extension ranges ({extensionSets.Count} distinct sets)");
 
-    var resource = new TableResource("UnicodeScripts.bin");
+    var resource = new TableResource("UnicodeScripts");
     var sizes = resource.Sizes;
     var tries = new StringBuilder();
     PropertyTablesWriter.AppendTrie(tries, resource, "ScriptValue", scriptValues, "Script: the numeric value of a UnicodeScript.");
@@ -1194,7 +1191,7 @@ async Task WriteConfusableCharactersFile(List<Entry> confusableEntries, string c
         records.Add((byte)entry.Target.Length);
     }
 
-    var resource = new TableResource("UnicodeConfusables.bin");
+    var resource = new TableResource("UnicodeConfusables");
     var sizes = resource.Sizes;
     var tables = new StringBuilder();
     PropertyTablesWriter.AppendTrie(tables, resource, "Confusable", confusable, """

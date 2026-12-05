@@ -64,7 +64,7 @@ internal static class EmojiSequencesWriter
         }
 
         var tables = new StringBuilder();
-        var resource = new TableResource("UnicodeEmojiSequences.bin");
+        var resource = new TableResource("UnicodeEmojiSequences");
         var sizes = resource.Sizes;
         var arms = new StringBuilder();
         var statistics = new StringBuilder();

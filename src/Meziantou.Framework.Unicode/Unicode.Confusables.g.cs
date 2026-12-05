@@ -34,8 +34,7 @@ internal static class UnicodeConfusablesData
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int ReadUInt16(ReadOnlySpan<byte> values, int offset) => values[offset] | (values[offset + 1] << 8);
 
-    // The tables are read in place from UnicodeData.UnicodeConfusablesBytes, which the build generates from Data/UnicodeConfusables.bin, see UnicodeData.
-    private static readonly nint Data = UnicodeData.GetAddress(UnicodeData.UnicodeConfusablesBytes);
+    // The tables are byte literals of UnicodeData, which the build generates from the files of Data/UnicodeConfusables, see UnicodeData.
 
     /// <summary>Determines whether a code point has a replacement.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -93,33 +92,33 @@ internal static class UnicodeConfusablesData
     private static ReadOnlySpan<byte> ConfusableStage1
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data, 2176);
+        get => UnicodeData.UnicodeConfusablesConfusableStage1Bytes;
     }
 
     private static ReadOnlySpan<byte> ConfusableStage2
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data + 2176, 6336);
+        get => UnicodeData.UnicodeConfusablesConfusableStage2Bytes;
     }
 
     private static ReadOnlySpan<byte> ConfusableStage3
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data + 8512, 19392);
+        get => UnicodeData.UnicodeConfusablesConfusableStage3Bytes;
     }
 
     // For each page of 128 code points up to the last confusable one, the index of its first mapping in ConfusableMappings, 2 bytes little-endian.
     internal static ReadOnlySpan<byte> ConfusablePageStarts
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data + 27904, 3244);
+        get => UnicodeData.UnicodeConfusablesConfusablePageStartsBytes;
     }
 
     // 3-byte entries sorted by code point: the offset (2 bytes) and the length (1 byte) of the replacement in Pool, in UTF-16 code units, little-endian.
     internal static ReadOnlySpan<byte> ConfusableMappings
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data + 31148, 20136);
+        get => UnicodeData.UnicodeConfusablesConfusableMappingsBytes;
     }
 
     // The replacements, in UTF-16 code units.

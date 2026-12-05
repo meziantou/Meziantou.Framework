@@ -124,7 +124,7 @@ internal static class NormalizationWriter
             leaves[i] = (byte)index;
         }
 
-        var resource = new TableResource("UnicodeNormalizationTables.bin");
+        var resource = new TableResource("UnicodeNormalizationTables");
         var sizes = resource.Sizes;
         var tables = new StringBuilder();
         PropertyTablesWriter.AppendTrie(tables, resource, "Normalization", leaves, """

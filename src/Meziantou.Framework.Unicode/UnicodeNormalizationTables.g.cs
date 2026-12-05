@@ -28,8 +28,7 @@ internal static class UnicodeNormalizationTables
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int ReadUInt16(ReadOnlySpan<byte> values, int offset) => values[offset] | (values[offset + 1] << 8);
 
-    // The tables are read in place from UnicodeData.UnicodeNormalizationTablesBytes, which the build generates from Data/UnicodeNormalizationTables.bin, see UnicodeData.
-    private static readonly nint Data = UnicodeData.GetAddress(UnicodeData.UnicodeNormalizationTablesBytes);
+    // The tables are byte literals of UnicodeData, which the build generates from the files of Data/UnicodeNormalizationTables, see UnicodeData.
 
     // Index of a 2-byte entry of NormalizationTuples: Canonical_Combining_Class, then the quick check flags:
     // NFD_QC=No (bit 0), NFKD_QC=No (bit 1), NFC_QC=No (bit 2) or Maybe (bit 3), NFKC_QC=No (bit 4) or Maybe (bit 5).
@@ -49,53 +48,53 @@ internal static class UnicodeNormalizationTables
     private static ReadOnlySpan<byte> NormalizationStage1
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data, 2176);
+        get => UnicodeData.UnicodeNormalizationTablesNormalizationStage1Bytes;
     }
 
     private static ReadOnlySpan<byte> NormalizationStage2
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data + 2176, 4544);
+        get => UnicodeData.UnicodeNormalizationTablesNormalizationStage2Bytes;
     }
 
     private static ReadOnlySpan<byte> NormalizationStage3
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data + 6720, 5520);
+        get => UnicodeData.UnicodeNormalizationTablesNormalizationStage3Bytes;
     }
 
     // See GetNormalization.
     internal static ReadOnlySpan<byte> NormalizationTuples
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data + 12240, 140);
+        get => UnicodeData.UnicodeNormalizationTablesNormalizationTuplesBytes;
     }
 
     // Canonical decomposition mappings: 9-byte entries sorted by code point: the code point, then the one or two code points of its mapping (the second is 0 for a singleton). Hangul syllables are decomposed by arithmetic.
     internal static ReadOnlySpan<byte> CanonicalMappings
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data + 12380, 18729);
+        get => UnicodeData.UnicodeNormalizationTablesCanonicalMappingsBytes;
     }
 
     // Full compatibility decompositions that differ from the canonical one: 9-byte entries sorted by code point: the code point, then the offset and the length of its decomposition in CompatibilityPool, in UTF-16 code units.
     internal static ReadOnlySpan<byte> CompatibilityMappings
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data + 31109, 35253);
+        get => UnicodeData.UnicodeNormalizationTablesCompatibilityMappingsBytes;
     }
 
     // UTF-16 code units of the full compatibility decompositions, in little-endian order.
     internal static ReadOnlySpan<byte> CompatibilityPool
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data + 66362, 7188);
+        get => UnicodeData.UnicodeNormalizationTablesCompatibilityPoolBytes;
     }
 
     // Primary composites: 9-byte entries sorted by their first two fields: the two code points of the pair, then the composite.
     internal static ReadOnlySpan<byte> Compositions
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data + 73550, 8649);
+        get => UnicodeData.UnicodeNormalizationTablesCompositionsBytes;
     }
 }

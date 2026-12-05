@@ -127,7 +127,7 @@ internal static class PropertyTablesWriter
         }
 
         var tables = new StringBuilder();
-        var resource = new TableResource("UnicodeTables.bin");
+        var resource = new TableResource("UnicodeTables");
         var sizes = resource.Sizes;
         AppendTrie(tables, resource, "General", general, """
             Index of a 2-byte entry of GeneralTuples: General_Category (bits 0-4, a System.Globalization.UnicodeCategory),

@@ -24,8 +24,7 @@ internal static class UnicodeIdnaTables
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int ReadUInt16(ReadOnlySpan<byte> values, int offset) => values[offset] | (values[offset + 1] << 8);
 
-    // The tables are read in place from UnicodeData.UnicodeIdnaTablesBytes, which the build generates from Data/UnicodeIdnaTables.bin, see UnicodeData.
-    private static readonly nint Data = UnicodeData.GetAddress(UnicodeData.UnicodeIdnaTablesBytes);
+    // The tables are byte literals of UnicodeData, which the build generates from the files of Data/UnicodeIdnaTables, see UnicodeData.
 
     // The IDNA status of the code point: 0 valid, 1 ignored, 2 mapped, 3 deviation, 4 disallowed.
     internal const int IdnaDefault = 4;
@@ -44,32 +43,32 @@ internal static class UnicodeIdnaTables
     private static ReadOnlySpan<byte> IdnaStage1
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data, 2176);
+        get => UnicodeData.UnicodeIdnaTablesIdnaStage1Bytes;
     }
 
     private static ReadOnlySpan<byte> IdnaStage2
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data + 2176, 6272);
+        get => UnicodeData.UnicodeIdnaTablesIdnaStage2Bytes;
     }
 
     private static ReadOnlySpan<byte> IdnaStage3
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data + 8448, 1912);
+        get => UnicodeData.UnicodeIdnaTablesIdnaStage3Bytes;
     }
 
     // The mappings of the mapped and deviation code points: 6-byte entries sorted by code point: the code point (3 bytes), then the offset (2 bytes) and the length (1 byte) of its mapping in IdnaPool, in UTF-16 code units, little-endian. A deviation code point that is not listed maps to nothing.
     internal static ReadOnlySpan<byte> IdnaMappings
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data + 10360, 38802);
+        get => UnicodeData.UnicodeIdnaTablesIdnaMappingsBytes;
     }
 
     // UTF-16 code units of the IDNA mappings, in little-endian order.
     internal static ReadOnlySpan<byte> IdnaPool
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data + 49162, 12086);
+        get => UnicodeData.UnicodeIdnaTablesIdnaPoolBytes;
     }
 }

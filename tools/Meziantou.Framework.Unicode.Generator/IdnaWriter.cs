@@ -87,7 +87,7 @@ internal static class IdnaWriter
             records.Add((byte)mapping.Length);
         }
 
-        var resource = new TableResource("UnicodeIdnaTables.bin");
+        var resource = new TableResource("UnicodeIdnaTables");
         var sizes = resource.Sizes;
         var tables = new StringBuilder();
         PropertyTablesWriter.AppendTrie(tables, resource, "Idna", statuses, """

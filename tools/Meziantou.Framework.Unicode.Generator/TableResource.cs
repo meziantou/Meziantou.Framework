@@ -2,99 +2,101 @@
 #pragma warning disable MA0048 // File name must match type name
 using Meziantou.Framework;
 
-/// <summary>Collects the tables of a generated class into a file of <c>src/Meziantou.Framework.Unicode/Data</c>.</summary>
+/// <summary>Collects the tables of a generated class into the files of a directory of <c>src/Meziantou.Framework.Unicode/Data</c>.</summary>
 /// <remarks>
-/// The build of the library compiles each file into a byte literal, a member of <c>UnicodeData</c> (see the project file
-/// and <c>UnicodeData.cs</c>), and a table is a span at a constant offset of its address. The files are not
-/// compressed: the package and the files that Blazor WebAssembly downloads are compressed as a whole, which compresses
-/// the tables better than a compression of each file, and a table read in place takes no memory of the managed heap.
+/// Each table is a file, which the build of the library compiles into a byte literal, a member of <c>UnicodeData</c>
+/// (see the project file and <c>UnicodeData.cs</c>). A property of the generated class returns that literal, so the
+/// trimmer removes the tables that no code reads. The files are not compressed: the package and the files that Blazor
+/// WebAssembly downloads are compressed as a whole, which compresses the tables better than a compression of each
+/// file, and a table read in place takes no memory of the managed heap.
 /// </remarks>
 internal sealed class TableResource
 {
     private const string Extension = ".bin";
 
-    private readonly List<byte> _data = [];
+    private readonly List<(string Name, byte[] Bytes)> _tables = [];
 
-    /// <param name="fileName">The name of the file, in <c>src/Meziantou.Framework.Unicode/Data</c>, with the <c>.bin</c> extension.</param>
-    /// <param name="fieldName">The name of the field of the generated class that holds the address of the content.</param>
-    public TableResource(string fileName, string fieldName = "Data")
+    /// <param name="name">The name of the directory of the files, in <c>src/Meziantou.Framework.Unicode/Data</c>, usually the name of the generated class.</param>
+    public TableResource(string name)
     {
-        if (!fileName.EndsWith(Extension, StringComparison.Ordinal))
-            throw new ArgumentException("The file must be a .bin file: " + fileName, nameof(fileName));
-
-        FileName = fileName;
-        FieldName = fieldName;
-        MemberName = GetMemberName(fileName);
+        Name = name;
     }
 
-    public string FileName { get; }
-
-    public string FieldName { get; }
-
-    /// <summary>Gets the name of the member of <c>UnicodeData</c> that the build generates for the file.</summary>
-    public string MemberName { get; }
+    public string Name { get; }
 
     /// <summary>Gets the size of each table, for the header of the generated file.</summary>
     public List<(string Name, int Bytes)> Sizes { get; } = [];
 
-    public int Length => _data.Count;
+    public int Length => _tables.Sum(table => table.Bytes.Length);
 
-    /// <summary>Adds a table and gets the C# expression of a span over it.</summary>
-    /// <remarks>The class that reads a table should use <see cref="AddProperty"/>.</remarks>
-    public string Add(ReadOnlySpan<byte> bytes)
-    {
-        var offset = _data.Count;
-        _data.AddRange(bytes);
-        var address = offset == 0 ? FieldName : string.Create(CultureInfo.InvariantCulture, $"{FieldName} + {offset}");
-        return string.Create(CultureInfo.InvariantCulture, $"UnicodeData.GetSpan({address}, {bytes.Length})");
-    }
-
-    /// <summary>Adds a table and gets the declaration of a property that returns a span over it.</summary>
-    /// <param name="declaration">The modifiers, the type and the name of the property, such as <c>private static ReadOnlySpan&lt;byte&gt; Table</c>.</param>
+    /// <summary>Adds a table and gets the declaration of a property that returns it.</summary>
+    /// <param name="declaration">The modifiers, the type and the name of the property, such as <c>private static ReadOnlySpan&lt;byte&gt; Table</c>. The name of the property is the name of the table.</param>
     /// <param name="bytes">The table.</param>
     /// <param name="indentation">The indentation of the members of the class.</param>
     /// <remarks>
-    /// The getter is marked for aggressive inlining. Without it, it can be too large for the JIT compiler to always inline
-    /// it, and a large method that reads many tables, such as the decomposition of the normalization, can run out of
-    /// inlining budget and call some of them: that made NFKD 8% slower.
+    /// The getter is marked for aggressive inlining, so that a large method that reads many tables, such as the line
+    /// breaking or the decomposition of the normalization, does not run out of inlining budget and call some of them.
     /// </remarks>
     public string AddProperty(string declaration, ReadOnlySpan<byte> bytes, string indentation = "    ")
     {
-        var expression = Add(bytes);
+        var tableName = declaration[(declaration.LastIndexOf(' ', StringComparison.Ordinal) + 1)..];
+        if (_tables.Exists(table => table.Name == tableName))
+            throw new ArgumentException("The table already exists: " + tableName, nameof(declaration));
+
+        _tables.Add((tableName, bytes.ToArray()));
         return $$"""
             {{indentation}}{{declaration}}
             {{indentation}}{
             {{indentation}}    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            {{indentation}}    get => {{expression}};
+            {{indentation}}    get => UnicodeData.{{GetMemberName(tableName)}};
             {{indentation}}}
             """;
     }
 
-    /// <summary>Gets the declaration of the field that holds the address of the content, for the body of the generated class.</summary>
+    /// <summary>Gets the comment that says where the tables are, for the body of the generated class.</summary>
     /// <param name="indentation">The indentation of the members of the class.</param>
     public string GetDeclaration(string indentation = "    ")
     {
-        return string.Create(CultureInfo.InvariantCulture, $$"""
-            {{indentation}}// The tables are read in place from UnicodeData.{{MemberName}}, which the build generates from Data/{{FileName}}, see UnicodeData.
-            {{indentation}}private static readonly nint {{FieldName}} = UnicodeData.GetAddress(UnicodeData.{{MemberName}});
-            """);
+        return $"{indentation}// The tables are byte literals of UnicodeData, which the build generates from the files of Data/{Name}, see UnicodeData.";
     }
 
-    public byte[] ToArray() => [.. _data];
+    /// <summary>Gets the name of the member of <c>UnicodeData</c> that the build generates for a table.</summary>
+    /// <remarks>
+    /// The <c>Name</c> metadata of the <c>EmbeddedConstant</c> item of a file is its path without the extension, relative to
+    /// <c>Data</c>, which the task turns into an identifier by removing the separators and capitalizing what follows them,
+    /// and the task adds the <c>Bytes</c> suffix.
+    /// </remarks>
+    public string GetMemberName(string tableName) => Name + char.ToUpperInvariant(tableName[0]) + tableName[1..] + "Bytes";
 
-    /// <summary>Writes the file when its content changed.</summary>
-    /// <returns><see langword="true"/> when the file was written.</returns>
-    public async Task<bool> WriteAsync(FullPath directory)
+    /// <summary>Writes the files whose content changed, and deletes the files of the tables that no longer exist.</summary>
+    /// <returns><see langword="true"/> when a file was written or deleted.</returns>
+    public async Task<bool> WriteAsync(FullPath dataDirectory)
     {
-        var path = directory / FileName;
-        var content = ToArray();
-        var existing = await ReadAsync(path);
-        if (existing is not null && existing.AsSpan().SequenceEqual(content))
-            return false;
+        var directory = dataDirectory / Name;
+        var updated = false;
+        foreach (var (tableName, bytes) in _tables)
+        {
+            var path = directory / (tableName + Extension);
+            var existing = await ReadAsync(path);
+            if (existing is not null && existing.AsSpan().SequenceEqual(bytes))
+                continue;
 
-        path.CreateParentDirectory();
-        await File.WriteAllBytesAsync(path, content);
-        return true;
+            path.CreateParentDirectory();
+            await File.WriteAllBytesAsync(path, bytes);
+            updated = true;
+        }
+
+        var expected = _tables.Select(table => table.Name + Extension).ToHashSet(StringComparer.Ordinal);
+        foreach (var path in Directory.EnumerateFiles(directory, "*" + Extension))
+        {
+            if (!expected.Contains(Path.GetFileName(path)))
+            {
+                File.Delete(path);
+                updated = true;
+            }
+        }
+
+        return updated;
     }
 
     /// <summary>Reads the content of a file written by <see cref="WriteAsync"/>.</summary>
@@ -105,14 +107,5 @@ internal sealed class TableResource
             return null;
 
         return await File.ReadAllBytesAsync(path);
-    }
-
-    /// <summary>Gets the name of the member that the build generates for a file: the <c>Name</c> metadata of its
-    /// <c>EmbeddedConstant</c> item is the name of the file without its extension, which the task turns into an identifier
-    /// by removing the dots and capitalizing what follows them, and the task adds the <c>Bytes</c> suffix.</summary>
-    private static string GetMemberName(string fileName)
-    {
-        var parts = fileName[..^Extension.Length].Split('.');
-        return string.Concat(parts.Select(part => char.ToUpperInvariant(part[0]) + part[1..])) + "Bytes";
     }
 }

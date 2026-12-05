@@ -206,20 +206,19 @@ internal static class UnicodeBinaryPropertyTables
     /// <summary>One more than the greatest numeric value of <see cref="UnicodeBinaryProperty"/>.</summary>
     internal const int PropertyCount = 58;
 
-    // The tables are read in place from UnicodeData.UnicodeBinaryPropertiesBytes, which the build generates from Data/UnicodeBinaryProperties.bin, see UnicodeData.
-    private static readonly nint Data = UnicodeData.GetAddress(UnicodeData.UnicodeBinaryPropertiesBytes);
+    // The tables are byte literals of UnicodeData, which the build generates from the files of Data/UnicodeBinaryProperties, see UnicodeData.
 
     // The index of the first range of each property in Ranges, then the number of ranges: 3 bytes each, little-endian.
     internal static ReadOnlySpan<byte> RangeOffsets
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data, 177);
+        get => UnicodeData.UnicodeBinaryPropertiesRangeOffsetsBytes;
     }
 
     // 6-byte records: the first and the last code point of a range, 3 bytes each, little-endian. The ranges of a property are sorted and neither overlap nor touch.
     internal static ReadOnlySpan<byte> Ranges
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeData.GetSpan(Data + 177, 73902);
+        get => UnicodeData.UnicodeBinaryPropertiesRangesBytes;
     }
 }

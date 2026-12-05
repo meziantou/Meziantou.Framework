@@ -119,6 +119,29 @@ public sealed class MsQuicConnectionTests
     }
 
     [Fact]
+    public async Task Datagrams_EnabledWhenTheConnectionIsEstablished()
+    {
+        // MsQuic reads the transport parameters of the client before the listener accepts the connection, so the
+        // server is not notified of the initial datagram state: it must be known when AcceptConnectionAsync returns
+        for (var i = 0; i < 20; i++)
+        {
+            await using var quic = await LoopbackQuic.StartAsync();
+            var (client, server) = await quic.ConnectAsync();
+            await using var clientConnection = client;
+            await using var serverConnection = server;
+
+            Assert.True(server.IsDatagramSendEnabled);
+            Assert.True(server.MaxDatagramSendSize > 1000);
+            Assert.True(client.IsDatagramSendEnabled);
+            Assert.True(client.MaxDatagramSendSize > 1000);
+
+            await server.SendDatagramAsync("ping"u8.ToArray());
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            Assert.Equal("ping", Encoding.UTF8.GetString(await client.ReceiveDatagramAsync(timeout.Token)));
+        }
+    }
+
+    [Fact]
     public async Task Datagrams_NotEnabledByThePeer()
     {
         await using var quic = await LoopbackQuic.StartAsync(options => options.EnableDatagrams = false);

@@ -10,5 +10,9 @@ namespace Meziantou.Framework.Fonts;
 /// <param name="AccentY">The vertical offset of the origin of the accent from the origin of the base character.</param>
 /// <param name="BaseCode">The code of the base character in the standard encoding.</param>
 /// <param name="AccentCode">The code of the accent in the standard encoding.</param>
+/// <param name="Width">
+/// The width operand of the charstring, relative to the nominal width of its private DICT, or <see langword="null"/>
+/// when the charstring has none (the glyph has the default width).
+/// </param>
 [StructLayout(LayoutKind.Auto)]
-internal readonly record struct CffAccentedGlyph(double AccentX, double AccentY, int BaseCode, int AccentCode);
+internal readonly record struct CffAccentedGlyph(double AccentX, double AccentY, int BaseCode, int AccentCode, double? Width);

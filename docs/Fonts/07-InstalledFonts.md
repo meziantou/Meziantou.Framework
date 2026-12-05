@@ -32,7 +32,8 @@ if (fonts.Match("Arial", weight: 700, isItalic: false) is { } face)
   [Variable fonts](05-VariableFonts.md)).
 - [GetFamily](cref:Meziantou.Framework.Fonts.SystemFontCollection.GetFamily) gives every face of a family, and [FindByName](cref:Meziantou.Framework.Fonts.SystemFontCollection.FindByName) finds a face by its full name or its PostScript name, as
   the `local()` function of CSS does. Names are compared without case, in every language of the fonts.
-- The file of a descriptor may have changed or been removed since the scan: loading it can fail.
+- The file of a descriptor may have changed or been removed since the scan: loading it can fail. So can a face whose
+  character map is malformed or in a format that is not supported, because the scan does not read it.
 
 The installed fonts are found in the fonts directory of Windows, in the fonts installed for the user and in the files
 the registry lists; in the `Library/Fonts` directories of macOS and in the fonts it downloads on demand; and on Linux in

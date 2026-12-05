@@ -30,6 +30,12 @@ internal sealed class Type2CharstringWriter(FontByteWriter output)
     /// <summary>Gets or sets the width, the first operand of the charstring when it is not 0 (the nominal width); set before the first operator is written.</summary>
     public double Width { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the width is written even when it is 0: a charstring without width has
+    /// the default width of its private DICT, which can differ from the nominal width.
+    /// </summary>
+    public bool WritesZeroWidth { get; set; }
+
     /// <summary>Gets a value indicating whether an operator of the charstring is written.</summary>
     public bool HasStarted { get; private set; }
 
@@ -56,6 +62,7 @@ internal sealed class Type2CharstringWriter(FontByteWriter output)
     {
         _start = output.Length;
         Width = 0;
+        WritesZeroWidth = false;
         HasStarted = false;
         _currentX = 0;
         _currentY = 0;
@@ -119,7 +126,7 @@ internal sealed class Type2CharstringWriter(FontByteWriter output)
 
     private void WriteWidth()
     {
-        if (!HasStarted && Width != 0)
+        if (!HasStarted && (Width != 0 || WritesZeroWidth))
         {
             WriteNumber(ToFixed(Width));
         }

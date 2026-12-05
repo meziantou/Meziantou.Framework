@@ -163,7 +163,8 @@ internal static class Cff2InstanceWriter
         CffSubsetWriter.WriteOperator(dict, @operator);
     }
 
-    private sealed class CharstringSink(Type2CharstringWriter writer) : OutlineSink
+    /// <summary>Writes the outline of a glyph as a Type 2 charstring; the quadratic curves become cubic ones.</summary>
+    internal sealed class CharstringSink(Type2CharstringWriter writer) : OutlineSink
     {
         private (double X, double Y) _current;
 

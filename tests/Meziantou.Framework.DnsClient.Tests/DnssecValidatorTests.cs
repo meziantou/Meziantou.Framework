@@ -1,7 +1,9 @@
+using System.Buffers.Binary;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using Meziantou.Framework.DnsClient.Internal;
+using Meziantou.Framework.DnsClient.Protocol;
 using Meziantou.Framework.DnsClient.Query;
 using Meziantou.Framework.DnsClient.Response;
 using Meziantou.Framework.DnsClient.Response.Records;
@@ -161,6 +163,56 @@ public sealed class DnssecValidatorTests
         var result = await fixture.ValidateAsync(fixture.InsecureDnameResponse);
 
         Assert.Equal(DnssecValidationStatus.Insecure, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_BogusWhenADnameRewritesNamesBelowItsOwner()
+    {
+        // example.com DNAME a.example.com rewrites www.example.com to www.a.example.com, then to www.a.a.example.com, ...
+        var fixture = DnssecTestFixture.Create();
+        var dname = CreateRecord(new DnsDnameRecord { Target = "a.example.com" }, "example.com", DnsQueryType.DNAME);
+        var response = CreateMessage("www.example.com", DnsQueryType.A, [dname]);
+
+        var result = await Task.Run(() => fixture.ValidateAsync(response), TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidData);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_BogusWhenTheCnameChainIsTooLong()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var cnames = Enumerable.Range(0, DnssecValidator.MaxAnswerChainLength + 1)
+            .Select(index => CreateRecord(new DnsCnameRecord { CanonicalName = $"c{index + 1}.example.com" }, $"c{index}.example.com", DnsQueryType.CNAME));
+        var response = CreateMessage("c0.example.com", DnsQueryType.A, [.. cnames]);
+
+        var result = await fixture.ValidateAsync(response);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidData);
+    }
+
+    // Inputs of the dns-client-dnssec and dns-client-dnssec-signed fuzz targets: the current time (4 bytes), the length of
+    // the response (2 bytes), then the response. Their DNAME records rewrite a name into a longer one forever.
+    [Theory]
+    [InlineData("6955b900012e42428190000100040000000105616c696f00000e010000000027000000000100000603577777c012c00c00760000050d0300000e1069570a80692c67800000010001c00c0005000100000e01000000002760000000010000000000000000002700000000")]
+    [InlineData("6955b90011263d428190000100040000000105616c69000000000000000000050001000000000000000000000000002200000000ffff0000004000000000000027000000000000000201c00c002e000100000e10005f00010d0300000e1069570a80695467803039076578616d706c00296503636f6d00000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303234363931333537383a3b3c3d3e3f000029100000008000000000c94242819000010002000000010000300001000030000100000e1000440101030d0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627287f2a2b2c2d2e2f303132333435363778393a3b3c3d3e3f4000002e000100000e10005300300d0000000e1069570a8069546703636f6d00803039000f10111213131415161718191a1b1c1d1e1f20212223242526252800000000000000000000000022")]
+    public async Task ValidateAsync_FuzzedDnameChainCompletes(string hex)
+    {
+        var input = Convert.FromHexString(hex);
+        var now = DateTimeOffset.FromUnixTimeSeconds(BinaryPrimitives.ReadUInt32BigEndian(input));
+        var response = DnsMessageEncoder.DecodeResponse(input.AsSpan(6), preserveRawRecordData: true);
+        var validator = new DnssecValidator(
+            (_, _) => throw new DnsProtocolException("The test has no response for this query."),
+            DnssecTrustAnchors.Root,
+            new FixedTimeProvider(now),
+            ednsUdpPayloadSize: 1232);
+
+        var result = await Task.Run(() => validator.ValidateAsync(response, CancellationToken.None), TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.NotEqual(DnssecValidationStatus.Secure, result.Status);
+        Assert.NotEmpty(result.Issues);
     }
 
     [Fact]

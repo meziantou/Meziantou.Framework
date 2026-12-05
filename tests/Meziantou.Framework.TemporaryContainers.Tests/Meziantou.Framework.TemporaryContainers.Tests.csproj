@@ -17,7 +17,7 @@
     <PackageReference Include="MongoDB.Driver" Version="3.14.1" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
     <PackageReference Include="StackExchange.Redis" Version="3.4.35" />
-    <PackageReference Include="Npgsql" Version="10.0.3" />
+    <PackageReference Include="Npgsql" Version="11.0.0" />
   </ItemGroup>
 
   <ItemGroup>

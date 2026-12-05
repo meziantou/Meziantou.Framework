@@ -27,9 +27,10 @@ Datagrams are unreliable and unordered. Both sides must set
 [EnableDatagrams](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.EnableDatagrams) before either can send one.
 
 - [IsDatagramSendEnabled](cref:Meziantou.Framework.MsQuic.MsQuicConnection.IsDatagramSendEnabled) tells whether
-  datagrams can be sent now.
+  datagrams can be sent now. It is set when `ConnectAsync` and `AcceptConnectionAsync` return, on both sides.
 - [MaxDatagramSendSize](cref:Meziantou.Framework.MsQuic.MsQuicConnection.MaxDatagramSendSize) can grow during the
-  connection, as path MTU discovery finds a larger MTU: read it before each send.
+  connection, as path MTU discovery finds a larger MTU: read it before each send. On a server connection, it starts at
+  the size allowed by the minimum MTU of QUIC, 1,168 bytes.
 - [SendDatagramAsync](cref:Meziantou.Framework.MsQuic.MsQuicConnection.SendDatagramAsync) completes when the datagram is
   sent on the network, and throws an [MsQuicException](cref:Meziantou.Framework.MsQuic.MsQuicException) for a datagram
   that is too large.

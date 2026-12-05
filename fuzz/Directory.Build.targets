@@ -2,6 +2,31 @@
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.targets', '$(MSBuildThisFileDirectory)../'))" />
 
   <!--
+    A checked fuzz project builds the libraries it references as checked builds too. The property only needs to reach the
+    projects outside fuzz/: the projects of fuzz/ set it themselves, and passing it to them would build them a second time,
+    into the same directory, when a build also reaches them without it. The analyzers and source generators run in the
+    compiler, not in the fuzzed process, so they stay as they are.
+  -->
+  <ItemGroup Condition="'$(CheckedBuild)' == 'true'">
+    <ProjectReference Update="@(ProjectReference)">
+      <AdditionalProperties Condition="'%(ReferenceOutputAssembly)' != 'false' AND !$([System.String]::Copy('%(FullPath)').StartsWith('$(MSBuildThisFileDirectory)', StringComparison.OrdinalIgnoreCase))">%(AdditionalProperties);CheckedBuild=true</AdditionalProperties>
+    </ProjectReference>
+  </ItemGroup>
+
+  <!--
+    The SDK adds the transitive project references (a library that Meziantou.Framework.Fuzzing.Tests only reaches through a
+    fuzz project) in a target, after the evaluation: without the property, they would build the library again without its
+    assertions, and that copy would overwrite the checked one in the output directory.
+  -->
+  <Target Name="_CheckedBuildTransitiveProjectReferences" AfterTargets="IncludeTransitiveProjectReferences" Condition="'$(CheckedBuild)' == 'true'">
+    <ItemGroup>
+      <ProjectReference Condition="'%(ProjectReference.ReferenceOutputAssembly)' != 'false' AND !$([System.String]::Copy('%(ProjectReference.FullPath)').StartsWith('$(MSBuildThisFileDirectory)', StringComparison.OrdinalIgnoreCase)) AND !$([System.String]::Copy(';%(ProjectReference.AdditionalProperties);').Contains(';CheckedBuild=true;'))">
+        <AdditionalProperties>%(ProjectReference.AdditionalProperties);CheckedBuild=true</AdditionalProperties>
+      </ProjectReference>
+    </ItemGroup>
+  </Target>
+
+  <!--
     A fuzz campaign can run longer than the 10-minute hang dump of the SDK, so eng/run-fuzz-tests.ps1 sets FuzzHangDumpTimeout
     from the time budget of the campaign. The testing platform rejects a second hang-dump-timeout argument, so the one of
     the SDK is replaced.

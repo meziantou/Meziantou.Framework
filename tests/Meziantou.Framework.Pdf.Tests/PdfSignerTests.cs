@@ -398,6 +398,34 @@ public sealed class PdfSignerTests
     }
 
     [Fact]
+    public void AFieldOfTheSignedRevisionListedByTheFormWithAnotherGenerationIsANewField()
+    {
+        // The form lists "4 0 R", but the object 4 of the signed revision has the generation 1: the reference resolves to
+        // the null object, and the field is not in the form. An update that adds "4 1 R" to the form adds a new field,
+        // although the form already lists the object number 4: it is not the filling of a form
+        using var certificate = CreateCertificate("rsa");
+        var original = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .ToArray();
+        var withHiddenField = HandWrittenPdf.AppendUpdate(original, [(4, "<< /FT /Tx /T (Hidden) /V (Shown after the signature) >>")], "<< /Size 5 /Root 1 0 R /Prev {prev} >>", generation: 1);
+        var certified = PdfSigner.Sign(PdfDocument.Open(withHiddenField), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.FormFilling });
+        Assert.DoesNotContain(PdfSignatureFields.GetFields(PdfDocument.Open(certified)), field => field.Name == "Hidden");
+
+        var changed = PdfDocument.Open(certified);
+        changed.Catalog.Get<PdfDictionary>(PdfNames.AcroForm)!.Get<PdfArray>(PdfName.Create("Fields"))!.Add(changed.Objects.GetEntry(4)!.Reference);
+        var attacked = SaveIncremental(changed);
+        Assert.Contains(PdfSignatureFields.GetFields(PdfDocument.Open(attacked)), field => field.Name == "Hidden");
+
+        var info = PdfSignatureVerifier.Verify(attacked).Single();
+        Assert.True(info.IsDocumentIntact);
+        Assert.Contains(PdfModificationKind.Other, info.Modifications.Select(modification => modification.Kind));
+        Assert.False(info.AreModificationsPermitted);
+        Assert.False(info.IsValid);
+    }
+
+    [Fact]
     public void LockedFieldsCannotChange()
     {
         using var certificate = CreateCertificate("rsa");

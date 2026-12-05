@@ -124,7 +124,7 @@ internal static class NormalizationWriter
             leaves[i] = (byte)index;
         }
 
-        var resource = new TableResource("UnicodeNormalizationTables.bin");
+        var resource = new TableResource();
         var sizes = resource.Sizes;
         var tables = new StringBuilder();
         PropertyTablesWriter.AppendTrie(tables, resource, "Normalization", leaves, """
@@ -178,15 +178,14 @@ internal static class NormalizationWriter
 
             {{PropertyTablesWriter.ReadUInt16Method}}
 
-            {{resource.GetDeclaration()}}
+            {{TableResource.GetDeclaration()}}
             {{tables.ToString().TrimEnd()}}
             }
 
             """).ReplaceLineEndings("\n");
 
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  Normalization tables: {sizes.Sum(size => size.Bytes):N0} bytes"));
-        var updated = await resource.WriteAsync(outputPath / "Data");
-        updated |= await GeneratorFiles.WriteTextIfChanged(outputPath / "UnicodeNormalizationTables.g.cs", content);
+        var updated = await GeneratorFiles.WriteTextIfChanged(outputPath / "UnicodeNormalizationTables.g.cs", content);
         return updated;
     }
 

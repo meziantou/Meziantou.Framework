@@ -126,6 +126,7 @@ Assert.Equal("Basic Latin", info.Value.Block.Name);
 `false`. [Unicode.AllCharacters](cref:Meziantou.Framework.Unicode.AllCharacters) lists the records of the Unicode data.
 
 The names and the text properties of the records ([DecompositionMapping](cref:Meziantou.Framework.UnicodeCharacterInfo.DecompositionMapping), [NumericValue](cref:Meziantou.Framework.UnicodeCharacterInfo.NumericValue),
-[Unicode1Name](cref:Meziantou.Framework.UnicodeCharacterInfo.Unicode1Name), [IsoComment](cref:Meziantou.Framework.UnicodeCharacterInfo.IsoComment)) are compressed in the assembly. The first time a program reads a name, the
-names are decompressed, in about 1 ms, and then take about 280 KB of memory; the text properties take about 140 KB the
-same way. A program that only reads the other properties, or uses [UnicodeProperties](cref:Meziantou.Framework.UnicodeProperties), never pays for them.
+[Unicode1Name](cref:Meziantou.Framework.UnicodeCharacterInfo.Unicode1Name), [IsoComment](cref:Meziantou.Framework.UnicodeCharacterInfo.IsoComment)), like every other table of the library, are read in place
+from the assembly: reading them allocates no table, and the operating system loads only the pages of the assembly that
+a program reads. A program that only reads the other properties, or uses [UnicodeProperties](cref:Meziantou.Framework.UnicodeProperties), never loads them, and when the
+application is trimmed or compiled with Native AOT, the tables it never reads are removed from it.

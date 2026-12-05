@@ -221,7 +221,7 @@ public partial class HtmlCanvasElement : ICanvasHost
     {
         CanvasRenderingContext2D context => context.Bitmap.GetPixels(),
         ImageBitmapRenderingContext context => context.GetBitmap(),
-        WebGLRenderingContextBase context => context.GetBitmap(),
+        ICanvasPixelContext context => context.GetBitmap(),
         _ when PlaceholderFrame is { } frame => frame.Pixels,
         _ => BitmapPixels.CreateTransparent(BitmapSize.Width, BitmapSize.Height),
     };
@@ -290,9 +290,9 @@ public partial class HtmlCanvasElement : ICanvasHost
             context.Bitmap.Resize((int)Math.Min(Width, int.MaxValue), (int)Math.Min(Height, int.MaxValue));
             OnBitmapChanged();
         }
-        else if (@namespace is null && localName is "width" or "height" && RenderingContext is WebGLRenderingContextBase webgl)
+        else if (@namespace is null && localName is "width" or "height" && RenderingContext is ICanvasPixelContext pixelContext)
         {
-            webgl.OnCanvasResized();
+            pixelContext.OnCanvasResized();
             OnBitmapChanged();
         }
 

@@ -208,9 +208,10 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
                 return new ImageBitmap(pixels);
             }
 
-            case WebGLRenderingContextBase context:
+            case ICanvasPixelContext context:
             {
-                // The drawing buffer is presented: it is cleared before the next draw (https://registry.khronos.org/webgl/specs/latest/1.0/#2.2)
+                // The drawing buffer is presented: it is cleared before the next draw (https://registry.khronos.org/webgl/specs/latest/1.0/#2.2),
+                // the current texture of a WebGPU context expires
                 var pixels = context.Present();
                 return new ImageBitmap(pixels);
             }
@@ -275,7 +276,7 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
     {
         OffscreenCanvasRenderingContext2D context => context.Bitmap.GetPixels(),
         ImageBitmapRenderingContext context => context.GetBitmap(),
-        WebGLRenderingContextBase context => context.GetBitmap(),
+        ICanvasPixelContext context => context.GetBitmap(),
         _ => BitmapPixels.CreateTransparent((int)Math.Min(_width, int.MaxValue), (int)Math.Min(_height, int.MaxValue)),
     };
 
@@ -289,9 +290,9 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
             context.ResetState();
             context.Bitmap.Resize((int)Math.Min(_width, int.MaxValue), (int)Math.Min(_height, int.MaxValue));
         }
-        else if (RenderingContext is WebGLRenderingContextBase webgl)
+        else if (RenderingContext is ICanvasPixelContext pixelContext)
         {
-            webgl.OnCanvasResized();
+            pixelContext.OnCanvasResized();
         }
 
         OnBitmapChanged();

@@ -22,6 +22,12 @@ internal sealed class DnssecValidator
 
     private const int DefaultQueryBudget = 48;
 
+    /// <summary>
+    /// Caps how many CNAME and DNAME links the answer chain may follow. A DNAME whose target is below its owner rewrites
+    /// a name into a longer one at each link, and a chain of thousands of CNAME records fits in one response.
+    /// </summary>
+    internal const int MaxAnswerChainLength = 16;
+
     public DnssecValidator(
         Func<DnsQueryMessage, CancellationToken, Task<DnsResponseMessage>> queryAsync,
         IReadOnlyList<DnssecTrustAnchor> trustAnchors,
@@ -68,6 +74,11 @@ internal sealed class DnssecValidator
         // DNAME hops, in the class of the question. Without this an attacker could return a genuinely signed RRset from a
         // zone they control and have it reported as Secure.
         var chain = SelectAnswerChain(answerRrsets, question);
+        if (chain.IsTooLong)
+        {
+            return CreateResult(DnssecValidationStatus.Bogus, new DnssecValidationIssue(DnssecValidationIssueCode.InvalidData, $"The CNAME and DNAME chain of the answer is longer than {MaxAnswerChainLength} links.", question.Name, question.Type));
+        }
+
         if (chain.Rrsets.Count is 0)
         {
             return CreateResult(DnssecValidationStatus.Bogus, new DnssecValidationIssue(DnssecValidationIssueCode.InvalidData, "No answer RRset corresponds to the question that was asked.", question.Name, question.Type));
@@ -904,15 +915,19 @@ internal sealed class DnssecValidator
         var target = DnssecCanonicalizer.NormalizeName(question.Name);
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var candidates = rrsets.Where(rrset => rrset.RecordClass == question.QueryClass).ToArray();
+        var links = 0;
 
         while (visited.Add(target))
         {
+            if (links++ > MaxAnswerChainLength)
+                return new(selected, synthesizedCnames, target, IsAnswered: false, IsTooLong: true);
+
             var match = candidates.FirstOrDefault(rrset =>
                 rrset.Type == question.Type && DnssecCanonicalizer.CompareCanonicalNames(rrset.Name, target) is 0);
             if (match is not null)
             {
                 selected.Add(match);
-                return new(selected, synthesizedCnames, target, IsAnswered: true);
+                return new(selected, synthesizedCnames, target, IsAnswered: true, IsTooLong: false);
             }
 
             var cname = candidates.FirstOrDefault(rrset =>
@@ -949,7 +964,7 @@ internal sealed class DnssecValidator
             target = cnameTarget;
         }
 
-        return new(selected, synthesizedCnames, target, IsAnswered: false);
+        return new(selected, synthesizedCnames, target, IsAnswered: false, IsTooLong: false);
     }
 
     /// <summary>Returns the DNAME whose owner is the deepest proper ancestor of <paramref name="name"/>, if any.</summary>
@@ -970,7 +985,10 @@ internal sealed class DnssecValidator
         return result;
     }
 
-    /// <summary>RFC 6672 section 2.2: replaces the DNAME owner suffix of <paramref name="name"/> with the DNAME target.</summary>
+    /// <summary>
+    /// RFC 6672 section 2.2: replaces the DNAME owner suffix of <paramref name="name"/> with the DNAME target. Returns
+    /// <see langword="null"/> when the result is longer than a name can be (the server answers YXDOMAIN).
+    /// </summary>
     private static string? SynthesizeDnameTarget(string name, DnsRecordRrset dname)
     {
         if (dname.Records is not [DnsDnameRecord record])
@@ -983,7 +1001,8 @@ internal sealed class DnssecValidator
 
         var prefix = string.Join('.', labels, 0, prefixLength);
         var target = DnssecCanonicalizer.NormalizeName(record.Target);
-        return target.Length is 0 ? prefix : prefix + "." + target;
+        var result = target.Length is 0 ? prefix : prefix + "." + target;
+        return DnssecCanonicalizer.GetWireLength(result) > DnsName.MaxLength ? null : result;
     }
 
     /// <summary>
@@ -1129,7 +1148,7 @@ internal sealed class DnssecValidator
     /// The RRsets on the path from the question name to its answer, the CNAMEs among them that are synthesized from a
     /// DNAME, and the last name of that path.
     /// </summary>
-    private sealed record AnswerChain(IReadOnlyList<DnsRecordRrset> Rrsets, IReadOnlyList<DnsRecordRrset> SynthesizedCnames, string Target, bool IsAnswered);
+    private sealed record AnswerChain(IReadOnlyList<DnsRecordRrset> Rrsets, IReadOnlyList<DnsRecordRrset> SynthesizedCnames, string Target, bool IsAnswered, bool IsTooLong);
 
     /// <summary>The outcome of a denial of existence, and the validated NSEC and NSEC3 records when it is Secure.</summary>
     private sealed class DenialProof

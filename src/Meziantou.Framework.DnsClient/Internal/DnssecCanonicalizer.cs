@@ -83,6 +83,19 @@ internal static class DnssecCanonicalizer
         return count;
     }
 
+    /// <summary>Returns the length of the wire form of a presentation-format name, root label included.</summary>
+    public static int GetWireLength(string name)
+    {
+        Span<byte> label = stackalloc byte[DnsName.MaxLabelLength];
+        var length = 1;
+        foreach (var item in DnsName.EnumerateLabels(NormalizeName(name)))
+        {
+            length += 1 + DnsName.DecodeLabel(item, label);
+        }
+
+        return length;
+    }
+
     public static byte[] GetSignedData(IReadOnlyList<DnsRecord> rrset, DnsRrsigRecord signature)
     {
         var writer = new DnsWireWriter(1024);

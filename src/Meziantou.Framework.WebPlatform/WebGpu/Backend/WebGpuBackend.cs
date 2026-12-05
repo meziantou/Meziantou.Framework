@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Meziantou.Framework.WebPlatform.WebGpu;
 
 /// <summary>
@@ -51,7 +53,7 @@ internal abstract class GpuBackendDevice
 
     public abstract GpuBackendQuerySet? CreateQuerySet(GpuQueryType type, uint count);
 
-    /// <summary>Runs the commands of a valid command buffer.</summary>
+    /// <summary>Runs the commands of a valid command buffer; throws a <see cref="GpuBackendDeviceLostException"/> when the device is lost.</summary>
     public abstract void Execute(IReadOnlyList<GpuCommand> commands);
 
     /// <summary>Writes data in a texture (<c>writeTexture()</c>, <c>copyExternalImageToTexture()</c>), in the layout of a buffer.</summary>
@@ -63,6 +65,11 @@ internal abstract class GpuBackendDevice
     /// <summary>Releases the memory of the device: it is lost.</summary>
     public abstract void Destroy();
 }
+
+/// <summary>The exception a backend throws when running the commands loses the device (e.g. a shader runs too long).</summary>
+[SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Internal signal of the backends")]
+[SuppressMessage("Design", "CA1064:Exceptions should be public", Justification = "Internal signal of the backends")]
+internal class GpuBackendDeviceLostException(string message) : Exception(message);
 
 /// <summary>The memory of a buffer.</summary>
 internal abstract class GpuBackendBuffer

@@ -157,6 +157,128 @@ public sealed class WebGpuTests : IDisposable
         Assert.Equal("true,,,InvalidStateError,true,2,rgba8unorm,premultiplied,0 0 255 255,", result);
     }
 
+    // Runs a compute shader on a storage buffer of 'size' bytes at binding 0 (and an optional uniform buffer at binding 1), then reads the buffer back
+    private const string RunCompute = """
+        async function runCompute(code, size, workgroups, uniform) {
+            const module = device.createShaderModule({ code });
+            const info = await module.getCompilationInfo();
+            if (info.messages.length > 0) throw new Error(info.messages.map(m => m.message).join('; '));
+            const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module } });
+            const storage = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+            const entries = [{ binding: 0, resource: { buffer: storage } }];
+            if (uniform) {
+                const buffer = device.createBuffer({ size: uniform.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+                device.queue.writeBuffer(buffer, 0, uniform);
+                entries.push({ binding: 1, resource: { buffer } });
+            }
+
+            const bindGroup = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries });
+            const readback = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginComputePass();
+            pass.setPipeline(pipeline);
+            pass.setBindGroup(0, bindGroup);
+            pass.dispatchWorkgroups(workgroups);
+            pass.end();
+            encoder.copyBufferToBuffer(storage, 0, readback, 0, size);
+            device.queue.submit([encoder.finish()]);
+            await readback.mapAsync(GPUMapMode.READ);
+            return readback.getMappedRange().slice(0);
+        }
+
+        """;
+
+    [Fact]
+    public void Compute_RunsTheWorkgroups()
+    {
+        var result = Run(CreateDevice + RunCompute + """
+            const code = `
+                struct Data { count: atomic<u32>, values: array<u32> }
+                @group(0) @binding(0) var<storage, read_write> data: Data;
+                @group(0) @binding(1) var<uniform> factor: vec4u;
+                var<workgroup> scratch: array<u32, 64>;
+
+                fn square(x: u32) -> u32 { return x * x; }
+
+                @compute @workgroup_size(64)
+                fn main(@builtin(local_invocation_index) index: u32, @builtin(global_invocation_id) id: vec3u) {
+                    scratch[index] = index;
+                    workgroupBarrier();
+                    var sum = 0u;
+                    for (var i = 0u; i < 64u; i++) {
+                        if (i % 2u == 0u) { continue; }
+                        sum += scratch[i];
+                        if (i > 60u) { break; }
+                    }
+
+                    atomicAdd(&data.count, 1u);
+                    if (id.x < arrayLength(&data.values)) {
+                        data.values[id.x] = square(id.x) + sum * factor.x;
+                    }
+                }`;
+            const values = new Uint32Array(await runCompute(code, 404, 2, new Uint32Array([2, 0, 0, 0])));
+            document.title = [values[0], values[1], values[6], values[100]].join();
+            """);
+
+        Assert.Equal("128,1922,1947,11723", result);
+    }
+
+    [Fact]
+    public void Compute_RunsTheDivergentInvocations()
+    {
+        var result = Run(CreateDevice + RunCompute + """
+            const code = `
+                @group(0) @binding(0) var<storage, read_write> out: array<u32>;
+
+                fn classify(x: u32) -> u32 {
+                    if (x % 3u == 0u) { return 100u; }
+                    var steps = 0u;
+                    var v = x;
+                    while (v != 1u) {
+                        if (v % 2u == 0u) { v /= 2u; } else { v = 3u * v + 1u; }
+                        steps++;
+                    }
+                    return steps;
+                }
+
+                @compute @workgroup_size(8)
+                fn main(@builtin(global_invocation_id) id: vec3u) {
+                    let x = id.x + 1u;
+                    switch (x % 4u) {
+                        case 0u: { out[id.x] = classify(x) + 1000u; }
+                        default: { out[id.x] = classify(x); }
+                    }
+                }`;
+            document.title = Array.from(new Uint32Array(await runCompute(code, 32, 1))).join();
+            """);
+
+        Assert.Equal("0,1,100,1002,5,100,16,1003", result);
+    }
+
+    [Fact]
+    public void Compute_LosesTheDeviceWhenTheShaderRunsTooLong()
+    {
+        var result = Run(CreateDevice + RunCompute + """
+            const code = `
+                @group(0) @binding(0) var<storage, read_write> out: array<u32>;
+
+                @compute @workgroup_size(1)
+                fn main() {
+                    var i = 0u;
+                    loop {
+                        i++;
+                        if (i == 0u) { break; }
+                    }
+                    out[0] = i;
+                }`;
+            const lost = runCompute(code, 4, 1).then(() => 'mapped', e => e.name);
+            const info = await device.lost;
+            document.title = [info.reason, await lost].join();
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 10_000 } });
+
+        Assert.Equal("unknown,OperationError", result);
+    }
+
     [Fact]
     public void WebGpu_CanBeDisabled()
     {

@@ -1,0 +1,599 @@
+#pragma warning disable MA0048 // File name must match type name: the compiled shaders
+using Meziantou.Framework.WebPlatform.Wgsl;
+
+namespace Meziantou.Framework.WebPlatform.WebGpu;
+
+/// <summary>A compiled statement: it runs for the lanes of the mask.</summary>
+internal delegate void ShaderStatement(ShaderExecution execution, ulong[] mask);
+
+/// <summary>
+/// A compiled expression: the register that holds its value, and the code that computes it (null for the constants and the
+/// values of the <c>let</c> declarations and of the parameters, computed elsewhere).
+/// </summary>
+internal sealed record ShaderValue(int Register, WgslType Type, ShaderStatement? Evaluate)
+{
+    public void Run(ShaderExecution execution, ulong[] mask) => Evaluate?.Invoke(execution, mask);
+}
+
+/// <summary>An input or an output of an entry point, and the register components that hold it.</summary>
+internal sealed record ShaderInterfaceVariable(WgslIoVariable Variable, int Register, int ComponentOffset);
+
+/// <summary>A resource of the bind groups used by a shader: a buffer bound to a memory root, or a texture or a sampler.</summary>
+internal sealed record ShaderBinding(WgslVariableDeclaration Variable, int Root);
+
+/// <summary>
+/// A shader compiled for the interpreter: an entry point, with the values of the overrides of its pipeline. The program is
+/// immutable: each batch of lanes runs it with its own <see cref="ShaderExecution"/>.
+/// </summary>
+internal sealed class ShaderProgram
+{
+    /// <summary>The root of the private and function variables.</summary>
+    public const int LaneRoot = 0;
+
+    /// <summary>The root of the workgroup variables.</summary>
+    public const int WorkgroupRoot = 1;
+
+    /// <summary>The root of the immediate data.</summary>
+    public const int ImmediateRoot = 2;
+
+    /// <summary>The first root of the buffers bound to the shader.</summary>
+    public const int FirstBindingRoot = 3;
+
+    public List<int> RegisterSizes { get; } = [];
+
+    /// <summary>The registers that hold constants: they are initialized when an execution is created.</summary>
+    public List<(int Register, uint[] Components)> Constants { get; } = [];
+
+    public List<ShaderBinding> Bindings { get; } = [];
+
+    public List<ShaderInterfaceVariable> Inputs { get; } = [];
+
+    public List<ShaderInterfaceVariable> Outputs { get; } = [];
+
+    /// <summary>The size of the memory of a lane (the private and function variables).</summary>
+    public int LaneMemorySize { get; set; }
+
+    public int WorkgroupMemorySize { get; set; }
+
+    /// <summary>The register of the result of the entry point, or -1.</summary>
+    public int ResultRegister { get; set; } = -1;
+
+    public ShaderStatement Body { get; set; } = static (_, _) => { };
+
+    /// <summary>Initializes the private variables.</summary>
+    public ShaderStatement Initialize { get; set; } = static (_, _) => { };
+
+    public required WgslFunctionDeclaration EntryPoint { get; init; }
+
+    public int AddRegister(int componentCount)
+    {
+        RegisterSizes.Add(Math.Max(1, componentCount));
+        return RegisterSizes.Count - 1;
+    }
+
+    /// <summary>Creates the state of a batch of lanes: the registers, and the memory of the lanes.</summary>
+    public ShaderExecution CreateExecution(int lanes, ShaderRoot[] roots, ShaderBudget budget)
+    {
+        var execution = new ShaderExecution(this, lanes, roots, budget);
+        foreach (var (register, components) in Constants)
+        {
+            var values = execution.Registers[register];
+            for (var c = 0; c < components.Length; c++)
+            {
+                Array.Fill(values, components[c], c * lanes, lanes);
+            }
+        }
+
+        return execution;
+    }
+
+    /// <summary>Runs the entry point for the lanes of a mask: the inputs are in their registers.</summary>
+    public void Run(ShaderExecution execution, ulong[] mask)
+    {
+        Initialize(execution, mask);
+        execution.Function = new ShaderFunctionFrame(execution.Words);
+        Body(execution, mask);
+        execution.Function = null;
+        Array.Clear(execution.Dead);
+    }
+}
+
+/// <summary>A compiled function: its body, the registers of its parameters and of its result.</summary>
+internal sealed class ShaderFunction
+{
+    public required int[] ParameterRegisters { get; init; }
+
+    public int ResultRegister { get; init; } = -1;
+
+    public ShaderStatement Body { get; set; } = static (_, _) => { };
+}
+
+/// <summary>
+/// Compiles a checked WGSL entry point to closures that run the lanes of a batch in lockstep (SIMT): the control flow
+/// is handled with masks of lanes, the values are in registers, and the variables in memories addressed by pointers
+/// (a register of 2 components: the memory root and the byte offset).
+/// </summary>
+internal sealed partial class ShaderCompiler
+{
+    private readonly ShaderProgram _program;
+    private readonly WgslOverrideValues _overrides;
+    private readonly Dictionary<WgslValueDeclaration, int> _values = [];
+    private readonly Dictionary<WgslVariableDeclaration, (int Root, int Offset)> _variables = [];
+    private readonly Dictionary<WgslFunctionDeclaration, ShaderFunction> _functions = [];
+    private readonly Dictionary<WgslType, ShaderTypeLayout> _layouts = [];
+    private ShaderFunction? _currentFunction;
+
+    private ShaderCompiler(WgslFunctionDeclaration entryPoint, WgslOverrideValues overrides)
+    {
+        _program = new ShaderProgram { EntryPoint = entryPoint };
+        _overrides = overrides;
+    }
+
+    public static ShaderProgram Compile(WgslFunctionDeclaration entryPoint, WgslOverrideValues overrides)
+    {
+        var compiler = new ShaderCompiler(entryPoint, overrides);
+        compiler.CompileEntryPoint(entryPoint);
+        return compiler._program;
+    }
+
+    private ShaderTypeLayout GetLayout(WgslType type)
+    {
+        if (!_layouts.TryGetValue(type, out var layout))
+        {
+            layout = ShaderTypeLayout.Create(type);
+            _layouts[type] = layout;
+        }
+
+        return layout;
+    }
+
+    private void CompileEntryPoint(WgslFunctionDeclaration entryPoint)
+    {
+        // The module-scope variables: the resources get a root, the private and workgroup variables an offset
+        var initializers = new List<ShaderStatement>();
+        var bindingRoot = ShaderProgram.FirstBindingRoot;
+        foreach (var global in entryPoint.TransitiveGlobals.OfType<WgslVariableDeclaration>().OrderBy(static variable => variable.Offset))
+        {
+            var type = global.StoreType!;
+            switch (global.AddressSpace)
+            {
+                case WgslAddressSpace.Uniform or WgslAddressSpace.Storage:
+                    _program.Bindings.Add(new ShaderBinding(global, bindingRoot));
+                    _variables[global] = (bindingRoot, 0);
+                    bindingRoot++;
+                    break;
+
+                case WgslAddressSpace.Handle:
+                    _program.Bindings.Add(new ShaderBinding(global, -1));
+                    break;
+
+                case WgslAddressSpace.Immediate:
+                    _variables[global] = (ShaderProgram.ImmediateRoot, 0);
+                    break;
+
+                case WgslAddressSpace.Workgroup:
+                    _variables[global] = (ShaderProgram.WorkgroupRoot, AllocateWorkgroup(type));
+                    break;
+
+                default:
+                {
+                    var offset = AllocateLane(type);
+                    _variables[global] = (ShaderProgram.LaneRoot, offset);
+                    initializers.Add(CompileVariableInitialization(global, ShaderProgram.LaneRoot, offset));
+                    break;
+                }
+            }
+        }
+
+        var initialize = initializers.ToArray();
+        _program.Initialize = (execution, mask) =>
+        {
+            foreach (var initializer in initialize)
+            {
+                initializer(execution, mask);
+            }
+        };
+
+        var function = CompileFunction(entryPoint);
+        _program.Body = function.Body;
+        _program.ResultRegister = function.ResultRegister;
+        foreach (var input in entryPoint.Inputs)
+        {
+            var register = function.ParameterRegisters[input.ParameterIndex];
+            var offset = input.MemberIndex < 0 ? 0 : ((WgslStructType)entryPoint.Parameters[input.ParameterIndex].Type!).Members[input.MemberIndex].ComponentOffset;
+            _program.Inputs.Add(new ShaderInterfaceVariable(input, register, offset));
+        }
+
+        foreach (var output in entryPoint.Outputs)
+        {
+            var offset = output.MemberIndex < 0 ? 0 : ((WgslStructType)entryPoint.ReturnType!).Members[output.MemberIndex].ComponentOffset;
+            _program.Outputs.Add(new ShaderInterfaceVariable(output, function.ResultRegister, offset));
+        }
+    }
+
+    private int AllocateLane(WgslType type)
+    {
+        var offset = WgslLayout.RoundUp(Math.Max(4, WgslLayout.AlignOf(type)), _program.LaneMemorySize);
+        _program.LaneMemorySize = offset + WgslLayout.RoundUp(4, WgslLayout.SizeOf(type));
+        return offset;
+    }
+
+    private int AllocateWorkgroup(WgslType type)
+    {
+        var offset = WgslLayout.RoundUp(Math.Max(4, WgslLayout.AlignOf(type)), _program.WorkgroupMemorySize);
+        _program.WorkgroupMemorySize = offset + WgslLayout.RoundUp(4, WgslLayout.SizeOf(type));
+        return offset;
+    }
+
+    /// <summary>Stores the initializer of a variable, or its zero value.</summary>
+    private ShaderStatement CompileVariableInitialization(WgslVariableDeclaration variable, int root, int offset)
+    {
+        var type = variable.StoreType!;
+        var pointer = AddConstant(new WgslPointerType(variable.AddressSpace, type, WgslAccessMode.ReadWrite), [(uint)root, (uint)offset]);
+        var layout = GetLayout(type);
+        var value = variable.Initializer is { } initializer ? CompileValue(initializer) : AddConstant(type, WgslConst.Zero(type).ToComponents());
+        return (execution, mask) =>
+        {
+            value.Run(execution, mask);
+            execution.Store(execution.Registers[pointer.Register], layout, execution.Registers[value.Register], 0, mask);
+        };
+    }
+
+    private ShaderValue AddConstant(WgslType type, uint[] components)
+    {
+        var register = _program.AddRegister(components.Length);
+        _program.Constants.Add((register, components));
+        return new ShaderValue(register, type, null);
+    }
+
+    private ShaderValue AddConstant(WgslConst value) => AddConstant(value.Type, value.ToComponents());
+
+    private ShaderFunction CompileFunction(WgslFunctionDeclaration declaration)
+    {
+        if (_functions.TryGetValue(declaration, out var compiled))
+            return compiled;
+
+        var parameters = new int[declaration.Parameters.Count];
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            var parameter = declaration.Parameters[i];
+            parameters[i] = _program.AddRegister(parameter.Type!.ComponentCount);
+            _values[parameter] = parameters[i];
+        }
+
+        compiled = new ShaderFunction
+        {
+            ParameterRegisters = parameters,
+            ResultRegister = declaration.ReturnType is { } returnType ? _program.AddRegister(returnType.ComponentCount) : -1,
+        };
+
+        _functions[declaration] = compiled;
+        var outer = _currentFunction;
+        _currentFunction = compiled;
+        compiled.Body = CompileStatement(declaration.Body);
+        _currentFunction = outer;
+        return compiled;
+    }
+
+    // ---- Statements
+
+    private ShaderStatement CompileStatement(WgslStatement statement) => statement switch
+    {
+        WgslCompoundStatement compound => CompileCompound(compound.Statements),
+        WgslReturnStatement returnStatement => CompileReturn(returnStatement),
+        WgslIfStatement ifStatement => CompileIf(ifStatement),
+        WgslSwitchStatement switchStatement => CompileSwitch(switchStatement),
+        WgslLoopStatement loop => CompileLoop(loop.Body, loop.Continuing, loop.BreakIf, condition: null),
+        WgslForStatement forStatement => CompileFor(forStatement),
+        WgslWhileStatement whileStatement => CompileLoop(whileStatement.Body, continuing: null, breakIf: null, whileStatement.Condition),
+        WgslBreakStatement => static (execution, mask) =>
+        {
+            var frame = execution.Control!;
+            ShaderMask.OrInPlace(frame.Break, mask);
+            ShaderMask.OrInPlace(execution.Dead, mask);
+        },
+        WgslContinueStatement => static (execution, mask) =>
+        {
+            var frame = execution.Control!;
+            while (!frame.IsLoop)
+            {
+                frame = frame.Parent!;
+            }
+
+            ShaderMask.OrInPlace(frame.Continue, mask);
+            ShaderMask.OrInPlace(execution.Dead, mask);
+        },
+
+        // The invocation becomes a helper invocation (https://gpuweb.github.io/gpuweb/wgsl/#discard-statement)
+        WgslDiscardStatement => static (execution, mask) => ShaderMask.OrInPlace(execution.Helpers, mask),
+        WgslCallStatement call => CompileValue(call.Call).Evaluate ?? (static (_, _) => { }),
+        WgslDeclarationStatement declaration => CompileDeclaration(declaration.Declaration),
+        WgslAssignmentStatement assignment => CompileAssignment(assignment),
+        WgslIncrementStatement increment => CompileIncrement(increment),
+        WgslConstAssertStatement => static (_, _) => { },
+        _ => throw new InvalidOperationException($"Unknown statement {statement.GetType().Name}"),
+    };
+
+    private ShaderStatement CompileCompound(List<WgslStatement> statements)
+    {
+        var compiled = statements.ConvertAll(CompileStatement).ToArray();
+        return (execution, mask) =>
+        {
+            foreach (var statement in compiled)
+            {
+                var alive = execution.Alive(mask);
+                if (ShaderMask.IsEmpty(alive))
+                    return;
+
+                execution.Step(alive);
+                statement(execution, alive);
+            }
+        };
+    }
+
+    private ShaderStatement CompileReturn(WgslReturnStatement statement)
+    {
+        var function = _currentFunction!;
+        if (statement.Value is not { } value)
+        {
+            return static (execution, mask) =>
+            {
+                ShaderMask.OrInPlace(execution.Function!.Returned, mask);
+                ShaderMask.OrInPlace(execution.Dead, mask);
+            };
+        }
+
+        var compiled = CompileValue(value);
+        var result = function.ResultRegister;
+        var count = value.Type is WgslReferenceType reference ? reference.StoreType.ComponentCount : value.Type!.ComponentCount;
+        return (execution, mask) =>
+        {
+            compiled.Run(execution, mask);
+            CopyComponents(execution, mask, compiled.Register, 0, result, 0, count);
+            ShaderMask.OrInPlace(execution.Function!.Returned, mask);
+            ShaderMask.OrInPlace(execution.Dead, mask);
+        };
+    }
+
+    /// <summary>Copies components of a register to another register for the lanes of a mask.</summary>
+    internal static void CopyComponents(ShaderExecution execution, ulong[] mask, int source, int sourceOffset, int destination, int destinationOffset, int count)
+    {
+        var lanes = execution.Lanes;
+        var from = execution.Registers[source];
+        var to = execution.Registers[destination];
+        for (var c = 0; c < count; c++)
+        {
+            var sourceBase = (sourceOffset + c) * lanes;
+            var destinationBase = (destinationOffset + c) * lanes;
+            foreach (var lane in ShaderMask.Lanes(mask))
+            {
+                to[destinationBase + lane] = from[sourceBase + lane];
+            }
+        }
+    }
+
+    private ShaderStatement CompileIf(WgslIfStatement statement)
+    {
+        var condition = CompileValue(statement.Condition);
+        var then = CompileStatement(statement.Then);
+        var otherwise = statement.Else is { } elseStatement ? CompileStatement(elseStatement) : null;
+        return (execution, mask) =>
+        {
+            condition.Run(execution, mask);
+            var register = execution.Registers[condition.Register];
+            var thenMask = ShaderMask.Where(mask, register, value: true);
+            if (!ShaderMask.IsEmpty(thenMask))
+            {
+                then(execution, thenMask);
+            }
+
+            if (otherwise is not null)
+            {
+                var elseMask = ShaderMask.Where(mask, register, value: false);
+                if (!ShaderMask.IsEmpty(elseMask))
+                {
+                    otherwise(execution, elseMask);
+                }
+            }
+        };
+    }
+
+    private ShaderStatement CompileSwitch(WgslSwitchStatement statement)
+    {
+        var selector = CompileValue(statement.Selector);
+        var clauses = statement.Clauses.ConvertAll(clause => (Values: clause.SelectorValues.Where(static value => value is not null).Select(static value => unchecked((uint)value!.Value)).ToArray(), clause.IsDefault, Body: CompileStatement(clause.Body))).ToArray();
+        return (execution, mask) =>
+        {
+            selector.Run(execution, mask);
+            var register = execution.Registers[selector.Register];
+            var frame = new ShaderControlFrame(execution.Control, isLoop: false, execution.Words);
+            execution.Control = frame;
+            var remaining = (ulong[])mask.Clone();
+            var defaultIndex = -1;
+            for (var i = 0; i < clauses.Length; i++)
+            {
+                var clause = clauses[i];
+                if (clause.IsDefault)
+                {
+                    defaultIndex = i;
+                }
+
+                var clauseMask = new ulong[execution.Words];
+                foreach (var lane in ShaderMask.Lanes(remaining))
+                {
+                    if (Array.IndexOf(clause.Values, register[lane]) >= 0)
+                    {
+                        ShaderMask.Set(clauseMask, lane);
+                    }
+                }
+
+                ShaderMask.AndNotInPlace(remaining, clauseMask);
+                if (!ShaderMask.IsEmpty(clauseMask))
+                {
+                    clause.Body(execution, clauseMask);
+                }
+            }
+
+            if (defaultIndex >= 0 && !ShaderMask.IsEmpty(remaining))
+            {
+                clauses[defaultIndex].Body(execution, remaining);
+            }
+
+            execution.Control = frame.Parent;
+            ShaderMask.AndNotInPlace(execution.Dead, frame.Break);
+        };
+    }
+
+    private ShaderStatement CompileFor(WgslForStatement statement)
+    {
+        var initializer = statement.Initializer is { } init ? CompileStatement(init) : null;
+        var loop = CompileLoop(statement.Body, statement.Update is { } update ? new WgslCompoundStatement { Statements = { update } } : null, breakIf: null, statement.Condition);
+        if (initializer is null)
+            return loop;
+
+        return (execution, mask) =>
+        {
+            initializer(execution, mask);
+            loop(execution, execution.Alive(mask));
+        };
+    }
+
+    /// <summary>A loop: <c>loop</c>, <c>for</c> (with its update in the continuing block) or <c>while</c> (with a condition checked before the body).</summary>
+    private ShaderStatement CompileLoop(WgslCompoundStatement body, WgslCompoundStatement? continuing, WgslExpression? breakIf, WgslExpression? condition)
+    {
+        var compiledBody = CompileStatement(body);
+        var compiledContinuing = continuing is not null ? CompileStatement(continuing) : null;
+        var compiledBreakIf = breakIf is not null ? CompileValue(breakIf) : null;
+        var compiledCondition = condition is not null ? CompileValue(condition) : null;
+        return (execution, mask) =>
+        {
+            var frame = new ShaderControlFrame(execution.Control, isLoop: true, execution.Words);
+            execution.Control = frame;
+            var running = (ulong[])mask.Clone();
+            while (true)
+            {
+                running = execution.Alive(running);
+                if (ShaderMask.IsEmpty(running))
+                    break;
+
+                execution.Step(running);
+                if (compiledCondition is not null)
+                {
+                    compiledCondition.Run(execution, running);
+                    var exit = ShaderMask.Where(running, execution.Registers[compiledCondition.Register], value: false);
+                    ShaderMask.OrInPlace(frame.Break, exit);
+                    ShaderMask.OrInPlace(execution.Dead, exit);
+                    running = ShaderMask.AndNot(running, exit);
+                    if (ShaderMask.IsEmpty(running))
+                        break;
+                }
+
+                compiledBody(execution, running);
+
+                // The lanes that continued run the continuing block
+                ShaderMask.AndNotInPlace(execution.Dead, frame.Continue);
+                Array.Clear(frame.Continue);
+                running = execution.Alive(running);
+                if (compiledContinuing is not null && !ShaderMask.IsEmpty(running))
+                {
+                    compiledContinuing(execution, running);
+                    running = execution.Alive(running);
+                }
+
+                if (compiledBreakIf is not null && !ShaderMask.IsEmpty(running))
+                {
+                    compiledBreakIf.Run(execution, running);
+                    var exit = ShaderMask.Where(running, execution.Registers[compiledBreakIf.Register], value: true);
+                    ShaderMask.OrInPlace(frame.Break, exit);
+                    ShaderMask.OrInPlace(execution.Dead, exit);
+                }
+            }
+
+            execution.Control = frame.Parent;
+            ShaderMask.AndNotInPlace(execution.Dead, frame.Break);
+        };
+    }
+
+    private ShaderStatement CompileDeclaration(WgslDeclaration declaration)
+    {
+        switch (declaration)
+        {
+            case WgslVariableDeclaration variable:
+            {
+                var offset = AllocateLane(variable.StoreType!);
+                _variables[variable] = (ShaderProgram.LaneRoot, offset);
+                return CompileVariableInitialization(variable, ShaderProgram.LaneRoot, offset);
+            }
+
+            case WgslValueDeclaration { Kind: WgslValueKind.Let, Initializer: { } initializer } let:
+            {
+                var value = CompileValue(initializer);
+                _values[let] = value.Register;
+                return value.Evaluate ?? (static (_, _) => { });
+            }
+
+            default:
+                return static (_, _) => { };
+        }
+    }
+
+    private ShaderStatement CompileAssignment(WgslAssignmentStatement statement)
+    {
+        if (statement.Target is null)
+            return CompileValue(statement.Value).Evaluate ?? (static (_, _) => { });
+
+        var reference = (WgslReferenceType)statement.Target.Type!;
+        var pointer = CompileReference(statement.Target);
+        var layout = GetLayout(reference.StoreType);
+        ShaderValue value;
+        if (statement.Operator is { } op)
+        {
+            // The memory view is evaluated once: the load uses the pointer computed by the assignment
+            var current = Load(pointer with { Evaluate = null }, reference.StoreType);
+            var operand = CompileValue(statement.Value);
+            value = CompileBinary(ParseCompoundOperator(op), current, operand, reference.StoreType, shortCircuit: false);
+        }
+        else
+        {
+            value = CompileValue(statement.Value);
+        }
+
+        return (execution, mask) =>
+        {
+            pointer.Run(execution, mask);
+            value.Run(execution, mask);
+            execution.Store(execution.Registers[pointer.Register], layout, execution.Registers[value.Register], 0, mask);
+        };
+    }
+
+    private static WgslBinaryOperator ParseCompoundOperator(string op) => op switch
+    {
+        "+" => WgslBinaryOperator.Add,
+        "-" => WgslBinaryOperator.Subtract,
+        "*" => WgslBinaryOperator.Multiply,
+        "/" => WgslBinaryOperator.Divide,
+        "%" => WgslBinaryOperator.Remainder,
+        "&" => WgslBinaryOperator.And,
+        "|" => WgslBinaryOperator.Or,
+        "^" => WgslBinaryOperator.Xor,
+        "<<" => WgslBinaryOperator.ShiftLeft,
+        ">>" => WgslBinaryOperator.ShiftRight,
+        _ => throw new InvalidOperationException($"Unknown operator {op}"),
+    };
+
+    private ShaderStatement CompileIncrement(WgslIncrementStatement statement)
+    {
+        var reference = (WgslReferenceType)statement.Target.Type!;
+        var pointer = CompileReference(statement.Target);
+        var current = Load(pointer with { Evaluate = null }, reference.StoreType);
+        var one = AddConstant(WgslScalarConst.CreateInt((WgslScalarType)reference.StoreType, 1));
+        var value = CompileBinary(statement.Increment ? WgslBinaryOperator.Add : WgslBinaryOperator.Subtract, current, one, reference.StoreType, shortCircuit: false);
+        var layout = GetLayout(reference.StoreType);
+        return (execution, mask) =>
+        {
+            pointer.Run(execution, mask);
+            value.Run(execution, mask);
+            execution.Store(execution.Registers[pointer.Register], layout, execution.Registers[value.Register], 0, mask);
+        };
+    }
+}

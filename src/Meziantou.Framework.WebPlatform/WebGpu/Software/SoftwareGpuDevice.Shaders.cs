@@ -1,10 +1,180 @@
+using System.Buffers.Binary;
+using Meziantou.Framework.WebPlatform.Wgsl;
+
 namespace Meziantou.Framework.WebPlatform.WebGpu;
 
 internal sealed partial class SoftwareGpuDevice
 {
+    /// <summary>The program of a pipeline stage, compiled by its first use.</summary>
+    private static ShaderProgram GetProgram(ref object? cache, WgslFunctionDeclaration entryPoint, WgslOverrideValues? overrides)
+    {
+        if (cache is ShaderProgram program)
+            return program;
+
+        program = ShaderCompiler.Compile(entryPoint, overrides ?? WgslOverrideValues.Empty);
+        cache = program;
+        return program;
+    }
+
+    /// <summary>
+    /// Creates the memory roots of a program: the memory of the lanes, the workgroup memory, the immediate data, then the
+    /// buffers of the bind groups (with their dynamic offsets).
+    /// </summary>
+    private static ShaderRoot[] CreateRoots(ShaderProgram program, int lanes, GpuBoundGroup?[] bindGroups, byte[] immediates)
+    {
+        var roots = new ShaderRoot[ShaderProgram.FirstBindingRoot + program.Bindings.Count(static binding => binding.Root >= 0)];
+        roots[ShaderProgram.LaneRoot] = new ShaderRoot(new byte[Math.Max(1, program.LaneMemorySize * lanes)], 0, program.LaneMemorySize, program.LaneMemorySize);
+        roots[ShaderProgram.WorkgroupRoot] = new ShaderRoot(new byte[program.WorkgroupMemorySize], 0, program.WorkgroupMemorySize);
+        roots[ShaderProgram.ImmediateRoot] = new ShaderRoot(immediates, 0, immediates.Length) { IsWritable = false };
+        foreach (var binding in program.Bindings)
+        {
+            if (binding.Root < 0)
+                continue;
+
+            var variable = binding.Variable;
+            var bound = bindGroups[variable.Group]!;
+            var resource = (GpuBufferResource)bound.Group.Resources[(uint)variable.Binding];
+            var offset = resource.Offset;
+            var dynamicIndex = Array.FindIndex(bound.Group.Layout.DynamicEntries, entry => entry.Binding == (uint)variable.Binding);
+            if (dynamicIndex >= 0)
+            {
+                offset += bound.DynamicOffsets[dynamicIndex];
+            }
+
+            var storage = GetStorage(resource.Buffer);
+            var size = Math.Min(resource.Size, storage.Size - Math.Min(storage.Size, offset));
+            roots[binding.Root] = new ShaderRoot(storage.Bytes, (int)offset, (int)size)
+            {
+                IsWritable = variable.AddressSpace == WgslAddressSpace.Storage && variable.AccessMode != WgslAccessMode.Read,
+            };
+        }
+
+        return roots;
+    }
+
     private void ExecuteDispatch(GpuDispatchCommand dispatch)
     {
-        _ = dispatch;
+        var pipeline = dispatch.Pipeline;
+        var cache = pipeline.Program;
+        var program = GetProgram(ref cache, pipeline.EntryPoint!, pipeline.Overrides);
+        pipeline.Program = cache;
+
+        var (countX, countY, countZ) = (dispatch.X, dispatch.Y, dispatch.Z);
+        if (dispatch.IndirectBuffer is { } indirectBuffer)
+        {
+            Span<byte> arguments = stackalloc byte[12];
+            GetStorage(indirectBuffer).Read(dispatch.IndirectOffset, arguments);
+            countX = BinaryPrimitives.ReadUInt32LittleEndian(arguments);
+            countY = BinaryPrimitives.ReadUInt32LittleEndian(arguments[4..]);
+            countZ = BinaryPrimitives.ReadUInt32LittleEndian(arguments[8..]);
+
+            // An indirect dispatch whose size exceeds the limit does nothing (https://gpuweb.github.io/gpuweb/#dom-gpucomputepassencoder-dispatchworkgroupsindirect)
+            var max = pipeline.Device.Limit(GpuLimit.MaxComputeWorkgroupsPerDimension);
+            if (countX > max || countY > max || countZ > max)
+                return;
+        }
+
+        if (countX == 0 || countY == 0 || countZ == 0)
+            return;
+
+        var (sizeX, sizeY, sizeZ) = pipeline.WorkgroupSize;
+        var lanes = (int)(sizeX * sizeY * sizeZ);
+        var workgroups = (long)countX * countY * countZ;
+        var budget = new ShaderBudget(Options.ShaderStepBudget);
+        var sharedRoots = CreateRoots(program, lanes, dispatch.BindGroups, dispatch.Immediates);
+
+        ShaderExecution CreateExecution()
+        {
+            var roots = (ShaderRoot[])sharedRoots.Clone();
+            roots[ShaderProgram.LaneRoot] = new ShaderRoot(new byte[Math.Max(1, program.LaneMemorySize * lanes)], 0, program.LaneMemorySize, program.LaneMemorySize);
+            roots[ShaderProgram.WorkgroupRoot] = new ShaderRoot(new byte[program.WorkgroupMemorySize], 0, program.WorkgroupMemorySize);
+            var execution = program.CreateExecution(lanes, roots, budget);
+
+            // The built-in values that do not depend on the workgroup
+            foreach (var input in program.Inputs)
+            {
+                var register = execution.Registers[input.Register];
+                for (var lane = 0; lane < lanes; lane++)
+                {
+                    var x = (uint)lane % sizeX;
+                    var y = (uint)lane / sizeX % sizeY;
+                    var z = (uint)lane / (sizeX * sizeY);
+                    switch (input.Variable.Builtin)
+                    {
+                        case "local_invocation_id":
+                            SetVector(register, input.ComponentOffset, lanes, lane, x, y, z);
+                            break;
+                        case "local_invocation_index":
+                            register[(input.ComponentOffset * lanes) + lane] = (uint)lane;
+                            break;
+                        case "num_workgroups":
+                            SetVector(register, input.ComponentOffset, lanes, lane, countX, countY, countZ);
+                            break;
+                    }
+                }
+            }
+
+            return execution;
+        }
+
+        void RunWorkgroup(ShaderExecution execution, long index)
+        {
+            var groupX = (uint)(index % countX);
+            var groupY = (uint)(index / countX % countY);
+            var groupZ = (uint)(index / ((long)countX * countY));
+            foreach (var input in program.Inputs)
+            {
+                var register = execution.Registers[input.Register];
+                for (var lane = 0; lane < lanes; lane++)
+                {
+                    switch (input.Variable.Builtin)
+                    {
+                        case "workgroup_id":
+                            SetVector(register, input.ComponentOffset, lanes, lane, groupX, groupY, groupZ);
+                            break;
+                        case "global_invocation_id":
+                            SetVector(register, input.ComponentOffset, lanes, lane, (groupX * sizeX) + ((uint)lane % sizeX), (groupY * sizeY) + ((uint)lane / sizeX % sizeY), (groupZ * sizeZ) + ((uint)lane / (sizeX * sizeY)));
+                            break;
+                    }
+                }
+            }
+
+            // The workgroup variables are zero-initialized for each workgroup
+            Array.Clear(execution.Roots[ShaderProgram.WorkgroupRoot].Data);
+            program.Run(execution, ShaderMask.Create(lanes));
+        }
+
+        var parallelism = Options.MaxDegreeOfParallelism;
+        if (workgroups == 1 || parallelism == 1)
+        {
+            var execution = CreateExecution();
+            for (long index = 0; index < workgroups; index++)
+            {
+                RunWorkgroup(execution, index);
+            }
+
+            return;
+        }
+
+        try
+        {
+            Parallel.For(0, workgroups, new ParallelOptions { MaxDegreeOfParallelism = parallelism }, CreateExecution, (index, _, execution) =>
+            {
+                RunWorkgroup(execution, index);
+                return execution;
+            }, static _ => { });
+        }
+        catch (AggregateException ex) when (ex.InnerExceptions.OfType<GpuBackendDeviceLostException>().FirstOrDefault() is { } lost)
+        {
+            throw new GpuBackendDeviceLostException(lost.Message);
+        }
+    }
+
+    private static void SetVector(uint[] register, int componentOffset, int lanes, int lane, uint x, uint y, uint z)
+    {
+        register[(componentOffset * lanes) + lane] = x;
+        register[((componentOffset + 1) * lanes) + lane] = y;
+        register[((componentOffset + 2) * lanes) + lane] = z;
     }
 
     private void ExecuteRenderCommands(GpuRenderPassCommand pass)

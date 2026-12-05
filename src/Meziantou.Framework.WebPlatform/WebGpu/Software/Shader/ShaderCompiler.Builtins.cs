@@ -1,0 +1,425 @@
+using Meziantou.Framework.WebPlatform.Wgsl;
+
+namespace Meziantou.Framework.WebPlatform.WebGpu;
+
+internal sealed partial class ShaderCompiler
+{
+    private ShaderValue CompileBuiltin(WgslBuiltinCallTarget target, WgslCallExpression call)
+    {
+        var function = target.Function;
+        var name = function.Name;
+        var resultType = target.ReturnType;
+        switch (name)
+        {
+            case "storageBarrier" or "workgroupBarrier" or "textureBarrier":
+                // A batch runs a whole workgroup in lockstep: the statements before the barrier already ran for all the invocations
+                return new ShaderValue(_program.AddRegister(1), WgslScalarType.Bool, static (_, _) => { });
+
+            case "workgroupUniformLoad":
+            {
+                var pointer = CompileValue(call.Arguments[0]);
+                return Load(pointer, resultType!);
+            }
+
+            case "arrayLength":
+                return CompileArrayLength(call);
+
+            case "select":
+                return CompileSelect(call, resultType!);
+
+            case "all" or "any":
+                return CompileReduceBool(CompileValue(call.Arguments[0]), name == "all");
+
+            case "dot":
+                return CompileDot(CompileValue(call.Arguments[0]), CompileValue(call.Arguments[1]), resultType!);
+
+            case "length":
+                return CompileLength(CompileValue(call.Arguments[0]), resultType!);
+
+            case "distance":
+            {
+                var left = CompileValue(call.Arguments[0]);
+                var right = CompileValue(call.Arguments[1]);
+                var difference = CompileBinary(WgslBinaryOperator.Subtract, left, right, left.Type, shortCircuit: false);
+                return CompileLength(difference, resultType!);
+            }
+
+            case "normalize":
+            {
+                var value = CompileValue(call.Arguments[0]);
+                var length = CompileLength(value, value.Type.ScalarType!);
+                return CompileBinary(WgslBinaryOperator.Divide, value, length, resultType!, shortCircuit: false);
+            }
+
+            case "bitcast" when !UsesHalf(call.Arguments[0].Type!) && !UsesHalf(resultType!):
+            {
+                var value = CompileValue(call.Arguments[0]);
+                return value with { Type = resultType! };
+            }
+
+            case "atomicLoad" or "atomicStore" or "atomicAdd" or "atomicSub" or "atomicMax" or "atomicMin" or "atomicAnd" or "atomicOr" or "atomicXor" or "atomicExchange" or "atomicCompareExchangeWeak":
+                return CompileAtomic(name, call, resultType);
+        }
+
+        if (name.StartsWith("texture", StringComparison.Ordinal) || name.StartsWith("dpdx", StringComparison.Ordinal) || name.StartsWith("dpdy", StringComparison.Ordinal) || name.StartsWith("fwidth", StringComparison.Ordinal))
+            return CompileTextureOrDerivative(target, call);
+
+        var arguments = call.Arguments.ConvertAll(CompileValue).ToArray();
+        if (resultType is not null && IsComponentWise(function, target, arguments.Length))
+            return CompileComponentWise(function, arguments, resultType);
+
+        return CompileEvaluation(target, arguments);
+    }
+
+    private static bool UsesHalf(WgslType type) => (type is WgslReferenceType reference ? reference.StoreType : type).ScalarType?.Kind == WgslScalarKind.F16;
+
+    /// <summary>The functions whose native implementation applies to each component, with parameters of the type of the result.</summary>
+    private static bool IsComponentWise(WgslBuiltinFunction function, WgslBuiltinCallTarget target, int argumentCount)
+    {
+        if (target.ReturnType!.ScalarType is not { } element || element.Kind == WgslScalarKind.Bool)
+            return false;
+
+        if (target.ParameterTypes.Any(type => type.ScalarType != element || type is WgslMatrixType))
+            return false;
+
+        return (argumentCount, element.IsFloat) switch
+        {
+            (1, true) => function.Float1 is not null,
+            (2, true) => function.Float2 is not null,
+            (3, true) => function.Float3 is not null,
+            (1, false) => function.Int1 is not null,
+            (2, false) => function.Int2 is not null,
+            (3, false) => function.Int3 is not null,
+            _ => false,
+        };
+    }
+
+    private ShaderValue CompileComponentWise(WgslBuiltinFunction function, ShaderValue[] arguments, WgslType resultType)
+    {
+        var element = resultType.ScalarType!;
+        var kind = element.Kind;
+        var isHalf = kind == WgslScalarKind.F16;
+        var count = resultType.ComponentCount;
+        var scalars = Array.ConvertAll(arguments, static argument => argument.Type.ComponentCount == 1);
+        var register = _program.AddRegister(count);
+        return new ShaderValue(register, resultType, (execution, mask) =>
+        {
+            foreach (var argument in arguments)
+            {
+                argument.Run(execution, mask);
+            }
+
+            var lanes = execution.Lanes;
+            var result = execution.Registers[register];
+            var a = execution.Registers[arguments[0].Register];
+            var b = arguments.Length > 1 ? execution.Registers[arguments[1].Register] : a;
+            var c = arguments.Length > 2 ? execution.Registers[arguments[2].Register] : a;
+            for (var component = 0; component < count; component++)
+            {
+                var offset = component * lanes;
+                var aOffset = scalars[0] ? 0 : offset;
+                var bOffset = arguments.Length > 1 && !scalars[1] ? offset : 0;
+                var cOffset = arguments.Length > 2 && !scalars[2] ? offset : 0;
+                foreach (var lane in ShaderMask.Lanes(mask))
+                {
+                    var x = a[aOffset + lane];
+                    var y = b[bOffset + lane];
+                    var z = c[cOffset + lane];
+                    if (element.IsFloat)
+                    {
+                        var value = arguments.Length switch
+                        {
+                            1 => function.Float1!(ShaderOperations.ToSingle(x)),
+                            2 => function.Float2!(ShaderOperations.ToSingle(x), ShaderOperations.ToSingle(y)),
+                            _ => function.Float3!(ShaderOperations.ToSingle(x), ShaderOperations.ToSingle(y), ShaderOperations.ToSingle(z)),
+                        };
+
+                        result[offset + lane] = ShaderOperations.FromDouble(value, isHalf);
+                    }
+                    else
+                    {
+                        var value = arguments.Length switch
+                        {
+                            1 => function.Int1!(ShaderOperations.ToInt64(x, kind), kind),
+                            2 => function.Int2!(ShaderOperations.ToInt64(x, kind), ShaderOperations.ToInt64(y, kind), kind),
+                            _ => function.Int3!(ShaderOperations.ToInt64(x, kind), ShaderOperations.ToInt64(y, kind), ShaderOperations.ToInt64(z, kind), kind),
+                        };
+
+                        result[offset + lane] = unchecked((uint)value);
+                    }
+                }
+            }
+        });
+    }
+
+    /// <summary>Evaluates a built-in function for each lane with its constant evaluation; a result that cannot be represented is zero.</summary>
+    private ShaderValue CompileEvaluation(WgslBuiltinCallTarget target, ShaderValue[] arguments)
+    {
+        var evaluate = target.Function.Evaluate ?? throw new NotSupportedException($"The built-in function '{target.Function.Name}' is not supported");
+        var resultType = target.ReturnType!;
+        var count = resultType.ComponentCount;
+        var parameterTypes = target.ParameterTypes;
+        var register = _program.AddRegister(count);
+        return new ShaderValue(register, resultType, (execution, mask) =>
+        {
+            foreach (var argument in arguments)
+            {
+                argument.Run(execution, mask);
+            }
+
+            var lanes = execution.Lanes;
+            var result = execution.Registers[register];
+            var values = new WgslConst[arguments.Length];
+            var components = new uint[16];
+            foreach (var lane in ShaderMask.Lanes(mask))
+            {
+                for (var i = 0; i < arguments.Length; i++)
+                {
+                    var type = parameterTypes[i];
+                    var size = type.ComponentCount;
+                    if (components.Length < size)
+                    {
+                        components = new uint[size];
+                    }
+
+                    var source = execution.Registers[arguments[i].Register];
+                    for (var c = 0; c < size; c++)
+                    {
+                        components[c] = source[(c * lanes) + lane];
+                    }
+
+                    values[i] = WgslConst.FromComponents(type, components.AsSpan(0, size));
+                }
+
+                uint[] output;
+                try
+                {
+                    output = evaluate(values, target).ToComponents();
+                }
+                catch (Exception ex) when (ex is WgslConstEvalException or ArithmeticException or ArgumentException)
+                {
+                    output = new uint[count];
+                }
+
+                for (var c = 0; c < count && c < output.Length; c++)
+                {
+                    result[(c * lanes) + lane] = output[c];
+                }
+            }
+        });
+    }
+
+    private ShaderValue CompileSelect(WgslCallExpression call, WgslType resultType)
+    {
+        var whenFalse = CompileValue(call.Arguments[0]);
+        var whenTrue = CompileValue(call.Arguments[1]);
+        var condition = CompileValue(call.Arguments[2]);
+        var count = resultType.ComponentCount;
+        var scalarCondition = condition.Type.ComponentCount == 1;
+        var register = _program.AddRegister(count);
+        return new ShaderValue(register, resultType, (execution, mask) =>
+        {
+            whenFalse.Run(execution, mask);
+            whenTrue.Run(execution, mask);
+            condition.Run(execution, mask);
+            var lanes = execution.Lanes;
+            var f = execution.Registers[whenFalse.Register];
+            var t = execution.Registers[whenTrue.Register];
+            var conditions = execution.Registers[condition.Register];
+            var result = execution.Registers[register];
+            for (var c = 0; c < count; c++)
+            {
+                var offset = c * lanes;
+                var conditionOffset = scalarCondition ? 0 : offset;
+                foreach (var lane in ShaderMask.Lanes(mask))
+                {
+                    result[offset + lane] = conditions[conditionOffset + lane] != 0 ? t[offset + lane] : f[offset + lane];
+                }
+            }
+        });
+    }
+
+    private ShaderValue CompileReduceBool(ShaderValue value, bool all)
+    {
+        var count = value.Type.ComponentCount;
+        var register = _program.AddRegister(1);
+        return new ShaderValue(register, WgslScalarType.Bool, (execution, mask) =>
+        {
+            value.Run(execution, mask);
+            var lanes = execution.Lanes;
+            var source = execution.Registers[value.Register];
+            var result = execution.Registers[register];
+            foreach (var lane in ShaderMask.Lanes(mask))
+            {
+                var any = false;
+                var every = true;
+                for (var c = 0; c < count; c++)
+                {
+                    var component = source[(c * lanes) + lane] != 0;
+                    any |= component;
+                    every &= component;
+                }
+
+                result[lane] = (all ? every : any) ? 1u : 0u;
+            }
+        });
+    }
+
+    private ShaderValue CompileDot(ShaderValue left, ShaderValue right, WgslType resultType)
+    {
+        var kind = resultType.ScalarType!.Kind;
+        var count = left.Type.ComponentCount;
+        var register = _program.AddRegister(1);
+        return new ShaderValue(register, resultType, (execution, mask) =>
+        {
+            left.Run(execution, mask);
+            right.Run(execution, mask);
+            var lanes = execution.Lanes;
+            var a = execution.Registers[left.Register];
+            var b = execution.Registers[right.Register];
+            var result = execution.Registers[register];
+            foreach (var lane in ShaderMask.Lanes(mask))
+            {
+                if (kind is WgslScalarKind.F32 or WgslScalarKind.F16)
+                {
+                    var sum = 0.0;
+                    for (var c = 0; c < count; c++)
+                    {
+                        sum += (double)ShaderOperations.ToSingle(a[(c * lanes) + lane]) * ShaderOperations.ToSingle(b[(c * lanes) + lane]);
+                    }
+
+                    result[lane] = ShaderOperations.FromDouble(sum, kind == WgslScalarKind.F16);
+                }
+                else
+                {
+                    var sum = 0u;
+                    for (var c = 0; c < count; c++)
+                    {
+                        sum = unchecked(sum + (a[(c * lanes) + lane] * b[(c * lanes) + lane]));
+                    }
+
+                    result[lane] = sum;
+                }
+            }
+        });
+    }
+
+    private ShaderValue CompileLength(ShaderValue value, WgslType resultType)
+    {
+        var isHalf = resultType.ScalarType!.Kind == WgslScalarKind.F16;
+        var count = value.Type.ComponentCount;
+        var register = _program.AddRegister(1);
+        return new ShaderValue(register, resultType, (execution, mask) =>
+        {
+            value.Run(execution, mask);
+            var lanes = execution.Lanes;
+            var source = execution.Registers[value.Register];
+            var result = execution.Registers[register];
+            foreach (var lane in ShaderMask.Lanes(mask))
+            {
+                var sum = 0.0;
+                for (var c = 0; c < count; c++)
+                {
+                    var component = (double)ShaderOperations.ToSingle(source[(c * lanes) + lane]);
+                    sum += component * component;
+                }
+
+                result[lane] = ShaderOperations.FromDouble(Math.Sqrt(sum), isHalf);
+            }
+        });
+    }
+
+    /// <summary><c>arrayLength</c>: the number of elements of a runtime-sized array, from the size of the binding.</summary>
+    private ShaderValue CompileArrayLength(WgslCallExpression call)
+    {
+        var pointer = CompileValue(call.Arguments[0]);
+        var array = (WgslArrayType)((WgslPointerType)call.Arguments[0].Type!).StoreType;
+        var stride = (uint)WgslLayout.StrideOf(array);
+        var register = _program.AddRegister(1);
+        return new ShaderValue(register, WgslScalarType.U32, (execution, mask) =>
+        {
+            pointer.Run(execution, mask);
+            var lanes = execution.Lanes;
+            var source = execution.Registers[pointer.Register];
+            var result = execution.Registers[register];
+            foreach (var lane in ShaderMask.Lanes(mask))
+            {
+                var size = (uint)execution.Roots[source[lane]].Size;
+                var offset = source[lanes + lane];
+                result[lane] = size > offset ? (size - offset) / stride : 0;
+            }
+        });
+    }
+
+    /// <summary>The atomic functions: the lanes run one after the other, the roots shared by the batches are locked.</summary>
+    private ShaderValue CompileAtomic(string name, WgslCallExpression call, WgslType? resultType)
+    {
+        var pointer = CompileValue(call.Arguments[0]);
+        var atomic = (WgslAtomicType)((WgslPointerType)call.Arguments[0].Type!).StoreType;
+        var signed = atomic.Element.Kind == WgslScalarKind.I32;
+        var arguments = call.Arguments.Skip(1).Select(CompileValue).ToArray();
+        var register = _program.AddRegister(resultType?.ComponentCount ?? 1);
+        Func<uint, uint, uint>? operation = name switch
+        {
+            "atomicAdd" => static (current, value) => unchecked(current + value),
+            "atomicSub" => static (current, value) => unchecked(current - value),
+            "atomicMax" => signed ? static (current, value) => (uint)Math.Max((int)current, (int)value) : Math.Max,
+            "atomicMin" => signed ? static (current, value) => (uint)Math.Min((int)current, (int)value) : Math.Min,
+            "atomicAnd" => static (current, value) => current & value,
+            "atomicOr" => static (current, value) => current | value,
+            "atomicXor" => static (current, value) => current ^ value,
+            "atomicExchange" or "atomicStore" => static (_, value) => value,
+            _ => null,
+        };
+
+        return new ShaderValue(register, resultType ?? WgslScalarType.Bool, (execution, mask) =>
+        {
+            pointer.Run(execution, mask);
+            foreach (var argument in arguments)
+            {
+                argument.Run(execution, mask);
+            }
+
+            var lanes = execution.Lanes;
+            var pointers = execution.Registers[pointer.Register];
+            var values = arguments.Length > 0 ? execution.Registers[arguments[0].Register] : null;
+            var comparands = arguments.Length > 1 ? execution.Registers[arguments[1].Register] : null;
+            var result = execution.Registers[register];
+            foreach (var lane in ShaderMask.Lanes(mask))
+            {
+                var root = execution.Roots[pointers[lane]];
+                var offset = pointers[lanes + lane];
+                var address = offset == uint.MaxValue ? -1 : root.GetAddress(lane, offset, 4);
+                var writable = address >= 0 && root.IsWritable && !(root.LaneStride == 0 && ShaderMask.Contains(execution.Helpers, lane));
+                lock (root)
+                {
+                    var current = address >= 0 ? System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(root.Data.AsSpan(address)) : 0u;
+                    uint next;
+                    if (operation is not null)
+                    {
+                        next = operation(current, values![lane]);
+                        result[lane] = current;
+                    }
+                    else if (comparands is not null)
+                    {
+                        // atomicCompareExchangeWeak(p, cmp, value): { old_value, exchanged }
+                        var exchanged = current == values![lane];
+                        next = exchanged ? comparands[lane] : current;
+                        result[lane] = current;
+                        result[lanes + lane] = exchanged && writable ? 1u : 0u;
+                    }
+                    else
+                    {
+                        next = current;
+                        result[lane] = current;
+                    }
+
+                    if (writable && next != current)
+                    {
+                        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(root.Data.AsSpan(address), next);
+                    }
+                }
+            }
+        });
+    }
+}

@@ -48,7 +48,16 @@ public sealed class GpuQueue : GpuObjectBase
 
         foreach (var commandBuffer in commandBuffers)
         {
-            device.Backend.Execute(commandBuffer.Commands);
+            try
+            {
+                device.Backend.Execute(commandBuffer.Commands);
+            }
+            catch (GpuBackendDeviceLostException ex)
+            {
+                device.Lose(GpuDeviceLostReason.Unknown, ex.Message);
+                return;
+            }
+
             foreach (var texture in commandBuffer.Resources.Textures)
             {
                 texture.CanvasContext?.OnTextureChanged();

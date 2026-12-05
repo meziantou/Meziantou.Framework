@@ -878,6 +878,21 @@ internal sealed partial class WgslChecker
         }
 
         var target = resolution.Target!;
+
+        // A call with an argument that is not a const-expression is not one: its abstract types are concretized
+        // (https://gpuweb.github.io/gpuweb/wgsl/#overload-resolution-section)
+        if (call.Arguments.Exists(static argument => argument.Constant is null) && (target.ReturnType?.IsAbstract == true || Array.Exists(target.ParameterTypes, static type => type.IsAbstract)))
+        {
+            target = new WgslBuiltinCallTarget
+            {
+                Function = target.Function,
+                ParameterTypes = Array.ConvertAll(target.ParameterTypes, WgslConversions.Concretize),
+                ReturnType = target.ReturnType is { } returnType ? WgslConversions.Concretize(returnType) : null,
+                TemplateType = target.TemplateType,
+                OffsetIndex = target.OffsetIndex,
+            };
+        }
+
         // The stage restrictions are checked on the entry points that call the function (directly or not)
         _function?.TransitiveBuiltins.Add(call.Callee.Name);
 

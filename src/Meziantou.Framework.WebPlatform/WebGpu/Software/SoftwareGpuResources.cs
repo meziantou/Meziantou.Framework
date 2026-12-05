@@ -10,7 +10,9 @@ internal sealed class SoftwareGpuBuffer(SoftwareGpuDevice device, ulong size) : 
     public ulong Size { get; } = size;
 
     /// <summary>The bytes of the buffer, allocated if needed.</summary>
-    public Span<byte> Data => _data ??= new byte[Size];
+    public Span<byte> Data => Bytes;
+
+    public byte[] Bytes => _data ??= new byte[Size];
 
     public override void Read(ulong offset, Span<byte> destination)
     {

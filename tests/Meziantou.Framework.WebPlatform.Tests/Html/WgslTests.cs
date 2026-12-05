@@ -306,4 +306,73 @@ public sealed class WgslTests
         Assert.Equal(4, starts.Count);
         Assert.Equal(4, ends.Count);
     }
+
+    // Runs the compute entry point of a module with one workgroup, on a storage buffer of 'size' bytes bound to every buffer variable
+    private static byte[] Execute(string source, int size, long budget = 1_000_000)
+    {
+        var module = CompileOk(source);
+        var entryPoint = module.FindEntryPoint(name: null, WgslShaderStage.Compute)!;
+        var program = WebGpu.ShaderCompiler.Compile(entryPoint, WgslOverrideValues.Empty);
+        var data = new byte[size];
+        var lanes = 1;
+        var roots = new WebGpu.ShaderRoot[WebGpu.ShaderProgram.FirstBindingRoot + program.Bindings.Count];
+        roots[WebGpu.ShaderProgram.LaneRoot] = new WebGpu.ShaderRoot(new byte[Math.Max(1, program.LaneMemorySize * lanes)], 0, program.LaneMemorySize, program.LaneMemorySize);
+        roots[WebGpu.ShaderProgram.WorkgroupRoot] = new WebGpu.ShaderRoot(new byte[program.WorkgroupMemorySize], 0, program.WorkgroupMemorySize);
+        roots[WebGpu.ShaderProgram.ImmediateRoot] = new WebGpu.ShaderRoot([], 0, 0);
+        foreach (var binding in program.Bindings)
+        {
+            roots[binding.Root] = new WebGpu.ShaderRoot(data, 0, size);
+        }
+
+        var execution = program.CreateExecution(lanes, roots, new WebGpu.ShaderBudget(budget));
+        program.Run(execution, WebGpu.ShaderMask.Create(lanes));
+        return data;
+    }
+
+    [Theory]
+    [InlineData("out[0] = 1.5 + out[1];", 1.5f)]
+    [InlineData("let m = mat2x2f(1, 2, 3, 4); out[0] = (m * vec2f(1, 1)).y;", 6f)]
+    [InlineData("var x = 5; bump(&x); out[0] = f32(x);", 7f)]
+    [InlineData("var s = 0; switch (i32(out[1]) + 7) { case 1, 2: { s = 1; } case 7: { s = 2; } default: { s = 3; } } out[0] = f32(s);", 2f)]
+    [InlineData("let zero = i32(out[1]); out[0] = f32(9 / zero);", 9f)]
+    [InlineData("out[0] = select(1.0, 2.0, out[1] < 1);", 2f)]
+    [InlineData("var p = Pair(1.5, vec2f(2, 3)); p.b.y = 8; out[0] = p.a + p.b.y;", 9.5f)]
+    [InlineData("out[0] = dot(vec3f(1, 2, out[1] + 3), vec3f(4, 5, 6));", 32f)]
+    [InlineData("out[0] = sqrt(out[1] + 16);", 4f)]
+    [InlineData("counter++; out[0] = f32(counter);", 4f)]
+    [InlineData("var values = array<i32, 4>(1, 2, 3, 4); var total = 0; var i = 0; loop { if i >= 4 { break; } total += values[i]; continuing { i++; break if i == 3; } } out[0] = f32(total);", 6f)]
+    [InlineData("var total = 0u; for (var i = 0u; i < 10u; i++) { if (i % 2u == 0u) { continue; } total += i; } out[0] = f32(total);", 25f)]
+    [InlineData("var i = 0; while (i < 5) { i += 2; } out[0] = f32(i);", 6f)]
+    [InlineData("out[0] = f32(u32(out[1] - 1.5));", 0f)]
+    [InlineData("out[0] = length(vec2f(3.0, out[1] + 4.0));", 5f)]
+    [InlineData("out[0] = f32(i32(out[1] + 3e9));", 2147483520f)]
+    [InlineData("out[0] = f32(countOneBits(u32(out[1]) + 7u));", 3f)]
+    [InlineData("out[0] = max(out[1], 2.5) + floor(out[1] + 1.75);", 3.5f)]
+    [InlineData("out[0] = f32(early(out[1]));", 1f)]
+    [InlineData("let v = vec4f(1, 2, 3, 4); let i = u32(out[1]) + 2u; out[0] = v[i] + v.wzyx.x;", 7f)]
+    [InlineData("out[0] = determinant(mat2x2f(out[1] + 1, 2, 3, 4));", -2f)]
+    [InlineData("out[100] = 1; out[0] = out[100];", 0f)]
+    public void Execute_ComputesTheValue(string body, float expected)
+    {
+        var source = $$"""
+            struct Pair { a: f32, b: vec2f }
+            @group(0) @binding(0) var<storage, read_write> out: array<f32>;
+            var<private> counter: i32 = 3;
+
+            fn bump(p: ptr<function, i32>) { *p += 2; }
+
+            fn early(x: f32) -> i32 {
+                if (x == 0) { return 1; }
+                return 2;
+            }
+
+            @compute @workgroup_size(1)
+            fn main() {
+                {{body}}
+            }
+            """;
+
+        var data = Execute(source, 8);
+        Assert.Equal(expected, BitConverter.ToSingle(data, 0));
+    }
 }

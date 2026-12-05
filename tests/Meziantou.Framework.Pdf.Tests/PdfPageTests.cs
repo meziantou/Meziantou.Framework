@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
@@ -1354,6 +1355,151 @@ public sealed class PdfPageTests
         #endregion
 
         Assert.Equal("Card number:", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText().Trim());
+    }
+
+    [Fact]
+    public void Example_RedactText()
+    {
+        var document = new PdfDocument();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Contact: John Smith, project lead", font, 12, 72, 720);
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Approved by JOHN SMITH", font, 12, 72, 720);
+
+        #region Pdf_RedactText
+        // Removes every occurrence of the name from the pages, whatever its case
+        var result = document.RedactText("John Smith", new PdfTextSearchOptions { IgnoreCase = true });
+        var redacted = PdfDocument.Open(document.ToByteArray());
+
+        Assert.Equal(2, result.MatchCount);
+        Assert.Equal("Contact: , project lead", redacted.Pages[0].ExtractText());
+        #endregion
+
+        Assert.Equal([0, 1], result.PageResults.Keys.Order());
+        Assert.Equal(20, result.RemovedGlyphCount);
+        Assert.Equal("Approved by", redacted.Pages[1].ExtractText().Trim());
+        Assert.Empty(redacted.FindText("smith", new PdfTextSearchOptions { IgnoreCase = true }));
+    }
+
+    [Fact]
+    public void Example_RedactTextGroup()
+    {
+        var document = new PdfDocument();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder()
+            .DrawText("Phone: 555-1234", font, 12, 72, 720)
+            .DrawText("Fax: 555-9876", font, 12, 72, 700);
+
+        #region Pdf_RedactTextGroup
+        // Removes the numbers and keeps the labels: the redaction takes the groups of the matches
+        var pattern = new Regex(@"(?:Phone|Fax): (?<number>[0-9-]+)", RegexOptions.None, TimeSpan.FromSeconds(1));
+        var numbers = document.FindText(pattern).Select(match => match.GetGroup("number")!).ToList();
+        document.RedactText(numbers);
+        #endregion
+
+        Assert.Equal("Phone:\nFax:", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText().Replace(" \n", "\n", StringComparison.Ordinal).Trim());
+    }
+
+    [Fact]
+    public void RedactText_KeepsTheNeighborGlyphs()
+    {
+        var document = new PdfDocument();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var page = document.Pages.Add(PdfSize.A4);
+
+        // The boxes of the glyphs of the lines touch: the font is 12 points high, as the lines
+        page.CreateContentBuilder()
+            .DrawText("abcdef top", font, 12, 72, 720)
+            .DrawText("abcdef bottom", font, 12, 72, 708);
+
+        var result = page.RedactText(page.FindText("cd").Take(1), new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(1, result.MatchCount);
+        Assert.Equal(2, result.RemovedGlyphCount);
+        Assert.Equal(["c", "d"], result.Matches[0].Glyphs.Select(glyph => glyph.Text));
+        var text = PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText();
+        Assert.Equal("ab ef top\nabcdef bottom", text);
+    }
+
+    [Fact]
+    public void RedactText_ASpanOfTwoLines()
+    {
+        var document = new PdfDocument();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.TimesRoman);
+        var page = document.Pages.Add(PdfSize.A4);
+        page.CreateContentBuilder()
+            .DrawText("Account owner: Jane", font, 12, 72, 720)
+            .DrawText("Doe since 2020", font, 12, 72, 706);
+
+        var result = page.RedactText("Jane Doe");
+
+        Assert.Equal(1, result.MatchCount);
+        Assert.HasCount(2, result.Matches[0].Bounds);
+        Assert.Equal(7, result.RemovedGlyphCount);
+        Assert.Equal("Account owner:\nsince 2020", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText().Replace(" \n", "\n", StringComparison.Ordinal).TrimStart().Replace("\n ", "\n", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(0, 90)]
+    [InlineData(90, 0)]
+    [InlineData(0, 30)]
+    public void RedactText_RotatedText(int pageRotation, double textAngle)
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+        page.Rotation = pageRotation;
+        page.CreateContentBuilder()
+            .SaveGraphicsState()
+            .Translate(300, 300)
+            .Rotate(textAngle)
+            .DrawText("A rotated secret line", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 20, 0, 0)
+            .RestoreGraphicsState();
+
+        var result = page.RedactText("secret", redactionOptions: new PdfRedactionOptions { FillColor = null });
+
+        // The areas of rotated text are the boxes of its glyphs: they can reach the spaces around the match
+        Assert.Equal(1, result.MatchCount);
+        Assert.Equal(textAngle % 90 == 0 ? 6 : 8, result.RemovedGlyphCount);
+        var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Empty(read.FindText("secret"));
+        Assert.Single(read.FindText("A rotated"));
+        Assert.Single(read.FindText("line"));
+    }
+
+    [Fact]
+    public void RedactText_NoMatch()
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+        page.CreateContentBuilder().DrawText("Nothing to hide", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 12, 72, 720);
+        var contents = page.Dictionary[PdfNames.Contents];
+
+        var result = page.RedactText("secret");
+        var documentResult = document.RedactText(new Regex("[0-9]", RegexOptions.None, TimeSpan.FromSeconds(1)));
+
+        Assert.Equal(0, result.MatchCount);
+        Assert.False(result.HasChanges);
+        Assert.Empty(result.PageResults);
+        Assert.Empty(result.FindRetainedResources());
+        Assert.Equal(0, documentResult.MatchCount);
+        Assert.Same(contents, page.Dictionary[PdfNames.Contents]);
+        Assert.False(document.HasRedactions);
+    }
+
+    [Fact]
+    public void RedactText_RejectsTheMatchesOfAnotherPage()
+    {
+        var document = new PdfDocument();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("secret", font, 12, 72, 720);
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("secret", font, 12, 72, 720);
+        var other = new PdfDocument();
+        other.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("secret", font, 12, 72, 720);
+
+        var matches = document.Pages[0].FindText("secret").ToList();
+
+        Assert.Throws<ArgumentException>(() => document.Pages[1].RedactText(matches));
+        Assert.Throws<ArgumentException>(() => other.RedactText(matches));
+        Assert.Throws<ArgumentNullException>(() => document.RedactText((string)null!));
     }
 
     [Fact]

@@ -32,6 +32,12 @@ description: What the library does not do, so that you can plan around it.
   ([Read the columns in order](05-ReadingAndModifying/03-ExtractingText.md#read-the-columns-in-order)) finds the columns
   from the blank spaces of the page: it reads them from left to right, and keeps the order of the content for the text
   written vertically.
+- The text search ([Search a document](05-ReadingAndModifying/03-ExtractingText.md#search-a-document)) ignores the case
+  with the simple case mapping of Unicode, not the rules of a language ("ß" does not match "SS"), and ignores the
+  diacritics by removing the nonspacing marks of the canonical
+  decomposition, not with a linguistic comparison. A match does not span two pages, and a compound word cut at its
+  hyphen at the end of a line is joined without its hyphen unless
+  [JoinHyphenatedWords](cref:Meziantou.Framework.Pdf.PdfTextSearchOptions.JoinHyphenatedWords) is `false`.
 - The library reports the permissions of an encrypted document, but does not enforce them.
 - The folders of a portfolio are read, not created, and the files are not associated with their folder. The actions
   without a class of their own (threads, sounds, movies, renditions, transitions, 3D views, rich media) are read as
@@ -82,6 +88,9 @@ description: What the library does not do, so that you can plan around it.
   sRGB.
 - A form, an image or a content stream that something else than the redacted placement uses keeps its content, which is in the
   saved file: see [Shared resources](07-Security/05-Redaction.md#shared-resources).
+- The redaction of text ([Redact text](07-Security/05-Redaction.md#redact-text)) uses rectangles: for text that is neither
+  horizontal nor vertical, they can reach the glyphs next to a match, which are removed too. A glyph whose outline
+  reaches into the box of a match is removed with it.
 
 ## Rendering
 

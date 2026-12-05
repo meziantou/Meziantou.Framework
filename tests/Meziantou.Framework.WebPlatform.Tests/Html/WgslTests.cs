@@ -1,0 +1,309 @@
+using Meziantou.Framework.WebPlatform.Wgsl;
+
+namespace Meziantou.Framework.WebPlatform.Tests.Html;
+
+/// <summary>The WGSL front end of WebGPU: lexer, parser, checker, const-expressions, layout and uniformity analysis.</summary>
+public sealed class WgslTests
+{
+    private static WgslModule Compile(string source, WgslCompileOptions? options = null) => WgslCompiler.Compile(source, options ?? WgslCompileOptions.AllExtensions);
+
+    private static WgslModule CompileOk(string source, WgslCompileOptions? options = null)
+    {
+        var module = Compile(source, options);
+        Assert.True(module.Success, string.Join('\n', module.Messages.Select(message => $"{message.Line}:{message.LinePosition}: {message.Text}")));
+        return module;
+    }
+
+    private static WgslMessage CompileError(string source, WgslCompileOptions? options = null)
+    {
+        var module = Compile(source, options);
+        Assert.False(module.Success, "the compilation should fail");
+        return module.Messages.First(message => message.Severity == WgslSeverity.Error);
+    }
+
+    private static WgslConst EvaluateConst(string expression, string? declarations = null)
+    {
+        var module = CompileOk($"{declarations}\nconst result = {expression};");
+        var declaration = (WgslValueDeclaration)module.Unit!.Declarations.First(declaration => declaration.Name == "result");
+        return declaration.Constant!;
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("// comment only")]
+    [InlineData("/* nested /* block */ comment */")]
+    [InlineData("const a = 1; const b = a + 2;")]
+    [InlineData("const a: array<i32, 2> = array(1, 2);")]
+    [InlineData("var<private> a: vec2<f32>;")]
+    [InlineData("var<private> a: array<vec2<f32>, 4>;")]
+    [InlineData("alias T = vec4<f32>; var<private> a: T;")]
+    [InlineData("struct S { a: f32, b: vec3<f32>, } var<private> s: S;")]
+    [InlineData("fn f(a: i32) -> i32 { return a * 2; } fn g() { _ = f(1); }")]
+    [InlineData("fn f() { var a = 1; a += 2; a++; a--; let b = a << 1u; _ = b; }")]
+    [InlineData("fn f() { var a: i32; if a < 2 { a = 1; } else if a > 3 { a = 2; } else { a = 3; } }")]
+    [InlineData("fn f() { var i = 0; loop { if i > 3 { break; } continuing { i++; } } }")]
+    [InlineData("fn f() { var i = 0; loop { continuing { i++; break if i > 3; } } }")]
+    [InlineData("fn f() { for (var i = 0; i < 4; i++) { if i == 2 { continue; } } }")]
+    [InlineData("fn f() { var i = 0; while i < 4 { i++; } }")]
+    [InlineData("fn f(x: i32) { switch x { case 1, 2: { } case 3 { } default { } } }")]
+    [InlineData("fn f(x: u32) { switch x { case 1u, default: { } } }")]
+    [InlineData("fn f() { var a = vec4(1.0, 2.0, 3.0, 4.0); let b = a.xyz; let c = a.rg; a.x = b.y + c.x; }")]
+    [InlineData("fn f() { var m = mat2x2<f32>(1, 2, 3, 4); let v = m * vec2(1.0, 2.0); let w = m[1]; _ = v + w; }")]
+    [InlineData("fn f() { var a: array<i32, 4>; let p = &a; (*p)[1] = 2; p[2] = 3; }")]
+    [InlineData("fn g(p: ptr<function, i32>) { *p = 1; } fn f() { var a: i32; g(&a); }")]
+    [InlineData("fn f() { let a = select(1, 2, true); let b = select(vec2(1.0), vec2(2.0), vec2(true, false)); _ = a; _ = b; }")]
+    [InlineData("fn f() { let a = bitcast<u32>(1.0f); let b = bitcast<vec2<f32>>(vec2(1u, 2u)); _ = a; _ = b; }")]
+    [InlineData("fn f() { let a = array<f32, 2>(); let b = vec3<i32>(); _ = a[0] + f32(b.x); }")]
+    [InlineData("fn f() { let x = 1; let y = x < 2 && x > 0; _ = y || false; }")]
+    [InlineData("fn f() { _ = vec2<f32>(vec2<i32>(1, 2)); _ = f32(1u); _ = u32(-1.5); }")]
+    [InlineData("enable f16; fn f() { let a: f16 = 1.5h; let b = vec2<f16>(a); _ = b; }")]
+    [InlineData("diagnostic(off, derivative_uniformity); fn f() { }")]
+    [InlineData("requires readonly_and_readwrite_storage_textures; fn f() { }")]
+    [InlineData("const_assert 1 + 1 == 2; fn f() { const_assert true; }")]
+    [InlineData("fn f() { let a = array(1, 2, 3); let b = a[2]; _ = b; }")]
+    [InlineData("fn f() { var<function> x: i32 = 1; _ = x; }")]
+    [InlineData("fn f() { let a = frexp(1.5); let b = modf(2.5f); _ = a.fract + f32(a.exp) + b.whole; }")]
+    [InlineData("fn f() -> vec4f { return vec4f(1); }")]
+    [InlineData("fn f() { let a = 0x1p4; let b = 0x1.8p1f; let c = 1e3; let d = .5; let e = 5.; _ = a + b + c + d + e; }")]
+    [InlineData("fn f() { let a = array<array<i32, 2>, 2>(array(1, 2), array(3, 4)); _ = a[1][0]; }")]
+    [InlineData("fn f() { var x: i32; { var x: f32; x = 1.0; } x = 2; }")]
+    [InlineData("fn f() { let a = 1 + 2u; let b = 1 + 2.0f; _ = a; _ = b; }")]
+    [InlineData("var<workgroup> w: array<atomic<u32>, 4>; @compute @workgroup_size(1) fn main() { atomicAdd(&w[0], 1u); _ = atomicLoad(&w[1]); }")]
+    [InlineData("override size = 4u; var<workgroup> w: array<u32, size>; @compute @workgroup_size(size) fn main() { _ = w[0]; }")]
+    [InlineData("@id(3) override a: f32 = 1.0; override b = a * 2; fn f() { _ = b; }")]
+    public void Compile_Valid(string source)
+    {
+        CompileOk(source);
+    }
+
+    [Theory]
+    [InlineData("fn f() { let a = 1 }", "expected")]
+    [InlineData("fn f() { let a = b; }", "unresolved identifier 'b'")]
+    [InlineData("const a = 1; const a = 2;", "redeclaration of 'a'")]
+    [InlineData("fn f() { let a: i32 = 1.5; }", "")]
+    [InlineData("fn f() { var a: u32 = -1; }", "")]
+    [InlineData("const a = 1 / 0;", "")]
+    [InlineData("const a = 2147483647i + 1i;", "")]
+    [InlineData("const a: array<i32, 2> = array(1, 2, 3);", "")]
+    [InlineData("fn f() { let a = array(1, 2); _ = a[2]; }", "")]
+    [InlineData("fn f() -> i32 { }", "must end with a return statement")]
+    [InlineData("fn f() { break; }", "")]
+    [InlineData("fn f() { continue; }", "")]
+    [InlineData("fn f() { loop { continuing { return; } } }", "")]
+    [InlineData("fn f() { f(); }", "recursion")]
+    [InlineData("fn f() { g(); } fn g() { f(); }", "recursion")]
+    [InlineData("fn f(x: i32) { switch x { case 1 { } } }", "default")]
+    [InlineData("fn f(x: i32) { switch x { case 1, 1 { } default { } } }", "")]
+    [InlineData("const_assert 1 == 2;", "const assertion failed")]
+    [InlineData("fn f() { let a = 1; a = 2; }", "")]
+    [InlineData("var<private> a: atomic<u32>;", "atomic")]
+    [InlineData("fn f() { let a: f16 = 1.0h; }", "f16")]
+    [InlineData("enable unknown_extension;", "unknown extension")]
+    [InlineData("requires unknown_feature;", "")]
+    [InlineData("@must_use fn f() -> i32 { return 1; } fn g() { f(); }", "")]
+    [InlineData("fn f() { _ = sqrt(true); }", "no matching overload")]
+    [InlineData("fn f() { _ = bitcast<u32>(vec2(1u, 2u)); }", "bitcast")]
+    [InlineData("const a = 1i << 32u;", "")]
+    [InlineData("fn f() { let a = vec3(1.0); let b = a.xw; }", "")]
+    [InlineData("fn f() { let a = vec3(1.0); let b = a.xr; }", "")]
+    [InlineData("fn f() { let x = 1; let y = x < 2 < 3; }", "")]
+    [InlineData("var a: i32;", "")]
+    [InlineData("@group(0) @binding(0) var<storage> s: atomic<u32>;", "read_write")]
+    [InlineData("@vertex fn main() -> vec4f { return vec4f(); }", "exactly one")]
+    [InlineData("@vertex fn main() -> @location(0) vec4f { return vec4f(); }", "position")]
+    [InlineData("@compute fn main() { }", "workgroup_size")]
+    [InlineData("@compute @workgroup_size(0) fn main() { }", "at least 1")]
+    [InlineData("@compute @workgroup_size(1) fn main() -> @location(0) f32 { return 1.0; }", "cannot return")]
+    [InlineData("@fragment fn main(@location(0) a: i32) { }", "flat")]
+    [InlineData("@fragment fn main(@builtin(position) a: vec3f) { }", "must be of type")]
+    [InlineData("@fragment fn main(@builtin(vertex_index) a: u32) { }", "cannot be used")]
+    [InlineData("@fragment fn main(@location(0) a: f32, @location(0) b: f32) { }", "more than once")]
+    [InlineData("@fragment fn main(a: f32) { }", "exactly one")]
+    [InlineData("@vertex fn main() -> @builtin(position) vec4f { workgroupBarrier(); return vec4f(); }", "workgroupBarrier")]
+    [InlineData("var<workgroup> w: u32; @fragment fn main() { w = 1u; }", "workgroup")]
+    [InlineData("@compute @workgroup_size(1) fn main() { _ = dpdx(1.0); }", "dpdx")]
+    [InlineData("@compute @workgroup_size(1) fn main() { main(); }", "")]
+    [InlineData("struct S { a: array<f32>, b: f32 }", "last member")]
+    [InlineData("fn f() { var a: array<f32>; }", "")]
+    [InlineData("fn f() { let s = 1.5f; let t = s % true; }", "")]
+    public void Compile_Invalid(string source, string expectedMessage)
+    {
+        var error = CompileError(source);
+        Assert.Contains(expectedMessage, error.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Compile_ErrorPosition()
+    {
+        var error = CompileError("fn f() {\n  let a = b;\n}");
+        Assert.Equal(2, error.Line);
+        Assert.Equal(11, error.LinePosition);
+    }
+
+    [Fact]
+    public void Compile_TemplateDisambiguation()
+    {
+        // a < b is a comparison, array<i32, 2> is a template list; (a<b, c>d) is two comparisons
+        CompileOk("fn f() { let a = 1; let b = 2; let c = 3; let d = 4; let x = (a < b) && (c > d); let y = array<i32, 2>(a, b); _ = x; _ = y; }");
+        CompileOk("fn f() { let a = 1; let b = 2; _ = (a<b) == (a>b); }");
+    }
+
+    [Fact]
+    public void Compile_UnknownDiagnosticRuleIsAWarning()
+    {
+        var module = CompileOk("diagnostic(warning, unknown_rule); fn f() { }");
+        Assert.Contains(module.Messages, message => message.Severity == WgslSeverity.Warning);
+    }
+
+    [Theory]
+    [InlineData("1 + 2", "3")]
+    [InlineData("7 / 2", "3")]
+    [InlineData("-7 % 3", "-1")]
+    [InlineData("7.0 / 2", "3.5")]
+    [InlineData("1u << 31u", "2147483648")]
+    [InlineData("-8 >> 1u", "-4")]
+    [InlineData("abs(-3)", "3")]
+    [InlineData("max(1, 2)", "2")]
+    [InlineData("clamp(5, 0, 3)", "3")]
+    [InlineData("countOneBits(7u)", "3")]
+    [InlineData("countLeadingZeros(1u)", "31")]
+    [InlineData("countTrailingZeros(0u)", "32")]
+    [InlineData("firstLeadingBit(-1i)", "-1")]
+    [InlineData("firstLeadingBit(0x10u)", "4")]
+    [InlineData("firstTrailingBit(0x10u)", "4")]
+    [InlineData("reverseBits(1u)", "2147483648")]
+    [InlineData("extractBits(0xF0u, 4u, 4u)", "15")]
+    [InlineData("extractBits(-16i, 4u, 4u)", "-1")]
+    [InlineData("insertBits(0u, 3u, 4u, 2u)", "48")]
+    [InlineData("dot(vec2(1, 2), vec2(3, 4))", "11")]
+    [InlineData("u32(-1.5)", "0")]
+    [InlineData("i32(3.9)", "3")]
+    [InlineData("u32(1e20)", "4294967295")]
+    [InlineData("pack4x8unorm(vec4(1.0, 0.0, 0.5, 1.0))", "4286578943")]
+    [InlineData("pack2x16float(vec2(1.0, 2.0))", "1073757184")]
+    [InlineData("dot4U8Packed(0x01020304u, 0x01010101u)", "10")]
+    [InlineData("dot4I8Packed(0xFFFFFFFFu, 0x01010101u)", "-4")]
+    [InlineData("bitcast<u32>(1.0f)", "1065353216")]
+    [InlineData("all(vec2(true, false))", "false")]
+    [InlineData("any(vec2(true, false))", "true")]
+    [InlineData("select(1, 2, true)", "2")]
+    [InlineData("determinant(mat2x2(1.0, 2.0, 3.0, 4.0))", "-2")]
+    [InlineData("1.0 == 1.0", "true")]
+    public void ConstExpression(string expression, string expected)
+    {
+        var value = EvaluateConst(expression);
+        Assert.Equal(expected, value.ToString());
+    }
+
+    [Theory]
+    [InlineData("sqrt(-1.0)")]
+    [InlineData("1.0 / 0.0")]
+    [InlineData("clamp(1, 3, 2)")]
+    [InlineData("smoothstep(1.0, 1.0, 0.5)")]
+    [InlineData("-2147483648i / -1i")]
+    [InlineData("bitcast<f32>(0x7F800000u)")]
+    [InlineData("ldexp(1.0f, 200)")]
+    public void ConstExpression_Error(string expression)
+    {
+        CompileError($"const result = {expression};");
+    }
+
+    [Fact]
+    public void Layout_Struct()
+    {
+        var module = CompileOk("struct S { a: f32, b: vec3<f32>, c: f32, @align(16) d: f32, @size(8) e: f32, f: mat3x3<f32>, g: array<vec2<f32>, 3> } @group(0) @binding(0) var<storage> s: S;");
+        var structure = ((WgslStructDeclaration)module.Unit!.Declarations.First(declaration => declaration.Name == "S")).Type!;
+        Assert.Equal([0, 16, 28, 32, 36, 48, 96], structure.Members.Select(member => member.Offset).ToArray());
+        Assert.Equal(16, structure.Align);
+        Assert.Equal(128, structure.Size);
+    }
+
+    [Fact]
+    public void Layout_UniformStructMemberSpacing()
+    {
+        // Without uniform_buffer_standard_layout, a structure member is followed by at least roundUp(16, size) bytes
+        var source = "struct A { x: f32 } struct S { a: A, b: f32 } @group(0) @binding(0) var<uniform> u: S;";
+        var options = new WgslCompileOptions { LanguageFeatures = new(StringComparer.Ordinal) };
+        CompileError(source, options);
+        CompileOk(source);
+        CompileError("@group(0) @binding(0) var<uniform> u: array<f32, 4>;", options);
+        CompileOk("@group(0) @binding(0) var<uniform> u: array<vec4f, 4>;", options);
+    }
+
+    [Theory]
+    [InlineData("@group(0) @binding(0) var<storage, read_write> b: array<u32>; @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { if b[i] == 0u { workgroupBarrier(); } }")]
+    [InlineData("@group(0) @binding(0) var<storage, read_write> b: array<u32>; @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { if i == 0u { return; } workgroupBarrier(); }")]
+    [InlineData("var<private> p: u32; @compute @workgroup_size(64) fn main() { if p == 0u { storageBarrier(); } }")]
+    [InlineData("@compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { var x = 0u; if i == 0u { x = 1u; } if x == 0u { workgroupBarrier(); } }")]
+    [InlineData("fn g(x: u32) { if x == 0u { workgroupBarrier(); } } @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { g(i); }")]
+    [InlineData("fn g() { workgroupBarrier(); } @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { if i == 0u { g(); } }")]
+    [InlineData("@compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { for (var j = 0u; j < i; j++) { workgroupBarrier(); } }")]
+    [InlineData("@group(0) @binding(0) var t: texture_2d<f32>; @group(0) @binding(1) var s: sampler; @fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f { if uv.x > 0.5 { return textureSample(t, s, uv); } return vec4f(); }")]
+    [InlineData("@fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f { var c = vec4f(); if uv.x > 0.5 { c = vec4f(dpdx(uv.x)); } return c; }")]
+    [InlineData("@fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f { if uv.x > 0.5 { return vec4f(dpdx(uv.x)); } return vec4f(); }")]
+    public void Uniformity_Error(string source)
+    {
+        var error = CompileError(source);
+        Assert.Contains("uniform", error.Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("@compute @workgroup_size(64) fn main(@builtin(workgroup_id) w: vec3u) { if w.x == 0u { workgroupBarrier(); } }")]
+    [InlineData("@group(0) @binding(0) var<uniform> u: u32; @compute @workgroup_size(64) fn main() { if u == 0u { workgroupBarrier(); } }")]
+    [InlineData("var<workgroup> w: u32; @compute @workgroup_size(64) fn main() { if workgroupUniformLoad(&w) == 0u { workgroupBarrier(); } }")]
+    [InlineData("@compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { var x = i; x = 0u; if x == 0u { workgroupBarrier(); } }")]
+    [InlineData("@compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { for (var j = 0u; j < 4u; j++) { workgroupBarrier(); } }")]
+    [InlineData("@compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { if i == 0u { } workgroupBarrier(); }")]
+    [InlineData("@compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { loop { if i == 0u { break; } } workgroupBarrier(); }")]
+    [InlineData("@fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f { if uv.x > 0.5 { discard; } return vec4f(dpdx(uv.x)); }")]
+    [InlineData("diagnostic(off, derivative_uniformity); @fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f { if uv.x > 0.5 { return vec4f(dpdx(uv.x)); } return vec4f(); }")]
+    public void Uniformity_Valid(string source)
+    {
+        CompileOk(source);
+    }
+
+    [Fact]
+    public void Uniformity_WarningFilter()
+    {
+        var module = CompileOk("@fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f { if uv.x > 0.5 { @diagnostic(warning, derivative_uniformity) { return vec4f(dpdx(uv.x)); } } return vec4f(); }");
+        Assert.Contains(module.Messages, message => message.Severity == WgslSeverity.Warning);
+    }
+
+    [Fact]
+    public void EntryPoint_Reflection()
+    {
+        var module = CompileOk("""
+            struct VertexOutput {
+                @builtin(position) position: vec4f,
+                @location(0) @interpolate(flat) id: u32,
+                @location(1) color: vec4f,
+            }
+
+            @vertex fn vs(@builtin(vertex_index) index: u32, @location(0) position: vec2f) -> VertexOutput {
+                return VertexOutput(vec4f(position, 0, 1), index, vec4f(1));
+            }
+
+            @fragment fn fs(input: VertexOutput) -> @location(0) vec4f {
+                return input.color;
+            }
+            """);
+
+        var vertex = module.FindEntryPoint(name: null, WgslShaderStage.Vertex)!;
+        Assert.Equal(["vertex_index", null], vertex.Inputs.Select(input => input.Builtin).ToArray());
+        Assert.Equal([null, 0], vertex.Inputs.Select(input => input.Location).ToArray());
+        Assert.Equal(["position", null, null], vertex.Outputs.Select(output => output.Builtin).ToArray());
+        Assert.Equal("flat", vertex.Outputs[1].Interpolation!.Type);
+
+        var fragment = module.FindEntryPoint("fs", WgslShaderStage.Fragment)!;
+        Assert.Equal(3, fragment.Inputs.Count);
+        Assert.Null(module.FindEntryPoint("vs", WgslShaderStage.Fragment));
+    }
+
+    [Fact]
+    public void Lexer_TemplateLists()
+    {
+        var (starts, ends) = WgslLexer.DiscoverTemplateLists("var<private> a: array<vec2<f32>, (1 < 2)>; let b = c < d > (e);");
+        Assert.Equal(4, starts.Count);
+        Assert.Equal(4, ends.Count);
+    }
+}

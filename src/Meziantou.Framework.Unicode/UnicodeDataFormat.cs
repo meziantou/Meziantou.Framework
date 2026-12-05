@@ -4,10 +4,10 @@ namespace Meziantou.Framework;
 
 /// <summary>Describes the layout of the tables of <c>UnicodeCharacterInfos.g.cs</c>, generated from <c>UnicodeData.txt</c>.</summary>
 /// <remarks>
-/// The tables are embedded resources (<c>Data/UnicodeCharacterInfos.*</c>, see <c>UnicodeResources</c>). The
-/// tables that every lookup reads are read in place, so finding the properties of a character copies nothing, allocates
-/// nothing and parses nothing when the program starts. The names and the text properties, which most programs never
-/// read, are compressed with Deflate in two other resources, decompressed the first time one of their tables is read.
+/// Each table is a byte literal of <c>UnicodeCharacterInfos.g.cs</c>, read in place from the image of the assembly, so
+/// finding the properties of a character copies nothing, allocates nothing and parses nothing when the program starts.
+/// The trimmer removes the tables that an application does not read, such as the names and the text properties, which
+/// most programs never read.
 /// Every table is laid out for random access: a lookup reads the few bytes it needs and the fields of a character are
 /// only decoded when they are asked for.
 /// <para>
@@ -22,7 +22,7 @@ namespace Meziantou.Framework;
 /// <c>Strings</c>. The tables are:
 /// </para>
 /// <code>
-/// UnicodeCharacterInfos.bin, read in place:
+/// The properties:
 ///
 /// PropertyIndexStage1..3     a three-stage table of 2-byte entries, see PropertyIndexShift1 and PropertyIndexShift2,
 ///                            giving the index of the property record of a code point, or 0 when the code point is
@@ -41,7 +41,7 @@ namespace Meziantou.Framework;
 ///     simpleLowercaseDelta     3 bytes        signed, added to the code point when HasLowercaseFlag
 ///     simpleTitlecaseDelta     3 bytes        signed, added to the code point when HasTitlecaseFlag
 ///
-/// UnicodeCharacterInfos.Names.deflate, compressed:
+/// The names:
 ///
 /// NameRanges                 the names that follow from the code point, sorted
 ///     start                    3 bytes
@@ -67,7 +67,7 @@ namespace Meziantou.Framework;
 /// NameWordOffsets            2 bytes per word of NameWords, plus a last one for the end of the last word
 /// NameWordText               the ASCII characters of the words of NameWords, the most frequent first
 ///
-/// UnicodeCharacterInfos.Values.deflate, compressed:
+/// The text properties:
 ///
 /// Decompositions             sorted by code point
 ///     codePoint                3 bytes

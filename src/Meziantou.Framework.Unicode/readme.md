@@ -477,6 +477,7 @@ Assert.Equal("Basic Latin", info.Value.Block.Name);
 ```
 <!-- endref -->
 
-The names and the text properties (`DecompositionMapping`, `NumericValue`, `Unicode1Name`, `IsoComment`) are
-compressed in the assembly: the first time a program reads a name, the names are decompressed, in about 1 ms, and then
-take about 280 KB of memory; the text properties take about 140 KB the same way.
+The names and the text properties (`DecompositionMapping`, `NumericValue`, `Unicode1Name`, `IsoComment`), like every
+other table of the library, are read in place from the assembly: reading them allocates no table, and the operating
+system loads only the pages of the assembly that a program reads. When the application is trimmed or compiled with
+Native AOT, the tables it never reads are removed from it.

@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 /// <summary>
@@ -690,6 +692,19 @@ public sealed partial class DomEventLoop
     /// (https://html.spec.whatwg.org/multipage/dom.html#render-blocked) are skipped by every step.
     /// </summary>
     private void UpdateTheRendering()
+    {
+        var measure = WebPlatformTelemetry.StartRenderingUpdate();
+        try
+        {
+            UpdateTheRenderingCore();
+        }
+        finally
+        {
+            WebPlatformTelemetry.StopRenderingUpdate(measure);
+        }
+    }
+
+    private void UpdateTheRenderingCore()
     {
         _renderingScheduled = false;
         var renderingUpdate = ++_renderingUpdateCount;

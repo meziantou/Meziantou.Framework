@@ -1,5 +1,6 @@
 using System.Xml;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Urls;
 using Meziantou.Framework.WebPlatform.Xml;
 
@@ -42,7 +43,18 @@ public static class XmlDocumentParser
 
         // The steps of "the end" run for the documents of a browsing context (https://html.spec.whatwg.org/multipage/parsing.html#the-end)
         var runTheEnd = options?.BrowsingContext is { } browsingContext && ReferenceEquals(document.BrowsingContext, browsingContext);
-        new Html.Parsing.XmlScriptingParser(document, xml, runTheEnd) { ThrowOnError = true }.Start();
+        var measure = WebPlatformTelemetry.StartParse(WebPlatformTelemetry.XmlDocumentType, xml.Length);
+        try
+        {
+            new Html.Parsing.XmlScriptingParser(document, xml, runTheEnd) { ThrowOnError = true }.Start();
+        }
+        catch (Exception ex)
+        {
+            WebPlatformTelemetry.StopParse(measure, WebPlatformTelemetry.XmlDocumentType, ex);
+            throw;
+        }
+
+        WebPlatformTelemetry.StopParse(measure, WebPlatformTelemetry.XmlDocumentType, exception: null);
         return document;
     }
 

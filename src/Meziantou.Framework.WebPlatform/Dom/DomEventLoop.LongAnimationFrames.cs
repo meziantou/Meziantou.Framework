@@ -34,6 +34,9 @@ public sealed partial class DomEventLoop
     private bool _pendingScriptIsTask;
 
     private bool _inRenderingUpdate;
+
+    /// <summary>Whether the event loop is running the steps of a rendering update (the layouts done meanwhile are not forced by a script).</summary>
+    internal bool IsInRenderingUpdate => _inRenderingUpdate;
     private bool _renderingStyleAndLayoutStarted;
     private long _renderingStart;
     private long _renderingStyleAndLayoutStart;

@@ -15,6 +15,9 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
   </ItemGroup>
   <ItemGroup>
+    <!-- ScopedActivityListener, for the tests of the telemetry. Its namespaces (e.g. Meziantou.Framework.Text) would hide the
+         types of the DOM: they are only visible through the alias -->
+    <ProjectReference Include="..\..\src\Meziantou.Framework\Meziantou.Framework.csproj" Aliases="MeziantouFramework" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.FullPath\Meziantou.Framework.FullPath.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform\Meziantou.Framework.WebPlatform.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.JavaScript\Meziantou.Framework.WebPlatform.JavaScript.csproj" />

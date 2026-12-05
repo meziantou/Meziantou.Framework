@@ -3,6 +3,7 @@ using System.Text;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Encodings;
 using Meziantou.Framework.WebPlatform.Html.Parsing;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Urls;
 
 namespace Meziantou.Framework.WebPlatform;
@@ -755,7 +756,26 @@ public sealed class HtmlDocumentParser
         // The steps of "the end" run for the documents of a browsing context (https://html.spec.whatwg.org/multipage/parsing.html#the-end)
         var runTheEnd = _options.BrowsingContext is not null && ReferenceEquals(document.BrowsingContext, _options.BrowsingContext);
         var parser = new HtmlScriptingParser(document, builder, runTheEnd);
-        parser.Start();
+
+        // The parsing of a document whose input arrives over time (a navigation) is not measured: it is spread over many tasks
+        if (!endOfFile)
+        {
+            parser.Start();
+            return parser;
+        }
+
+        var measure = WebPlatformTelemetry.StartParse(WebPlatformTelemetry.HtmlDocumentType, input.Length);
+        try
+        {
+            parser.Start();
+        }
+        catch (Exception ex)
+        {
+            WebPlatformTelemetry.StopParse(measure, WebPlatformTelemetry.HtmlDocumentType, ex);
+            throw;
+        }
+
+        WebPlatformTelemetry.StopParse(measure, WebPlatformTelemetry.HtmlDocumentType, exception: null);
         return parser;
     }
 

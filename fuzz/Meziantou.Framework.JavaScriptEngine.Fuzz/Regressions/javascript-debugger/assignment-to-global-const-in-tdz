@@ -1,0 +1,1 @@
+const counter = (() => { let n =counter = (() => { let n = 0; return () => ++n; })(); counter();  0; return () => ++n; })(); counter(); counter()

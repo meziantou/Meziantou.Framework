@@ -1,0 +1,4 @@
+const data = new Uint8Array(1000).fill(97);
+const compressed = new Blob([datá]).stream().pipeThrough(new CompressionStream('gzip'));
+new Response(compressed.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer().ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ128 }, false, ['encrypt']).then(key =>
+  crypto.subtle.e~crypt({ name: 'AES-CTR', counter: new Uint8Array(16), length: 4 }, key, new Uint8Array(32)));

@@ -87,6 +87,22 @@ public sealed partial class JsEngine : IDisposable
     }
 
     /// <summary>
+    /// Removes a realm from <see cref="Realms"/>, so that the engine no longer keeps it alive: the realm is collected when no
+    /// object references it. Its code still runs when it is called (e.g. a function of the realm stored by another realm).
+    /// </summary>
+    /// <param name="realm">The realm to remove.</param>
+    /// <returns><see langword="true"/> if the realm was in <see cref="Realms"/>; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentException">The realm belongs to another engine.</exception>
+    public bool RemoveRealm(JsRealm realm)
+    {
+        ArgumentNullException.ThrowIfNull(realm);
+        if (!ReferenceEquals(realm.Engine, this))
+            throw new ArgumentException("The realm belongs to another engine", nameof(realm));
+
+        return _realms.Remove(realm);
+    }
+
+    /// <summary>
     /// Creates the realm of a ShadowRealm object (InitializeHostDefinedRealm): an ordinary global object whose properties
     /// are the ones of ECMAScript. It is not added to <see cref="Realms"/>: it is collected with its ShadowRealm object.
     /// </summary>

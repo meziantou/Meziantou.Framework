@@ -758,7 +758,9 @@ internal sealed partial class CodeGenerator
             return;
         }
 
-        if (variable.IsImmutable)
+        // The stores of the global bindings check at run time that a constant is initialized (a ReferenceError) before it
+        // throws the TypeError of the assignment
+        if (variable.IsImmutable && variable.Location is VariableLocation.Register or VariableLocation.Context)
         {
             _builder.Emit(OpCode.Pop);
             EmitThrowConstAssign(variable, reference.NeedsTdzCheck);

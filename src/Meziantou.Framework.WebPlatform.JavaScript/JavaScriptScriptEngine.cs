@@ -273,6 +273,18 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
     {
     }
 
+    /// <summary>
+    /// The engine no longer keeps the realm alive: it is collected with the objects of its global object, which the scripts
+    /// of other realms can still use (e.g. the functions of a removed <c>iframe</c>).
+    /// </summary>
+    protected internal override void DestroyRealm(GlobalScope global)
+    {
+        if (Agent.TryGetRealm(global) is { EngineRealm: JsRealm realm })
+        {
+            Engine.RemoveRealm(realm);
+        }
+    }
+
     // ----------------------------------------------------------------------------------------------------------------
     // Scripts
     // ----------------------------------------------------------------------------------------------------------------

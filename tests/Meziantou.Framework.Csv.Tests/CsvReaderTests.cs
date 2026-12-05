@@ -791,6 +791,40 @@ public class CsvReaderTests
     }
 
     [Fact]
+    public async Task StreamByteOrderMarkAfterShortFirstRead()
+    {
+        // StreamReader looks for a byte order mark in the next read when the first read returns fewer bytes than a byte order mark: the reader must not
+        // remove a U+FEFF from the middle of the data, nor detect another encoding from it
+        var options = new CsvReaderOptions { HasHeaderRow = false };
+        foreach (var encoding in (Encoding[])[Encoding.UTF8, Encoding.Unicode, Encoding.BigEndianUnicode, Encoding.UTF32])
+        {
+            var bytesWithPreamble = encoding.GetPreamble().Concat(encoding.GetBytes("a,b")).ToArray();
+            for (var firstReadLength = 1; firstReadLength <= 3; firstReadLength++)
+            {
+                var bytes = encoding.GetBytes(new string('n', firstReadLength) + "\uFEFF,\uFEFF");
+                var expected = encoding.GetString(bytes).Split(',');
+                using (var reader = CsvReader.Create(new ShortFirstReadStream(bytes, firstReadLength), encoding, options))
+                {
+                    Assert.True(reader.Read());
+                    Assert.Equal(expected, reader.Current.ToStringArray());
+                }
+
+                await using (var reader = CsvReader.Create(new ShortFirstReadStream(bytes, firstReadLength), encoding, options))
+                {
+                    Assert.True(await reader.ReadAsync());
+                    Assert.Equal(expected, reader.Current.ToStringArray());
+                }
+
+                using (var reader = CsvReader.Create(new ShortFirstReadStream(bytesWithPreamble, firstReadLength), encoding, options))
+                {
+                    Assert.True(reader.Read());
+                    Assert.Equal(["a", "b"], reader.Current.ToStringArray());
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void InvalidUtf8IsReplaced()
     {
         using var reader = Utf8CsvReader.Create((byte[])[(byte)'a', 0xFF, (byte)'b'], new CsvReaderOptions { HasHeaderRow = false });
@@ -1390,6 +1424,15 @@ public class CsvReaderTests
     private sealed class ChunkedStream(byte[] data) : MemoryStream(data)
     {
         public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, 1 + (int)(Position % 3))]);
+    }
+
+    private sealed class ShortFirstReadStream(byte[] data, int firstReadLength) : MemoryStream(data)
+    {
+        public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Position is 0 ? Math.Min(count, firstReadLength) : count);
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => Task.FromResult(Read(buffer, offset, count));
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => ValueTask.FromResult(Read(buffer.Span));
     }
 
     [Theory]

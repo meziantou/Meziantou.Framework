@@ -61,7 +61,9 @@ public sealed class CsvReader : IDisposable, IAsyncDisposable
     public static CsvReader Create(Stream stream, Encoding? encoding = null, CsvReaderOptions? options = null, bool leaveOpen = false)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        var reader = new StreamReader(stream, encoding ?? Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: -1, leaveOpen: true);
+
+        // StreamReader looks for a byte order mark after the start of the data when the first read of the stream is too short
+        var reader = new StreamReader(new ByteOrderMarkDetectionStream(stream), encoding ?? Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: -1, leaveOpen: true);
         return new CsvReader(new CsvParser<char>(options ?? CsvReaderOptions.Default, new TextReaderCsvSource(reader, leaveOpen: false, leaveOpen ? null : stream), default));
     }
 

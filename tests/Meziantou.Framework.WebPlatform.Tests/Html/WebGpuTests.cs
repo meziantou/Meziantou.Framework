@@ -176,6 +176,48 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void CreatePipeline_ValidatesTheOverridesAndTheSamplers()
+    {
+        var result = Run(CreateDevice + """
+            async function validate(create) {
+                device.pushErrorScope('validation');
+                create();
+                return (await device.popErrorScope()) ? 'error' : 'ok';
+            }
+
+            // An override-expression in a function is evaluated when the pipeline is created: a division by zero is an error
+            const module = device.createShaderModule({ code: `
+                override d: i32 = 1;
+                @group(0) @binding(0) var<storage, read_write> output: i32;
+                fn divide(x: i32) -> i32 { return x / d; }
+                @compute @workgroup_size(1) fn main() { output = divide(output); }` });
+            const results = [];
+            for (const d of [2, 0]) {
+                results.push(await validate(() => device.createComputePipeline({ layout: 'auto', compute: { module, constants: { d } } })));
+            }
+
+            // A filtering sampler cannot sample a texture whose sample type is not 'float'
+            const samplerModule = device.createShaderModule({ code: `
+                @group(0) @binding(0) var t: texture_2d<f32>;
+                @group(0) @binding(1) var s: sampler;
+                @group(0) @binding(2) var<storage, read_write> output: vec4f;
+                @compute @workgroup_size(1) fn main() { output = textureSampleLevel(t, s, vec2f(0), 0); }` });
+            for (const [sampleType, type] of [['float', 'filtering'], ['unfilterable-float', 'non-filtering'], ['unfilterable-float', 'filtering']]) {
+                const layout = device.createBindGroupLayout({ entries: [
+                    { binding: 0, visibility: GPUShaderStage.COMPUTE, texture: { sampleType } },
+                    { binding: 1, visibility: GPUShaderStage.COMPUTE, sampler: { type } },
+                    { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+                ] });
+                results.push(await validate(() => device.createComputePipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), compute: { module: samplerModule } })));
+            }
+
+            document.title = results.join();
+            """);
+
+        Assert.Equal("ok,error,ok,ok,error", result);
+    }
+
+    [Fact]
     public void RenderPass_ClearsTheAttachment()
     {
         var result = Run(CreateDevice + """

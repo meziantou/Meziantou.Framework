@@ -584,7 +584,17 @@ internal sealed partial class WgslChecker
         }
 
         expression.IsOverride = (left.IsOverride || left.Constant is not null) && (right.IsOverride || right.Constant is not null) && expression.Constant is null;
+        CheckPartialEvaluation(expression);
         return resultType;
+    }
+
+    /// <summary>Reports the errors of an operation whose operands are partly const-expressions (e.g. <c>runtime / 0</c>).</summary>
+    private void CheckPartialEvaluation(WgslExpression expression)
+    {
+        if (expression.Constant is null && WgslPartialEvaluation.Check(expression, static operand => operand.Constant) is { } error)
+        {
+            _diagnostics.Fail(expression.Offset, expression.Length, error);
+        }
     }
 
     /// <summary>Converts two operands to their common type (https://gpuweb.github.io/gpuweb/wgsl/#overload-resolution-section).</summary>
@@ -905,6 +915,7 @@ internal sealed partial class WgslChecker
 
         // The stage restrictions are checked on the entry points that call the function (directly or not)
         _function?.TransitiveBuiltins.Add(call.Callee.Name);
+        AddTextureSamplerPair(call, argumentTypes);
 
         if (target.Function.Extension is { } extension)
         {
@@ -932,7 +943,31 @@ internal sealed partial class WgslChecker
         }
 
         WgslBuiltins.CheckConstArguments(call, target, _diagnostics);
+        CheckPartialEvaluation(call);
         return target.ReturnType ?? WgslVoidType.Instance;
+    }
+
+    /// <summary>Records the texture and the sampler of a texture built-in function, when they are module-scope variables.</summary>
+    private void AddTextureSamplerPair(WgslCallExpression call, WgslType[] argumentTypes)
+    {
+        var textureIndex = Array.FindIndex(argumentTypes, static type => type is WgslTextureType);
+        var samplerIndex = Array.FindIndex(argumentTypes, static type => type is WgslSamplerType);
+        if (_function is not null && textureIndex >= 0 && samplerIndex >= 0
+            && Unparenthesize(call.Arguments[textureIndex]) is WgslIdentifierExpression { Resolved: WgslVariableDeclaration texture }
+            && Unparenthesize(call.Arguments[samplerIndex]) is WgslIdentifierExpression { Resolved: WgslVariableDeclaration sampler })
+        {
+            _function.TextureSamplerPairs.Add((texture, sampler));
+        }
+
+        static WgslExpression Unparenthesize(WgslExpression expression)
+        {
+            while (expression is WgslParenthesizedExpression parenthesized)
+            {
+                expression = parenthesized.Inner;
+            }
+
+            return expression;
+        }
     }
 
     // ---- Value constructors (https://gpuweb.github.io/gpuweb/wgsl/#value-constructor-builtin-function)
@@ -980,6 +1015,12 @@ internal sealed partial class WgslChecker
     private WgslType InferConstructedType(WgslCallExpression call, WgslType[] argumentTypes)
     {
         var name = call.Callee.Name;
+
+        // The zero value of a vector whose component type is not specified is a vector of abstract integers
+        // (https://gpuweb.github.io/gpuweb/wgsl/#zero-value-builtin-function)
+        if (argumentTypes.Length == 0 && name is "vec2" or "vec3" or "vec4")
+            return new WgslVectorType(name[3] - '0', WgslScalarType.AbstractInt);
+
         if (argumentTypes.Length == 0)
         {
             _diagnostics.Fail(call.Offset, call.Length, $"cannot infer the template arguments of '{name}' without arguments");

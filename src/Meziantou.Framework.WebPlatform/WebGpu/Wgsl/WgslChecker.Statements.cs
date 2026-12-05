@@ -519,19 +519,7 @@ internal sealed partial class WgslChecker
         }
 
         // A compound assignment: the result of the operator must have the store type
-        var op = assignment.Operator switch
-        {
-            "+" => WgslBinaryOperator.Add,
-            "-" => WgslBinaryOperator.Subtract,
-            "*" => WgslBinaryOperator.Multiply,
-            "/" => WgslBinaryOperator.Divide,
-            "%" => WgslBinaryOperator.Remainder,
-            "&" => WgslBinaryOperator.And,
-            "|" => WgslBinaryOperator.Or,
-            "^" => WgslBinaryOperator.Xor,
-            "<<" => WgslBinaryOperator.ShiftLeft,
-            _ => WgslBinaryOperator.ShiftRight,
-        };
+        var op = WgslPartialEvaluation.GetCompoundOperator(assignment.Operator);
 
         var binary = new WgslBinaryExpression { Operator = op, Left = assignment.Target, Right = assignment.Value, Offset = assignment.Offset, Length = assignment.Length };
         var resultType = op switch
@@ -545,6 +533,11 @@ internal sealed partial class WgslChecker
         if (!resultType.Equals(reference.StoreType))
         {
             _diagnostics.Fail(assignment.Offset, assignment.Length, $"the result of the compound assignment has the type {resultType.Name}, expected {reference.StoreType.Name}");
+        }
+
+        if (WgslPartialEvaluation.CheckBinary(op, reference, assignment.Value.Constant) is { } error)
+        {
+            _diagnostics.Fail(assignment.Offset, assignment.Length, error);
         }
     }
 

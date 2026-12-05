@@ -125,6 +125,191 @@ internal sealed class WgslOverrideValues
         }
     }
 
+    /// <summary>
+    /// Evaluates the override-expressions of the functions that an entry point calls (directly or not) and of the initializers
+    /// of the module-scope variables it uses, and checks the operations whose operands are partly override-expressions (e.g. <c>runtime / override</c>). Returns the message of the first error.
+    /// </summary>
+    public string? ValidateFunctions(WgslFunctionDeclaration entryPoint)
+    {
+        // The initializers of the module-scope variables (var<private>) that the entry point uses
+        foreach (var global in entryPoint.TransitiveGlobals)
+        {
+            if (global is WgslVariableDeclaration { Initializer: { } initializer })
+            {
+                try
+                {
+                    ValidateExpression(initializer);
+                }
+                catch (WgslConstEvalException exception)
+                {
+                    return $"The initializer of the variable '{global.Name}' cannot be evaluated: {exception.Message}";
+                }
+            }
+        }
+
+        var functions = new HashSet<WgslFunctionDeclaration>();
+        var pending = new Stack<WgslFunctionDeclaration>();
+        pending.Push(entryPoint);
+        while (pending.TryPop(out var function))
+        {
+            if (!functions.Add(function))
+                continue;
+
+            try
+            {
+                ValidateStatement(function.Body);
+            }
+            catch (WgslConstEvalException exception)
+            {
+                return $"An override-expression of the function '{function.Name}' cannot be evaluated: {exception.Message}";
+            }
+
+            foreach (var callee in function.Callees)
+            {
+                pending.Push(callee);
+            }
+        }
+
+        return null;
+    }
+
+    private void ValidateStatement(WgslStatement? statement)
+    {
+        switch (statement)
+        {
+            case WgslCompoundStatement compound:
+                foreach (var child in compound.Statements)
+                {
+                    ValidateStatement(child);
+                }
+
+                break;
+
+            case WgslReturnStatement { Value: { } value }:
+                ValidateExpression(value);
+                break;
+
+            case WgslIfStatement statementIf:
+                ValidateExpression(statementIf.Condition);
+                ValidateStatement(statementIf.Then);
+                ValidateStatement(statementIf.Else);
+                break;
+
+            case WgslSwitchStatement statementSwitch:
+                ValidateExpression(statementSwitch.Selector);
+                foreach (var clause in statementSwitch.Clauses)
+                {
+                    ValidateStatement(clause.Body);
+                }
+
+                break;
+
+            case WgslLoopStatement loop:
+                ValidateStatement(loop.Body);
+                ValidateStatement(loop.Continuing);
+                if (loop.BreakIf is not null)
+                {
+                    ValidateExpression(loop.BreakIf);
+                }
+
+                break;
+
+            case WgslForStatement statementFor:
+                ValidateStatement(statementFor.Initializer);
+                if (statementFor.Condition is not null)
+                {
+                    ValidateExpression(statementFor.Condition);
+                }
+
+                ValidateStatement(statementFor.Update);
+                ValidateStatement(statementFor.Body);
+                break;
+
+            case WgslWhileStatement statementWhile:
+                ValidateExpression(statementWhile.Condition);
+                ValidateStatement(statementWhile.Body);
+                break;
+
+            case WgslCallStatement call:
+                ValidateExpression(call.Call);
+                break;
+
+            case WgslDeclarationStatement { Declaration: WgslVariableDeclaration { Initializer: { } initializer } }:
+                ValidateExpression(initializer);
+                break;
+
+            case WgslDeclarationStatement { Declaration: WgslValueDeclaration { Kind: WgslValueKind.Let, Initializer: { } initializer } }:
+                ValidateExpression(initializer);
+                break;
+
+            case WgslAssignmentStatement assignment:
+                ValidateExpression(assignment.Value);
+                if (assignment.Target is { } target)
+                {
+                    ValidateExpression(target);
+                    if (assignment.Operator is { } op && WgslPartialEvaluation.CheckBinary(WgslPartialEvaluation.GetCompoundOperator(op), target.Type, ValueOf(assignment.Value)) is { } error)
+                        throw new WgslConstEvalException(error);
+                }
+
+                break;
+
+            case WgslIncrementStatement increment:
+                ValidateExpression(increment.Target);
+                break;
+        }
+    }
+
+    private void ValidateExpression(WgslExpression expression)
+    {
+        if (expression.Constant is not null)
+            return;
+
+        if (expression.IsOverride)
+        {
+            _ = Evaluate(expression);
+            return;
+        }
+
+        if (WgslPartialEvaluation.Check(expression, ValueOf) is { } error)
+            throw new WgslConstEvalException(error);
+
+        switch (expression)
+        {
+            case WgslParenthesizedExpression parenthesized:
+                ValidateExpression(parenthesized.Inner);
+                break;
+
+            case WgslUnaryExpression unary:
+                ValidateExpression(unary.Operand);
+                break;
+
+            case WgslBinaryExpression binary:
+                ValidateExpression(binary.Left);
+                ValidateExpression(binary.Right);
+                break;
+
+            case WgslCallExpression call:
+                foreach (var argument in call.Arguments)
+                {
+                    ValidateExpression(argument);
+                }
+
+                break;
+
+            case WgslIndexExpression index:
+                ValidateExpression(index.Base);
+                ValidateExpression(index.Index);
+                break;
+
+            case WgslMemberExpression member:
+                ValidateExpression(member.Base);
+                break;
+        }
+    }
+
+    // The value of an operand that is known at the creation of the pipeline
+    private WgslConst? ValueOf(WgslExpression expression) => expression.Constant ?? (expression.IsOverride ? Evaluate(expression) : null);
+
     /// <summary>Evaluates an override-expression (or a const-expression). Throws a <see cref="WgslConstEvalException"/> when it cannot be evaluated.</summary>
     public WgslConst Evaluate(WgslExpression expression)
     {

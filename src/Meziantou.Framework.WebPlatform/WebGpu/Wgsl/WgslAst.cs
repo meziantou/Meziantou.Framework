@@ -162,6 +162,9 @@ internal sealed class WgslFunctionDeclaration : WgslDeclaration
     /// <summary>The module-scope variables and overrides used by the function and the functions it calls.</summary>
     public HashSet<WgslDeclaration> TransitiveGlobals { get; } = [];
 
+    /// <summary>The module-scope textures and samplers used together by the texture built-in functions of the function and the functions it calls.</summary>
+    public HashSet<(WgslVariableDeclaration Texture, WgslVariableDeclaration Sampler)> TextureSamplerPairs { get; } = [];
+
     /// <summary>The functions called by the function (directly).</summary>
     public HashSet<WgslFunctionDeclaration> Callees { get; } = [];
 

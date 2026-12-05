@@ -176,6 +176,9 @@ internal static class GpuShaderReflection
         if (error is not null)
             return (null, null, error);
 
+        if (overrides!.ValidateFunctions(entryPoint) is { } functionError)
+            return (null, null, functionError);
+
         return (entryPoint, overrides, null);
     }
 }

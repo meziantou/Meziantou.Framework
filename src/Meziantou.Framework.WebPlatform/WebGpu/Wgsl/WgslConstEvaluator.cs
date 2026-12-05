@@ -49,6 +49,17 @@ internal static class WgslConstEvaluator
         return WgslScalarConst.CreateInt(type, (long)value);
     }
 
+    /// <summary>
+    /// The result of an addition, a subtraction, a multiplication or a negation: the concrete integers wrap around
+    /// (https://gpuweb.github.io/gpuweb/wgsl/#arithmetic-expr), only the abstract integers overflow.
+    /// </summary>
+    private static WgslScalarConst MakeWrappingInt(WgslScalarType type, BigInteger value) => type.Kind switch
+    {
+        WgslScalarKind.I32 => WgslScalarConst.CreateInt(type, unchecked((int)(uint)(value & uint.MaxValue))),
+        WgslScalarKind.U32 => WgslScalarConst.CreateInt(type, (uint)(value & uint.MaxValue)),
+        _ => MakeInt(type, value),
+    };
+
     // ---- Conversions
 
     /// <summary>Converts a value to a type: the automatic conversion of an abstract value, or a value conversion.</summary>
@@ -155,7 +166,7 @@ internal static class WgslConstEvaluator
     public static WgslConst Unary(WgslUnaryOperator op, WgslConst operand) => Map(operand, operand.Type, scalar => op switch
     {
         WgslUnaryOperator.Negate when scalar.Type.IsFloat => MakeFloat(scalar.Type, -scalar.Float),
-        WgslUnaryOperator.Negate => MakeInt(scalar.Type, -(BigInteger)scalar.Int),
+        WgslUnaryOperator.Negate => MakeWrappingInt(scalar.Type, -(BigInteger)scalar.Int),
         WgslUnaryOperator.LogicalNot => WgslScalarConst.CreateBool(!scalar.Bool),
         WgslUnaryOperator.BitwiseNot => WgslScalarConst.CreateInt(scalar.Type, ~scalar.Int),
         _ => throw new WgslConstEvalException("invalid operator"),
@@ -267,11 +278,11 @@ internal static class WgslConstEvaluator
         switch (op)
         {
             case WgslBinaryOperator.Add:
-                return MakeInt(type, x + y);
+                return MakeWrappingInt(type, x + y);
             case WgslBinaryOperator.Subtract:
-                return MakeInt(type, x - y);
+                return MakeWrappingInt(type, x - y);
             case WgslBinaryOperator.Multiply:
-                return MakeInt(type, x * y);
+                return MakeWrappingInt(type, x * y);
             case WgslBinaryOperator.Divide:
                 if (y.IsZero)
                     throw new WgslConstEvalException("division by zero");
@@ -334,11 +345,16 @@ internal static class WgslConstEvaluator
     private static WgslScalarConst ShiftRight(WgslScalarType type, long value, long amount)
     {
         var bits = type.Kind == WgslScalarKind.AbstractInt ? 64 : 32;
-        if (amount < 0 || amount >= bits)
+        if (amount < 0)
+            throw new WgslConstEvalException($"the shift amount {amount} must not be negative");
+
+        // An abstract integer can be shifted right by its width or more: all the bits are shifted out (the sign remains)
+        if (amount >= bits && type.Kind != WgslScalarKind.AbstractInt)
             throw new WgslConstEvalException($"the shift amount {amount} must be less than {bits}");
 
         return type.Kind switch
         {
+            WgslScalarKind.AbstractInt when amount >= 64 => WgslScalarConst.CreateInt(type, value >> 63),
             WgslScalarKind.U32 => WgslScalarConst.CreateInt(type, (uint)value >> (int)amount),
             WgslScalarKind.I32 => WgslScalarConst.CreateInt(type, (int)value >> (int)amount),
             _ => WgslScalarConst.CreateInt(type, value >> (int)amount),

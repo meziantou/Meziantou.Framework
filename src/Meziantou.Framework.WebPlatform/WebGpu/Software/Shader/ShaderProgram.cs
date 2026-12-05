@@ -551,7 +551,7 @@ internal sealed partial class ShaderCompiler
             // The memory view is evaluated once: the load uses the pointer computed by the assignment
             var current = Load(pointer with { Evaluate = null }, reference.StoreType);
             var operand = CompileValue(statement.Value);
-            value = CompileBinary(ParseCompoundOperator(op), current, operand, reference.StoreType, shortCircuit: false);
+            value = CompileBinary(WgslPartialEvaluation.GetCompoundOperator(op), current, operand, reference.StoreType, shortCircuit: false);
         }
         else
         {
@@ -565,21 +565,6 @@ internal sealed partial class ShaderCompiler
             execution.Store(execution.Registers[pointer.Register], layout, execution.Registers[value.Register], 0, mask);
         };
     }
-
-    private static WgslBinaryOperator ParseCompoundOperator(string op) => op switch
-    {
-        "+" => WgslBinaryOperator.Add,
-        "-" => WgslBinaryOperator.Subtract,
-        "*" => WgslBinaryOperator.Multiply,
-        "/" => WgslBinaryOperator.Divide,
-        "%" => WgslBinaryOperator.Remainder,
-        "&" => WgslBinaryOperator.And,
-        "|" => WgslBinaryOperator.Or,
-        "^" => WgslBinaryOperator.Xor,
-        "<<" => WgslBinaryOperator.ShiftLeft,
-        ">>" => WgslBinaryOperator.ShiftRight,
-        _ => throw new InvalidOperationException($"Unknown operator {op}"),
-    };
 
     private ShaderStatement CompileIncrement(WgslIncrementStatement statement)
     {

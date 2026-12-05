@@ -45,7 +45,7 @@ internal sealed class WgslBuiltinFunction
     /// <summary>The evaluation of a call whose arguments are constant; null for the functions that only run in a shader.</summary>
     public Func<WgslConst[], WgslBuiltinCallTarget, WgslConst>? Evaluate { get; set; }
 
-    /// <summary>A function with a result whose result may be ignored (the atomics): it is not @must_use.</summary>
+    /// <summary>A function whose result may be ignored (the atomics): it is not @must_use.</summary>
     public bool IsCallStatementAllowed { get; init; }
 
     /// <summary>The enable-extension the function requires.</summary>
@@ -174,7 +174,9 @@ internal static partial class WgslBuiltins
         parameters = new WgslType[arguments.Length];
         for (var i = 0; i < arguments.Length; i++)
         {
-            var parameter = Substitute(overload.Parameters[i], s, n, columns, rows);
+            // ldexp: the exponent of an abstract fraction is abstract-int or i32
+            var isConcreteExponent = overload.Parameters[i] == "I" && arguments[i].ScalarType is { IsAbstract: false };
+            var parameter = Substitute(overload.Parameters[i], isConcreteExponent ? WgslScalarType.F32 : s, n, columns, rows);
             if (parameter is null)
                 return false;
 

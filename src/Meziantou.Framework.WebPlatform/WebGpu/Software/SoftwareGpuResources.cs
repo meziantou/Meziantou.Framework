@@ -12,7 +12,18 @@ internal sealed class SoftwareGpuBuffer(SoftwareGpuDevice device, ulong size) : 
     /// <summary>The bytes of the buffer, allocated if needed.</summary>
     public Span<byte> Data => Bytes;
 
-    public byte[] Bytes => _data ??= new byte[Size];
+    public byte[] Bytes
+    {
+        get
+        {
+            if (_data is { } data)
+                return data;
+
+            // The workgroups of a dispatch run in parallel: the first allocation wins, so that no write is lost
+            var allocated = new byte[Size];
+            return Interlocked.CompareExchange(ref _data, allocated, comparand: null) ?? allocated;
+        }
+    }
 
     public override void Read(ulong offset, Span<byte> destination)
     {
@@ -166,7 +177,12 @@ internal sealed class SoftwareGpuTexture : GpuBackendTexture
             _ => _stencil,
         };
 
-        return planes[mipLevel] ??= new byte[GetPlaneByteSize(plane, mipLevel)];
+        if (planes[mipLevel] is { } data)
+            return data;
+
+        // The workgroups of a dispatch run in parallel: the first allocation wins, so that no write is lost
+        var allocated = new byte[GetPlaneByteSize(plane, mipLevel)];
+        return Interlocked.CompareExchange(ref planes[mipLevel], allocated, comparand: null) ?? allocated;
     }
 
     /// <summary>The offset of an element (a block, with all its samples) in the data of a mip level.</summary>

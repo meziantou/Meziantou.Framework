@@ -89,7 +89,15 @@ internal static partial class WgslBuiltins
             atan2.Evaluate = ComponentWise2(atan2);
 
             var pow = Add(new WgslBuiltinFunction { Name = "pow", Float2 = Math.Pow }, O(WgslScalarSet.Float, "T", "T", "T"));
-            pow.Evaluate = ComponentWise2(pow);
+            var powEvaluate = ComponentWise2(pow);
+            pow.Evaluate = (arguments, target) =>
+            {
+                // pow(e1, e2) is exp2(e2 * log2(e1)): a negative base, or a zero base with an exponent that is not positive, is an error
+                if (Pairs(arguments[0], arguments[1]).Any(static pair => pair.Base < 0 || (pair.Base == 0 && pair.Exponent <= 0)))
+                    throw new WgslConstEvalException("pow() of a negative base, or of zero with an exponent that is not positive, is undefined");
+
+                return powEvaluate(arguments, target);
+            };
 
             var step = Add(new WgslBuiltinFunction { Name = "step", Float2 = (edge, x) => edge <= x ? 1 : 0 }, O(WgslScalarSet.Float, "T", "T", "T"));
             step.Evaluate = ComponentWise2(step);
@@ -162,25 +170,37 @@ internal static partial class WgslBuiltins
             cross.Evaluate = (arguments, target) =>
             {
                 var element = ElementOf(target.ReturnType!);
-                double X(WgslConst v, int i) => F(v.GetElement(i));
                 var a = arguments[0];
                 var b = arguments[1];
+
+                // The intermediate products must be representable in the element type
+                double Product(int i, int j) => Checked(element, F(a.GetElement(i)) * F(b.GetElement(j)));
                 return new WgslCompositeConst(target.ReturnType!,
                 [
-                    WgslConstEvaluator.MakeFloat(element, (X(a, 1) * X(b, 2)) - (X(a, 2) * X(b, 1))),
-                    WgslConstEvaluator.MakeFloat(element, (X(a, 2) * X(b, 0)) - (X(a, 0) * X(b, 2))),
-                    WgslConstEvaluator.MakeFloat(element, (X(a, 0) * X(b, 1)) - (X(a, 1) * X(b, 0))),
+                    WgslConstEvaluator.MakeFloat(element, Product(1, 2) - Product(2, 1)),
+                    WgslConstEvaluator.MakeFloat(element, Product(2, 0) - Product(0, 2)),
+                    WgslConstEvaluator.MakeFloat(element, Product(0, 1) - Product(1, 0)),
                 ]);
             };
 
             var length = Add(new WgslBuiltinFunction { Name = "length" }, O(WgslScalarSet.Float, "S", "T"));
-            length.Evaluate = (arguments, target) => WgslConstEvaluator.MakeFloat((WgslScalarType)target.ReturnType!, Math.Sqrt(SumOfSquares(arguments[0])));
+            length.Evaluate = (arguments, target) => WgslConstEvaluator.MakeFloat((WgslScalarType)target.ReturnType!, arguments[0] is WgslScalarConst scalar ? Math.Abs(scalar.Float) : Math.Sqrt(SumOfSquares(arguments[0])));
 
             var distance = Add(new WgslBuiltinFunction { Name = "distance" }, O(WgslScalarSet.Float, "S", "T", "T"));
             distance.Evaluate = (arguments, target) =>
             {
+                var type = (WgslScalarType)target.ReturnType!;
                 var difference = Subtract(arguments[0], arguments[1]);
-                return WgslConstEvaluator.MakeFloat((WgslScalarType)target.ReturnType!, Math.Sqrt(difference.Sum(x => x * x)));
+                if (difference.Length == 1)
+                    return WgslConstEvaluator.MakeFloat(type, Math.Abs(difference[0]));
+
+                double sum = 0;
+                foreach (var value in difference)
+                {
+                    sum = Checked(type, sum + Checked(type, value * value));
+                }
+
+                return WgslConstEvaluator.MakeFloat(type, Math.Sqrt(sum));
             };
 
             var normalize = Add(new WgslBuiltinFunction { Name = "normalize" }, O(WgslScalarSet.Float, "vN", "vN"));
@@ -323,7 +343,8 @@ internal static partial class WgslBuiltins
                 {
                     var values = unpack((uint)I(arguments[0]));
                     var element = ElementOf(target.ReturnType!);
-                    return new WgslCompositeConst(target.ReturnType!, Array.ConvertAll(values, value => (WgslConst)WgslScalarConst.Create(element, value)));
+                    // unpack2x16float of a NaN or an infinity is an error in a const-expression
+                    return new WgslCompositeConst(target.ReturnType!, Array.ConvertAll(values, value => (WgslConst)(element.IsFloat ? WgslConstEvaluator.MakeFloat(element, value) : WgslScalarConst.Create(element, value))));
                 };
             }
 
@@ -348,7 +369,7 @@ internal static partial class WgslBuiltins
             pack2x16float.Evaluate = (arguments, _) =>
             {
                 var values = Array.ConvertAll(((WgslCompositeConst)arguments[0]).Elements, element => ((WgslScalarConst)element).Float);
-                if (Array.Exists(values, value => !double.IsFinite((double)(Half)value)))
+                if (Array.Exists(values, value => Math.Abs(value) > (double)Half.MaxValue))
                     throw new WgslConstEvalException("the value cannot be represented as f16");
 
                 return WgslScalarConst.CreateInt(WgslScalarType.U32, WgslPacking.Pack2x16Float(values));
@@ -478,15 +499,21 @@ internal static partial class WgslBuiltins
         return sum;
     }
 
+    private static IEnumerable<(double Base, double Exponent)> Pairs(WgslConst a, WgslConst b) => a is WgslScalarConst
+        ? [(F(a), F(b))]
+        : ((WgslCompositeConst)a).Elements.Zip(((WgslCompositeConst)b).Elements, static (x, y) => (F(x), F(y)));
+
+    /// <summary>Returns a value rounded to a float type, checking that it is representable (an intermediate result of a const-expression).</summary>
+    private static double Checked(WgslScalarType type, double value) => WgslConstEvaluator.MakeFloat(type, value).Float;
+
+    /// <summary>The sum of the squares of the components of a vector, checking that every intermediate result is representable.</summary>
     private static double SumOfSquares(WgslConst value)
     {
-        if (value is WgslScalarConst scalar)
-            return scalar.Float * scalar.Float;
-
+        var type = value.Type.ScalarType!;
         double sum = 0;
         foreach (var element in ((WgslCompositeConst)value).Elements)
         {
-            sum += F(element) * F(element);
+            sum = Checked(type, sum + Checked(type, F(element) * F(element)));
         }
 
         return sum;
@@ -494,15 +521,16 @@ internal static partial class WgslBuiltins
 
     private static double[] Subtract(WgslConst a, WgslConst b)
     {
+        var type = a.Type.ScalarType!;
         if (a is WgslScalarConst scalar)
-            return [scalar.Float - F(b)];
+            return [Checked(type, scalar.Float - F(b))];
 
         var left = ((WgslCompositeConst)a).Elements;
         var right = ((WgslCompositeConst)b).Elements;
         var result = new double[left.Length];
         for (var i = 0; i < left.Length; i++)
         {
-            result[i] = F(left[i]) - F(right[i]);
+            result[i] = Checked(type, F(left[i]) - F(right[i]));
         }
 
         return result;

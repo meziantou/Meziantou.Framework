@@ -6,7 +6,7 @@ internal static partial class WgslBuiltins
 
     private static void AddAtomicFunctions(Dictionary<string, WgslBuiltinFunction> functions)
     {
-        functions.Add("atomicLoad", new WgslBuiltinFunction { Name = "atomicLoad", Stages = FragmentAndCompute, Resolver = (_, _, types) => ResolveAtomic("atomicLoad", types, valueCount: 0, hasResult: true) });
+        functions.Add("atomicLoad", new WgslBuiltinFunction { Name = "atomicLoad", Stages = FragmentAndCompute, IsCallStatementAllowed = true, Resolver = (_, _, types) => ResolveAtomic("atomicLoad", types, valueCount: 0, hasResult: true) });
         functions.Add("atomicStore", new WgslBuiltinFunction { Name = "atomicStore", Stages = FragmentAndCompute, Resolver = (_, _, types) => ResolveAtomic("atomicStore", types, valueCount: 1, hasResult: false) });
         foreach (var name in new[] { "atomicAdd", "atomicSub", "atomicMax", "atomicMin", "atomicAnd", "atomicOr", "atomicXor", "atomicExchange" })
         {
@@ -186,8 +186,8 @@ internal static partial class WgslBuiltins
         if (!isDepth && texture is not { Kind: WgslTextureKind.Sampled, SampledType.Kind: WgslScalarKind.F32 })
             return null;
 
-        // 1D textures only have textureSample; depth textures have no bias and no gradient variants
-        if (texture.Dimension == WgslTextureDimension.D1 && kind != SampleKind.Implicit)
+        // 1D textures only have textureSample and textureSampleLevel; depth textures have no bias and no gradient variants
+        if (texture.Dimension == WgslTextureDimension.D1 && kind is SampleKind.Bias or SampleKind.Grad)
             return null;
 
         if (isDepth && kind is SampleKind.Bias or SampleKind.Grad)

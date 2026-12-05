@@ -47,13 +47,17 @@ public abstract class GpuPipelineBase : GpuObjectBase
         }
     }
 
+    private static GpuLayoutEntry? FindEntry(GpuPipelineLayout layout, WgslVariableDeclaration variable)
+        => variable.Group >= 0 && variable.Group < layout.BindGroupLayouts.Length && variable.Binding >= 0 ? layout.BindGroupLayouts[variable.Group].FindEntry((uint)variable.Binding) : null;
+
     /// <summary>
     /// Resolves the layout of a pipeline: the given layout, whose bind group layouts must match the resources of the stages,
     /// or the default layout (https://gpuweb.github.io/gpuweb/#default-pipeline-layout).
     /// </summary>
-    private protected string? ResolveLayout(GpuPipelineLayoutOrAutoLayoutMode layout, IReadOnlyList<(List<GpuShaderResource> Resources, uint Stage)> stages)
+    private protected string? ResolveLayout(GpuPipelineLayoutOrAutoLayoutMode layout, IReadOnlyList<(WgslFunctionDeclaration EntryPoint, uint Stage)> entryPoints)
     {
         var device = Device;
+        var stages = entryPoints.Select(static entryPoint => (Resources: GpuShaderReflection.GetResources(entryPoint.EntryPoint), entryPoint.Stage)).ToList();
         foreach (var (resources, _) in stages)
         {
             foreach (var resource in resources)
@@ -83,6 +87,19 @@ public abstract class GpuPipelineBase : GpuObjectBase
 
                     if (resource.CheckCompatible(entry) is { } error)
                         return error;
+                }
+            }
+
+            // A filtering sampler cannot sample a texture whose sample type is not "float" (https://gpuweb.github.io/gpuweb/#abstract-opdef-validating-gpuprogrammablestage)
+            foreach (var (entryPoint, _) in entryPoints)
+            {
+                foreach (var (texture, sampler) in entryPoint.TextureSamplerPairs)
+                {
+                    if (FindEntry(pipelineLayout, sampler) is { Kind: GpuBindingKind.Sampler, SamplerType: GpuSamplerBindingType.Filtering }
+                        && FindEntry(pipelineLayout, texture) is { Kind: GpuBindingKind.SampledTexture, SampleType: not GpuTextureSampleType.Float })
+                    {
+                        return $"The texture '{texture.Name}' is not filterable and is sampled with the filtering sampler '{sampler.Name}'.";
+                    }
                 }
             }
 
@@ -217,7 +234,7 @@ public sealed class GpuComputePipeline : GpuPipelineBase
         EntryPoint = entryPoint;
         Overrides = overrides;
         Module = stage.Module;
-        var layoutError = ResolveLayout(descriptor.Layout, [(GpuShaderReflection.GetResources(entryPoint!), GpuShaderStage.Compute)]);
+        var layoutError = ResolveLayout(descriptor.Layout, [(entryPoint!, GpuShaderStage.Compute)]);
         if (layoutError is not null)
             return layoutError;
 
@@ -332,7 +349,7 @@ public sealed class GpuRenderPipeline : GpuPipelineBase
 
         VertexEntryPoint = vertexEntryPoint;
         VertexOverrides = vertexOverrides;
-        var stages = new List<(List<GpuShaderResource>, uint)> { (GpuShaderReflection.GetResources(vertexEntryPoint!), GpuShaderStage.Vertex) };
+        var stages = new List<(WgslFunctionDeclaration, uint)> { (vertexEntryPoint!, GpuShaderStage.Vertex) };
         if (descriptor.Fragment is { } fragment)
         {
             var (fragmentEntryPoint, fragmentOverrides, fragmentError) = GpuShaderReflection.ResolveStage(device, fragment.Module, fragment.EntryPoint, fragment.Constants, WgslShaderStage.Fragment);
@@ -341,7 +358,7 @@ public sealed class GpuRenderPipeline : GpuPipelineBase
 
             FragmentEntryPoint = fragmentEntryPoint;
             FragmentOverrides = fragmentOverrides;
-            stages.Add((GpuShaderReflection.GetResources(fragmentEntryPoint!), GpuShaderStage.Fragment));
+            stages.Add((fragmentEntryPoint!, GpuShaderStage.Fragment));
         }
 
         var layoutError = ResolveLayout(descriptor.Layout, stages);

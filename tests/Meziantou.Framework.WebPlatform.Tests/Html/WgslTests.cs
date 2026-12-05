@@ -57,6 +57,9 @@ public sealed class WgslTests
     [InlineData("fn f() { let x = 1; let y = x < 2 && x > 0; _ = y || false; }")]
     [InlineData("fn f() { _ = vec2<f32>(vec2<i32>(1, 2)); _ = f32(1u); _ = u32(-1.5); }")]
     [InlineData("enable f16; fn f() { let a: f16 = 1.5h; let b = vec2<f16>(a); _ = b; }")]
+    [InlineData("fn f(x: i32) -> i32 { return x / 2 + (x << 31u); }")]
+    [InlineData("@group(0) @binding(0) var<storage, read_write> a: atomic<i32>; fn f() { atomicLoad(&a); }")]
+    [InlineData("@group(0) @binding(0) var t: texture_1d<f32>; @group(0) @binding(1) var s: sampler; fn f() { _ = textureSampleLevel(t, s, 0.0, 0); }")]
     [InlineData("diagnostic(off, derivative_uniformity); fn f() { }")]
     [InlineData("requires readonly_and_readwrite_storage_textures; fn f() { }")]
     [InlineData("const_assert 1 + 1 == 2; fn f() { const_assert true; }")]
@@ -87,7 +90,6 @@ public sealed class WgslTests
     [InlineData("fn f() { let a: i32 = 1.5; }", "")]
     [InlineData("fn f() { var a: u32 = -1; }", "")]
     [InlineData("const a = 1 / 0;", "")]
-    [InlineData("const a = 2147483647i + 1i;", "")]
     [InlineData("const a: array<i32, 2> = array(1, 2, 3);", "")]
     [InlineData("fn f() { let a = array(1, 2); _ = a[2]; }", "")]
     [InlineData("fn f() -> i32 { }", "must end with a return statement")]
@@ -133,6 +135,16 @@ public sealed class WgslTests
     [InlineData("fn f() { var a: array<u32, 2048>; var b: u32; }", "function address space")]
     [InlineData("var<private> a: array<u32, 2048>; var<private> b: u32; @compute @workgroup_size(1) fn main() { a[0] = b; }", "private variables")]
     [InlineData("var<private> a: array<vec4u, 1000000000>; @compute @workgroup_size(1) fn main() { a[0].x = 1u; }", "too large")]
+    [InlineData("enable f16; const v = length(vec2(-65504.0h, -63.96875h));", "cannot be represented")]
+    [InlineData("fn f(x: i32) -> i32 { return x / 0; }", "division by zero")]
+    [InlineData("fn f(x: vec2u) -> vec2u { return x % vec2(1u, 0u); }", "division by zero")]
+    [InlineData("fn f() { var v = 1; v /= 0; }", "division by zero")]
+    [InlineData("fn f(x: u32) -> u32 { return x << 32u; }", "shift amount")]
+    [InlineData("fn f(x: f32) -> f32 { return clamp(x, 2.0, 1.0); }", "low bound")]
+    [InlineData("fn f(x: f32) -> f32 { return smoothstep(1.0, 1.0, x); }", "edges")]
+    [InlineData("fn f(e: u32) -> u32 { return extractBits(e, 2u, 31u); }", "at most 32")]
+    [InlineData("fn f(e: u32, b: u32) -> u32 { return insertBits(e, b, 31u, 2u); }", "at most 32")]
+    [InlineData("fn f(x: f32) -> f32 { return ldexp(x, 129); }", "too large")]
     public void Compile_Invalid(string source, string expectedMessage)
     {
         var error = CompileError(source);
@@ -215,6 +227,17 @@ public sealed class WgslTests
     [InlineData("select(1, 2, true)", "2")]
     [InlineData("determinant(mat2x2(1.0, 2.0, 3.0, 4.0))", "-2")]
     [InlineData("1.0 == 1.0", "true")]
+    [InlineData("2147483647i + 1i", "-2147483648")]
+    [InlineData("0u - 1u", "4294967295")]
+    [InlineData("-(-2147483647i - 1i)", "-2147483648")]
+    [InlineData("1 >> 64u", "0")]
+    [InlineData("-1 >> 64u", "-1")]
+    [InlineData("vec2() == vec2(0, 0)", "vec2<bool>(true, true)")]
+    [InlineData("length(-3.0)", "3")]
+    [InlineData("distance(-1.0, 2.0)", "3")]
+    [InlineData("pow(2.0, 3.0)", "8")]
+    [InlineData("pow(0.0, 2.0)", "0")]
+    [InlineData("ldexp(1, 3i)", "8")]
     public void ConstExpression(string expression, string expected)
     {
         var value = EvaluateConst(expression);
@@ -229,6 +252,13 @@ public sealed class WgslTests
     [InlineData("-2147483648i / -1i")]
     [InlineData("bitcast<f32>(0x7F800000u)")]
     [InlineData("ldexp(1.0f, 200)")]
+    [InlineData("9223372036854775807 + 1")]
+    [InlineData("normalize(vec2(-1.7976931348623157e+308, -1.7976931348623157e+308))")]
+    [InlineData("cross(vec3(3.4e38f, 3.4e38f, 0.0f), vec3(3.4e38f, -3.4e38f, 0.0f))")]
+    [InlineData("pack2x16float(vec2(65504.0f, 65505.0f))")]
+    [InlineData("unpack2x16float(0xFFFFu)")]
+    [InlineData("pow(-2.0, 2.0)")]
+    [InlineData("pow(0.0, 0.0)")]
     public void ConstExpression_Error(string expression)
     {
         CompileError($"const result = {expression};");

@@ -78,8 +78,10 @@ to remove the API: `navigator.gpu` and the `GPU*` interfaces are not exposed, an
   copies, `writeBuffer()` and `writeTexture()`, the render bundles, the indirect draws and dispatches, and the occlusion
   and timestamp queries.
 - WGSL: the whole language, with its const and override expressions, the uniformity analysis, the alias analysis of the
-  pointer arguments, the diagnostics and their filters, and the messages of `getCompilationInfo()`. The compute shaders run with their workgroup memory, barriers and
-  atomics. The fragment shaders run in quads of 2×2 pixels, so the derivatives (`dpdx()`, `fwidth()`...) and the implicit
+  pointer arguments, the diagnostics and their filters, and the messages of `getCompilationInfo()`. An operation whose
+  known operands make it invalid is an error even when its other operands are runtime values (`x / 0`, `x << 32u`,
+  `clamp(x, 2.0, 1.0)`...): in the shader module for a const-expression, and when the pipeline is created for an
+  override-expression. The compute shaders run with their workgroup memory, barriers and atomics. The fragment shaders run in quads of 2×2 pixels, so the derivatives (`dpdx()`, `fwidth()`...) and the implicit
   level of detail of the texture lookups are the ones of a GPU.
 - The texture formats of the core specification, and the features `depth-clip-control`, `depth32float-stencil8`,
   `texture-compression-bc`, `texture-compression-bc-sliced-3d`, `texture-compression-etc2`, `timestamp-query`,

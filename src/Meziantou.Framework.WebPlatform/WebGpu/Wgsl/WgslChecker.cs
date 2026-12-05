@@ -1236,6 +1236,7 @@ internal sealed partial class WgslChecker
         {
             function.TransitiveGlobals.UnionWith(callee.TransitiveGlobals);
             function.TransitiveBuiltins.UnionWith(callee.TransitiveBuiltins);
+            function.TextureSamplerPairs.UnionWith(callee.TextureSamplerPairs);
         }
     }
 }

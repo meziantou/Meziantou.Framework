@@ -698,6 +698,60 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
     }
 
     [Fact]
+    public async Task Protocol_CommandsAreTraced()
+    {
+        var activities = new System.Collections.Concurrent.ConcurrentQueue<System.Diagnostics.Activity>();
+        using var listener = new System.Diagnostics.ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Meziantou.Framework.WebPlatform",
+            Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> options) => System.Diagnostics.ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activities.Enqueue,
+        };
+        System.Diagnostics.ActivitySource.AddActivityListener(listener);
+        var methods = new System.Collections.Concurrent.ConcurrentQueue<object?>();
+        using var meterListener = new System.Diagnostics.Metrics.MeterListener();
+        meterListener.InstrumentPublished = (instrument, listener) =>
+        {
+            if (instrument.Name == "meziantou.framework.web_platform.devtools.command.duration")
+            {
+                listener.EnableMeasurementEvents(instrument);
+            }
+        };
+        meterListener.SetMeasurementEventCallback<double>((instrument, value, tags, state) =>
+        {
+            foreach (var tag in tags)
+            {
+                if (tag.Key == "webplatform.devtools.method")
+                {
+                    methods.Enqueue(tag.Value);
+                }
+            }
+        });
+        meterListener.Start();
+
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var created = await client.SendAsync("""{"id":1,"method":"Target.createTarget","params":{"url":"about:blank"}}""");
+        var targetId = created.GetProperty("result").GetProperty("targetId").GetString();
+        var sessionId = (await client.SendAsync("{\"id\":2,\"method\":\"Target.attachToTarget\",\"params\":{\"targetId\":\"" + targetId + "\",\"flatten\":true}}")).GetProperty("result").GetProperty("sessionId").GetString();
+        var unknownMethod = "Telemetry.unknown" + Guid.NewGuid().ToString("N");
+        await client.SendAsync("{\"id\":3,\"method\":\"" + unknownMethod + "\"}");
+        await client.SendAsync("{\"id\":4,\"method\":\"Runtime.evaluate\",\"params\":{\"expression\":\"document.body.getBoundingClientRect().width\",\"returnByValue\":true},\"sessionId\":\"" + sessionId + "\"}");
+
+        var unknown = Assert.Single(activities, activity => Equals(activity.GetTagItem("webplatform.devtools.method"), unknownMethod));
+        Assert.Equal("webplatform.devtools.command", unknown.OperationName);
+        Assert.Equal(System.Diagnostics.ActivityStatusCode.Error, unknown.Status);
+        Assert.Equal(false, unknown.GetTagItem("webplatform.devtools.target_session"));
+
+        // The work of a command of a page (here the layout of the evaluated script) is part of the activity of the command
+        var commands = activities.Where(activity => activity.DisplayName == "Runtime.evaluate").Select(activity => activity.SpanId).ToHashSet();
+        Assert.Contains(activities, activity => activity.OperationName == "webplatform.layout" && commands.Contains(activity.ParentSpanId));
+
+        // The metrics record the methods that do not exist as _OTHER (the clients choose the names)
+        Assert.Contains("_OTHER", methods);
+        Assert.DoesNotContain(unknownMethod, methods);
+    }
+
+    [Fact]
     public async Task Protocol_PerformanceMetrics()
     {
         var url = fixture.AddPage("performance-metrics.html", "<iframe srcdoc='<p>child</p>'></iframe><p id=p>Hello</p><script>var width = document.getElementById('p').getBoundingClientRect().width;</script>");

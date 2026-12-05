@@ -49,6 +49,36 @@ public sealed class ImageDecodingTests : IDisposable
     }
 
     [Fact]
+    public void DecodeFrame_IsTraced()
+    {
+        // Only the activities of this test: the ones of the trace of its parent activity
+        using var parent = new System.Diagnostics.Activity("test");
+        parent.Start();
+        var activities = new System.Collections.Concurrent.ConcurrentQueue<System.Diagnostics.Activity>();
+        using var listener = new System.Diagnostics.ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Meziantou.Framework.WebPlatform",
+            Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> options) => options.TraceId == parent.TraceId ? System.Diagnostics.ActivitySamplingResult.AllDataAndRecorded : System.Diagnostics.ActivitySamplingResult.None,
+            ActivityStopped = activities.Enqueue,
+        };
+        System.Diagnostics.ActivitySource.AddActivityListener(listener);
+
+        using var decoder = _backend.CreateImageDecoder(ResetGifOfWpt, "image/gif");
+        Assert.NotNull(decoder);
+        DecodePixels(decoder, 0);
+        DecodePixels(decoder, 1);
+
+        var decodings = activities.Where(activity => activity.OperationName == "webplatform.image.decode").ToArray();
+        Assert.Equal(2, decodings.Length);
+        Assert.All(decodings, activity =>
+        {
+            Assert.Equal("image/gif", activity.GetTagItem("webplatform.image.format"));
+            Assert.Equal(4L, activity.GetTagItem("webplatform.image.pixels"));
+            Assert.Equal(System.Diagnostics.ActivityStatusCode.Unset, activity.Status);
+        });
+    }
+
+    [Fact]
     public void Gif_FramesAreComposited()
     {
         // The frames of the image of WPT have data after their last pixel (an invalid code instead of the end code): the

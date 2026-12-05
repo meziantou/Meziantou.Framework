@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Meziantou.Framework.WebPlatform.DevTools.Network;
 using Meziantou.Framework.WebPlatform.DevTools.Protocol;
 using Meziantou.Framework.WebPlatform.DevTools.Runtime;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.DevTools.Targets;
 
@@ -72,6 +73,8 @@ internal sealed partial class PageSession(CdpConnection connection, string id, P
         // the response of Page.getFrameTree is sent before the lifecycle events of the page that runs next)
         return Target.Context.Engine.InvokeAsync(async () =>
         {
+            // The work of the command on the thread of the context (its scripts, its layouts...) is part of its activity
+            using var activityScope = WebPlatformTelemetry.EnterActivity(message.Telemetry.Activity);
             JsonObject? result;
             try
             {

@@ -26,6 +26,12 @@ internal static class WebPlatformTelemetry
     internal const string FetchActivityName = "webplatform.fetch";
     internal const string RasterActivityName = "webplatform.raster";
     internal const string ScriptActivityName = "webplatform.script";
+    internal const string NavigationActivityName = "webplatform.navigation";
+    internal const string DevToolsCommandActivityName = "webplatform.devtools.command";
+    internal const string ImageDecodeActivityName = "webplatform.image.decode";
+    internal const string InputEventActivityName = "webplatform.input_event";
+    internal const string StyleSheetParseActivityName = "webplatform.stylesheet.parse";
+    internal const string ImageEncodeActivityName = "webplatform.image.encode";
 
     internal const string ParseDurationName = "meziantou.framework.web_platform.parse.duration";
     internal const string RenderingUpdateDurationName = "meziantou.framework.web_platform.rendering_update.duration";
@@ -34,6 +40,12 @@ internal static class WebPlatformTelemetry
     internal const string FetchDurationName = "meziantou.framework.web_platform.fetch.duration";
     internal const string RasterDurationName = "meziantou.framework.web_platform.raster.duration";
     internal const string ScriptDurationName = "meziantou.framework.web_platform.script.duration";
+    internal const string NavigationDurationName = "meziantou.framework.web_platform.navigation.duration";
+    internal const string DevToolsCommandDurationName = "meziantou.framework.web_platform.devtools.command.duration";
+    internal const string ImageDecodeDurationName = "meziantou.framework.web_platform.image.decode.duration";
+    internal const string InputEventDurationName = "meziantou.framework.web_platform.input_event.duration";
+    internal const string StyleSheetParseDurationName = "meziantou.framework.web_platform.stylesheet.parse.duration";
+    internal const string ImageEncodeDurationName = "meziantou.framework.web_platform.image.encode.duration";
     internal const string TaskDurationName = "meziantou.framework.web_platform.event_loop.task.duration";
     internal const string QueuedTasksName = "meziantou.framework.web_platform.event_loop.queued_tasks";
 
@@ -56,6 +68,18 @@ internal static class WebPlatformTelemetry
     internal const string RasterDisplayListItemsTagName = "webplatform.raster.display_list_items";
     internal const string TaskKindTagName = "webplatform.task.kind";
     internal const string ScriptTypeTagName = "webplatform.script.type";
+    internal const string NavigationTypeTagName = "webplatform.navigation.type";
+    internal const string DevToolsMethodTagName = "webplatform.devtools.method";
+    internal const string ImageFormatTagName = "webplatform.image.format";
+    internal const string EventTypeTagName = "webplatform.event.type";
+    internal const string StyleSheetRulesTagName = "webplatform.stylesheet.rules";
+    internal const string StyleSheetInputLengthTagName = "webplatform.stylesheet.input_length";
+    internal const string EventCanceledTagName = "webplatform.event.canceled";
+    internal const string ImagePixelsTagName = "webplatform.image.pixels";
+    internal const string ImagePurposeTagName = "webplatform.image.purpose";
+    internal const string DevToolsSessionTagName = "webplatform.devtools.target_session";
+    internal const string NavigationTopLevelTagName = "webplatform.navigation.top_level";
+    internal const string NavigationOutcomeTagName = "webplatform.navigation.outcome";
     internal const string ErrorTypeTagName = "error.type";
 
     internal const string HtmlDocumentType = "html";
@@ -75,6 +99,24 @@ internal static class WebPlatformTelemetry
     internal const string ScriptTypeClassic = "classic";
     internal const string ScriptTypeModule = "module";
 
+    /// <summary>The method of a DevTools command that does not exist, in the metrics (the clients choose the names).</summary>
+    internal const string DevToolsOtherMethod = "_OTHER";
+
+    internal const string ImagePurposeScreenshot = "screenshot";
+    internal const string ImagePurposeCanvas = "canvas";
+    internal const string InvalidImageErrorType = "invalid_image";
+
+    internal const string NavigationTypePush = "push";
+    internal const string NavigationTypeReplace = "replace";
+    internal const string NavigationTypeTraverse = "traverse";
+
+    internal const string NavigationOutcomeCompleted = "completed";
+    internal const string NavigationOutcomeAborted = "aborted";
+    internal const string NavigationOutcomeNoDocument = "no_document";
+
+    internal const string NavigationResponseEventName = "webplatform.navigation.response";
+    internal const string NavigationDomContentLoadedEventName = "webplatform.navigation.dom_content_loaded";
+
     internal const string TaskKindTask = "task";
     internal const string TaskKindScheduler = "scheduler";
     internal const string TaskKindIdle = "idle";
@@ -93,6 +135,12 @@ internal static class WebPlatformTelemetry
     private static readonly Histogram<double> FetchDuration = Meter.CreateHistogram<double>(FetchDurationName, unit: "s", description: "Duration of the fetches, until their response is available.");
     private static readonly Histogram<double> RasterDuration = Meter.CreateHistogram<double>(RasterDurationName, unit: "s", description: "Duration of the rasterization of the display lists into pixels.");
     private static readonly Histogram<double> ScriptDuration = Meter.CreateHistogram<double>(ScriptDurationName, unit: "s", description: "Duration of the classic and module scripts, including the microtask checkpoint that follows them.");
+    private static readonly Histogram<double> NavigationDuration = Meter.CreateHistogram<double>(NavigationDurationName, unit: "s", description: "Duration of the navigations, from their start to the end of the load event of their document.");
+    private static readonly Histogram<double> DevToolsCommandDuration = Meter.CreateHistogram<double>(DevToolsCommandDurationName, unit: "s", description: "Duration of the commands of the DevTools protocol, from their reception to their response.");
+    private static readonly Histogram<double> ImageDecodeDuration = Meter.CreateHistogram<double>(ImageDecodeDurationName, unit: "s", description: "Duration of the decoding of the frames of the images.");
+    private static readonly Histogram<double> ImageEncodeDuration = Meter.CreateHistogram<double>(ImageEncodeDurationName, unit: "s", description: "Duration of the encoding of the screenshots and of the canvases into image files.");
+    private static readonly Histogram<double> InputEventDuration = Meter.CreateHistogram<double>(InputEventDurationName, unit: "s", description: "Duration of the dispatch of the trusted events of the user interactions, with their default actions.");
+    private static readonly Histogram<double> StyleSheetParseDuration = Meter.CreateHistogram<double>(StyleSheetParseDurationName, unit: "s", description: "Duration of the parsing of the style sheets.");
     private static readonly Histogram<double> TaskDuration = Meter.CreateHistogram<double>(TaskDurationName, unit: "s", description: "Duration of the tasks of the event loops, including their microtask checkpoint.");
 
     /// <summary>The event loops whose queued tasks <see cref="QueuedTasksName"/> reports (the keys only: the values are not used).</summary>
@@ -117,7 +165,49 @@ internal static class WebPlatformTelemetry
 
         public EventLoopMetrics? Metrics { get; } = metrics;
 
+        /// <summary>Gets whether the measure is in progress: it has an activity or a start.</summary>
+        public bool IsActive => Activity is not null || StartTimestamp != 0;
+
         public TimeSpan GetElapsedTime() => Stopwatch.GetElapsedTime(StartTimestamp);
+    }
+
+    /// <summary>Makes an activity the current activity until the scope is disposed (nothing when <paramref name="activity"/> is null).</summary>
+    public static ActivityScope EnterActivity(Activity? activity) => new(activity);
+
+    internal readonly struct ActivityScope : IDisposable
+    {
+        private readonly Activity? _previous;
+        private readonly bool _entered;
+
+        public ActivityScope(Activity? activity)
+        {
+            if (activity is null)
+                return;
+
+            _previous = Activity.Current;
+            _entered = true;
+            Activity.Current = activity;
+        }
+
+        public void Dispose()
+        {
+            if (_entered)
+            {
+                Activity.Current = _previous;
+            }
+        }
+    }
+
+    /// <summary>Sets the <c>url.scheme</c> and <c>url.full</c> tags (the full URL for the http, https and file URLs only).</summary>
+    private static void SetUrlTags(Activity activity, Urls.UrlRecord url)
+    {
+        activity.SetTag(UrlSchemeTagName, url.Scheme);
+
+        // The data: URLs contain their body, and the blob: URLs are not meaningful outside of the page
+        if (url.Scheme is "http" or "https" or "file")
+        {
+            activity.SetTag(UrlFullTagName, url.Serialize(excludeFragment: true));
+        }
     }
 
     private static Measure Start(string activityName, Histogram<double> histogram, EventLoopMetrics? metrics = null)
@@ -256,6 +346,249 @@ internal static class WebPlatformTelemetry
         }
     }
 
+    /// <summary>
+    /// Starts the measure of a navigation, which ends with the load event of its document (see <see cref="StopNavigation"/>).
+    /// Its activity is not the current activity: the steps of the navigation enter it (see <see cref="EnterActivity"/>).
+    /// </summary>
+    public static Measure StartNavigation(Urls.UrlRecord url, string type, bool topLevel)
+    {
+        var previous = Activity.Current;
+        var measure = Start(NavigationActivityName, NavigationDuration);
+        if (measure.Activity is { } activity)
+        {
+            if (activity.IsAllDataRequested)
+            {
+                SetUrlTags(activity, url);
+                activity.SetTag(NavigationTypeTagName, type);
+                activity.SetTag(NavigationTopLevelTagName, topLevel);
+            }
+
+            Activity.Current = previous;
+        }
+
+        return measure;
+    }
+
+    public static void AddEvent(in Measure measure, string name)
+    {
+        if (measure.Activity is { IsAllDataRequested: true } activity)
+        {
+            activity.AddEvent(new ActivityEvent(name));
+        }
+    }
+
+    public static void StopNavigation(in Measure measure, bool topLevel, string outcome)
+    {
+        if (measure.Activity is { } activity)
+        {
+            activity.SetTag(NavigationOutcomeTagName, outcome);
+            StopDetached(activity);
+        }
+
+        if (measure.StartTimestamp != 0)
+        {
+            NavigationDuration.Record(measure.GetElapsedTime().TotalSeconds, new KeyValuePair<string, object?>(NavigationTopLevelTagName, topLevel), new KeyValuePair<string, object?>(NavigationOutcomeTagName, outcome));
+        }
+    }
+
+    /// <summary>
+    /// Stops an activity that is not the current activity, without changing the current activity (<see cref="Activity.Stop"/>
+    /// sets the parent of the activity as the current activity).
+    /// </summary>
+    private static void StopDetached(Activity activity)
+    {
+        var current = Activity.Current;
+        activity.Dispose();
+        Activity.Current = current;
+    }
+
+    /// <summary>
+    /// Starts the measure of a command of the DevTools protocol, which ends with its response (see <see cref="StopDevToolsCommand"/>).
+    /// Its activity is not the current activity: the steps of the command enter it (see <see cref="EnterActivity"/>).
+    /// </summary>
+    public static Measure StartDevToolsCommand(string method, bool isSessionCommand)
+    {
+        var previous = Activity.Current;
+        var measure = Start(DevToolsCommandActivityName, DevToolsCommandDuration);
+        if (measure.Activity is { } activity)
+        {
+            if (activity.IsAllDataRequested)
+            {
+                activity.DisplayName = method;
+                activity.SetTag(DevToolsMethodTagName, method);
+                activity.SetTag(DevToolsSessionTagName, isSessionCommand);
+            }
+
+            Activity.Current = previous;
+        }
+
+        return measure;
+    }
+
+    /// <param name="measure">The measure started by <see cref="StartDevToolsCommand"/>.</param>
+    /// <param name="method">The method of the command.</param>
+    /// <param name="methodExists">Whether the method exists: the metrics record the other methods as <see cref="DevToolsOtherMethod"/>.</param>
+    /// <param name="exception">The exception of the command, or null when it succeeded.</param>
+    public static void StopDevToolsCommand(in Measure measure, string method, bool methodExists, Exception? exception)
+    {
+        if (measure.Activity is { } activity)
+        {
+            if (exception is not null)
+            {
+                SetError(activity, exception.GetType().FullName!, exception.Message);
+            }
+
+            StopDetached(activity);
+        }
+
+        if (measure.StartTimestamp != 0)
+        {
+            DevToolsCommandDuration.Record(measure.GetElapsedTime().TotalSeconds, new KeyValuePair<string, object?>(DevToolsMethodTagName, methodExists ? method : DevToolsOtherMethod), new KeyValuePair<string, object?>(ErrorTypeTagName, exception?.GetType().FullName));
+        }
+    }
+
+    public static Measure StartImageDecode(string format, int width, int height)
+    {
+        var measure = Start(ImageDecodeActivityName, ImageDecodeDuration);
+        if (measure.Activity is { IsAllDataRequested: true } activity)
+        {
+            activity.SetTag(ImageFormatTagName, format);
+            activity.SetTag(ImagePixelsTagName, (long)width * height);
+        }
+
+        return measure;
+    }
+
+    /// <param name="measure">The measure started by <see cref="StartImageDecode"/>.</param>
+    /// <param name="format">The MIME type of the format of the image.</param>
+    /// <param name="decoded">Whether the frame was decoded (else the image is not valid).</param>
+    /// <param name="exception">The exception of the decoder, or null.</param>
+    public static void StopImageDecode(in Measure measure, string format, bool decoded, Exception? exception)
+    {
+        var errorType = exception?.GetType().FullName ?? (decoded ? null : InvalidImageErrorType);
+        if (errorType is not null)
+        {
+            SetError(measure.Activity, errorType, exception?.Message);
+        }
+
+        measure.Activity?.Dispose();
+        if (measure.StartTimestamp != 0)
+        {
+            ImageDecodeDuration.Record(measure.GetElapsedTime().TotalSeconds, new KeyValuePair<string, object?>(ImageFormatTagName, format), new KeyValuePair<string, object?>(ErrorTypeTagName, errorType));
+        }
+    }
+
+    public static Measure StartImageEncode(string purpose, int width, int height)
+    {
+        var measure = Start(ImageEncodeActivityName, ImageEncodeDuration);
+        if (measure.Activity is { IsAllDataRequested: true } activity)
+        {
+            activity.SetTag(ImagePurposeTagName, purpose);
+            activity.SetTag(ImagePixelsTagName, (long)width * height);
+        }
+
+        return measure;
+    }
+
+    /// <param name="measure">The measure started by <see cref="StartImageEncode"/>.</param>
+    /// <param name="purpose">What the image is (see <see cref="ImagePurposeScreenshot"/>).</param>
+    /// <param name="format">The MIME type of the file, or null when the encoding failed.</param>
+    /// <param name="exception">The exception of the encoder, or null.</param>
+    public static void StopImageEncode(in Measure measure, string purpose, string? format, Exception? exception)
+    {
+        if (measure.Activity is { } activity)
+        {
+            if (format is not null && activity.IsAllDataRequested)
+            {
+                activity.SetTag(ImageFormatTagName, format);
+            }
+
+            if (exception is not null)
+            {
+                SetError(activity, exception.GetType().FullName!, exception.Message);
+            }
+
+            activity.Dispose();
+        }
+
+        if (measure.StartTimestamp != 0)
+        {
+            ImageEncodeDuration.Record(measure.GetElapsedTime().TotalSeconds, new KeyValuePair<string, object?>(ImagePurposeTagName, purpose), new KeyValuePair<string, object?>(ImageFormatTagName, format), new KeyValuePair<string, object?>(ErrorTypeTagName, exception?.GetType().FullName));
+        }
+    }
+
+    /// <summary>Gets whether the input events are traced or measured (see <see cref="StartInputEvent"/>).</summary>
+    public static bool IsInputEventEnabled => ActivitySource.HasListeners() || InputEventDuration.Enabled;
+
+    public static Measure StartInputEvent(string type)
+    {
+        var measure = Start(InputEventActivityName, InputEventDuration);
+        if (measure.Activity is { IsAllDataRequested: true } activity)
+        {
+            activity.DisplayName = InputEventActivityName + " " + type;
+            activity.SetTag(EventTypeTagName, type);
+        }
+
+        return measure;
+    }
+
+    public static void StopInputEvent(in Measure measure, string type, bool canceled, Exception? exception)
+    {
+        if (measure.Activity is { } activity)
+        {
+            if (activity.IsAllDataRequested)
+            {
+                activity.SetTag(EventCanceledTagName, canceled);
+            }
+
+            if (exception is not null)
+            {
+                SetError(activity, exception.GetType().FullName!, exception.Message);
+            }
+
+            activity.Dispose();
+        }
+
+        if (measure.StartTimestamp != 0)
+        {
+            InputEventDuration.Record(measure.GetElapsedTime().TotalSeconds, new KeyValuePair<string, object?>(EventTypeTagName, type), new KeyValuePair<string, object?>(ErrorTypeTagName, exception?.GetType().FullName));
+        }
+    }
+
+    public static Measure StartStyleSheetParse(int inputLength)
+    {
+        var measure = Start(StyleSheetParseActivityName, StyleSheetParseDuration);
+        if (measure.Activity is { IsAllDataRequested: true } activity)
+        {
+            activity.SetTag(StyleSheetInputLengthTagName, inputLength);
+        }
+
+        return measure;
+    }
+
+    public static void StopStyleSheetParse(in Measure measure, int rules, Exception? exception)
+    {
+        if (measure.Activity is { } activity)
+        {
+            if (activity.IsAllDataRequested)
+            {
+                activity.SetTag(StyleSheetRulesTagName, rules);
+            }
+
+            if (exception is not null)
+            {
+                SetError(activity, exception.GetType().FullName!, exception.Message);
+            }
+
+            activity.Dispose();
+        }
+
+        if (measure.StartTimestamp != 0)
+        {
+            StyleSheetParseDuration.Record(measure.GetElapsedTime().TotalSeconds, new KeyValuePair<string, object?>(ErrorTypeTagName, exception?.GetType().FullName));
+        }
+    }
+
     /// <summary>Returns the start of a task for <see cref="StopTask"/>, or 0 when its duration is not needed.</summary>
     public static long StartTask(EventLoopMetrics? metrics) => TaskDuration.Enabled || metrics is not null ? Stopwatch.GetTimestamp() : 0;
 
@@ -342,16 +675,8 @@ internal static class WebPlatformTelemetry
         var measure = Start(FetchActivityName, FetchDuration);
         if (measure.Activity is { IsAllDataRequested: true } activity)
         {
-            var url = request.CurrentUrl;
             activity.SetTag(HttpMethodTagName, request.Method);
-            activity.SetTag(UrlSchemeTagName, url.Scheme);
-
-            // The data: URLs contain their body, and the blob: URLs are not meaningful outside of the page
-            if (url.Scheme is "http" or "https" or "file")
-            {
-                activity.SetTag(UrlFullTagName, url.Serialize(excludeFragment: true));
-            }
-
+            SetUrlTags(activity, request.CurrentUrl);
             activity.SetTag(FetchDestinationTagName, FetchMetadata.GetDestinationName(request.Destination));
         }
 

@@ -111,6 +111,28 @@ internal static class CanvasContexts
         if (pixels.Width == 0 || pixels.Height == 0)
             return null;
 
+        var measure = WebPlatformTelemetry.StartImageEncode(WebPlatformTelemetry.ImagePurposeCanvas, pixels.Width, pixels.Height);
+        (byte[] Data, string MimeType)? result = null;
+        Exception? exception = null;
+        try
+        {
+            result = SerializeCore(pixels, type, quality, backend, toneMapping);
+            return result;
+        }
+        catch (Exception ex)
+        {
+            exception = ex;
+            throw;
+        }
+        finally
+        {
+            WebPlatformTelemetry.StopImageEncode(measure, WebPlatformTelemetry.ImagePurposeCanvas, result?.MimeType, exception);
+        }
+    }
+
+    private static (byte[] Data, string MimeType) SerializeCore(BitmapPixels pixels, string? type, double? quality, RenderingBackend? backend, CanvasToneMappingMode toneMapping)
+    {
+
         var mimeType = InfraAscii.ToAsciiLowercase(type ?? "image/png");
         var isHdr = toneMapping == CanvasToneMappingMode.Extended && pixels.PixelFormat == ImageDataPixelFormat.RgbaFloat16 && HdrPixels.HasHighlights(pixels.PixelBytes);
         if (mimeType is "image/jpeg" or "image/webp" && backend is not null)

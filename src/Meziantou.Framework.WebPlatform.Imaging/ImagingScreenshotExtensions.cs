@@ -163,10 +163,24 @@ public static class ImagingScreenshotExtensions
             BackgroundColor = new Rgba64(ushort.MaxValue, ushort.MaxValue, ushort.MaxValue, ushort.MaxValue),
         };
 
-        using var image = ToImage(pixels, width, height);
-        using var stream = new MemoryStream();
-        image.Save(stream, encoder);
-        return stream.ToArray();
+        var measure = WebPlatformTelemetry.StartImageEncode(WebPlatformTelemetry.ImagePurposeScreenshot, width, height);
+        Exception? exception = null;
+        try
+        {
+            using var image = ToImage(pixels, width, height);
+            using var stream = new MemoryStream();
+            image.Save(stream, encoder);
+            return stream.ToArray();
+        }
+        catch (Exception ex)
+        {
+            exception = ex;
+            throw;
+        }
+        finally
+        {
+            WebPlatformTelemetry.StopImageEncode(measure, WebPlatformTelemetry.ImagePurposeScreenshot, exception is null ? "image/jpeg" : null, exception);
+        }
     }
 
     /// <summary>Renders the viewport of a document as pixels in the format of <c>ImageData</c> (red, green, blue, alpha; not premultiplied).</summary>
@@ -293,12 +307,20 @@ public static class ImagingScreenshotExtensions
 
     private static byte[] EncodePngAndReturn(byte[] pixels, int width, int height)
     {
+        var measure = WebPlatformTelemetry.StartImageEncode(WebPlatformTelemetry.ImagePurposeScreenshot, width, height);
+        Exception? exception = null;
         try
         {
             return PngEncoder.Encode(width, height, pixels.AsSpan(0, width * height * 4));
         }
+        catch (Exception ex)
+        {
+            exception = ex;
+            throw;
+        }
         finally
         {
+            WebPlatformTelemetry.StopImageEncode(measure, WebPlatformTelemetry.ImagePurposeScreenshot, exception is null ? "image/png" : null, exception);
             Pool.Return(pixels);
         }
     }

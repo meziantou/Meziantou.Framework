@@ -268,6 +268,75 @@ public sealed class BrowsingContextTests
     }
 
     [Fact]
+    public void Telemetry_TracesTheNavigations()
+    {
+        using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions
+        {
+            SourceNames = ["Meziantou.Framework.WebPlatform"],
+            SamplingResult = ActivitySamplingResult.AllDataAndRecorded,
+        });
+
+        using var engine = TestScriptEngines.CreateDisposable();
+        using var context = new BrowsingContext(new BrowsingContextOptions
+        {
+            ScriptEngine = engine,
+            DocumentLoader = new DelegateDocumentLoader((_, _) => ValueTask.FromResult<DocumentResource?>(new DocumentResource("<p>child</p>"))),
+        });
+        Load(context, "<iframe src='child.html'></iframe><script>var x = 1;</script>");
+
+        // The navigation ends once the document is completely loaded, after its load event
+        var navigations = listener.Activities.Where(activity => activity.OperationName == "webplatform.navigation").ToArray();
+        var top = Assert.Single(navigations, activity => Equals(activity.GetTagItem("webplatform.navigation.top_level"), true));
+        Assert.Equal("https://example.com/dir/page.html", top.GetTagItem("url.full"));
+        Assert.Equal("replace", top.GetTagItem("webplatform.navigation.type"));
+        Assert.Equal("completed", top.GetTagItem("webplatform.navigation.outcome"));
+        Assert.Equal(["webplatform.navigation.response", "webplatform.navigation.dom_content_loaded"], top.Events.Select(e => e.Name));
+
+        // The parsing of the document, and the scripts it runs, are part of the navigation
+        var parse = Assert.Single(listener.Activities, activity => activity.OperationName == "webplatform.parse" && activity.ParentSpanId == top.SpanId);
+        Assert.Contains(listener.Activities, activity => activity.OperationName == "webplatform.script" && activity.ParentSpanId == parse.SpanId);
+
+        var child = Assert.Single(navigations, activity => Equals(activity.GetTagItem("webplatform.navigation.top_level"), false));
+        Assert.Equal("https://example.com/dir/child.html", child.GetTagItem("url.full"));
+        Assert.Equal("completed", child.GetTagItem("webplatform.navigation.outcome"));
+
+        // A response without a document (204) ends the navigation
+        context.Navigate("https://example.com/empty", _ => new DocumentResource("") { StatusCode = 204 });
+        var empty = listener.Activities.Last(activity => activity.OperationName == "webplatform.navigation");
+        Assert.Equal("https://example.com/empty", empty.GetTagItem("url.full"));
+        Assert.Equal("no_document", empty.GetTagItem("webplatform.navigation.outcome"));
+        Assert.Null(Activity.Current);
+    }
+
+    [Fact]
+    public void Telemetry_TracesTheInputEventsAndTheStyleSheets()
+    {
+        using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions
+        {
+            SourceNames = ["Meziantou.Framework.WebPlatform"],
+            SamplingResult = ActivitySamplingResult.AllDataAndRecorded,
+        });
+
+        using var context = new BrowsingContext();
+        const string Css = "body { margin: 0 } button { display: block; width: 100px; height: 40px }";
+        var document = Load(context, "<style>" + Css + "</style><button>Save</button>");
+        document.QuerySelector("button")!.AddEventListener("click", e => e.PreventDefault());
+        context.Input.Mouse.Move(50, 20);
+        context.Input.Mouse.Down();
+        context.Input.Mouse.Up();
+
+        var styleSheet = Assert.Single(listener.Activities, activity => activity.OperationName == "webplatform.stylesheet.parse" && Equals(activity.GetTagItem("webplatform.stylesheet.input_length"), Css.Length));
+        Assert.Equal(2, styleSheet.GetTagItem("webplatform.stylesheet.rules"));
+
+        // The trusted events of the interactions are traced (not the moves), with their default actions
+        var events = listener.Activities.Where(activity => activity.OperationName == "webplatform.input_event").ToArray();
+        Assert.Contains(events, activity => Equals(activity.GetTagItem("webplatform.event.type"), "mousedown"));
+        Assert.DoesNotContain(events, activity => Equals(activity.GetTagItem("webplatform.event.type"), "mousemove"));
+        var click = Assert.Single(events, activity => Equals(activity.GetTagItem("webplatform.event.type"), "click"));
+        Assert.Equal(true, click.GetTagItem("webplatform.event.canceled"));
+    }
+
+    [Fact]
     public void Telemetry_RecordsTheTasksOfTheEventLoop()
     {
         var durations = new ConcurrentQueue<object?>();

@@ -206,6 +206,9 @@ public sealed partial class BrowsingContext
         var prerenderedEntry = prerendering.ActiveEntry;
         _ongoingNavigation = 0;
 
+        // The prerendered document is already loaded: the navigation ends when it is activated
+        EndNavigationTelemetry(Infra.WebPlatformTelemetry.NavigationOutcomeCompleted);
+
         // The prerendering traversable is discarded without unloading its document
         prerendering.CommitPrerenderingAcceptCHCache();
         prerendering.IsPrerendering = false;

@@ -524,6 +524,9 @@ public sealed class HtmlDocumentParser
                         return;
                     }
 
+                    // The parsing of the document of a navigation, and the scripts it runs, are part of the navigation
+                    using var activityScope = parser.Document.EnterNavigationActivity();
+
                     if (completed.IsCompletedSuccessfully && completed.Result)
                     {
                         var chunk = chunks.Current;

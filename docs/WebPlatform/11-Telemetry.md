@@ -1,6 +1,6 @@
 ---
 title: Telemetry
-description: Trace the parsing, the scripts, the rendering updates, the layouts, the paintings, the rasterizations and the fetches, and measure the tasks of the event loops.
+description: Trace the navigations, the parsing, the scripts, the input events, the rendering steps, the images, the fetches and the DevTools commands, and measure the tasks of the event loops.
 ---
 
 The engine creates activities from the `Meziantou.Framework.WebPlatform` activity source, and records metrics on the
@@ -46,21 +46,44 @@ listening does not change the time the pages see.
 
 | Operation name | Tags |
 | --- | --- |
+| `webplatform.navigation` | `url.scheme`, `url.full`, `webplatform.navigation.type` (`push`, `replace` or `traverse`), `webplatform.navigation.top_level`, `webplatform.navigation.outcome` |
 | `webplatform.parse` | `webplatform.document.type` (`html` or `xml`), `webplatform.parse.input_length` (the number of characters) |
 | `webplatform.script` | `webplatform.script.type` (`classic` or `module`), `url.full` |
+| `webplatform.stylesheet.parse` | `webplatform.stylesheet.input_length` (the number of characters), `webplatform.stylesheet.rules` |
+| `webplatform.input_event` | `webplatform.event.type`, `webplatform.event.canceled` |
 | `webplatform.rendering_update` | |
 | `webplatform.layout` | `webplatform.layout.in_rendering_update`, `webplatform.layout.box_tree`, `webplatform.layout.passes`, `webplatform.layout.cache_hits` |
 | `webplatform.paint` | `webplatform.paint.kind` (`viewport`, `full_page` or `capture`), `webplatform.paint.display_list_items` |
 | `webplatform.raster` | `webplatform.raster.target` (`screenshot` or `surface`), `webplatform.raster.pixels`, `webplatform.raster.display_list_items` |
+| `webplatform.image.decode` | `webplatform.image.format` (a MIME type), `webplatform.image.pixels` |
+| `webplatform.image.encode` | `webplatform.image.purpose` (`screenshot` or `canvas`), `webplatform.image.format`, `webplatform.image.pixels` |
 | `webplatform.fetch` | `http.request.method`, `url.scheme`, `url.full`, `webplatform.fetch.destination`, `http.response.status_code`, `webplatform.fetch.cache_state` |
+| `webplatform.devtools.command` | `webplatform.devtools.method`, `webplatform.devtools.target_session` |
 
-- `webplatform.parse` traces the documents parsed by `HtmlDocumentParser` and `XmlDocumentParser`, until the parser
-  finishes or waits for a script. The documents loaded by a navigation are parsed as their bytes arrive: they are not
-  traced.
+- `webplatform.navigation` traces a navigation to a new document, from its start (`BrowsingContext.Navigate`, a link, a
+  form, `location`, an `iframe`...) to the end of the load event of its document. Its events mark the response
+  (`webplatform.navigation.response`, when the document is created) and `DOMContentLoaded`
+  (`webplatform.navigation.dom_content_loaded`). `webplatform.navigation.outcome` is `completed`, `aborted` (another
+  navigation or `window.stop()` stopped it before its response, another document replaced its document while it was
+  loading, or the browsing context was closed) or `no_document` (e.g. a 204 response).
+  The navigation is not the current activity while the page runs other tasks: only its own steps are its children (its
+  fetch, the parsing of its document, and the scripts that the parser runs). The fragment navigations and the
+  `javascript:` URLs are not traced.
+- `webplatform.parse` traces the documents parsed by `HtmlDocumentParser` and `XmlDocumentParser`, and the documents of
+  the navigations whose content is a string, until the parser finishes or waits for a script. A document whose response
+  arrives in chunks (a `DocumentLoader` that streams it) is parsed as its bytes arrive: its parsing is part of the
+  navigation activity.
 - `webplatform.script` traces the classic and module scripts of the documents, the workers and the worklets, and the
   microtask checkpoint that follows them. The layouts a script forces and the fetches it starts are its children. `url.full`
   is the URL of the script (the URL of its document for an inline script), for the `http:`, `https:` and `file:` URLs only.
   The status is `Error` when the script throws an exception (it is reported to the page as well).
+- `webplatform.stylesheet.parse` traces the parsing of the style sheets: the `style` elements, the linked style sheets,
+  `CSSStyleSheet.replace()`, and the style sheets of the user agent (parsed once per process).
+- `webplatform.input_event` traces the dispatch of a trusted event of a user interaction (the event types of the Event
+  Timing API: the clicks, the presses of the mouse, the pointers and the keys, the input, the drag and drop, but not the
+  moves), with its listeners and its default actions (the focus, the text typed, the form submission...). The events fired
+  by `BrowsingContext.Input` and by the DevTools server are trusted. `webplatform.event.canceled` is `true` when a listener
+  called `preventDefault()`. A slow input event is a slow interaction for the user.
 - `webplatform.rendering_update` traces the rendering updates of the event loop: the animation frame callbacks, the
   styles, the layouts and the observers. The layouts and the fetches started meanwhile are its children.
 - `webplatform.layout.in_rendering_update` is `false` for a layout that a script or your code forces outside a rendering
@@ -72,6 +95,14 @@ listening does not change the time the pages see.
 - `webplatform.raster` traces the rasterizations of `Meziantou.Framework.WebPlatform.Imaging`: the display list of a
   screenshot drawn into its pixels, or the display list of a canvas layer, an SVG image or a view transition drawn on a
   surface. `webplatform.raster.pixels` is the number of pixels of the target.
+- `webplatform.image.decode` traces the decoding of a frame of an image by `Meziantou.Framework.WebPlatform.Imaging` (the
+  `img` elements, the CSS images, `createImageBitmap`, `ImageDecoder`...). Its status is `Error` (`invalid_image`) when the
+  frame cannot be decoded. `webplatform.image.encode` traces the encoding of the screenshots (`TakeScreenshotAsPng`,
+  `TakeScreenshotAsJpeg`) and of the canvases (`toDataURL`, `toBlob`, `convertToBlob`) into files.
+- `webplatform.devtools.command` traces a command of the DevTools protocol, from its reception to its response. Its
+  display name is the method (e.g. `Runtime.callFunctionOn`). The work of a command of a page on the thread of its browser
+  context is its child (the scripts it evaluates, the layouts, the screenshots), so the spans show whether a slow test waits
+  for the protocol or for the page. `webplatform.devtools.target_session` is `false` for the commands of the browser.
 - `url.full` is set for the `http:`, `https:` and `file:` URLs only (a `data:` URL contains its body). The fetch activity
   ends when its response is available, before its body is read.
 - `webplatform.fetch.cache_state` is `local` for a response of the HTTP cache, and `validated` for a stored response
@@ -84,13 +115,19 @@ The status of an activity is `Error` when the operation fails. Its `error.type` 
 
 | Name | Type | Unit | Tags |
 | --- | --- | --- | --- |
+| `meziantou.framework.web_platform.navigation.duration` | Histogram | `s` | `webplatform.navigation.top_level`, `webplatform.navigation.outcome` |
 | `meziantou.framework.web_platform.parse.duration` | Histogram | `s` | `webplatform.document.type`, `error.type` |
+| `meziantou.framework.web_platform.stylesheet.parse.duration` | Histogram | `s` | `error.type` |
+| `meziantou.framework.web_platform.input_event.duration` | Histogram | `s` | `webplatform.event.type`, `error.type` |
 | `meziantou.framework.web_platform.script.duration` | Histogram | `s` | `webplatform.script.type`, `error.type` |
 | `meziantou.framework.web_platform.rendering_update.duration` | Histogram | `s` | |
 | `meziantou.framework.web_platform.layout.duration` | Histogram | `s` | `webplatform.layout.in_rendering_update`, `webplatform.layout.box_tree` |
 | `meziantou.framework.web_platform.paint.duration` | Histogram | `s` | `webplatform.paint.kind` |
 | `meziantou.framework.web_platform.fetch.duration` | Histogram | `s` | `webplatform.fetch.destination`, `webplatform.fetch.cache_state`, `error.type` |
 | `meziantou.framework.web_platform.raster.duration` | Histogram | `s` | `webplatform.raster.target`, `error.type` |
+| `meziantou.framework.web_platform.image.decode.duration` | Histogram | `s` | `webplatform.image.format`, `error.type` |
+| `meziantou.framework.web_platform.image.encode.duration` | Histogram | `s` | `webplatform.image.purpose`, `webplatform.image.format`, `error.type` |
+| `meziantou.framework.web_platform.devtools.command.duration` | Histogram | `s` | `webplatform.devtools.method`, `error.type` |
 | `meziantou.framework.web_platform.event_loop.task.duration` | Histogram | `s` | `webplatform.task.kind` |
 | `meziantou.framework.web_platform.event_loop.queued_tasks` | ObservableGauge | `{task}` | |
 
@@ -103,6 +140,8 @@ All the browsing contexts share one meter.
 - `meziantou.framework.web_platform.event_loop.queued_tasks` is the number of tasks waiting in all the event loops that
   are not disposed. A timer counts once it is due and moved to the task queue. A number that keeps growing means the
   pages queue tasks faster than the host runs them. There is no activity per task.
+- `webplatform.devtools.method` is `_OTHER` in the metrics for a method that does not exist: the clients choose the names,
+  which must not create a series each.
 - A script that runs while another script runs (e.g. inserted by `document.write`) has its own activity, but its
   duration is part of the duration of the outer script in `meziantou.framework.web_platform.script.duration`.
 

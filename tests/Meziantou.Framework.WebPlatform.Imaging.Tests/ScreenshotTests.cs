@@ -39,6 +39,15 @@ public sealed class ScreenshotTests : IDisposable
         Assert.Equal("screenshot", raster.GetTagItem("webplatform.raster.target"));
         Assert.Equal((long)screenshot.Width * screenshot.Height, raster.GetTagItem("webplatform.raster.pixels"));
         Assert.Contains(activities, activity => activity.OperationName == "webplatform.paint");
+        Assert.DoesNotContain(activities, activity => activity.OperationName == "webplatform.image.encode");
+
+        // The screenshots encoded as files are traced
+        context.TakeScreenshotAsPng();
+        context.TakeScreenshotAsJpeg();
+        var encodings = activities.Where(activity => activity.OperationName == "webplatform.image.encode").ToArray();
+        Assert.Equal(["image/png", "image/jpeg"], encodings.Select(activity => activity.GetTagItem("webplatform.image.format")));
+        Assert.All(encodings, activity => Assert.Equal("screenshot", activity.GetTagItem("webplatform.image.purpose")));
+        Assert.All(encodings, activity => Assert.Equal((long)screenshot.Width * screenshot.Height, activity.GetTagItem("webplatform.image.pixels")));
     }
 
     [Fact]

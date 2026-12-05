@@ -626,6 +626,8 @@ public partial class Document
                 MarkDomContentLoadedEventEnd();
             }
 
+            AddNavigationTelemetryEvent(Infra.WebPlatformTelemetry.NavigationDomContentLoadedEventName);
+
             BrowsingContext?.Options.LifecycleEventFired?.Invoke(this, "DOMContentLoaded");
 
             // https://drafts.csswg.org/css-sizing-4/#responsive-iframes: "The internal layout intrinsic size is first set by
@@ -964,6 +966,7 @@ public partial class Document
     private void CompletelyFinishLoading(bool isContainerLoadEventFired, bool isNavigatingAway)
     {
         CompletelyLoaded = true;
+        EndNavigationTelemetry(Infra.WebPlatformTelemetry.NavigationOutcomeCompleted);
 
         // https://html.spec.whatwg.org/multipage/document-lifecycle.html#completely-finish-loading: the navigation timing
         // entry is queued to the performance observers once the load event completed

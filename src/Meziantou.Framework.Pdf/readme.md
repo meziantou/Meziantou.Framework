@@ -622,12 +622,28 @@ var signed = await PdfSigner.SignAsync(document, options, XunitCancellationToken
 ```
 <!-- endref -->
 
+Several time stamp authorities can be given (`FallbackTimestampAuthorities`), asked in order when one fails;
+`ContinueWithoutTimestamp` signs without time stamp when none answers, and `PdfSigner.SignWithResultAsync` reports which
+authority stamped the signature. Document time stamps have the same options.
+
+### Sign with a key outside the process
+
+A key of a cloud key management service, of a hardware security module or of a remote signing service signs through a
+`PdfExternalSigner` given with the certificate (`new PdfSignatureOptions(certificate, externalSigner)`): it receives
+the data to sign and its digest, and returns the signature value (RSA PKCS #1 v1.5 or PSS, or ECDSA in the IEEE P1363
+format or DER encoded), which the library checks with the public key of the certificate. For a signature value that
+comes later, `PdfSigner.PrepareSignature` returns the data to sign and a state that can be stored
+(`PdfPreparedSignature.Export`), and `PdfSigner.CompleteSignatureAsync` writes the signature value and its time stamp.
+
 ### Trust
 
 `PdfSignatureVerifier` checks that the document was not modified and that the signature matches the certificate it
-embeds; it does not decide whether the signer is trusted. Build the chain of `PdfSignatureInfo.Certificate` with
-`X509Chain`, with the trust anchors and the revocation policy of the application, and check `CoversWholeDocument`:
-a signature that does not cover the whole file was followed by incremental updates, which `Modifications` lists.
+embeds (`IsValid`), and reports the PAdES level of each signature (`Level`) and its weak algorithms
+(`WeakAlgorithms`). With `PdfSignatureVerificationOptions`, it also builds the chain of the signer to the trusted roots
+at the time of the time stamp of the signature, and checks the revocation of its certificates offline with the OCSP
+responses and the revocation lists of the document (`IsTrusted`, `ChainStatus`, `RevocationStatus`). Check
+`CoversWholeDocument` too: a signature that does not cover the whole file was followed by incremental updates, which
+`Modifications` lists.
 
 ## Errors and limits
 

@@ -7,15 +7,32 @@ namespace Meziantou.Framework.Pdf.Signing;
 public sealed class PdfSignatureOptions
 {
     /// <summary>Initializes a new instance of the <see cref="PdfSignatureOptions"/> class.</summary>
-    /// <param name="certificate">The certificate of the signer, with its private key (RSA or ECDSA).</param>
+    /// <param name="certificate">The certificate of the signer (RSA or ECDSA), with its private key to sign with <see cref="PdfSigner.Sign"/> and <see cref="PdfSigner.SignAsync"/>.</param>
+    /// <remarks>
+    /// Without private key, the certificate signs with <see cref="PdfSigner.PrepareSignature"/> and
+    /// <see cref="PdfSigner.CompleteSignatureAsync"/>, which give the data to sign to the application and take the signature value back.
+    /// </remarks>
     public PdfSignatureOptions(X509Certificate2 certificate)
     {
         ArgumentNullException.ThrowIfNull(certificate);
         Certificate = certificate;
     }
 
+    /// <summary>Initializes a new instance of the <see cref="PdfSignatureOptions"/> class for a key the process does not hold.</summary>
+    /// <param name="certificate">The certificate of the signer (RSA or ECDSA): its public key checks the signature values of the external signer.</param>
+    /// <param name="externalSigner">The signer that computes the signature values with the private key of the certificate, such as a cloud key management service or a hardware security module.</param>
+    public PdfSignatureOptions(X509Certificate2 certificate, PdfExternalSigner externalSigner)
+        : this(certificate)
+    {
+        ArgumentNullException.ThrowIfNull(externalSigner);
+        ExternalSigner = externalSigner;
+    }
+
     /// <summary>Gets the certificate of the signer.</summary>
     public X509Certificate2 Certificate { get; }
+
+    /// <summary>Gets the signer that computes the signature value, or <see langword="null"/> when the private key of <see cref="Certificate"/> computes it.</summary>
+    public PdfExternalSigner? ExternalSigner { get; }
 
     /// <summary>Gets the other certificates of the chain of the signer, which the signature embeds so that it can be validated.</summary>
     public X509Certificate2Collection Certificates { get; } = [];
@@ -73,8 +90,24 @@ public sealed class PdfSignatureOptions
     /// </summary>
     public Uri? TimestampAuthority { get; init; }
 
+    /// <summary>
+    /// Gets the time stamp authorities asked in order when <see cref="TimestampAuthority"/> does not give a time stamp:
+    /// it cannot be reached, it answers with an error, or its response is not valid.
+    /// </summary>
+    public IList<Uri> FallbackTimestampAuthorities { get; } = [];
+
+    /// <summary>
+    /// Gets a value indicating whether the signature is made without time stamp (PAdES B-B) when no time stamp authority
+    /// gives one, instead of throwing; <see cref="PdfSignatureResult.TimestampFailures"/> reports the failures. The
+    /// default is <see langword="false"/>.
+    /// </summary>
+    public bool ContinueWithoutTimestamp { get; init; }
+
     /// <summary>Gets the client the time stamp requests are sent with; <see langword="null"/> for a client of the library.</summary>
     public HttpClient? HttpClient { get; init; }
+
+    /// <summary>The time stamp authorities, in the order they are asked.</summary>
+    internal List<Uri> GetTimestampAuthorities() => TimestampAuthority is null ? [.. FallbackTimestampAuthorities] : [TimestampAuthority, .. FallbackTimestampAuthorities];
 
     /// <summary>Gets the bytes reserved for the signature in the file; 0 (the default) for a size computed from the certificates and the time stamp.</summary>
     public int ReservedSize

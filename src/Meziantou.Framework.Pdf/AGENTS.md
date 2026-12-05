@@ -193,8 +193,8 @@ Measured with `benchmarks/Meziantou.Framework.Pdf.Benchmarks`; each kept an outp
 
 Signs and verifies the signatures of documents, with `System.Security.Cryptography.Pkcs`.
 
-- **Clean room**: write the code from ISO 32000-2, ETSI EN 319 142-1 (PAdES), RFC 5652 (CMS), RFC 5035 (ESS) and
-  RFC 3161. Apache PDFBox and Poppler are test oracles only.
+- **Clean room**: write the code from ISO 32000-2, ETSI EN 319 142-1 (PAdES), RFC 5652 (CMS), RFC 5035 (ESS),
+  RFC 3161, RFC 5280 (certificates and revocation lists) and RFC 6960 (OCSP). Apache PDFBox and Poppler are test oracles only.
 - The signature is appended as an incremental update: the bytes of the file it is added to never change, so that the
   earlier signatures stay valid. The byte ranges and the signature are written in place of placeholders of fixed
   widths; the writer does not encrypt the `/Contents` of a signature dictionary.
@@ -203,6 +203,12 @@ Signs and verifies the signatures of documents, with `System.Security.Cryptograp
 - The CMS signed data is encoded and checked by `CmsSignature`, not by `SignedCms`, so that the digest of the file is
   computed range by range without a copy of the file; `SignedCms` decodes the signatures and checks the algorithms
   `CmsSignature` does not know, and the signatures without signed attributes, with a copy of the signed bytes.
+- The signature values computed outside the process (`PdfExternalSigner`, `PdfPreparedSignature`) are checked with the
+  public key of the certificate before they are written (an ECDSA value in the IEEE P1363 format is converted to DER).
+  The space reserved for a signature is computed from the largest signature value of the key, without signing.
+- The trust checks (`SignatureTrustEvaluator`) build the chains with `X509Chain` without revocation, and check the
+  revocation with the OCSP responses (RFC 6960, `OcspResponseData`) and the revocation lists (RFC 5280,
+  `CertificateRevocationListData`) the document embeds, whose readers the `pdf-revocation-data` fuzz target covers.
 - The verifier reads a signature dictionary from the revision the signature covers (a prefix of the file opened as a
   document), and `PdfModificationAnalyzer` compares that revision with the document to list and classify the changes
   made after it, for the DocMDP and FieldMDP permissions.

@@ -184,6 +184,37 @@ internal sealed class ValidationDataCollector : IDisposable
         return result;
     }
 
+    /// <summary>
+    /// Whether the pool has the chain of each signer up to a self-issued certificate, and a revocation list of the issuer
+    /// or an OCSP response for each certificate of the chains that is not self-issued (PAdES B-LT, ETSI EN 319 142-1, 5.4).
+    /// </summary>
+    public bool HasValidationData(List<X509Certificate2> signers)
+    {
+        if (signers.Count == 0)
+            return false;
+
+        foreach (var signer in signers)
+        {
+            var chain = new List<X509Certificate2> { signer };
+            var current = signer;
+            while (!IsSelfIssued(current))
+            {
+                var certificate = current;
+                if (!_ocsps.Exists(ocsp => Covers(ocsp, certificate)) && !_crls.Exists(crl => crl.Issuer is not null && crl.Issuer.AsSpan().SequenceEqual(certificate.IssuerName.RawData)))
+                    return false;
+
+                var issuer = FindIssuer(current);
+                if (issuer is null || chain.Contains(issuer) || chain.Count >= MaxChainLength)
+                    return false;
+
+                chain.Add(issuer);
+                current = issuer;
+            }
+        }
+
+        return true;
+    }
+
     private async Task<List<X509Certificate2>> BuildChainAsync(X509Certificate2 certificate, CancellationToken cancellationToken)
     {
         var chain = new List<X509Certificate2> { certificate };

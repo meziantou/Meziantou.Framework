@@ -34,13 +34,12 @@ internal static class CmsSignature
     private const string RsaPssOid = "1.2.840.113549.1.1.10";
     private const string EcPublicKeyOid = "1.2.840.10045.2.1";
 
-    /// <summary>Creates the signed data of the digest of the signed bytes.</summary>
-    public static async Task<byte[]> CreateAsync(byte[] digest, PdfSignatureOptions options, CancellationToken cancellationToken)
+    /// <summary>
+    /// The signed attributes of a signature (RFC 5652, 5.3): content-type, message-digest and ESS signing-certificate-v2,
+    /// a DER SET OF sorted by the writer. Their encoding is what the signature value signs (5.4).
+    /// </summary>
+    public static byte[] EncodeSignedAttributes(byte[] digest, X509Certificate2 certificate)
     {
-        var certificate = options.Certificate;
-        var digestAlgorithm = GetOidValue(options.HashAlgorithm);
-
-        // The signed attributes, a DER SET OF sorted by the writer (RFC 5652, 5.3)
         var attributes = new AsnWriter(AsnEncodingRules.DER);
         using (attributes.PushSetOf())
         {
@@ -49,22 +48,123 @@ internal static class CmsSignature
             WriteAttribute(attributes, SigningCertificateV2Oid, EncodeSigningCertificateV2(certificate));
         }
 
-        var signedAttributes = attributes.Encode();
-        var (signatureAlgorithm, signature) = Sign(certificate, options.HashAlgorithm, options.RsaSignaturePadding, signedAttributes, nameof(options));
+        return attributes.Encode();
+    }
 
-        // PAdES B-T: the time stamp of the signature value (ETSI EN 319 122-1, 5.3)
-        byte[]? timestamp = null;
-        if (options.TimestampAuthority is { } authority)
+    /// <summary>The algorithm of the signature value, from the public key of the certificate and the padding of the options.</summary>
+    public static PdfSignatureAlgorithm GetSignatureAlgorithm(X509Certificate2 certificate, RSASignaturePadding? padding, string parameterName)
+    {
+        using (var rsa = certificate.GetRSAPublicKey())
         {
-            timestamp = await RequestTimestampAsync(options.HttpClient, authority, SHA256.HashData(signature), HashAlgorithmName.SHA256, cancellationToken).ConfigureAwait(false);
+            if (rsa is not null)
+                return padding is null || padding == RSASignaturePadding.Pkcs1 ? PdfSignatureAlgorithm.RsaPkcs1 : PdfSignatureAlgorithm.RsaPss;
         }
 
-        var certificates = new List<byte[]> { certificate.RawData };
-        foreach (var other in options.Certificates)
+        using (var ecdsa = certificate.GetECDsaPublicKey())
         {
-            if (!certificates.Exists(item => item.AsSpan().SequenceEqual(other.RawData)))
+            if (ecdsa is not null)
             {
-                certificates.Add(other.RawData);
+                if (padding is not null)
+                    throw new ArgumentException("A padding of the RSA signatures is set, and the key of the certificate is not an RSA key", parameterName);
+
+                return PdfSignatureAlgorithm.Ecdsa;
+            }
+        }
+
+        throw new ArgumentException("The key of the certificate is not an RSA or an ECDSA key", parameterName);
+    }
+
+    /// <summary>The largest signature value of the key of the certificate: the modulus of RSA, a DER ECDSA-Sig-Value (RFC 3279) of ECDSA.</summary>
+    public static int GetMaxSignatureLength(X509Certificate2 certificate, PdfSignatureAlgorithm algorithm)
+    {
+        if (algorithm == PdfSignatureAlgorithm.Ecdsa)
+        {
+            using var ecdsa = certificate.GetECDsaPublicKey()!;
+            return (2 * (((ecdsa.KeySize + 7) / 8) + 1)) + 16;
+        }
+
+        using var rsa = certificate.GetRSAPublicKey()!;
+        return (rsa.KeySize + 7) / 8;
+    }
+
+    /// <summary>The signature value of the signed attributes, computed with the private key of the certificate.</summary>
+    public static byte[] SignWithPrivateKey(PdfSignatureRequest request, string parameterName)
+    {
+        var data = request.Data.Span;
+        if (request.SignatureAlgorithm == PdfSignatureAlgorithm.Ecdsa)
+        {
+            using var ecdsa = request.Certificate.GetECDsaPrivateKey() ?? throw new ArgumentException("The private key of the certificate is not an ECDSA key", parameterName);
+            return ecdsa.SignData(data, request.HashAlgorithm, DSASignatureFormat.Rfc3279DerSequence);
+        }
+
+        using var rsa = request.Certificate.GetRSAPrivateKey() ?? throw new ArgumentException("The private key of the certificate is not an RSA key", parameterName);
+        return rsa.SignData(data, request.HashAlgorithm, request.RsaSignaturePadding!);
+    }
+
+    /// <summary>
+    /// Checks a signature value computed outside the library with the public key of the certificate, and gives its
+    /// encoding in CMS: an ECDSA signature is the DER ECDSA-Sig-Value of RFC 3279 (RFC 5753, 2.1.1), a value of
+    /// IEEE P1363 (r and s concatenated) is converted.
+    /// </summary>
+    /// <exception cref="CryptographicException">The value is not a valid signature of the data for the certificate.</exception>
+    public static byte[] NormalizeSignatureValue(PdfSignatureRequest request, ReadOnlySpan<byte> signature)
+    {
+        var data = request.Data.Span;
+        try
+        {
+            if (request.SignatureAlgorithm == PdfSignatureAlgorithm.Ecdsa)
+            {
+                using var ecdsa = request.Certificate.GetECDsaPublicKey()!;
+                var fieldLength = (ecdsa.KeySize + 7) / 8;
+                if (signature.Length == 2 * fieldLength && ecdsa.VerifyData(data, signature, request.HashAlgorithm, DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
+                    return EncodeEcdsaSignature(signature);
+
+                if (ecdsa.VerifyData(data, signature, request.HashAlgorithm, DSASignatureFormat.Rfc3279DerSequence))
+                    return signature.ToArray();
+            }
+            else
+            {
+                using var rsa = request.Certificate.GetRSAPublicKey()!;
+                if (rsa.VerifyData(data, signature, request.HashAlgorithm, request.RsaSignaturePadding!))
+                    return signature.ToArray();
+            }
+        }
+        catch (CryptographicException)
+        {
+            // A value that cannot be decoded is not a signature of the data
+        }
+
+        throw new CryptographicException("The signature value is not a valid signature of the data to sign for the public key of the certificate");
+    }
+
+    /// <summary>The DER ECDSA-Sig-Value (RFC 3279, 2.2.3) of an IEEE P1363 signature: r and s as INTEGERs.</summary>
+    private static byte[] EncodeEcdsaSignature(ReadOnlySpan<byte> signature)
+    {
+        var half = signature.Length / 2;
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            writer.WriteInteger(new BigInteger(signature[..half], isUnsigned: true, isBigEndian: true));
+            writer.WriteInteger(new BigInteger(signature[half..], isUnsigned: true, isBigEndian: true));
+        }
+
+        return writer.Encode();
+    }
+
+    /// <summary>
+    /// Encodes the signed data (RFC 5652, 5.1): the certificates, and one signer identified by the issuer and the serial
+    /// number of its certificate, with the signed attributes, the signature value, and the time stamp of the signature
+    /// value as an unsigned attribute for B-T (ETSI EN 319 122-1, 5.3).
+    /// </summary>
+    public static byte[] Encode(X509Certificate2 certificate, IEnumerable<byte[]> otherCertificates, HashAlgorithmName hashAlgorithm, PdfSignatureAlgorithm signatureAlgorithm, byte[] signedAttributes, byte[] signature, byte[]? timestamp)
+    {
+        var digestAlgorithm = GetOidValue(hashAlgorithm);
+        var certificates = new List<byte[]> { certificate.RawData };
+        foreach (var other in otherCertificates)
+        {
+            if (!certificates.Exists(item => item.AsSpan().SequenceEqual(other)))
+            {
+                certificates.Add(other);
             }
         }
 
@@ -111,7 +211,7 @@ internal static class CmsSignature
                     var implicitAttributes = (byte[])signedAttributes.Clone();
                     implicitAttributes[0] = 0xA0;
                     writer.WriteEncodedValue(implicitAttributes);
-                    writer.WriteEncodedValue(signatureAlgorithm);
+                    writer.WriteEncodedValue(GetAlgorithmIdentifier(signatureAlgorithm, hashAlgorithm));
                     writer.WriteOctetString(signature);
                     if (timestamp is not null)
                     {
@@ -125,6 +225,61 @@ internal static class CmsSignature
         }
 
         return writer.Encode();
+    }
+
+    /// <summary>The algorithm identifier of the signature (RFC 5754, RFC 4055).</summary>
+    private static byte[] GetAlgorithmIdentifier(PdfSignatureAlgorithm algorithm, HashAlgorithmName hashAlgorithm) => algorithm switch
+    {
+        PdfSignatureAlgorithm.Ecdsa => EncodeAlgorithm(hashAlgorithm.Name switch
+        {
+            "SHA384" => "1.2.840.10045.4.3.3",
+            "SHA512" => "1.2.840.10045.4.3.4",
+            _ => "1.2.840.10045.4.3.2",
+        }, parameters: null),
+
+        // RSASSA-PSS: MGF1 with the same hash, and a salt of the length of the hash (RFC 4055, 3.1)
+        PdfSignatureAlgorithm.RsaPss => EncodeAlgorithm(RsaPssOid, EncodePssParameters(hashAlgorithm)),
+
+        // sha256WithRSAEncryption and the others, with NULL parameters (RFC 4055, 5)
+        _ => EncodeAlgorithm(hashAlgorithm.Name switch
+        {
+            "SHA384" => "1.2.840.113549.1.1.12",
+            "SHA512" => "1.2.840.113549.1.1.13",
+            _ => "1.2.840.113549.1.1.11",
+        }, [0x05, 0x00]),
+    };
+
+    /// <summary>
+    /// Gets a time stamp token (RFC 3161) of a digest from the first time stamp authority that gives one: an authority
+    /// that cannot be reached, or whose response is not valid, is a failure, and the next one is asked.
+    /// </summary>
+    /// <returns>The token (<see langword="null"/> when every authority failed and the caller continues without), the authority that gave it, and the failures.</returns>
+    public static async Task<(byte[]? Token, Uri? Authority, List<PdfTimestampFailure> Failures)> RequestTimestampAsync(HttpClient? client, IReadOnlyList<Uri> authorities, bool continueWithoutTimestamp, byte[] hash, HashAlgorithmName hashAlgorithm, CancellationToken cancellationToken)
+    {
+        var failures = new List<PdfTimestampFailure>();
+        foreach (var authority in authorities)
+        {
+            try
+            {
+                var token = await RequestTimestampAsync(client, authority, hash, hashAlgorithm, cancellationToken).ConfigureAwait(false);
+                return (token, authority, failures);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or CryptographicException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+            {
+                // The timeout of the client is a cancellation that the token of the caller did not request
+                failures.Add(new PdfTimestampFailure(authority, ex));
+            }
+        }
+
+        if (continueWithoutTimestamp || failures.Count == 0)
+            return (null, null, failures);
+
+        if (failures.Count == 1)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failures[0].Exception);
+        }
+
+        throw new AggregateException("No time stamp authority gave a time stamp", failures.Select(failure => failure.Exception));
     }
 
     /// <summary>Gets a time stamp token (RFC 3161) of a digest from a time stamp authority, as the encoding of its signed data.</summary>
@@ -170,48 +325,39 @@ internal static class CmsSignature
         return hash.GetHashAndReset();
     }
 
-    /// <summary>The signature of the signed attributes, and the algorithm identifier of the signature (RFC 5754, RFC 4055).</summary>
-    private static (byte[] Algorithm, byte[] Signature) Sign(X509Certificate2 certificate, HashAlgorithmName hashAlgorithm, RSASignaturePadding? padding, byte[] data, string parameterName)
+    /// <summary>
+    /// Checks the signature of an X.509 structure (a certificate, a revocation list, an OCSP response) with the public key
+    /// of a certificate: the algorithms of RFC 3279, RFC 4055 and RFC 5758. <see langword="false"/> for another algorithm.
+    /// </summary>
+    public static bool VerifySignature(string algorithm, ReadOnlyMemory<byte>? parameters, X509Certificate2 signer, ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature)
     {
-        using (var rsa = certificate.GetRSAPrivateKey())
+        var hash = algorithm switch
         {
-            if (rsa is not null)
-            {
-                if (padding is null || padding == RSASignaturePadding.Pkcs1)
-                {
-                    // sha256WithRSAEncryption and the others, with NULL parameters (RFC 4055, 5)
-                    var oid = hashAlgorithm.Name switch
-                    {
-                        "SHA384" => "1.2.840.113549.1.1.12",
-                        "SHA512" => "1.2.840.113549.1.1.13",
-                        _ => "1.2.840.113549.1.1.11",
-                    };
-                    return (EncodeAlgorithm(oid, [0x05, 0x00]), rsa.SignData(data, hashAlgorithm, RSASignaturePadding.Pkcs1));
-                }
+            "1.2.840.113549.1.1.5" or "1.2.840.10045.4.1" => HashAlgorithmName.SHA1,
+            "1.2.840.113549.1.1.11" or "1.2.840.10045.4.3.2" => HashAlgorithmName.SHA256,
+            "1.2.840.113549.1.1.12" or "1.2.840.10045.4.3.3" => HashAlgorithmName.SHA384,
+            "1.2.840.113549.1.1.13" or "1.2.840.10045.4.3.4" => HashAlgorithmName.SHA512,
+            RsaPssOid => ReadPssHashAlgorithm(parameters),
+            _ => (HashAlgorithmName?)null,
+        };
+        if (hash is not { } hashAlgorithm)
+            return false;
 
-                // RSASSA-PSS: MGF1 with the same hash, and a salt of the length of the hash (RFC 4055, 3.1)
-                return (EncodeAlgorithm(RsaPssOid, EncodePssParameters(hashAlgorithm)), rsa.SignData(data, hashAlgorithm, RSASignaturePadding.Pss));
-            }
-        }
-
-        using (var ecdsa = certificate.GetECDsaPrivateKey())
+        try
         {
-            if (ecdsa is not null)
+            if (algorithm.StartsWith("1.2.840.10045.", StringComparison.Ordinal))
             {
-                if (padding is not null)
-                    throw new ArgumentException("A padding of the RSA signatures is set, and the key of the certificate is not an RSA key", parameterName);
-
-                var oid = hashAlgorithm.Name switch
-                {
-                    "SHA384" => "1.2.840.10045.4.3.3",
-                    "SHA512" => "1.2.840.10045.4.3.4",
-                    _ => "1.2.840.10045.4.3.2",
-                };
-                return (EncodeAlgorithm(oid, parameters: null), ecdsa.SignData(data, hashAlgorithm, DSASignatureFormat.Rfc3279DerSequence));
+                using var ecdsa = signer.GetECDsaPublicKey();
+                return ecdsa?.VerifyData(data, signature, hashAlgorithm, DSASignatureFormat.Rfc3279DerSequence) ?? false;
             }
-        }
 
-        throw new ArgumentException("The private key of the certificate is not an RSA or an ECDSA key", parameterName);
+            using var rsa = signer.GetRSAPublicKey();
+            return rsa?.VerifyData(data, signature, hashAlgorithm, algorithm == RsaPssOid ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1) ?? false;
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

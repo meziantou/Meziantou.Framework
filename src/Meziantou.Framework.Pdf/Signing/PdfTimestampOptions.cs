@@ -16,6 +16,19 @@ public sealed class PdfTimestampOptions
     /// <summary>Gets the URL of the RFC 3161 time stamp authority.</summary>
     public Uri TimestampAuthority { get; }
 
+    /// <summary>
+    /// Gets the time stamp authorities asked in order when <see cref="TimestampAuthority"/> does not give a time stamp:
+    /// it cannot be reached, it answers with an error, or its response is not valid.
+    /// </summary>
+    public IList<Uri> FallbackTimestampAuthorities { get; } = [];
+
+    /// <summary>
+    /// Gets a value indicating whether the file is returned without document time stamp when no time stamp authority
+    /// gives one, instead of throwing; <see cref="PdfSignatureResult.TimestampFailures"/> reports the failures. The
+    /// default is <see langword="false"/>.
+    /// </summary>
+    public bool ContinueWithoutTimestamp { get; init; }
+
     /// <summary>Gets the client the time stamp request is sent with; <see langword="null"/> for a client of the library.</summary>
     public HttpClient? HttpClient { get; init; }
 

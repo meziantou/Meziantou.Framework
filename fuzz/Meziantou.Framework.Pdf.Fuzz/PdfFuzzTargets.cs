@@ -179,6 +179,7 @@ public static partial class PdfFuzzTargets
         new("pdf-image-samples", ImageSamples) { Seeds = GetImageSamplesSeeds, Dictionary = ImageTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         .. DocumentTargets,
         .. TextSearchTargets,
+        .. SigningTargets,
     ];
 
     /// <summary>

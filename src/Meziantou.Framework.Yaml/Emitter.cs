@@ -84,8 +84,6 @@ public partial class Emitter : IEmitter
             }
             Position += length;
         }
-
-        public void Cache(int length) { }
     }
 
     private struct AnchorData

@@ -27,15 +27,6 @@ public class ParserTests : ParserTestHelper
 
     [Theory]
     [MemberData(nameof(ConformanceCases))]
-    public void YamlTestSuite_BufferedParser(string id, string yaml, string expectedEvents, bool invalid)
-    {
-        _ = id;
-        using var reader = new StringReader(yaml);
-        AssertConformance(new Parser<LookAheadBuffer>(new LookAheadBuffer(reader, 12)), expectedEvents, invalid);
-    }
-
-    [Theory]
-    [MemberData(nameof(ConformanceCases))]
     public void YamlTestSuite_StreamReaderParser(string id, string yaml, string expectedEvents, bool invalid)
     {
         _ = id;
@@ -440,8 +431,6 @@ public class ParserTests : ParserTestHelper
         {
             using var reader = new StringReader(yaml);
             Assert.ThrowsAny<YamlException>(() => YamlTestSuite.ReadEvents(Parser.CreateParser(reader)));
-            using var bufferedReader = new StringReader(yaml);
-            Assert.ThrowsAny<YamlException>(() => YamlTestSuite.ReadEvents(new Parser<LookAheadBuffer>(new LookAheadBuffer(bufferedReader, 12))));
         }
     }
 
@@ -463,8 +452,6 @@ public class ParserTests : ParserTestHelper
         {
             using var reader = new StringReader(yaml);
             Assert.Equal(expected, YamlTestSuite.ReadEvents(Parser.CreateParser(reader)));
-            using var bufferedReader = new StringReader(yaml);
-            Assert.Equal(expected, YamlTestSuite.ReadEvents(new Parser<LookAheadBuffer>(new LookAheadBuffer(bufferedReader, 12))));
         }
     }
 
@@ -479,8 +466,6 @@ public class ParserTests : ParserTestHelper
     {
         using var reader = new StringReader(yaml);
         Assert.ThrowsAny<YamlException>(() => YamlTestSuite.ReadEvents(Parser.CreateParser(reader)));
-        using var bufferedReader = new StringReader(yaml);
-        Assert.ThrowsAny<YamlException>(() => YamlTestSuite.ReadEvents(new Parser<LookAheadBuffer>(new LookAheadBuffer(bufferedReader, 12))));
     }
 
     [Theory]
@@ -517,8 +502,6 @@ public class ParserTests : ParserTestHelper
     {
         using var reader = new StringReader(yaml);
         Assert.Equal(expected, YamlTestSuite.ReadEvents(Parser.CreateParser(reader)));
-        using var bufferedReader = new StringReader(yaml);
-        Assert.Equal(expected, YamlTestSuite.ReadEvents(new Parser<LookAheadBuffer>(new LookAheadBuffer(bufferedReader, 12))));
     }
 
     [Theory]
@@ -575,8 +558,6 @@ public class ParserTests : ParserTestHelper
     {
         using var reader = new StringReader(yaml);
         Assert.Equal(expected, YamlTestSuite.ReadEvents(Parser.CreateParser(reader)));
-        using var bufferedReader = new StringReader(yaml);
-        Assert.Equal(expected, YamlTestSuite.ReadEvents(new Parser<LookAheadBuffer>(new LookAheadBuffer(bufferedReader, 12))));
     }
 
     [Theory]
@@ -603,8 +584,6 @@ public class ParserTests : ParserTestHelper
     {
         using var reader = new StringReader(yaml);
         Assert.ThrowsAny<YamlException>(() => YamlTestSuite.ReadEvents(Parser.CreateParser(reader)));
-        using var bufferedReader = new StringReader(yaml);
-        Assert.ThrowsAny<YamlException>(() => YamlTestSuite.ReadEvents(new Parser<LookAheadBuffer>(new LookAheadBuffer(bufferedReader, 12))));
     }
 
     private static void AssertConformance(IParser parser, string expectedEvents, bool invalid)

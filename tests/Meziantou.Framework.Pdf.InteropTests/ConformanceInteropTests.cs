@@ -49,22 +49,36 @@ public sealed class ConformanceInteropTests
         Assert.True(known.SequenceEqual(actual, StringComparer.Ordinal), $"veraPDF {VeraPdfTool.Version} {flavour}: the failed rules are not the known failures of '{name}' in verapdf-known-failures.txt\n" + string.Join('\n', failures));
     }
 
-    public static TheoryData<string> ConvertedLevels => ["2b", "2u", "3b", "3u"];
+    public static TheoryData<string> ConvertedLevels => ["1b", "1a", "2b", "2u", "3b", "3u", "4", "4e", "4f"];
 
-    /// <summary>A document that is not PDF/A (standard fonts not embedded, JavaScript, an annotation without appearance, XMP metadata of another schema) converted by PdfDocument.ConvertToPdfA.</summary>
+    /// <summary>
+    /// A document that is not PDF/A (standard fonts not embedded, JavaScript, an annotation without appearance, XMP
+    /// metadata of another schema, an embedded file, and for PDF/A-1 transparency that changes nothing, a 16-bit image,
+    /// an sRGB profile of version 4 and optional content) converted by PdfDocument.ConvertToPdfA.
+    /// </summary>
     [Theory]
     [MemberData(nameof(ConvertedLevels))]
     public async Task ConvertedDocumentsConformToTheirLevels(string flavour)
     {
         var verapdf = await VeraPdfTool.LocateAsync(XunitCancellationToken);
-        var document = PdfDocument.Open(CreateDocumentToConvert());
+        var document = PdfDocument.Open(CreateDocumentToConvert(isPdfA1: flavour[0] == '1'));
         var level = flavour switch
         {
+            "1b" => PdfAConformance.PdfA1B,
+            "1a" => PdfAConformance.PdfA1A,
             "2b" => PdfAConformance.PdfA2B,
             "2u" => PdfAConformance.PdfA2U,
             "3b" => PdfAConformance.PdfA3B,
-            _ => PdfAConformance.PdfA3U,
+            "3u" => PdfAConformance.PdfA3U,
+            "4" => PdfAConformance.PdfA4,
+            "4e" => PdfAConformance.PdfA4E,
+            _ => PdfAConformance.PdfA4F,
         };
+        if (level == PdfAConformance.PdfA1A)
+        {
+            document.AutoTag();
+        }
+
         var result = document.ConvertToPdfA(level);
         Assert.True(result.Succeeded, string.Join('\n', result.Violations));
         var path = Path.Combine(AppContext.BaseDirectory, "InteropOutput", "converted-" + flavour + ".pdf");
@@ -76,7 +90,7 @@ public sealed class ConformanceInteropTests
         Assert.Empty(failures);
     }
 
-    private static byte[] CreateDocumentToConvert()
+    private static byte[] CreateDocumentToConvert(bool isPdfA1)
     {
         var document = new PdfDocument();
         var page = document.Pages.Add(PdfSize.A4);
@@ -97,9 +111,71 @@ public sealed class ConformanceInteropTests
         };
         page.Dictionary.Get<PdfArray>(PdfName.Create("Annots"))!.Add(document.Objects.Add(square));
         document.Catalog[PdfName.Create("OpenAction")] = new PdfDictionary { [PdfName.Create("S")] = PdfName.Create("JavaScript"), [PdfName.Create("JS")] = PdfString.FromText("app.alert('hi')") };
+        document.EmbeddedFiles.Add("data.csv", "Product,Price\nBook,12\n"u8);
+        if (isPdfA1)
+        {
+            AddTransparencyThatChangesNothing(document, page);
+            document.OptionalContent.AddGroup("Layer");
+        }
+
         document.Information.Title = "To convert";
         document.SetXmpMetadata("<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description rdf:about='' xmlns:custom='http://example.com/custom/' custom:id='42'/></rdf:RDF></x:xmpmeta>"u8);
         return document.ToByteArray();
+    }
+
+    /// <summary>
+    /// Adds what PDF/A-1 does not allow and the conversion fixes without changing the page: a transparency group, a
+    /// graphics state with alpha 1 and a list of blend modes that starts with Normal, an image of 16 bits per component
+    /// with an sRGB profile of version 4 and a soft mask that is opaque everywhere.
+    /// </summary>
+    private static void AddTransparencyThatChangesNothing(PdfDocument document, PdfPage page)
+    {
+        page.Dictionary[PdfName.Create("Group")] = new PdfDictionary { [PdfName.Create("S")] = PdfName.Create("Transparency"), [PdfName.Create("CS")] = PdfName.Create("DeviceRGB") };
+        var profile = new PdfStream(new PdfDictionary { [PdfName.Create("N")] = PdfInteger.Get(3) });
+        profile.SetData(Meziantou.Framework.Imaging.Metadata.IccProfile.Srgb.Data.Span);
+        var mask = new PdfStream(new PdfDictionary
+        {
+            [PdfName.Create("Type")] = PdfName.Create("XObject"),
+            [PdfName.Create("Subtype")] = PdfName.Create("Image"),
+            [PdfName.Create("Width")] = PdfInteger.Get(2),
+            [PdfName.Create("Height")] = PdfInteger.Get(2),
+            [PdfName.Create("ColorSpace")] = PdfName.Create("DeviceGray"),
+            [PdfName.Create("BitsPerComponent")] = PdfInteger.Get(8),
+        });
+        mask.SetData([255, 255, 255, 255]);
+        var image = new PdfStream(new PdfDictionary
+        {
+            [PdfName.Create("Type")] = PdfName.Create("XObject"),
+            [PdfName.Create("Subtype")] = PdfName.Create("Image"),
+            [PdfName.Create("Width")] = PdfInteger.Get(2),
+            [PdfName.Create("Height")] = PdfInteger.Get(2),
+            [PdfName.Create("ColorSpace")] = new PdfArray(PdfName.Create("ICCBased"), document.Objects.Add(profile)),
+            [PdfName.Create("BitsPerComponent")] = PdfInteger.Get(16),
+            [PdfName.Create("SMask")] = document.Objects.Add(mask),
+        });
+        image.SetData([255, 255, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255]);
+        var resources = page.Resources!;
+        resources[PdfName.Create("XObject")] = new PdfDictionary { [PdfName.Create("Im9")] = document.Objects.Add(image) };
+        resources[PdfName.Create("ExtGState")] = new PdfDictionary
+        {
+            [PdfName.Create("GS9")] = new PdfDictionary
+            {
+                [PdfName.Create("ca")] = PdfInteger.Get(1),
+                [PdfName.Create("BM")] = new PdfArray(PdfName.Create("Normal"), PdfName.Create("Multiply")),
+            },
+        };
+        var content = new PdfStream();
+        content.SetData("q /GS9 gs 100 0 0 100 300 500 cm /Im9 Do Q"u8);
+        var reference = document.Objects.Add(content);
+        var contentsName = PdfName.Create("Contents");
+        if (page.Dictionary.GetResolved(contentsName) is PdfArray contents)
+        {
+            contents.Add(reference);
+        }
+        else
+        {
+            page.Dictionary[contentsName] = new PdfArray(page.Dictionary[contentsName]!, reference);
+        }
     }
 
     private static PdfDocument CreateDocument(string name)

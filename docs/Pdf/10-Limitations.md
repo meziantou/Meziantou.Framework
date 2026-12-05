@@ -62,9 +62,12 @@ description: What the library does not do, so that you can plan around it.
 
 ## Converting to PDF/A
 
-- [ConvertToPdfA](cref:Meziantou.Framework.Pdf.PdfDocument.ConvertToPdfA) converts to PDF/A-2 and PDF/A-3, levels b and u, and level a for a document
-  that is tagged ([AutoTag](cref:Meziantou.Framework.Pdf.PdfDocument.AutoTag) tags one, from a guess of its layout). It does not convert to PDF/A-1, which
-  has no transparency, or to PDF/A-4.
+- [ConvertToPdfA](cref:Meziantou.Framework.Pdf.PdfDocument.ConvertToPdfA) converts to PDF/A-1, PDF/A-2 and PDF/A-3, levels b and u, level a for a document
+  that is tagged ([AutoTag](cref:Meziantou.Framework.Pdf.PdfDocument.AutoTag) tags one, from a guess of its layout), and to PDF/A-4, PDF/A-4e and PDF/A-4f.
+- It does not flatten transparency: a document whose pages show transparency (opacity, blend modes, soft masks) cannot
+  be converted to PDF/A-1, nor one whose hidden layers would show, whose images are JPEG 2000, or whose font subsets
+  lack the `CharSet` or `CIDSet` PDF/A-1 needs. Convert these to PDF/A-2 or later: see
+  [Converting to PDF/A-1](08-AccessibilityAndArchiving/04-ConvertingToPdfA.md#converting-to-pdfa-1).
 - [AutoTag](cref:Meziantou.Framework.Pdf.PdfDocument.AutoTag) puts a text operator in one element, does not reorder the content, and finds the tables from their
   rules only: see [Tagging existing documents](08-AccessibilityAndArchiving/06-AutoTagging.md#limits).
 - It embeds substitutes for the Latin standard fonts only, and has no CMYK profile: see

@@ -292,6 +292,21 @@ schema), and sets PDF/A-3 (b, unless the document claims another PDF/A-3 level).
 returns the invoice of a document, or `null`.
 
 <!-- ref:../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_AttachElectronicInvoice;format=md-fenced-code-block;dedent=true -->
+```csharp
+var font = PdfFont.Load(fontData);
+var document = new PdfDocument();
+document.Information.Title = "Invoice 2026-001";
+document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Invoice 2026-001", font, 18, 60, 760);
+
+// Embeds factur-x.xml, describes it in the XMP metadata, and saves the document as PDF/A-3b
+document.AttachElectronicInvoice(invoiceXml, PdfElectronicInvoiceProfile.EN16931, new PdfElectronicInvoiceOptions
+{
+    Description = "Factur-X invoice",
+    ModificationDate = new DateTimeOffset(2026, 10, 29, 8, 0, 0, TimeSpan.Zero),
+});
+
+var pdf = document.ToByteArray();
+```
 <!-- endref -->
 
 ## Encrypt a document

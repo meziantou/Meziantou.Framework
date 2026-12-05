@@ -656,6 +656,8 @@ namespace Meziantou.Framework.Pdf
         public void AddHeaderFooter(Meziantou.Framework.Pdf.PdfHeaderFooterOptions options) { }
         public void AddWatermark(string text, Meziantou.Framework.Pdf.PdfWatermarkOptions? options = null) { }
         public int ApplyRedactions(Meziantou.Framework.Pdf.PdfRedactionOptions? options = null) => throw null;
+        public Meziantou.Framework.Pdf.PdfEmbeddedFile AttachElectronicInvoice(System.IO.Stream xml, Meziantou.Framework.Pdf.PdfElectronicInvoiceProfile profile, Meziantou.Framework.Pdf.PdfElectronicInvoiceOptions? options = null) => throw null;
+        public Meziantou.Framework.Pdf.PdfEmbeddedFile AttachElectronicInvoice(System.ReadOnlySpan<byte> xml, Meziantou.Framework.Pdf.PdfElectronicInvoiceProfile profile, Meziantou.Framework.Pdf.PdfElectronicInvoiceOptions? options = null) => throw null;
         public Meziantou.Framework.Pdf.PdfAutoTagResult AutoTag(Meziantou.Framework.Pdf.PdfAutoTagOptions? options = null) => throw null;
         public Meziantou.Framework.Pdf.PdfAConversionResult ConvertToPdfA(Meziantou.Framework.Pdf.PdfAConformance conformance, Meziantou.Framework.Pdf.PdfAConversionOptions? options = null) => throw null;
         public Meziantou.Framework.Pdf.PdfForm CreateForm(Meziantou.Framework.Pdf.PdfRectangle boundingBox, Meziantou.Framework.Pdf.PdfMatrix? matrix = null, Meziantou.Framework.Pdf.PdfTransparencyGroup? group = null) => throw null;
@@ -663,7 +665,10 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfPortfolio CreatePortfolio() => throw null;
         public Meziantou.Framework.Pdf.PdfTilingPattern CreateTilingPattern(Meziantou.Framework.Pdf.PdfRectangle cell, double xStep, double yStep, bool isColored = true, Meziantou.Framework.Pdf.PdfMatrix? matrix = null) => throw null;
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfLayoutPage> ExtractLayout(Meziantou.Framework.Pdf.PdfLayoutOptions? options = null) => throw null;
+        public System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.PdfTextMatch> FindText(System.Text.RegularExpressions.Regex pattern, Meziantou.Framework.Pdf.PdfTextSearchOptions? options = null) => throw null;
+        public System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.PdfTextMatch> FindText(string text, Meziantou.Framework.Pdf.PdfTextSearchOptions? options = null) => throw null;
         public int FlattenAnnotations(Meziantou.Framework.Pdf.PdfAnnotationFlattenOptions? options = null) => throw null;
+        public Meziantou.Framework.Pdf.PdfElectronicInvoice? GetElectronicInvoice() => throw null;
         public byte[]? GetXmpMetadata() => throw null;
         public static Meziantou.Framework.Pdf.PdfDocument Open(System.IO.Stream stream, Meziantou.Framework.Pdf.PdfReadOptions? options = null) => throw null;
         public static Meziantou.Framework.Pdf.PdfDocument Open(System.ReadOnlyMemory<byte> data, Meziantou.Framework.Pdf.PdfReadOptions? options = null) => throw null;
@@ -674,6 +679,9 @@ namespace Meziantou.Framework.Pdf
         public static System.Threading.Tasks.Task<Meziantou.Framework.Pdf.PdfDocument> OpenAsync(System.Net.Http.HttpClient httpClient, System.Uri uri, Meziantou.Framework.Pdf.PdfReadOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static Meziantou.Framework.Pdf.PdfDocument OpenSeekable(System.IO.Stream stream, Meziantou.Framework.Pdf.PdfReadOptions? options = null) => throw null;
         public System.Threading.Tasks.Task PrefetchPageAsync(int pageIndex, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public Meziantou.Framework.Pdf.PdfTextRedactionResult RedactText(System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.PdfTextMatch> matches, Meziantou.Framework.Pdf.PdfRedactionOptions? options = null) => throw null;
+        public Meziantou.Framework.Pdf.PdfTextRedactionResult RedactText(System.Text.RegularExpressions.Regex pattern, Meziantou.Framework.Pdf.PdfTextSearchOptions? searchOptions = null, Meziantou.Framework.Pdf.PdfRedactionOptions? redactionOptions = null) => throw null;
+        public Meziantou.Framework.Pdf.PdfTextRedactionResult RedactText(string text, Meziantou.Framework.Pdf.PdfTextSearchOptions? searchOptions = null, Meziantou.Framework.Pdf.PdfRedactionOptions? redactionOptions = null) => throw null;
         public void RemoveXmpMetadata() { }
         public void Save(System.IO.Stream stream, Meziantou.Framework.Pdf.PdfSaveOptions? options = null) { }
         public void Save(string path, Meziantou.Framework.Pdf.PdfSaveOptions? options = null) { }
@@ -726,6 +734,45 @@ namespace Meziantou.Framework.Pdf
         Simplex = 1,
         DuplexFlipShortEdge = 2,
         DuplexFlipLongEdge = 3,
+    }
+
+    public sealed class PdfElectronicInvoice
+    {
+        public string? ConformanceLevel { get => throw null; }
+        public string? DocumentType { get => throw null; }
+        public Meziantou.Framework.Pdf.PdfEmbeddedFile File { get => throw null; }
+        public string FileName { get => throw null; }
+        public bool IsDeclaredInMetadata { get => throw null; }
+        public Meziantou.Framework.Pdf.PdfElectronicInvoiceProfile? Profile { get => throw null; }
+        public Meziantou.Framework.Pdf.PdfAssociatedFileRelationship Relationship { get => throw null; }
+        public Meziantou.Framework.Pdf.PdfElectronicInvoiceStandard Standard { get => throw null; }
+        public string? Version { get => throw null; }
+        public byte[] GetData() => throw null;
+    }
+
+    public sealed class PdfElectronicInvoiceOptions
+    {
+        public string? Description { get => throw null; init { } }
+        public System.DateTimeOffset? ModificationDate { get => throw null; init { } }
+        public Meziantou.Framework.Pdf.PdfAssociatedFileRelationship Relationship { get => throw null; init { } }
+        public string Version { get => throw null; init { } }
+    }
+
+    public enum PdfElectronicInvoiceProfile
+    {
+        Minimum = 0,
+        BasicWL = 1,
+        Basic = 2,
+        EN16931 = 3,
+        Extended = 4,
+        XRechnung = 5,
+    }
+
+    public enum PdfElectronicInvoiceStandard
+    {
+        FacturX = 0,
+        Zugferd20 = 1,
+        Zugferd10 = 2,
     }
 
     public sealed class PdfEmbeddedFile
@@ -1584,10 +1631,15 @@ namespace Meziantou.Framework.Pdf
         public string ExtractText() => throw null;
         public string ExtractText(Meziantou.Framework.Pdf.PdfTextExtractionOptions? options) => throw null;
         public Meziantou.Framework.Pdf.PdfTextLayout ExtractTextLayout(Meziantou.Framework.Pdf.PdfTextExtractionOptions? options = null) => throw null;
+        public System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.PdfTextMatch> FindText(System.Text.RegularExpressions.Regex pattern, Meziantou.Framework.Pdf.PdfTextSearchOptions? options = null) => throw null;
+        public System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.PdfTextMatch> FindText(string text, Meziantou.Framework.Pdf.PdfTextSearchOptions? options = null) => throw null;
         public int FlattenAnnotations(Meziantou.Framework.Pdf.PdfAnnotationFlattenOptions? options = null) => throw null;
         public byte[] GetContentData() => throw null;
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfImageOccurrence> GetImages() => throw null;
         public Meziantou.Framework.Pdf.PdfRedactionResult Redact(System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.PdfRectangle> areas, Meziantou.Framework.Pdf.PdfRedactionOptions? options = null) => throw null;
+        public Meziantou.Framework.Pdf.PdfTextRedactionResult RedactText(System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.PdfTextMatch> matches, Meziantou.Framework.Pdf.PdfRedactionOptions? options = null) => throw null;
+        public Meziantou.Framework.Pdf.PdfTextRedactionResult RedactText(System.Text.RegularExpressions.Regex pattern, Meziantou.Framework.Pdf.PdfTextSearchOptions? searchOptions = null, Meziantou.Framework.Pdf.PdfRedactionOptions? redactionOptions = null) => throw null;
+        public Meziantou.Framework.Pdf.PdfTextRedactionResult RedactText(string text, Meziantou.Framework.Pdf.PdfTextSearchOptions? searchOptions = null, Meziantou.Framework.Pdf.PdfRedactionOptions? redactionOptions = null) => throw null;
     }
 
     [System.Flags]
@@ -1908,6 +1960,27 @@ namespace Meziantou.Framework.Pdf
 
     public sealed class PdfPushButtonField : Meziantou.Framework.Pdf.PdfFormField
     {
+    }
+
+    public readonly struct PdfQuadrilateral : System.IEquatable<Meziantou.Framework.Pdf.PdfQuadrilateral>
+    {
+        public Meziantou.Framework.Pdf.PdfPoint BottomLeft { get => throw null; init { } }
+        public Meziantou.Framework.Pdf.PdfPoint BottomRight { get => throw null; init { } }
+        public Meziantou.Framework.Pdf.PdfRectangle Bounds { get => throw null; }
+        public Meziantou.Framework.Pdf.PdfPoint TopLeft { get => throw null; init { } }
+        public Meziantou.Framework.Pdf.PdfPoint TopRight { get => throw null; init { } }
+        public PdfQuadrilateral(Meziantou.Framework.Pdf.PdfPoint BottomLeft, Meziantou.Framework.Pdf.PdfPoint BottomRight, Meziantou.Framework.Pdf.PdfPoint TopRight, Meziantou.Framework.Pdf.PdfPoint TopLeft) { }
+        public void Deconstruct(out Meziantou.Framework.Pdf.PdfPoint BottomLeft, out Meziantou.Framework.Pdf.PdfPoint BottomRight, out Meziantou.Framework.Pdf.PdfPoint TopRight, out Meziantou.Framework.Pdf.PdfPoint TopLeft) => throw null;
+        public bool Equals(Meziantou.Framework.Pdf.PdfQuadrilateral other) => throw null;
+        #nullable disable
+        public override bool Equals(object obj) => throw null;
+        #nullable restore
+        public override int GetHashCode() => throw null;
+        #nullable disable
+        public override string ToString() => throw null;
+        #nullable restore
+        public static bool operator ==(Meziantou.Framework.Pdf.PdfQuadrilateral left, Meziantou.Framework.Pdf.PdfQuadrilateral right) => throw null;
+        public static bool operator !=(Meziantou.Framework.Pdf.PdfQuadrilateral left, Meziantou.Framework.Pdf.PdfQuadrilateral right) => throw null;
     }
 
     public sealed class PdfRadioButton : System.IEquatable<Meziantou.Framework.Pdf.PdfRadioButton>
@@ -2512,10 +2585,34 @@ namespace Meziantou.Framework.Pdf
         StrikeOut = 3,
     }
 
+    public sealed class PdfTextMatch
+    {
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfRectangle> Bounds { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfTextGlyph> Glyphs { get => throw null; }
+        public Meziantou.Framework.Pdf.PdfPage Page { get => throw null; }
+        public int PageIndex { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfQuadrilateral> Quadrilaterals { get => throw null; }
+        public System.Text.RegularExpressions.Match? RegexMatch { get => throw null; }
+        public string Text { get => throw null; }
+        public Meziantou.Framework.Pdf.PdfTextMatch? GetGroup(int groupNumber) => throw null;
+        public Meziantou.Framework.Pdf.PdfTextMatch? GetGroup(string groupName) => throw null;
+        public override string ToString() => throw null;
+    }
+
     public enum PdfTextReadingOrder
     {
         Content = 0,
         Layout = 1,
+    }
+
+    public sealed class PdfTextRedactionResult
+    {
+        public bool HasChanges { get => throw null; }
+        public int MatchCount { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfTextMatch> Matches { get => throw null; }
+        public System.Collections.Generic.IReadOnlyDictionary<int, Meziantou.Framework.Pdf.PdfRedactionResult> PageResults { get => throw null; }
+        public int RemovedGlyphCount { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.Objects.PdfReference> FindRetainedResources() => throw null;
     }
 
     public enum PdfTextRenderingMode
@@ -2528,6 +2625,17 @@ namespace Meziantou.Framework.Pdf
         StrokeClip = 5,
         FillStrokeClip = 6,
         Clip = 7,
+    }
+
+    public sealed class PdfTextSearchOptions
+    {
+        public static Meziantou.Framework.Pdf.PdfTextSearchOptions Default { get => throw null; }
+        public bool ExpandLigatures { get => throw null; init { } }
+        public bool IgnoreCase { get => throw null; init { } }
+        public bool IgnoreDiacritics { get => throw null; init { } }
+        public bool JoinHyphenatedWords { get => throw null; init { } }
+        public Meziantou.Framework.Pdf.PdfTextReadingOrder ReadingOrder { get => throw null; init { } }
+        public bool WholeWord { get => throw null; init { } }
     }
 
     public readonly struct PdfTextSegment : System.IEquatable<Meziantou.Framework.Pdf.PdfTextSegment>
@@ -2972,6 +3080,12 @@ namespace Meziantou.Framework.Pdf.Signing
         FormFillingAndAnnotations = 3,
     }
 
+    public abstract class PdfExternalSigner
+    {
+        public static Meziantou.Framework.Pdf.Signing.PdfExternalSigner Create(System.Func<Meziantou.Framework.Pdf.Signing.PdfSignatureRequest, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<byte[]>> sign) => throw null;
+        public abstract System.Threading.Tasks.ValueTask<byte[]> SignAsync(Meziantou.Framework.Pdf.Signing.PdfSignatureRequest request, System.Threading.CancellationToken cancellationToken);
+    }
+
     public sealed class PdfFieldLock
     {
         public Meziantou.Framework.Pdf.Signing.PdfFieldLockAction Action { get => throw null; }
@@ -3005,6 +3119,30 @@ namespace Meziantou.Framework.Pdf.Signing
         Other = 5,
     }
 
+    public sealed class PdfPreparedSignature
+    {
+        public bool ContinueWithoutTimestamp { get => throw null; }
+        public Meziantou.Framework.Pdf.Signing.PdfSignatureRequest Request { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<System.Uri> TimestampAuthorities { get => throw null; }
+        public byte[] Export() => throw null;
+        public static Meziantou.Framework.Pdf.Signing.PdfPreparedSignature Import(System.ReadOnlySpan<byte> state) => throw null;
+    }
+
+    public enum PdfRevocationStatus
+    {
+        NotChecked = 0,
+        Good = 1,
+        Revoked = 2,
+        Unknown = 3,
+    }
+
+    public enum PdfSignatureAlgorithm
+    {
+        RsaPkcs1 = 0,
+        RsaPss = 1,
+        Ecdsa = 2,
+    }
+
     public sealed class PdfSignatureAppearance
     {
         public System.Action<Meziantou.Framework.Pdf.PdfContentBuilder>? Draw { get => throw null; init { } }
@@ -3023,24 +3161,41 @@ namespace Meziantou.Framework.Pdf.Signing
         public System.Security.Cryptography.X509Certificates.X509Certificate2? Certificate { get => throw null; }
         public System.Security.Cryptography.X509Certificates.X509Certificate2Collection Certificates { get => throw null; }
         public Meziantou.Framework.Pdf.Signing.PdfCertificationLevel? CertificationLevel { get => throw null; }
+        public System.Security.Cryptography.X509Certificates.X509ChainStatusFlags? ChainStatus { get => throw null; }
         public string? ContactInfo { get => throw null; }
         public bool CoversWholeDocument { get => throw null; }
         public string? Error { get => throw null; }
         public Meziantou.Framework.Pdf.Signing.PdfFieldLock? FieldLock { get => throw null; }
         public string FieldName { get => throw null; }
+        public bool HasWeakAlgorithms { get => throw null; }
         public bool IsDocumentIntact { get => throw null; }
         public bool IsDocumentTimestamp { get => throw null; }
         public bool IsSignatureValid { get => throw null; }
         public bool? IsSigningCertificateValid { get => throw null; }
+        public bool? IsTimestampTrusted { get => throw null; }
         public bool? IsTimestampValid { get => throw null; }
+        public bool? IsTrusted { get => throw null; }
         public bool IsValid { get => throw null; }
+        public Meziantou.Framework.Pdf.Signing.PdfSignatureLevel Level { get => throw null; }
         public string? Location { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.Signing.PdfModification> Modifications { get => throw null; }
         public string? Reason { get => throw null; }
+        public Meziantou.Framework.Pdf.Signing.PdfRevocationStatus RevocationStatus { get => throw null; }
         public string? SignerName { get => throw null; }
         public System.DateTimeOffset? SigningTime { get => throw null; }
         public string? SubFilter { get => throw null; }
         public System.DateTimeOffset? TimestampTime { get => throw null; }
+        public System.DateTimeOffset? ValidationTime { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<string> WeakAlgorithms { get => throw null; }
+    }
+
+    public enum PdfSignatureLevel
+    {
+        None = 0,
+        BaselineB = 1,
+        BaselineT = 2,
+        BaselineLT = 3,
+        BaselineLTA = 4,
     }
 
     public sealed class PdfSignatureOptions
@@ -3050,6 +3205,9 @@ namespace Meziantou.Framework.Pdf.Signing
         public System.Security.Cryptography.X509Certificates.X509Certificate2Collection Certificates { get => throw null; }
         public Meziantou.Framework.Pdf.Signing.PdfCertificationLevel? Certification { get => throw null; init { } }
         public string? ContactInfo { get => throw null; init { } }
+        public bool ContinueWithoutTimestamp { get => throw null; init { } }
+        public Meziantou.Framework.Pdf.Signing.PdfExternalSigner? ExternalSigner { get => throw null; }
+        public System.Collections.Generic.IList<System.Uri> FallbackTimestampAuthorities { get => throw null; }
         public Meziantou.Framework.Pdf.Signing.PdfFieldLock? FieldLock { get => throw null; init { } }
         public string? FieldName { get => throw null; init { } }
         public System.Security.Cryptography.HashAlgorithmName HashAlgorithm { get => throw null; init { } }
@@ -3062,12 +3220,41 @@ namespace Meziantou.Framework.Pdf.Signing
         public System.DateTimeOffset? SigningTime { get => throw null; init { } }
         public System.Uri? TimestampAuthority { get => throw null; init { } }
         public PdfSignatureOptions(System.Security.Cryptography.X509Certificates.X509Certificate2 certificate) { }
+        public PdfSignatureOptions(System.Security.Cryptography.X509Certificates.X509Certificate2 certificate, Meziantou.Framework.Pdf.Signing.PdfExternalSigner externalSigner) { }
+    }
+
+    public sealed class PdfSignatureRequest
+    {
+        public System.Security.Cryptography.X509Certificates.X509Certificate2 Certificate { get => throw null; }
+        public System.ReadOnlyMemory<byte> Data { get => throw null; }
+        public System.ReadOnlyMemory<byte> Hash { get => throw null; }
+        public System.Security.Cryptography.HashAlgorithmName HashAlgorithm { get => throw null; }
+        public System.Security.Cryptography.RSASignaturePadding? RsaSignaturePadding { get => throw null; }
+        public Meziantou.Framework.Pdf.Signing.PdfSignatureAlgorithm SignatureAlgorithm { get => throw null; }
+    }
+
+    public sealed class PdfSignatureResult
+    {
+        public byte[] File { get => throw null; }
+        public bool IsTimestamped { get => throw null; }
+        public System.Uri? TimestampAuthority { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.Signing.PdfTimestampFailure> TimestampFailures { get => throw null; }
+    }
+
+    public sealed class PdfSignatureVerificationOptions
+    {
+        public bool CheckRevocationOnline { get => throw null; init { } }
+        public System.Security.Cryptography.X509Certificates.X509Certificate2Collection ExtraCertificates { get => throw null; }
+        public System.Security.Cryptography.X509Certificates.X509ChainTrustMode TrustMode { get => throw null; init { } }
+        public System.Security.Cryptography.X509Certificates.X509Certificate2Collection TrustedRoots { get => throw null; }
+        public System.DateTimeOffset? VerificationTime { get => throw null; init { } }
     }
 
     public static class PdfSignatureVerifier
     {
         public static Meziantou.Framework.Pdf.Signing.PdfValidationData GetValidationData(byte[] file, Meziantou.Framework.Pdf.PdfReadOptions? options = null) => throw null;
         public static System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.Signing.PdfSignatureInfo> Verify(byte[] file, Meziantou.Framework.Pdf.PdfReadOptions? options = null) => throw null;
+        public static System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.Signing.PdfSignatureInfo> Verify(byte[] file, Meziantou.Framework.Pdf.PdfReadOptions? options, Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions verificationOptions) => throw null;
     }
 
     public static class PdfSigner
@@ -3075,13 +3262,26 @@ namespace Meziantou.Framework.Pdf.Signing
         public static byte[] AddValidationData(Meziantou.Framework.Pdf.PdfDocument document, Meziantou.Framework.Pdf.Signing.PdfValidationData validationData) => throw null;
         public static byte[] AddValidationData(Meziantou.Framework.Pdf.PdfDocument document, Meziantou.Framework.Pdf.Signing.PdfValidationDataOptions options) => throw null;
         public static System.Threading.Tasks.Task<byte[]> AddValidationDataAsync(Meziantou.Framework.Pdf.PdfDocument document, Meziantou.Framework.Pdf.Signing.PdfValidationDataOptions options, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static byte[] CompleteSignature(Meziantou.Framework.Pdf.Signing.PdfPreparedSignature prepared, System.ReadOnlySpan<byte> signatureValue) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Pdf.Signing.PdfSignatureResult> CompleteSignatureAsync(Meziantou.Framework.Pdf.Signing.PdfPreparedSignature prepared, System.ReadOnlyMemory<byte> signatureValue, System.Net.Http.HttpClient? httpClient = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static Meziantou.Framework.Pdf.Signing.PdfPreparedSignature PrepareSignature(Meziantou.Framework.Pdf.PdfDocument document, Meziantou.Framework.Pdf.Signing.PdfSignatureOptions options) => throw null;
         public static byte[] Sign(Meziantou.Framework.Pdf.PdfDocument document, Meziantou.Framework.Pdf.Signing.PdfSignatureOptions options) => throw null;
         public static System.Threading.Tasks.Task<byte[]> SignAsync(Meziantou.Framework.Pdf.PdfDocument document, Meziantou.Framework.Pdf.Signing.PdfSignatureOptions options, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Pdf.Signing.PdfSignatureResult> SignWithResultAsync(Meziantou.Framework.Pdf.PdfDocument document, Meziantou.Framework.Pdf.Signing.PdfSignatureOptions options, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static System.Threading.Tasks.Task<byte[]> TimestampAsync(Meziantou.Framework.Pdf.PdfDocument document, Meziantou.Framework.Pdf.Signing.PdfTimestampOptions options, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Pdf.Signing.PdfSignatureResult> TimestampWithResultAsync(Meziantou.Framework.Pdf.PdfDocument document, Meziantou.Framework.Pdf.Signing.PdfTimestampOptions options, System.Threading.CancellationToken cancellationToken = default) => throw null;
+    }
+
+    public sealed class PdfTimestampFailure
+    {
+        public System.Uri Authority { get => throw null; }
+        public System.Exception Exception { get => throw null; }
     }
 
     public sealed class PdfTimestampOptions
     {
+        public bool ContinueWithoutTimestamp { get => throw null; init { } }
+        public System.Collections.Generic.IList<System.Uri> FallbackTimestampAuthorities { get => throw null; }
         public string? FieldName { get => throw null; init { } }
         public System.Security.Cryptography.HashAlgorithmName HashAlgorithm { get => throw null; init { } }
         public System.Net.Http.HttpClient? HttpClient { get => throw null; init { } }

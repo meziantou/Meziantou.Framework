@@ -9,6 +9,21 @@ and later (Germany) are the same specification; XRechnung is one of its profiles
 [AttachElectronicInvoice](cref:Meziantou.Framework.Pdf.PdfDocument.AttachElectronicInvoice) turns a document into one:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_AttachElectronicInvoice;format=md-fenced-code-block;dedent=true -->
+```csharp
+var font = PdfFont.Load(fontData);
+var document = new PdfDocument();
+document.Information.Title = "Invoice 2026-001";
+document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Invoice 2026-001", font, 18, 60, 760);
+
+// Embeds factur-x.xml, describes it in the XMP metadata, and saves the document as PDF/A-3b
+document.AttachElectronicInvoice(invoiceXml, PdfElectronicInvoiceProfile.EN16931, new PdfElectronicInvoiceOptions
+{
+    Description = "Factur-X invoice",
+    ModificationDate = new DateTimeOffset(2026, 10, 29, 8, 0, 0, TimeSpan.Zero),
+});
+
+var pdf = document.ToByteArray();
+```
 <!-- endref -->
 
 The method:
@@ -75,6 +90,15 @@ which would lose the description of the invoice.
 document, or `null` when it has none:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_ReadElectronicInvoice;format=md-fenced-code-block;dedent=true -->
+```csharp
+var read = PdfDocument.Open(file);
+
+// null when the document carries no invoice. The profile comes from the XMP metadata, or from the XML when the
+// metadata does not describe the invoice
+var invoice = read.GetElectronicInvoice();
+var profile = invoice?.Profile;
+var xml = invoice?.GetData();
+```
 <!-- endref -->
 
 The documents of other producers do not all follow the specification to the letter, so the method:

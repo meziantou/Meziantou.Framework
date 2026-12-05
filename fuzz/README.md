@@ -16,7 +16,9 @@ and the Pdf fuzz tests. Several campaigns run each night at 3:00 (Toronto time):
 with the fewest, and an option of the `component` input (`Meziantou.Framework.Fuzzing.Tests` checks both). A project with
 more than 30 targets sets `shards` in its row, so that each job fits in its time limit (a test checks it too). `eng/run-fuzz.ps1` (SharpFuzz) and `eng/run-fuzz-tests.ps1`
 (fuzz test projects) write a `result.json` and a `failure.md` file for each target under `artifacts/fuzz/results`, and
-`eng/report-fuzz-failures.ps1` opens an issue for each failed target, labeled with the component of the project.
+`eng/report-fuzz-failures.ps1` opens an issue for each failed target, labeled with the component of the project. A
+failed target is a finding, not an error: the run succeeds once its issues are open. It fails only on an error of the
+campaign itself (a build error, an error of the tools, a job timeout) or of the report.
 
 ## SharpFuzz projects
 

@@ -14,7 +14,9 @@ reports (a test host killed by the hang dump, a crash).
 The minimized inputs are written to the directory of the ArtifactsVariable environment variable (OutputDirectory/inputs
 by default). Reads <SettingsPrefix>_SEED and <SettingsPrefix>_DURATION_SECONDS from the environment.
 
-Exits with code 1 when the campaign fails.
+The failed tests and a crash of the test host are findings, reported by their results: the script exits with code 0,
+so that the campaign succeeds once eng/report-fuzz-failures.ps1 opened their issues. It exits with code 1 only when
+the tests could not be built or run.
 #>
 param(
     [string]$Project = 'fuzz/Meziantou.Framework.Imaging.FuzzTests',
@@ -244,7 +246,7 @@ foreach ($testName in $failures.Keys) {
     [void]$body.AppendLine()
     [void]$body.AppendLine("Once fixed, commit the minimized input under ``$Project/FuzzRegressions`` (see ``regressions.json``).")
     Write-Result -Target $testName -Failed $true -Seconds $elapsed -Failure $body.ToString()
-    Write-Host "::error::$testName failed"
+    Write-Host "::warning::$testName failed"
 }
 
 # A test host killed by the hang dump leaves no failed test (and maybe no report) behind
@@ -256,6 +258,6 @@ if ($env:GITHUB_STEP_SUMMARY) {
     "- ``$campaignTarget``: $status in $elapsed s" >> $env:GITHUB_STEP_SUMMARY
 }
 
-if ($exitCode -ne 0) {
-    exit 1
-}
+# The exit code of dotnet test would otherwise be the exit code of the step (GitHub Actions ends a pwsh step with
+# exit $LASTEXITCODE)
+exit 0

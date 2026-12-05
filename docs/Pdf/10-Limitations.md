@@ -54,8 +54,17 @@ description: What the library does not do, so that you can plan around it.
   the other rules of the level: validate the documents with veraPDF.
 - A visible signature is a new signature field: an existing signature field that is not signed yet keeps its widget,
   and the library does not draw an appearance for it.
-- The verification of a signature does not decide whether the signer is trusted: the application builds the certificate
-  chain.
+- The trust checks of the verification ([Check the trust](07-Security/04-DigitalSignatures.md#check-the-trust)) build
+  the certificate chains with the platform and check the revocation with the OCSP responses and the full revocation
+  lists of the document: the delta and indirect revocation lists, the distribution points of a list, the revocation of
+  the OCSP responders, the key usages of the certificates and the signature policies are not checked. Without
+  [CheckRevocationOnline](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.CheckRevocationOnline), nothing is downloaded; online, the system checks the revocation at the current time.
+- The PAdES level of a signature is computed from the structure of the document: B-LT needs the chains and the
+  revocation evidence of the signer and of the time stamp authority of the signature in the document security store,
+  whether or not the evidence is valid; B-LTA needs a valid document time stamp that covers such a store.
+- A key outside the process ([Sign with a key outside the process](07-Security/04-DigitalSignatures.md#sign-with-a-key-outside-the-process))
+  signs with RSA and the PKCS #1 v1.5 or PSS padding (a salt of the length of the digest), or with ECDSA. DSA and EdDSA
+  keys are not supported, here or with a private key.
 - The writer encrypts the embedded files with the method of the other streams.
 - A linearized file cannot be encrypted, has no object streams, and its objects are serialized twice above 64 MB. It has no
   thumbnail hint table: the thumbnails of the pages, if any, are counted with the objects of their pages.

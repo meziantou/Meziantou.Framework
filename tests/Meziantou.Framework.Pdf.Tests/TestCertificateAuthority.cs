@@ -56,6 +56,12 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
 
         RootCrl = new CertificateRevocationListBuilder().Build(_rootWithKey, BigInteger.One, now.AddDays(7), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, now);
         IntermediateCrl = new CertificateRevocationListBuilder().Build(_intermediateWithKey, BigInteger.One, now.AddDays(7), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, now);
+
+        // The signer was revoked an hour ago
+        RevocationTime = now.AddHours(-1);
+        var revokedBuilder = new CertificateRevocationListBuilder();
+        revokedBuilder.AddEntry(Signer.SerialNumberBytes.Span, RevocationTime, X509RevocationReason.KeyCompromise);
+        IntermediateCrlWithRevokedSigner = revokedBuilder.Build(_intermediateWithKey, new BigInteger(2), now.AddDays(7), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, now);
     }
 
     public X509Certificate2 Root { get; }
@@ -70,6 +76,15 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
     public byte[] RootCrl { get; }
 
     public byte[] IntermediateCrl { get; }
+
+    /// <summary>Gets the revocation list of the intermediate authority that revokes the signer at <see cref="RevocationTime"/>.</summary>
+    public byte[] IntermediateCrlWithRevokedSigner { get; }
+
+    /// <summary>Gets the time the signer is revoked at when <see cref="SignerRevoked"/> is set.</summary>
+    public DateTimeOffset RevocationTime { get; }
+
+    /// <summary>Gets or sets a value indicating whether the OCSP responses and the revocation list of the intermediate authority revoke the signer.</summary>
+    public bool SignerRevoked { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the responder answers with an HTTP error.</summary>
     public bool FailOcsp { get; set; }
@@ -101,7 +116,7 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
                 return Ok(Intermediate.RawData);
 
             if (uri == RootCrlUri || uri == IntermediateCrlUri)
-                return FailCrls ? new HttpResponseMessage(HttpStatusCode.NotFound) : Ok(uri == RootCrlUri ? RootCrl : IntermediateCrl);
+                return FailCrls ? new HttpResponseMessage(HttpStatusCode.NotFound) : Ok(uri == RootCrlUri ? RootCrl : SignerRevoked ? IntermediateCrlWithRevokedSigner : IntermediateCrl);
         }
 
         return new HttpResponseMessage(HttpStatusCode.NotFound);
@@ -109,7 +124,10 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
         static HttpResponseMessage Ok(byte[] data) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(data) };
     }
 
-    /// <summary>A successful basic OCSP response (RFC 6960, 4.2.1) that the certificate of the request is good, signed by the delegated responder.</summary>
+    /// <summary>
+    /// A successful basic OCSP response (RFC 6960, 4.2.1) that the certificate of the request is good, or revoked when it
+    /// is the signer and <see cref="SignerRevoked"/> is set, signed by the delegated responder, valid for a week.
+    /// </summary>
     private byte[] CreateOcspResponse(byte[] request)
     {
         // OCSPRequest > TBSRequest > requestList > Request > reqCert
@@ -133,8 +151,28 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
             using (responseData.PushSequence())
             {
                 responseData.WriteEncodedValue(certificateId);
-                responseData.WriteNull(new Asn1Tag(TagClass.ContextSpecific, 0));
+                if (SignerRevoked && LastOcspCertificateId.Value.SerialNumber.AsSpan().SequenceEqual(Signer.SerialNumberBytes.Span))
+                {
+                    // revoked [1] IMPLICIT RevokedInfo { revocationTime, revocationReason [0] EXPLICIT keyCompromise }
+                    using (responseData.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 1, isConstructed: true)))
+                    {
+                        responseData.WriteGeneralizedTime(RevocationTime, omitFractionalSeconds: true);
+                        using (responseData.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true)))
+                        {
+                            responseData.WriteEnumeratedValue(X509RevocationReason.KeyCompromise);
+                        }
+                    }
+                }
+                else
+                {
+                    responseData.WriteNull(new Asn1Tag(TagClass.ContextSpecific, 0));
+                }
+
                 responseData.WriteGeneralizedTime(now, omitFractionalSeconds: true);
+                using (responseData.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true)))
+                {
+                    responseData.WriteGeneralizedTime(now.AddDays(7), omitFractionalSeconds: true);
+                }
             }
         }
 

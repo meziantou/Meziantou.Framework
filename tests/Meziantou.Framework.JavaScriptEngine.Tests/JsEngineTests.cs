@@ -2669,6 +2669,31 @@ public sealed class JsEngineTests
     }
 
     [Fact]
+    public void Module_TopLevelAwaitInEndlessLoopIsBoundedByExecutionScope()
+    {
+        // Each iteration resumes the module in a new job, and each job is an entry with its own limits: only an execution
+        // scope bounds the drain of the jobs (fuzz regression: the drain ran forever). The timeout is a safety net
+        using var engine = new JsEngine(new JsEngineOptions { MaxStatements = 10_000 });
+        var realm = engine.CreateRealm();
+        var module = realm.ParseModule("[]\n0\ndo\n-await\n-`0`/`0`\n-[]\v\nwhile (1 )i\nn", "main.js");
+        module.LoadRequestedModules();
+        engine.RunJobs();
+        module.Link();
+        var evaluation = module.Evaluate().AsObject();
+        Assert.Equal(JsModuleStatus.EvaluatingAsync, module.Status);
+
+        var exception = Assert.Throws<JsTerminationException>(() =>
+        {
+            using var scope = engine.EnterExecutionScope(new JsExecutionLimits { Timeout = TimeSpan.FromSeconds(10) });
+            engine.RunJobs();
+        });
+        Assert.Equal(JsTerminationReason.StatementLimit, exception.Reason);
+        Assert.True(module.HasEvaluationError);
+        Assert.True(evaluation.TryGetPromiseState(out var state, out _, out _));
+        Assert.Equal(JsPromiseState.Rejected, state);
+    }
+
+    [Fact]
     public void HostException_ClosesTheGenerator()
     {
         using var engine = new JsEngine();

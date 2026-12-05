@@ -51,7 +51,7 @@ public static partial class JavaScriptEngineFuzzTargets
 
         var result = JsValue.Undefined;
         Run(() => result = realm.Execute(code, "binding.js"));
-        Run(engine.RunJobs);
+        Run(() => RunJobs(engine));
 
         using (engine.Enter())
         {

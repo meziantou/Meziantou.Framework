@@ -249,16 +249,20 @@ internal sealed partial class AvifDecoder
                 long top = node.Offsets[i].Y;
                 using var input = RenderNode(structure, node.Inputs[i], max, applyOperations: true);
 
-                // The part of the layer that is on the canvas
-                var firstX = (int)Math.Max(0, -left);
-                var firstY = (int)Math.Max(0, -top);
-                var lastX = (int)Math.Min(input.Width, size.Width - left);
-                var lastY = (int)Math.Min(input.Height, size.Height - top);
-                for (var y = firstY; y < lastY; y++)
+                // The part of the layer that is on the canvas, computed in long: an offset can be -2^31, whose opposite is
+                // not an int. A layer outside the canvas draws nothing
+                var firstX = Math.Max(0, -left);
+                var firstY = Math.Max(0, -top);
+                var lastX = Math.Min(input.Width, size.Width - left);
+                var lastY = Math.Min(input.Height, size.Height - top);
+                if (firstX >= lastX || firstY >= lastY)
+                    continue;
+
+                for (var y = (int)firstY; y < lastY; y++)
                 {
                     var source = input.GetRow(y);
                     var destination = surface.GetRow((int)(top + y));
-                    for (var x = firstX; x < lastX; x++)
+                    for (var x = (int)firstX; x < lastX; x++)
                     {
                         BlendOver(source.Slice(4 * x, 4), destination.Slice((int)(4 * (left + x)), 4), max);
                     }

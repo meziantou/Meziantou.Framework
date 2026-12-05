@@ -148,6 +148,9 @@ public static partial class ImagingFuzzTargets
         yield return new FuzzSeed("primaries-ra-xyze", CreatePrimaries("0.6400 0.3300 0.2900 0.6000 0.1500 0.0600 0.3333 0.3333"));
         yield return new FuzzSeed("primaries-ap0", CreatePrimaries("7.347e-1 .2653 0 1 0.0001 -0.077 0.321681234567 0.33767"));
 
+        // Windows line ends: the carriage returns are part of the line ends
+        yield return new FuzzSeed("crlf", (byte[])[.. "#?RGBE\r\nFORMAT=32-bit_rle_rgbe\r\nEXPOSURE=2\r\n\r\n-Y 1 +X 2\r\n"u8, 128, 64, 32, 129, 13, 10, 13, 130]);
+
         static byte[] CreatePrimaries(string primaries) => [.. Encoding.ASCII.GetBytes($"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\nPRIMARIES={primaries}\n\n-Y 1 +X 1\n"), 128, 64, 32, 129];
     }
 }

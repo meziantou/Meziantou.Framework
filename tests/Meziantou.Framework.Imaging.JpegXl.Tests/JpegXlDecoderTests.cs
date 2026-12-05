@@ -2030,6 +2030,53 @@ public sealed class JpegXlDecoderTests
         Assert.Equal(1f, result[0]);
     }
 
+    [Theory]
+    [InlineData(JpegXlExtraChannelInfo.TypeNonOptional, true)]
+    [InlineData(7, false)]
+    [InlineData(14, false)]
+    [InlineData(17, false)]
+    public void AnExtraChannelOfAnUnknownKindIsUnsupportedAndAReservedTypeIsInvalid(int type, bool isUnsupported)
+    {
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(AnExtraChannelOfAnUnknownKindIsUnsupportedAndAReservedTypeIsInvalid));
+        using var writer = new LsbBitWriter(scope);
+
+        // An 8x8 image with one 8-bit extra channel of the type under test
+        writer.WriteBits(0x0AFF, 16);
+        writer.WriteBool(true);
+        writer.WriteBits(0, 5);
+        writer.WriteBits(0, 3);
+        writer.WriteBits(0, 5);
+        writer.WriteBool(false);
+        writer.WriteBool(false);
+        writer.WriteBool(false);
+        writer.WriteU32(8, 8, 0, 10, 0, 12, 0, 1, 6);
+        writer.WriteBool(false);
+        writer.WriteU32(1, 0, 0, 1, 0, 2, 4, 1, 12);
+        writer.WriteBool(false);
+        writer.WriteEnum(type);
+        writer.WriteBool(false);
+        writer.WriteU32(8, 8, 0, 10, 0, 12, 0, 1, 6);
+        writer.WriteU32(0, 0, 0, 3, 0, 4, 0, 1, 3);
+        writer.WriteU32(0, 0, 0, 0, 4, 16, 5, 48, 10);
+        writer.WriteBool(false);
+        writer.WriteBool(false);
+        writer.WriteBool(true);
+        writer.WriteU64(0);
+        writer.WriteBool(true);
+        writer.ZeroPadToByte();
+        writer.Finish();
+        var data = writer.WrittenSpan.ToArray();
+
+        if (isUnsupported)
+        {
+            Assert.Equal("JPEG XL non-optional extra channel", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(data)).Feature);
+        }
+        else
+        {
+            Assert.Contains("does not define", Assert.Throws<InvalidImageContentException>(() => Image.Identify(data)).Message, StringComparison.Ordinal);
+        }
+    }
+
     /// <summary>
     /// A frame is blended over the one below with the second alpha channel of the image, which the feature policy ignores:
     /// that channel can be stored as floating-point numbers or as 31-bit integers, and it weights the colors by 0.25.

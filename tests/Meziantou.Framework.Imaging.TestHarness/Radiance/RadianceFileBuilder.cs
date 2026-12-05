@@ -29,6 +29,9 @@ public sealed class RadianceFileBuilder
     /// <summary>Gets or sets bytes written after the last scanline.</summary>
     public ReadOnlyMemory<byte> Trailer { get; set; }
 
+    /// <summary>Gets or sets the end of the header lines and of the resolution string: a line feed by default.</summary>
+    public string LineEnd { get; set; } = "\n";
+
     /// <summary>
     /// Creates the builder of a picture from its pixels in the standard orientation (rows from the top, left to right),
     /// stored in a scan order with one scanline encoding.
@@ -233,13 +236,13 @@ public sealed class RadianceFileBuilder
     {
         using var output = new MemoryStream();
         var header = new StringBuilder();
-        header.Append(Signature).Append('\n');
+        header.Append(Signature).Append(LineEnd);
         foreach (var line in HeaderLines)
         {
-            header.Append(line).Append('\n');
+            header.Append(line).Append(LineEnd);
         }
 
-        header.Append('\n').Append(Resolution).Append('\n');
+        header.Append(LineEnd).Append(Resolution).Append(LineEnd);
         var bytes = Encoding.UTF8.GetBytes(header.ToString());
         output.Write(bytes);
         foreach (var scanline in Scanlines)

@@ -51,6 +51,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// with its first byte only, once the frame is complete (<see cref="IsFrameComplete"/>). The walk then ends the last scan
 /// (<see cref="JpegDecodeObserver.OnScanEndAtEndOfInput"/>, which checks that it has all its MCUs) and the image as at
 /// EOI. libjpeg-turbo, FFmpeg and Apple ImageIO decode such a file to the pixels of the file with its EOI marker.
+/// Bytes between two segments that do not start a marker are skipped up to the next 0xFF byte, as libjpeg-turbo does
+/// (strict decoding rejects them: ITU-T T.81, B.1.1.2, has every segment start with a marker).
 /// </para>
 /// </remarks>
 internal sealed class JpegStructureParser : ImageParser<ImageInfo>
@@ -228,7 +230,9 @@ internal sealed class JpegStructureParser : ImageParser<ImageInfo>
             if (Components.Count == 4)
                 return AdobeTransform is null or 0 ? ImageColorModel.Cmyk : ImageColorModel.Ycck;
 
-            if (AdobeTransform is { } transform)
+            // JFIF implies YCbCr: the Adobe transform is read only without a JFIF segment, as libjpeg-turbo does
+            // (default_decompress_parms)
+            if (AdobeTransform is { } transform && !HasJfif)
                 return transform == 0 ? ImageColorModel.Rgb : ImageColorModel.YCbCr;
 
             // T.87 defines no color transform: the components of a JPEG-LS file are the samples, which is what its
@@ -282,6 +286,15 @@ internal sealed class JpegStructureParser : ImageParser<ImageInfo>
                         consumed += remaining.Length;
                         OnEndOfImage();
                         return ParseStatus.Complete;
+                    }
+
+                    if (remaining[0] != 0xFF && _lenient)
+                    {
+                        // Lenient decoding: bytes between segments are skipped up to the next marker, as libjpeg-turbo
+                        // does (next_marker, "extraneous bytes before marker")
+                        var next = remaining.IndexOf((byte)0xFF);
+                        consumed += next < 0 ? remaining.Length : next;
+                        break;
                     }
 
                     if (remaining[0] != 0xFF)

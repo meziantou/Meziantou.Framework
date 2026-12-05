@@ -105,9 +105,9 @@ public static partial class ImagingFuzzTargets
     /// <summary>Gets the targets of the decoders: a method, since the static fields of partial files are initialized in no particular order.</summary>
     private static FuzzTarget[] GetDecoderTargets() =>
     [
-        Decoder("imaging-png", [ImageFormat.Png], PngDecoderTokens, "png"),
+        Decoder("imaging-png", [ImageFormat.Png], PngDecoderTokens, "png", GetPngDecoderSeeds),
         Decoder("imaging-gif", [ImageFormat.Gif], GifDecoderTokens, "gif"),
-        Decoder("imaging-jpeg", [ImageFormat.Jpeg], JpegDecoderTokens, "jpeg"),
+        Decoder("imaging-jpeg", [ImageFormat.Jpeg], JpegDecoderTokens, "jpeg", GetJpegDecoderSeeds),
         Decoder("imaging-webp", [ImageFormat.WebP], WebPDecoderTokens, "webp"),
         Decoder("imaging-qoi", [ImageFormat.Qoi], SmallFormatDecoderTokens, "qoi"),
         Decoder("imaging-bmp", [ImageFormat.Bmp], SmallFormatDecoderTokens, "bmp"),
@@ -181,6 +181,46 @@ public static partial class ImagingFuzzTargets
         yield return SaveSeed("pages-packbits-bigtiff", collection, new TiffEncoder { Compression = TiffCompression.PackBits, BigTiff = true });
     }
 
+    private static IEnumerable<FuzzSeed> GetPngDecoderSeeds()
+    {
+        // Color keys whose bits above the bit depth are set: decoders mask them (PNG specification, section 11.3.1.1)
+        using var gray = Image.ImportPixelBytes<Gray8>([0, 128, 255], 3, 1);
+        yield return new FuzzSeed("trns-gray-high-bits", InsertPngChunk(Save(gray, new PngEncoder()), "tRNS"u8, [0xFF, 0xFF]));
+        using var rgb = Image.ImportPixelBytes<Rgb24>([0, 0, 0, 1, 2, 3], 2, 1);
+        yield return new FuzzSeed("trns-rgb-high-bits", InsertPngChunk(Save(rgb, new PngEncoder()), "tRNS"u8, [0x01, 0x00, 0x00, 0x00, 0x00, 0x00]));
+
+        // A chunk after IHDR (the signature and IHDR are 33 bytes)
+        static byte[] InsertPngChunk(byte[] png, ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
+        {
+            var chunk = new System.Buffers.ArrayBufferWriter<byte>();
+            Internals.PngChunkWriter.Write(chunk, System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(type), data);
+            return [.. png.AsSpan(0, 33), .. chunk.WrittenSpan, .. png.AsSpan(33)];
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetJpegDecoderSeeds()
+    {
+        using var image = CreateDecoderSeedImage<Rgb24>(16, 16, 22);
+        var jpeg = Save(image, new JpegEncoder());
+
+        // JFIF and an Adobe segment of transform 0: JFIF implies YCbCr, as libjpeg-turbo reads them
+        yield return new FuzzSeed("jfif-adobe-transform-0", InsertAfterFirstSegment(jpeg, [0xFF, 0xEE, 0, 14, .. "Adobe"u8, 0, 100, 0, 0, 0, 0, 0]));
+
+        // Bytes between two segments, which lenient decoding skips
+        yield return new FuzzSeed("bytes-between-segments", InsertAfterFirstSegment(jpeg, [0x00, 0x12, 0x34]));
+
+        // An EXIF block whose link to the thumbnail directory points past its end: the orientation 6 of IFD0 is still read
+        byte[] exif = [.. "Exif\0\0II"u8, 0x2A, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0xFF, 0xFF, 0, 0];
+        yield return new FuzzSeed("exif-damaged-thumbnail-pointer", InsertAfterFirstSegment(jpeg, [0xFF, 0xE1, 0, (byte)(exif.Length + 2), .. exif]));
+
+        // The first segment follows SOI: its length is at offset 4
+        static byte[] InsertAfterFirstSegment(byte[] jpeg, ReadOnlySpan<byte> bytes)
+        {
+            var end = 4 + ((jpeg[4] << 8) | jpeg[5]);
+            return [.. jpeg.AsSpan(0, end), .. bytes, .. jpeg.AsSpan(end)];
+        }
+    }
+
     private static IEnumerable<FuzzSeed> GetIconDecoderSeeds()
     {
         // Representations of several sizes and depths: DIB payloads up to 64 pixels per side, PNG payloads above or for 16-bit pixels
@@ -208,6 +248,12 @@ public static partial class ImagingFuzzTargets
             collection.Add(small);
             collection.Add(gray);
             yield return SaveSeed("ico-representations-dib", collection, new IcoEncoder { PayloadFormat = IconPayloadFormat.Dib });
+
+            // The reserved byte of the entries, which some writers set to 255: it is ignored
+            var reserved = SaveSeed("ico-reserved-byte", collection, new IcoEncoder { PayloadFormat = IconPayloadFormat.Dib }).Data.ToArray();
+            reserved[6 + 3] = 255;
+            reserved[6 + 16 + 3] = 7;
+            yield return new FuzzSeed("ico-reserved-byte", reserved);
         }
 
         // Cursors with a hotspot per representation

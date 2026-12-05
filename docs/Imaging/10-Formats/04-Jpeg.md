@@ -217,6 +217,8 @@ public static void ExportFrameAsJpeg(string animatedPath, int frameIndex, string
   restart intervals and the HP color transforms that CharLS writes. Mapping tables (palettes), the point transform
   and the extensions of ITU-T T.870 are rejected with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). The three components of a
   JPEG-LS file are RGB samples unless an Adobe segment says otherwise.
+- Three components are YCbCr when the file has a JFIF segment, even when an Adobe segment says that they are not
+  transformed, as libjpeg-turbo reads them. Without a JFIF segment, the Adobe segment decides.
 - The EXIF orientation is reported in `Metadata.Orientation`, never applied: call [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient) to rotate the pixels. See
   [Metadata and orientation](../09-Color/02-MetadataAndOrientation.md).
 - An EXIF block is limited to 65,527 bytes and an XMP packet to 65,504 bytes; extended XMP is not supported.
@@ -225,8 +227,11 @@ public static void ExportFrameAsJpeg(string animatedPath, int frameIndex, string
   file can be rebuilt byte for byte. See [JPEG XL](15-JpegXl.md).
 - A progressive file can be shown while it is read, with [ReadFrameRefinementInto](cref:Meziantou.Framework.Imaging.ImageReader{TPixel}.ReadFrameRefinementInto). See
   [Show an image while it downloads](../05-LoadingAndSaving/06-ShowImagesWhileTheyDownload.md).
-- A file without its end-of-image marker, or whose restart marker has a garbled number, is rejected by default. With
+- A file without its end-of-image marker, whose restart marker has a garbled number, or with stray bytes between
+  segments, is rejected by default. With
   [lenient decoding](../05-LoadingAndSaving/08-ErrorHandling.md#accept-the-files-browsers-accept), it loads with the
   pixels the reference decoders give: the end-of-image marker may be missing once every scan of the picture is
   complete, and a restart marker numbered 3 to 5 after the expected one is read as the expected one in a sequential or
-  lossless file. A file cut inside the picture is still rejected, since its missing pixels would have to be guessed.
+  lossless file. Bytes that do not start a marker between two segments (a segment whose length is a byte or two
+  short, zero padding) are skipped. A file cut inside the picture is still rejected, since its missing pixels would
+  have to be guessed.

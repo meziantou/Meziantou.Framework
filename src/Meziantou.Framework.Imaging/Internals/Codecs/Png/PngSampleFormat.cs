@@ -14,7 +14,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <list type="bullet">
 /// <item><description>Grayscale below 8 bits is scaled to 8 bits exactly (<c>v * 255 / (2^depth - 1)</c>: x255, x85, x17), 16-bit samples are kept (big-endian to native).</description></item>
 /// <item><description>Source layouts: <see cref="PixelFormat.Gray8"/>/<see cref="PixelFormat.Gray16"/> (gray), <see cref="PixelFormat.Rgb24"/> (RGB 8, palette), <see cref="PixelFormat.Rgba32"/>/<see cref="PixelFormat.Rgba64"/> (alpha, <c>tRNS</c>, RGB 16, gray+alpha replicated to RGBA).</description></item>
-/// <item><description>A <c>tRNS</c> key (gray or RGB) makes exactly the samples equal to the key fully transparent; their color is kept. The key is compared with the encoded sample value (before scaling), all 16 bits included.</description></item>
+/// <item><description>A <c>tRNS</c> key (gray or RGB) makes exactly the samples equal to the key fully transparent; their color is kept. The key is compared with the encoded sample value (before scaling); below 16 bits, the bits of the key above the bit depth are masked to 0, as the PNG specification requires of decoders (section 11.3.1.1).</description></item>
 /// <item><description>Palette entries without a <c>tRNS</c> value are opaque. A palette index outside the <c>PLTE</c> entries is <see cref="InvalidImageContentException"/>.</description></item>
 /// <item><description>Apple CgBI files (<see cref="IsAppleCgbi"/>) store BGR or premultiplied BGRA samples: the channels are swapped and the colors un-premultiplied to <c>round(c * 255 / a)</c> (zero when the alpha is zero), as Apple ImageIO decodes them. A color above its alpha is <see cref="InvalidImageContentException"/>.</description></item>
 /// </list>
@@ -45,13 +45,16 @@ internal sealed class PngSampleFormat
         BitsPerPixel = Channels * bitDepth;
         FilterBytesPerPixel = Math.Max(1, BitsPerPixel / 8);
         var is16Bit = bitDepth == 16;
+
+        // PNG specification, section 11.3.1.1: below 16 bits, decoders mask the bits of a tRNS sample above the bit depth to 0
+        var keyMask = is16Bit ? ushort.MaxValue : (ushort)((1 << bitDepth) - 1);
         switch (colorType)
         {
             case 0:
                 _hasKey = hasTransparency;
                 if (_hasKey)
                 {
-                    _keyRed = _keyGreen = _keyBlue = BinaryPrimitives.ReadUInt16BigEndian(transparency);
+                    _keyRed = _keyGreen = _keyBlue = (ushort)(BinaryPrimitives.ReadUInt16BigEndian(transparency) & keyMask);
                 }
 
                 SourcePixelFormat = (is16Bit, _hasKey) switch
@@ -67,9 +70,9 @@ internal sealed class PngSampleFormat
                 _hasKey = hasTransparency;
                 if (_hasKey)
                 {
-                    _keyRed = BinaryPrimitives.ReadUInt16BigEndian(transparency);
-                    _keyGreen = BinaryPrimitives.ReadUInt16BigEndian(transparency[2..]);
-                    _keyBlue = BinaryPrimitives.ReadUInt16BigEndian(transparency[4..]);
+                    _keyRed = (ushort)(BinaryPrimitives.ReadUInt16BigEndian(transparency) & keyMask);
+                    _keyGreen = (ushort)(BinaryPrimitives.ReadUInt16BigEndian(transparency[2..]) & keyMask);
+                    _keyBlue = (ushort)(BinaryPrimitives.ReadUInt16BigEndian(transparency[4..]) & keyMask);
                 }
 
                 SourcePixelFormat = is16Bit ? PixelFormat.Rgba64 : _hasKey ? PixelFormat.Rgba32 : PixelFormat.Rgb24;

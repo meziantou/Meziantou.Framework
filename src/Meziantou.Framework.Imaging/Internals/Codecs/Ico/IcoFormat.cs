@@ -41,8 +41,8 @@ internal static class IcoFormat
     /// <para>
     /// The four signature bytes of an icon (<c>00 00 01 00</c>) are weak, and TGA, the only other format without a real
     /// signature, also starts with zeros. The check therefore uses everything the detection prefix holds: the reserved
-    /// field, the type, a non-zero entry count, the reserved byte of the first entry and a non-empty first payload. A
-    /// valid TGA without a color map has zeros where the entry count is, so the two never both match.
+    /// field, the type, a non-zero entry count, the reserved byte of the first entry (0, or the 255 some writers store)
+    /// and a non-empty first payload. A valid TGA without a color map has zeros where the entry count is, so the two never both match.
     /// </para>
     /// </remarks>
     public static bool MatchesSignature(ReadOnlySpan<byte> prefix, int type)
@@ -59,8 +59,9 @@ internal static class IcoFormat
         if (BinaryPrimitives.ReadUInt16LittleEndian(prefix[4..]) == 0)
             return false;
 
-        // ICONDIRENTRY.bReserved must be zero, and a representation cannot be empty
-        return prefix[HeaderLength + 3] == 0 && BinaryPrimitives.ReadUInt32LittleEndian(prefix[(HeaderLength + 8)..]) != 0;
+        // ICONDIRENTRY.bReserved should be zero, but some writers store 255 there (Windows and browsers ignore it); a
+        // representation cannot be empty
+        return prefix[HeaderLength + 3] is 0 or 0xFF && BinaryPrimitives.ReadUInt32LittleEndian(prefix[(HeaderLength + 8)..]) != 0;
     }
 
     /// <summary>Gets the format of a directory type.</summary>

@@ -96,9 +96,9 @@ internal static class IcoDirectory
     {
         var declaredWidth = IcoFormat.FromDimensionByte(entry[0]);
         var declaredHeight = IcoFormat.FromDimensionByte(entry[1]);
-        if (entry[3] != 0)
-            throw IcoFormat.Invalid(format, string.Create(CultureInfo.InvariantCulture, $"The reserved byte of the icon directory entry {index} is {entry[3]}; 0 is expected."));
 
+        // bReserved "should be 0" (ICONDIRENTRY), but some writers store another value there, and Windows and browsers
+        // ignore it: so does this reader
         var length = BinaryPrimitives.ReadUInt32LittleEndian(entry[8..]);
         var offset = BinaryPrimitives.ReadUInt32LittleEndian(entry[12..]);
         if (length == 0)

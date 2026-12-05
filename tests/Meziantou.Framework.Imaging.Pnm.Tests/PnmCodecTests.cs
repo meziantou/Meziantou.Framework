@@ -292,8 +292,19 @@ public sealed class PnmCodecTests
         Assert.Equal("PAM tuple type", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nTUPLTYPE RGB \t ALPHA\nENDHDR\n", [1, 2, 3]))).Feature);
     }
 
+    [Fact]
+    public void SeveralPamTupleTypeLinesAreJoinedWithASpace()
+    {
+        // PAM specification, "The Header": the tuple type is the values of the TUPLTYPE lines, separated by one space
+        Assert.Equal([new(1, 2, 3)], Decode(Bytes("P7\nWIDTH 1\nHEIGHT 1\nTUPLTYPE RGB\nDEPTH 3\nMAXVAL 255\nENDHDR\n", [1, 2, 3])));
+        Assert.Equal("PAM tuple type", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nTUPLTYPE RGB\nTUPLTYPE RGB\nENDHDR\n", [1, 2, 3]))).Feature);
+        Assert.Equal("PAM tuple type", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB\nTUPLTYPE _ALPHA\nENDHDR\n", [1, 2, 3, 4]))).Feature);
+
+        var joined = Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 4\nMAXVAL 255\nTUPLTYPE CUSTOM\n# comment\nTUPLTYPE\tKIND\nENDHDR\n", [1, 2, 3, 4]);
+        Assert.Contains("'CUSTOM KIND'", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(joined)).Message, StringComparison.Ordinal);
+    }
+
     [Theory]
-    [InlineData("TUPLTYPE RGB\nTUPLTYPE RGB\n", "TUPLTYPE more than once")]
     [InlineData("MAXVAL\n", "has no value")]
     [InlineData("MAXVAL 0x10\n", "not a decimal number")]
     [InlineData("MAXVAL 2147483648\n", "larger than 2147483647")]

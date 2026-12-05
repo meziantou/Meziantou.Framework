@@ -14,7 +14,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <item><description>Decode: the same walk; each complete scanline goes to the <see cref="RadianceDecoder"/>.</description></item>
 /// </list>
 /// <para>
-/// The header is a sequence of lines ending with a line feed, the first one an identifier (<c>#?RADIANCE</c> or
+/// The header is a sequence of lines ending with a line feed (or a carriage return and a line feed, as in a file whose
+/// line ends were converted for Windows), the first one an identifier (<c>#?RADIANCE</c> or
 /// <c>#?RGBE</c>) and the last one empty. Every byte of it is charged to <see cref="ImageResourceLimits.MaxMetadataBytes"/>
 /// as it is read. The variables (<c>NAME=value</c> at the start of a line) the decoder reads are <c>FORMAT</c> (at most
 /// once: <c>32-bit_rle_rgbe</c>, the default, or <c>32-bit_rle_xyze</c>; any other value is
@@ -130,7 +131,8 @@ internal sealed class RadianceStructureParser : ImageParser<ImageInfo>
             {
                 case State.Signature:
                 {
-                    var status = TryReadLine(buffer, ref consumed, RadianceFormat.RadianceSignature.Length, charge: true, out var line);
+                    // The longest identifier, and the carriage return of a Windows line end
+                    var status = TryReadLine(buffer, ref consumed, RadianceFormat.RadianceSignature.Length + 1, charge: true, out var line);
                     if (!status.IsComplete)
                         return status;
 
@@ -265,7 +267,7 @@ internal sealed class RadianceStructureParser : ImageParser<ImageInfo>
     }
 
     /// <summary>
-    /// Reads a line up to its line feed (excluded). Header bytes are charged to the metadata limit as they arrive, so that a
+    /// Reads a line up to its line feed (excluded, and so is a carriage return before it). Header bytes are charged to the metadata limit as they arrive, so that a
     /// line never buffers more than the limit allows, and the search for the line feed resumes where the previous call
     /// stopped.
     /// </summary>
@@ -308,6 +310,14 @@ internal sealed class RadianceStructureParser : ImageParser<ImageInfo>
         _lineScanned = 0;
         line = remaining[..end];
         Advance(ref consumed, end + 1);
+
+        // A file whose lines were converted to the Windows line ends: the carriage return is part of the line end, so the
+        // blank line that ends the header is still empty
+        if (!line.IsEmpty && line[^1] == (byte)'\r')
+        {
+            line = line[..^1];
+        }
+
         return ParseStatus.Complete;
     }
 

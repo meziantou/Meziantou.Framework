@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Wgsl;
 
 namespace Meziantou.Framework.WebPlatform.WebGpu;
@@ -217,10 +218,12 @@ internal sealed partial class ShaderCompiler
             Span<double> coordinate = stackalloc double[3];
             Span<double> dx = stackalloc double[3];
             Span<double> dy = stackalloc double[3];
+            Span<double> tap = stackalloc double[4];
             Span<int> offsets = stackalloc int[3];
             foreach (var lane in ShaderMask.Lanes(mask))
             {
                 var view = GetTexture(execution, texture, lane);
+                var anisotropy = default(Anisotropy);
                 var descriptor = ((ShaderSampler)execution.Resources[Component(execution, sampler, 0, lane)]!).Descriptor;
                 for (var i = 0; i < dimensions; i++)
                 {
@@ -271,7 +274,7 @@ internal sealed partial class ShaderCompiler
                         dy[i] = ReadFloat(execution, ddy, i, lane);
                     }
 
-                    lod = ComputeLod(view, coordinate, dx, dy, dimensions, cube);
+                    lod = ComputeLod(view, coordinate, dx, dy, dimensions, cube, descriptor.MaxAnisotropy, out anisotropy);
                 }
                 else if (implicitLod && execution.IsQuad)
                 {
@@ -284,7 +287,7 @@ internal sealed partial class ShaderCompiler
                         dy[i] = ReadFloat(execution, coordinates, i, first + 2) - origin;
                     }
 
-                    lod = ComputeLod(view, coordinate, dx, dy, dimensions, cube);
+                    lod = ComputeLod(view, coordinate, dx, dy, dimensions, cube, descriptor.MaxAnisotropy, out anisotropy);
                 }
 
                 if (bias is not null)
@@ -292,15 +295,58 @@ internal sealed partial class ShaderCompiler
                     lod += ReadFloat(execution, bias, 0, lane);
                 }
 
-                view.Sample(descriptor, u, v, w, layer, lod, offsets[..offsetCount], compare, value);
+                if (anisotropy.Taps > 1)
+                {
+                    // Anisotropic filtering: the average of samples along the major axis of the footprint
+                    value.Clear();
+                    for (var i = 0; i < anisotropy.Taps; i++)
+                    {
+                        var position = ((i + 0.5) / anisotropy.Taps) - 0.5;
+                        view.Sample(descriptor, u + (anisotropy.AxisU * position), v + (anisotropy.AxisV * position), w, layer, lod, offsets[..offsetCount], compare, tap);
+                        for (var c = 0; c < 4; c++)
+                        {
+                            value[c] += tap[c] / anisotropy.Taps;
+                        }
+                    }
+                }
+                else
+                {
+                    view.Sample(descriptor, u, v, w, layer, lod, offsets[..offsetCount], compare, value);
+                }
+
                 WriteTexel(result, lanes, lane, value, resultType);
             }
         };
     }
 
+    private const int MaxAnisotropy = 16;
+
+    /// <summary>The samples of an anisotropic filtering: their number, and the major axis of the footprint in normalized coordinates.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Anisotropy(int Taps, double AxisU, double AxisV);
+
     /// <summary>The level of detail of derivatives; for a cube, the derivatives of the coordinates on the face of the direction.</summary>
-    private static double ComputeLod(ShaderTexture view, ReadOnlySpan<double> coordinate, Span<double> dx, Span<double> dy, int dimensions, bool cube)
+    private static double ComputeLod(ShaderTexture view, ReadOnlySpan<double> coordinate, Span<double> dx, Span<double> dy, int dimensions, bool cube, ushort maxAnisotropy, out Anisotropy anisotropy)
     {
+        anisotropy = default;
+        if (!cube && dimensions == 2 && maxAnisotropy > 1)
+        {
+            // The level of detail of the minor axis of the footprint, up to maxAnisotropy samples along its major axis
+            // (as EXT_texture_filter_anisotropic): a sampler with maxAnisotropy > 1 filters linearly. The value is clamped to 16,
+            // the maximum of the GPUs (https://gpuweb.github.io/gpuweb/#dom-gpusamplerdescriptor-maxanisotropy)
+            var (width, height, _) = view.GetSize(0);
+            var lengthX = double.Hypot(dx[0] * width, dx[1] * height);
+            var lengthY = double.Hypot(dy[0] * width, dy[1] * height);
+            var major = Math.Max(lengthX, lengthY);
+            var minor = Math.Min(lengthX, lengthY);
+            if (minor > 0 && major > minor)
+            {
+                var taps = (int)Math.Min(Math.Ceiling(major / minor), Math.Min((int)maxAnisotropy, MaxAnisotropy));
+                anisotropy = lengthX >= lengthY ? new Anisotropy(taps, dx[0], dx[1]) : new Anisotropy(taps, dy[0], dy[1]);
+                return Math.Log2(major / taps);
+            }
+        }
+
         if (!cube)
             return view.ComputeLod(dx, dy, dimensions);
 

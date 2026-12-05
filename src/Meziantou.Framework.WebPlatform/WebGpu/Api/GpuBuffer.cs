@@ -127,20 +127,28 @@ public sealed class GpuBuffer : GpuObjectBase
     public Task MapAsync(uint mode, ulong offset = 0, ulong? size = null)
     {
         var global = Device.Global;
-        if (_pendingMap is not null)
-            return Reject(global, new DomException("The buffer already has a pending map.", "OperationError"), validationError: "The buffer already has a pending map.");
+
+        // A buffer that is mapped or has a pending map rejects at once: the promise is already rejected when it is returned
+        if (MapState != GpuBufferMapState.Unmapped)
+        {
+            var message = _pendingMap is not null ? "The buffer already has a pending map." : "The buffer is already mapped.";
+            Device.ValidationError(message);
+            return Task.FromException(new DomException(message, "OperationError"));
+        }
 
         // The map is pending until the device timeline validates it: a failed validation rejects it in a task
         // (https://gpuweb.github.io/gpuweb/#dom-gpubuffer-mapasync)
         var pending = new TaskCompletionSource();
         _pendingMap = pending;
         var rangeSize = size ?? (offset <= Size ? Size - offset : 0);
+
+        // A lost device rejects the map with an AbortError, before the validation of the buffer
+        if (Device.IsLost)
+            return FailPendingMap(global, pending, new DomException("The device of the buffer is lost.", "AbortError"), validationError: null);
+
         var error = ValidateMap(mode, offset, size, rangeSize);
         if (error is not null)
             return FailPendingMap(global, pending, new DomException(error, "OperationError"), validationError: error);
-
-        if (Device.IsLost || !IsValid)
-            return FailPendingMap(global, pending, new DomException("The device of the buffer is lost.", "OperationError"), validationError: null);
 
         global.QueueGlobalTask(() =>
         {
@@ -172,9 +180,6 @@ public sealed class GpuBuffer : GpuObjectBase
         if (!IsValid)
             return "The buffer is invalid.";
 
-        if (_mappingData is not null)
-            return "The buffer is already mapped.";
-
         if (offset % 8 != 0)
             return $"The offset ({offset}) must be a multiple of 8.";
 
@@ -205,26 +210,14 @@ public sealed class GpuBuffer : GpuObjectBase
 
         global.QueueGlobalTask(() =>
         {
-            if (_pendingMap == pending)
-            {
-                _pendingMap = null;
-            }
+            // unmap() cancelled the map: it rejects it with an AbortError
+            if (_pendingMap != pending)
+                return;
 
+            _pendingMap = null;
             pending.TrySetException(exception);
         });
         return pending.Task;
-    }
-
-    private Task Reject(GlobalScope global, DomException exception, string? validationError)
-    {
-        if (validationError is not null)
-        {
-            Device.ValidationError(validationError);
-        }
-
-        var result = new TaskCompletionSource();
-        global.QueueGlobalTask(() => result.TrySetException(exception));
-        return result.Task;
     }
 
     /// <summary>

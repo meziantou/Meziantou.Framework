@@ -59,7 +59,7 @@ The features of `REQUIRES`:
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 106
+- **BUG**: 105
 - **TEST BUG**: 1,154
 - **NOT IMPLEMENTED**: 2,464
 - **REQUIRES**: 181

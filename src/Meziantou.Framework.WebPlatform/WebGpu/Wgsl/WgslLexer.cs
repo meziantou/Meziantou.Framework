@@ -45,6 +45,12 @@ internal static class WgslLexer
     /// <summary>Tokenizes a source; reports the first invalid character as an error.</summary>
     public static List<WgslToken> Tokenize(string source, WgslDiagnostics diagnostics)
     {
+        // The program must not contain a null code point, even in a comment (https://gpuweb.github.io/gpuweb/wgsl/#parsing)
+        if (source.IndexOf('\0', StringComparison.Ordinal) is var nullIndex and >= 0)
+        {
+            diagnostics.Fail(nullIndex, 1, "the program contains a null character");
+        }
+
         var (starts, ends) = DiscoverTemplateLists(source);
         var tokens = new List<WgslToken>();
         var position = 0;

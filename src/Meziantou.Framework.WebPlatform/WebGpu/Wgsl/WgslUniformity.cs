@@ -7,6 +7,7 @@ internal sealed class WgslFunctionUniformity
     public WgslFunctionUniformity(int parameterCount)
     {
         ParameterRequirements = new WgslSeverity?[parameterCount];
+        ParameterContentsRequirements = new WgslSeverity?[parameterCount];
         ParameterReturnContents = new bool[parameterCount];
         PointerParameterMayBeNonUniform = new bool[parameterCount];
         PointerParameterDependencies = new bool[parameterCount][];
@@ -26,6 +27,12 @@ internal sealed class WgslFunctionUniformity
 
     /// <summary>ParameterRequiredToBeUniform.S: the argument must be uniform (null: no restriction).</summary>
     public WgslSeverity?[] ParameterRequirements { get; }
+
+    /// <summary>
+    /// ParameterContentsRequiredToBeUniform.S: the value a pointer argument points to must be uniform (null: no restriction)
+    /// (https://gpuweb.github.io/gpuweb/wgsl/#function-tags).
+    /// </summary>
+    public WgslSeverity?[] ParameterContentsRequirements { get; }
 
     /// <summary>ParameterReturnContentsRequiredToBeUniform: the return value is non-uniform when the argument is.</summary>
     public bool[] ParameterReturnContents { get; }
@@ -203,6 +210,11 @@ internal sealed class WgslUniformity
                 if (reached[_parameterNodes[i]])
                 {
                     tags.ParameterRequirements[i] ??= severity;
+                }
+
+                if (function.Parameters[i].Type is WgslPointerType && reached[_parameterContentNodes[i]])
+                {
+                    tags.ParameterContentsRequirements[i] ??= severity;
                 }
             }
         }
@@ -823,6 +835,13 @@ internal sealed class WgslUniformity
                 return (cf, Join(value, indexValue));
             }
 
+            case WgslMemberExpression member when member.Base.Type is WgslPointerType:
+            {
+                // A swizzle of a pointer to a vector loads the components it reads
+                (cf, var reference) = PointerReference(member.Base, cf);
+                return (cf, Load(reference, cf));
+            }
+
             case WgslMemberExpression member:
                 return Value(member.Base, cf);
 
@@ -977,6 +996,11 @@ internal sealed class WgslUniformity
                     if (tags.ParameterRequirements[i] is { } severity)
                     {
                         Require(severity, values[i], call.Arguments[i], $"the argument {i + 1} of '{function.Name}' must be uniform");
+                    }
+
+                    if (tags.ParameterContentsRequirements[i] is { } contentsSeverity && references[i] is { } contents)
+                    {
+                        Require(contentsSeverity, Load(contents, cf), call.Arguments[i], $"the value the argument {i + 1} of '{function.Name}' points to must be uniform");
                     }
 
                     if (tags.ParameterReturnContents[i])

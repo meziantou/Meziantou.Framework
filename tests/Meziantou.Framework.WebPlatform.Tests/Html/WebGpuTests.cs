@@ -118,6 +118,57 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Validation_FollowsTheDetailsOfTheSpecification()
+    {
+        var result = Run(CreateDevice + """
+            const results = [];
+            async function validate(action) {
+                device.pushErrorScope('validation');
+                action();
+                return (await device.popErrorScope()) ? 'error' : 'ok';
+            }
+
+            results.push(await (await navigator.gpu.requestAdapter()).requestDevice({ requiredLimits: { unknownLimit: undefined } }).then(() => 'resolved', e => e.name));
+
+            // A map of a buffer that has a pending map is already rejected when mapAsync() returns
+            const buffer = device.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ });
+            const first = buffer.mapAsync(GPUMapMode.READ);
+            let early = false;
+            device.pushErrorScope('validation');
+            const second = buffer.mapAsync(GPUMapMode.READ);
+            second.catch(() => { early = true; });
+            await Promise.resolve();
+            results.push(early, (await device.popErrorScope()) ? 'error' : 'ok', await second.catch(e => e.name));
+            await first;
+
+            // unmap() rejects a pending map with an AbortError, even when its validation fails
+            const storage = device.createBuffer({ size: 8, usage: GPUBufferUsage.STORAGE });
+            device.pushErrorScope('validation');
+            const invalidMap = storage.mapAsync(GPUMapMode.READ).catch(e => e.name);
+            storage.unmap();
+            results.push(await invalidMap);
+            await device.popErrorScope();
+
+            // getBindGroupLayout() returns a new object, an empty layout past the layouts of the pipeline layout
+            const layout = device.createPipelineLayout({ bindGroupLayouts: [device.createBindGroupLayout({ entries: [] })] });
+            const pipeline = device.createComputePipeline({ layout, compute: { module: device.createShaderModule({ code: '@compute @workgroup_size(1) fn main() { }' }) } });
+            results.push(pipeline.getBindGroupLayout(0) !== pipeline.getBindGroupLayout(0), await validate(() => pipeline.getBindGroupLayout(3)), await validate(() => pipeline.getBindGroupLayout(4)));
+
+            // The textures have no binding view dimension in core mode, and the default view of a texture with layers is a 2d-array
+            const texture = device.createTexture({ size: [4, 4, 6], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING });
+            results.push(String(texture.textureBindingViewDimension), await validate(() => texture.createView({ arrayLayerCount: 2 })));
+            results.push(await validate(() => device.createTexture({ size: [4, 4], format: 'r32uint', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT })));
+
+            // Alpha to coverage requires a fragment stage
+            const vertex = { module: device.createShaderModule({ code: '@vertex fn main() -> @builtin(position) vec4f { return vec4f(); }' }) };
+            results.push(await validate(() => device.createRenderPipeline({ layout: 'auto', vertex, depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'always' }, multisample: { count: 4, alphaToCoverageEnabled: true } })));
+            document.title = results.join();
+            """);
+
+        Assert.Equal("resolved,true,error,OperationError,AbortError,true,ok,error,undefined,ok,error,error", result);
+    }
+
+    [Fact]
     public void UsageScope_ChecksTheBindGroupsOfTheRenderPassesAndTheDispatches()
     {
         var result = Run(CreateDevice + """
@@ -740,7 +791,7 @@ public sealed class WebGpuTests : IDisposable
             document.title = [info.reason, await lost].join();
             """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 10_000 } });
 
-        Assert.Equal("unknown,OperationError", result);
+        Assert.Equal("unknown,AbortError", result);
     }
 
     // Creates the shader modules, submits the commands (a validation error rejects) and reads the pixels of an rgba8unorm texture

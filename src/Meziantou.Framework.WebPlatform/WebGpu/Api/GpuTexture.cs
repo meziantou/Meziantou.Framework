@@ -158,7 +158,8 @@ public sealed class GpuTexture : GpuObjectBase
             RequireFormatFeature(device, viewFormat);
         }
 
-        var texture = new GpuTexture(device, descriptor.Label, size, descriptor.MipLevelCount, descriptor.SampleCount, descriptor.Dimension, descriptor.Format, descriptor.Usage, [.. descriptor.ViewFormats], descriptor.TextureBindingViewDimension)
+        // The devices have the core-features-and-limits feature: the textures have no binding view dimension in core mode
+        var texture = new GpuTexture(device, descriptor.Label, size, descriptor.MipLevelCount, descriptor.SampleCount, descriptor.Dimension, descriptor.Format, descriptor.Usage, [.. descriptor.ViewFormats], textureBindingViewDimension: null)
         {
             CanvasContext = canvasContext,
         };
@@ -384,7 +385,7 @@ public sealed class GpuTextureView : GpuObjectBase
         view.Dimension = descriptor.Dimension ?? texture.Dimension switch
         {
             GpuTextureDimension.OneD => GpuTextureViewDimension.OneD,
-            GpuTextureDimension.TwoD => texture.DepthOrArrayLayers > 1 && descriptor.ArrayLayerCount is null ? GpuTextureViewDimension.TwoDArray : GpuTextureViewDimension.TwoD,
+            GpuTextureDimension.TwoD => texture.DepthOrArrayLayers > 1 ? GpuTextureViewDimension.TwoDArray : GpuTextureViewDimension.TwoD,
             _ => GpuTextureViewDimension.ThreeD,
         };
         view.ArrayLayerCount = descriptor.ArrayLayerCount ?? view.Dimension switch
@@ -453,6 +454,9 @@ public sealed class GpuTextureView : GpuObjectBase
 
         if ((Usage & ~texture.Usage) != 0)
             return "The usage of the view is not a subset of the usage of the texture.";
+
+        if ((texture.Usage & GpuTextureUsage.TransientAttachment) != 0 && Usage != texture.Usage)
+            return "The usage of a view of a transient attachment must be the usage of the texture.";
 
         var info = GpuFormats.Get(Format);
         if ((Usage & GpuTextureUsage.RenderAttachment) != 0 && !info.IsRenderable(features))
@@ -565,8 +569,13 @@ public sealed class GpuExternalTexture : GpuObjectBase
     /// <summary>The pixels of the frame (unpremultiplied RGBA), or null when the video has no frame.</summary>
     internal BitmapPixels? Frame { get; }
 
-    /// <summary>Whether the external texture expired: the task that imported it ended.</summary>
-    internal bool IsExpired { get; private set; }
+    /// <summary>The frame that the texture was imported from: the texture expires when the frame is closed.</summary>
+    private VideoFrame? _sourceFrame;
+
+    private bool _expired;
+
+    /// <summary>Whether the external texture expired: the task that imported it from a video ended, or its frame was closed.</summary>
+    internal bool IsExpired => _expired || _sourceFrame?.IsDetached == true;
 
     // https://gpuweb.github.io/gpuweb/#dom-gpudevice-importexternaltexture
     internal static GpuExternalTexture Create(GpuDevice device, GpuExternalTextureDescriptor descriptor)
@@ -594,8 +603,17 @@ public sealed class GpuExternalTexture : GpuObjectBase
             texture.Invalidate();
         }
 
-        // The texture expires once the current task completes
-        device.Global.QueueGlobalTask(() => texture.IsExpired = true);
+        if (descriptor.Source.Value is VideoFrame sourceFrame)
+        {
+            // The texture of a frame expires when the frame is closed
+            texture._sourceFrame = sourceFrame;
+        }
+        else
+        {
+            // The texture of a video expires once the current task completes
+            device.Global.QueueGlobalTask(() => texture._expired = true);
+        }
+
         return texture;
     }
 }

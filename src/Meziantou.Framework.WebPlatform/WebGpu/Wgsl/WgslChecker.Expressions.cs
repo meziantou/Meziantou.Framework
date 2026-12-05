@@ -206,6 +206,11 @@ internal sealed partial class WgslChecker
 
         var declaration = Lookup(identifier.Name);
         identifier.Resolved = declaration;
+        if (declaration is not null && _bypassedDeclarations.Contains(declaration))
+        {
+            _diagnostics.Fail(identifier.Offset, identifier.Length, $"'{identifier.Name}' is used in a continuing block, but a 'continue' statement skips its declaration");
+        }
+
         switch (declaration)
         {
             case WgslValueDeclaration value:

@@ -277,11 +277,12 @@ public sealed class GpuAdapter
 
         foreach (var (key, value) in descriptor.RequiredLimits)
         {
-            if (GpuLimits.Parse(key) is not { } limit)
-                return new DomException($"'{key}' is not a limit.", "OperationError");
-
+            // The undefined values are ignored, even for the names that are not limits
             if (value is not { } requested)
                 continue;
+
+            if (GpuLimits.Parse(key) is not { } limit)
+                return new DomException($"'{key}' is not a limit.", "OperationError");
 
             var supported = _adapter.Limits[(int)limit];
             if (GpuLimits.IsAlignment(limit))

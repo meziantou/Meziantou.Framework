@@ -344,10 +344,18 @@ public sealed class GpuDevice : EventTarget
         var result = new TaskCompletionSource<T>();
         Global.QueueGlobalTask(() =>
         {
-            // A lost device creates an invalid pipeline without error
-            if (error is null || IsLost)
+            if (error is null)
             {
                 result.TrySetResult(pipeline);
+                return;
+            }
+
+            // A lost device creates an invalid pipeline without error. The device was lost after the creation: the task
+            // that resolves the lost promise is already queued, so the pipeline resolves after it, as the creation of a
+            // pipeline takes longer than the loss of a device in the browsers
+            if (IsLost)
+            {
+                Global.QueueGlobalTask(() => result.TrySetResult(pipeline));
                 return;
             }
 

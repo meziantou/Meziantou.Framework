@@ -125,7 +125,7 @@ internal sealed partial class WgslChecker
         var rules = new Dictionary<string, WgslSeverity>(StringComparer.Ordinal);
         foreach (var control in _unit.Diagnostics)
         {
-            CheckDiagnosticRule(control);
+            CheckDiagnosticRule(control.Rule, control.Offset, control.Length);
             if (rules.TryGetValue(control.Rule, out var severity) && severity != control.Severity)
             {
                 _diagnostics.Fail(control.Offset, control.Length, $"conflicting diagnostic directives for the rule '{control.Rule}'");
@@ -135,11 +135,21 @@ internal sealed partial class WgslChecker
         }
     }
 
-    private void CheckDiagnosticRule(WgslDiagnosticControl control)
+    // An unknown rule of one token is a warning; a rule of two tokens can be from another implementation
+    private void CheckDiagnosticRule(string rule, int offset, int length)
     {
-        if (control.Rule is not ("derivative_uniformity" or "subgroup_uniformity") && !control.Rule.Contains('.', StringComparison.Ordinal))
+        if (rule is not ("derivative_uniformity" or "subgroup_uniformity") && !rule.Contains('.', StringComparison.Ordinal))
         {
-            _diagnostics.Add(WgslSeverity.Warning, control.Offset, control.Length, $"unrecognized diagnostic rule '{control.Rule}'");
+            _diagnostics.Add(WgslSeverity.Warning, offset, length, $"unrecognized diagnostic rule '{rule}'");
+        }
+    }
+
+    // The parser represents a @diagnostic attribute with its severity and its rule as identifier arguments
+    private void CheckDiagnosticAttribute(WgslAttribute attribute)
+    {
+        if (attribute.Arguments is [_, WgslIdentifierExpression rule])
+        {
+            CheckDiagnosticRule(rule.Name, rule.Offset, rule.Length);
         }
     }
 
@@ -478,6 +488,10 @@ internal sealed partial class WgslChecker
         {
             _diagnostics.Fail(declaration.Offset, declaration.Length, "a module-scope variable must have an address space");
         }
+        else if (addressSpace == WgslAddressSpace.Function)
+        {
+            _diagnostics.Fail(declaration.Offset, declaration.Length, "a module-scope variable cannot be in the function address space");
+        }
 
         if (declaration.Initializer is { } initializer)
         {
@@ -598,7 +612,7 @@ internal sealed partial class WgslChecker
 
                 break;
             case WgslAddressSpace.Workgroup:
-                if (!type.IsStorable || type is WgslArrayType { IsRuntimeSized: true } || !type.HasCreationFixedFootprint)
+                if (!type.IsStorable || !type.HasFixedFootprint)
                 {
                     _diagnostics.Fail(span.Offset, span.Length, $"the type {type.Name} cannot be stored in the workgroup address space");
                 }
@@ -613,7 +627,7 @@ internal sealed partial class WgslChecker
                 WgslLayout.CheckUniformLayout(type, span, _diagnostics, _languageFeatures.Contains("uniform_buffer_standard_layout") || _options.LanguageFeatures.Contains("uniform_buffer_standard_layout"));
                 break;
             case WgslAddressSpace.Storage:
-                // An array sized by an override has a creation-fixed footprint: only the workgroup variables can have one
+                // An array sized by an override has a fixed footprint: only the workgroup variables can have one
                 if (!type.IsHostShareable || ContainsOverrideSizedArray(type))
                 {
                     _diagnostics.Fail(span.Offset, span.Length, $"the type {type.Name} cannot be used in the storage address space");
@@ -733,6 +747,7 @@ internal sealed partial class WgslChecker
 
                     break;
                 case "diagnostic":
+                    CheckDiagnosticAttribute(attribute);
                     break;
                 default:
                     _diagnostics.Fail(attribute.Offset, attribute.Length, $"the attribute '{attribute.Name}' is not valid on a function");
@@ -1195,6 +1210,12 @@ internal sealed partial class WgslChecker
                 if (addressSpace != WgslAddressSpace.Storage && ContainsRuntimeSizedArray(storeType))
                 {
                     _diagnostics.Fail(template[1].Offset, template[1].Length, $"the runtime-sized arrays cannot be used in the {WgslNames.Format(addressSpace)} address space");
+                }
+
+                // An array sized by an override is only a memory view of the workgroup address space
+                if (addressSpace != WgslAddressSpace.Workgroup && ContainsOverrideSizedArray(storeType))
+                {
+                    _diagnostics.Fail(template[1].Offset, template[1].Length, $"the arrays sized by an override cannot be used in the {WgslNames.Format(addressSpace)} address space");
                 }
 
                 return new WgslPointerType(addressSpace, storeType, access);

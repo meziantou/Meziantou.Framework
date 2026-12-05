@@ -6,7 +6,10 @@ namespace Meziantou.Framework.WebPlatform.Wgsl;
 /// </summary>
 internal sealed class WgslParser
 {
-    /// <summary>The maximum nesting of the expressions and of the statements (the parser recurses).</summary>
+    /// <summary>
+    /// The maximum nesting of the brace-enclosed statements (https://gpuweb.github.io/gpuweb/wgsl/#limits), and of the expressions:
+    /// the parser recurses.
+    /// </summary>
     public const int MaxNesting = 127;
 
     /// <summary>
@@ -41,7 +44,9 @@ internal sealed class WgslParser
     private readonly List<WgslToken> _tokens;
     private readonly WgslDiagnostics _diagnostics;
     private int _position;
-    private int _nesting;
+    private readonly Stack<bool> _nestingKinds = new();
+    private int _statementNesting;
+    private int _expressionNesting;
 
     private WgslParser(List<WgslToken> tokens, WgslDiagnostics diagnostics)
     {
@@ -161,15 +166,27 @@ internal sealed class WgslParser
         return Advance();
     }
 
-    private void Enter()
+    // The statements and the expressions have their own limits: the statements nested in 127 braces contain expressions
+    private void Enter(bool statement = false)
     {
-        if (++_nesting > MaxNesting)
+        _nestingKinds.Push(statement);
+        if (statement ? ++_statementNesting > MaxNesting : ++_expressionNesting > MaxNesting)
         {
-            _diagnostics.Fail(Current, "the nesting of the statements and expressions is too deep");
+            _diagnostics.Fail(Current, statement ? "the nesting of the statements is too deep" : "the nesting of the expressions is too deep");
         }
     }
 
-    private void Leave() => _nesting--;
+    private void Leave()
+    {
+        if (_nestingKinds.Pop())
+        {
+            _statementNesting--;
+        }
+        else
+        {
+            _expressionNesting--;
+        }
+    }
 
     // ---- Module
 
@@ -626,7 +643,7 @@ internal sealed class WgslParser
         var start = attributes.Count > 0 ? attributes[0].Offset : Current.Offset;
         Expect("{");
         var compound = new WgslCompoundStatement { Attributes = attributes };
-        Enter();
+        Enter(statement: true);
         while (!Current.Is("}"))
         {
             if (Current.Kind == WgslTokenKind.EndOfFile)
@@ -924,7 +941,7 @@ internal sealed class WgslParser
             var elseStart = Current.Offset;
             if (Current.IsIdentifier("if"))
             {
-                Enter();
+                Enter(statement: true);
                 @else = ParseIf([], elseStart);
                 Leave();
             }
@@ -1009,7 +1026,7 @@ internal sealed class WgslParser
         var body = new WgslCompoundStatement { Attributes = bodyAttributes };
         WgslCompoundStatement? continuing = null;
         WgslExpression? breakIf = null;
-        Enter();
+        Enter(statement: true);
         while (!Current.Is("}"))
         {
             if (Current.Kind == WgslTokenKind.EndOfFile)
@@ -1045,7 +1062,7 @@ internal sealed class WgslParser
         Expect("{");
         var continuing = new WgslCompoundStatement { Attributes = attributes };
         WgslExpression? breakIf = null;
-        Enter();
+        Enter(statement: true);
         while (!Current.Is("}"))
         {
             if (Current.Kind == WgslTokenKind.EndOfFile)

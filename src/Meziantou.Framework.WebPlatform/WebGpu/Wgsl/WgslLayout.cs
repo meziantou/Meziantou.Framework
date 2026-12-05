@@ -91,7 +91,9 @@ internal static class WgslLayout
 
         type.Align = structAlign;
         var structSize = ((offset + structAlign - 1) / structAlign) * structAlign;
-        if (structSize > int.MaxValue && diagnostics is not null && type.Declaration is { } structDeclaration)
+        // The sizes are 32-bit unsigned integers. A size beyond int.MaxValue is clamped: such a structure exceeds the limits of
+        // every address space and of the buffer bindings, which report it when it is used
+        if (structSize > uint.MaxValue && diagnostics is not null && type.Declaration is { } structDeclaration)
         {
             diagnostics.Fail(structDeclaration.NameOffset, structDeclaration.Name.Length, $"the structure '{type.Name}' is too large");
         }

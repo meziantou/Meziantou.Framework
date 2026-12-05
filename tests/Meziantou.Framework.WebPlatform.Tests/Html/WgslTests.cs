@@ -85,6 +85,11 @@ public sealed class WgslTests
     [InlineData("var<immediate> a: u32; var<immediate> b: u32; @compute @workgroup_size(1) fn main_a() { _ = a; } @compute @workgroup_size(1) fn main_b() { _ = b; }")]
     [InlineData("enable dual_source_blending; struct S { @location(0) @blend_src(0) a: vec4f, @location(0) @blend_src(1) b: vec4f }")]
     [InlineData("const a = -((-9223372036854775807 - 1)); const_assert a == (-9223372036854775807 - 1); const_assert 0 << 64u == 0; const b = 10; const_assert b--3 == 13;")]
+    [InlineData("requires unrestricted_pointer_parameters; override x: u32; var<workgroup> v: array<u32, x>; fn bar(p: ptr<workgroup, array<u32, x>>) { } fn foo() { bar(&v); }")]
+    [InlineData("struct S { @size(2147483647) a: f32 }")]
+    [InlineData("fn f() { var a: array<u32, 2048>; for (var i = 0u; i < 2048u; i++) { a[i] = i; } }")]
+    [InlineData("fn f() { loop { let cond = false; continue; continuing { break if cond; } } }")]
+    [InlineData("fn f() { loop { continue; let cond = false; continuing { break if false; } } }")]
     public void Compile_Valid(string source)
     {
         CompileOk(source);
@@ -139,7 +144,7 @@ public sealed class WgslTests
     [InlineData("struct S { a: array<f32>, b: f32 }", "last member")]
     [InlineData("fn f() { var a: array<f32>; }", "")]
     [InlineData("fn f() { let s = 1.5f; let t = s % true; }", "")]
-    [InlineData("fn f() { var a: array<u32, 2048>; var b: u32; }", "function address space")]
+    [InlineData("fn f() { var a: array<u32, 4096>; var b: u32; }", "function address space")]
     [InlineData("var<private> a: array<u32, 2048>; var<private> b: u32; @compute @workgroup_size(1) fn main() { a[0] = b; }", "private variables")]
     [InlineData("var<private> a: array<vec4u, 1000000000>; @compute @workgroup_size(1) fn main() { a[0].x = 1u; }", "too large")]
     [InlineData("enable f16; const v = length(vec2(-65504.0h, -63.96875h));", "cannot be represented")]
@@ -177,6 +182,13 @@ public sealed class WgslTests
     [InlineData("override n = 4; @group(0) @binding(0) var<storage> a: array<u32, n>;", "storage address space")]
     [InlineData("fn f() { return; for (;;) { continue; } }", "the loop never ends")]
     [InlineData("@group(0) @binding(0) var t: texture_2d<f32>; @group(0) @binding(1) var s: sampler; @fragment fn main() { let d = dpdx(1); if d > 0 { _ = textureSample(t, s, vec2f()); } }", "uniform control flow")]
+    [InlineData("fn f() { loop { continue; let cond = false; continuing { break if cond; } } }", "skips its declaration")]
+    [InlineData("fn f() { var i = 0; loop { if i >= 4 { break; } if i % 2 == 0 { continue; } let step = 2; continuing { i = i + step; } } }", "skips its declaration")]
+    [InlineData("var<function> foo: i32;", "function address space")]
+    [InlineData("// a \0 character", "null character")]
+    [InlineData("override size = 1; fn f(a: ptr<private, array<u32, size>>) { }", "sized by an override")]
+    [InlineData("override x: u32; alias T = array<array<u32, x>, 4>;", "cannot be an array element")]
+    [InlineData("fn f() { var a: array<u32, 4096>; var b: array<u32, 2>; }", "function address space")]
     [InlineData("enable dual_source_blending; struct S { @location(0) @blend_src(0) a: vec4f, @location(0) @blend_src(1) b: vec4f, @location(1) c: vec4f }", "")]
     [InlineData("enable dual_source_blending; struct S { @location(0) @blend_src(0) a: vec4f, @location(0) @blend_src(1) b: vec4i }", "")]
     public void Compile_Invalid(string source, string expectedMessage)
@@ -225,6 +237,19 @@ public sealed class WgslTests
     {
         var module = CompileOk("diagnostic(warning, unknown_rule); fn f() { }");
         Assert.Contains(module.Messages, message => message.Severity == WgslSeverity.Warning);
+
+        var attribute = CompileOk("@diagnostic(warning, unknown_rule) fn f() { @diagnostic(off, other_rule) { } }");
+        Assert.Equal(2, attribute.Messages.Count(message => message.Severity == WgslSeverity.Warning));
+    }
+
+    [Fact]
+    public void Compile_BraceNesting()
+    {
+        // 127 levels of braces, the function body included, and the expressions they contain
+        CompileOk("fn f() { var a = 0; " + string.Concat(Enumerable.Repeat("{ ", 126)) + "a = (1 + (2 * a));" + string.Concat(Enumerable.Repeat(" }", 126)) + " }");
+
+        var error = CompileError("fn f() { " + string.Concat(Enumerable.Repeat("{ ", 127)) + string.Concat(Enumerable.Repeat(" }", 127)) + " }");
+        Assert.Equal("the nesting of the statements is too deep", error.Text);
     }
 
     [Theory]
@@ -333,6 +358,8 @@ public sealed class WgslTests
     [InlineData("@fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f { if uv.x > 0.5 { return vec4f(dpdx(uv.x)); } return vec4f(); }")]
     [InlineData("fn store(p: ptr<function, u32>) { *p = 0u; } @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { var x = array(i, i); store(&x[0]); if x[1] == 0u { workgroupBarrier(); } }")]
     [InlineData("fn keep(p: ptr<function, u32>, c: bool) { if c { *p = 0u; } } @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { var x = i; keep(&x, true); if x == 0u { workgroupBarrier(); } }")]
+    [InlineData("@compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { var v = vec4u(i); if dot((&v).yw, vec2u()) > 0u { workgroupBarrier(); } }")]
+    [InlineData("fn foo(p: ptr<function, u32>) { if *p > 0u { workgroupBarrier(); } } @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { var x = i; foo(&x); }")]
     public void Uniformity_Error(string source)
     {
         var error = CompileError(source);
@@ -350,6 +377,7 @@ public sealed class WgslTests
     [InlineData("@fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f { if uv.x > 0.5 { discard; } return vec4f(dpdx(uv.x)); }")]
     [InlineData("diagnostic(off, derivative_uniformity); @fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f { if uv.x > 0.5 { return vec4f(dpdx(uv.x)); } return vec4f(); }")]
     [InlineData("fn store(p: ptr<function, u32>) { *p = 0u; } @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { var x = i; store(&x); if x == 0u { workgroupBarrier(); } }")]
+    [InlineData("fn foo(p: ptr<function, u32>) { if *p > 0u { workgroupBarrier(); } } @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { var x = i; x = 1u; foo(&x); }")]
     public void Uniformity_Valid(string source)
     {
         CompileOk(source);

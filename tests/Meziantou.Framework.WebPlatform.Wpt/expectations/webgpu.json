@@ -48,10 +48,7 @@
     "total": 35
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,adapter,requestDevice:limits,unknown:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,adapter,requestDevice:stale:*": {
     "total": 1
@@ -297,10 +294,7 @@
     "total": 19
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,labels:wrappers_do_not_share_labels:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,limits,max_combined_limits:max_storage_buffer_texture_frag_outputs:*": {
     "total": 3
@@ -411,10 +405,7 @@
     "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,reflection:texture_reflection_attributes:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,render_pass,clear_value:loaded:*": {
     "total": 1
@@ -642,10 +633,7 @@
     "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,sampling,anisotropy:anisotropic_filter_mipmap_color:*": {
-    "total": 2,
-    "failures": {
-      ":maxAnisotropy=4": "FAIL"
-    }
+    "total": 2
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,sampling,filter_mode:magFilter,linear:*": {
     "total": 20
@@ -804,28 +792,16 @@
     "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,buffer,mapping:getMappedRange,state,mapped:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,buffer,mapping:getMappedRange,state,mappedAgain:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,buffer,mapping:getMappedRange,state,mappedAtCreation:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,buffer,mapping:getMappedRange,state,mappingPending:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,buffer,mapping:getMappedRange,state,unmapped:*": {
     "total": 1
@@ -837,25 +813,13 @@
     "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,buffer,mapping:mapAsync,abort_over_invalid_error:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,buffer,mapping:mapAsync,destroyedDevice:*": {
-    "total": 4,
-    "failures": {
-      ":bufferState=\"invalid\";awaitLost=false": "FAIL",
-      ":bufferState=\"invalid\";awaitLost=true": "FAIL",
-      ":bufferState=\"valid\";awaitLost=false": "FAIL",
-      ":bufferState=\"valid\";awaitLost=true": "FAIL"
-    }
+    "total": 4
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,buffer,mapping:mapAsync,earlyRejection:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,buffer,mapping:mapAsync,invalidBuffer:*": {
     "total": 1
@@ -873,22 +837,13 @@
     "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,buffer,mapping:mapAsync,state,mapped:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,buffer,mapping:mapAsync,state,mappedAtCreation:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,buffer,mapping:mapAsync,state,mappingPending:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,buffer,mapping:mapAsync,usage:*": {
     "total": 1
@@ -1509,20 +1464,10 @@
     "total": 6
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,createTexture:sampleCount,valid_sampleCount_with_other_parameter_varies:*": {
-    "total": 330,
-    "failures": {
-      ":dimension=\"2d\";format=\"r32sint\"": "FAIL",
-      ":dimension=\"2d\";format=\"r32uint\"": "FAIL"
-    }
+    "total": 330
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,createTexture:sampleCount,various_sampleCount_with_all_formats:*": {
-    "total": 202,
-    "failures": {
-      ":dimension=\"2d\";format=\"r32sint\"": "FAIL",
-      ":dimension=\"2d\";format=\"r32uint\"": "FAIL",
-      ":dimension=\"_undef_\";format=\"r32sint\"": "FAIL",
-      ":dimension=\"_undef_\";format=\"r32uint\"": "FAIL"
-    }
+    "total": 202
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,createTexture:sample_count,1d_2d_array_3d:*": {
     "total": 5
@@ -1564,10 +1509,7 @@
     "total": 13
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,createView:array_layers:*": {
-    "total": 9,
-    "failures": {
-      ":textureDimension=\"2d\";viewDimension=\"_undef_\"": "FAIL"
-    }
+    "total": 9
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,createView:aspect:*": {
     "total": 303
@@ -1591,10 +1533,7 @@
     "total": 452
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,createView:texture_view_usage_of_multiple_usages:*": {
-    "total": 16,
-    "failures": {
-      ":usage1=16;usage2=32": "FAIL"
-    }
+    "total": 16
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,debugMarker:push_pop_call_count_unbalance,command_encoder:*": {
     "total": 1
@@ -2068,41 +2007,22 @@
     "total": 6
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,getBindGroupLayout:index_range,auto_layout:*": {
-    "total": 6,
-    "failures": {
-      ":index=1": "FAIL",
-      ":index=2": "FAIL",
-      ":index=3": "FAIL"
-    }
+    "total": 6
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,getBindGroupLayout:index_range,explicit_layout:*": {
-    "total": 6,
-    "failures": {
-      ":index=1": "FAIL",
-      ":index=2": "FAIL",
-      ":index=3": "FAIL"
-    }
+    "total": 6
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,getBindGroupLayout:unique_js_object,auto_layout:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,getBindGroupLayout:unique_js_object,explicit_layout:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,gpu_external_texture_expiration:import_and_use_in_different_microtask:*": {
     "total": 2
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,gpu_external_texture_expiration:import_and_use_in_different_task:*": {
-    "total": 2,
-    "failures": {
-      ":sourceType=\"VideoFrame\"": "FAIL"
-    }
+    "total": 2
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,gpu_external_texture_expiration:import_from_different_video_frame:*": {
     "total": 1
@@ -2114,10 +2034,7 @@
     "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,gpu_external_texture_expiration:webcodec_video_frame_close_expire_immediately:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,image_copy,buffer_related:buffer,device_mismatch:*": {
     "total": 1
@@ -2503,10 +2420,7 @@
     "total": 2
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,render_pass,resolve:resolve_attachment:*": {
-    "total": 23,
-    "failures": {
-      ":resolveTargetUsage=48": "FAIL"
-    }
+    "total": 23
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,render_pipeline,depth_stencil_state:depthCompare_optional:*": {
     "total": 12
@@ -2521,11 +2435,7 @@
     "total": 96
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,render_pipeline,depth_stencil_state:depth_write,frag_depth:*": {
-    "total": 14,
-    "failures": {
-      ":isAsync=false;format=\"_undef_\"": "FAIL",
-      ":isAsync=true;format=\"_undef_\"": "FAIL"
-    }
+    "total": 14
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,render_pipeline,depth_stencil_state:depth_write:*": {
     "total": 24
@@ -2630,28 +2540,16 @@
     "total": 4
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,render_pipeline,multisample_state:alpha_to_coverage,first_format_blendable_and_has_alpha:*": {
-    "total": 4,
-    "failures": {
-      ":isAsync=false;alphaToCoverageEnabled=true": "FAIL",
-      ":isAsync=true;alphaToCoverageEnabled=true": "FAIL"
-    }
+    "total": 4
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,render_pipeline,multisample_state:alpha_to_coverage,first_target_required:*": {
     "total": 4
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,render_pipeline,multisample_state:alpha_to_coverage,fragment_stage_required:*": {
-    "total": 4,
-    "failures": {
-      ":isAsync=false;alphaToCoverageEnabled=true": "FAIL",
-      ":isAsync=true;alphaToCoverageEnabled=true": "FAIL"
-    }
+    "total": 4
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,render_pipeline,multisample_state:alpha_to_coverage,sample_mask:*": {
-    "total": 4,
-    "failures": {
-      ":isAsync=false;alphaToCoverageEnabled=true": "FAIL",
-      ":isAsync=true;alphaToCoverageEnabled=true": "FAIL"
-    }
+    "total": 4
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,render_pipeline,multisample_state:count:*": {
     "total": 2
@@ -2894,11 +2792,7 @@
     "total": 2
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,state,device_lost,destroy:createComputePipelineAsync:*": {
-    "total": 4,
-    "failures": {
-      ":valid=false;awaitLost=false": "FAIL",
-      ":valid=false;awaitLost=true": "FAIL"
-    }
+    "total": 4
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,state,device_lost,destroy:createPipelineLayout:*": {
     "total": 22
@@ -2913,11 +2807,7 @@
     "total": 2
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,state,device_lost,destroy:createRenderPipelineAsync:*": {
-    "total": 4,
-    "failures": {
-      ":valid=false;awaitLost=false": "FAIL",
-      ":valid=false;awaitLost=true": "FAIL"
-    }
+    "total": 4
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,state,device_lost,destroy:createSampler:*": {
     "total": 2
@@ -5538,29 +5428,16 @@
     "total": 3
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,limits:function_array_byte_size:*": {
-    "total": 3,
-    "failures": {
-      ":type=\"bool\"": "FAIL",
-      ":type=\"u32\"": "FAIL",
-      ":type=\"vec4u\"": "FAIL"
-    }
+    "total": 3
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,limits:function_parameters:*": {
     "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,limits:function_variable_combined_byte_size:*": {
-    "total": 3,
-    "failures": {
-      ":type=\"bool\"": "FAIL",
-      ":type=\"u32\"": "FAIL",
-      ":type=\"vec4u\"": "FAIL"
-    }
+    "total": 3
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,limits:nesting_depth_braces:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,limits:nesting_depth_composite_array:*": {
     "total": 1
@@ -6016,11 +5893,7 @@
     "total": 27
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,decl,override:array_size:*": {
-    "total": 24,
-    "failures": {
-      ":case=\"array_in_array\";stage=\"override\"": "FAIL",
-      ":case=\"private_ptr_param\";stage=\"override\"": "FAIL"
-    }
+    "total": 24
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,decl,override:function_scope:*": {
     "total": 1
@@ -6062,10 +5935,7 @@
     "total": 21
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,decl,var:function_addrspace_at_module_scope:*": {
-    "total": 2,
-    "failures": {
-      ":addrspace=\"function\"": "FAIL"
-    }
+    "total": 2
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,decl,var:function_scope_types:*": {
     "total": 128
@@ -8102,12 +7972,7 @@
     "total": 2
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,functions,restrictions:function_parameter_matching:*": {
-    "total": 63,
-    "failures": {
-      ":decl=\"ptrWorkgroupOverrideExpr\"": "FAIL",
-      ":decl=\"ptrWorkgroupOverrideNoDefault\"": "FAIL",
-      ":decl=\"ptrWorkgroupOverrideWithDefault\"": "FAIL"
-    }
+    "total": 63
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,functions,restrictions:function_parameter_types:*": {
     "total": 79
@@ -8173,10 +8038,7 @@
     "total": 2
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,parse,blankspace:null_characters:*": {
-    "total": 6,
-    "failures": {
-      ":contains_null=true;placement=\"comment\"": "FAIL"
-    }
+    "total": 6
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,parse,comments:comments:*": {
     "total": 1
@@ -8218,12 +8080,7 @@
     "total": 16
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,parse,diagnostic:warning_unknown_rule:*": {
-    "total": 6,
-    "failures": {
-      ":type=\"attribute\";rule=\"blahblahblah\"": "FAIL",
-      ":type=\"attribute\";rule=\"derivative_uniform\"": "FAIL",
-      ":type=\"attribute\";rule=\"unknown\"": "FAIL"
-    }
+    "total": 6
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,parse,enable:enable:*": {
     "total": 17
@@ -8647,10 +8504,7 @@
     "total": 8
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,shader_io,size:size:*": {
-    "total": 25,
-    "failures": {
-      ":attr=\"large\"": "FAIL"
-    }
+    "total": 25
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,shader_io,size:size_creation_fixed_footprint:*": {
     "total": 2
@@ -8701,11 +8555,7 @@
     "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,statement,continue:placement:*": {
-    "total": 20,
-    "failures": {
-      ":stmt=\"loop_continue_before_decl_used_in_continuing\"": "FAIL",
-      ":stmt=\"loop_nested_continue_before_decl_used_in_continuing\"": "FAIL"
-    }
+    "total": 20
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,statement,continuing:placement:*": {
     "total": 40
@@ -8870,16 +8720,10 @@
     "total": 2
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,types,array:invalid:*": {
-    "total": 28,
-    "failures": {
-      ":case=\"override_nested\"": "FAIL"
-    }
+    "total": 28
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,types,array:valid:*": {
-    "total": 35,
-    "failures": {
-      ":case=\"same_override\"": "FAIL"
-    }
+    "total": 35
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,types,atomics:address_space:*": {
     "total": 7
@@ -9020,10 +8864,7 @@
     "total": 7
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,uniformity,uniformity:function_pointer_parameters:*": {
-    "total": 22,
-    "failures": {
-      ":case=\"required_uniform_failure\"": "FAIL"
-    }
+    "total": 22
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,uniformity,uniformity:function_variables:*": {
     "total": 246
@@ -9032,10 +8873,7 @@
     "total": 40
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,uniformity,uniformity:pointers:*": {
-    "total": 58,
-    "failures": {
-      ":case=\"contents_rhs_pointer_swizzle_non_uniform\"": "FAIL"
-    }
+    "total": 58
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,uniformity,uniformity:short_circuit_expressions:*": {
     "total": 12

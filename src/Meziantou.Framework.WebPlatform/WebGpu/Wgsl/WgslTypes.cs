@@ -241,14 +241,20 @@ internal sealed class WgslArrayType : WgslType
 
     public override bool IsHostShareable => Element.IsHostShareable;
 
-    public override bool HasCreationFixedFootprint => !IsRuntimeSized && Element.HasCreationFixedFootprint;
+    // The size of an array sized by an override is known at the pipeline creation (https://gpuweb.github.io/gpuweb/wgsl/#fixed-footprint)
+    public override bool HasCreationFixedFootprint => Count is not null && Element.HasCreationFixedFootprint;
 
-    public override bool HasFixedFootprint => Count is not null && Element.HasFixedFootprint;
+    public override bool HasFixedFootprint => !IsRuntimeSized && Element.HasFixedFootprint;
 
     public override bool IsAbstract => Element.IsAbstract;
 
+    // Two arrays sized by overrides are the same type when their element counts are identifiers of the same override
+    // (https://gpuweb.github.io/gpuweb/wgsl/#array-types)
     public override bool Equals(WgslType? other) => other is WgslArrayType array && array.Element.Equals(Element) && array.Count == Count
-        && ReferenceEquals(array.OverrideCount, OverrideCount);
+        && (ReferenceEquals(array.OverrideCount, OverrideCount) || IsSameOverride(array.OverrideCount, OverrideCount));
+
+    private static bool IsSameOverride(WgslExpression? left, WgslExpression? right)
+        => left is WgslIdentifierExpression { Resolved: { } leftOverride } && right is WgslIdentifierExpression { Resolved: { } rightOverride } && ReferenceEquals(leftOverride, rightOverride);
 
     public override int GetHashCode() => HashCode.Combine(4, Element, Count);
 }

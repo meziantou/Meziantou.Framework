@@ -34,13 +34,16 @@ public abstract class GpuPipelineBase : GpuObjectBase
             return InvalidLayout();
         }
 
-        if (index >= Device.Limit(GpuLimit.MaxBindGroups) || index >= Layout.BindGroupLayouts.Length)
+        if (index >= Device.Limit(GpuLimit.MaxBindGroups))
         {
             Device.ValidationError($"The index of the bind group layout ({index}) is out of range.");
             return InvalidLayout();
         }
 
-        return Layout.BindGroupLayouts[index];
+        // Each call returns a new object, a copy of the layout: the indices past the layouts of the pipeline layout are empty layouts
+        return index < Layout.BindGroupLayouts.Length
+            ? new GpuBindGroupLayout(Device, label: null, Layout.BindGroupLayouts[index].Entries, Layout.BindGroupLayouts[index].ExclusivePipeline)
+            : new GpuBindGroupLayout(Device, label: null, [], exclusivePipeline: null);
 
         GpuBindGroupLayout InvalidLayout()
         {
@@ -560,6 +563,9 @@ public sealed class GpuRenderPipeline : GpuPipelineBase
         if (multisample.AlphaToCoverageEnabled && multisample.Count == 1)
             return "alphaToCoverageEnabled requires a multisample count of 4.";
 
+        if (multisample.AlphaToCoverageEnabled && descriptor.Fragment is null)
+            return "alphaToCoverageEnabled requires a fragment stage.";
+
         return null;
     }
 
@@ -632,8 +638,21 @@ public sealed class GpuRenderPipeline : GpuPipelineBase
         if (usesBlendSource && targets.Count > 1)
             return "A fragment shader with @blend_src outputs must have one color target.";
 
-        if (Descriptor.Multisample.AlphaToCoverageEnabled && (targets.Count == 0 || targets[0] is null || entryPoint.Outputs.Find(static output => output.Location == 0) is not { Type: WgslVectorType { Size: 4 } }))
-            return "alphaToCoverageEnabled requires a fragment output with alpha at the location 0.";
+        if (Descriptor.Multisample.AlphaToCoverageEnabled)
+        {
+            if (targets.Count == 0 || targets[0] is not { } firstTarget || entryPoint.Outputs.Find(static output => output.Location == 0) is not { Type: WgslVectorType { Size: 4 } })
+                return "alphaToCoverageEnabled requires a fragment output with alpha at the location 0.";
+
+            var firstInfo = GpuFormats.Get(firstTarget.Format);
+            if (!firstInfo.IsBlendable(features) || firstInfo.Components != 4)
+                return $"alphaToCoverageEnabled requires the format of the color target 0 ('{firstTarget.Format.ToIdlString()}') to be blendable and to have an alpha channel.";
+
+            if (entryPoint.Outputs.Exists(static output => output.Builtin == "sample_mask"))
+                return "alphaToCoverageEnabled cannot be used with a fragment shader that outputs sample_mask.";
+        }
+
+        if (entryPoint.Outputs.Exists(static output => output.Builtin == "frag_depth") && (descriptor.DepthStencil is not { } depthStencil || !GpuFormats.Get(depthStencil.Format).HasDepth))
+            return "A fragment shader that outputs frag_depth requires a depth-stencil state with a depth aspect.";
 
         return null;
     }

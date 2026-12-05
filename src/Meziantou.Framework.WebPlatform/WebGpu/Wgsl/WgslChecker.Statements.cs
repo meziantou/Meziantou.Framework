@@ -22,12 +22,28 @@ internal sealed partial class WgslChecker
     }
 
     /// <summary>
-    /// The maximum combined byte-size of the variables of the function address space declared in a function, and of the variables
-    /// of the private address space statically accessed by a shader (https://gpuweb.github.io/gpuweb/wgsl/#limits).
+    /// The maximum combined byte-size of the variables of the private address space statically accessed by a shader
+    /// (https://gpuweb.github.io/gpuweb/wgsl/#limits).
     /// </summary>
     internal const int MaxAddressSpaceBytes = 8192;
 
+    /// <summary>
+    /// The maximum combined byte-size of the variables of the function address space declared in a function: twice the minimum of
+    /// the specification (https://gpuweb.github.io/gpuweb/wgsl/#limits), so a function with an array of 8192 bytes can also
+    /// declare its loop counters, as on the GPUs.
+    /// </summary>
+    internal const int MaxFunctionVariableBytes = 2 * MaxAddressSpaceBytes;
+
     private readonly List<Construct> _constructs = [];
+
+    /// <summary>The number of continue statements that target each enclosing loop, innermost last.</summary>
+    private readonly List<int> _continueCounts = [];
+
+    /// <summary>
+    /// The declarations of a loop body after a continue statement, while its continuing block is checked: the continuing block
+    /// cannot use them (https://gpuweb.github.io/gpuweb/wgsl/#continue-statement).
+    /// </summary>
+    private HashSet<WgslDeclaration> _bypassedDeclarations = [];
 
     /// <summary>The combined byte-size of the variables declared in the function being checked.</summary>
     private long _functionVariableBytes;
@@ -46,9 +62,9 @@ internal sealed partial class WgslChecker
         PopScope();
         _function = null;
 
-        if (_functionVariableBytes > MaxAddressSpaceBytes)
+        if (_functionVariableBytes > MaxFunctionVariableBytes)
         {
-            _diagnostics.Fail(function.NameOffset, function.Name.Length, $"the variables of the function '{function.Name}' use {_functionVariableBytes} bytes of the function address space, more than {MaxAddressSpaceBytes}");
+            _diagnostics.Fail(function.NameOffset, function.Name.Length, $"the variables of the function '{function.Name}' use {_functionVariableBytes} bytes of the function address space, more than {MaxFunctionVariableBytes}");
         }
 
         if (function.ReturnType is not null && behavior.HasFlag(Behavior.Next))
@@ -91,6 +107,8 @@ internal sealed partial class WgslChecker
             {
                 _diagnostics.Fail(attribute.Offset, attribute.Length, $"the attribute '{attribute.Name}' is not valid on a statement");
             }
+
+            CheckDiagnosticAttribute(attribute);
         }
     }
 
@@ -128,7 +146,9 @@ internal sealed partial class WgslChecker
                 CheckStatementAttributes(@while);
                 CheckCondition(@while.Condition);
                 _constructs.Add(Construct.Loop);
+                _continueCounts.Add(0);
                 var behavior = CheckCompound(@while.Body);
+                _continueCounts.RemoveAt(_continueCounts.Count - 1);
                 _constructs.RemoveAt(_constructs.Count - 1);
                 return LoopBehavior(@while, behavior | Behavior.Break);
             }
@@ -148,6 +168,10 @@ internal sealed partial class WgslChecker
                 if (!_constructs.Exists(construct => construct != Construct.Switch) || target == Construct.Continuing)
                 {
                     _diagnostics.Fail(@continue.Offset, @continue.Length, "'continue' must be inside a loop body");
+                }
+                else
+                {
+                    _continueCounts[^1]++;
                 }
 
                 return Behavior.Continue;
@@ -321,10 +345,17 @@ internal sealed partial class WgslChecker
         CheckStatementAttributes(loop);
         PushScope();
         _constructs.Add(Construct.Loop);
+        _continueCounts.Add(0);
         var behavior = Behavior.Next;
+        var bypassedDeclarations = new HashSet<WgslDeclaration>();
         CheckStatementAttributes(loop.Body);
         foreach (var statement in loop.Body.Statements)
         {
+            if (_continueCounts[^1] > 0 && statement is WgslDeclarationStatement declarationStatement)
+            {
+                bypassedDeclarations.Add(declarationStatement.Declaration);
+            }
+
             var statementBehavior = CheckStatement(statement);
             if (behavior.HasFlag(Behavior.Next))
             {
@@ -332,11 +363,14 @@ internal sealed partial class WgslChecker
             }
         }
 
+        _continueCounts.RemoveAt(_continueCounts.Count - 1);
         _constructs.RemoveAt(_constructs.Count - 1);
 
         // The continuing block sees the declarations of the body
         if (loop.Continuing is { } continuing)
         {
+            var outerBypassedDeclarations = _bypassedDeclarations;
+            _bypassedDeclarations = [.. outerBypassedDeclarations, .. bypassedDeclarations];
             _constructs.Add(Construct.Continuing);
             var continuingBehavior = CheckCompound(continuing);
             if (loop.BreakIf is { } breakIf)
@@ -356,6 +390,7 @@ internal sealed partial class WgslChecker
             }
 
             _constructs.RemoveAt(_constructs.Count - 1);
+            _bypassedDeclarations = outerBypassedDeclarations;
             behavior |= continuingBehavior;
         }
 
@@ -393,7 +428,9 @@ internal sealed partial class WgslChecker
         }
 
         _constructs.Add(Construct.Loop);
+        _continueCounts.Add(0);
         var behavior = CheckCompound(statement.Body);
+        _continueCounts.RemoveAt(_continueCounts.Count - 1);
         _constructs.RemoveAt(_constructs.Count - 1);
         if (statement.Update is { } update)
         {

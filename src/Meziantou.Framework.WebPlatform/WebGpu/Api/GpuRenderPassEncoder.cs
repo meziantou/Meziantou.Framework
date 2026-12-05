@@ -131,6 +131,9 @@ public sealed class GpuRenderPassEncoder : GpuRenderCommandsMixin
                 if (resolveTarget.Dimension is not (GpuTextureViewDimension.TwoD or GpuTextureViewDimension.TwoDArray))
                     return $"The resolveTarget of the color attachment {i} must be a 2D view.";
 
+                if (IsTransient(resolveTarget))
+                    return $"The resolveTarget of the color attachment {i} cannot be a transient attachment.";
+
                 var resolveSize = resolveTarget.GetBaseSize();
                 var attachmentSize = view.GetBaseSize();
                 if (resolveSize.Width != attachmentSize.Width || resolveSize.Height != attachmentSize.Height)

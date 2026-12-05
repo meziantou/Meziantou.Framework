@@ -96,9 +96,17 @@ internal static class PublicApiEmitter
     {
         var sb = CreateFileHeader(header, model.AssemblyAttributesSource, newLine);
         var groupedTypes = model.Types.GroupBy(static type => type.Namespace, StringComparer.Ordinal).OrderBy(static group => group.Key, StringComparer.Ordinal);
+        var previousGroupIsGlobalNamespace = false;
         foreach (var group in groupedTypes)
         {
+            // The types of the global namespace come first: separate them from the first namespace with an empty line
+            if (previousGroupIsGlobalNamespace)
+            {
+                sb.Append(newLine);
+            }
+
             AppendNamespace(sb, group.Key, group.OrderBy(static type => type.QualifiedName, StringComparer.Ordinal), newLine);
+            previousGroupIsGlobalNamespace = string.IsNullOrEmpty(group.Key);
         }
 
         return sb.ToString();
@@ -184,12 +192,6 @@ internal static class PublicApiEmitter
 
                 var source = conflictingNamespaceReference is not null ? QualifyConflictingNamespaceReferences(orderedTypes[i].Source, conflictingNamespaceReference) : orderedTypes[i].Source;
                 AppendIndented(sb, source, indentationLevel: 0, newLine);
-
-                // Same text as StringBuilder.AppendLine(source): a source that ends with a line break is followed by an empty line
-                if (source.Length == 0 || source[^1] is '\r' or '\n')
-                {
-                    sb.Append(newLine);
-                }
             }
 
             return;

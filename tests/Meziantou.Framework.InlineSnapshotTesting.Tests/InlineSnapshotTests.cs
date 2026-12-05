@@ -974,6 +974,7 @@ public sealed partial class InlineSnapshotTests(ITestOutputHelper testOutputHelp
 
         Assert.Contains(nameof(InlineSnapshotAssertionAttribute), exception.Message);
         Assert.Contains("thisParameterDoesNotExist", exception.Message);
+        Assert.Contains("The parameters of the method are: data, expected, filePath, lineNumber.", exception.Message);
     }
 
     [InlineSnapshotAssertion("thisParameterDoesNotExist")]
@@ -1617,6 +1618,25 @@ public sealed partial class InlineSnapshotTests(ITestOutputHelper testOutputHelp
         // The snapshot difference is reported along with the reason the snapshot cannot be updated
         Assert.Contains("- not the snapshot", exception.Message);
         Assert.Contains("+ {}", exception.Message);
+    }
+
+    [Fact]
+    public void Validate_SourceFileDoesNotExist_ReportsTheFileAndTheSourceRootMapping()
+    {
+        var settings = InlineSnapshotSettings.Default with
+        {
+            AutoDetectContinuousEnvironment = false,
+            SnapshotUpdateStrategy = new NoOpUpdateStrategy(),
+            ValidateSourceFilePathUsingPdbInfoWhenAvailable = false,
+            ValidateLineNumberUsingPdbInfoWhenAvailable = false,
+        };
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "Missing.cs");
+
+        var exception = Assert.Throws<InlineSnapshotException>(() => InlineSnapshot.Validate(new object(), settings, "not the snapshot", path, 1));
+
+        Assert.Contains("Cannot find the source file to update: '" + FullPath.FromPath(path) + "'.", exception.Message);
+        Assert.Contains(nameof(InlineSnapshot.RegisterSourceRootMapping), exception.Message);
+        Assert.Contains("- not the snapshot", exception.Message);
     }
 
     [InlineSnapshotAssertion(nameof(expected))]

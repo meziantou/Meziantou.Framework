@@ -128,10 +128,10 @@ public sealed class InlineSnapshotSettingsTests
         var exception = Assert.ThrowsAny<Exception>(() => settings.AssertSnapshot("old", "new"));
         Assert.StartsWith("Snapshots do not match:\n", exception.Message);
         Assert.Contains("Resolution guidance:", exception.Message);
-        Assert.Contains("- If the new behavior is correct, update the inline snapshot in source code:", exception.Message);
-        Assert.Contains("  - remove lines starting with '-' from the snapshot", exception.Message);
-        Assert.Contains("  - add lines starting with '+' to the snapshot", exception.Message);
-        Assert.Contains("  - To update snapshots automatically, re-run the test with INLINESNAPSHOTTESTING_STRATEGY=Overwrite (or OverwriteWithoutFailure).", exception.Message);
+        Assert.Contains("- If the received value is correct, update the snapshot in the source code:", exception.Message);
+        Assert.Contains("  - remove the lines starting with '-' from the snapshot", exception.Message);
+        Assert.Contains("  - add the lines starting with '+' to the snapshot", exception.Message);
+        Assert.Contains("  - To update the snapshot automatically, re-run the test with the environment variable INLINESNAPSHOTTESTING_STRATEGY=Overwrite (the test still fails), or OverwriteWithoutFailure (the test passes).", exception.Message);
         Assert.Contains("- Re-run the test.", exception.Message);
     }
 

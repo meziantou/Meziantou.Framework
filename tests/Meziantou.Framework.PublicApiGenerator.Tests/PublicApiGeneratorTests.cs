@@ -1399,26 +1399,21 @@ public sealed class PublicApiGeneratorTests
             {
             }
 
-
             public interface IDerived : IAlpha, IMiddle, IZeta
             {
             }
-
 
             public interface IMiddle
             {
             }
 
-
             public interface IZeta
             {
             }
 
-
             public class Sample : TypeDeclaration, IAlpha, IMiddle, IZeta
             {
             }
-
 
             public abstract class TypeDeclaration
             {
@@ -1450,11 +1445,9 @@ public sealed class PublicApiGeneratorTests
             {
             }
 
-
             public interface IPublicGeneric<T>
             {
             }
-
 
             public sealed class Sample : IPublic, IPublicGeneric<string>
             {
@@ -1523,44 +1516,36 @@ public sealed class PublicApiGeneratorTests
                 public void Dispose() { }
             }
 
-
             public class ClosedDerived : GenericBase<int>, System.IEquatable<string>
             {
                 public bool Equals(string? other) => throw null;
             }
 
-
             public class Derived : Base
             {
             }
-
 
             public class DerivedDeclaringInterfaceAgain : Base, System.IDisposable
             {
             }
 
-
             public class DerivedOfDerived : DerivedDeclaringInterfaceAgain, IMarker
             {
             }
-
 
             public class GenericBase<T> : System.IEquatable<T>
             {
                 public bool Equals(T? other) => throw null;
             }
 
-
             public class GenericDerived<T> : GenericBase<T>, System.IComparable<T>, System.IEquatable<T>
             {
                 public int CompareTo(T? other) => throw null;
             }
 
-
             public interface IDerivedMarker : IMarker
             {
             }
-
 
             public interface IMarker
             {
@@ -2056,7 +2041,6 @@ public sealed class PublicApiGeneratorTests
             {
                 public int Method(int value) => throw null;
             }
-
 
             public delegate int SimpleDelegate(int value);
             """);
@@ -3443,7 +3427,6 @@ public sealed class PublicApiGeneratorTests
             {
             }
 
-
             #if NET8_0
             public class Net8Only
             {
@@ -3489,7 +3472,6 @@ public sealed class PublicApiGeneratorTests
             public interface IMarker
             {
             }
-
 
             public sealed class Sample : IMarker
             #if NET8_0
@@ -3584,11 +3566,9 @@ public sealed class PublicApiGeneratorTests
             {
             }
 
-
             public interface IZeta
             {
             }
-
 
             public sealed class Sample
             #if NET8_0
@@ -3636,7 +3616,6 @@ public sealed class PublicApiGeneratorTests
             public interface IMarker
             {
             }
-
 
             public sealed class Sample<T> : IMarker
             #if NET8_0
@@ -4704,7 +4683,6 @@ public sealed class PublicApiGeneratorTests
                 public override string ToString() => throw null;
             }
 
-
             public struct Mutable
             {
                 public int Field;
@@ -4748,7 +4726,6 @@ public sealed class PublicApiGeneratorTests
                 public virtual event System.EventHandler? VirtualEvent;
                 public abstract void AbstractMethod();
             }
-
 
             public class Impl : AbstractBase
             {
@@ -4930,7 +4907,6 @@ public sealed class PublicApiGeneratorTests
                 public SampleBase(int value) { }
             }
 
-
             public class SampleDerived : SampleBase
             {
                 public SampleDerived(int value) : base(default(int)) { }
@@ -4962,7 +4938,6 @@ public sealed class PublicApiGeneratorTests
             {
                 public Sample() : base(default(int)) { }
             }
-
 
             public class SampleBaseClass
             {
@@ -5446,7 +5421,6 @@ public sealed class PublicApiGeneratorTests
                 public ref dynamic RefReturn() => throw null;
             }
 
-
             public delegate dynamic SampleDelegate(dynamic value);
             """);
     }
@@ -5718,12 +5692,10 @@ public sealed class PublicApiGeneratorTests
                 void Run();
             }
 
-
             public interface ISecond
             {
                 void Run();
             }
-
 
             public class Sample : IFirst, ISecond, System.IDisposable
             {
@@ -5915,16 +5887,13 @@ public sealed class PublicApiGeneratorTests
             {
             }
 
-
             public interface IA
             {
             }
 
-
             public interface IZ
             {
             }
-
 
             public class Sample<T, U, V, W> where T : Base, IA, IZ, new() where U : IA, IZ, T where V : System.Exception, System.ICloneable, System.IDisposable where W : struct, IA, IZ
             {
@@ -5963,7 +5932,6 @@ public sealed class PublicApiGeneratorTests
                 Second = 2L,
                 Last = 9223372036854775807L,
             }
-
 
             public enum Unsigned : ulong
             {
@@ -6351,12 +6319,10 @@ public sealed class PublicApiGeneratorTests
                 public void Dispose() { }
             }
 
-
             public class Derived : Base, System.IComparable
             {
                 public int CompareTo(object? obj) => throw null;
             }
-
 
             public class DerivedList : System.Collections.Generic.List<int>, System.ICloneable
             {
@@ -6721,7 +6687,6 @@ public sealed class PublicApiGeneratorTests
                 public int B;
             }
 
-
             public class Sample
             {
                 public int Field;
@@ -6887,7 +6852,6 @@ public sealed class PublicApiGeneratorTests
                 protected string? BaseProtectedField;
             }
 
-
             public class Generic<T>
             {
                 public T? Value;
@@ -6895,7 +6859,6 @@ public sealed class PublicApiGeneratorTests
                 [System.Diagnostics.CodeAnalysis.MemberNotNull("Value")]
                 public void PublicField() { }
             }
-
 
             public class Sample : Base
             {
@@ -7310,7 +7273,6 @@ public sealed class PublicApiGeneratorTests
                 public void Method() { }
             }
 
-
             [System.Runtime.Versioning.RequiresPreviewFeatures("Preview delegate")]
             public delegate void SampleDelegate();
             """);
@@ -7385,7 +7347,6 @@ public sealed class PublicApiGeneratorTests
                 [System.Text.Json.Serialization.JsonConverter(typeof(SampleJsonConverter))]
                 public string Property { get => throw null; set { } }
             }
-
 
             public class SampleJsonConverter : System.Text.Json.Serialization.JsonConverter<string>
             {
@@ -7574,7 +7535,6 @@ public sealed class PublicApiGeneratorTests
             public class Sample
             {
             }
-
             namespace System.Diagnostics
             {
                 [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Interface, AllowMultiple = false, Inherited = false)]
@@ -7635,12 +7595,10 @@ public sealed class PublicApiGeneratorTests
             {
             }
 
-
             [System.Diagnostics.Sample(System.Diagnostics.SampleFlags.Alpha)]
             public class SampleSingle
             {
             }
-
             namespace System.Diagnostics
             {
                 [System.AttributeUsage(System.AttributeTargets.All)]
@@ -7833,19 +7791,16 @@ public sealed class PublicApiGeneratorTests
                 B = 1,
             }
 
-
             public enum IntEnum
             {
                 A = 0,
             }
-
 
             public enum LongEnum : long
             {
                 A = 0L,
                 B = 5000000000L,
             }
-
 
             public class Outer
             {
@@ -7955,7 +7910,6 @@ public sealed class PublicApiGeneratorTests
             {
                 public int Value { get => throw null; }
             }
-
 
             public class Sample<T0>
             {
@@ -8271,7 +8225,6 @@ public sealed class PublicApiGeneratorTests
                 public void M<TAllowNull, TNew, TStruct, TClass, TEnum, TBase>() where TAllowNull : class? where TNew : new() where TStruct : struct where TClass : class where TEnum : System.Enum where TBase : SampleBaseClass { }
             }
 
-
             public class SampleBaseClass
             {
             }
@@ -8345,7 +8298,6 @@ public sealed class PublicApiGeneratorTests
             public closed class Sample
             {
             }
-
             namespace System.Runtime.CompilerServices
             {
                 [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
@@ -8395,16 +8347,13 @@ public sealed class PublicApiGeneratorTests
             {
             }
 
-
             public class Dog
             {
             }
 
-
             public union Pet(Cat, Dog)
             {
             }
-
             namespace System.Runtime.CompilerServices
             {
                 public interface IUnion

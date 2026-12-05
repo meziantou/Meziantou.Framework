@@ -184,12 +184,6 @@ internal static class PublicApiEmitter
 
                 var source = conflictingNamespaceReference is not null ? QualifyConflictingNamespaceReferences(orderedTypes[i].Source, conflictingNamespaceReference) : orderedTypes[i].Source;
                 AppendIndented(sb, source, indentationLevel: 0, newLine);
-
-                // Same text as StringBuilder.AppendLine(source): a source that ends with a line break is followed by an empty line
-                if (source.Length == 0 || source[^1] is '\r' or '\n')
-                {
-                    sb.Append(newLine);
-                }
             }
 
             return;

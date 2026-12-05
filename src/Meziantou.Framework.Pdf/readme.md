@@ -24,6 +24,9 @@ A fully managed PDF library for .NET, written from ISO 32000-2 (PDF 2.0): read, 
   languages and artifacts (`PdfDocument.StructureTree`, `PdfContentBuilder.BeginStructureElement`); the documents are
   validated by veraPDF in the tests, and an inspector of the accessibility issues of existing documents
   (`PdfAccessibilityInspector`)
+- **Electronic invoices**: hybrid invoices of Factur-X 1.0, ZUGFeRD 2 and XRechnung, a PDF/A-3 document that carries
+  the XML of the invoice with its XMP description (`PdfDocument.AttachElectronicInvoice`), and the invoice of a
+  document, also of ZUGFeRD 1.0 and 2.0 and without metadata (`PdfDocument.GetElectronicInvoice`)
 - **Encryption**: the standard security handler, revisions 2 to 6 (RC4 with 40-bit and 128-bit keys, AES-128,
   AES-256), with crypt filters, for reading (`PdfReadOptions.Password`) and writing (`PdfDocument.Encryption`), and the
   public-key security handler for the RSA certificates of recipients (`PdfEncryptionRecipient`,
@@ -274,6 +277,17 @@ document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Office", font, 2
 // The save adds the sRGB output intent and the PDF/A identification of the XMP metadata
 var pdf = document.ToByteArray();
 ```
+<!-- endref -->
+
+### Electronic invoices
+
+`PdfDocument.AttachElectronicInvoice` makes a hybrid electronic invoice of Factur-X 1.0, ZUGFeRD 2.1 and later, or
+XRechnung: it embeds the XML of the invoice (the library does not build it) as `factur-x.xml` (`xrechnung.xml` for
+XRechnung), associated with the document, describes it in the XMP metadata (the `fx` schema and its PDF/A extension
+schema), and sets PDF/A-3 (b, unless the document claims another PDF/A-3 level). `PdfDocument.GetElectronicInvoice`
+returns the invoice of a document, or `null`.
+
+<!-- ref:../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_AttachElectronicInvoice;format=md-fenced-code-block;dedent=true -->
 <!-- endref -->
 
 ## Encrypt a document

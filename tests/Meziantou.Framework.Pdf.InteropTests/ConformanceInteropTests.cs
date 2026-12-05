@@ -31,6 +31,7 @@ public sealed class ConformanceInteropTests
         { "pdfa-4-pdfua-2", "4" },
         { "pdfa-4-pdfua-2", "ua2" },
         { "pdfa-2b-form", "2b" },
+        { "pdfa-3b-facturx", "3b" },
     };
 
     [Theory]
@@ -122,6 +123,7 @@ public sealed class ConformanceInteropTests
             "pdfua-2" => (PdfAConformance.None, PdfUAConformance.PdfUA2),
             "pdfa-4-pdfua-2" => (PdfAConformance.PdfA4, PdfUAConformance.PdfUA2),
             "pdfa-2b-form" => (PdfAConformance.PdfA2B, PdfUAConformance.None),
+            "pdfa-3b-facturx" => (PdfAConformance.PdfA3B, PdfUAConformance.None),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Unknown document"),
         };
         var tagged = pdfA is PdfAConformance.PdfA1A or PdfAConformance.PdfA2A or PdfAConformance.PdfA3A || pdfUA != PdfUAConformance.None;
@@ -216,6 +218,17 @@ public sealed class ConformanceInteropTests
             form.AddRadioButtons("size", [new PdfRadioButton(page, new PdfRectangle(300, 610, 315, 625), "S"), new PdfRadioButton(page, new PdfRectangle(330, 610, 345, 625), "L")], new PdfRadioButtonOptions { Value = "L" });
             form.AddComboBox(page, "country", new PdfRectangle(300, 570, 450, 590), [new PdfChoiceOption("fr", "France"), new PdfChoiceOption("de", "Germany")], new PdfChoiceFieldOptions { Font = trueType, SelectedValues = ["fr"] });
             form.AddSignatureField(page, "signature", new PdfRectangle(300, 480, 500, 540));
+        }
+
+        // A Factur-X invoice: the XML file and the fx schema of the XMP metadata, with its PDF/A extension schema
+        if (name.EndsWith("-facturx", StringComparison.Ordinal))
+        {
+            var xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rsm:CrossIndustryInvoice xmlns:rsm=\"urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100\" xmlns:ram=\"urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100\"><rsm:ExchangedDocumentContext><ram:GuidelineSpecifiedDocumentContextParameter><ram:ID>urn:cen.eu:en16931:2017</ram:ID></ram:GuidelineSpecifiedDocumentContextParameter></rsm:ExchangedDocumentContext></rsm:CrossIndustryInvoice>"u8;
+            document.AttachElectronicInvoice(xml, PdfElectronicInvoiceProfile.EN16931, new PdfElectronicInvoiceOptions
+            {
+                Description = "Factur-X invoice",
+                ModificationDate = new DateTimeOffset(2026, 10, 24, 9, 30, 0, TimeSpan.Zero),
+            });
         }
 
         return document;

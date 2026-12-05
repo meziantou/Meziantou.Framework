@@ -34,3 +34,5 @@ descriptions of the figures, the colors. The library's own tests validate the do
 - [Converting to PDF/A](04-ConvertingToPdfA.md): turn an existing document into a PDF/A-2 or PDF/A-3 document.
 - [Inspecting accessibility](05-InspectingAccessibility.md): find the accessibility issues of an existing document.
 - [Tagging existing documents](06-AutoTagging.md): find the layout of untagged pages, and tag the document.
+- [Electronic invoices](07-ElectronicInvoices.md): attach the XML of a Factur-X, ZUGFeRD or XRechnung invoice to a
+  PDF/A-3 document, and read the invoice of a document.

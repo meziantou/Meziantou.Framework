@@ -3130,6 +3130,358 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void Example_AttachElectronicInvoice()
+    {
+        var fontData = File.ReadAllBytes(TestHarness.RepositoryPaths.Fonts / "noto-sans" / "NotoSans-Regular.subset.ttf");
+        var invoiceXml = CreateCrossIndustryInvoice("urn:cen.eu:en16931:2017");
+
+        #region Pdf_AttachElectronicInvoice
+        var font = PdfFont.Load(fontData);
+        var document = new PdfDocument();
+        document.Information.Title = "Invoice 2026-001";
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Invoice 2026-001", font, 18, 60, 760);
+
+        // Embeds factur-x.xml, describes it in the XMP metadata, and saves the document as PDF/A-3b
+        document.AttachElectronicInvoice(invoiceXml, PdfElectronicInvoiceProfile.EN16931, new PdfElectronicInvoiceOptions
+        {
+            Description = "Factur-X invoice",
+            ModificationDate = new DateTimeOffset(2026, 10, 29, 8, 0, 0, TimeSpan.Zero),
+        });
+
+        var pdf = document.ToByteArray();
+        #endregion
+
+        Assert.Equal(PdfAConformance.PdfA3B, document.PdfAConformance);
+        var read = PdfDocument.Open(pdf);
+        var invoice = read.GetElectronicInvoice();
+        Assert.NotNull(invoice);
+        Assert.Equal("factur-x.xml", invoice.FileName);
+        Assert.Equal("Factur-X invoice", invoice.File.Description);
+        Assert.Equal(new DateTimeOffset(2026, 10, 29, 8, 0, 0, TimeSpan.Zero), invoice.File.ModificationDate);
+        Assert.Equal(invoiceXml, invoice.GetData());
+        var xmp = Encoding.UTF8.GetString(read.GetXmpMetadata()!);
+        Assert.Contains("<pdfaid:part>3</pdfaid:part>", xmp, StringComparison.Ordinal);
+        Assert.Contains("<fx:ConformanceLevel>EN 16931</fx:ConformanceLevel>", xmp, StringComparison.Ordinal);
+        Assert.Contains("<pdfaSchema:namespaceURI>urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#</pdfaSchema:namespaceURI>", xmp, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Example_ReadElectronicInvoice()
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4);
+        document.AttachElectronicInvoice(CreateCrossIndustryInvoice("urn:factur-x.eu:1p0:minimum"), PdfElectronicInvoiceProfile.Minimum);
+        var file = document.ToByteArray();
+
+        #region Pdf_ReadElectronicInvoice
+        var read = PdfDocument.Open(file);
+
+        // null when the document carries no invoice. The profile comes from the XMP metadata, or from the XML when the
+        // metadata does not describe the invoice
+        var invoice = read.GetElectronicInvoice();
+        var profile = invoice?.Profile;
+        var xml = invoice?.GetData();
+        #endregion
+
+        Assert.Equal(PdfElectronicInvoiceProfile.Minimum, profile);
+        Assert.Equal(CreateCrossIndustryInvoice("urn:factur-x.eu:1p0:minimum"), xml);
+    }
+
+    [Theory]
+    [InlineData(PdfElectronicInvoiceProfile.Minimum, "MINIMUM", "factur-x.xml")]
+    [InlineData(PdfElectronicInvoiceProfile.BasicWL, "BASIC WL", "factur-x.xml")]
+    [InlineData(PdfElectronicInvoiceProfile.Basic, "BASIC", "factur-x.xml")]
+    [InlineData(PdfElectronicInvoiceProfile.EN16931, "EN 16931", "factur-x.xml")]
+    [InlineData(PdfElectronicInvoiceProfile.Extended, "EXTENDED", "factur-x.xml")]
+    [InlineData(PdfElectronicInvoiceProfile.XRechnung, "XRECHNUNG", "xrechnung.xml")]
+    public void ElectronicInvoice_RoundTrip(PdfElectronicInvoiceProfile profile, string conformanceLevel, string fileName)
+    {
+        var xml = CreateCrossIndustryInvoice("urn:cen.eu:en16931:2017");
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4);
+        document.AttachElectronicInvoice(xml, profile);
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        var invoice = read.GetElectronicInvoice();
+
+        Assert.NotNull(invoice);
+        Assert.Equal(PdfElectronicInvoiceStandard.FacturX, invoice.Standard);
+        Assert.Equal(profile, invoice.Profile);
+        Assert.Equal(conformanceLevel, invoice.ConformanceLevel);
+        Assert.Equal("1.0", invoice.Version);
+        Assert.Equal("INVOICE", invoice.DocumentType);
+        Assert.Equal(fileName, invoice.FileName);
+        Assert.True(invoice.IsDeclaredInMetadata);
+        Assert.Equal(PdfAssociatedFileRelationship.Alternative, invoice.Relationship);
+        Assert.Equal("text/xml", invoice.File.MimeType);
+        Assert.Equal(xml, invoice.GetData());
+        Assert.Equal(invoice.File.Reference, Assert.Single(read.Catalog.Get<PdfArray>(PdfName.Create("AF"))!));
+        Assert.Contains("<fx:DocumentFileName>" + fileName + "</fx:DocumentFileName>", Encoding.UTF8.GetString(read.GetXmpMetadata()!), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(PdfAssociatedFileRelationship.Data)]
+    [InlineData(PdfAssociatedFileRelationship.Source)]
+    public void ElectronicInvoice_Relationship(PdfAssociatedFileRelationship relationship)
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4);
+        document.AttachElectronicInvoice(new MemoryStream(CreateCrossIndustryInvoice("urn:factur-x.eu:1p0:basicwl")), PdfElectronicInvoiceProfile.BasicWL, new PdfElectronicInvoiceOptions { Relationship = relationship, Version = "1.07" });
+
+        var invoice = PdfDocument.Open(document.ToByteArray()).GetElectronicInvoice();
+
+        Assert.NotNull(invoice);
+        Assert.Equal(relationship, invoice.Relationship);
+        Assert.Equal("1.07", invoice.Version);
+        Assert.Equal(PdfElectronicInvoiceProfile.BasicWL, invoice.Profile);
+    }
+
+    [Fact]
+    public void ElectronicInvoice_InvalidOptions()
+    {
+        var document = new PdfDocument();
+        var xml = CreateCrossIndustryInvoice("urn:cen.eu:en16931:2017");
+
+        Assert.Throws<ArgumentException>("options", () => document.AttachElectronicInvoice(xml, PdfElectronicInvoiceProfile.EN16931, new PdfElectronicInvoiceOptions { Relationship = PdfAssociatedFileRelationship.Supplement }));
+        Assert.Throws<ArgumentException>("options", () => document.AttachElectronicInvoice(xml, PdfElectronicInvoiceProfile.EN16931, new PdfElectronicInvoiceOptions { Version = " " }));
+        Assert.Throws<ArgumentOutOfRangeException>("profile", () => document.AttachElectronicInvoice(xml, (PdfElectronicInvoiceProfile)42));
+        Assert.Equal(PdfAConformance.None, document.PdfAConformance);
+        Assert.Empty(document.EmbeddedFiles);
+    }
+
+    [Theory]
+    [InlineData(PdfAConformance.None, PdfAConformance.PdfA3B)]
+    [InlineData(PdfAConformance.PdfA3B, PdfAConformance.PdfA3B)]
+    [InlineData(PdfAConformance.PdfA3U, PdfAConformance.PdfA3U)]
+    [InlineData(PdfAConformance.PdfA3A, PdfAConformance.PdfA3A)]
+    public void ElectronicInvoice_SetsPdfA3(PdfAConformance conformance, PdfAConformance expected)
+    {
+        var document = new PdfDocument { PdfAConformance = conformance };
+
+        document.AttachElectronicInvoice(CreateCrossIndustryInvoice("urn:cen.eu:en16931:2017"), PdfElectronicInvoiceProfile.EN16931);
+
+        Assert.Equal(expected, document.PdfAConformance);
+    }
+
+    [Theory]
+    [InlineData(PdfAConformance.PdfA1B)]
+    [InlineData(PdfAConformance.PdfA2B)]
+    [InlineData(PdfAConformance.PdfA2U)]
+    [InlineData(PdfAConformance.PdfA4)]
+    [InlineData(PdfAConformance.PdfA4F)]
+    public void ElectronicInvoice_RejectsOtherPdfALevels(PdfAConformance conformance)
+    {
+        var document = new PdfDocument { PdfAConformance = conformance };
+
+        var exception = Assert.Throws<InvalidOperationException>(() => document.AttachElectronicInvoice(CreateCrossIndustryInvoice("urn:cen.eu:en16931:2017"), PdfElectronicInvoiceProfile.EN16931));
+
+        Assert.Contains("PDF/A-3", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(conformance, document.PdfAConformance);
+        Assert.Empty(document.EmbeddedFiles);
+    }
+
+    [Fact]
+    public void ElectronicInvoice_KeepsTheLevelOfAnOpenedPdfADocument()
+    {
+        var source = new PdfDocument { PdfAConformance = PdfAConformance.PdfA2U };
+        source.Pages.Add(PdfSize.A4);
+        var document = PdfDocument.Open(source.ToByteArray());
+        Assert.Equal(PdfAConformance.None, document.PdfAConformance);
+
+        document.AttachElectronicInvoice(CreateCrossIndustryInvoice("urn:cen.eu:en16931:2017"), PdfElectronicInvoiceProfile.EN16931);
+
+        Assert.Equal(PdfAConformance.PdfA3U, document.PdfAConformance);
+        Assert.Contains("<pdfaid:conformance>U</pdfaid:conformance>", Encoding.UTF8.GetString(PdfDocument.Open(document.ToByteArray()).GetXmpMetadata()!), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ElectronicInvoice_RejectsAnOpenedPdfA4Document()
+    {
+        var source = new PdfDocument { PdfAConformance = PdfAConformance.PdfA4F };
+        source.Pages.Add(PdfSize.A4);
+        source.EmbeddedFiles.Add("data.csv", "a,b"u8, new PdfEmbeddedFileOptions { MimeType = "text/csv", Relationship = PdfAssociatedFileRelationship.Data });
+        var document = PdfDocument.Open(source.ToByteArray());
+
+        Assert.Throws<InvalidOperationException>(() => document.AttachElectronicInvoice(CreateCrossIndustryInvoice("urn:cen.eu:en16931:2017"), PdfElectronicInvoiceProfile.EN16931));
+    }
+
+    [Fact]
+    public void ElectronicInvoice_ReplacesTheInvoice()
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4);
+        document.EmbeddedFiles.Add("data.csv", "a,b"u8, new PdfEmbeddedFileOptions { MimeType = "text/csv", Relationship = PdfAssociatedFileRelationship.Data });
+        document.AttachElectronicInvoice(CreateCrossIndustryInvoice("urn:cen.eu:en16931:2017"), PdfElectronicInvoiceProfile.EN16931);
+        var read = PdfDocument.Open(document.ToByteArray());
+
+        var xml = CreateCrossIndustryInvoice("urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0");
+        read.AttachElectronicInvoice(xml, PdfElectronicInvoiceProfile.XRechnung);
+        var result = PdfDocument.Open(read.ToByteArray());
+
+        Assert.Equal(["data.csv", "xrechnung.xml"], result.EmbeddedFiles.Select(file => file.FileName).Order(StringComparer.Ordinal).ToArray());
+        Assert.HasCount(2, result.Catalog.Get<PdfArray>(PdfName.Create("AF"))!);
+        var invoice = result.GetElectronicInvoice();
+        Assert.NotNull(invoice);
+        Assert.Equal(PdfElectronicInvoiceProfile.XRechnung, invoice.Profile);
+        Assert.Equal(xml, invoice.GetData());
+        var xmp = Encoding.UTF8.GetString(result.GetXmpMetadata()!);
+        Assert.HasCount(1, xmp.Split("<pdfaSchema:namespaceURI>urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#</pdfaSchema:namespaceURI>").Skip(1));
+        Assert.HasCount(1, xmp.Split("<fx:ConformanceLevel>").Skip(1));
+    }
+
+    [Fact]
+    public void ElectronicInvoice_WithoutXmpMetadata()
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4);
+        document.EmbeddedFiles.Add("factur-x.xml", CreateCrossIndustryInvoice("urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic"), new PdfEmbeddedFileOptions { MimeType = "text/xml", Relationship = PdfAssociatedFileRelationship.Alternative });
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Null(read.GetXmpMetadata());
+        var invoice = read.GetElectronicInvoice();
+
+        Assert.NotNull(invoice);
+        Assert.False(invoice.IsDeclaredInMetadata);
+        Assert.Equal(PdfElectronicInvoiceStandard.FacturX, invoice.Standard);
+        Assert.Equal(PdfElectronicInvoiceProfile.Basic, invoice.Profile);
+        Assert.Null(invoice.ConformanceLevel);
+        Assert.Null(invoice.Version);
+        Assert.Null(invoice.DocumentType);
+    }
+
+    [Theory]
+    [InlineData("urn:factur-x.eu:1p0:minimum", PdfElectronicInvoiceProfile.Minimum)]
+    [InlineData("urn:factur-x.eu:1p0:basicwl", PdfElectronicInvoiceProfile.BasicWL)]
+    [InlineData("urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic", PdfElectronicInvoiceProfile.Basic)]
+    [InlineData("urn:cen.eu:en16931:2017", PdfElectronicInvoiceProfile.EN16931)]
+    [InlineData("urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended", PdfElectronicInvoiceProfile.Extended)]
+    [InlineData("urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0", PdfElectronicInvoiceProfile.XRechnung)]
+    [InlineData("urn:zugferd.de:2p0:minimum", PdfElectronicInvoiceProfile.Minimum)]
+    [InlineData("urn:cen.eu:en16931:2017#conformant#urn:zugferd.de:2p0:extended", PdfElectronicInvoiceProfile.Extended)]
+    [InlineData("urn:example:unknown", null)]
+    public void ElectronicInvoice_ProfileFromTheXml(string guideline, PdfElectronicInvoiceProfile? expected)
+    {
+        var document = new PdfDocument();
+        document.EmbeddedFiles.Add("factur-x.xml", CreateCrossIndustryInvoice(guideline));
+
+        var invoice = PdfDocument.Open(document.ToByteArray()).GetElectronicInvoice();
+
+        Assert.NotNull(invoice);
+        Assert.Equal(expected, invoice.Profile);
+    }
+
+    [Fact]
+    public void ElectronicInvoice_XmlWithADtdIsNotParsed()
+    {
+        var xml = "<?xml version=\"1.0\"?><!DOCTYPE x [<!ENTITY e \"urn:factur-x.eu:1p0:minimum\">]><x><GuidelineSpecifiedDocumentContextParameter><ID>&e;</ID></GuidelineSpecifiedDocumentContextParameter></x>"u8.ToArray();
+        var document = new PdfDocument();
+        document.EmbeddedFiles.Add("factur-x.xml", xml);
+
+        var invoice = PdfDocument.Open(document.ToByteArray()).GetElectronicInvoice();
+
+        Assert.NotNull(invoice);
+        Assert.Null(invoice.Profile);
+        Assert.Equal(xml, invoice.GetData());
+    }
+
+    [Fact]
+    public void ElectronicInvoice_XRechnungFromTheFileName()
+    {
+        var document = new PdfDocument();
+        document.EmbeddedFiles.Add("XRechnung.xml", "<Invoice/>"u8);
+
+        var invoice = PdfDocument.Open(document.ToByteArray()).GetElectronicInvoice();
+
+        Assert.NotNull(invoice);
+        Assert.Equal("XRechnung.xml", invoice.FileName);
+        Assert.Equal(PdfElectronicInvoiceProfile.XRechnung, invoice.Profile);
+    }
+
+    [Fact]
+    public void ElectronicInvoice_None()
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4);
+        Assert.Null(PdfDocument.Open(document.ToByteArray()).GetElectronicInvoice());
+
+        document.EmbeddedFiles.Add("invoice.xml", "<Invoice/>"u8);
+        document.SetXmpMetadata("<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description rdf:about='' xmlns:fx='urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#' fx:DocumentFileName='factur-x.xml' fx:ConformanceLevel='BASIC'/></rdf:RDF></x:xmpmeta>"u8);
+        Assert.Null(PdfDocument.Open(document.ToByteArray()).GetElectronicInvoice());
+    }
+
+    [Fact]
+    public void ElectronicInvoice_HandWrittenZugferd10()
+    {
+        // ZUGFeRD 1.0: the zf schema in the abbreviated form, a file in the name tree only, without /AF
+        const string Xml = "<rsm:CrossIndustryDocument xmlns:rsm='urn:ferd:CrossIndustryDocument:invoice:1p0'/>";
+        const string Xmp = "<?xpacket begin='' id='W5M0MpCehiHzreSzNTczkc9d'?><x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>"
+            + "<rdf:Description rdf:about='' xmlns:zf='urn:ferd:pdfa:CrossIndustryDocument:invoice:1p0#' zf:DocumentType='INVOICE' zf:DocumentFileName='ZUGFeRD-invoice.xml' zf:Version='1.0' zf:ConformanceLevel='BASIC'/>"
+            + "</rdf:RDF></x:xmpmeta><?xpacket end='w'?>";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R /Names << /EmbeddedFiles << /Names [(ZUGFeRD-invoice.xml) 5 0 R] >> >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
+            .Add(4, HandWrittenPdf.Stream(Xmp, " /Type /Metadata /Subtype /XML"))
+            .Add(5, "<< /Type /Filespec /F (ZUGFeRD-invoice.xml) /EF << /F 6 0 R >> >>")
+            .Add(6, HandWrittenPdf.Stream(Xml, " /Type /EmbeddedFile /Subtype /text#2Fxml"));
+
+        var invoice = PdfDocument.Open(file.ToArray()).GetElectronicInvoice();
+
+        Assert.NotNull(invoice);
+        Assert.Equal(PdfElectronicInvoiceStandard.Zugferd10, invoice.Standard);
+        Assert.Null(invoice.Profile);
+        Assert.Equal("BASIC", invoice.ConformanceLevel);
+        Assert.Equal("1.0", invoice.Version);
+        Assert.Equal("INVOICE", invoice.DocumentType);
+        Assert.Equal("ZUGFeRD-invoice.xml", invoice.FileName);
+        Assert.Equal(PdfAssociatedFileRelationship.Unspecified, invoice.Relationship);
+        Assert.Equal(Encoding.ASCII.GetBytes(Xml), invoice.GetData());
+    }
+
+    [Fact]
+    public void ElectronicInvoice_HandWrittenZugferd20()
+    {
+        // ZUGFeRD 2.0: the properties as elements, a namespace without its final '#', and a file associated with the document only (/AF)
+        const string Xmp = "<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>"
+            + "<rdf:Description rdf:about='' xmlns:zf='urn:zugferd:pdfa:CrossIndustryDocument:invoice:2p0'><zf:DocumentFileName> zugferd-invoice.xml </zf:DocumentFileName><zf:ConformanceLevel>en16931</zf:ConformanceLevel></rdf:Description>"
+            + "</rdf:RDF></x:xmpmeta>";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R /AF [5 0 R] >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
+            .Add(4, HandWrittenPdf.Stream(Xmp, " /Type /Metadata /Subtype /XML"))
+            .Add(5, "<< /Type /Filespec /F (zugferd-invoice.xml) /UF (zugferd-invoice.xml) /AFRelationship /Alternative /EF << /F 6 0 R >> >>")
+            .Add(6, HandWrittenPdf.Stream("<Invoice/>", " /Type /EmbeddedFile"));
+
+        var invoice = PdfDocument.Open(file.ToArray()).GetElectronicInvoice();
+
+        Assert.NotNull(invoice);
+        Assert.Equal(PdfElectronicInvoiceStandard.Zugferd20, invoice.Standard);
+        Assert.Equal(PdfElectronicInvoiceProfile.EN16931, invoice.Profile);
+        Assert.Equal("en16931", invoice.ConformanceLevel);
+        Assert.Null(invoice.Version);
+        Assert.Equal(PdfAssociatedFileRelationship.Alternative, invoice.Relationship);
+        Assert.Equal("<Invoice/>"u8.ToArray(), invoice.GetData());
+    }
+
+    private static byte[] CreateCrossIndustryInvoice(string guideline)
+    {
+        return Encoding.UTF8.GetBytes(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+            + "<rsm:CrossIndustryInvoice xmlns:rsm=\"urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100\" xmlns:ram=\"urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100\">\n"
+            + "  <rsm:ExchangedDocumentContext>\n"
+            + "    <ram:GuidelineSpecifiedDocumentContextParameter>\n"
+            + "      <ram:ID>" + guideline + "</ram:ID>\n"
+            + "    </ram:GuidelineSpecifiedDocumentContextParameter>\n"
+            + "  </rsm:ExchangedDocumentContext>\n"
+            + "  <rsm:ExchangedDocument>\n"
+            + "    <ram:ID>2026-001</ram:ID>\n"
+            + "    <ram:TypeCode>380</ram:TypeCode>\n"
+            + "  </rsm:ExchangedDocument>\n"
+            + "</rsm:CrossIndustryInvoice>\n");
+    }
+
+    [Fact]
     public void Example_TaggedLink()
     {
         var fontData = File.ReadAllBytes(TestHarness.RepositoryPaths.Fonts / "noto-sans" / "NotoSans-Regular.subset.ttf");

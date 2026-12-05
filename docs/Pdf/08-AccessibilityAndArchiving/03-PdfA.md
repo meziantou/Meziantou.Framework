@@ -110,4 +110,4 @@ var pdf = document.ToByteArray();
 
 [Alternative](cref:Meziantou.Framework.Pdf.PdfAssociatedFileRelationship.Alternative) says that the file is another representation of the content; [Data](cref:Meziantou.Framework.Pdf.PdfAssociatedFileRelationship.Data) (the data the content was made
 from), [Source](cref:Meziantou.Framework.Pdf.PdfAssociatedFileRelationship.Source) and [Supplement](cref:Meziantou.Framework.Pdf.PdfAssociatedFileRelationship.Supplement) are the other relationships. A standard of electronic invoices names the file and the
-relationship it requires.
+relationship it requires: for Factur-X, ZUGFeRD and XRechnung, see [Electronic invoices](07-ElectronicInvoices.md).

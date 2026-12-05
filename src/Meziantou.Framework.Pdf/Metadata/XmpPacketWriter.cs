@@ -32,6 +32,12 @@ internal static class XmpPacketWriter
     private static readonly XNamespace PdfASchema = PdfASchemaNamespace;
     private static readonly XNamespace PdfAProperty = PdfAPropertyNamespace;
 
+    private static readonly XmpExtensionSchema PdfUAExtensionSchema = new(
+        "PDF/UA Universal Accessibility Schema",
+        PdfUAIdNamespace,
+        "pdfuaid",
+        [new XmpExtensionProperty("part", "Integer", "internal", "Indicates which part of ISO 14289 standard is followed")]);
+
     /// <summary>Writes the packet.</summary>
     /// <param name="information">The document information.</param>
     /// <param name="extraProperties">The properties of the conformance levels.</param>
@@ -45,8 +51,12 @@ internal static class XmpPacketWriter
     /// </param>
     /// <param name="replacedNamespaces">The namespaces whose properties of the existing packet are removed, such as the PDF/A identification.</param>
     /// <param name="padding">The number of whitespace bytes before the end of the packet, which lets an editor update the packet in place.</param>
+    /// <param name="extensionSchemas">
+    /// The PDF/A extension schemas that describe the extra properties (ISO 19005-2, 6.6.2.3): they replace the schemas
+    /// of the same namespace of the existing packet.
+    /// </param>
     /// <returns>The packet.</returns>
-    public static byte[] Write(PdfDocumentInformation information, IReadOnlyList<XmpProperty> extraProperties, bool describePdfUA = false, byte[]? existingPacket = null, IReadOnlyCollection<string>? replacedNamespaces = null, int padding = 0)
+    public static byte[] Write(PdfDocumentInformation information, IReadOnlyList<XmpProperty> extraProperties, bool describePdfUA = false, byte[]? existingPacket = null, IReadOnlyCollection<string>? replacedNamespaces = null, int padding = 0, IReadOnlyList<XmpExtensionSchema>? extensionSchemas = null)
     {
         var description = new XElement(Rdf + "Description", new XAttribute(Rdf + "about", ""));
         var prefixes = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -98,8 +108,22 @@ internal static class XmpPacketWriter
 
         bool IsKept(XName name) => !managed.Contains(name) && !replaced.Contains(name.NamespaceName);
 
+        var describedNamespaces = new HashSet<string>(StringComparer.Ordinal);
+        if (describePdfUA)
+        {
+            describedNamespaces.Add(PdfUAIdNamespace);
+        }
+
+        if (extensionSchemas is not null)
+        {
+            foreach (var schema in extensionSchemas)
+            {
+                describedNamespaces.Add(schema.NamespaceUri);
+            }
+        }
+
         var keptProperties = new List<XElement>();
-        var extensionSchemas = new List<XElement>();
+        var schemaElements = new List<XElement>();
         if (existingPacket is not null && Parse(existingPacket) is { } existing)
         {
             foreach (var existingDescription in existing.Descendants(Rdf + "Description").Where(element => element.Parent?.Name == Rdf + "RDF"))
@@ -128,10 +152,10 @@ internal static class XmpPacketWriter
                         // The extension schemas of the custom properties are merged with the one the packet describes
                         foreach (var schema in element.Elements(Rdf + "Bag").Elements(Rdf + "li"))
                         {
-                            if (describePdfUA && (string?)schema.Element(PdfASchema + "namespaceURI") == PdfUAIdNamespace)
+                            if ((string?)schema.Element(PdfASchema + "namespaceURI") is { } schemaNamespace && describedNamespaces.Contains(schemaNamespace))
                                 continue;
 
-                            extensionSchemas.Add(new XElement(schema));
+                            schemaElements.Add(new XElement(schema));
                         }
                     }
                     else if (IsKept(element.Name))
@@ -144,10 +168,18 @@ internal static class XmpPacketWriter
 
         if (describePdfUA)
         {
-            extensionSchemas.Add(CreatePdfUAExtensionSchema());
+            schemaElements.Add(CreateExtensionSchema(PdfUAExtensionSchema));
         }
 
-        if (extensionSchemas.Count > 0)
+        if (extensionSchemas is not null)
+        {
+            foreach (var schema in extensionSchemas)
+            {
+                schemaElements.Add(CreateExtensionSchema(schema));
+            }
+        }
+
+        if (schemaElements.Count > 0)
         {
             // ISO 19005-2, 6.6.2.3.3: the prefixes of the extension schema container schema are required
             Declare("pdfaExtension", PdfAExtensionNamespace);
@@ -209,9 +241,9 @@ internal static class XmpPacketWriter
         }
 
         description.Add(keptProperties);
-        if (extensionSchemas.Count > 0)
+        if (schemaElements.Count > 0)
         {
-            description.Add(new XElement(PdfAExtension + "schemas", new XElement(Rdf + "Bag", extensionSchemas)));
+            description.Add(new XElement(PdfAExtension + "schemas", new XElement(Rdf + "Bag", schemaElements)));
         }
 
         var root = new XElement(
@@ -320,25 +352,25 @@ internal static class XmpPacketWriter
         }
     }
 
-    private static XElement CreatePdfUAExtensionSchema()
+    private static XElement CreateExtensionSchema(XmpExtensionSchema schema)
     {
         return new XElement(
             Rdf + "li",
             new XAttribute(Rdf + "parseType", "Resource"),
-            new XElement(PdfASchema + "schema", "PDF/UA Universal Accessibility Schema"),
-            new XElement(PdfASchema + "namespaceURI", PdfUAIdNamespace),
-            new XElement(PdfASchema + "prefix", "pdfuaid"),
+            new XElement(PdfASchema + "schema", schema.Name),
+            new XElement(PdfASchema + "namespaceURI", schema.NamespaceUri),
+            new XElement(PdfASchema + "prefix", schema.Prefix),
             new XElement(
                 PdfASchema + "property",
                 new XElement(
                     Rdf + "Seq",
-                    new XElement(
+                    schema.Properties.Select(property => new XElement(
                         Rdf + "li",
                         new XAttribute(Rdf + "parseType", "Resource"),
-                        new XElement(PdfAProperty + "name", "part"),
-                        new XElement(PdfAProperty + "valueType", "Integer"),
-                        new XElement(PdfAProperty + "category", "internal"),
-                        new XElement(PdfAProperty + "description", "Indicates which part of ISO 14289 standard is followed")))));
+                        new XElement(PdfAProperty + "name", property.Name),
+                        new XElement(PdfAProperty + "valueType", property.ValueType),
+                        new XElement(PdfAProperty + "category", property.Category),
+                        new XElement(PdfAProperty + "description", property.Description))))));
     }
 
     private static XElement CreateLanguageAlternative(string name, string value)

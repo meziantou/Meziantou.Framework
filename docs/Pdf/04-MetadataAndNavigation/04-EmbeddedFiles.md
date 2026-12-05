@@ -51,4 +51,5 @@ The content of a file comes from the document: treat it as untrusted input, as t
 ## Files and PDF/A
 
 PDF/A-1 does not allow embedded files, PDF/A-2 and PDF/A-4 allow only PDF/A documents, PDF/A-3 and PDF/A-4f allow files
-of any format. See [PDF/A](../08-AccessibilityAndArchiving/03-PdfA.md) for an invoice that carries its XML data.
+of any format. See [PDF/A](../08-AccessibilityAndArchiving/03-PdfA.md) for an invoice that carries its XML data, and
+[Electronic invoices](../08-AccessibilityAndArchiving/07-ElectronicInvoices.md) for Factur-X, ZUGFeRD and XRechnung.

@@ -34,6 +34,15 @@ public static partial class PdfFuzzTargets
         new("pdf-values", Values) { Seeds = GetValueSeeds },
         new("pdf-dashes", Dashes) { Seeds = GetValueSeeds },
         new("pdf-optional-content-import", OptionalContentImport) { Seeds = GetValueSeeds },
+        new("pdf-electronic-invoice", ElectronicInvoice) { Seeds = GetElectronicInvoiceSeeds, Dictionary = [.. PdfTokens, .. ElectronicInvoiceTokens] },
+    ];
+
+    private static string[] ElectronicInvoiceTokens =>
+    [
+        "factur-x.xml", "xrechnung.xml", "zugferd-invoice.xml", "ZUGFeRD-invoice.xml", "/AF", "/AFRelationship", "/Alternative", "/Data", "/Source", "/EmbeddedFiles", "/Filespec", "/EF", "/UF", "/F",
+        "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#", "urn:zugferd:pdfa:CrossIndustryDocument:invoice:2p0#", "urn:ferd:pdfa:CrossIndustryDocument:invoice:1p0#",
+        "fx:DocumentType", "fx:DocumentFileName", "fx:Version", "fx:ConformanceLevel", "INVOICE", "MINIMUM", "BASIC WL", "BASIC", "EN 16931", "COMFORT", "EXTENDED", "XRECHNUNG",
+        "GuidelineSpecifiedDocumentContextParameter", "<ram:ID>", "</ram:ID>", "urn:cen.eu:en16931:2017", "urn:factur-x.eu:1p0:minimum", "urn:ferd:", "<!DOCTYPE", "&#xD;",
     ];
 
     /// <summary>The input is a PDF file: the linearized file does not depend on the memory it is made with.</summary>
@@ -645,5 +654,93 @@ public static partial class PdfFuzzTargets
         yield return new FuzzSeed("smallest", (byte[])[254, 1]);
         yield return new FuzzSeed("small-dashes", (byte[])[30, 30]);
         yield return new FuzzSeed("odd", (byte[])[1, 30, 48]);
+    }
+
+    /// <summary>
+    /// The input is a PDF file: reading its electronic invoice throws no exception, and the XML of the invoice found,
+    /// attached to a new document, is read back with the same content, profile, version and relationship.
+    /// </summary>
+    private static void ElectronicInvoice(ReadOnlySpan<byte> data)
+    {
+        PdfElectronicInvoice invoice;
+        byte[] xml;
+        try
+        {
+            var document = PdfDocument.Open(data.ToArray(), ReadOptions);
+            if (document.GetElectronicInvoice() is not { } found)
+                return;
+
+            invoice = found;
+            xml = invoice.GetData();
+        }
+        catch (PdfException)
+        {
+            return;
+        }
+
+        FuzzAssert.True(invoice.ConformanceLevel is null || invoice.ConformanceLevel.Length > 0, "The conformance level is empty");
+        FuzzAssert.True(invoice.Standard != PdfElectronicInvoiceStandard.Zugferd10 || invoice.Profile is null, "A ZUGFeRD 1.0 invoice has a profile of Factur-X");
+
+        // The values a save writes back unchanged: a version of printable ASCII, and the relationships Factur-X allows
+        var profile = invoice.Profile ?? PdfElectronicInvoiceProfile.EN16931;
+        var version = invoice.Version is { Length: > 0 } value && value.All(c => c is > ' ' and <= '~') ? value : "1.0";
+        var relationship = invoice.Relationship is PdfAssociatedFileRelationship.Alternative or PdfAssociatedFileRelationship.Data or PdfAssociatedFileRelationship.Source ? invoice.Relationship : PdfAssociatedFileRelationship.Alternative;
+        var target = new PdfDocument();
+        target.Pages.Add(PdfSize.A4);
+        target.AttachElectronicInvoice(xml, profile, new PdfElectronicInvoiceOptions { Version = version, Relationship = relationship });
+        FuzzAssert.Equal(PdfAConformance.PdfA3B, target.PdfAConformance, "The document of the invoice is not PDF/A-3b");
+
+        var read = PdfDocument.Open(target.ToByteArray(), ReadOptions).GetElectronicInvoice();
+        FuzzAssert.True(read is not null, "The invoice attached to a document is not found");
+        FuzzAssert.Equal(PdfElectronicInvoiceStandard.FacturX, read.Standard, "The standard of the attached invoice changed");
+        FuzzAssert.Equal(profile, read.Profile, "The profile of the attached invoice changed");
+        FuzzAssert.Equal(version, read.Version, "The version of the attached invoice changed");
+        FuzzAssert.Equal(relationship, read.Relationship, "The relationship of the attached invoice changed");
+        FuzzAssert.True(read.IsDeclaredInMetadata, "The attached invoice is not declared in the XMP metadata");
+        FuzzAssert.True(read.GetData().AsSpan().SequenceEqual(xml), "The XML of the attached invoice changed");
+    }
+
+    /// <summary>The documents of every profile, without XMP metadata, and with the metadata of ZUGFeRD 1.0 and 2.0, then the PDF seeds.</summary>
+    private static IEnumerable<FuzzSeed> GetElectronicInvoiceSeeds()
+    {
+        static byte[] CreateXml(string guideline) => Encoding.UTF8.GetBytes(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rsm:CrossIndustryInvoice xmlns:rsm=\"urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100\" xmlns:ram=\"urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100\">"
+            + "<rsm:ExchangedDocumentContext><ram:GuidelineSpecifiedDocumentContextParameter><ram:ID>" + guideline + "</ram:ID></ram:GuidelineSpecifiedDocumentContextParameter></rsm:ExchangedDocumentContext></rsm:CrossIndustryInvoice>");
+
+        static PdfDocument CreateDocument()
+        {
+            var document = new PdfDocument();
+            document.Pages.Add(PdfSize.A5);
+            return document;
+        }
+
+        foreach (var profile in Enum.GetValues<PdfElectronicInvoiceProfile>())
+        {
+            var document = CreateDocument();
+            document.AttachElectronicInvoice(CreateXml("urn:cen.eu:en16931:2017"), profile, new PdfElectronicInvoiceOptions { Relationship = profile == PdfElectronicInvoiceProfile.Minimum ? PdfAssociatedFileRelationship.Data : PdfAssociatedFileRelationship.Alternative });
+            yield return new FuzzSeed("electronic-invoice-" + profile.ToString().ToLowerInvariant(), document.ToByteArray(new PdfSaveOptions { CompressStreams = false }));
+        }
+
+        var withoutMetadata = CreateDocument();
+        withoutMetadata.EmbeddedFiles.Add("factur-x.xml", CreateXml("urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic"), new PdfEmbeddedFileOptions { MimeType = "text/xml" });
+        yield return new FuzzSeed("electronic-invoice-without-metadata", withoutMetadata.ToByteArray(new PdfSaveOptions { CompressStreams = false }));
+
+        foreach (var (name, ns, fileName, level) in new[]
+        {
+            ("zugferd10", "urn:ferd:pdfa:CrossIndustryDocument:invoice:1p0#", "ZUGFeRD-invoice.xml", "COMFORT"),
+            ("zugferd20", "urn:zugferd:pdfa:CrossIndustryDocument:invoice:2p0#", "zugferd-invoice.xml", "EN 16931"),
+        })
+        {
+            var document = CreateDocument();
+            document.EmbeddedFiles.Add(fileName, CreateXml("urn:ferd:CrossIndustryDocument:invoice:1p0:comfort"));
+            document.SetXmpMetadata(Encoding.UTF8.GetBytes(
+                "<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description rdf:about='' xmlns:zf='" + ns + "' zf:DocumentType='INVOICE' zf:DocumentFileName='" + fileName + "' zf:Version='1.0'><zf:ConformanceLevel>" + level + "</zf:ConformanceLevel></rdf:Description></rdf:RDF></x:xmpmeta>"));
+            yield return new FuzzSeed("electronic-invoice-" + name, document.ToByteArray(new PdfSaveOptions { CompressStreams = false }));
+        }
+
+        foreach (var seed in GetSeeds(".pdf"))
+        {
+            yield return seed;
+        }
     }
 }

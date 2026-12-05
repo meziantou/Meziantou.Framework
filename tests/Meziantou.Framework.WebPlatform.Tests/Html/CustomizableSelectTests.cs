@@ -310,6 +310,29 @@ public sealed class CustomizableSelectTests : IDisposable
         Assert.Equal("five", document.QuerySelector("selectedcontent")!.InnerHtml);
     }
 
+    [Fact(Timeout = 30_000)]
+    public async Task SelectedContentWhoseCloneContainsAButton_IsSplitByTheParsingOfItsSerialization()
+    {
+        await Task.Yield();
+
+        // The option contains a button, so its clone in the selectedcontent of the button of the select does too. When the
+        // serialization is parsed, the start tag of the cloned button closes the button that contains the selectedcontent, so the
+        // cloned button and its selectedcontent become children of the select: each round trip doubles the buttons
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><select multiple><button><selectedcontent></selectedcontent></button><option><button><selectedcontent></selectedcontent></button></option></select>");
+        Assert.Equal("<option><button><selectedcontent></selectedcontent></button></option>", document.QuerySelector("selectedcontent")!.InnerHtml);
+
+        var html = document.ToHtml();
+        for (var i = 1; i <= 8; i++)
+        {
+            document = HtmlDocumentParser.ParseDocument(html);
+            TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+            Assert.Equal(1u, document.QuerySelectorAll("select > option").Length);
+            Assert.Equal(1u << i, document.QuerySelectorAll("select > button").Length);
+            Assert.Equal("<option><button><selectedcontent></selectedcontent></button></option>", document.QuerySelector("selectedcontent")!.InnerHtml);
+            html = document.ToHtml();
+        }
+    }
+
     [Fact]
     public void ListBoxWithBaseAppearance_TogglesTheOptions()
     {

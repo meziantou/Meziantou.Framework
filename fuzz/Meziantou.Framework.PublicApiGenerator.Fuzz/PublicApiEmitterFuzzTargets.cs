@@ -7,7 +7,7 @@ namespace Meziantou.Framework.PublicApiGenerator.Fuzz;
 /// The text processing of the generated files gives the same results as the straightforward implementations it replaced:
 /// <list type="bullet">
 /// <item>Qualifying the references that start with the last segment of the namespace with <c>global::</c> gives the text of the reference implementation, and qualifying the result again changes nothing.</item>
-/// <item>Indenting a text gives the text of the implementation based on <see cref="StringReader.ReadLine"/>.</item>
+/// <item>Indenting a text gives the text of the implementation based on <see cref="StringReader.ReadLine"/>, for every line ending.</item>
 /// <item>A text-only <see cref="DeclarationWriter"/> gives the text of a writer that keeps the segments, for any sequence of writes, nested writers and indentations.</item>
 /// </list>
 /// </summary>
@@ -48,11 +48,14 @@ public static class PublicApiEmitterFuzzTargets
             FuzzAssert.Equal(qualified, PublicApiEmitter.QualifyConflictingNamespaceReferences(qualified, conflictingNamespaceReference), "Qualifying the qualified source changes it");
         }
 
-        for (var indentationLevel = 0; indentationLevel <= 2; indentationLevel++)
+        foreach (var newLine in (ReadOnlySpan<string>)["\n", "\r\n", "\r"])
         {
-            var actual = new StringBuilder();
-            PublicApiEmitter.AppendIndented(actual, source, indentationLevel);
-            FuzzAssert.Equal(ReferenceAppendIndented(source, indentationLevel), actual.ToString(), "The indented text differs from the reference implementation");
+            for (var indentationLevel = 0; indentationLevel <= 2; indentationLevel++)
+            {
+                var actual = new StringBuilder();
+                PublicApiEmitter.AppendIndented(actual, source, indentationLevel, newLine);
+                FuzzAssert.Equal(ReferenceAppendIndented(source, indentationLevel, newLine), actual.ToString(), $"The text indented with {FuzzAssert.Format(newLine)} differs from the reference implementation");
+            }
         }
     }
 
@@ -145,7 +148,7 @@ public static class PublicApiEmitterFuzzTargets
         return lastSegment.Length == 0 ? null : lastSegment;
     }
 
-    private static string ReferenceAppendIndented(string text, int indentationLevel)
+    private static string ReferenceAppendIndented(string text, int indentationLevel, string newLine)
     {
         var sb = new StringBuilder();
         using var reader = new StringReader(text);
@@ -156,7 +159,7 @@ public static class PublicApiEmitterFuzzTargets
                 sb.Append(' ', indentationLevel * 4);
             }
 
-            sb.AppendLine(line);
+            sb.Append(line).Append(newLine);
         }
 
         return sb.ToString();

@@ -563,6 +563,16 @@ internal sealed partial class WgslChecker
 
         var left = expression.Left;
         var right = expression.Right;
+
+        // Only the const-expressions have an abstract type (https://gpuweb.github.io/gpuweb/wgsl/#abstract-types): when an operand
+        // is not a const-expression (e.g. the shift amount of '1 << override_value'), the abstract operands are concretized
+        if (resultType.IsAbstract && (left.Constant is null || right.Constant is null))
+        {
+            Concretize(left);
+            Concretize(right);
+            resultType = WgslConversions.Concretize(resultType);
+        }
+
         if (left.Constant is { } leftConstant && right.Constant is { } rightConstant)
         {
             expression.Constant = Evaluate(expression, () => WgslConstEvaluator.Binary(op, leftConstant, rightConstant, resultType));

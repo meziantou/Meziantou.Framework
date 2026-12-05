@@ -71,6 +71,10 @@ public sealed class WgslTests
     [InlineData("var<workgroup> w: array<atomic<u32>, 4>; @compute @workgroup_size(1) fn main() { atomicAdd(&w[0], 1u); _ = atomicLoad(&w[1]); }")]
     [InlineData("override size = 4u; var<workgroup> w: array<u32, size>; @compute @workgroup_size(size) fn main() { _ = w[0]; }")]
     [InlineData("@id(3) override a: f32 = 1.0; override b = a * 2; fn f() { _ = b; }")]
+    [InlineData("fn f() { var a: array<u32, 2048>; }")]
+    [InlineData("override cond: bool; override thirty_one = 31u; override foo = cond && i32(1 << thirty_one) < 0;")]
+    [InlineData("@group(0) @binding(0) var<storage, read_write> out: array<u32>; @compute @workgroup_size(1) fn main() { out[0] = u32(2 << out[1]); }")]
+    [InlineData("var<private> unused: array<u32, 100000>; var<private> a: array<u32, 2048>; @compute @workgroup_size(1) fn main() { a[0] = 1u; }")]
     public void Compile_Valid(string source)
     {
         CompileOk(source);
@@ -126,6 +130,9 @@ public sealed class WgslTests
     [InlineData("struct S { a: array<f32>, b: f32 }", "last member")]
     [InlineData("fn f() { var a: array<f32>; }", "")]
     [InlineData("fn f() { let s = 1.5f; let t = s % true; }", "")]
+    [InlineData("fn f() { var a: array<u32, 2048>; var b: u32; }", "function address space")]
+    [InlineData("var<private> a: array<u32, 2048>; var<private> b: u32; @compute @workgroup_size(1) fn main() { a[0] = b; }", "private variables")]
+    [InlineData("var<private> a: array<vec4u, 1000000000>; @compute @workgroup_size(1) fn main() { a[0].x = 1u; }", "too large")]
     public void Compile_Invalid(string source, string expectedMessage)
     {
         var error = CompileError(source);

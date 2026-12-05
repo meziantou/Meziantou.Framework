@@ -1,0 +1,216 @@
+using System.Globalization;
+using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.WebPlatform.WebGpu;
+using Meziantou.Framework.WebPlatform.Wgsl;
+
+namespace Meziantou.Framework.WebPlatform.Fuzz;
+
+/// <summary>
+/// The targets of WebGPU: the WGSL compiler and the shader interpreter, the decoders of the compressed texture blocks (BC and
+/// ETC2/EAC), and the codecs of the uncompressed texel formats.
+/// </summary>
+public static partial class WebPlatformFuzzTargets
+{
+    // The cost of the compilation grows with the size of the shader: the longer inputs are truncated
+    private const int WgslMaxLength = 8192;
+
+    // The interpreter runs the compute entry points whose memories are small, with a budget of statements
+    private const int WgslMaxMemoryBytes = 64 * 1024;
+
+    private static string[] WgslTokens =>
+    [
+        "enable f16;\n", "enable clip_distances;\n", "enable dual_source_blending;\n", "enable primitive_index;\n", "requires ", "diagnostic(off, derivative_uniformity);\n",
+        "@diagnostic(warning, derivative_uniformity) ", "fn ", "main", "-> ", "return", "let ", "var ", "const ", "override ", "struct ", "alias ", "const_assert ",
+        "var<private> ", "var<workgroup> ", "var<uniform> ", "var<storage, read_write> ", "var<storage, read> ", "@group(0) @binding(0) ", "@group(0) @binding(1) ",
+        "@compute @workgroup_size(4) ", "@vertex ", "@fragment ", "@builtin(position) ", "@builtin(global_invocation_id) ", "@builtin(local_invocation_index) ",
+        "@builtin(vertex_index) ", "@builtin(front_facing) ", "@builtin(frag_depth) ", "@location(0) ", "@interpolate(flat) ", "@id(1) ", "@align(16) ", "@size(8) ",
+        "@must_use ", "i32", "u32", "f32", "f16", "bool", "vec2f", "vec3<f32>", "vec4u", "vec2i", "mat2x2f", "mat4x4<f32>", "array<u32, 4>", "array<f32>", "atomic<u32>",
+        "ptr<function, i32>", "texture_2d<f32>", "texture_storage_2d<rgba8unorm, write>", "texture_depth_2d", "sampler", "sampler_comparison", "if ", "else ", "switch ",
+        "case 1: ", "default: ", "loop ", "continuing ", "break if ", "for (var i = 0; i < 4; i++) ", "while ", "break;", "continue;", "discard;", "workgroupBarrier();",
+        "storageBarrier();", "atomicAdd(&", "arrayLength(&", "select(", "dot(", "normalize(", "clamp(", "sqrt(", "pow(", "bitcast<u32>(", "textureSample(",
+        "textureLoad(", "textureStore(", "textureDimensions(", "dpdx(", "fwidth(", "pack4x8unorm(", "countOneBits(", "{", "}", "(", ")", "[", "]", "<", ">", ";", ":",
+        ",", ".", "=", "+=", "++", "--", "+", "-", "*", "/", "%", "&", "|", "^", "~", "!", "&&", "||", "<<", ">>", "==", "!=", "<=", ">=", "->", "&", "0", "1", "1u", "2i",
+        "1.5", "0.5f", "1h", "0x7fffffff", "4294967295u", "1e38", "true", "false",
+    ];
+
+    public static void WgslShaders(ReadOnlySpan<byte> data)
+    {
+        var source = FuzzText.Decode(data.Length > WgslMaxLength ? data[..WgslMaxLength] : data);
+        var module = WgslCompiler.Compile(source, WgslCompileOptions.AllExtensions);
+        var again = WgslCompiler.Compile(source, WgslCompileOptions.AllExtensions);
+        FuzzAssert.Equal(module.Success, again.Success, "The compilation is not deterministic");
+        FuzzAssert.Equal(FormatMessages(module), FormatMessages(again), "The messages are not deterministic");
+        FuzzAssert.Equal(module.Success, !module.Messages.Any(message => message.Severity == WgslSeverity.Error), "A compilation fails if and only if it has an error");
+        foreach (var message in module.Messages)
+        {
+            FuzzAssert.True(message.Offset >= 0 && message.Length >= 0 && message.Offset + message.Length <= source.Length, $"The span of a message is out of the source: {message.Offset}+{message.Length}");
+            FuzzAssert.True(message.Line >= 1 && message.LinePosition >= 1, $"Invalid position of a message: {message.Line}:{message.LinePosition}");
+        }
+
+        if (module.Unit is not { } unit)
+            return;
+
+        foreach (var entryPoint in unit.Declarations.OfType<WgslFunctionDeclaration>().Where(function => function.Stage is not null))
+        {
+            var used = new HashSet<WgslDeclaration>(entryPoint.TransitiveGlobals);
+            var (overrides, error) = WgslOverrideValues.Resolve(unit, [], used);
+            if (overrides is null)
+            {
+                FuzzAssert.True(!string.IsNullOrEmpty(error), "The overrides are not resolved and there is no error");
+                continue;
+            }
+
+            if (used.OfType<WgslVariableDeclaration>().Any(variable => variable.StoreType is { } type && WgslLayout.SizeOf(type) > WgslMaxMemoryBytes))
+                continue;
+
+            var program = ShaderCompiler.Compile(entryPoint, overrides);
+            if (entryPoint.Stage == WgslShaderStage.Compute && program.WorkgroupMemorySize <= WgslMaxMemoryBytes && program.Bindings.All(binding => binding.Root >= 0))
+            {
+                RunWgslCompute(program);
+            }
+        }
+
+        static string FormatMessages(WgslModule module) => string.Join('\n', module.Messages.Select(message => $"{message.Severity} {message.Offset} {message.Length} {message.Text}"));
+    }
+
+    private static void RunWgslCompute(ShaderProgram program)
+    {
+        const int Lanes = 4;
+        var buffer = new byte[256];
+        var roots = new ShaderRoot[ShaderProgram.FirstBindingRoot + program.Bindings.Count];
+        roots[ShaderProgram.LaneRoot] = new ShaderRoot(new byte[Math.Max(1, program.LaneMemorySize * Lanes)], 0, program.LaneMemorySize, program.LaneMemorySize);
+        roots[ShaderProgram.WorkgroupRoot] = new ShaderRoot(new byte[program.WorkgroupMemorySize], 0, program.WorkgroupMemorySize);
+        roots[ShaderProgram.ImmediateRoot] = new ShaderRoot([], 0, 0);
+        foreach (var binding in program.Bindings)
+        {
+            roots[binding.Root] = new ShaderRoot(buffer, 0, buffer.Length);
+        }
+
+        try
+        {
+            var execution = program.CreateExecution(Lanes, roots, new ShaderBudget(100_000));
+            program.Run(execution, ShaderMask.Create(Lanes));
+        }
+        catch (ShaderBudgetExceededException)
+        {
+            // A shader that runs too long loses the device
+        }
+    }
+
+    // ---- Compressed texture blocks
+
+    /// <summary>The compressed formats that the software backend decodes (the ASTC formats are not supported).</summary>
+    private static readonly GpuTextureFormat[] WebGpuBlockFormats =
+    [
+        .. Enum.GetValues<GpuTextureFormat>().Where(format => GpuFormats.Get(format).IsCompressed && !format.ToString().StartsWith("Astc", StringComparison.Ordinal)),
+    ];
+
+    /// <summary>The first byte selects the format, the next bytes are blocks of the format (at most 64).</summary>
+    public static void WebGpuTextureBlocks(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+            return;
+
+        var format = WebGpuBlockFormats[data[0] % WebGpuBlockFormats.Length];
+        var info = GpuFormats.Get(format);
+        var name = format.ToString();
+        var isSigned = name.Contains("snorm", StringComparison.OrdinalIgnoreCase) || format == GpuTextureFormat.Bc6hRgbFloat;
+        var hasAlpha = name.Contains("Rgba", StringComparison.Ordinal) || name.Contains("a1", StringComparison.Ordinal);
+        Span<double> texels = stackalloc double[64];
+        Span<double> again = stackalloc double[64];
+        for (var offset = 1; offset + info.BlockBytes <= data.Length && offset < 1 + (64 * info.BlockBytes); offset += info.BlockBytes)
+        {
+            var block = data.Slice(offset, info.BlockBytes);
+            SoftwareTexels.DecodeBlock(format, block, texels);
+            SoftwareTexels.DecodeBlock(format, block, again);
+            FuzzAssert.True(texels.SequenceEqual(again), "The decoding is not deterministic");
+            for (var i = 0; i < 64; i++)
+            {
+                var value = texels[i];
+                if (format is GpuTextureFormat.Bc6hRgbUfloat or GpuTextureFormat.Bc6hRgbFloat)
+                {
+                    FuzzAssert.True(double.IsFinite(value) && Math.Abs(value) <= 65504 && (isSigned || value >= 0), $"Invalid BC6H value {value}");
+                }
+                else
+                {
+                    FuzzAssert.True(value >= (isSigned ? -1 : 0) && value <= 1, $"The component {value} of {format} is out of range");
+                }
+
+                if (i % 4 == 3 && !hasAlpha)
+                {
+                    FuzzAssert.True(value == 1, $"The texels of {format} are opaque");
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetWebGpuTextureBlocksSeeds()
+    {
+        for (var i = 0; i < WebGpuBlockFormats.Length; i++)
+        {
+            var info = GpuFormats.Get(WebGpuBlockFormats[i]);
+            var seed = new byte[1 + (2 * info.BlockBytes)];
+            seed[0] = (byte)i;
+            for (var j = 1; j < seed.Length; j++)
+            {
+                seed[j] = (byte)((j * 37) + (i * 11));
+            }
+
+            yield return new FuzzSeed("webgpu-blocks-" + WebGpuBlockFormats[i].ToString().ToLowerInvariant(), seed);
+        }
+    }
+
+    // ---- Texel codecs
+
+    /// <summary>The uncompressed color formats.</summary>
+    private static readonly GpuTextureFormat[] WebGpuTexelFormats = [.. Enum.GetValues<GpuTextureFormat>().Where(GpuTexelCodec.IsSupported)];
+
+    /// <summary>The first byte selects the format, the next bytes are texels of the format: decoding the encoding of a decoded texel gives the same values.</summary>
+    public static void WebGpuTexelCodecs(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+            return;
+
+        var format = WebGpuTexelFormats[data[0] % WebGpuTexelFormats.Length];
+        var info = GpuFormats.Get(format);
+        var name = format.ToString();
+        Span<double> value = stackalloc double[4];
+        Span<double> decoded = stackalloc double[4];
+        Span<byte> encoded = stackalloc byte[16];
+        for (var offset = 1; offset + info.BlockBytes <= data.Length && offset < 1 + (64 * info.BlockBytes); offset += info.BlockBytes)
+        {
+            value.Clear();
+            GpuTexelCodec.Decode(format, data.Slice(offset, info.BlockBytes), value);
+            for (var i = 0; i < 4; i++)
+            {
+                if (name.EndsWith("unorm", StringComparison.Ordinal) || name.EndsWith("unormSrgb", StringComparison.Ordinal))
+                {
+                    FuzzAssert.True(value[i] is >= 0 and <= 1, $"The component {value[i]} of {format} is out of [0, 1]");
+                }
+                else if (name.EndsWith("snorm", StringComparison.Ordinal))
+                {
+                    FuzzAssert.True(value[i] is >= -1 and <= 1, $"The component {value[i]} of {format} is out of [-1, 1]");
+                }
+            }
+
+            encoded.Clear();
+            GpuTexelCodec.Encode(format, value, encoded[..info.BlockBytes]);
+            decoded.Clear();
+            GpuTexelCodec.Decode(format, encoded[..info.BlockBytes], decoded);
+            for (var i = 0; i < 4; i++)
+            {
+                FuzzAssert.True(decoded[i].Equals(value[i]), $"The component {i} of {format} changes from {value[i].ToString("R", CultureInfo.InvariantCulture)} to {decoded[i].ToString("R", CultureInfo.InvariantCulture)} when it is encoded again");
+            }
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetWebGpuTexelCodecsSeeds()
+    {
+        for (var i = 0; i < WebGpuTexelFormats.Length; i++)
+        {
+            var info = GpuFormats.Get(WebGpuTexelFormats[i]);
+            byte[] seed = [(byte)i, .. Enumerable.Repeat((byte)0x00, info.BlockBytes), .. Enumerable.Repeat((byte)0xFF, info.BlockBytes), .. Enumerable.Range(0, info.BlockBytes).Select(j => (byte)((j * 53) + 7))];
+            yield return new FuzzSeed("webgpu-texels-" + WebGpuTexelFormats[i].ToString().ToLowerInvariant(), seed);
+        }
+    }
+}

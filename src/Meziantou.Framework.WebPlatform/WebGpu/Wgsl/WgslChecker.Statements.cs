@@ -21,11 +21,21 @@ internal sealed partial class WgslChecker
         Continuing,
     }
 
+    /// <summary>
+    /// The maximum combined byte-size of the variables of the function address space declared in a function, and of the variables
+    /// of the private address space statically accessed by a shader (https://gpuweb.github.io/gpuweb/wgsl/#limits).
+    /// </summary>
+    internal const int MaxAddressSpaceBytes = 8192;
+
     private readonly List<Construct> _constructs = [];
+
+    /// <summary>The combined byte-size of the variables declared in the function being checked.</summary>
+    private long _functionVariableBytes;
 
     private void CheckFunctionBody(WgslFunctionDeclaration function)
     {
         _function = function;
+        _functionVariableBytes = 0;
         PushScope();
         foreach (var parameter in function.Parameters)
         {
@@ -35,6 +45,11 @@ internal sealed partial class WgslChecker
         var behavior = CheckCompound(function.Body, newScope: false);
         PopScope();
         _function = null;
+
+        if (_functionVariableBytes > MaxAddressSpaceBytes)
+        {
+            _diagnostics.Fail(function.NameOffset, function.Name.Length, $"the variables of the function '{function.Name}' use {_functionVariableBytes} bytes of the function address space, more than {MaxAddressSpaceBytes}");
+        }
 
         if (function.ReturnType is not null && behavior.HasFlag(Behavior.Next))
         {
@@ -424,6 +439,7 @@ internal sealed partial class WgslChecker
                 variable.AddressSpace = addressSpace;
                 variable.AccessMode = accessMode;
                 variable.StoreType = type;
+                _functionVariableBytes += WgslLayout.SizeOf(type!);
                 Declare(variable);
                 break;
             }

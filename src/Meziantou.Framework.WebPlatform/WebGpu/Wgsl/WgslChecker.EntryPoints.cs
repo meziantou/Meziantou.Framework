@@ -72,10 +72,16 @@ internal sealed partial class WgslChecker
             }
         }
 
+        long privateBytes = 0;
         foreach (var global in function.TransitiveGlobals)
         {
             if (global is not WgslVariableDeclaration variable)
                 continue;
+
+            if (variable.AddressSpace == WgslAddressSpace.Private && variable.StoreType is { } privateType)
+            {
+                privateBytes += WgslLayout.SizeOf(privateType);
+            }
 
             if (variable.AddressSpace == WgslAddressSpace.Workgroup && stage != WgslShaderStage.Compute)
             {
@@ -94,6 +100,11 @@ internal sealed partial class WgslChecker
                     _diagnostics.Fail(function.NameOffset, function.Name.Length, $"the writable storage texture '{variable.Name}' cannot be used in a vertex shader");
                 }
             }
+        }
+
+        if (privateBytes > MaxAddressSpaceBytes)
+        {
+            _diagnostics.Fail(function.NameOffset, function.Name.Length, $"the private variables used by the entry point '{function.Name}' use {privateBytes} bytes, more than {MaxAddressSpaceBytes}");
         }
     }
 

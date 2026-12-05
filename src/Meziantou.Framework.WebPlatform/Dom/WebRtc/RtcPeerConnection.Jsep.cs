@@ -304,7 +304,7 @@ public sealed partial class RtcPeerConnection
                 idText = idText[..slash];
             }
 
-            if (int.TryParse(idText, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+            if (SdpDescription.IsDecimal(idText) && int.TryParse(idText, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
             {
                 result.Add((id, parts[1]));
             }
@@ -319,9 +319,10 @@ public sealed partial class RtcPeerConnection
         var result = new List<RtcCodecDescription>();
         foreach (var format in section.Formats)
         {
-            // A payload type is a decimal number from 0 to 127 (RFC 3551). A format with a leading zero ("00") is not the
-            // payload type it parses to: its codec would not be a format of the media description.
-            if ((format.Length > 1 && format[0] == '0') || !byte.TryParse(format, NumberStyles.None, CultureInfo.InvariantCulture, out var payloadType) || payloadType > 127)
+            // A payload type is a decimal number from 0 to 127 (RFC 3551). A format with a leading zero ("00") or with other
+            // characters than ASCII digits ("9\0") is not the payload type it parses to: its codec would not be a format of
+            // the media description.
+            if ((format.Length > 1 && format[0] == '0') || !SdpDescription.IsDecimal(format) || !byte.TryParse(format, NumberStyles.None, CultureInfo.InvariantCulture, out var payloadType) || payloadType > 127)
                 continue;
 
             var prefix = format + " ";
@@ -346,11 +347,11 @@ public sealed partial class RtcPeerConnection
             else
             {
                 var encoding = rtpmap[prefix.Length..].Trim().Split('/');
-                if (encoding.Length < 2 || !uint.TryParse(encoding[1], NumberStyles.None, CultureInfo.InvariantCulture, out clockRate))
+                if (encoding.Length < 2 || !SdpDescription.IsDecimal(encoding[1]) || !uint.TryParse(encoding[1], NumberStyles.None, CultureInfo.InvariantCulture, out clockRate))
                     continue;
 
                 name = encoding[0];
-                if (encoding.Length > 2 && ushort.TryParse(encoding[2], NumberStyles.None, CultureInfo.InvariantCulture, out var channelCount))
+                if (encoding.Length > 2 && SdpDescription.IsDecimal(encoding[2]) && ushort.TryParse(encoding[2], NumberStyles.None, CultureInfo.InvariantCulture, out var channelCount))
                 {
                     channels = channelCount;
                 }
@@ -1230,7 +1231,7 @@ public sealed partial class RtcPeerConnection
             Sctp ??= new RtcSctpTransport(this, _transport);
             if (remote)
             {
-                var maxMessageSize = application.GetAttribute("max-message-size") is { } value && double.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var size) ? size : (double?)null;
+                var maxMessageSize = application.GetAttribute("max-message-size") is { } value && SdpDescription.IsDecimal(value) && double.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var size) ? size : (double?)null;
                 Sctp.UpdateMaxMessageSize(maxMessageSize);
             }
         }

@@ -1421,7 +1421,6 @@ public abstract class ContainerRuntimeTestsBase : IAsyncLifetime
         Assert.True(await container.ExistsAsync(XunitCancellationToken), "The cleanup removed a container the current run is using.");
     }
 
-    /// <summary>Shared assertion that the cleanup removes the volume of a run that is over (called from the runtimes that support volumes).</summary>
     /// <summary>Shared assertion that a privileged command gets more capabilities than a regular one (called from the runtimes that support privileged commands).</summary>
     protected async Task AssertPrivilegedExecAsync()
     {
@@ -1445,27 +1444,49 @@ public abstract class ContainerRuntimeTestsBase : IAsyncLifetime
         Assert.NotEqual(await ReadCapabilitiesAsync(privileged: false), await ReadCapabilitiesAsync(privileged: true));
     }
 
+    // A cleanup sweeps the whole daemon, and other tests clean up at the same time: the tests of the other runtime classes
+    // of this process, and the test host of the other target framework. One of them can remove the resource of a dead run
+    // before this cleanup lists it, and this cleanup then has nothing to report. The resource must be gone whoever removed
+    // it, and an attempt that lost the race is repeated with a new resource, so that the report is still checked.
+    private const int MaxCleanupAttempts = 5;
+
+    /// <summary>Shared assertion that the cleanup removes the volume of a run that is over (called from the runtimes that support volumes).</summary>
     protected async Task AssertCleanupRemovesOrphanedVolumeAsync()
     {
-        await using var volume = new VolumeDefinition { Runtime = Runtime, Identity = CreateDeadRunIdentity() }.CreateVolume();
-        await volume.EnsureCreatedAsync(XunitCancellationToken);
-        Assert.True(await volume.ExistsAsync(XunitCancellationToken));
+        for (var attempt = 1; ; attempt++)
+        {
+            await using var volume = new VolumeDefinition { Runtime = Runtime, Identity = CreateDeadRunIdentity() }.CreateVolume();
+            await volume.EnsureCreatedAsync(XunitCancellationToken);
+            Assert.True(await volume.ExistsAsync(XunitCancellationToken));
 
-        await Runtime.CleanupAsync(XunitCancellationToken);
+            var result = await Runtime.CleanupAsync(XunitCancellationToken);
 
-        Assert.False(await volume.ExistsAsync(XunitCancellationToken), "The cleanup left behind the volume of a run that is over.");
+            Assert.False(await volume.ExistsAsync(XunitCancellationToken), "The cleanup left behind the volume of a run that is over.");
+            if (result.RemovedVolumes.Contains(volume.Name, StringComparer.Ordinal))
+                return;
+
+            Assert.True(attempt < MaxCleanupAttempts, $"The cleanup did not report the volume it removed in any of the {MaxCleanupAttempts} attempts.");
+            TestContext.Current.TestOutputHelper?.WriteLine($"Another cleanup removed the volume '{volume.Name}' first (attempt {attempt}), retrying.");
+        }
     }
 
     protected async Task AssertCleanupRemovesOrphanedNetworkAsync()
     {
-        await using var network = new NetworkDefinition { Runtime = Runtime, Identity = CreateDeadRunIdentity() }.CreateNetwork();
-        await network.EnsureCreatedAsync(XunitCancellationToken);
-        Assert.True(await network.ExistsAsync(XunitCancellationToken));
+        for (var attempt = 1; ; attempt++)
+        {
+            await using var network = new NetworkDefinition { Runtime = Runtime, Identity = CreateDeadRunIdentity() }.CreateNetwork();
+            await network.EnsureCreatedAsync(XunitCancellationToken);
+            Assert.True(await network.ExistsAsync(XunitCancellationToken));
 
-        var result = await Runtime.CleanupAsync(XunitCancellationToken);
+            var result = await Runtime.CleanupAsync(XunitCancellationToken);
 
-        Assert.Contains(network.Name, result.RemovedNetworks);
-        Assert.False(await network.ExistsAsync(XunitCancellationToken), "The cleanup left behind the network of a run that is over.");
+            Assert.False(await network.ExistsAsync(XunitCancellationToken), "The cleanup left behind the network of a run that is over.");
+            if (result.RemovedNetworks.Contains(network.Name, StringComparer.Ordinal))
+                return;
+
+            Assert.True(attempt < MaxCleanupAttempts, $"The cleanup did not report the network it removed in any of the {MaxCleanupAttempts} attempts.");
+            TestContext.Current.TestOutputHelper?.WriteLine($"Another cleanup removed the network '{network.Name}' first (attempt {attempt}), retrying.");
+        }
     }
 
     /// <summary>Shared assertion that containers reach each other by alias on a <see cref="TemporaryNetwork"/>, including on a network the container joins after its creation, and that the network is removed on dispose.</summary>

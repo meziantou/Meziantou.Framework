@@ -67,10 +67,10 @@ internal abstract class MergeToolStrategyBase : SnapshotUpdateStrategy
 
         sb.AppendLine();
         sb.AppendLine("Resolution guidance:");
-        sb.AppendLine("  - Compare the Verified and Actual files listed above. If the new behavior is correct, copy the Actual file to the Verified file.");
+        sb.AppendLine("  - Compare the Verified and Actual files listed above. If the actual content is correct, rename the Actual file to the Verified file, replacing the existing one.");
         sb.AppendLine($"  - To use a merge tool, configure '{nameof(SnapshotSettings)}.{nameof(SnapshotSettings.MergeTools)}', set the 'DiffEngine_Tool' environment variable to the name of a '{nameof(SnapshotTesting.MergeTool)}' property, or configure 'merge.tool' or 'diff.tool' with a 'cmd' in the git configuration.");
         sb.AppendLine("  - To report snapshot differences without starting a merge tool, set the 'DiffEngine_Disabled' environment variable to 'true'.");
-        sb.AppendLine($"  - To update snapshots without a merge tool, re-run the test with SNAPSHOTTESTING_STRATEGY=Overwrite, or set '{nameof(SnapshotSettings)}.{nameof(SnapshotSettings.SnapshotUpdateStrategy)}' to '{nameof(SnapshotUpdateStrategy)}.{nameof(Overwrite)}'.");
+        sb.AppendLine($"  - To update snapshots without a merge tool, re-run the test with the environment variable SNAPSHOTTESTING_STRATEGY=Overwrite, or set '{nameof(SnapshotSettings)}.{nameof(SnapshotSettings.SnapshotUpdateStrategy)}' to '{nameof(SnapshotUpdateStrategy)}.{nameof(Overwrite)}'.");
 
         var message = sb.ToString().TrimEnd();
         return failures.Count switch

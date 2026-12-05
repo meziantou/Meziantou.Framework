@@ -100,7 +100,7 @@ public sealed class SnapshotSerializerCollection : IEnumerable<ISnapshotSerializ
             return result;
         }
 
-        throw new InvalidOperationException($"No suitable serializer found for '{type.DisplayName}' and value type '{value?.GetType()}'.");
+        throw new InvalidOperationException($"No suitable serializer found for '{type.DisplayName}' and value type '{value?.GetType().FullName ?? "null"}'. Use a snapshot type that a registered serializer supports, or add a serializer to '{nameof(SnapshotSettings)}.{nameof(SnapshotSettings.Serializers)}'.");
     }
 
     public IEnumerator<ISnapshotSerializer> GetEnumerator() => ((IEnumerable<ISnapshotSerializer>)Current).GetEnumerator();

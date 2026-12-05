@@ -911,7 +911,7 @@ public sealed class ImageSnapshotTests
 
         var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate(CreatePng(16, 16, Black).Data, SnapshotType.Png, settings));
 
-        Assert.Matches(@"Changed snapshot files:\r?\n  \* " + Regex.Escape(verifiedPath.Value) + @"\r?\n    The SSIM score -?[0-9.]+ is below the threshold 0\.99\.", exception.Message);
+        Assert.Matches(@"Changed snapshot files:\r?\n  \* Verified: " + Regex.Escape(verifiedPath.Value) + @"\r?\n    Actual:   [^\r\n]+\r?\n    The SSIM score -?[0-9.]+ is below the threshold 0\.99\.", exception.Message);
     }
 
     [Fact]

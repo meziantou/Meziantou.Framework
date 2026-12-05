@@ -346,7 +346,7 @@ public sealed partial class SnapshotTests
         };
 
         var exception = Assert.Throws<SnapshotAssertionException>(() => ValidateWithSerializerCount(validateSettings, 2));
-        Assert.Contains("Unexpected snapshot files:", exception.Message);
+        Assert.Contains("Obsolete snapshot files (the test no longer produces them):", exception.Message);
     }
 
     [Fact]
@@ -1573,7 +1573,7 @@ public sealed partial class SnapshotTests
 
         var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", settings));
 
-        Assert.Matches(@"Changed snapshot files:\r?\n  \* " + Regex.Escape(changedPath.Value) + @"\r?\n    'other' is not 'value_1'\r?\n", exception.Message);
+        Assert.Matches(@"Changed snapshot files:\r?\n  \* Verified: " + Regex.Escape(changedPath.Value) + @"\r?\n    Actual:   [^\r\n]+\r?\n    'other' is not 'value_1'\r?\n", exception.Message);
         Assert.DoesNotContain("value_0'", exception.Message);
     }
 
@@ -1901,10 +1901,63 @@ public sealed partial class SnapshotTests
         Assert.Contains("Verified: " + verifiedPath1.Value, exception.Message);
         Assert.Contains("Actual:   " + actualPath1.Value, exception.Message);
         Assert.Contains("Resolution guidance:", exception.Message);
-        Assert.Contains("If the new behavior is correct, copy each .actual file to its .verified file.", exception.Message);
-        Assert.Contains("To update snapshots automatically, re-run the test with SNAPSHOTTESTING_STRATEGY=Overwrite (or OverwriteWithoutFailure).", exception.Message);
+        Assert.Contains("If the actual content is correct, approve it: rename each .actual file to its .verified file, replacing the existing one.", exception.Message);
+        Assert.Contains("re-run the test with the environment variable SNAPSHOTTESTING_STRATEGY=Overwrite (or OverwriteWithoutFailure) to update the .verified files automatically.", exception.Message);
+        Assert.DoesNotContain("Meziantou.Framework.SnapshotTesting.Tool", exception.Message);
         Assert.True(File.Exists(actualPath0));
         Assert.True(File.Exists(actualPath1));
+    }
+
+    [Fact]
+    public void Validate_ErrorMessageIncludesTheApprovalToolCommand_WhenSnapshotsAreInSnapshotsFolder()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var snapshotDirectory = directory / "__snapshots__";
+        var verifiedPath = snapshotDirectory / "snapshot.verified.txt";
+        Directory.CreateDirectory(snapshotDirectory);
+        File.WriteAllText(verifiedPath, "recorded");
+        var settings = CreateDeterministicSnapshotSettings(directory, "value") with
+        {
+            SnapshotPathStrategy = _ => verifiedPath,
+        };
+
+        var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("value", settings));
+
+        Assert.Contains("      dotnet tool update --global Meziantou.Framework.SnapshotTesting.Tool", exception.Message);
+        Assert.Contains("      Meziantou.Framework.SnapshotTesting.Tool approve --folder \"" + snapshotDirectory.Value + "\"", exception.Message);
+        Assert.True(File.Exists(snapshotDirectory / "snapshot.actual.txt"));
+    }
+
+    [Fact]
+    public void Validate_ErrorMessageListsNewSnapshotFiles()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var settings = CreateDeterministicSnapshotSettings(directory, "value");
+
+        var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("value", settings));
+
+        Assert.Contains("New snapshot files (no verified file exists yet):", exception.Message);
+        Assert.Contains("  + Verified: " + (directory / "snapshot.verified.txt").Value, exception.Message);
+        Assert.Contains("    Actual:   " + (directory / "snapshot.actual.txt").Value, exception.Message);
+        Assert.DoesNotContain("Compare each Verified/Actual pair", exception.Message);
+    }
+
+    [Fact]
+    public void Validate_OverwriteStrategy_ErrorMessageSaysTheVerifiedFilesWereUpdated()
+    {
+        using var directory = TemporaryDirectory.Create();
+        File.WriteAllText(directory / "snapshot.verified.txt", "recorded");
+        var settings = CreateDeterministicSnapshotSettings(directory, "value") with
+        {
+            SnapshotUpdateStrategy = SnapshotUpdateStrategy.Overwrite,
+        };
+
+        var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("value", settings));
+
+        Assert.StartsWith("Snapshots do not match.", exception.Message);
+        Assert.Contains("The .verified files were updated, as 'SnapshotSettings.SnapshotUpdateStrategy' is 'Overwrite':", exception.Message);
+        Assert.DoesNotContain("approve", exception.Message);
+        Assert.Equal("value", File.ReadAllText(directory / "snapshot.verified.txt"));
     }
 
     // Sets the process-wide SNAPSHOTTESTING_STRATEGY variable, which every 'new SnapshotSettings()' reads, so it must not run beside any other test
@@ -3988,7 +4041,7 @@ public sealed partial class SnapshotTests
 
         var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", settings));
 
-        Assert.Contains("Unexpected snapshot files:", exception.Message);
+        Assert.Contains("Obsolete snapshot files (the test no longer produces them):", exception.Message);
         Assert.Contains(obsoletePath.Value, exception.Message);
     }
 
@@ -5181,7 +5234,7 @@ public sealed partial class SnapshotTests
 
         var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", settings));
 
-        Assert.Contains("Unexpected snapshot files:", exception.Message);
+        Assert.Contains("Obsolete snapshot files (the test no longer produces them):", exception.Message);
         Assert.Contains(directory.GetFullPath("snapshot_2.verified.txt").Value, exception.Message);
         Assert.DoesNotContain("snapshot_2.actual.txt", exception.Message);
     }

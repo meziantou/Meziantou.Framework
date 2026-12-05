@@ -90,13 +90,17 @@ Assert.Equal("""
 <!-- endref -->
 
 - A link without `href` gives its text only, and an image without `src` gives nothing.
-- A URL that contains a space is written between `<` and `>`; the characters that would end the URL are escaped.
+- The spaces, `<`, `>` and backticks of a URL are percent-encoded (`%20`, `%3C`, `%3E`, `%60`), as a renderer writes
+  them in the HTML; the other characters that would end the URL are escaped. The URL stays safe when a renderer does
+  not recognize the link and reads it as text.
+- The text of a link that holds blocks, such as paragraphs or lists, is written on one line: a link cannot span blocks.
 - Nested emphasis of the same kind, such as `<strong><b>text</b></strong>`, gives one marker.
 - A code span uses more backticks than the longest run of backticks of its content. Its line breaks become spaces, as
   a code span renders them: a line break could end the paragraph, or start another block. In a table cell, its `|` are
   escaped.
-- The line breaks of a `title` or of an `alt` text are written as `&#10;`, and the characters that could start raw HTML
-  or end a table cell (`<`, `>`, `|`, and the backticks) are escaped.
+- The line breaks of a `title` or of an `alt` text are written as `&#10;`. The characters that could start raw HTML or
+  a code span are written as character references (`&lt;`, `&gt;` and `&#96;`), and a `|`, which could end a table
+  cell, is escaped.
 
 `br` becomes a hard line break. [Line breaks](04-FormattingOptions.md#line-breaks) shows both syntaxes.
 

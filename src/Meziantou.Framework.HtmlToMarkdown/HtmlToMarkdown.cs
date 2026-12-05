@@ -886,6 +886,13 @@ public static partial class HtmlToMarkdown
         var title = element.GetAttribute("title");
         var content = ConvertInlineContent(element, state);
 
+        // The text of a link cannot span blocks: a blank line, or a line that starts a block such as a list item, ends
+        // the paragraph and the link is written as text. The text of a link that holds blocks is written on one line.
+        if (ContainsBlankLine(content) || element.Descendants().Any(IsBlockElement))
+        {
+            content = CollapseHardLineBreaks(content).Trim();
+        }
+
         var sb = new StringBuilder();
         sb.Append('[');
         sb.Append(content);
@@ -1664,7 +1671,22 @@ public static partial class HtmlToMarkdown
                     sb.Append("&#10;");
                     break;
 
-                case '\\' or '`' or '[' or ']' or '<' or '>' or '|':
+                // A backslash escape does not keep these characters from starting raw HTML or a code span when the
+                // link or the image is not recognized, or when the line is read as an HTML block, where the backslash
+                // can be read as the end of a URL. An entity reference is decoded as text.
+                case '<':
+                    sb.Append("&lt;");
+                    break;
+
+                case '>':
+                    sb.Append("&gt;");
+                    break;
+
+                case '`':
+                    sb.Append("&#96;");
+                    break;
+
+                case '\\' or '[' or ']' or '|':
                 case '"' when isTitle:
                 case '*' or '_' when !isTitle:
                     sb.Append('\\');
@@ -1685,34 +1707,15 @@ public static partial class HtmlToMarkdown
 
     /// <summary>
     /// Appends a link or image destination, escaping the characters that would otherwise
-    /// end it. A destination containing a space must use the angle bracket form, because
-    /// a space cannot be backslash-escaped there. In a table cell, a pipe would end the
-    /// cell, so it is escaped.
+    /// end it. The spaces, <c>&lt;</c>, <c>&gt;</c> and backticks are percent-encoded, as a
+    /// renderer encodes them in the URL it writes. A backslash escape would not be enough:
+    /// when the link is not recognized, for instance because its text holds a blank line, the
+    /// destination is read as text, where an autolink can end on the backslash and leave the
+    /// <c>&lt;</c> to start raw HTML. In a table cell, a pipe would end the cell, so it is
+    /// escaped.
     /// </summary>
     private static void AppendLinkDestination(StringBuilder sb, string url, bool isInTableCell)
     {
-        if (url.Contains(' ', StringComparison.Ordinal))
-        {
-            sb.Append('<');
-            foreach (var c in url)
-            {
-                switch (c)
-                {
-                    case '|' when isInTableCell:
-                    case '<' or '>' or '\\':
-                        sb.Append('\\');
-                        sb.Append(c);
-                        break;
-
-                    default:
-                        AppendUrlCharacter(sb, c);
-                        break;
-                }
-            }
-            sb.Append('>');
-            return;
-        }
-
         var escapeParentheses = !HasBalancedParentheses(url);
         foreach (var c in url)
         {
@@ -1720,7 +1723,7 @@ public static partial class HtmlToMarkdown
             {
                 case '(' or ')' when escapeParentheses:
                 case '|' when isInTableCell:
-                case '<' or '>' or '\\':
+                case '\\':
                     sb.Append('\\');
                     sb.Append(c);
                     break;
@@ -1757,12 +1760,13 @@ public static partial class HtmlToMarkdown
     }
 
     /// <summary>
-    /// Appends a character of a URL, percent-encoding the control characters that cannot
-    /// appear in a link destination in any form.
+    /// Appends a character of a URL, percent-encoding the control characters and the spaces,
+    /// which cannot appear in a link destination without angle brackets, and the characters
+    /// that start raw HTML or a code span when the destination is read as text.
     /// </summary>
     private static void AppendUrlCharacter(StringBuilder sb, char c)
     {
-        if (char.IsControl(c))
+        if (char.IsControl(c) || c is ' ' or '<' or '>' or '`')
         {
             sb.Append(System.Globalization.CultureInfo.InvariantCulture, $"%{(int)c:X2}");
         }

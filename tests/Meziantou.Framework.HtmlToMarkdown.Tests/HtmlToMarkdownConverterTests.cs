@@ -4060,11 +4060,11 @@ public sealed class HtmlToMarkdownConverterTests
     }
 
     [Fact]
-    public void Link_UrlWithSpaceUsesAngleBrackets()
+    public void Link_UrlWithSpaceIsPercentEncoded()
     {
         AssertHtmlToMarkdown(
             """<a href="https://example.com/a b">text</a>""",
-            "[text](<https://example.com/a b>)");
+            "[text](https://example.com/a%20b)");
     }
 
     [Fact]
@@ -4080,7 +4080,7 @@ public sealed class HtmlToMarkdownConverterTests
     {
         AssertHtmlToMarkdown(
             """<a href="https://example.com/a<b>c">text</a>""",
-            """[text](https://example.com/a\<b\>c)""");
+            "[text](https://example.com/a%3Cb%3Ec)");
     }
 
     [Fact]
@@ -4846,7 +4846,7 @@ public sealed class HtmlToMarkdownConverterTests
     [InlineData("<audio src=\"a.mp3\"></audio>", "[a.mp3](a.mp3)")]
     [InlineData("<audio><source><source src=\"b.ogg\"></audio>", "[b.ogg](b.ogg)")]
     [InlineData("<video src=\" \"><source src=\"c.mp4\"></video>", "[c.mp4](c.mp4)")]
-    [InlineData("<video title=\"[x]\" src=\"a b.mp4\"></video>", "[\\[x\\]](<a b.mp4>)")]
+    [InlineData("<video title=\"[x]\" src=\"a b.mp4\"></video>", "[\\[x\\]](a%20b.mp4)")]
     [InlineData("<iframe></iframe>", "")]
     [InlineData("<video>Fallback</video>", "")]
     public void EmbeddedContent_Link(string html, string expected)
@@ -5341,7 +5341,7 @@ public sealed class HtmlToMarkdownConverterTests
     public void UntrustedHtml_LinkTitleWithLineBreak()
     {
         var markdown = HtmlToMarkdown.Convert("<a href=\"https://example.com\" title=\"x&#10;<details open ontoggle=alert(1)>\">t</a>", new() { UnknownElementHandling = UnknownElementHandling.Strip });
-        Assert.Equal("[t](https://example.com \"x&#10;\\<details open ontoggle=alert(1)\\>\")", markdown);
+        Assert.Equal("[t](https://example.com \"x&#10;&lt;details open ontoggle=alert(1)&gt;\")", markdown);
         Assert.Equal("<p><a href=\"https://example.com\" title=\"x\n&lt;details open ontoggle=alert(1)&gt;\">t</a></p>\n", Markdown.MarkdownConverter.ToHtml(markdown));
     }
 
@@ -5349,8 +5349,48 @@ public sealed class HtmlToMarkdownConverterTests
     public void UntrustedHtml_ImageAltWithLineBreak()
     {
         var markdown = HtmlToMarkdown.Convert("<img src=a alt=\"x&#10;<details open ontoggle=alert(1)>\">", new() { UnknownElementHandling = UnknownElementHandling.Strip });
-        Assert.Equal("![x&#10;\\<details open ontoggle=alert(1)\\>](a)", markdown);
+        Assert.Equal("![x&#10;&lt;details open ontoggle=alert(1)&gt;](a)", markdown);
         Assert.Equal("<p><img src=\"a\" alt=\"x\n&lt;details open ontoggle=alert(1)&gt;\" /></p>\n", Markdown.MarkdownConverter.ToHtml(markdown));
+    }
+
+    [Fact]
+    public void UntrustedHtml_LinkWithBlocksInText()
+    {
+        var html = "<ul><li><a href=\"https://example.com/?q=a&lt;img src=x onerror=x&gt;b c\">bar<ul><li><p>baz</p><p>bim</p></li></ul></a></li></ul>";
+        var markdown = HtmlToMarkdown.Convert(html);
+        Assert.Equal("- [bar- baz bim](https://example.com/?q=a%3Cimg%20src=x%20onerror=x%3Eb%20c)", markdown);
+        foreach (var parseOptions in new[] { Markdown.MarkdownParseOptions.Default, Markdown.MarkdownParseOptions.GitHubFlavored })
+        {
+            Assert.Equal(
+                "<ul>\n<li><a href=\"https://example.com/?q=a%3Cimg%20src=x%20onerror=x%3Eb%20c\">bar- baz bim</a></li>\n</ul>\n",
+                Markdown.MarkdownConverter.ToHtml(markdown, parseOptions));
+        }
+    }
+
+    [Theory]
+    [InlineData("<a href=\"https://example.com/?q=a<img src=x onerror=x>b\">t</a>", "[t](https://example.com/?q=a%3Cimg%20src=x%20onerror=x%3Eb)")]
+    [InlineData("<a href=\"https://example.com/\" title=\"https://a<img src=x onerror=x>`b\">t</a>", "[t](https://example.com/ \"https://a&lt;img src=x onerror=x&gt;&#96;b\")")]
+    [InlineData("<img src=\"https://example.com/a`<img src=x onerror=x>\" alt=\"https://a<img src=x onerror=x>`b\">", "![https://a&lt;img src=x onerror=x&gt;&#96;b](https://example.com/a%60%3Cimg%20src=x%20onerror=x%3E)")]
+    public void UntrustedHtml_LinkAndImageAttributesAreSafeAsText(string html, string expected)
+    {
+        // The destination, the title and the description must stay safe when the link or the image is not recognized,
+        // for instance when its text holds a blank line: they are then read as text, where an autolink can end on a
+        // backslash escape and leave the < to start raw HTML.
+        var markdown = HtmlToMarkdown.Convert(html);
+        Assert.Equal(expected, markdown);
+        foreach (var text in new[] { markdown, "[a\n\nb" + markdown[1..] })
+        {
+            foreach (var parseOptions in new[] { Markdown.MarkdownParseOptions.Default, Markdown.MarkdownParseOptions.GitHubFlavored })
+            {
+                var rendered = Markdown.MarkdownConverter.ToHtml(text, parseOptions);
+                var document = HtmlDocumentParser.ParseDocument(rendered);
+                foreach (var element in document.Descendants().OfType<Element>())
+                {
+                    Assert.DoesNotContain(element.Attributes, attribute => attribute.LocalName.StartsWith("on", StringComparison.OrdinalIgnoreCase));
+                    Assert.NotEqual("code", element.LocalName);
+                }
+            }
+        }
     }
 
     [Fact]

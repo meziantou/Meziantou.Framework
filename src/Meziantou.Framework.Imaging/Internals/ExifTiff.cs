@@ -49,12 +49,14 @@ internal static class ExifTiff
     /// <summary>Reads the orientation tag of IFD0.</summary>
     /// <param name="data">The EXIF data.</param>
     /// <returns>
-    /// The orientation, or <see langword="null"/> when the data is malformed, the tag is absent, or its value is not 1 to 8
-    /// (decoders then keep <see cref="ExifOrientation.TopLeft"/>).
+    /// The orientation, or <see langword="null"/> when the TIFF header or IFD0 is malformed, the tag is absent, or its value
+    /// is not 1 to 8 (decoders then keep <see cref="ExifOrientation.TopLeft"/>).
     /// </returns>
     public static ExifOrientation? ReadOrientation(ReadOnlySpan<byte> data)
     {
-        if (!ExifStructure.TryParse(data, out var structure, out _))
+        // The tag is in IFD0: the directories it links to (the thumbnail, the Exif, GPS and Interoperability IFDs) are not
+        // read, so that a thumbnail pointer or a GPS tag that a writer damaged does not lose the orientation
+        if (!ExifStructure.TryParse(data, out var structure, out _, firstDirectoryOnly: true))
             return null;
 
         var entry = ExifStructure.Find(structure.Ifd0, OrientationTag);
@@ -375,7 +377,13 @@ internal static class ExifTiff
         /// </summary>
         public IReadOnlyList<(int Start, int End)> LiveRanges { get; private set; } = [];
 
-        public static bool TryParse(ReadOnlySpan<byte> data, [NotNullWhen(true)] out ExifStructure? structure, [NotNullWhen(false)] out string? error)
+        /// <summary>Parses the directories of EXIF data.</summary>
+        /// <param name="data">The EXIF data, from the TIFF header.</param>
+        /// <param name="structure">The directories.</param>
+        /// <param name="error">The reason the data is invalid.</param>
+        /// <param name="firstDirectoryOnly"><see langword="true"/> to read IFD0 only, without the directories it links to (IFD1, Exif, GPS, Interoperability).</param>
+        /// <returns><see langword="true"/> if the directories are valid.</returns>
+        public static bool TryParse(ReadOnlySpan<byte> data, [NotNullWhen(true)] out ExifStructure? structure, [NotNullWhen(false)] out string? error, bool firstDirectoryOnly = false)
         {
             structure = null;
             if (data.Length < HeaderSize)
@@ -405,6 +413,34 @@ internal static class ExifTiff
                 return false;
 
             var result = new ExifStructure(bigEndian, ifd0);
+            if (!firstDirectoryOnly && !TryReadLinkedDirectories(data, result, bigEndian, visited, out error))
+                return false;
+
+            var ranges = new List<(int Start, int End)>();
+            foreach (var live in (ReadOnlySpan<IfdInfo?>)[ifd0, result.ExifIfd, result.GpsIfd, result.InteroperabilityIfd])
+            {
+                if (live is null)
+                    continue;
+
+                ranges.Add((live.Offset, live.End));
+                foreach (var entry in live.Entries)
+                {
+                    if (entry.ValueByteCount > 4)
+                    {
+                        ranges.Add((entry.ValueOffset, (int)(entry.ValueOffset + entry.ValueByteCount)));
+                    }
+                }
+            }
+
+            result.LiveRanges = Merge(ranges);
+            structure = result;
+            error = null;
+            return true;
+        }
+
+        private static bool TryReadLinkedDirectories(ReadOnlySpan<byte> data, ExifStructure result, bool bigEndian, HashSet<int> visited, [NotNullWhen(false)] out string? error)
+        {
+            var ifd0 = result.Ifd0;
 
             // IFD chain (IFD1 is the thumbnail directory)
             var current = ifd0;
@@ -442,24 +478,6 @@ internal static class ExifTiff
                 result.InteroperabilityIfd = interopIfd;
             }
 
-            var ranges = new List<(int Start, int End)>();
-            foreach (var live in (ReadOnlySpan<IfdInfo?>)[ifd0, result.ExifIfd, result.GpsIfd, result.InteroperabilityIfd])
-            {
-                if (live is null)
-                    continue;
-
-                ranges.Add((live.Offset, live.End));
-                foreach (var entry in live.Entries)
-                {
-                    if (entry.ValueByteCount > 4)
-                    {
-                        ranges.Add((entry.ValueOffset, (int)(entry.ValueOffset + entry.ValueByteCount)));
-                    }
-                }
-            }
-
-            result.LiveRanges = Merge(ranges);
-            structure = result;
             error = null;
             return true;
         }

@@ -343,17 +343,27 @@ public sealed class IcoCodecTests
             LengthOverride = 0,
             Payload = IcoFileBuilder.Dib32(2, 1, [new Rgba32(1, 2, 3), new Rgba32(4, 5, 6)]),
         }).Build()));
+    }
 
-        // A non-zero reserved byte, after a valid entry (the detection prefix already checks the first one)
-        Assert.Throws<InvalidImageContentException>(() => Image.Load(new IcoFileBuilder()
-            .Add(new IcoEntrySpec { Width = 2, Height = 1, Payload = IcoFileBuilder.Dib32(2, 1, [new Rgba32(1, 2, 3), new Rgba32(4, 5, 6)]) })
-            .Add(new IcoEntrySpec
-            {
-                Width = 2,
-                Height = 1,
-                Reserved = 7,
-                Payload = IcoFileBuilder.Dib32(2, 1, [new Rgba32(1, 2, 3), new Rgba32(4, 5, 6)]),
-            }).Build()));
+    [Fact]
+    public void TheReservedByteOfADirectoryEntryIsIgnored()
+    {
+        // ICONDIRENTRY.bReserved "should be 0", but some writers store 255 there, and Windows and browsers ignore it
+        Rgba32[] pixels = [new Rgba32(1, 2, 3), new Rgba32(4, 5, 6)];
+        var first = new IcoFileBuilder().Add(new IcoEntrySpec { Width = 2, Height = 1, Reserved = 255, Payload = IcoFileBuilder.Dib32(2, 1, pixels) }).Build();
+        Assert.Equal(ImageFormat.Ico, Image.DetectFormat(first));
+        Assert.Equal(pixels, Pixels<Rgba32>(first));
+
+        // Any value is accepted after the first entry, whose byte the format detection reads
+        var second = new IcoFileBuilder()
+            .Add(new IcoEntrySpec { Width = 1, Height = 1, Payload = IcoFileBuilder.Dib32(1, 1, [new Rgba32(7, 8, 9)]) })
+            .Add(new IcoEntrySpec { Width = 2, Height = 1, Reserved = 7, Payload = IcoFileBuilder.Dib32(2, 1, pixels) })
+            .Build();
+        Assert.Equal(pixels, Pixels<Rgba32>(second));
+
+        // The detection prefix accepts only 0 and 255 in the first entry: the four signature bytes of an icon are too weak
+        var other = new IcoFileBuilder().Add(new IcoEntrySpec { Width = 2, Height = 1, Reserved = 7, Payload = IcoFileBuilder.Dib32(2, 1, pixels) }).Build();
+        Assert.NotEqual(ImageFormat.Ico, Image.DetectFormat(other));
     }
 
     [Fact]

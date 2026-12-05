@@ -303,7 +303,8 @@ public static bool RecompressJpeg(string jpegPath, string jxlPath, string rebuil
   BT.709 or DCI, with sRGB, Display P3 or BT.2020 primaries) or an sRGB ICC profile. Another ICC profile, or the
   PQ and HLG transfer functions, throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException): write those images losslessly.
 - The decoder rejects integer samples of more than 24 bits. A CMYK image throws an
-  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) unless the load sets [CmykConversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.CmykConversion).
+  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) unless the load sets [CmykConversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.CmykConversion). So does an extra channel of type 15, which a
+  decoder must understand to show the image but whose meaning the file does not give (libjxl rejects it too).
 - A floating-point image is not saved as JPEG XL as it is: the encoder takes integer pixel formats. Set
   [FloatingPointConversion](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FloatingPointConversion) to reduce it to 16 bits, or save it as OpenEXR or TIFF.
 - A lossy file with an ICC profile is decoded to the colors of that profile, through its colorants and tone curves, and

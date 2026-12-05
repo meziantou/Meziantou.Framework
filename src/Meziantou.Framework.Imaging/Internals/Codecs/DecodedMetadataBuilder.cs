@@ -35,15 +35,30 @@ internal sealed class DecodedMetadataBuilder
     /// <exception cref="ImageResourceLimitException">The metadata limit is exceeded.</exception>
     public void Charge(long bytes) => _tracker.ChargeMetadataBytes(bytes);
 
-    /// <summary>Adopts an EXIF payload (from the TIFF header) and its orientation, unless one was already adopted or it is malformed.</summary>
+    /// <summary>
+    /// Adopts an EXIF payload (from the TIFF header) and its orientation, unless one was already adopted or it is malformed. The
+    /// orientation of a malformed payload is still adopted when its IFD0 is readable.
+    /// </summary>
     /// <param name="data">The payload.</param>
     /// <param name="adoptOrientation"><see langword="false"/> for a format whose container, not the EXIF tag, gives the orientation.</param>
     /// <param name="alreadyCharged"><see langword="true"/> when the caller charged the bytes of the payload before reading them.</param>
     /// <returns><see langword="true"/> if the payload was adopted.</returns>
     public bool TryAdoptExif(ReadOnlySpan<byte> data, bool adoptOrientation = true, bool alreadyCharged = false)
     {
-        if (Metadata.ExifProfile is not null || !MetadataValidation.TryValidateExif(data, out _))
+        if (Metadata.ExifProfile is not null)
             return false;
+
+        if (!MetadataValidation.TryValidateExif(data, out _))
+        {
+            // The block is not kept, but a damaged thumbnail, Exif or GPS directory must not turn the image: the orientation is
+            // in IFD0, which browsers and other readers read on its own
+            if (adoptOrientation && ExifTiff.ReadOrientation(data) is { } orientation)
+            {
+                Metadata.Orientation = orientation;
+            }
+
+            return false;
+        }
 
         if (!alreadyCharged)
             Charge(data.Length);

@@ -132,6 +132,8 @@ BT.709 also cannot be saved as JPEG, for example, without discarding its label.
   [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects them by default.
 - PAM tuple types other than the standard black and white, gray and RGB forms are rejected, and so is a PAM file without
   `TUPLTYPE`. The depth of a PAM file does not tell what its samples are, and other decoders do not agree on a guess.
+  Several `TUPLTYPE` lines make one tuple type, their values separated by a space, as the PAM specification defines
+  it: since no standard tuple type contains a space, such a file is rejected as unsupported, not as invalid.
 - A comment can follow a number of the header without a space (`255#comment`). The line feed or carriage return that ends
   the comment then ends the number, and the raster of a binary file starts right after it.
 - The truncation of a plain file cannot always be detected: its prefix can be a valid file with a smaller last sample.

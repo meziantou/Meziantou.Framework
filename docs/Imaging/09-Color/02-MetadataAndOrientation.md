@@ -50,6 +50,8 @@ public static ExifOrientation ApplyOrientation(string inputPath, string outputPa
 - [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient) handles the eight orientations (turns and mirrors) of every frame, and sets [Orientation](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.Orientation) to [TopLeft](cref:Meziantou.Framework.Imaging.Metadata.ExifOrientation.TopLeft).
   It is all or nothing, like the other geometry changes.
 - Apply the orientation before you crop, resize or draw: the coordinates you give are those of the stored pixels.
+- A malformed EXIF block is not kept when a file is read, but its orientation is, when the first directory of the
+  block (IFD0, which holds the tag) is readable: a damaged thumbnail or GPS directory does not turn the photo.
 - On save, [Orientation](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.Orientation) is authoritative: the orientation and dimension tags of the EXIF block are rewritten, and a
   thumbnail that a geometry change or a pixel edit made stale is removed.
 - A format without EXIF (GIF, QOI, BMP, TGA, Netpbm) cannot store another orientation than [TopLeft](cref:Meziantou.Framework.Imaging.Metadata.ExifOrientation.TopLeft). Apply the

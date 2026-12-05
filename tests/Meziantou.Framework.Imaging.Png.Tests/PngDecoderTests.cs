@@ -972,7 +972,29 @@ public sealed class PngDecoderTests
         Assert.Equal("PNG critical chunk CgBI", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(late)).Feature);
     }
 
-    public static TheoryData<byte, int> ShortColorKeys => new() { { 0, 0 }, { 0, 1 }, { 2, 0 }, { 2, 2 }, { 2, 4 }, { 2, 5 } };
+    [Fact]
+    public void TheBitsOfAColorKeyAboveTheBitDepthAreIgnored()
+    {
+        // PNG specification, section 11.3.1.1: decoders mask them to 0, as libpng and the browsers do
+        var gray = PngTestImage.Create(3, 1, 0, 8, [0, 128, 255], transparency: [0xFF, 0xFF]).Encode(interlaced: false);
+        AssertAlphas(gray, [255, 255, 0]);
+
+        var bitmap = PngTestImage.Create(2, 1, 0, 1, [0, 1], transparency: [0x00, 0xFF]).Encode(interlaced: false);
+        AssertAlphas(bitmap, [255, 0]);
+
+        var rgb = PngTestImage.Create(2, 1, 2, 8, [0, 0, 0, 1, 0, 0], transparency: [0x01, 0x00, 0x00, 0x00, 0x00, 0x00]).Encode(interlaced: false);
+        AssertAlphas(rgb, [0, 255]);
+
+        static void AssertAlphas(byte[] data, byte[] expected)
+        {
+            using var image = Image.Load<Rgba32>(data);
+            var pixels = new Rgba32[expected.Length];
+            image.Frames[0].CopyPixelDataTo(pixels);
+            Assert.Equal(expected, pixels.Select(pixel => pixel.A).ToArray());
+        }
+    }
+
+    public static TheoryData<byte, int> ShortColorKeys =>new() { { 0, 0 }, { 0, 1 }, { 2, 0 }, { 2, 2 }, { 2, 4 }, { 2, 5 } };
 
     [Theory]
     [MemberData(nameof(ShortColorKeys))]

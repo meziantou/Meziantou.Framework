@@ -438,6 +438,28 @@ public sealed class RadianceDecoderTests
     }
 
     [Theory]
+    [InlineData("#?RADIANCE")]
+    [InlineData("#?RGBE")]
+    public void WindowsLineEndsAreRead(string signature)
+    {
+        // A file whose lines were converted to CRLF: the carriage return is part of the line end, so the blank line still
+        // ends the header
+        var builder = RadianceFileBuilder.Create(3, 2, Pixels, RadianceScanlineEncoding.Flat);
+        builder.Signature = signature;
+        builder.LineEnd = "\r\n";
+        builder.HeaderLines.Add("EXPOSURE=2");
+        builder.HeaderLines.Add("SOFTWARE=Tool");
+        var data = builder.Build();
+        Assert.Equal(ImageFormat.Radiance, Image.DetectFormat(data));
+        var info = Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan });
+        Assert.Equal(new Size(3, 2), info.Size);
+        Assert.Equal(2d, info.Metadata.RadianceHeader!.Exposure);
+        Assert.Equal("Tool", info.Metadata.RadianceHeader.Software);
+        using var image = Image.Load<RgbaFloat>(data);
+        AssertPixels(Pixels, 3, image);
+    }
+
+    [Theory]
     [InlineData(3, 2, false)]
     [InlineData(2, 2, true)]
     [InlineData(3, 1, true)]

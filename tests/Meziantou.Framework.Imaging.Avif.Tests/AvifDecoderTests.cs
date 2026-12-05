@@ -882,6 +882,42 @@ public sealed class AvifDecoderTests
         }
     }
 
+    [Fact]
+    public void AnOverlayInputAtTheSmallestOffsetIsOutsideTheCanvas()
+    {
+        // Version 0 and 32-bit fields (flags bit 0): an offset of -2^31, whose opposite is not a 32-bit integer, puts the
+        // layer off the canvas
+        using var source = HeifEncoderTestImages.CreateSmoothImage(8, 4, transparent: false);
+        using var stream = new MemoryStream();
+        source.Save(stream, new AvifEncoder { Compression = AvifCompression.Lossy, Effort = 0 });
+        var encoded = stream.ToArray();
+        var builder = HeifFileBuilder.From(encoded);
+        var coded = builder.Items.Single(item => item.Type == "av01");
+        coded.IsHidden = true;
+        var offsets = new (int X, int Y)[] { (int.MinValue, 0), (0, int.MinValue), (int.MinValue, int.MinValue), (0, 0) };
+        var parts = new List<byte[]> { new byte[] { 0, 1 }, new byte[8], HeifFileBuilder.U32(8), HeifFileBuilder.U32(4) };
+        foreach (var (x, y) in offsets)
+        {
+            parts.Add(HeifFileBuilder.U32(unchecked((uint)x)));
+            parts.Add(HeifFileBuilder.U32(unchecked((uint)y)));
+        }
+
+        builder.AddItem(100, "iovl", HeifFileBuilder.Concat([.. parts]), builder.AddProperty(HeifFileBuilder.ImageSize(8, 4)));
+        builder.References.Add(("dimg", 100, [coded.Id, coded.Id, coded.Id, coded.Id]));
+        builder.PrimaryItemId = 100;
+
+        using var expected = Image.Load<Rgba32>(encoded);
+        using var image = Image.Load<Rgba32>(builder.Build());
+        Assert.Equal((8, 4), (image.Width, image.Height));
+        for (var y = 0; y < 4; y++)
+        {
+            for (var x = 0; x < 8; x++)
+            {
+                Assert.Equal(expected.Frames[0][x, y], image.Frames[0][x, y]);
+            }
+        }
+    }
+
     // ISO/IEC 23008-12, section 6.6.2.2.2: version 0, 16-bit fields, a transparent fill color, the size of the canvas, then
     // the offset of each input image
     private static byte[] OverlayDescriptor(ushort width, ushort height, params (short X, short Y)[] offsets)

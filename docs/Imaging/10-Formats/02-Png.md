@@ -209,6 +209,8 @@ public static PngChunk SavePngWithPrivateChunk(string outputPath)
   [JPEG XL](15-JpegXl.md)).
 - `AnimationMode = Static` throws for an animated image instead of dropping its frames: save one frame with
   `image.Frames[i].Save` to write a still image.
+- The bits of a `tRNS` color key above the bit depth of the image are ignored, as the PNG specification requires and
+  libpng and the browsers do: a key of `FFFF` in an 8-bit grayscale image makes white transparent.
 - Unknown critical chunks are rejected with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).
 - A chunk that is not safe to copy (an uppercase fourth letter, such as `gAMA` or `tIME`) depends on the image data. The
   encoder always encodes the image data again, so it does not write such chunks unless

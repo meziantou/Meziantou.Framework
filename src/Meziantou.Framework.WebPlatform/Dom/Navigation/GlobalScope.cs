@@ -30,11 +30,8 @@ public abstract partial class GlobalScope : EventTarget
         Options = options;
         EventLoop = eventLoop;
         TimeOriginTimestamp = eventLoop.TimeProvider.GetTimestamp();
-        TimeOrigin = GetHighResolutionUnixTime(eventLoop.TimeProvider);
+        UnixTimeOrigin = (eventLoop.TimeProvider.GetUtcNow() - DateTimeOffset.UnixEpoch).TotalMilliseconds;
     }
-
-    /// <summary>The current time in milliseconds since the Unix epoch, coarsened to 100 microseconds (https://w3c.github.io/hr-time/#dfn-coarsen-time).</summary>
-    private static double GetHighResolutionUnixTime(TimeProvider timeProvider) => Math.Floor((timeProvider.GetUtcNow() - DateTimeOffset.UnixEpoch).TotalMilliseconds * 10) / 10;
 
     /// <summary>
     /// The current global object (https://html.spec.whatwg.org/multipage/webappapis.html#current-global-object): the global
@@ -61,8 +58,14 @@ public abstract partial class GlobalScope : EventTarget
     /// <summary>The time origin of the global object (https://w3c.github.io/hr-time/#dfn-time-origin), as a timestamp of <see cref="DomEventLoop.TimeProvider"/>.</summary>
     internal long TimeOriginTimestamp { get; private protected set; }
 
-    /// <summary>The time origin of the global object, in milliseconds since the Unix epoch.</summary>
-    internal double TimeOrigin { get; private protected set; }
+    /// <summary>The time origin of the global object, in milliseconds since the Unix epoch, before it is coarsened.</summary>
+    internal double UnixTimeOrigin { get; private protected set; }
+
+    /// <summary>
+    /// The time origin of the global object, in milliseconds since the Unix epoch, coarsened as the high resolution times
+    /// (https://w3c.github.io/hr-time/#dfn-get-time-origin-timestamp).
+    /// </summary>
+    internal double TimeOrigin => CoarsenTime(UnixTimeOrigin);
 
     /// <summary>
     /// Sets the time origin of the global object to a timestamp of <see cref="DomEventLoop.TimeProvider"/>: the time origin of
@@ -73,7 +76,7 @@ public abstract partial class GlobalScope : EventTarget
         var timeProvider = EventLoop.TimeProvider;
         var elapsed = timeProvider.GetElapsedTime(timestamp, timeProvider.GetTimestamp());
         TimeOriginTimestamp = timestamp;
-        TimeOrigin = Math.Floor((timeProvider.GetUtcNow() - elapsed - DateTimeOffset.UnixEpoch).TotalMilliseconds * 10) / 10;
+        UnixTimeOrigin = (timeProvider.GetUtcNow() - elapsed - DateTimeOffset.UnixEpoch).TotalMilliseconds;
     }
 
     /// <summary>The import map of the global object (https://html.spec.whatwg.org/multipage/webappapis.html#concept-global-import-map).</summary>
@@ -139,11 +142,25 @@ public abstract partial class GlobalScope : EventTarget
     /// <summary>The current high resolution time of the global object, in milliseconds relative to its time origin (https://w3c.github.io/hr-time/#dfn-current-high-resolution-time).</summary>
     internal double GetCurrentHighResolutionTime() => ToRelativeHighResolutionTime(EventLoop.GetTimestamp());
 
-    /// <summary>Converts a timestamp to milliseconds relative to the time origin, coarsened to 100 microseconds (https://w3c.github.io/hr-time/#dfn-coarsen-time).</summary>
+    /// <summary>Converts a timestamp to milliseconds relative to the time origin, coarsened (<see cref="CoarsenTime(double)"/>).</summary>
     internal double ToRelativeHighResolutionTime(long timestamp)
     {
         var milliseconds = (timestamp - TimeOriginTimestamp) * 1000d / EventLoop.TimeProvider.TimestampFrequency;
-        return Math.Floor(milliseconds * 10) / 10;
+        return CoarsenTime(milliseconds);
+    }
+
+    /// <summary>
+    /// Coarsens a time in milliseconds (https://w3c.github.io/hr-time/#dfn-coarsen-time): to 5 microseconds when the global
+    /// object is cross-origin isolated (<see cref="CrossOriginIsolated"/>), and to 100 microseconds otherwise, as in Chromium.
+    /// </summary>
+    internal double CoarsenTime(double milliseconds) => CoarsenTime(milliseconds, CrossOriginIsolated);
+
+    /// <summary>Coarsens a time in milliseconds to 5 microseconds, or 100 microseconds when <paramref name="crossOriginIsolated"/> is false (https://w3c.github.io/hr-time/#dfn-coarsen-time).</summary>
+    internal static double CoarsenTime(double milliseconds, bool crossOriginIsolated)
+    {
+        // Steps per millisecond: 1 ms / 5 µs = 200, 1 ms / 100 µs = 10
+        var steps = crossOriginIsolated ? 200 : 10;
+        return Math.Floor(milliseconds * steps) / steps;
     }
 
     /// <summary>Registers a dedicated worker owned by the global object, terminated with it (<see cref="TerminateWorkers"/>).</summary>

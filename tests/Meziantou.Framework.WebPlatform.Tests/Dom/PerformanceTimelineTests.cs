@@ -70,6 +70,48 @@ public sealed class PerformanceTimelineTests : IDisposable
     }
 
     [Fact]
+    public void Now_IsCoarsenedTo100MicrosecondsWhenTheWindowIsNotCrossOriginIsolated()
+    {
+        var window = Load("").DefaultView!;
+        Assert.False(window.CrossOriginIsolated);
+
+        _clock.Advance(TimeSpan.FromMicroseconds(1234));
+
+        Assert.Equal(1.2, window.Performance.Now());
+    }
+
+    [Fact]
+    public void Now_IsCoarsenedTo5MicrosecondsWhenTheWindowIsCrossOriginIsolated()
+    {
+        _loader.Resources["https://example.com/dir/page.html"] = Html("", new("Cross-Origin-Opener-Policy", "same-origin"), new("Cross-Origin-Embedder-Policy", "require-corp"));
+        var context = CreateContext();
+        context.Navigate("https://example.com/dir/page.html");
+        _contexts.EventLoop.RunUntilIdle();
+        var window = context.Document.DefaultView!;
+        Assert.True(window.CrossOriginIsolated);
+
+        _clock.Advance(TimeSpan.FromMicroseconds(1234));
+
+        Assert.Equal(1.23, window.Performance.Now());
+    }
+
+    [Fact]
+    public void TimeOrigin_IsCoarsenedAsNow()
+    {
+        _clock.Advance(TimeSpan.FromMicroseconds(1234));
+        var notIsolated = Load("").DefaultView!;
+        _loader.Resources["https://example.com/dir/isolated.html"] = Html("", new("Cross-Origin-Opener-Policy", "same-origin"), new("Cross-Origin-Embedder-Policy", "require-corp"));
+        var context = CreateContext();
+        context.Navigate("https://example.com/dir/isolated.html");
+        _contexts.EventLoop.RunUntilIdle();
+        var isolated = context.Document.DefaultView!;
+
+        var epoch = (_clock.GetUtcNow().AddTicks(-TimeSpan.TicksPerMicrosecond * 1234) - DateTimeOffset.UnixEpoch).TotalMilliseconds;
+        Assert.Equal(epoch + 1.2, notIsolated.Performance.TimeOrigin);
+        Assert.Equal(epoch + 1.23, isolated.Performance.TimeOrigin);
+    }
+
+    [Fact]
     public void Mark_Constructor_DoesNotAddTheMarkToTheTimeline()
     {
         var window = Load("").DefaultView!;

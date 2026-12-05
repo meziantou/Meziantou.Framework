@@ -2763,6 +2763,31 @@ public sealed class JpegDecoderTests
         Assert.Throws<UnknownImageFormatException>(() => AuxiliaryImageCollection.Load([1, 2, 3, 4, 5, 6, 7, 8]));
     }
 
+    [Fact]
+    public void AJpegFileWhoseIndexHasAnOverflowingNumberOfImagesHasNoAuxiliaryImage()
+    {
+        // 0x10000002 entries of 16 bytes wrap around to the 32 bytes of the two entries of the index
+        var data = GainMapTestFiles.Read(GainMapDirectory + "ultrahdr-downscaled.jpg");
+        var header = data.AsSpan().IndexOf("MPF\0"u8) + 4;
+        var directory = header + ((data[header + 4] << 24) | (data[header + 5] << 16) | (data[header + 6] << 8) | data[header + 7]);
+        var count = (data[directory] << 8) | data[directory + 1];
+        var patched = false;
+        for (var i = 0; i < count; i++)
+        {
+            var field = directory + 2 + (i * 12);
+            if (((data[field] << 8) | data[field + 1]) is 0xB001)
+            {
+                ((byte[])[0x10, 0x00, 0x00, 0x02]).CopyTo(data, field + 8);
+                patched = true;
+            }
+        }
+
+        Assert.True(patched);
+        var images = AuxiliaryImageCollection.Load(data);
+        Assert.Equal(ImageFormat.Jpeg, images.Format);
+        Assert.Empty(images);
+    }
+
     // The entries of the Multi-Picture Format index of a file: offsets from the start of the file
     private static (int Offset, int Length)[] GetMultiPictureEntries(byte[] data)
     {

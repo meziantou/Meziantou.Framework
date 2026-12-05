@@ -1,0 +1,106 @@
+---
+title: WebGPU
+description: Run the WebGPU code of a page, its WGSL compute and render shaders included, with a managed software backend.
+---
+
+`navigator.gpu` gives the pages the WebGPU API: adapters and devices, buffers, textures, samplers, bind groups, compute and
+render pipelines, command encoders, queries, and the `webgpu` context of the `canvas` elements and of the
+[OffscreenCanvas](cref:Meziantou.Framework.WebPlatform.Dom.OffscreenCanvas) objects. The WGSL shaders are compiled and run
+by an interpreter, and the primitives are drawn by a software rasterizer, so WebGPU needs no GPU and no rendering backend.
+The results are the same on every platform, including the browser (WebAssembly) and native AOT.
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/CanvasTests.cs;region=WebPlatform_WebGpu;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var engine = new JavaScriptScriptEngine();
+using var context = new BrowsingContext(new BrowsingContextOptions
+{
+    ScriptEngine = engine,
+    WebGpuBackend = new SoftwareWebGpuBackend { ShaderStepBudget = 10_000_000 },
+});
+var document = context.Navigate("https://example.com/", _ => """
+    <script>
+      (async () => {
+        const device = await (await navigator.gpu.requestAdapter()).requestDevice();
+        const module = device.createShaderModule({ code: `
+          @group(0) @binding(0) var<storage, read_write> values: array<u32>;
+
+          @compute @workgroup_size(4)
+          fn main(@builtin(global_invocation_id) id: vec3u) {
+            values[id.x] = id.x * id.x;
+          }` });
+        const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module } });
+        const storage = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+        const result = device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        const encoder = device.createCommandEncoder();
+        const pass = encoder.beginComputePass();
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: storage } }] }));
+        pass.dispatchWorkgroups(1);
+        pass.end();
+        encoder.copyBufferToBuffer(storage, 0, result, 0, 16);
+        device.queue.submit([encoder.finish()]);
+        await result.mapAsync(GPUMapMode.READ);
+        document.title = new Uint32Array(result.getMappedRange()).join();
+      })();
+    </script>
+    """);
+context.EventLoop.RunUntilIdle();
+
+Assert.Equal("0,1,4,9", document.Title);
+```
+<!-- endref -->
+
+## Configuring the backend
+
+[BrowsingContextOptions.WebGpuBackend](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.WebGpuBackend) is
+the implementation of the adapters. It defaults to
+[WebGpuBackend.Software](cref:Meziantou.Framework.WebPlatform.WebGpu.WebGpuBackend.Software); set it to a
+[SoftwareWebGpuBackend](cref:Meziantou.Framework.WebPlatform.WebGpu.SoftwareWebGpuBackend) to change its limits:
+
+- [MemoryBudget](cref:Meziantou.Framework.WebPlatform.WebGpu.SoftwareWebGpuBackend.MemoryBudget): the bytes of the buffers,
+  textures and query sets of a device (4 GiB by default). A larger allocation is an out-of-memory error, which the pages
+  catch with the `out-of-memory` error scopes.
+- [ShaderStepBudget](cref:Meziantou.Framework.WebPlatform.WebGpu.SoftwareWebGpuBackend.ShaderStepBudget): the shader
+  statements a command buffer can run (1 billion by default). A command buffer that runs more is stopped and its device
+  is lost, as a GPU watchdog does, so a shader that never ends cannot block the event loop.
+- [MaxDegreeOfParallelism](cref:Meziantou.Framework.WebPlatform.WebGpu.SoftwareWebGpuBackend.MaxDegreeOfParallelism): the
+  threads that run the workgroups and the batches of a command (`-1`, the default, uses every processor).
+
+Set `WebGpuBackend` to `null` to keep the API without an adapter: `requestAdapter()` resolves `null`, as in a browser on a
+machine without a supported GPU. Set
+[WebPlatformFeatures.WebGpuEnabled](cref:Meziantou.Framework.WebPlatform.Dom.WebPlatformFeatures.WebGpuEnabled) to false
+to remove the API: `navigator.gpu` and the `GPU*` interfaces are not exposed, and `getContext("webgpu")` returns `null`.
+
+## What is supported
+
+- The whole API of the specification, in the windows and in the workers: the validation and its errors (error scopes,
+  `uncapturederror` events), the loss of the devices, the mapping of the buffers (`mapAsync()`, `getMappedRange()`), the
+  copies, `writeBuffer()` and `writeTexture()`, the render bundles, the indirect draws and dispatches, and the occlusion
+  and timestamp queries.
+- WGSL: the whole language, with its const and override expressions, the uniformity analysis, the diagnostics and their
+  filters, and the messages of `getCompilationInfo()`. The compute shaders run with their workgroup memory, barriers and
+  atomics. The fragment shaders run in quads of 2×2 pixels, so the derivatives (`dpdx()`, `fwidth()`...) and the implicit
+  level of detail of the texture lookups are the ones of a GPU.
+- The texture formats of the core specification, and the features `depth-clip-control`, `depth32float-stencil8`,
+  `texture-compression-bc`, `texture-compression-bc-sliced-3d`, `texture-compression-etc2`, `timestamp-query`,
+  `indirect-first-instance`, `shader-f16`, `rg11b10ufloat-renderable`, `bgra8unorm-storage`, `float32-filterable`,
+  `float32-blendable`, `clip-distances`, `dual-source-blending`, `texture-formats-tier1`, `texture-formats-tier2`,
+  `primitive-index` and `texture-component-swizzle`.
+- The rasterization of the specification: clipping, viewport and scissor, culling, depth bias and depth clamping,
+  stencil, blending (with the dual-source factors), multisampling with 4 samples (sample masks, alpha-to-coverage,
+  resolve), and the per-sample shading.
+- The canvas shows its current texture when the page is painted (with a [rendering backend](01-Overview.md)), and
+  `toDataURL()`, `toBlob()`, `drawImage()` and `copyExternalImageToTexture()` read it. `importExternalTexture()` and
+  `copyExternalImageToTexture()` accept the images, canvases, image bitmaps, videos and video frames.
+
+## Limits
+
+The [WPT coverage](../10-WptCoverage/webgpu.md) gives the results of the WebGPU conformance test suite
+([gpuweb/cts](https://github.com/gpuweb/cts)), and why the tests that do not pass fail.
+
+- The renderer is slow: every invocation of a shader runs in the interpreter. It suits tests, compute shaders on small
+  data and small canvases, not the animations of large canvases.
+- The ASTC compressed formats, the subgroups and the features `texture-compression-astc`,
+  `texture-compression-astc-sliced-3d`, `subgroups` and `atomic-vec2u-min-max` are not supported.
+- The precision of the floating-point operations is the one of .NET: the results of the transcendental functions may
+  differ in the last bits from a GPU, within the accuracy that WGSL allows.

@@ -936,7 +936,7 @@ internal sealed partial class WptTestRunner
     private static (string Path, string Directory)? GetDirectory(Url url)
     {
         var path = Uri.UnescapeDataString(url.Pathname);
-        var directory = Path.Combine(WptPaths.Wpt, path.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+        var directory = WptPaths.GetFile(path);
         return Directory.Exists(directory) ? (path, directory) : null;
     }
 
@@ -947,7 +947,7 @@ internal sealed partial class WptTestRunner
             return null;
 
         var path = Uri.UnescapeDataString(parsed.Pathname);
-        var file = Path.Combine(WptPaths.Wpt, path.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+        var file = WptPaths.GetFile(path);
         if (!File.Exists(file) && GetGeneratedWindowPage(path, parsed) is { } generatedPage)
             return generatedPage;
 
@@ -1153,7 +1153,7 @@ internal sealed partial class WptTestRunner
         if (response is null)
         {
             // A handler that does not exist is a 404 response of wptserve, as a missing file
-            var handlerExists = File.Exists(Path.Combine(WptPaths.Wpt, path.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)));
+            var handlerExists = File.Exists(WptPaths.GetFile(path));
             Log((handlerExists ? "Handler not emulated: " : "Handler not found: ") + path);
             if (!isFetch && handlerExists)
                 return (null, TimeSpan.Zero, null, null);
@@ -1305,7 +1305,7 @@ internal sealed partial class WptTestRunner
         }
         else
         {
-            var file = Path.Combine(WptPaths.Wpt, path.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+            var file = WptPaths.GetFile(path);
             if (path == "/resources/WebIDLParser.js")
             {
                 file = Path.Combine(WptPaths.Wpt, "resources", "webidl2", "lib", "webidl2.js");
@@ -1791,7 +1791,7 @@ internal sealed partial class WptTestRunner
             return null;
 
         var relativePath = path.TrimStart('/')[..^".html".Length] + ".js";
-        var file = Path.Combine(WptPaths.Wpt, relativePath.Replace('/', Path.DirectorySeparatorChar));
+        var file = WptPaths.GetFile(relativePath);
         if (!File.Exists(file))
             return null;
 
@@ -1819,7 +1819,7 @@ internal sealed partial class WptTestRunner
             return null;
 
         var testPath = path[..^(isModule ? ".any.worker-module.js" : ".any.worker.js").Length] + ".any.js";
-        var file = Path.Combine(WptPaths.Wpt, testPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+        var file = WptPaths.GetFile(testPath);
         if (!File.Exists(file))
             return null;
 
@@ -2918,7 +2918,7 @@ internal sealed partial class WptTestRunner
             path = "/resources/webidl2/lib/webidl2.js";
         }
 
-        var file = Path.Combine(WptPaths.Wpt, path.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+        var file = WptPaths.GetFile(path);
 
         // As wptrunner, which appends its implementation of the test driver to testdriver.js: the documents that only load
         // testdriver.js (e.g. the frames of a test, which use test_driver.set_test_context()) can use the test driver
@@ -2978,7 +2978,7 @@ internal sealed partial class WptTestRunner
             return null;
 
         var path = Uri.UnescapeDataString(parsed.Pathname);
-        var file = Path.Combine(WptPaths.Wpt, path.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+        var file = WptPaths.GetFile(path);
         if (!File.Exists(file))
             return null;
 

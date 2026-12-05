@@ -24,6 +24,12 @@ internal static partial class WptCoverage
     private const string Command = "dotnet run --project tools/Meziantou.Framework.WebPlatform.SpecUpdate -- wpt-coverage";
 
     /// <summary>Generates the pages, by path relative to <see cref="OutputDirectory"/>.</summary>
+    /// <summary>
+    /// The test files of the suites that the runner serves in a folder of the web-platform-tests (WptPaths.cs of the WPT
+    /// project): the WebGPU conformance test suite at /webgpu/. They are not in the manifest of the web-platform-tests.
+    /// </summary>
+    private static readonly string[] MountedTests = ["webgpu/cts.https.html"];
+
     public static CoverageResult Generate(string manifestPath, string wptProjectDirectory, string commit)
     {
         HashSet<string> wptTests;
@@ -38,6 +44,9 @@ internal static partial class WptCoverage
             reftests = [.. WptManifest.ReadItems(manifest, "reftest").Keys, .. WptManifest.ReadItems(manifest, "print-reftest").Keys];
             crashtests = [.. WptManifest.ReadItems(manifest, "crashtest").Keys];
         }
+
+        manifestFiles.UnionWith(MountedTests);
+        wptTests.UnionWith(MountedTests);
 
         var (runTests, runReftests, runCrashtests) = ReadExpectations(Path.Combine(wptProjectDirectory, "expectations"));
 

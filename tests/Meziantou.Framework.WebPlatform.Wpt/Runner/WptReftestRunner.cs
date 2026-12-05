@@ -230,7 +230,7 @@ internal static class WptReftestRunner
             var path = queryIndex < 0 ? url : url[..queryIndex];
             var extension = Path.GetExtension(path);
             var kind = extension is ".xht" or ".xhtml" or ".svg" or ".xml" ? WptTestKind.Xml : WptTestKind.Html;
-            if (!File.Exists(Path.Combine(WptPaths.Wpt, path.Replace('/', Path.DirectorySeparatorChar))))
+            if (!File.Exists(WptPaths.GetFile(path)))
                 return new WptPageRendering(null, "ERROR", "The file is not fetched (tests/Meziantou.Framework.WebPlatform.SpecData/sources.json)", []);
 
             try

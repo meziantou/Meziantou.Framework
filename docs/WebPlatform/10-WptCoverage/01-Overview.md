@@ -49,19 +49,19 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,485 | 30,265 | 78 | 94% |
+| [Stable](#stable-tests) | 28,485 | 30,266 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,787 | 3,084 | 172 | 61% |
 | [Reftests](#reftests) | 28,970 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,398** | **65,315** | **322** | **94%** |
+| **All** | **61,398** | **65,316** | **322** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 105
-- **TEST BUG**: 1,153
-- **NOT IMPLEMENTED**: 2,463
+- **BUG**: 106
+- **TEST BUG**: 1,154
+- **NOT IMPLEMENTED**: 2,464
 - **REQUIRES**: 181
   - `layout`: 21
   - `media`: 16
@@ -390,6 +390,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`WebCryptoAPI`](WebCryptoAPI.md) | 138 | 138 | 0 | 100% |
 | [`webdriver`](webdriver.md) | 0 | 1 | 0 | 0% |
 | [`webgl`](webgl.md) | 24 | 25 | 0 | 96% |
+| [`webgpu`](webgpu.md) | 0 | 1 | 0 | 0% |
 | [`webhid`](webhid.md) | 5 | 5 | 0 | 100% |
 | [`webidl`](webidl.md) | 44 | 46 | 0 | 96% |
 | [`webmcp`](webmcp.md) | 43 | 81 | 26 | 78% |
@@ -415,7 +416,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (341 sections)** | **28,485** | **30,265** | **78** | **94%** |
+| **Total (342 sections)** | **28,485** | **30,266** | **78** | **94%** |
 
 ## Tentative tests
 

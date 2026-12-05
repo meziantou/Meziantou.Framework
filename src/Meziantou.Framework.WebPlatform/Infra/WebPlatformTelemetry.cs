@@ -25,6 +25,7 @@ internal static class WebPlatformTelemetry
     internal const string PaintActivityName = "webplatform.paint";
     internal const string FetchActivityName = "webplatform.fetch";
     internal const string RasterActivityName = "webplatform.raster";
+    internal const string ScriptActivityName = "webplatform.script";
 
     internal const string ParseDurationName = "meziantou.framework.web_platform.parse.duration";
     internal const string RenderingUpdateDurationName = "meziantou.framework.web_platform.rendering_update.duration";
@@ -32,6 +33,7 @@ internal static class WebPlatformTelemetry
     internal const string PaintDurationName = "meziantou.framework.web_platform.paint.duration";
     internal const string FetchDurationName = "meziantou.framework.web_platform.fetch.duration";
     internal const string RasterDurationName = "meziantou.framework.web_platform.raster.duration";
+    internal const string ScriptDurationName = "meziantou.framework.web_platform.script.duration";
     internal const string TaskDurationName = "meziantou.framework.web_platform.event_loop.task.duration";
     internal const string QueuedTasksName = "meziantou.framework.web_platform.event_loop.queued_tasks";
 
@@ -53,6 +55,7 @@ internal static class WebPlatformTelemetry
     internal const string RasterPixelsTagName = "webplatform.raster.pixels";
     internal const string RasterDisplayListItemsTagName = "webplatform.raster.display_list_items";
     internal const string TaskKindTagName = "webplatform.task.kind";
+    internal const string ScriptTypeTagName = "webplatform.script.type";
     internal const string ErrorTypeTagName = "error.type";
 
     internal const string HtmlDocumentType = "html";
@@ -68,6 +71,9 @@ internal static class WebPlatformTelemetry
 
     internal const string RasterTargetScreenshot = "screenshot";
     internal const string RasterTargetSurface = "surface";
+
+    internal const string ScriptTypeClassic = "classic";
+    internal const string ScriptTypeModule = "module";
 
     internal const string TaskKindTask = "task";
     internal const string TaskKindScheduler = "scheduler";
@@ -86,6 +92,7 @@ internal static class WebPlatformTelemetry
     private static readonly Histogram<double> PaintDuration = Meter.CreateHistogram<double>(PaintDurationName, unit: "s", description: "Duration of the paintings of the documents into display lists.");
     private static readonly Histogram<double> FetchDuration = Meter.CreateHistogram<double>(FetchDurationName, unit: "s", description: "Duration of the fetches, until their response is available.");
     private static readonly Histogram<double> RasterDuration = Meter.CreateHistogram<double>(RasterDurationName, unit: "s", description: "Duration of the rasterization of the display lists into pixels.");
+    private static readonly Histogram<double> ScriptDuration = Meter.CreateHistogram<double>(ScriptDurationName, unit: "s", description: "Duration of the classic and module scripts, including the microtask checkpoint that follows them.");
     private static readonly Histogram<double> TaskDuration = Meter.CreateHistogram<double>(TaskDurationName, unit: "s", description: "Duration of the tasks of the event loops, including their microtask checkpoint.");
 
     /// <summary>The event loops whose queued tasks <see cref="QueuedTasksName"/> reports (the keys only: the values are not used).</summary>
@@ -98,20 +105,25 @@ internal static class WebPlatformTelemetry
         return new ConditionalWeakTable<DomEventLoop, object?>();
     }
 
-    /// <summary>A measure in progress: its activity, and its start for the histogram (0 when the histogram is not enabled).</summary>
-    internal readonly struct Measure(Activity? activity, long startTimestamp)
+    /// <summary>
+    /// A measure in progress: its activity, its start (0 when neither the histogram nor <paramref name="metrics"/> need the
+    /// duration), and the metrics of the event loop to update.
+    /// </summary>
+    internal readonly struct Measure(Activity? activity, long startTimestamp, EventLoopMetrics? metrics = null)
     {
         public Activity? Activity { get; } = activity;
 
         public long StartTimestamp { get; } = startTimestamp;
 
+        public EventLoopMetrics? Metrics { get; } = metrics;
+
         public TimeSpan GetElapsedTime() => Stopwatch.GetElapsedTime(StartTimestamp);
     }
 
-    private static Measure Start(string activityName, Histogram<double> histogram)
+    private static Measure Start(string activityName, Histogram<double> histogram, EventLoopMetrics? metrics = null)
     {
         var activity = ActivitySource.HasListeners() ? ActivitySource.StartActivity(activityName) : null;
-        return new Measure(activity, histogram.Enabled ? Stopwatch.GetTimestamp() : 0);
+        return new Measure(activity, histogram.Enabled || metrics is not null ? Stopwatch.GetTimestamp() : 0, metrics);
     }
 
     private static void SetError(Activity? activity, string errorType, string? description)
@@ -160,9 +172,9 @@ internal static class WebPlatformTelemetry
         }
     }
 
-    public static Measure StartLayout(bool inRenderingUpdate)
+    public static Measure StartLayout(bool inRenderingUpdate, EventLoopMetrics? metrics)
     {
-        var measure = Start(LayoutActivityName, LayoutDuration);
+        var measure = Start(LayoutActivityName, LayoutDuration, metrics);
         measure.Activity?.SetTag(InRenderingUpdateTagName, inRenderingUpdate);
         return measure;
     }
@@ -183,7 +195,12 @@ internal static class WebPlatformTelemetry
 
         if (measure.StartTimestamp != 0)
         {
-            LayoutDuration.Record(measure.GetElapsedTime().TotalSeconds, new KeyValuePair<string, object?>(InRenderingUpdateTagName, inRenderingUpdate), new KeyValuePair<string, object?>(BoxTreeTagName, boxTree));
+            var elapsed = measure.GetElapsedTime();
+            measure.Metrics?.AddLayout(elapsed);
+            if (LayoutDuration.Enabled)
+            {
+                LayoutDuration.Record(elapsed.TotalSeconds, new KeyValuePair<string, object?>(InRenderingUpdateTagName, inRenderingUpdate), new KeyValuePair<string, object?>(BoxTreeTagName, boxTree));
+            }
         }
     }
 
@@ -239,14 +256,62 @@ internal static class WebPlatformTelemetry
         }
     }
 
-    /// <summary>Returns the start of a task for <see cref="StopTask"/>, or 0 when its duration is not recorded.</summary>
-    public static long StartTask() => TaskDuration.Enabled ? Stopwatch.GetTimestamp() : 0;
+    /// <summary>Returns the start of a task for <see cref="StopTask"/>, or 0 when its duration is not needed.</summary>
+    public static long StartTask(EventLoopMetrics? metrics) => TaskDuration.Enabled || metrics is not null ? Stopwatch.GetTimestamp() : 0;
 
-    public static void StopTask(long startTimestamp, string kind)
+    public static void StopTask(long startTimestamp, string kind, EventLoopMetrics? metrics)
     {
         if (startTimestamp != 0)
         {
-            TaskDuration.Record(Stopwatch.GetElapsedTime(startTimestamp).TotalSeconds, new KeyValuePair<string, object?>(TaskKindTagName, kind));
+            var elapsed = Stopwatch.GetElapsedTime(startTimestamp);
+            metrics?.AddTask(elapsed);
+            if (TaskDuration.Enabled)
+            {
+                TaskDuration.Record(elapsed.TotalSeconds, new KeyValuePair<string, object?>(TaskKindTagName, kind));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Starts the measure of a script. A script that runs while a script runs (<paramref name="nested"/>, e.g. a script inserted
+    /// by <c>document.write</c>) has an activity, but its duration is part of the duration of the outer script.
+    /// </summary>
+    public static Measure StartScript(string type, string url, bool nested, EventLoopMetrics? metrics)
+    {
+        var activity = ActivitySource.HasListeners() ? ActivitySource.StartActivity(ScriptActivityName) : null;
+        if (activity is { IsAllDataRequested: true })
+        {
+            activity.SetTag(ScriptTypeTagName, type);
+
+            // The data: URLs contain their body, and the blob: URLs are not meaningful outside of the page
+            if (url.StartsWith("http:", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https:", StringComparison.OrdinalIgnoreCase) || url.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+            {
+                activity.SetTag(UrlFullTagName, url);
+            }
+        }
+
+        if (nested)
+            return new Measure(activity, startTimestamp: 0);
+
+        return new Measure(activity, ScriptDuration.Enabled || metrics is not null ? Stopwatch.GetTimestamp() : 0, metrics);
+    }
+
+    public static void StopScript(in Measure measure, string type, Exception? exception)
+    {
+        if (exception is not null)
+        {
+            SetError(measure.Activity, exception.GetType().FullName!, exception.Message);
+        }
+
+        measure.Activity?.Dispose();
+        if (measure.StartTimestamp != 0)
+        {
+            var elapsed = measure.GetElapsedTime();
+            measure.Metrics?.AddScript(elapsed);
+            if (ScriptDuration.Enabled)
+            {
+                ScriptDuration.Record(elapsed.TotalSeconds, new KeyValuePair<string, object?>(ScriptTypeTagName, type), new KeyValuePair<string, object?>(ErrorTypeTagName, exception?.GetType().FullName));
+            }
         }
     }
 

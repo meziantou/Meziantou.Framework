@@ -78,7 +78,8 @@ public sealed partial class DomEventLoop
     private void RunTaskAndMicrotasks(Action task, string kind)
     {
         // A task that runs while a task spins the event loop is part of that task
-        var startTimestamp = _taskDepth == 0 ? WebPlatformTelemetry.StartTask() : 0;
+        var metrics = Metrics;
+        var startTimestamp = _taskDepth == 0 ? WebPlatformTelemetry.StartTask(metrics) : 0;
 
         // The continuations of the asynchronous operations the task completes run in the task (see SuspendSynchronizationContext)
         var synchronizationContext = SuspendSynchronizationContext();
@@ -91,7 +92,7 @@ public sealed partial class DomEventLoop
         finally
         {
             RestoreSynchronizationContext(synchronizationContext);
-            WebPlatformTelemetry.StopTask(startTimestamp, kind);
+            WebPlatformTelemetry.StopTask(startTimestamp, kind, metrics);
         }
     }
 

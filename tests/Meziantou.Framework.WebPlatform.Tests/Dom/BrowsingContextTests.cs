@@ -235,6 +235,39 @@ public sealed class BrowsingContextTests
     }
 
     [Fact]
+    public void Telemetry_TracesTheScripts()
+    {
+        using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions
+        {
+            SourceNames = ["Meziantou.Framework.WebPlatform"],
+            SamplingResult = ActivitySamplingResult.AllDataAndRecorded,
+        });
+
+        using var engine = TestScriptEngines.CreateDisposable();
+        using var context = new BrowsingContext(new BrowsingContextOptions { ScriptEngine = engine });
+        var metrics = context.EventLoop.EnableMetrics();
+        Load(context, "<p>Hello</p><script>var width = document.querySelector('p').getBoundingClientRect().width;</script><script>throw new Error('boom');</script>");
+
+        var scripts = listener.Activities.Where(activity => activity.OperationName == "webplatform.script").ToArray();
+        Assert.Equal(2, scripts.Length);
+        Assert.All(scripts, script => Assert.Equal("classic", script.GetTagItem("webplatform.script.type")));
+        Assert.All(scripts, script => Assert.Equal("https://example.com/dir/page.html", script.GetTagItem("url.full")));
+        Assert.Equal(ActivityStatusCode.Unset, scripts[0].Status);
+        Assert.Equal(ActivityStatusCode.Error, scripts[1].Status);
+
+        // The layout forced by the script is a child of the activity of the script
+        Assert.Contains(listener.Activities, activity => activity.OperationName == "webplatform.layout" && activity.ParentSpanId == scripts[0].SpanId);
+
+        Assert.True(metrics.ScriptDuration > TimeSpan.Zero);
+        Assert.True(metrics.TaskDuration > TimeSpan.Zero);
+        Assert.True(metrics.LayoutCount > 0);
+        Assert.True(metrics.LayoutDuration > TimeSpan.Zero);
+
+        context.EventLoop.DisableMetrics();
+        Assert.Null(context.EventLoop.Metrics);
+    }
+
+    [Fact]
     public void Telemetry_RecordsTheTasksOfTheEventLoop()
     {
         var durations = new ConcurrentQueue<object?>();

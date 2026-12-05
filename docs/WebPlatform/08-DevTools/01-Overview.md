@@ -54,6 +54,25 @@ The pages are rendered by this engine: the scripts run with the [JavaScript engi
 screenshots with the [Imaging backend](../07-Rendering/02-Screenshots.md) and the PDF with the
 [PDF printing](../07-Rendering/04-PdfOutput.md).
 
+## Performance metrics
+
+`Performance.getMetrics` (Puppeteer's `page.metrics()`) returns the metrics of a page once a client enables the
+`Performance` domain, like Chromium, which returns none before:
+
+| Name | Value |
+| --- | --- |
+| `Timestamp` | The time of the metrics, in seconds |
+| `Frames`, `Documents` | The number of frames of the page, and of their documents |
+| `Nodes` | The number of nodes of the documents, the nodes of the shadow trees included |
+| `LayoutCount`, `LayoutDuration` | The number of layouts, and the time they took in seconds |
+| `ScriptDuration` | The time spent running the scripts of the page, in seconds |
+| `TaskDuration` | The time spent in the tasks of the event loop, in seconds |
+
+The counts and the durations start at `Performance.enable`. The durations are the ones of the event loop of the page,
+which the pages of a browser context opened by each other (`window.open`) share. The style computation is part of the
+layout: there is no `RecalcStyleCount`. The JavaScript heap sizes are not reported. To collect these measures without a
+client, use the [telemetry](../11-Telemetry.md).
+
 ## Not supported
 
 - The isolated worlds (`Page.createIsolatedWorld`, the utility world of Playwright) run in the realm of the main world: the

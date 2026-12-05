@@ -1,6 +1,6 @@
 ---
 title: Telemetry
-description: Trace the parsing, the rendering updates, the layouts, the paintings, the rasterizations and the fetches, and measure the tasks of the event loops.
+description: Trace the parsing, the scripts, the rendering updates, the layouts, the paintings, the rasterizations and the fetches, and measure the tasks of the event loops.
 ---
 
 The engine creates activities from the `Meziantou.Framework.WebPlatform` activity source, and records metrics on the
@@ -47,6 +47,7 @@ listening does not change the time the pages see.
 | Operation name | Tags |
 | --- | --- |
 | `webplatform.parse` | `webplatform.document.type` (`html` or `xml`), `webplatform.parse.input_length` (the number of characters) |
+| `webplatform.script` | `webplatform.script.type` (`classic` or `module`), `url.full` |
 | `webplatform.rendering_update` | |
 | `webplatform.layout` | `webplatform.layout.in_rendering_update`, `webplatform.layout.box_tree`, `webplatform.layout.passes`, `webplatform.layout.cache_hits` |
 | `webplatform.paint` | `webplatform.paint.kind` (`viewport`, `full_page` or `capture`), `webplatform.paint.display_list_items` |
@@ -56,6 +57,10 @@ listening does not change the time the pages see.
 - `webplatform.parse` traces the documents parsed by `HtmlDocumentParser` and `XmlDocumentParser`, until the parser
   finishes or waits for a script. The documents loaded by a navigation are parsed as their bytes arrive: they are not
   traced.
+- `webplatform.script` traces the classic and module scripts of the documents, the workers and the worklets, and the
+  microtask checkpoint that follows them. The layouts a script forces and the fetches it starts are its children. `url.full`
+  is the URL of the script (the URL of its document for an inline script), for the `http:`, `https:` and `file:` URLs only.
+  The status is `Error` when the script throws an exception (it is reported to the page as well).
 - `webplatform.rendering_update` traces the rendering updates of the event loop: the animation frame callbacks, the
   styles, the layouts and the observers. The layouts and the fetches started meanwhile are its children.
 - `webplatform.layout.in_rendering_update` is `false` for a layout that a script or your code forces outside a rendering
@@ -80,6 +85,7 @@ The status of an activity is `Error` when the operation fails. Its `error.type` 
 | Name | Type | Unit | Tags |
 | --- | --- | --- | --- |
 | `meziantou.framework.web_platform.parse.duration` | Histogram | `s` | `webplatform.document.type`, `error.type` |
+| `meziantou.framework.web_platform.script.duration` | Histogram | `s` | `webplatform.script.type`, `error.type` |
 | `meziantou.framework.web_platform.rendering_update.duration` | Histogram | `s` | |
 | `meziantou.framework.web_platform.layout.duration` | Histogram | `s` | `webplatform.layout.in_rendering_update`, `webplatform.layout.box_tree` |
 | `meziantou.framework.web_platform.paint.duration` | Histogram | `s` | `webplatform.paint.kind` |
@@ -97,3 +103,8 @@ All the browsing contexts share one meter.
 - `meziantou.framework.web_platform.event_loop.queued_tasks` is the number of tasks waiting in all the event loops that
   are not disposed. A timer counts once it is due and moved to the task queue. A number that keeps growing means the
   pages queue tasks faster than the host runs them. There is no activity per task.
+- A script that runs while another script runs (e.g. inserted by `document.write`) has its own activity, but its
+  duration is part of the duration of the outer script in `meziantou.framework.web_platform.script.duration`.
+
+The [DevTools server](08-DevTools/01-Overview.md#performance-metrics) reports the time each page spends in its tasks, its
+scripts and its layouts with `Performance.getMetrics`.

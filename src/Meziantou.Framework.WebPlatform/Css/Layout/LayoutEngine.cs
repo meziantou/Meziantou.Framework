@@ -220,8 +220,9 @@ internal sealed partial class LayoutEngine
         _inLayout = true;
         var suspension = styleEngine.SuspendUpdates();
         var anchoring = false;
-        var inRenderingUpdate = _document.EventLoop is { IsInRenderingUpdate: true };
-        var measure = WebPlatformTelemetry.StartLayout(inRenderingUpdate);
+        var documentEventLoop = _document.EventLoop;
+        var inRenderingUpdate = documentEventLoop is { IsInRenderingUpdate: true };
+        var measure = WebPlatformTelemetry.StartLayout(inRenderingUpdate, documentEventLoop?.Metrics);
         var boxTreeMode = WebPlatformTelemetry.BoxTreeReused;
         var passes = 0;
         var cacheHits = 0;

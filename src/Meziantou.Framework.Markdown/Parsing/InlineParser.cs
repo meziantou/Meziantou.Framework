@@ -3781,12 +3781,15 @@ internal sealed class InlineParser
         _pos = end;
     }
 
-    // The length of the link that starts at data: up to whitespace or <, without the punctuation at its end. Returns 0 when nothing
-    // is left.
+    // The length of the link that starts at data: up to whitespace, <, or a backslash escape or hard line break, without the
+    // punctuation at its end. Returns 0 when nothing is left.
+    // cmark-gfm also stops at whitespace and <, but takes the backslash of an escape into the link: https://a\<b> would link to
+    // https://a%5C and make <b> raw HTML, so the escaped text of a document would become markup after a URL. The escape ends the
+    // link as whitespace does, and stays an escape.
     private int AutolinkEnd(int data, int from)
     {
         var end = from;
-        while (end < _end && !IsSpace(_text[end]) && _text[end] != '<')
+        while (end < _end && !IsSpace(_text[end]) && _text[end] != '<' && !(_text[end] == '\\' && end + 1 < _end && (_text[end + 1] == '\n' || Scanners.IsEscapable(_text[end + 1]))))
         {
             end++;
         }

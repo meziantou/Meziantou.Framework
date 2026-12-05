@@ -26,4 +26,9 @@ the tokens of its text: [Destination](cref:Meziantou.Framework.Markdown.Markdown
 URL, and [IsExtended](cref:Meziantou.Framework.Markdown.MarkdownAutolinkSyntax.IsExtended) tells it from an autolink
 between angle brackets. The trailing punctuation, such as the period that ends a sentence, is not part of the link.
 
+A backslash escape, such as `\<`, or a backslash that ends a line, ends the link as a space does, and stays an escape:
+`https://example.com/a\<b>` links to `https://example.com/a`, followed by the text `<b>`. cmark-gfm takes the backslash
+into the link and makes `<b>` raw HTML, so text that is escaped to stay text, then written after an address, would
+become HTML.
+
 [Scheme autolinks](29-MarkdigAutolinks.md) recognize more schemes, and replace these autolinks when both are enabled.

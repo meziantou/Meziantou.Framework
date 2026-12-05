@@ -146,6 +146,25 @@ public sealed class MarkdownSyntaxTreeTests
         #endregion
     }
 
+    // A backslash escape or hard line break ends an extended autolink as whitespace does, and stays an escape: cmark-gfm takes
+    // the backslash into the link, so the escaped < would start raw HTML
+    [Theory]
+    [InlineData("https://a\\<b>", "<p><a href=\"https://a\">https://a</a>&lt;b&gt;</p>\n")]
+    [InlineData("https://foo.bar.baz/test?q=hel\\<img src=x onerror=x\\>", "<p><a href=\"https://foo.bar.baz/test?q=hel\">https://foo.bar.baz/test?q=hel</a>&lt;img src=x onerror=x&gt;</p>\n")]
+    [InlineData("www.example.com/a\\<b>", "<p><a href=\"http://www.example.com/a\">www.example.com/a</a>&lt;b&gt;</p>\n")]
+    [InlineData("https://example.com/a.\\*b\\*", "<p><a href=\"https://example.com/a\">https://example.com/a</a>.*b*</p>\n")]
+    [InlineData("https://example.com/a\\\\b", "<p><a href=\"https://example.com/a\">https://example.com/a</a>\\b</p>\n")]
+    [InlineData("https://example.com/a\\\nb", "<p><a href=\"https://example.com/a\">https://example.com/a</a><br />\nb</p>\n")]
+    [InlineData("https://example.com/a\\b", "<p><a href=\"https://example.com/a%5Cb\">https://example.com/a\\b</a></p>\n")]
+    [InlineData("https://example.com/a\\", "<p><a href=\"https://example.com/a%5C\">https://example.com/a\\</a></p>\n")]
+    public void ExtendedAutolink_EndsAtBackslashEscape(string markdown, string expectedHtml)
+    {
+        var tree = MarkdownSyntaxTree.ParseText(markdown, MarkdownParseOptions.GitHubFlavored);
+
+        Assert.Equal(expectedHtml, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Empty(tree.GetRoot().DescendantNodes().OfType<MarkdownRawHtmlSyntax>());
+    }
+
     [Fact]
     public void DocumentationExample_TagFilter()
     {

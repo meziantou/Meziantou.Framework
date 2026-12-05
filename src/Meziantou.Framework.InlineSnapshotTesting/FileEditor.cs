@@ -72,6 +72,16 @@ internal static class FileEditor
 
     public static void UpdateFile(CallerContext context, InlineSnapshotSettings settings, string? existingValue, string? newValue, CancellationToken cancellationToken = default)
     {
+        // Without this check, the update fails with a FileNotFoundException that doesn't explain why the file is missing
+        if (!File.Exists(context.FilePath))
+        {
+            throw new InlineSnapshotException($"""
+                Cannot find the source file to update: '{context.FilePath}'.
+                Inline snapshots are written in the source code, so the tests must run on the machine where the project was built, from the same location.
+                If the build maps the source paths (deterministic build, such as '/_/'), register the actual location of the sources with '{nameof(InlineSnapshot)}.{nameof(InlineSnapshot.RegisterSourceRootMapping)}'.
+                """);
+        }
+
         var lockObject = FileLocks.GetOrAdd(context.FilePath, _ => new());
         lock (lockObject)
         {

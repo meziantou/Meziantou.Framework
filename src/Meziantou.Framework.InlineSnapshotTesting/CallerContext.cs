@@ -145,16 +145,6 @@ internal readonly record struct CallerContext(
                 The call stack has file information only when the PDB of the test assembly is available, either next to the assembly or embedded in it (<DebugType>portable</DebugType> or <DebugType>embedded</DebugType>).
                 """);
 
-        // Without this check, the update fails with a FileNotFoundException that doesn't explain why the file is missing
-        if (!File.Exists(resolvedFilePath.Value))
-        {
-            throw new InlineSnapshotException($"""
-                Cannot find the source file to update: '{resolvedFilePath.Value}'.
-                Inline snapshots are written in the source code, so the tests must run on the machine where the project was built, from the same location.
-                If the build maps the source paths (deterministic build, such as '/_/'), register the actual location of the sources with '{nameof(InlineSnapshot)}.{nameof(InlineSnapshot.RegisterSourceRootMapping)}'.
-                """);
-        }
-
         // The PDB backs both the language-version filtering and the preprocessor symbols used to parse the file,
         // so the location must be captured whatever the allowed string formats are.
         string? assemblyLocation;

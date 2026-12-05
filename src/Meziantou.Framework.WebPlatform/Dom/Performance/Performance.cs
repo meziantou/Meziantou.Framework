@@ -176,13 +176,18 @@ public sealed partial class Performance : EventTarget
 
     /// <summary>
     /// https://w3c.github.io/hr-time/#now-method: the time elapsed since the time origin of the global object, in milliseconds,
-    /// measured with <see cref="DomEventLoop.TimeProvider"/>.
+    /// measured with <see cref="DomEventLoop.TimeProvider"/>. As in Chromium, the time is coarsened to 5 microseconds when the
+    /// global object is cross-origin isolated (<see cref="GlobalScope.CrossOriginIsolated"/>), and to 100 microseconds otherwise
+    /// (https://w3c.github.io/hr-time/#dfn-coarsen-time).
     /// </summary>
     /// <seealso href="https://w3c.github.io/hr-time/#dom-performance-now"/>
     [IdlMember("now", "https://w3c.github.io/hr-time/#dom-performance-now")]
     public double Now() => _global.GetCurrentHighResolutionTime();
 
-    /// <summary>https://w3c.github.io/hr-time/#timeorigin-attribute: the time origin of the global object, in milliseconds since the Unix epoch.</summary>
+    /// <summary>
+    /// https://w3c.github.io/hr-time/#timeorigin-attribute: the time origin of the global object, in milliseconds since the Unix
+    /// epoch, coarsened as <see cref="Now"/>.
+    /// </summary>
     /// <seealso href="https://w3c.github.io/hr-time/#dom-performance-timeorigin"/>
     [IdlMember("timeOrigin", "https://w3c.github.io/hr-time/#dom-performance-timeorigin")]
     public double TimeOrigin => _global.TimeOrigin;

@@ -972,7 +972,10 @@ the performance observers of the windows (see [Layout shifts](layout.md#layout-s
 `paint`, `largest-contentful-paint`, `element`, `container`, `soft-navigation` and `interaction-contentful-paint` (see
 [Paint timing](rendering.md#paint-timing)), the entry types of the user input of the windows, `event` and `first-input`,
 and the `longtask` and `long-animation-frame` entries of the windows, described below. The `navigationId` of the entries is the one of the document, or of its last soft navigation. The times are measured
-with the `TimeProvider` of the event loop, relative to the time origin of the global object, and coarsened to 100 µs.
+with the `TimeProvider` of the event loop, relative to the time origin of the global object, and coarsened
+([coarsen time](https://w3c.github.io/hr-time/#dfn-coarsen-time)) to 5 µs when the global object is cross-origin
+isolated (`crossOriginIsolated`), and to 100 µs otherwise, as in Chromium (without its jitter, so that the times are
+deterministic). `performance.timeOrigin` is coarsened the same way.
 
 **[Resource Timing](https://w3c.github.io/resource-timing/)**: the requests sent to the loader for the subresources (the
 style sheets, the fonts, the images, the scripts, the module scripts and their imports, the resources of the `link`,

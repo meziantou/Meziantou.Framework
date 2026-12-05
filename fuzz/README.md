@@ -74,7 +74,9 @@ in the `Release` build of the package.
   and `fuzz/Directory.Build.targets` passes it to the projects they reference outside `fuzz/` (except the analyzers and
   source generators, which run in the compiler). The root `Directory.Build.props` defines `DEBUG` and writes the output
   to its own directory, `artifacts/bin/<project>/release-checked_<framework>`, so the build of a library without the
-  property is not overwritten. `/p:CheckedBuild=false` builds the fuzz projects without the assertions.
+  property is not overwritten. `/p:CheckedBuild=false` builds the fuzz projects without the assertions. The checked
+  builds of the libraries do not run the analyzers: the build without the property analyzes the same sources, and running
+  them twice would double the duration of the CI job that builds every project.
 - A failed assertion calls `Environment.FailFast`: the process ends, libfuzzer-dotnet exits from the fuzz callback, and
   libFuzzer reports it as a crash (`fuzz target exited`) and saves the input as `crash-*`. The library cannot catch it.
   The assertion message and its stack trace are in the log. Running the target on the input (`dotnet run ... -- <target>

@@ -47,6 +47,12 @@
     <!-- The public API does not depend on the assertions, and the build without the property generates it -->
     <PublicApiGeneratorGenerateOnBuild>false</PublicApiGeneratorGenerateOnBuild>
     <PublicApiGeneratorVerifyNoChangeOnBuild>false</PublicApiGeneratorVerifyNoChangeOnBuild>
+    <!--
+      The build without the property analyzes the same sources, and the analyzers take most of the compilation time
+      (WebPlatform: 103 s instead of 11 s): running them a second time doubles the duration of the CI job that builds
+      every project. The projects of fuzz/ only exist as checked builds, so they keep them.
+    -->
+    <RunAnalyzers Condition="!$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)fuzz', StringComparison.OrdinalIgnoreCase))">false</RunAnalyzers>
   </PropertyGroup>
 
   <!-- Meziantou.Framework.Fuzzing.Tests checks that the fuzzed libraries are checked builds -->

@@ -1,27 +1,24 @@
 #pragma warning disable MA0047 // Declare types in namespaces
 #pragma warning disable MA0048 // File name must match type name
-using System.IO.Compression;
 using Meziantou.Framework;
 
-/// <summary>Collects the tables of a generated class into a file that the library embeds as a resource (<c>Data/*</c>).</summary>
+/// <summary>Collects the tables of a generated class into a file that the library embeds as a resource (<c>Data/*.bin</c>).</summary>
 /// <remarks>
-/// The generated code reads the resources with <c>UnicodeResources</c>. A <c>.bin</c> file is read in place, from the
-/// image of the assembly, and a table is a span with a constant offset and length. A <c>.deflate</c> file is compressed
-/// with Deflate and decompressed on first use: it holds the tables that most programs never read. Deflate is the only
-/// compression that Blazor WebAssembly supports.
+/// The generated code reads the resources in place with <c>UnicodeResources</c>, from the image of the assembly, and a
+/// table is a span with a constant offset and length. The files are not compressed: the package and the files that
+/// Blazor WebAssembly downloads are compressed as a whole, which compresses the tables better than a compression of each
+/// file, and a table read in place takes no memory of the managed heap and needs no work on first use.
 /// </remarks>
 internal sealed class TableResource
 {
-    private const string CompressedExtension = ".deflate";
-
     private readonly List<byte> _data = [];
 
-    /// <param name="fileName">The name of the file, in <c>src/Meziantou.Framework.Unicode/Data</c>: <c>.bin</c> or <c>.deflate</c>.</param>
+    /// <param name="fileName">The name of the file, in <c>src/Meziantou.Framework.Unicode/Data</c>, with the <c>.bin</c> extension.</param>
     /// <param name="memberName">The name of the member of the generated class that gives access to the content.</param>
     public TableResource(string fileName, string memberName = "Data")
     {
-        if (!fileName.EndsWith(".bin", StringComparison.Ordinal) && !fileName.EndsWith(CompressedExtension, StringComparison.Ordinal))
-            throw new ArgumentException("The file must be a .bin or a .deflate file: " + fileName, nameof(fileName));
+        if (!fileName.EndsWith(".bin", StringComparison.Ordinal))
+            throw new ArgumentException("The file must be a .bin file: " + fileName, nameof(fileName));
 
         FileName = fileName;
         MemberName = memberName;
@@ -30,8 +27,6 @@ internal sealed class TableResource
     public string FileName { get; }
 
     public string MemberName { get; }
-
-    public bool IsCompressed => FileName.EndsWith(CompressedExtension, StringComparison.Ordinal);
 
     /// <summary>Gets the size of each table, for the header of the generated file.</summary>
     public List<(string Name, int Bytes)> Sizes { get; } = [];
@@ -44,9 +39,6 @@ internal sealed class TableResource
     {
         var offset = _data.Count;
         _data.AddRange(bytes);
-        if (IsCompressed)
-            return string.Create(CultureInfo.InvariantCulture, $"{MemberName}.Slice({offset}, {bytes.Length})");
-
         var address = offset == 0 ? MemberName : string.Create(CultureInfo.InvariantCulture, $"{MemberName} + {offset}");
         return string.Create(CultureInfo.InvariantCulture, $"UnicodeResources.GetSpan({address}, {bytes.Length})");
     }
@@ -64,9 +56,6 @@ internal sealed class TableResource
     public string AddProperty(string declaration, ReadOnlySpan<byte> bytes, string indentation = "    ")
     {
         var expression = Add(bytes);
-        if (IsCompressed)
-            return $"{indentation}{declaration} => {expression};";
-
         return $$"""
             {{indentation}}{{declaration}}
             {{indentation}}{
@@ -80,20 +69,9 @@ internal sealed class TableResource
     /// <param name="indentation">The indentation of the members of the class.</param>
     public string GetDeclaration(string indentation = "    ")
     {
-        if (!IsCompressed)
-        {
-            return string.Create(CultureInfo.InvariantCulture, $$"""
-                {{indentation}}// The tables are read in place from the embedded resource Data/{{FileName}}, see UnicodeResources.
-                {{indentation}}private static readonly nint {{MemberName}} = UnicodeResources.Map("{{FileName}}", {{Length}});
-                """);
-        }
-
-        var field = "s_" + char.ToLowerInvariant(MemberName[0]) + MemberName[1..];
         return string.Create(CultureInfo.InvariantCulture, $$"""
-            {{indentation}}// The tables are decompressed from the embedded resource Data/{{FileName}} the first time one of them is read, see UnicodeResources.
-            {{indentation}}private static byte[]? {{field}};
-
-            {{indentation}}private static ReadOnlySpan<byte> {{MemberName}} => {{field}} ?? UnicodeResources.Decompress(ref {{field}}, "{{FileName}}", {{Length}});
+            {{indentation}}// The tables are read in place from the embedded resource Data/{{FileName}}, see UnicodeResources.
+            {{indentation}}private static readonly nint {{MemberName}} = UnicodeResources.Map("{{FileName}}", {{Length}});
             """);
     }
 
@@ -109,39 +87,18 @@ internal sealed class TableResource
         if (existing is not null && existing.AsSpan().SequenceEqual(content))
             return false;
 
-        // A compressed file is compared by its decompressed content: another version of the Deflate encoder can compress the
-        // same tables to other bytes, and that is not a change.
         path.CreateParentDirectory();
-        await File.WriteAllBytesAsync(path, IsCompressed ? Compress(content) : content);
+        await File.WriteAllBytesAsync(path, content);
         return true;
     }
 
-    /// <summary>Reads the content of a file written by <see cref="WriteAsync"/>, decompressed.</summary>
+    /// <summary>Reads the content of a file written by <see cref="WriteAsync"/>.</summary>
     /// <returns>The content, or <see langword="null"/> when the file does not exist.</returns>
     public static async Task<byte[]?> ReadAsync(FullPath path)
     {
         if (!File.Exists(path))
             return null;
 
-        var bytes = await File.ReadAllBytesAsync(path);
-        if (!path.Value.EndsWith(CompressedExtension, StringComparison.Ordinal))
-            return bytes;
-
-        using var input = new MemoryStream(bytes);
-        using var deflate = new DeflateStream(input, CompressionMode.Decompress);
-        using var output = new MemoryStream();
-        await deflate.CopyToAsync(output);
-        return output.ToArray();
-    }
-
-    private static byte[] Compress(byte[] content)
-    {
-        using var output = new MemoryStream();
-        using (var deflate = new DeflateStream(output, CompressionLevel.SmallestSize, leaveOpen: true))
-        {
-            deflate.Write(content);
-        }
-
-        return output.ToArray();
+        return await File.ReadAllBytesAsync(path);
     }
 }

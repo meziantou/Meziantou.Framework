@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -7,20 +6,17 @@ namespace Meziantou.Framework;
 /// <summary>Reads the tables of the generated files out of the embedded resources of the assembly (<c>Data/*</c>).</summary>
 /// <remarks>
 /// <para>
-/// A <c>.bin</c> resource is read in place: the runtime maps the resources with the image of the assembly, so a table is
-/// a span over memory that is already there, and nothing is copied, parsed or allocated. A generated class keeps the
-/// address in a <see langword="static"/> <see langword="readonly"/> field, which the optimizing JIT compiler reads as a
-/// constant, and the length of every table is a constant of the generated code, so a lookup compiles to the same code
-/// as a lookup in a table of the source code.
+/// A resource is read in place: the runtime maps the resources with the image of the assembly, so a table is a span over
+/// memory that is already there, and nothing is copied, parsed or allocated. A generated class keeps the address in a
+/// <see langword="static"/> <see langword="readonly"/> field, which the optimizing JIT compiler reads as a constant, and
+/// the length of every table is a constant of the generated code, so a lookup compiles to the same code as a lookup in a
+/// table of the source code.
 /// </para>
 /// <para>
-/// A <c>.deflate</c> resource is compressed with Deflate. It holds tables that most programs never read (the names of
-/// the characters, their decomposition mappings...): the resource is decompressed the first time one of its tables is
-/// read, and the result is kept for the lifetime of the program.
-/// </para>
-/// <para>
-/// Deflate is the only compression of <c>System.IO.Compression</c> that Blazor WebAssembly supports: Brotli and
-/// Zstandard throw a <see cref="PlatformNotSupportedException"/> in the browser (.NET 11), whatever the build options.
+/// The resources are not compressed. The package, and the files that a Blazor WebAssembly application downloads, are
+/// compressed as a whole, which compresses the tables better than a compression of each resource would, as data that
+/// is already compressed does not compress again. A table read in place takes no memory of the managed heap, the pages
+/// of the assembly that hold it are only loaded when it is read, and the operating system can share and discard them.
 /// </para>
 /// </remarks>
 internal static class UnicodeResources
@@ -65,40 +61,11 @@ internal static class UnicodeResources
         }
     }
 
-    /// <summary>Decompresses a Deflate resource, once.</summary>
-    /// <param name="location">The field that caches the content.</param>
-    /// <param name="name">The name of the file of the resource, such as <c>UnicodeCharacterInfos.Names.deflate</c>.</param>
-    /// <param name="length">The length of the decompressed content.</param>
-    /// <returns>The decompressed content.</returns>
-    /// <exception cref="InvalidDataException">The resource does not decompress to <paramref name="length"/> bytes.</exception>
-    public static byte[] Decompress(ref byte[]? location, string name, int length)
-    {
-        var data = new byte[length];
-        using (var stream = OpenResource(name, expectedLength: -1))
-        using (var deflate = new DeflateStream(stream, CompressionMode.Decompress))
-        {
-            try
-            {
-                deflate.ReadExactly(data);
-            }
-            catch (EndOfStreamException ex)
-            {
-                throw new InvalidDataException($"The resource '{name}' is invalid", ex);
-            }
-
-            if (deflate.ReadByte() >= 0)
-                throw new InvalidDataException($"The resource '{name}' is invalid");
-        }
-
-        // Two threads may decompress the resource at once; they get the same content, and one of them is kept.
-        return Interlocked.CompareExchange(ref location, data, comparand: null) ?? data;
-    }
-
     private static Stream OpenResource(string name, int expectedLength)
     {
         var stream = typeof(UnicodeResources).Assembly.GetManifestResourceStream(ResourcePrefix + name) ?? throw new InvalidOperationException($"The resource '{name}' is missing");
         var length = stream.Length;
-        if (expectedLength >= 0 && length != expectedLength)
+        if (length != expectedLength)
         {
             stream.Dispose();
             throw new InvalidDataException($"The resource '{name}' has {length} bytes instead of {expectedLength}");

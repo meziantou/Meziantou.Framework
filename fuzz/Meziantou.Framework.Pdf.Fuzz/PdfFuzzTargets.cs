@@ -104,6 +104,9 @@ public static partial class PdfFuzzTargets
         "<00>", "<FF>", "<0000>", "<FFFF>", "<0041>", "<D83DDE00>", "<00000000>", "[", "]", "(", ")", "\\", "/", "1", "100", " ",
     ];
 
+    // The length of the start of a text the font shapes that is wrapped by measuring the whole texts, with a hyphenator
+    private const int MaxHyphenatedShapedTextLength = 128;
+
     // The bytes of the sizes and of the widths that are not in proportion to the byte
     private static readonly double[] TextWrappingSizes = [0, -10, 1e300, double.Epsilon, double.NaN, double.PositiveInfinity];
     private static readonly double[] TextWrappingWidths = [0, -10, 1e300, double.Epsilon, double.NaN, double.PositiveInfinity];
@@ -2339,7 +2342,8 @@ public static partial class PdfFuzzTargets
     /// The input is a font, a size, a width, a hyphenator and a text: the lines, the words the hyphenator receives and the
     /// errors are the same when the text of each candidate line is measured and when the widths of the characters are added
     /// or the starts of the candidate lines are measured first (unless such a start is wider than two lines), and the lines
-    /// are in the order of the text.
+    /// are in the order of the text. With a hyphenator and a font that shapes the text, only the start of a long text is
+    /// wrapped by measuring the whole texts.
     /// </summary>
     private static void TextWrapping(ReadOnlySpan<byte> data)
     {
@@ -2367,12 +2371,22 @@ public static partial class PdfFuzzTargets
             width = widthByte;
         }
 
-        var (expectedLines, expectedLog) = Wrap(text, font, size, width, hyphenation, measureWholeTexts: true);
         var (lines, log) = Wrap(text, font, size, width, hyphenation, measureWholeTexts: false);
-        if (!StartsWithAWidePrefix(text, font, size, width, expectedLines, lines))
+
+        // Measuring the whole texts shapes the text of the line for each position of the hyphenator, on each line: the
+        // time is cubic in the length of the text, so only the start of a long text is compared
+        var comparedText = text;
+        if (!font.HasCharacterWidths && hyphenation != 0 && text.Length > MaxHyphenatedShapedTextLength)
         {
-            FuzzAssert.Equal(expectedLog, log, "The hyphenated words or the errors depend on how the text is measured");
-            FuzzAssert.True(expectedLines.SequenceEqual(lines), "The lines depend on how the text is measured");
+            comparedText = text[..(char.IsHighSurrogate(text[MaxHyphenatedShapedTextLength - 1]) ? MaxHyphenatedShapedTextLength - 1 : MaxHyphenatedShapedTextLength)];
+        }
+
+        var (expectedLines, expectedLog) = Wrap(comparedText, font, size, width, hyphenation, measureWholeTexts: true);
+        var (comparedLines, comparedLog) = ReferenceEquals(comparedText, text) ? (lines, log) : Wrap(comparedText, font, size, width, hyphenation, measureWholeTexts: false);
+        if (!StartsWithAWidePrefix(comparedText, font, size, width, expectedLines, comparedLines))
+        {
+            FuzzAssert.Equal(expectedLog, comparedLog, "The hyphenated words or the errors depend on how the text is measured");
+            FuzzAssert.True(expectedLines.SequenceEqual(comparedLines), "The lines depend on how the text is measured");
         }
 
         // The errors of the text after the lines that are used may not be found

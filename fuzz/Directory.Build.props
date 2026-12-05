@@ -1,4 +1,14 @@
 <Project>
+  <!--
+    The SharpFuzz projects, and Meziantou.Framework.Fuzzing.Tests that replays their seeds, are checked builds: they and
+    the libraries they reference keep their Debug.Assert and [Conditional("DEBUG")] checks (see the root
+    Directory.Build.props and fuzz/Directory.Build.targets). Pass /p:CheckedBuild=false to build them without the checks.
+    It is set before the import, which reads it.
+  -->
+  <PropertyGroup Condition="'$(CheckedBuild)' == '' AND !$(MSBuildProjectName.EndsWith('.FuzzTests'))">
+    <CheckedBuild>true</CheckedBuild>
+  </PropertyGroup>
+
   <!-- The fuzz projects are test projects that live apart from tests/ because their campaigns run at a different cadence -->
   <Import Project="$(MSBuildThisFileDirectory)../tests/Directory.Build.props" />
 </Project>

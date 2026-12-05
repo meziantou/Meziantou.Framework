@@ -3,7 +3,7 @@
 Runs a libFuzzer campaign on the targets of a SharpFuzz fuzz project (fuzz/*.Fuzz).
 
 .DESCRIPTION
-Publishes the project, writes the seeds and the dictionary of each target, instruments the Meziantou.Framework
+Publishes the project (a checked build: the libraries keep their Debug.Assert, see fuzz/README.md), writes the seeds and the dictionary of each target, instruments the Meziantou.Framework
 assemblies of the publish output with sharpfuzz, then runs libfuzzer-dotnet on each target for a fixed time. Linux
 only (libfuzzer-dotnet uses System V shared memory).
 

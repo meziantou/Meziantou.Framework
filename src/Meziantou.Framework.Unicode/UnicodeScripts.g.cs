@@ -573,8 +573,8 @@ public static partial class UnicodeScripts
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int ReadUInt16(ReadOnlySpan<byte> values, int offset) => values[offset] | (values[offset + 1] << 8);
 
-    // The tables are read in place from the embedded resource Data/UnicodeScripts.bin, see UnicodeResources.
-    private static readonly nint Data = UnicodeResources.Map("UnicodeScripts.bin", 26284);
+    // The tables are read in place from UnicodeData.UnicodeScriptsBytes, which the build generates from Data/UnicodeScripts.bin, see UnicodeData.
+    private static readonly nint Data = UnicodeData.GetAddress(UnicodeData.UnicodeScriptsBytes);
 
     // Script: the numeric value of a UnicodeScript.
     internal const int ScriptValueDefault = 0;
@@ -593,19 +593,19 @@ public static partial class UnicodeScripts
     private static ReadOnlySpan<byte> ScriptValueStage1
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data, 2176);
+        get => UnicodeData.GetSpan(Data, 2176);
     }
 
     private static ReadOnlySpan<byte> ScriptValueStage2
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 2176, 7104);
+        get => UnicodeData.GetSpan(Data + 2176, 7104);
     }
 
     private static ReadOnlySpan<byte> ScriptValueStage3
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 9280, 11424);
+        get => UnicodeData.GetSpan(Data + 9280, 11424);
     }
 
     // Script_Extensions: 0 when the code point has no explicit value, else 1 + the index of its set in ExtensionSetOffsets.
@@ -625,33 +625,33 @@ public static partial class UnicodeScripts
     private static ReadOnlySpan<byte> ScriptExtensionSetStage1
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 20704, 1088);
+        get => UnicodeData.GetSpan(Data + 20704, 1088);
     }
 
     private static ReadOnlySpan<byte> ScriptExtensionSetStage2
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 21792, 1472);
+        get => UnicodeData.GetSpan(Data + 21792, 1472);
     }
 
     private static ReadOnlySpan<byte> ScriptExtensionSetStage3
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 23264, 1456);
+        get => UnicodeData.GetSpan(Data + 23264, 1456);
     }
 
     // 3-byte offsets into ExtensionSets.
     private static ReadOnlySpan<byte> ExtensionSetOffsets
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 24720, 360);
+        get => UnicodeData.GetSpan(Data + 24720, 360);
     }
 
     // count (1 byte) followed by that many 2-byte script ids.
     private static ReadOnlySpan<byte> ExtensionSets
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 25080, 1204);
+        get => UnicodeData.GetSpan(Data + 25080, 1204);
     }
 
     /// <summary>Gets the explicit Script_Extensions of a code point as 2-byte script ids, or an empty span when it has none.</summary>

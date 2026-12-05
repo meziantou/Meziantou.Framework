@@ -10,7 +10,7 @@ using static Meziantou.Framework.UnicodeDataFormat;
 internal static partial class UnicodeCharacterInfosWriter
 {
     /// <summary>The embedded resources of the tables, all read in place: the names and the text properties, which most programs never read, are kept apart from the tables that every lookup reads.</summary>
-    private static readonly (string FileName, string MemberName, string[] Tables)[] Resources =
+    private static readonly (string FileName, string FieldName, string[] Tables)[] Resources =
     [
         ("UnicodeCharacterInfos.bin", "Data", ["PropertyIndexStage1", "PropertyIndexStage2", "PropertyIndexStage3", "Properties"]),
         ("UnicodeCharacterInfos.Names.bin", "NameData", ["NameRanges", "NameRangeText", "NameBuckets", "NameEntries", "NameWordOffsets", "NameWordText"]),
@@ -116,9 +116,9 @@ internal static partial class UnicodeCharacterInfosWriter
             """));
 
         var resources = new List<TableResource>();
-        foreach (var (fileName, memberName, tableNames) in Resources)
+        foreach (var (fileName, fieldName, tableNames) in Resources)
         {
-            var resource = new TableResource(fileName, memberName);
+            var resource = new TableResource(fileName, fieldName);
             var accessors = new StringBuilder();
             foreach (var name in tableNames)
             {
@@ -675,10 +675,10 @@ internal static partial class UnicodeCharacterInfosWriter
     [GeneratedRegex(@"const int (?<name>\w+) = (?<value>\d+);", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex ConstantRegex();
 
-    [GeneratedRegex(@"nint (?<member>\w+) = UnicodeResources\.Map\(""(?<file>[^""]+)""", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
+    [GeneratedRegex(@"generates from Data/(?<file>\S+), see UnicodeData\.\s+private static readonly nint (?<member>\w+) = UnicodeData\.GetAddress", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex ResourceRegex();
 
-    [GeneratedRegex(@"ReadOnlySpan<byte> (?<name>\w+)(?:\s*\{\s*\[[^\]]*\]\s*get)? => UnicodeResources\.GetSpan\((?<member>\w+)(?: \+ (?<offset>\d+))?, (?<length>\d+)\);", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
+    [GeneratedRegex(@"ReadOnlySpan<byte> (?<name>\w+)(?:\s*\{\s*\[[^\]]*\]\s*get)? => UnicodeData\.GetSpan\((?<member>\w+)(?: \+ (?<offset>\d+))?, (?<length>\d+)\);", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex TableRegex();
 
     /// <summary>The strings of the tables, each stored once.</summary>

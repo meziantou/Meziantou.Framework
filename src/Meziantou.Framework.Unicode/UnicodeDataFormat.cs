@@ -4,10 +4,10 @@ namespace Meziantou.Framework;
 
 /// <summary>Describes the layout of the tables of <c>UnicodeCharacterInfos.g.cs</c>, generated from <c>UnicodeData.txt</c>.</summary>
 /// <remarks>
-/// The tables are embedded resources (<c>Data/UnicodeCharacterInfos.*.bin</c>, see <c>UnicodeResources</c>), read in
+/// The tables are byte literals compiled from <c>Data/UnicodeCharacterInfos.*.bin</c> (see <c>UnicodeData</c>), read in
 /// place, so finding the properties of a character copies nothing, allocates nothing and parses nothing when the program
-/// starts. The names and the text properties, which most programs never read, are in two other resources, so that the
-/// pages of the assembly that hold them are not loaded with the tables that every lookup reads.
+/// starts. The names and the text properties, which most programs never read, are in two other files, so that the
+/// trimmer can remove them from the applications that do not read them.
 /// Every table is laid out for random access: a lookup reads the few bytes it needs and the fields of a character are
 /// only decoded when they are asked for.
 /// <para>

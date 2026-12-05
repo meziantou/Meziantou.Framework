@@ -54,114 +54,114 @@ internal static partial class UnicodeCharacterInfos
 
     private const int PropertyIndexEmptyBlock3 = 113;
 
-    // The tables are read in place from the embedded resource Data/UnicodeCharacterInfos.bin, see UnicodeResources.
-    private static readonly nint Data = UnicodeResources.Map("UnicodeCharacterInfos.bin", 44384);
+    // The tables are read in place from UnicodeData.UnicodeCharacterInfosBytes, which the build generates from Data/UnicodeCharacterInfos.bin, see UnicodeData.
+    private static readonly nint Data = UnicodeData.GetAddress(UnicodeData.UnicodeCharacterInfosBytes);
 
     private static ReadOnlySpan<byte> PropertyIndexStage1
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data, 4352);
+        get => UnicodeData.GetSpan(Data, 4352);
     }
 
     private static ReadOnlySpan<byte> PropertyIndexStage2
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 4352, 13568);
+        get => UnicodeData.GetSpan(Data + 4352, 13568);
     }
 
     private static ReadOnlySpan<byte> PropertyIndexStage3
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 17920, 19328);
+        get => UnicodeData.GetSpan(Data + 17920, 19328);
     }
 
     private static ReadOnlySpan<byte> Properties
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 37248, 7136);
+        get => UnicodeData.GetSpan(Data + 37248, 7136);
     }
 
-    // The tables are read in place from the embedded resource Data/UnicodeCharacterInfos.Names.bin, see UnicodeResources.
-    private static readonly nint NameData = UnicodeResources.Map("UnicodeCharacterInfos.Names.bin", 279774);
+    // The tables are read in place from UnicodeData.UnicodeCharacterInfosNamesBytes, which the build generates from Data/UnicodeCharacterInfos.Names.bin, see UnicodeData.
+    private static readonly nint NameData = UnicodeData.GetAddress(UnicodeData.UnicodeCharacterInfosNamesBytes);
 
     private static ReadOnlySpan<byte> NameRanges
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(NameData, 224);
+        get => UnicodeData.GetSpan(NameData, 224);
     }
 
     private static ReadOnlySpan<byte> NameRangeText
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(NameData + 224, 564);
+        get => UnicodeData.GetSpan(NameData + 224, 564);
     }
 
     private static ReadOnlySpan<byte> NameBuckets
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(NameData + 788, 3318);
+        get => UnicodeData.GetSpan(NameData + 788, 3318);
     }
 
     private static ReadOnlySpan<byte> NameEntries
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(NameData + 4106, 242195);
+        get => UnicodeData.GetSpan(NameData + 4106, 242195);
     }
 
     private static ReadOnlySpan<byte> NameWordOffsets
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(NameData + 246301, 8790);
+        get => UnicodeData.GetSpan(NameData + 246301, 8790);
     }
 
     private static ReadOnlySpan<byte> NameWordText
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(NameData + 255091, 24683);
+        get => UnicodeData.GetSpan(NameData + 255091, 24683);
     }
 
-    // The tables are read in place from the embedded resource Data/UnicodeCharacterInfos.Values.bin, see UnicodeResources.
-    private static readonly nint ValueData = UnicodeResources.Map("UnicodeCharacterInfos.Values.bin", 142645);
+    // The tables are read in place from UnicodeData.UnicodeCharacterInfosValuesBytes, which the build generates from Data/UnicodeCharacterInfos.Values.bin, see UnicodeData.
+    private static readonly nint ValueData = UnicodeData.GetAddress(UnicodeData.UnicodeCharacterInfosValuesBytes);
 
     private static ReadOnlySpan<byte> Decompositions
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(ValueData, 35892);
+        get => UnicodeData.GetSpan(ValueData, 35892);
     }
 
     private static ReadOnlySpan<byte> DecompositionMappings
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(ValueData + 35892, 28521);
+        get => UnicodeData.GetSpan(ValueData + 35892, 28521);
     }
 
     private static ReadOnlySpan<byte> NumericValues
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(ValueData + 64413, 11315);
+        get => UnicodeData.GetSpan(ValueData + 64413, 11315);
     }
 
     private static ReadOnlySpan<byte> Unicode1Names
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(ValueData + 75728, 9890);
+        get => UnicodeData.GetSpan(ValueData + 75728, 9890);
     }
 
     private static ReadOnlySpan<byte> IsoComments
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(ValueData + 85618, 0);
+        get => UnicodeData.GetSpan(ValueData + 85618, 0);
     }
 
     private static ReadOnlySpan<byte> StringOffsets
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(ValueData + 85618, 6432);
+        get => UnicodeData.GetSpan(ValueData + 85618, 6432);
     }
 
     private static ReadOnlySpan<byte> Strings
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(ValueData + 92050, 50595);
+        get => UnicodeData.GetSpan(ValueData + 92050, 50595);
     }
 }

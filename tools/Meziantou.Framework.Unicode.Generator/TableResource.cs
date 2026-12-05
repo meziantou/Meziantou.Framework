@@ -2,30 +2,36 @@
 #pragma warning disable MA0048 // File name must match type name
 using Meziantou.Framework;
 
-/// <summary>Collects the tables of a generated class into a file that the library embeds as a resource (<c>Data/*.bin</c>).</summary>
+/// <summary>Collects the tables of a generated class into a file of <c>src/Meziantou.Framework.Unicode/Data</c>.</summary>
 /// <remarks>
-/// The generated code reads the resources in place with <c>UnicodeResources</c>, from the image of the assembly, and a
-/// table is a span with a constant offset and length. The files are not compressed: the package and the files that
-/// Blazor WebAssembly downloads are compressed as a whole, which compresses the tables better than a compression of each
-/// file, and a table read in place takes no memory of the managed heap and needs no work on first use.
+/// The build of the library compiles each file into a byte literal, a member of <c>UnicodeData</c> (see the project file
+/// and <c>UnicodeData.cs</c>), and a table is a span at a constant offset of its address. The files are not
+/// compressed: the package and the files that Blazor WebAssembly downloads are compressed as a whole, which compresses
+/// the tables better than a compression of each file, and a table read in place takes no memory of the managed heap.
 /// </remarks>
 internal sealed class TableResource
 {
+    private const string Extension = ".bin";
+
     private readonly List<byte> _data = [];
 
     /// <param name="fileName">The name of the file, in <c>src/Meziantou.Framework.Unicode/Data</c>, with the <c>.bin</c> extension.</param>
-    /// <param name="memberName">The name of the member of the generated class that gives access to the content.</param>
-    public TableResource(string fileName, string memberName = "Data")
+    /// <param name="fieldName">The name of the field of the generated class that holds the address of the content.</param>
+    public TableResource(string fileName, string fieldName = "Data")
     {
-        if (!fileName.EndsWith(".bin", StringComparison.Ordinal))
+        if (!fileName.EndsWith(Extension, StringComparison.Ordinal))
             throw new ArgumentException("The file must be a .bin file: " + fileName, nameof(fileName));
 
         FileName = fileName;
-        MemberName = memberName;
+        FieldName = fieldName;
+        MemberName = GetMemberName(fileName);
     }
 
     public string FileName { get; }
 
+    public string FieldName { get; }
+
+    /// <summary>Gets the name of the member of <c>UnicodeData</c> that the build generates for the file.</summary>
     public string MemberName { get; }
 
     /// <summary>Gets the size of each table, for the header of the generated file.</summary>
@@ -34,13 +40,13 @@ internal sealed class TableResource
     public int Length => _data.Count;
 
     /// <summary>Adds a table and gets the C# expression of a span over it.</summary>
-    /// <remarks>The class that reads a table read in place should use <see cref="AddProperty"/>.</remarks>
+    /// <remarks>The class that reads a table should use <see cref="AddProperty"/>.</remarks>
     public string Add(ReadOnlySpan<byte> bytes)
     {
         var offset = _data.Count;
         _data.AddRange(bytes);
-        var address = offset == 0 ? MemberName : string.Create(CultureInfo.InvariantCulture, $"{MemberName} + {offset}");
-        return string.Create(CultureInfo.InvariantCulture, $"UnicodeResources.GetSpan({address}, {bytes.Length})");
+        var address = offset == 0 ? FieldName : string.Create(CultureInfo.InvariantCulture, $"{FieldName} + {offset}");
+        return string.Create(CultureInfo.InvariantCulture, $"UnicodeData.GetSpan({address}, {bytes.Length})");
     }
 
     /// <summary>Adds a table and gets the declaration of a property that returns a span over it.</summary>
@@ -48,9 +54,8 @@ internal sealed class TableResource
     /// <param name="bytes">The table.</param>
     /// <param name="indentation">The indentation of the members of the class.</param>
     /// <remarks>
-    /// The getter of a table read in place is marked for aggressive inlining. Without it, it is too large for the JIT
-    /// compiler to always inline it (a span over the data of the source code is 16 bytes of IL, a span over a resource is
-    /// 22), and a large method that reads many tables, such as the decomposition of the normalization, can run out of
+    /// The getter is marked for aggressive inlining. Without it, it can be too large for the JIT compiler to always inline
+    /// it, and a large method that reads many tables, such as the decomposition of the normalization, can run out of
     /// inlining budget and call some of them: that made NFKD 8% slower.
     /// </remarks>
     public string AddProperty(string declaration, ReadOnlySpan<byte> bytes, string indentation = "    ")
@@ -65,13 +70,13 @@ internal sealed class TableResource
             """;
     }
 
-    /// <summary>Gets the declaration of the member that gives access to the content, for the body of the generated class.</summary>
+    /// <summary>Gets the declaration of the field that holds the address of the content, for the body of the generated class.</summary>
     /// <param name="indentation">The indentation of the members of the class.</param>
     public string GetDeclaration(string indentation = "    ")
     {
         return string.Create(CultureInfo.InvariantCulture, $$"""
-            {{indentation}}// The tables are read in place from the embedded resource Data/{{FileName}}, see UnicodeResources.
-            {{indentation}}private static readonly nint {{MemberName}} = UnicodeResources.Map("{{FileName}}", {{Length}});
+            {{indentation}}// The tables are read in place from UnicodeData.{{MemberName}}, which the build generates from Data/{{FileName}}, see UnicodeData.
+            {{indentation}}private static readonly nint {{FieldName}} = UnicodeData.GetAddress(UnicodeData.{{MemberName}});
             """);
     }
 
@@ -100,5 +105,14 @@ internal sealed class TableResource
             return null;
 
         return await File.ReadAllBytesAsync(path);
+    }
+
+    /// <summary>Gets the name of the member that the build generates for a file: the <c>Name</c> metadata of its
+    /// <c>EmbeddedConstant</c> item is the name of the file without its extension, which the task turns into an identifier
+    /// by removing the dots and capitalizing what follows them, and the task adds the <c>Bytes</c> suffix.</summary>
+    private static string GetMemberName(string fileName)
+    {
+        var parts = fileName[..^Extension.Length].Split('.');
+        return string.Concat(parts.Select(part => char.ToUpperInvariant(part[0]) + part[1..])) + "Bytes";
     }
 }

@@ -479,4 +479,5 @@ Assert.Equal("Basic Latin", info.Value.Block.Name);
 
 The names and the text properties (`DecompositionMapping`, `NumericValue`, `Unicode1Name`, `IsoComment`), like every
 other table of the library, are read in place from the assembly: reading them allocates no table, and the operating
-system loads only the pages of the assembly that a program reads.
+system loads only the pages of the assembly that a program reads. When the application is trimmed or compiled with
+Native AOT, the tables it never reads are removed from it.

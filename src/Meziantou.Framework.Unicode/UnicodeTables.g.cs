@@ -41,8 +41,8 @@ internal static class UnicodeTables
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int ReadUInt16(ReadOnlySpan<byte> values, int offset) => values[offset] | (values[offset + 1] << 8);
 
-    // The tables are read in place from the embedded resource Data/UnicodeTables.bin, see UnicodeResources.
-    private static readonly nint Data = UnicodeResources.Map("UnicodeTables.bin", 123931);
+    // The tables are read in place from UnicodeData.UnicodeTablesBytes, which the build generates from Data/UnicodeTables.bin, see UnicodeData.
+    private static readonly nint Data = UnicodeData.GetAddress(UnicodeData.UnicodeTablesBytes);
 
     // Index of a 2-byte entry of GeneralTuples: General_Category (bits 0-4, a System.Globalization.UnicodeCategory),
     // Default_Ignorable_Code_Point (bit 5), ID_Start (bit 6) and ID_Continue (bit 7), then the EmojiProperties flags
@@ -63,25 +63,25 @@ internal static class UnicodeTables
     private static ReadOnlySpan<byte> GeneralStage1
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data, 2176);
+        get => UnicodeData.GetSpan(Data, 2176);
     }
 
     private static ReadOnlySpan<byte> GeneralStage2
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 2176, 7040);
+        get => UnicodeData.GetSpan(Data + 2176, 7040);
     }
 
     private static ReadOnlySpan<byte> GeneralStage3
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 9216, 13312);
+        get => UnicodeData.GetSpan(Data + 9216, 13312);
     }
 
     internal static ReadOnlySpan<byte> GeneralTuples
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 22528, 142);
+        get => UnicodeData.GetSpan(Data + 22528, 142);
     }
 
     // Bidi_Class (bits 0-4, a UnicodeBidirectionalCategory, with the default values of the unassigned code points),
@@ -102,19 +102,19 @@ internal static class UnicodeTables
     private static ReadOnlySpan<byte> BidiStage1
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 22670, 1088);
+        get => UnicodeData.GetSpan(Data + 22670, 1088);
     }
 
     private static ReadOnlySpan<byte> BidiStage2
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 23758, 5760);
+        get => UnicodeData.GetSpan(Data + 23758, 5760);
     }
 
     private static ReadOnlySpan<byte> BidiStage3
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 29518, 5744);
+        get => UnicodeData.GetSpan(Data + 29518, 5744);
     }
 
     // Index of a 2-byte entry of LineBreakTuples: Line_Break (a UnicodeLineBreakClass), then East_Asian_Width
@@ -136,25 +136,25 @@ internal static class UnicodeTables
     private static ReadOnlySpan<byte> LineBreakStage1
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 35262, 2176);
+        get => UnicodeData.GetSpan(Data + 35262, 2176);
     }
 
     private static ReadOnlySpan<byte> LineBreakStage2
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 37438, 7744);
+        get => UnicodeData.GetSpan(Data + 37438, 7744);
     }
 
     private static ReadOnlySpan<byte> LineBreakStage3
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 45182, 12112);
+        get => UnicodeData.GetSpan(Data + 45182, 12112);
     }
 
     internal static ReadOnlySpan<byte> LineBreakTuples
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 57294, 252);
+        get => UnicodeData.GetSpan(Data + 57294, 252);
     }
 
     // Index of a 2-byte entry of SegmentationTuples: Grapheme_Cluster_Break (bits 0-4, a UnicodeGraphemeClusterBreak),
@@ -176,25 +176,25 @@ internal static class UnicodeTables
     private static ReadOnlySpan<byte> SegmentationStage1
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 57546, 2176);
+        get => UnicodeData.GetSpan(Data + 57546, 2176);
     }
 
     private static ReadOnlySpan<byte> SegmentationStage2
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 59722, 6208);
+        get => UnicodeData.GetSpan(Data + 59722, 6208);
     }
 
     private static ReadOnlySpan<byte> SegmentationStage3
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 65930, 8512);
+        get => UnicodeData.GetSpan(Data + 65930, 8512);
     }
 
     internal static ReadOnlySpan<byte> SegmentationTuples
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 74442, 74);
+        get => UnicodeData.GetSpan(Data + 74442, 74);
     }
 
     // Sentence_Break (bits 0-3, a UnicodeSentenceBreak), then the UnicodeWordKind of a word that ends with the code
@@ -215,19 +215,19 @@ internal static class UnicodeTables
     private static ReadOnlySpan<byte> SentenceBreakStage1
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 74516, 2176);
+        get => UnicodeData.GetSpan(Data + 74516, 2176);
     }
 
     private static ReadOnlySpan<byte> SentenceBreakStage2
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 76692, 6336);
+        get => UnicodeData.GetSpan(Data + 76692, 6336);
     }
 
     private static ReadOnlySpan<byte> SentenceBreakStage3
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 83028, 8784);
+        get => UnicodeData.GetSpan(Data + 83028, 8784);
     }
 
     // Index of a 2-byte entry of JoiningTuples: Joining_Type (a UnicodeJoiningType), then Joining_Group
@@ -248,25 +248,25 @@ internal static class UnicodeTables
     private static ReadOnlySpan<byte> JoiningStage1
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 91812, 1088);
+        get => UnicodeData.GetSpan(Data + 91812, 1088);
     }
 
     private static ReadOnlySpan<byte> JoiningStage2
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 92900, 2240);
+        get => UnicodeData.GetSpan(Data + 92900, 2240);
     }
 
     private static ReadOnlySpan<byte> JoiningStage3
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 95140, 3392);
+        get => UnicodeData.GetSpan(Data + 95140, 3392);
     }
 
     internal static ReadOnlySpan<byte> JoiningTuples
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 98532, 242);
+        get => UnicodeData.GetSpan(Data + 98532, 242);
     }
 
     // Index of a 2-byte entry of IndicTuples: Indic_Syllabic_Category (a UnicodeIndicSyllabicCategory), then
@@ -287,25 +287,25 @@ internal static class UnicodeTables
     private static ReadOnlySpan<byte> IndicStage1
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 98774, 272);
+        get => UnicodeData.GetSpan(Data + 98774, 272);
     }
 
     private static ReadOnlySpan<byte> IndicStage2
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 99046, 1024);
+        get => UnicodeData.GetSpan(Data + 99046, 1024);
     }
 
     private static ReadOnlySpan<byte> IndicStage3
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 100070, 6528);
+        get => UnicodeData.GetSpan(Data + 100070, 6528);
     }
 
     internal static ReadOnlySpan<byte> IndicTuples
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 106598, 176);
+        get => UnicodeData.GetSpan(Data + 106598, 176);
     }
 
     // Vertical_Orientation (a UnicodeVerticalOrientation), with the default values of the unassigned code points.
@@ -325,19 +325,19 @@ internal static class UnicodeTables
     private static ReadOnlySpan<byte> VerticalOrientationStage1
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 106774, 1088);
+        get => UnicodeData.GetSpan(Data + 106774, 1088);
     }
 
     private static ReadOnlySpan<byte> VerticalOrientationStage2
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 107862, 1856);
+        get => UnicodeData.GetSpan(Data + 107862, 1856);
     }
 
     private static ReadOnlySpan<byte> VerticalOrientationStage3
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 109718, 1120);
+        get => UnicodeData.GetSpan(Data + 109718, 1120);
     }
 
     // Index of a 16-byte entry of CaseTuples: the differences between the code point and its Simple_Lowercase_Mapping,
@@ -358,33 +358,33 @@ internal static class UnicodeTables
     private static ReadOnlySpan<byte> CaseStage1
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 110838, 1088);
+        get => UnicodeData.GetSpan(Data + 110838, 1088);
     }
 
     private static ReadOnlySpan<byte> CaseStage2
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 111926, 1152);
+        get => UnicodeData.GetSpan(Data + 111926, 1152);
     }
 
     private static ReadOnlySpan<byte> CaseStage3
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 113078, 2032);
+        get => UnicodeData.GetSpan(Data + 113078, 2032);
     }
 
     // 16-byte entries: four little-endian 32-bit differences, see GetCase.
     internal static ReadOnlySpan<byte> CaseTuples
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 115110, 3136);
+        get => UnicodeData.GetSpan(Data + 115110, 3136);
     }
 
     // The unconditional full case mappings of SpecialCasing.txt: 6-byte entries sorted by code point: the code point (3 bytes), the offset of its mappings in SpecialCasingPool (2 bytes), then the lengths of its lowercase (bits 0-1), titlecase (bits 2-3) and uppercase (bits 4-5) mappings, little-endian.
     internal static ReadOnlySpan<byte> SpecialCasingMappings
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 118246, 624);
+        get => UnicodeData.GetSpan(Data + 118246, 624);
     }
 
     /// <summary>Determines whether a code point can be in SpecialCasingMappings: it is in one of the blocks of 256 code points that have many entries, or it is an entry of another block.</summary>
@@ -395,27 +395,27 @@ internal static class UnicodeTables
     internal static ReadOnlySpan<byte> SpecialCasingPool
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 118870, 1491);
+        get => UnicodeData.GetSpan(Data + 118870, 1491);
     }
 
     // Soft_Dotted: the code points, sorted, 3 bytes each, little-endian.
     internal static ReadOnlySpan<byte> SoftDottedCodePoints
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 120361, 162);
+        get => UnicodeData.GetSpan(Data + 120361, 162);
     }
 
     // Bidi_Mirroring_Glyph: 6-byte entries sorted by code point: the code point then its mirrored code point, 3 bytes each, little-endian.
     internal static ReadOnlySpan<byte> BidiMirroringPairs
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 120523, 2628);
+        get => UnicodeData.GetSpan(Data + 120523, 2628);
     }
 
     // Bidi_Paired_Bracket: 6-byte entries sorted by code point: the code point then its paired bracket, 3 bytes each, little-endian.
     internal static ReadOnlySpan<byte> BidiBracketPairs
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 123151, 780);
+        get => UnicodeData.GetSpan(Data + 123151, 780);
     }
 }

@@ -37,48 +37,48 @@ internal static class UnicodeEmojiSequenceTables
         };
     }
 
-    // The tables are read in place from the embedded resource Data/UnicodeEmojiSequences.bin, see UnicodeResources.
-    private static readonly nint Data = UnicodeResources.Map("UnicodeEmojiSequences.bin", 41226);
+    // The tables are read in place from UnicodeData.UnicodeEmojiSequencesBytes, which the build generates from Data/UnicodeEmojiSequences.bin, see UnicodeData.
+    private static readonly nint Data = UnicodeData.GetAddress(UnicodeData.UnicodeEmojiSequencesBytes);
 
     // Basic_Emoji: for each sequence, the number of code points (1 byte) then the code points (3 bytes each, little-endian).
     internal static ReadOnlySpan<byte> BasicEmoji
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data, 6257);
+        get => UnicodeData.GetSpan(Data, 6257);
     }
 
     // Emoji_Keycap_Sequence: for each sequence, the number of code points (1 byte) then the code points (3 bytes each, little-endian).
     internal static ReadOnlySpan<byte> EmojiKeycapSequence
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 6257, 120);
+        get => UnicodeData.GetSpan(Data + 6257, 120);
     }
 
     // RGI_Emoji_Flag_Sequence: for each sequence, the number of code points (1 byte) then the code points (3 bytes each, little-endian).
     internal static ReadOnlySpan<byte> RgiEmojiFlagSequence
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 6377, 1813);
+        get => UnicodeData.GetSpan(Data + 6377, 1813);
     }
 
     // RGI_Emoji_Modifier_Sequence: for each sequence, the number of code points (1 byte) then the code points (3 bytes each, little-endian).
     internal static ReadOnlySpan<byte> RgiEmojiModifierSequence
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 8190, 4725);
+        get => UnicodeData.GetSpan(Data + 8190, 4725);
     }
 
     // RGI_Emoji_Tag_Sequence: for each sequence, the number of code points (1 byte) then the code points (3 bytes each, little-endian).
     internal static ReadOnlySpan<byte> RgiEmojiTagSequence
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 12915, 66);
+        get => UnicodeData.GetSpan(Data + 12915, 66);
     }
 
     // RGI_Emoji_ZWJ_Sequence: for each sequence, the number of code points (1 byte) then the code points (3 bytes each, little-endian).
     internal static ReadOnlySpan<byte> RgiEmojiZwjSequence
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => UnicodeResources.GetSpan(Data + 12981, 28245);
+        get => UnicodeData.GetSpan(Data + 12981, 28245);
     }
 }

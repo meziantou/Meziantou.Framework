@@ -388,30 +388,31 @@ internal sealed class PdfModificationAnalyzer
     {
         current ??= [];
         old ??= [];
-        var oldNumbers = new HashSet<int>();
+        var oldReferences = new HashSet<(int Number, int Generation)>();
         foreach (var item in old)
         {
             if (item is not PdfReference reference)
                 return PdfModificationKind.Other;
 
-            oldNumbers.Add(reference.ObjectNumber);
+            oldReferences.Add((reference.ObjectNumber, reference.Generation));
         }
 
         PdfModificationKind? result = null;
-        var currentNumbers = new HashSet<int>();
+        var currentReferences = new HashSet<(int Number, int Generation)>();
         foreach (var item in current)
         {
             if (item is not PdfReference reference)
                 return PdfModificationKind.Other;
 
-            currentNumbers.Add(reference.ObjectNumber);
-            if (!oldNumbers.Contains(reference.ObjectNumber))
+            // A reference to another generation of an object is another object (or the null object): it is an item added
+            currentReferences.Add((reference.ObjectNumber, reference.Generation));
+            if (!oldReferences.Contains((reference.ObjectNumber, reference.Generation)))
             {
                 result = Max(result, GetAddedKind(reference));
             }
         }
 
-        if (!oldNumbers.IsSubsetOf(currentNumbers))
+        if (!oldReferences.IsSubsetOf(currentReferences))
         {
             result = Max(result, removed);
         }

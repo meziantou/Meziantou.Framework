@@ -250,7 +250,8 @@ public static bool IsSignedByTrustedSigner(byte[] file, X509Certificate2 trusted
 - A field keeps the name it had when the document was signed: a field that is renamed, that changes its type or its
   parent, or that is removed from the form is another change, and the field lock applies to its signed name. A field
   that the form did not have when the document was signed is a new field, another change, even when the signed
-  revision had its object (a field that no page and no form referenced): adding it is not the filling of a form.
+  revision had its object (a field that no page and no form referenced, or that the form referenced with another
+  generation): adding it is not the filling of a form.
 - An object whose cross-reference entry is the same in the signed revision and in the current document is compared by
   value when the signed revision does not have it at the offset of its entry, or when its bytes reach the end of the
   revision (a stream whose `/Length` goes past it, or ends so close to it that the `endstream` keyword is cut): the bytes

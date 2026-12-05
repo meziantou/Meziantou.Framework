@@ -4,6 +4,7 @@ using JpegEncoder = Meziantou.Framework.Imaging.Formats.JpegEncoder;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Rendering;
 
 namespace Meziantou.Framework.WebPlatform.Imaging;
@@ -261,7 +262,7 @@ public static class ImagingScreenshotExtensions
 
         // The page is drawn with 16-bit samples (the layers too): the colors are rounded to 8 bits once
         using var image = new Image<Rgba64>(width, height);
-        backend.Rasterize(image.Frames[0], transformed, RenderingColorSpace.Srgb);
+        backend.Rasterize(image.Frames[0], transformed, RenderingColorSpace.Srgb, WebPlatformTelemetry.RasterTargetScreenshot);
         var length = checked(width * height * 4);
         var pixels = pool is null ? new byte[length] : pool.Rent(length);
         image.Frames[0].ProcessPixelRows(pixels, static (accessor, pixels) =>

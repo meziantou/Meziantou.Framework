@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 // Cooperative Scheduling of Background Tasks (https://w3c.github.io/requestidlecallback/): the idle periods of a window
@@ -66,7 +68,7 @@ public sealed partial class DomEventLoop
         CurrentContinuationState = null;
         try
         {
-            RunTaskAndMicrotasks(task);
+            RunTaskAndMicrotasks(task, WebPlatformTelemetry.TaskKindIdle);
         }
         finally
         {

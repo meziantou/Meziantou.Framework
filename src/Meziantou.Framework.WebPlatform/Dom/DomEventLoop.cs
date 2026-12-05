@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 /// <summary>
@@ -35,6 +37,7 @@ public sealed partial class DomEventLoop
     /// <summary>Creates the event loop of a browsing context group (<see cref="BrowsingContext"/>).</summary>
     internal DomEventLoop()
     {
+        WebPlatformTelemetry.RegisterEventLoop(this);
     }
 
     /// <summary>
@@ -691,6 +694,19 @@ public sealed partial class DomEventLoop
     /// </summary>
     private void UpdateTheRendering()
     {
+        var measure = WebPlatformTelemetry.StartRenderingUpdate();
+        try
+        {
+            UpdateTheRenderingCore();
+        }
+        finally
+        {
+            WebPlatformTelemetry.StopRenderingUpdate(measure);
+        }
+    }
+
+    private void UpdateTheRenderingCore()
+    {
         _renderingScheduled = false;
         var renderingUpdate = ++_renderingUpdateCount;
         if (_elementsWithDeferredMediaEvents.Count > 0)
@@ -1234,6 +1250,18 @@ public sealed partial class DomEventLoop
         WorkSignal?.Invoke();
     }
 
+    /// <summary>Gets the number of queued tasks (0 once the event loop is disposed), for the telemetry.</summary>
+    internal int QueuedTaskCount
+    {
+        get
+        {
+            lock (_tasksLock)
+            {
+                return _isDisposed ? 0 : _tasks.Count;
+            }
+        }
+    }
+
     /// <summary>Gets whether there are pending tasks or microtasks.</summary>
     public bool HasPendingWork
     {
@@ -1458,7 +1486,7 @@ public sealed partial class DomEventLoop
             EndIdlePeriod();
             try
             {
-                RunTaskAndMicrotasks(task);
+                RunTaskAndMicrotasks(task, WebPlatformTelemetry.TaskKindTask);
             }
             finally
             {

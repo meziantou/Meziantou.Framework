@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Rendering;
 
 namespace Meziantou.Framework.WebPlatform.Imaging;
@@ -88,11 +89,29 @@ public sealed class ImagingRenderingBackend : RenderingBackend
     }
 
     /// <summary>Draws a display list over the pixels of a frame (the coordinates of the display list are the pixels of the frame).</summary>
-    internal void Rasterize(Meziantou.Framework.Imaging.ImageFrame target, DisplayList displayList, RenderingColorSpace colorSpace)
+    /// <param name="target">The frame to draw on.</param>
+    /// <param name="displayList">The display list to draw.</param>
+    /// <param name="colorSpace">The color space of the pixels of the frame.</param>
+    /// <param name="kind">What the frame is, for the telemetry (see <see cref="WebPlatformTelemetry.RasterTargetTagName"/>).</param>
+    internal void Rasterize(Meziantou.Framework.Imaging.ImageFrame target, DisplayList displayList, RenderingColorSpace colorSpace, string kind)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(displayList);
-        DisplayListRasterizer.Rasterize(this, target, displayList, colorSpace);
+        var measure = WebPlatformTelemetry.StartRaster(kind, target.Width, target.Height, displayList.Count);
+        Exception? exception = null;
+        try
+        {
+            DisplayListRasterizer.Rasterize(this, target, displayList, colorSpace);
+        }
+        catch (Exception ex)
+        {
+            exception = ex;
+            throw;
+        }
+        finally
+        {
+            WebPlatformTelemetry.StopRaster(measure, kind, exception);
+        }
     }
 
     /// <summary>Returns the pixels of an image of a display list (decoded the first time), or null when it cannot be decoded.</summary>

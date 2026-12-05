@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 // The long tasks (https://w3c.github.io/longtasks/): the duration of the tasks that run scripts
@@ -71,8 +73,13 @@ public sealed partial class DomEventLoop
     /// Runs a task followed by a microtask checkpoint, then reports it when it is a long task (step "report long tasks" of
     /// https://html.spec.whatwg.org/multipage/webappapis.html#event-loop-processing-model).
     /// </summary>
-    private void RunTaskAndMicrotasks(Action task)
+    /// <param name="task">The steps of the task.</param>
+    /// <param name="kind">The kind of the task, for the telemetry (see <see cref="WebPlatformTelemetry.TaskKindTagName"/>).</param>
+    private void RunTaskAndMicrotasks(Action task, string kind)
     {
+        // A task that runs while a task spins the event loop is part of that task
+        var startTimestamp = _taskDepth == 0 ? WebPlatformTelemetry.StartTask() : 0;
+
         // The continuations of the asynchronous operations the task completes run in the task (see SuspendSynchronizationContext)
         var synchronizationContext = SuspendSynchronizationContext();
         try
@@ -84,6 +91,7 @@ public sealed partial class DomEventLoop
         finally
         {
             RestoreSynchronizationContext(synchronizationContext);
+            WebPlatformTelemetry.StopTask(startTimestamp, kind);
         }
     }
 

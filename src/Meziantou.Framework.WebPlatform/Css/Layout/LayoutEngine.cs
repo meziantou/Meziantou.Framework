@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
@@ -219,6 +220,11 @@ internal sealed partial class LayoutEngine
         _inLayout = true;
         var suspension = styleEngine.SuspendUpdates();
         var anchoring = false;
+        var inRenderingUpdate = _document.EventLoop is { IsInRenderingUpdate: true };
+        var measure = WebPlatformTelemetry.StartLayout(inRenderingUpdate);
+        var boxTreeMode = WebPlatformTelemetry.BoxTreeReused;
+        var passes = 0;
+        var cacheHits = 0;
         try
         {
             _needsLayout = false;
@@ -242,6 +248,7 @@ internal sealed partial class LayoutEngine
                 if (_boxTree is not null && _printSession is null && changes is not null && _boxTree.TryPatch(_document, changes))
                 {
                     BoxTreePatchCount++;
+                    boxTreeMode = WebPlatformTelemetry.BoxTreePatched;
                     UpdateSkippedContents(_boxTree);
                     ResetLaidOutSkippedContents();
                     if (VerifyIncrementalLayout)
@@ -252,6 +259,7 @@ internal sealed partial class LayoutEngine
                 else
                 {
                     _boxTree = BoxTree.Build(_document);
+                    boxTreeMode = WebPlatformTelemetry.BoxTreeBuilt;
                     _boxesLayingOutSkippedContents = null;
                     LayoutCacheGeneration++;
                 }
@@ -283,6 +291,7 @@ internal sealed partial class LayoutEngine
                 ClearAnchorPositionedBoxes();
                 var usedAnchorPositioning = UsesAnchorPositioning;
                 context = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = CanUseLayoutCache() };
+                passes++;
                 if (_printSession is not null)
                 {
                     // The initial containing block of the paged media is the page area of the first page
@@ -294,6 +303,7 @@ internal sealed partial class LayoutEngine
                 {
                     _root = _boxTree.Viewport is { } viewport ? LayoutViewport(context, viewport) : null;
                     LayoutCacheHitCount += context.LayoutCacheHitCount;
+                    cacheHits += context.LayoutCacheHitCount;
 
                     // The anchor queries of the first anchor-positioned box find the anchors laid out by the pass: the pass is
                     // computed again without the results of the previous passes
@@ -353,6 +363,7 @@ internal sealed partial class LayoutEngine
         {
             suspension.Dispose();
             _inLayout = false;
+            WebPlatformTelemetry.StopLayout(measure, inRenderingUpdate, boxTreeMode, passes, cacheHits);
         }
 
         // The scroll anchoring adjusts the scroll positions before the snap containers re-snap: "if the scroll container is

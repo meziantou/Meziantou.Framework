@@ -635,9 +635,17 @@ public sealed class GpuRenderPipeline : GpuPipelineBase
     {
         var vertexOutputs = VertexEntryPoint!.Outputs.Where(static output => output.Location is not null).ToList();
         var maxVariables = device.Limit(GpuLimit.MaxInterStageShaderVariables);
+
+        // The clip distances use the variables at the end of the range (4 distances per variable), the point size of a
+        // point-list uses one more variable
+        var clipDistanceVariables = VertexEntryPoint.Outputs.FirstOrDefault(static output => output.Builtin == "clip_distances")?.Type is WgslArrayType { Count: { } clipDistances } ? (ulong)(clipDistances + 3) / 4 : 0;
+        var maxVertexOutputs = maxVariables - clipDistanceVariables - (Descriptor.Primitive.Topology == GpuPrimitiveTopology.PointList ? 1UL : 0UL);
+        if ((ulong)vertexOutputs.Count > maxVertexOutputs)
+            return "The number of vertex outputs exceeds the maxInterStageShaderVariables limit.";
+
         foreach (var output in vertexOutputs)
         {
-            if ((ulong)output.Location!.Value >= maxVariables)
+            if ((ulong)output.Location!.Value >= maxVariables - clipDistanceVariables)
                 return $"The vertex output location {output.Location} exceeds the maxInterStageShaderVariables limit.";
         }
 

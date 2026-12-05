@@ -265,8 +265,14 @@ public abstract class GpuRenderCommandsMixin : GpuBindingCommandsMixin
 
     private void AddDraw(GpuDrawCommand command)
     {
-        DrawCount++;
         RenderCommands.Add(command);
+        AddDrawCount(1);
+    }
+
+    /// <summary>Counts draws (also the draws of the render bundles executed by a render pass).</summary>
+    private protected void AddDrawCount(ulong count)
+    {
+        DrawCount += count;
         OnDraw();
     }
 
@@ -300,7 +306,9 @@ public abstract class GpuRenderCommandsMixin : GpuBindingCommandsMixin
             if (IndexBuffer is not { } index)
                 return "No index buffer is set.";
 
-            if (pipeline.Descriptor.Primitive.StripIndexFormat is { } stripIndexFormat && stripIndexFormat != index.Format)
+            // An indexed draw of a strip topology requires the stripIndexFormat of the pipeline, equal to the format of the index buffer
+            var primitive = pipeline.Descriptor.Primitive;
+            if (primitive.Topology is GpuPrimitiveTopology.LineStrip or GpuPrimitiveTopology.TriangleStrip && primitive.StripIndexFormat != index.Format)
                 return "The format of the index buffer does not match the stripIndexFormat of the pipeline.";
         }
 

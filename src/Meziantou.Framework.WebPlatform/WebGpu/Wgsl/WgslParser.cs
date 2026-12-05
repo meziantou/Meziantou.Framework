@@ -368,6 +368,12 @@ internal sealed class WgslParser
             }
             else if (Accept("("))
             {
+                // The attributes without arguments do not take parentheses (https://gpuweb.github.io/gpuweb/wgsl/#attributes)
+                if (name.Text is "compute" or "vertex" or "fragment" or "const" or "invariant" or "must_use")
+                {
+                    _diagnostics.Fail(start, PreviousEnd - start, $"the attribute '@{name.Text}' does not take arguments");
+                }
+
                 while (!Current.Is(")"))
                 {
                     attribute.Arguments.Add(ParseExpression());

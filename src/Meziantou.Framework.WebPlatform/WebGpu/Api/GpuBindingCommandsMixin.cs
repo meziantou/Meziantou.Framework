@@ -157,7 +157,8 @@ public abstract class GpuBindingCommandsMixin : GpuDebugCommandsMixin
         for (var i = 0; i < layouts.Length; i++)
         {
             var bound = i < BindGroups.Length ? BindGroups[i] : null;
-            if (layouts[i].Entries.Length == 0 && bound is null)
+            // An empty bind group layout is treated as null: the group is ignored, whatever is bound (even from another default layout)
+            if (layouts[i].Entries.Length == 0)
                 continue;
 
             if (bound is null)

@@ -32,6 +32,9 @@ internal sealed class SoftwareRenderProgram
     /// <summary>The number of components of the varyings of a vertex.</summary>
     public int VaryingSize { get; private set; }
 
+    /// <summary>The components of the varyings interpolated without perspective ("linear"), indexed by their offset.</summary>
+    public bool[] LinearComponents { get; private set; } = [];
+
     /// <summary>The fragment shader runs for each sample (an input sampled per sample, or the <c>sample_index</c> built-in).</summary>
     public bool IsPerSample { get; private set; }
 
@@ -79,6 +82,15 @@ internal sealed class SoftwareRenderProgram
         }
 
         VaryingSize = offset;
+        LinearComponents = new bool[offset];
+        foreach (var varying in Varyings)
+        {
+            if (varying.Interpolation == "linear")
+            {
+                LinearComponents.AsSpan(varying.Offset, varying.Count).Fill(true);
+            }
+        }
+
         IsPerSample = Fragment?.Inputs.Exists(input => input.Variable.Builtin == "sample_index" || input.Variable.Interpolation?.Sampling == "sample") == true;
     }
 }

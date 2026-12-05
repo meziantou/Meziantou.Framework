@@ -264,10 +264,15 @@ public sealed class GpuAdapter
             features.Add(feature);
         }
 
-        // texture-formats-tier2 extends texture-formats-tier1, which is enabled with it
+        // texture-formats-tier2 extends texture-formats-tier1, which extends rg11b10ufloat-renderable: they are enabled with it
         if (features.Contains(GpuFeatureName.TextureFormatsTier2))
         {
             features.Add(GpuFeatureName.TextureFormatsTier1);
+        }
+
+        if (features.Contains(GpuFeatureName.TextureFormatsTier1))
+        {
+            features.Add(GpuFeatureName.Rg11b10ufloatRenderable);
         }
 
         foreach (var (key, value) in descriptor.RequiredLimits)

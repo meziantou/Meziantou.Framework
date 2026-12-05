@@ -458,8 +458,12 @@ internal sealed partial class SoftwareRenderer
         private void SetInputs(ShaderExecution execution, ShaderProgram program, Primitive primitive, QuadPixel pixel, int lane, int sample)
         {
             var lanes = execution.Lanes;
-            var (x, y) = GetShadingPoint(pixel, sample, centroid: false);
+
+            // The position is the center of the pixel, even when the shader runs per sample: only the inputs sampled at
+            // "sample" use the position of the sample
+            var (x, y) = (pixel.X + 0.5, pixel.Y + 0.5);
             var weights = primitive.Weights(x, y);
+            var sampleWeights = sample >= 0 ? WeightsAt(GetShadingPoint(pixel, sample, centroid: false)) : weights;
             foreach (var input in program.Inputs)
             {
                 var register = execution.Registers[input.Register];
@@ -500,7 +504,12 @@ internal sealed partial class SoftwareRenderer
                 if (input.Variable.Location is not { } location || _program.Varyings.Find(varying => varying.Location == location) is not { } varyingInfo)
                     continue;
 
-                var varyingWeights = varyingInfo.Sampling == "centroid" ? primitive.Weights(GetShadingPoint(pixel, sample, centroid: true).X, GetShadingPoint(pixel, sample, centroid: true).Y) : weights;
+                var varyingWeights = varyingInfo.Sampling switch
+                {
+                    "sample" => sampleWeights,
+                    "centroid" => WeightsAt(GetShadingPoint(pixel, sample: -1, centroid: true)),
+                    _ => weights,
+                };
                 var perspective = varyingInfo.Interpolation == "perspective" ? GetPerspectiveWeights(primitive, varyingWeights) : varyingWeights;
                 var count = Math.Min(varyingInfo.Count, input.Variable.Type.ComponentCount);
                 for (var c = 0; c < count; c++)
@@ -527,6 +536,8 @@ internal sealed partial class SoftwareRenderer
                     };
                 }
             }
+
+            double[] WeightsAt((double X, double Y) point) => primitive.Weights(point.X, point.Y);
         }
 
         private static double[] GetPerspectiveWeights(Primitive primitive, double[] weights)

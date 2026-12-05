@@ -211,10 +211,75 @@ public sealed class WebGpuTests : IDisposable
                 results.push(await validate(() => device.createComputePipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), compute: { module: samplerModule } })));
             }
 
+            // An index given by an override-expression is checked when the pipeline is created
+            const indexModule = device.createShaderModule({ code: `
+                override i: i32 = 0;
+                @group(0) @binding(0) var<storage, read_write> output: array<i32, 4>;
+                @compute @workgroup_size(1) fn main() { output[i] = 1; }` });
+            for (const i of [3, 4, -1]) {
+                results.push(await validate(() => device.createComputePipeline({ layout: 'auto', compute: { module: indexModule, constants: { i } } })));
+            }
+
             document.title = results.join();
             """);
 
-        Assert.Equal("ok,error,ok,ok,error", result);
+        Assert.Equal("ok,error,ok,ok,error,ok,error,error", result);
+    }
+
+    [Fact]
+    public void RenderPass_ValidatesTheCommands()
+    {
+        var result = Run(CreateDevice + """
+            async function validate(record) {
+                device.pushErrorScope('validation');
+                try {
+                    record();
+                } catch (e) {
+                    device.popErrorScope();
+                    return e.name;
+                }
+
+                return (await device.popErrorScope()) ? 'error' : 'ok';
+            }
+
+            const texture = device.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+            const module = device.createShaderModule({ code: `
+                @vertex fn vs() -> @builtin(position) vec4f { return vec4f(); }
+                @fragment fn fs() -> @location(0) vec4f { return vec4f(); }` });
+            const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba8unorm' }] }, primitive: { topology: 'line-strip' } });
+            const index = device.createBuffer({ size: 16, usage: GPUBufferUsage.INDEX });
+            function pass(record, descriptor = {}) {
+                return validate(() => {
+                    const encoder = device.createCommandEncoder();
+                    const pass = encoder.beginRenderPass({ colorAttachments: [{ view: texture.createView(), loadOp: 'clear', storeOp: 'store' }], ...descriptor });
+                    record(pass);
+                    pass.end();
+                    encoder.finish();
+                });
+            }
+
+            const bundleEncoder = device.createRenderBundleEncoder({ colorFormats: ['rgba8unorm'] });
+            bundleEncoder.setPipeline(pipeline);
+            bundleEncoder.draw(2);
+            const bundle = bundleEncoder.finish();
+            const max = device.limits.maxTextureDimension2D;
+            const results = [
+                // The draws of the bundles count in maxDrawCount
+                await pass(p => p.executeBundles([bundle, bundle]), { maxDrawCount: 2 }),
+                await pass(p => p.executeBundles([bundle, bundle]), { maxDrawCount: 1 }),
+                // An indexed draw of a strip topology requires the stripIndexFormat of the pipeline
+                await pass(p => { p.setPipeline(pipeline); p.setIndexBuffer(index, 'uint16'); p.drawIndexed(2); }),
+                // The size of the viewport is limited by maxTextureDimension2D
+                await pass(p => p.setViewport(0, 0, max, max, 0, 1)),
+                await pass(p => p.setViewport(0, 0, max + 1, 1, 0, 1)),
+                // An invalid swizzle throws, a non-identity swizzle is valid for sampling only
+                await validate(() => texture.createView({ swizzle: 'rgb' })),
+            ];
+
+            document.title = results.join();
+            """);
+
+        Assert.Equal("ok,error,error,ok,error,TypeError", result);
     }
 
     [Fact]

@@ -65,7 +65,7 @@ internal sealed partial class WgslChecker
         expression.Type = target;
     }
 
-    private WgslConst ConvertConstant(WgslNode node, WgslConst value, WgslType target)
+    private WgslConst? ConvertConstant(WgslNode node, WgslConst value, WgslType target)
     {
         try
         {
@@ -73,7 +73,11 @@ internal sealed partial class WgslChecker
         }
         catch (WgslConstEvalException ex)
         {
-            _diagnostics.Fail(node.Offset, node.Length, ex.Message);
+            if (_shortCircuitDepth == 0)
+            {
+                _diagnostics.Fail(node.Offset, node.Length, ex.Message);
+            }
+
             return null;
         }
     }
@@ -532,7 +536,7 @@ internal sealed partial class WgslChecker
         _ => false,
     };
 
-    private WgslConst Evaluate(WgslNode node, Func<WgslConst> evaluate)
+    private WgslConst? Evaluate(WgslNode node, Func<WgslConst> evaluate)
     {
         try
         {
@@ -540,7 +544,11 @@ internal sealed partial class WgslChecker
         }
         catch (WgslConstEvalException ex)
         {
-            _diagnostics.Fail(node.Offset, node.Length, ex.Message);
+            if (_shortCircuitDepth == 0)
+            {
+                _diagnostics.Fail(node.Offset, node.Length, ex.Message);
+            }
+
             return null;
         }
     }
@@ -550,8 +558,29 @@ internal sealed partial class WgslChecker
     private WgslType CheckBinary(WgslBinaryExpression expression)
     {
         var leftType = CheckValueExpression(expression.Left);
-        var rightType = CheckValueExpression(expression.Right);
         var op = expression.Operator;
+
+        // The right operand of a short-circuiting operator whose left operand is a const-expression that decides the result is
+        // not evaluated: its const-evaluation errors are not errors (https://gpuweb.github.io/gpuweb/wgsl/#logical-expr)
+        var isShortCircuited = op is WgslBinaryOperator.LogicalAnd or WgslBinaryOperator.LogicalOr && expression.Left.Constant is WgslScalarConst { Bool: var leftValue } && leftValue == (op == WgslBinaryOperator.LogicalOr);
+        if (isShortCircuited)
+        {
+            _shortCircuitDepth++;
+        }
+
+        WgslType rightType;
+        try
+        {
+            rightType = CheckValueExpression(expression.Right);
+        }
+        finally
+        {
+            if (isShortCircuited)
+            {
+                _shortCircuitDepth--;
+            }
+        }
+
         var resultType = op switch
         {
             WgslBinaryOperator.ShiftLeft or WgslBinaryOperator.ShiftRight => CheckShift(expression, leftType, rightType),
@@ -591,7 +620,7 @@ internal sealed partial class WgslChecker
     /// <summary>Reports the errors of an operation whose operands are partly const-expressions (e.g. <c>runtime / 0</c>).</summary>
     private void CheckPartialEvaluation(WgslExpression expression)
     {
-        if (expression.Constant is null && WgslPartialEvaluation.Check(expression, static operand => operand.Constant) is { } error)
+        if (expression.Constant is null && _shortCircuitDepth == 0 && WgslPartialEvaluation.Check(expression, static operand => operand.Constant) is { } error)
         {
             _diagnostics.Fail(expression.Offset, expression.Length, error);
         }

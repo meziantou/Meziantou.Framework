@@ -247,6 +247,9 @@ public sealed class GpuRenderPassEncoder : GpuRenderCommandsMixin
         if ((view.Usage & GpuTextureUsage.RenderAttachment) == 0)
             return $"The view of the {name} attachment does not have the RENDER_ATTACHMENT usage.";
 
+        if (view.Swizzle != "rgba")
+            return $"The view of the {name} attachment cannot have a swizzle.";
+
         if (view.MipLevelCount != 1)
             return $"The view of the {name} attachment must have one mip level.";
 
@@ -308,11 +311,16 @@ public sealed class GpuRenderPassEncoder : GpuRenderCommandsMixin
         if (!ValidateState())
             return;
 
-        var maxViewport = 2.0 * Device.Limit(GpuLimit.MaxTextureDimension2D);
+        var maxSize = (double)Device.Limit(GpuLimit.MaxTextureDimension2D);
+        var maxViewport = 2.0 * maxSize;
         string? error = null;
         if (width < 0 || height < 0)
         {
             error = "The size of the viewport must not be negative.";
+        }
+        else if (width > maxSize || height > maxSize)
+        {
+            error = "The size of the viewport exceeds the maxTextureDimension2D limit.";
         }
         else if (x < -maxViewport || y < -maxViewport || x + (double)width > maxViewport - 1 || y + (double)height > maxViewport - 1)
         {
@@ -456,6 +464,7 @@ public sealed class GpuRenderPassEncoder : GpuRenderCommandsMixin
             RenderCommands.AddRange(bundle.Commands);
             UsageScope.Merge(bundle.UsageScope);
             Resources.Merge(bundle.Resources);
+            AddDrawCount((ulong)bundle.Commands.Count(static command => command is GpuDrawCommand));
         }
 
         ResetState();
@@ -475,15 +484,12 @@ public sealed class GpuRenderPassEncoder : GpuRenderCommandsMixin
             InvalidateWith("The number of draws exceeds the maxDrawCount of the render pass.");
         }
     }
-
-    // The pass treats a missing aspect of the depth-stencil format as read-only: only the aspects of the format are compared
+    // The read-only flags of the descriptor are compared, even for an aspect that the format does not have
+    // (https://gpuweb.github.io/gpuweb/#dom-gpurenderpassencoder-executebundles)
     private bool WritesReadOnlyAspect(GpuRenderBundle bundle)
     {
-        if (TargetsLayout.DepthStencilFormat is not { } format)
-            return false;
-
-        var info = GpuFormats.Get(format);
-        return (info.HasDepth && DepthReadOnly && !bundle.DepthReadOnly) || (info.HasStencil && StencilReadOnly && !bundle.StencilReadOnly);
+        var attachment = _descriptor.DepthStencilAttachment;
+        return (attachment?.DepthReadOnly == true && !bundle.DepthReadOnly) || (attachment?.StencilReadOnly == true && !bundle.StencilReadOnly);
     }
 
     /// <summary>Ends the pass: its commands are added to the command encoder.</summary>

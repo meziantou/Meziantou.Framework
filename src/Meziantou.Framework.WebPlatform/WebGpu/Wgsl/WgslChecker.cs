@@ -28,6 +28,9 @@ internal sealed partial class WgslChecker
     /// <summary>The function whose body is checked, or null at module scope.</summary>
     private WgslFunctionDeclaration? _function;
 
+    /// <summary>The depth of the right operands of the short-circuited operators being checked: their const-evaluation errors are ignored.</summary>
+    private int _shortCircuitDepth;
+
     private WgslChecker(WgslTranslationUnit unit, WgslDiagnostics diagnostics, WgslCompileOptions options)
     {
         _unit = unit;
@@ -289,7 +292,13 @@ internal sealed partial class WgslChecker
                     member.Location = GetNonNegativeIntegerArgument(attribute);
                     break;
                 case "builtin":
+                    ExpectArgumentCount(attribute, 1);
                     member.Builtin = GetNameArgument(attribute, 0);
+                    if (member.Builtin is { } builtinName && !BuiltinValues.ContainsKey(builtinName))
+                    {
+                        _diagnostics.Fail(attribute.Offset, attribute.Length, $"unknown built-in value '{builtinName}'");
+                    }
+
                     break;
                 case "interpolate":
                     member.Interpolation = GetInterpolation(attribute);
@@ -306,6 +315,11 @@ internal sealed partial class WgslChecker
                     _diagnostics.Fail(attribute.Offset, attribute.Length, $"the attribute '{attribute.Name}' is not valid on a structure member");
                     break;
             }
+        }
+
+        if (member.Invariant && member.Builtin != "position")
+        {
+            _diagnostics.Fail(declaration.Offset, declaration.Length, "'@invariant' can only be applied to the position built-in value");
         }
     }
 
@@ -404,8 +418,14 @@ internal sealed partial class WgslChecker
     {
         var (addressSpace, accessMode) = GetAddressSpace(declaration);
         var type = declaration.TypeExpression is { } typeExpression ? ResolveType(typeExpression) : null;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var attribute in declaration.Attributes)
         {
+            if (!seen.Add(attribute.Name))
+            {
+                _diagnostics.Fail(attribute.Offset, attribute.Length, $"duplicate attribute '{attribute.Name}'");
+            }
+
             switch (attribute.Name)
             {
                 case "group":

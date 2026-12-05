@@ -73,10 +73,17 @@ internal sealed partial class WgslChecker
         }
 
         long privateBytes = 0;
+        var bindings = new Dictionary<(int Group, int Binding), WgslVariableDeclaration>();
         foreach (var global in function.TransitiveGlobals)
         {
             if (global is not WgslVariableDeclaration variable)
                 continue;
+
+            // Two resources used by an entry point cannot have the same group and binding
+            if (variable is { Group: >= 0, Binding: >= 0 } && !bindings.TryAdd((variable.Group, variable.Binding), variable))
+            {
+                _diagnostics.Fail(function.NameOffset, function.Name.Length, $"the resources '{bindings[(variable.Group, variable.Binding)].Name}' and '{variable.Name}' have the same group and binding");
+            }
 
             if (variable.AddressSpace == WgslAddressSpace.Private && variable.StoreType is { } privateType)
             {
@@ -160,6 +167,7 @@ internal sealed partial class WgslChecker
                     location = GetNonNegativeIntegerArgument(attribute);
                     break;
                 case "builtin":
+                    ExpectArgumentCount(attribute, 1);
                     builtin = GetNameArgument(attribute, 0);
                     break;
                 case "interpolate":

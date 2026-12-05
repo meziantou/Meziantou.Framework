@@ -344,6 +344,9 @@ public sealed class GpuBindGroup : GpuObjectBase
                     if ((view.Usage & GpuTextureUsage.StorageBinding) == 0)
                         return (null, $"The view of the binding {binding} does not have the STORAGE_BINDING usage.");
 
+                    if (view.Swizzle != "rgba")
+                        return (null, $"The view of the storage texture of the binding {binding} cannot have a swizzle.");
+
                     if (view.Format != layoutEntry.StorageFormat)
                         return (null, $"The format of the view '{view.Format.ToIdlString()}' is not the format '{layoutEntry.StorageFormat.ToIdlString()}' of the binding {binding}.");
 

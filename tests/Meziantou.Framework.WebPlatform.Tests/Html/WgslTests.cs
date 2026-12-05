@@ -59,6 +59,9 @@ public sealed class WgslTests
     [InlineData("enable f16; fn f() { let a: f16 = 1.5h; let b = vec2<f16>(a); _ = b; }")]
     [InlineData("fn f(x: i32) -> i32 { return x / 2 + (x << 31u); }")]
     [InlineData("@group(0) @binding(0) var<storage, read_write> a: atomic<i32>; fn f() { atomicLoad(&a); }")]
+    [InlineData("const zero = 0i; fn f() { let a = false && (1 / zero) == 0; let b = true || sqrt(-1.0) == 0.0; }")]
+    [InlineData("@group(0) @binding(0) var<storage> a: i32; @group(0) @binding(0) var<storage> b: i32; @compute @workgroup_size(1) fn main() { _ = a; } @compute @workgroup_size(1) fn other() { _ = b; }")]
+    [InlineData("struct S { @align(8) a: i32, @builtin(position) @invariant p: vec4f }")]
     [InlineData("@group(0) @binding(0) var t: texture_1d<f32>; @group(0) @binding(1) var s: sampler; fn f() { _ = textureSampleLevel(t, s, 0.0, 0); }")]
     [InlineData("diagnostic(off, derivative_uniformity); fn f() { }")]
     [InlineData("requires readonly_and_readwrite_storage_textures; fn f() { }")]
@@ -145,6 +148,15 @@ public sealed class WgslTests
     [InlineData("fn f(e: u32) -> u32 { return extractBits(e, 2u, 31u); }", "at most 32")]
     [InlineData("fn f(e: u32, b: u32) -> u32 { return insertBits(e, b, 31u, 2u); }", "at most 32")]
     [InlineData("fn f(x: f32) -> f32 { return ldexp(x, 129); }", "too large")]
+    [InlineData("fn f(x: u32) -> u32 { let a = array(1, 2, 3); return u32(a[3]); }", "out of bounds")]
+    [InlineData("@group(0) @binding(0) var<storage> a: i32; @group(0) @binding(0) var<storage> b: i32; @compute @workgroup_size(1) fn main() { _ = a; _ = b; }", "same group and binding")]
+    [InlineData("struct S { @align(2) a: i32 }", "multiple of the alignment")]
+    [InlineData("@group(0) @binding(0) @binding(0) var<storage> a: i32;", "duplicate attribute")]
+    [InlineData("@compute() @workgroup_size(1) fn main() { }", "does not take arguments")]
+    [InlineData("struct S { @builtin(position) @invariant() p: vec4f }", "does not take arguments")]
+    [InlineData("@vertex fn main() -> @builtin(position, frag_depth) vec4f { return vec4f(); }", "argument")]
+    [InlineData("struct S { @invariant a: vec4f }", "@invariant")]
+    [InlineData("struct S { @builtin(workgroup_index) a: u32 }", "unknown built-in")]
     public void Compile_Invalid(string source, string expectedMessage)
     {
         var error = CompileError(source);

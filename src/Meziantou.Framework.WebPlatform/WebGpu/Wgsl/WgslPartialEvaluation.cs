@@ -3,7 +3,7 @@ namespace Meziantou.Framework.WebPlatform.Wgsl;
 /// <summary>
 /// The errors of the operations whose operands are partly known (const-expressions or override-expressions) while the others
 /// are runtime values: a division by zero, a shift by the bit width or more, the bounds of <c>clamp()</c> and <c>smoothstep()</c>,
-/// the bit range of <c>insertBits()</c> and <c>extractBits()</c>, the exponent of <c>ldexp()</c>.
+/// the bit range of <c>insertBits()</c> and <c>extractBits()</c>, the exponent of <c>ldexp()</c>, the index of an access.
 /// They are shader-creation errors for the const-expressions and pipeline-creation errors for the override-expressions.
 /// </summary>
 internal static class WgslPartialEvaluation
@@ -41,6 +41,21 @@ internal static class WgslPartialEvaluation
             case WgslCallExpression { Target: WgslBuiltinCallTarget { Function.Name: "smoothstep" }, Arguments: [var low, var high, _] }:
                 if (valueOf(low) is { } lowEdge && valueOf(high) is { } highEdge && Pairs(lowEdge, highEdge).Any(static pair => pair.A.AsDouble == pair.B.AsDouble))
                     return "the edges of smoothstep() are equal";
+
+                break;
+
+            case WgslIndexExpression index when valueOf(index.Index) is WgslScalarConst position:
+                var baseType = ValueType(index.Base.Type);
+                var length = (baseType is WgslPointerType pointer ? pointer.StoreType : baseType) switch
+                {
+                    WgslVectorType vector => vector.Size,
+                    WgslMatrixType matrix => matrix.Columns,
+                    WgslArrayType { Count: { } arrayCount } => arrayCount,
+                    _ => long.MaxValue,
+                };
+
+                if (position.Int < 0 || position.Int >= length)
+                    return $"the index {position.Int} is out of bounds";
 
                 break;
 

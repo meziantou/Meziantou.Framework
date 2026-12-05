@@ -35,7 +35,11 @@ internal sealed partial class SoftwareRenderer
         return planes;
     }
 
-    private static ClipVertex Lerp(ClipVertex a, ClipVertex b, double t)
+    /// <summary>
+    /// The point of a clipped edge, at the parameter <paramref name="t"/> in clip space. The varyings interpolated without
+    /// perspective are linear in the framebuffer, so they use the parameter of the projected point.
+    /// </summary>
+    private static ClipVertex Lerp(ClipVertex a, ClipVertex b, double t, bool[] linearComponents)
     {
         static double[] Mix(double[] x, double[] y, double t)
         {
@@ -48,7 +52,21 @@ internal sealed partial class SoftwareRenderer
             return result;
         }
 
-        return new ClipVertex(Mix(a.Position, b.Position, t), Mix(a.Varyings, b.Varyings, t), Mix(a.ClipDistances, b.ClipDistances, t));
+        var varyings = Mix(a.Varyings, b.Varyings, t);
+        var w = a.Position[3] + ((b.Position[3] - a.Position[3]) * t);
+        if (w != 0)
+        {
+            var screenT = t * b.Position[3] / w;
+            for (var i = 0; i < varyings.Length && i < linearComponents.Length; i++)
+            {
+                if (linearComponents[i])
+                {
+                    varyings[i] = a.Varyings[i] + ((b.Varyings[i] - a.Varyings[i]) * screenT);
+                }
+            }
+        }
+
+        return new ClipVertex(Mix(a.Position, b.Position, t), varyings, Mix(a.ClipDistances, b.ClipDistances, t));
     }
 
     /// <summary>Projects a clip position to the framebuffer (https://gpuweb.github.io/gpuweb/#coordinate-systems) with the viewport.</summary>
@@ -98,7 +116,7 @@ internal sealed partial class SoftwareRenderer
 
                 if ((d0 >= 0) != (d1 >= 0))
                 {
-                    clipped.Add(Lerp(current, next, d0 / (d0 - d1)));
+                    clipped.Add(Lerp(current, next, d0 / (d0 - d1), context.Program.LinearComponents));
                 }
             }
 
@@ -281,8 +299,8 @@ internal sealed partial class SoftwareRenderer
         if (start > end)
             return;
 
-        var p0 = Project(start > 0 ? Lerp(a, b, start) : a);
-        var p1 = Project(end < 1 ? Lerp(a, b, end) : b);
+        var p0 = Project(start > 0 ? Lerp(a, b, start, context.Program.LinearComponents) : a);
+        var p1 = Project(end < 1 ? Lerp(a, b, end, context.Program.LinearComponents) : b);
         var dx = p1.X - p0.X;
         var dy = p1.Y - p0.Y;
         var length2 = (dx * dx) + (dy * dy);

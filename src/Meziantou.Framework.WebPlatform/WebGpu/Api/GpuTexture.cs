@@ -351,6 +351,10 @@ public sealed class GpuTextureView : GpuObjectBase
     // https://gpuweb.github.io/gpuweb/#dom-gputexture-createview
     internal static GpuTextureView Create(GpuTexture texture, GpuTextureViewDescriptor descriptor)
     {
+        // The swizzle is 4 of the characters "rgba01" (https://gpuweb.github.io/gpuweb/#dom-gputextureviewdescriptor-swizzle)
+        if (descriptor.Swizzle.Length != 4 || descriptor.Swizzle.AsSpan().ContainsAnyExcept("rgba01"))
+            throw new TypeErrorException($"The swizzle '{descriptor.Swizzle}' is invalid.");
+
         var device = texture.Device;
         if (descriptor.Format is { } requestedFormat)
         {
@@ -469,17 +473,9 @@ public sealed class GpuTextureView : GpuObjectBase
         if (Dimension is GpuTextureViewDimension.Cube or GpuTextureViewDimension.CubeArray && texture.Width != texture.Height)
             return "The texture of a cube view must be square.";
 
-        if (Swizzle.Length != 4 || Swizzle.AsSpan().ContainsAnyExcept("rgba01"))
-            return $"The swizzle '{Swizzle}' is invalid.";
-
-        if (Swizzle != "rgba")
-        {
-            if (!features.Contains(GpuFeatureName.TextureComponentSwizzle))
-                return "The swizzle of a view requires the feature 'texture-component-swizzle'.";
-
-            if ((Usage & (GpuTextureUsage.RenderAttachment | GpuTextureUsage.StorageBinding)) != 0)
-                return "A view used as a render attachment or a storage texture cannot have a swizzle.";
-        }
+        // A swizzle is checked when the view is used: a render attachment, a resolve target or a storage texture cannot have one
+        if (Swizzle != "rgba" && !features.Contains(GpuFeatureName.TextureComponentSwizzle))
+            return "The swizzle of a view requires the feature 'texture-component-swizzle'.";
 
         return null;
     }

@@ -52,6 +52,10 @@ internal static class WgslLayout
                             {
                                 diagnostics.Fail(attribute.Offset, attribute.Length, "the argument of '@align' must be a power of 2");
                             }
+                            else if (value % AlignOf(member.Type) != 0)
+                            {
+                                diagnostics.Fail(attribute.Offset, attribute.Length, $"the argument of '@align' must be a multiple of the alignment of the type ({AlignOf(member.Type)})");
+                            }
 
                             align = value;
                             break;

@@ -98,6 +98,7 @@ The library finds the call to update from the `[CallerFilePath]` and `[CallerLin
 [Validate](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshot.Validate), and parses the source file to find the expected argument of that call.
 
 - **The source file must be on disk.** The tests must run where the source code is, from a build of that code.
+  Otherwise, the update fails and the message gives the path of the missing file.
 - **The PDB is used to check the location.** By default ([ValidateSourceFilePathUsingPdbInfoWhenAvailable](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotSettings.ValidateSourceFilePathUsingPdbInfoWhenAvailable)), the file is
   checked against the call stack read from the PDB, and the update fails when they differ, which may happen with a
   Release build. Set the property to `false` to skip the check.

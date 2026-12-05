@@ -7,6 +7,29 @@ When a snapshot does not match, the test fails and the failure message shows the
 actual value. A missing snapshot (`null`) is not shown as an empty line: a note at the end of the message says which value
 is `null`, so it cannot be confused with an empty string.
 
+```text
+Snapshots do not match:
+- Snapshot
++ Received
+
+
+  FirstName: Gérald
+- LastName: Barre
++ LastName: Barré
+
+Resolution guidance:
+  - In the difference above, lines starting with '-' are only in the snapshot, and lines starting with '+' are only in the received value.
+  - If the received value is correct, update the snapshot in the source code:
+    - remove the lines starting with '-' from the snapshot
+    - add the lines starting with '+' to the snapshot
+  - To update the snapshot automatically, re-run the test with the environment variable INLINESNAPSHOTTESTING_STRATEGY=Overwrite (the test still fails), or OverwriteWithoutFailure (the test passes). Review the change in the source code (for example with 'git diff').
+  - If the snapshot is correct, fix the code under test so that it produces the snapshot.
+  - Re-run the test.
+```
+
+When the snapshot cannot be updated in the source code, for instance because the file changed since the build, the
+message starts with the reason and what to do, followed by the difference.
+
 [InlineSnapshotSettings.SnapshotUpdateStrategy](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotSettings.SnapshotUpdateStrategy) decides whether the library also updates the snapshot in
 your source code:
 

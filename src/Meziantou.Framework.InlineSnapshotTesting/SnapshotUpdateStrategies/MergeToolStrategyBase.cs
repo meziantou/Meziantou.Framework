@@ -79,7 +79,7 @@ internal abstract class MergeToolStrategyBase : SnapshotUpdateStrategy
         sb.AppendLine("  - Compare the source file with the updated file listed above, which contains the new snapshot.");
         sb.AppendLine($"  - To use a merge tool, configure '{nameof(InlineSnapshotSettings)}.{nameof(InlineSnapshotSettings.MergeTools)}', set the 'DiffEngine_Tool' environment variable to the name of a '{nameof(InlineSnapshotTesting.MergeTool)}' property, or configure 'merge.tool' or 'diff.tool' with a 'cmd' in the git configuration.");
         sb.AppendLine("  - To report snapshot differences without starting a merge tool, set the 'DiffEngine_Disabled' environment variable to 'true'.");
-        sb.AppendLine($"  - To update snapshots without a merge tool, re-run the test with INLINESNAPSHOTTESTING_STRATEGY=Overwrite, or set '{nameof(InlineSnapshotSettings)}.{nameof(InlineSnapshotSettings.SnapshotUpdateStrategy)}' to '{nameof(SnapshotUpdateStrategy)}.{nameof(Overwrite)}'.");
+        sb.AppendLine($"  - To update snapshots without a merge tool, re-run the test with the environment variable INLINESNAPSHOTTESTING_STRATEGY=Overwrite, or set '{nameof(InlineSnapshotSettings)}.{nameof(InlineSnapshotSettings.SnapshotUpdateStrategy)}' to '{nameof(SnapshotUpdateStrategy)}.{nameof(Overwrite)}'.");
 
         var message = sb.ToString().TrimEnd();
         return failures.Count switch

@@ -117,12 +117,8 @@ public sealed class GpuBindGroupLayout : GpuObjectBase
                     return $"The storage texture of the binding {entry.Binding} cannot have a cube view dimension.";
 
                 GpuTexture.RequireFormatFeature(device, storageTexture.Format);
-                var info = GpuFormats.Get(storageTexture.Format);
-                if (!info.IsStorageCapable(features))
-                    return $"The format '{storageTexture.Format.ToIdlString()}' cannot be used for storage textures.";
-
-                if (storageTexture.Access == GpuStorageTextureAccess.ReadWrite && !info.IsReadWriteStorageCapable(features))
-                    return $"The format '{storageTexture.Format.ToIdlString()}' cannot be used for read-write storage textures.";
+                if (ValidateStorageTextureFormat(features, storageTexture.Format, storageTexture.Access) is { } formatError)
+                    return formatError;
 
                 if (vertex && storageTexture.Access != GpuStorageTextureAccess.ReadOnly)
                     return $"The writable storage texture of the binding {entry.Binding} cannot be visible to the vertex stage.";
@@ -139,6 +135,23 @@ public sealed class GpuBindGroupLayout : GpuObjectBase
         }
 
         return counts.Validate(device);
+    }
+
+    /// <summary>Validates the format of a storage texture binding for its access mode.</summary>
+    internal static string? ValidateStorageTextureFormat(IReadOnlySet<GpuFeatureName> features, GpuTextureFormat format, GpuStorageTextureAccess access)
+    {
+        var info = GpuFormats.Get(format);
+        if (!info.IsStorageCapable(features))
+            return $"The format '{format.ToIdlString()}' cannot be used for storage textures.";
+
+        if (access == GpuStorageTextureAccess.ReadWrite && !info.IsReadWriteStorageCapable(features))
+            return $"The format '{format.ToIdlString()}' cannot be used for read-write storage textures.";
+
+        // The feature bgra8unorm-storage only allows the write-only storage textures
+        if (format == GpuTextureFormat.Bgra8unorm && access != GpuStorageTextureAccess.WriteOnly)
+            return "The format 'bgra8unorm' can only be used for write-only storage textures.";
+
+        return null;
     }
 }
 

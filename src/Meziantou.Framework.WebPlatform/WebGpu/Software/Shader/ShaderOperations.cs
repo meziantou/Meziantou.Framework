@@ -17,12 +17,15 @@ internal static class ShaderOperations
 
     private static uint FromBool(bool value) => value ? 1u : 0u;
 
-    /// <summary>Reads a component as a double (the integers by their sign).</summary>
+    /// <summary>
+    /// Reads a component as a double (the integers by their sign). The arms are converted to double: the natural type of a
+    /// switch expression with int, uint and float arms is float, which would round the integers of more than 24 bits.
+    /// </summary>
     public static double ToDouble(uint bits, WgslScalarKind kind) => kind switch
     {
-        WgslScalarKind.I32 => (int)bits,
-        WgslScalarKind.U32 or WgslScalarKind.Bool => bits,
-        _ => ToSingle(bits),
+        WgslScalarKind.I32 => (double)(int)bits,
+        WgslScalarKind.U32 or WgslScalarKind.Bool => (double)bits,
+        _ => (double)ToSingle(bits),
     };
 
     /// <summary>Reads an integer component, by its sign.</summary>

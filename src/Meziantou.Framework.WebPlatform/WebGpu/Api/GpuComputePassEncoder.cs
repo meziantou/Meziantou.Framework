@@ -85,14 +85,14 @@ public sealed class GpuComputePassEncoder : GpuBindingCommandsMixin
         if (!ValidateState())
             return;
 
-        if (!Check(ValidateDispatch() ?? GpuRenderCommandsMixin.ValidateIndirectBuffer(Device, indirectBuffer, indirectOffset, 12)))
+        if (!Check(ValidateDispatch(indirectBuffer) ?? GpuRenderCommandsMixin.ValidateIndirectBuffer(Device, indirectBuffer, indirectOffset, 12)))
             return;
 
         Resources.Add(indirectBuffer);
         _dispatches.Add(new GpuDispatchCommand(_pipeline!, SnapshotBindGroups(_pipeline!), Immediates, 0, 0, 0, indirectBuffer, indirectOffset));
     }
 
-    private string? ValidateDispatch()
+    private string? ValidateDispatch(GpuBuffer? indirectBuffer = null)
     {
         if (_pipeline is null)
             return "No pipeline is set.";
@@ -102,6 +102,11 @@ public sealed class GpuComputePassEncoder : GpuBindingCommandsMixin
 
         var scope = new GpuUsageScope();
         AddBindGroupUsages(scope, _pipeline);
+        if (indirectBuffer is not null)
+        {
+            scope.Add(indirectBuffer, GpuInternalUsage.Input);
+        }
+
         return scope.Validate();
     }
 

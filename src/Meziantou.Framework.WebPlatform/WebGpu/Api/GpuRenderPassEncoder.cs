@@ -188,7 +188,17 @@ public sealed class GpuRenderPassEncoder : GpuRenderCommandsMixin
             }
 
             _depthStencilAttachment = new GpuDepthStencilAttachment(view, depthClearValue, depthStencil.DepthLoadOp, depthStencil.DepthStoreOp, depthStencil.DepthReadOnly, depthStencil.StencilClearValue, depthStencil.StencilLoadOp, depthStencil.StencilStoreOp, depthStencil.StencilReadOnly);
-            UsageScope.Add(view, DepthReadOnly && StencilReadOnly ? GpuInternalUsage.AttachmentRead : GpuInternalUsage.Attachment);
+            if (view.Texture.FormatInfo.Kind == GpuFormatKind.DepthStencil)
+            {
+                UsageScope.Add(view, GpuTextureAspect.DepthOnly, DepthReadOnly ? GpuInternalUsage.AttachmentRead : GpuInternalUsage.Attachment);
+                UsageScope.Add(view, GpuTextureAspect.StencilOnly, StencilReadOnly ? GpuInternalUsage.AttachmentRead : GpuInternalUsage.Attachment);
+            }
+            else
+            {
+                var readOnly = view.Texture.FormatInfo.HasDepth ? DepthReadOnly : StencilReadOnly;
+                UsageScope.Add(view, readOnly ? GpuInternalUsage.AttachmentRead : GpuInternalUsage.Attachment);
+            }
+
             Resources.Add(view.Texture);
         }
 
@@ -432,7 +442,7 @@ public sealed class GpuRenderPassEncoder : GpuRenderCommandsMixin
             {
                 error = $"The attachments of {bundle.Describe()} do not match the attachments of the pass.";
             }
-            else if ((DepthReadOnly && !bundle.DepthReadOnly) || (StencilReadOnly && !bundle.StencilReadOnly))
+            else if (WritesReadOnlyAspect(bundle))
             {
                 error = $"{bundle.Describe()} may write a read-only aspect of the depth-stencil attachment.";
             }
@@ -464,6 +474,16 @@ public sealed class GpuRenderPassEncoder : GpuRenderCommandsMixin
         {
             InvalidateWith("The number of draws exceeds the maxDrawCount of the render pass.");
         }
+    }
+
+    // The pass treats a missing aspect of the depth-stencil format as read-only: only the aspects of the format are compared
+    private bool WritesReadOnlyAspect(GpuRenderBundle bundle)
+    {
+        if (TargetsLayout.DepthStencilFormat is not { } format)
+            return false;
+
+        var info = GpuFormats.Get(format);
+        return (info.HasDepth && DepthReadOnly && !bundle.DepthReadOnly) || (info.HasStencil && StencilReadOnly && !bundle.StencilReadOnly);
     }
 
     /// <summary>Ends the pass: its commands are added to the command encoder.</summary>

@@ -84,6 +84,7 @@ internal sealed partial class WgslChecker
             }
         }
 
+        WgslAliasAnalysis.Analyze(functions, _diagnostics);
         WgslUniformity.Analyze(_unit, functions, _diagnostics);
     }
 

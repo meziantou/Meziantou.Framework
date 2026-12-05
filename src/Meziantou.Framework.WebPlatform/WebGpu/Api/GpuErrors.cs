@@ -186,7 +186,7 @@ public sealed class GpuPipelineError : DomException
     /// <seealso href="https://gpuweb.github.io/gpuweb/#dom-gpupipelineerror-constructor"/>
     [IdlMember("constructor", "https://gpuweb.github.io/gpuweb/#dom-gpupipelineerror-constructor")]
     public GpuPipelineError(string message, GpuPipelineErrorInit options)
-        : base(message ?? "", "OperationError")
+        : base(message ?? "", "GPUPipelineError")
     {
         ArgumentNullException.ThrowIfNull(options);
         Reason = options.Reason;

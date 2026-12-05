@@ -91,7 +91,9 @@ internal sealed record GpuShaderResource(uint Group, uint Binding, WgslVariableD
             case WgslTextureType { Kind: WgslTextureKind.Storage }:
             {
                 var expected = ToDefaultEntry(entry.Visibility);
-                if (entry.Kind != GpuBindingKind.StorageTexture || entry.Access != expected.Access || entry.StorageFormat != expected.StorageFormat || entry.ViewDimension != expected.ViewDimension)
+                // A read-write binding of the layout also accepts a write-only storage texture of the shader
+                var accessMatches = entry.Access == expected.Access || (entry.Access == GpuStorageTextureAccess.ReadWrite && expected.Access == GpuStorageTextureAccess.WriteOnly);
+                if (entry.Kind != GpuBindingKind.StorageTexture || !accessMatches || entry.StorageFormat != expected.StorageFormat || entry.ViewDimension != expected.ViewDimension)
                     return $"{name} is not a storage texture binding of the format, access and dimension of the layout.";
 
                 return null;
@@ -110,7 +112,7 @@ internal sealed record GpuShaderResource(uint Group, uint Binding, WgslVariableD
                     {
                         WgslScalarKind.I32 => entry.SampleType == GpuTextureSampleType.Sint,
                         WgslScalarKind.U32 => entry.SampleType == GpuTextureSampleType.Uint,
-                        _ => entry.SampleType is GpuTextureSampleType.Float or GpuTextureSampleType.UnfilterableFloat or GpuTextureSampleType.Depth,
+                        _ => entry.SampleType is GpuTextureSampleType.Float or GpuTextureSampleType.UnfilterableFloat,
                     },
                 };
 

@@ -29,7 +29,7 @@ public abstract class GpuRenderCommandsMixin : GpuBindingCommandsMixin
     /// <summary>The recorded commands.</summary>
     internal List<GpuRenderCommand> RenderCommands { get; } = [];
 
-    /// <summary>The usages of the resources of the draws.</summary>
+    /// <summary>The usages of the resources of the pass: the attachments, and every bind group, vertex, index and indirect buffer set in the pass.</summary>
     internal GpuUsageScope UsageScope { get; } = new();
 
     internal ulong DrawCount { get; private set; }
@@ -266,10 +266,13 @@ public abstract class GpuRenderCommandsMixin : GpuBindingCommandsMixin
     private void AddDraw(GpuDrawCommand command)
     {
         DrawCount++;
-        AddBindGroupUsages(UsageScope, command.Pipeline);
         RenderCommands.Add(command);
         OnDraw();
     }
+
+    // In a render pass, the bind groups are part of the usage scope even when no draw uses them
+    // (https://gpuweb.github.io/gpuweb/#dom-gpubindingcommandsmixin-setbindgroup)
+    private protected override void OnBindGroupSet(GpuBindGroup bindGroup) => AddUsages(UsageScope, bindGroup);
 
     /// <summary>Called after a draw is recorded (the render pass checks its maxDrawCount).</summary>
     private protected virtual void OnDraw()

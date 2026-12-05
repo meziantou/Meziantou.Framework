@@ -277,7 +277,7 @@ internal sealed partial class SoftwareRenderer
                     for (var c = 0; c < varying.Count; c++)
                     {
                         var bits = output[((_varyingSources[v] + c) * lanes) + lane];
-                        varyings[varying.Offset + c] = varying.Kind is ShaderComponentKind.F32 or ShaderComponentKind.F16 ? ShaderOperations.ToSingle(bits) : bits;
+                        varyings[varying.Offset + c] = varying.Kind is ShaderComponentKind.F32 or ShaderComponentKind.F16 ? (double)ShaderOperations.ToSingle(bits) : (double)bits;
                     }
                 }
 

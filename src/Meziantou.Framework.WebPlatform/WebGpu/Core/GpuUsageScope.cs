@@ -11,6 +11,9 @@ internal enum GpuInternalUsage
     Storage = 8,
     AttachmentRead = 16,
     Attachment = 32,
+
+    /// <summary>A write-only storage texture: it conflicts with a read-write storage texture of the same subresource.</summary>
+    StorageWrite = 64,
 }
 
 /// <summary>
@@ -28,14 +31,19 @@ internal sealed class GpuUsageScope
 
     public void Add(GpuBuffer buffer, GpuInternalUsage usage) => _buffers[buffer] = _buffers.GetValueOrDefault(buffer) | usage;
 
-    public void Add(GpuTextureView view, GpuInternalUsage usage)
+    public void Add(GpuTextureView view, GpuInternalUsage usage) => Add(view, view.Aspect, usage);
+
+    /// <summary>Adds a usage of one aspect of the subresources of a view (the aspects of a depth-stencil attachment have their own read-only flag).</summary>
+    public void Add(GpuTextureView view, GpuTextureAspect aspect, GpuInternalUsage usage)
     {
         var texture = view.Texture;
-        var aspects = view.Aspect switch
+        // The aspects are distinct subresources only in the formats with a depth and a stencil aspect: the depth-only view of
+        // a depth format covers the same texels as its "all" view
+        GpuTextureAspect[] aspects = texture.FormatInfo.Kind != GpuFormatKind.DepthStencil ? [GpuTextureAspect.All] : aspect switch
         {
             GpuTextureAspect.DepthOnly => [GpuTextureAspect.DepthOnly],
             GpuTextureAspect.StencilOnly => [GpuTextureAspect.StencilOnly],
-            _ => texture.FormatInfo.Kind == GpuFormatKind.DepthStencil ? new[] { GpuTextureAspect.DepthOnly, GpuTextureAspect.StencilOnly } : [GpuTextureAspect.All],
+            _ => [GpuTextureAspect.DepthOnly, GpuTextureAspect.StencilOnly],
         };
 
         var firstLayer = view.BaseArrayLayer;
@@ -51,9 +59,9 @@ internal sealed class GpuUsageScope
         {
             for (var layer = firstLayer; layer < firstLayer + layerCount; layer++)
             {
-                foreach (var aspect in aspects)
+                foreach (var subresourceAspect in aspects)
                 {
-                    var key = (texture, mip, layer, aspect);
+                    var key = (texture, mip, layer, subresourceAspect);
                     _textures[key] = _textures.GetValueOrDefault(key) | usage;
                 }
             }
@@ -94,6 +102,6 @@ internal sealed class GpuUsageScope
     private static bool IsCompatible(GpuInternalUsage usage)
     {
         const GpuInternalUsage ReadOnly = GpuInternalUsage.Input | GpuInternalUsage.Constant | GpuInternalUsage.StorageRead | GpuInternalUsage.AttachmentRead;
-        return (usage & ~ReadOnly) == GpuInternalUsage.None || usage == GpuInternalUsage.Storage || usage == GpuInternalUsage.Attachment;
+        return (usage & ~ReadOnly) == GpuInternalUsage.None || usage is GpuInternalUsage.Storage or GpuInternalUsage.StorageWrite or GpuInternalUsage.Attachment;
     }
 }

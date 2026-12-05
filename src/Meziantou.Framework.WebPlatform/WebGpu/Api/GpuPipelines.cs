@@ -126,6 +126,13 @@ public abstract class GpuPipelineBase : GpuObjectBase
                 if (entry.Binding >= device.Limit(GpuLimit.MaxBindingsPerBindGroup))
                     return $"The binding {entry.Binding} exceeds the maxBindingsPerBindGroup limit.";
 
+                // The bind group layouts of the default layout are validated as by createBindGroupLayout()
+                if (entry.Kind == GpuBindingKind.StorageTexture
+                    && GpuBindGroupLayout.ValidateStorageTextureFormat(device.EnabledFeatures, entry.StorageFormat, entry.Access) is { } formatError)
+                {
+                    return formatError;
+                }
+
                 counts.Add(entry);
             }
 
@@ -347,7 +354,20 @@ public sealed class GpuRenderPipeline : GpuPipelineBase
             ?? ValidateMultisampleState(descriptor)
             ?? ValidateFragmentState(device, features, descriptor)
             ?? ValidateInterStage(device)
-            ?? ValidateTargetsLayout(device);
+            ?? ValidateTargetsLayout(device)
+            ?? ValidateHasAttachment(descriptor);
+    }
+
+    // A render pipeline renders to at least one attachment: a color target, or the depth-stencil attachment
+    private static string? ValidateHasAttachment(GpuRenderPipelineDescriptor descriptor)
+    {
+        if (descriptor.DepthStencil is not null)
+            return null;
+
+        if (descriptor.Fragment is { } fragment && fragment.Targets.Any(static target => target is not null))
+            return null;
+
+        return "A render pipeline must have a color target or a depth-stencil state.";
     }
 
     // https://gpuweb.github.io/gpuweb/#abstract-opdef-validating-gpuvertexstate
@@ -564,12 +584,14 @@ public sealed class GpuRenderPipeline : GpuPipelineBase
         return null;
     }
 
+    // Only the factors of the color component matter: the alpha component reads the alpha of the output anyway
+    // (https://gpuweb.github.io/gpuweb/#abstract-opdef-validating-gpufragmentstate)
     private static bool UsesSourceAlpha(GpuBlendState blend)
     {
-        return Uses(blend.Color) || Uses(blend.Alpha);
+        return IsSourceAlpha(blend.Color.SrcFactor) || IsSourceAlpha(blend.Color.DstFactor);
 
-        static bool Uses(GpuBlendComponent component) => component.SrcFactor is GpuBlendFactor.SrcAlpha or GpuBlendFactor.OneMinusSrcAlpha or GpuBlendFactor.SrcAlphaSaturated
-            || component.DstFactor is GpuBlendFactor.SrcAlpha or GpuBlendFactor.OneMinusSrcAlpha or GpuBlendFactor.SrcAlphaSaturated;
+        static bool IsSourceAlpha(GpuBlendFactor factor) => factor is GpuBlendFactor.SrcAlpha or GpuBlendFactor.OneMinusSrcAlpha or GpuBlendFactor.SrcAlphaSaturated
+            or GpuBlendFactor.Src1Alpha or GpuBlendFactor.OneMinusSrc1Alpha;
     }
 
     private static string? ValidateBlendComponent(GpuBlendComponent component, IReadOnlySet<GpuFeatureName> features, bool usesBlendSource, int target)

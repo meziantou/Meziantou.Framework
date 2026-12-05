@@ -72,6 +72,12 @@ public abstract class GpuBindingCommandsMixin : GpuDebugCommandsMixin
 
         Resources.Add(bindGroup);
         BindGroups[index] = new GpuBoundGroup(bindGroup, dynamicOffsets);
+        OnBindGroupSet(bindGroup);
+    }
+
+    /// <summary>Called after a bind group is set (the render commands add its usages to the usage scope of the pass).</summary>
+    private protected virtual void OnBindGroupSet(GpuBindGroup bindGroup)
+    {
     }
 
     private string? ValidateBindGroup(GpuBindGroup bindGroup, uint[] dynamicOffsets)
@@ -167,7 +173,88 @@ public abstract class GpuBindingCommandsMixin : GpuDebugCommandsMixin
             }
         }
 
+        return ValidateWritableAliasing(layouts.Length);
+    }
+
+    /// <summary>
+    /// Checks that no writable buffer range or storage texture subresource is bound twice for a shader stage
+    /// (https://gpuweb.github.io/gpuweb/#abstract-opdef-encoder-bind-groups-alias-a-writable-resource).
+    /// </summary>
+    private string? ValidateWritableAliasing(int groupCount)
+    {
+        groupCount = Math.Min(groupCount, BindGroups.Length);
+        var hasWritable = false;
+        for (var i = 0; i < groupCount && !hasWritable; i++)
+        {
+            if (BindGroups[i] is { } bound)
+            {
+                hasWritable = bound.Group.Layout.Entries.Any(static entry => IsWritable(entry));
+            }
+        }
+
+        if (!hasWritable)
+            return null;
+
+        var buffers = new List<(GpuBuffer Buffer, ulong Start, ulong End, bool Writable)>();
+        var views = new List<(GpuTextureView View, bool Writable)>();
+        foreach (var stage in (ReadOnlySpan<uint>)[GpuShaderStage.Vertex, GpuShaderStage.Fragment, GpuShaderStage.Compute])
+        {
+            buffers.Clear();
+            views.Clear();
+            for (var i = 0; i < groupCount; i++)
+            {
+                if (BindGroups[i] is not { } bound)
+                    continue;
+
+                var dynamicIndex = 0;
+                foreach (var entry in bound.Group.Layout.Entries)
+                {
+                    // The dynamic offsets are in the order of the entries
+                    var dynamicOffset = entry.HasDynamicOffset ? bound.DynamicOffsets[dynamicIndex++] : 0;
+                    if ((entry.Visibility & stage) == 0)
+                        continue;
+
+                    var writable = IsWritable(entry);
+                    switch (bound.Group.Resources[entry.Binding])
+                    {
+                        case GpuBufferResource buffer:
+                            var start = buffer.Offset + dynamicOffset;
+                            var end = start + buffer.Size;
+                            foreach (var other in buffers)
+                            {
+                                if ((writable || other.Writable) && other.Buffer == buffer.Buffer && start < other.End && other.Start < end)
+                                    return $"{buffer.Buffer.Describe()} is bound twice with overlapping ranges, and one of the bindings is writable.";
+                            }
+
+                            buffers.Add((buffer.Buffer, start, end, writable));
+                            break;
+
+                        case GpuTextureResource texture when entry.Kind == GpuBindingKind.StorageTexture:
+                            foreach (var other in views)
+                            {
+                                if ((writable || other.Writable) && IsAliasing(texture.View, other.View))
+                                    return $"{texture.View.Texture.Describe()} is bound twice as overlapping storage textures, and one of the bindings is writable.";
+                            }
+
+                            views.Add((texture.View, writable));
+                            break;
+                    }
+                }
+            }
+        }
+
         return null;
+
+        static bool IsWritable(GpuLayoutEntry entry) => entry.Kind == GpuBindingKind.StorageBuffer || (entry.Kind == GpuBindingKind.StorageTexture && entry.Access != GpuStorageTextureAccess.ReadOnly);
+
+        // https://gpuweb.github.io/gpuweb/#texture-view-aliasing
+        static bool IsAliasing(GpuTextureView a, GpuTextureView b)
+        {
+            return a.Texture == b.Texture
+                && (a.Aspect == GpuTextureAspect.All || b.Aspect == GpuTextureAspect.All || a.Aspect == b.Aspect)
+                && a.BaseMipLevel < b.BaseMipLevel + b.MipLevelCount && b.BaseMipLevel < a.BaseMipLevel + a.MipLevelCount
+                && a.BaseArrayLayer < b.BaseArrayLayer + b.ArrayLayerCount && b.BaseArrayLayer < a.BaseArrayLayer + a.ArrayLayerCount;
+        }
     }
 
     /// <summary>Adds the bind groups used by a pipeline to a usage scope.</summary>
@@ -199,9 +286,12 @@ public abstract class GpuBindingCommandsMixin : GpuDebugCommandsMixin
                     break;
 
                 case GpuTextureResource texture:
-                    scope.Add(texture.View, entry.Kind == GpuBindingKind.StorageTexture
-                        ? entry.Access == GpuStorageTextureAccess.ReadOnly ? GpuInternalUsage.StorageRead : GpuInternalUsage.Storage
-                        : GpuInternalUsage.Constant);
+                    scope.Add(texture.View, entry.Kind != GpuBindingKind.StorageTexture ? GpuInternalUsage.Constant : entry.Access switch
+                    {
+                        GpuStorageTextureAccess.ReadOnly => GpuInternalUsage.StorageRead,
+                        GpuStorageTextureAccess.WriteOnly => GpuInternalUsage.StorageWrite,
+                        _ => GpuInternalUsage.Storage,
+                    });
                     break;
 
                 case GpuExternalTextureResource { View: { } view }:

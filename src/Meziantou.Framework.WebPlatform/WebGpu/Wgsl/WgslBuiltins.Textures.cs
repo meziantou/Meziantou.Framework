@@ -2,9 +2,6 @@ namespace Meziantou.Framework.WebPlatform.Wgsl;
 
 internal static partial class WgslBuiltins
 {
-    private static readonly WgslShaderStage[] FragmentAndCompute = [WgslShaderStage.Fragment, WgslShaderStage.Compute];
-    private static readonly WgslShaderStage[] FragmentOnly = [WgslShaderStage.Fragment];
-
     // ---- Atomics (https://gpuweb.github.io/gpuweb/wgsl/#atomic-builtin-functions)
 
     private static void AddAtomicFunctions(Dictionary<string, WgslBuiltinFunction> functions)
@@ -230,7 +227,8 @@ internal static partial class WgslBuiltins
 
     private static WgslBuiltinResolution? ResolveTextureLoad(string name, WgslType[] types)
     {
-        if (types.Length == 0 || types[0] is not WgslTextureType texture)
+        // There is no textureLoad() overload for the cube textures
+        if (types.Length == 0 || types[0] is not WgslTextureType texture || texture.Dimension is WgslTextureDimension.Cube or WgslTextureDimension.CubeArray)
             return null;
 
         var arguments = new TextureArguments(types).Next();
@@ -313,15 +311,15 @@ internal static partial class WgslBuiltins
 
         public TextureArguments Sampler(bool comparison) => Take(Current is WgslSamplerType sampler && sampler.IsComparison == comparison ? sampler : null);
 
-        /// <summary>A f32 scalar (size 0) or a vecN&lt;f32&gt;.</summary>
-        public TextureArguments Float(int size) => Exact(size == 0 ? WgslScalarType.F32 : new WgslVectorType(size, WgslScalarType.F32));
+        /// <summary>A f32 scalar (size 0 or 1, the coordinates of a 1D texture) or a vecN&lt;f32&gt;.</summary>
+        public TextureArguments Float(int size) => Exact(size <= 1 ? WgslScalarType.F32 : new WgslVectorType(size, WgslScalarType.F32));
 
-        /// <summary>A i32 or u32 scalar (size 0) or vector; an abstract integer is a i32.</summary>
+        /// <summary>A i32 or u32 scalar (size 0 or 1, the coordinates of a 1D texture) or vector; an abstract integer is a i32.</summary>
         public TextureArguments Integer(int size)
         {
             var current = Current;
             var element = current?.ScalarType;
-            var shapeMatches = size == 0 ? current is WgslScalarType : current is WgslVectorType vector && vector.Size == size;
+            var shapeMatches = size <= 1 ? current is WgslScalarType : current is WgslVectorType vector && vector.Size == size;
             if (!shapeMatches || element is null)
                 return Take(null);
 
@@ -335,11 +333,11 @@ internal static partial class WgslBuiltins
             if (parameterElement is null)
                 return Take(null);
 
-            return Take(size == 0 ? parameterElement : new WgslVectorType(size, parameterElement));
+            return Take(size <= 1 ? parameterElement : new WgslVectorType(size, parameterElement));
         }
 
         /// <summary>A i32 scalar or vecN&lt;i32&gt; (an offset).</summary>
-        public TextureArguments SignedInt(int size) => Exact(size == 0 ? WgslScalarType.I32 : new WgslVectorType(size, WgslScalarType.I32));
+        public TextureArguments SignedInt(int size) => Exact(size <= 1 ? WgslScalarType.I32 : new WgslVectorType(size, WgslScalarType.I32));
 
         /// <summary>An argument that converts to a given type.</summary>
         public TextureArguments Exact(WgslType type) => Take(Current is { } current && WgslConversions.Rank(current, type) != int.MaxValue ? type : null);

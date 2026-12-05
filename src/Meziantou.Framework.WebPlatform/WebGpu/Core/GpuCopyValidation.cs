@@ -30,8 +30,9 @@ internal static class GpuCopyValidation
             return "The copy of a depth-stencil or multisampled texture must copy whole subresources.";
 
         var subresource = texture.GetPhysicalSize(copy.MipLevel);
-        if (texture.Dimension == GpuTextureDimension.OneD && (size.Height != 1 || size.DepthOrArrayLayers != 1))
-            return "The height and the depthOrArrayLayers of a copy of a 1D texture must be 1.";
+        // An empty copy of a 1D texture (a height or depthOrArrayLayers of 0) is valid
+        if (texture.Dimension == GpuTextureDimension.OneD && (size.Height > 1 || size.DepthOrArrayLayers > 1))
+            return "The height and the depthOrArrayLayers of a copy of a 1D texture must be 1 (or 0).";
 
         if ((ulong)copy.Origin.X + size.Width > subresource.Width || (ulong)copy.Origin.Y + size.Height > subresource.Height || (ulong)copy.Origin.Z + size.DepthOrArrayLayers > subresource.DepthOrArrayLayers)
             return $"The copy is out of the bounds of the mip level {copy.MipLevel} of {texture.Describe()}.";

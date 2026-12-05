@@ -264,6 +264,12 @@ public sealed class GpuAdapter
             features.Add(feature);
         }
 
+        // texture-formats-tier2 extends texture-formats-tier1, which is enabled with it
+        if (features.Contains(GpuFeatureName.TextureFormatsTier2))
+        {
+            features.Add(GpuFeatureName.TextureFormatsTier1);
+        }
+
         foreach (var (key, value) in descriptor.RequiredLimits)
         {
             if (GpuLimits.Parse(key) is not { } limit)

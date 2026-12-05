@@ -61,6 +61,11 @@ internal sealed class WgslOverrideValues
             }
             catch (WgslConstEvalException exception)
             {
+                // Only the overrides that the entry point uses are errors (a used override that depends on this one fails
+                // when it is evaluated)
+                if (used is not null && !used.Contains(declaration))
+                    continue;
+
                 return (null, $"The initializer of the override '{declaration.Name}' cannot be evaluated: {exception.Message}");
             }
         }

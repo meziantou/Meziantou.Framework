@@ -288,6 +288,43 @@ public sealed class WgslTests
         CompileOk(source);
     }
 
+    [Theory]
+    [InlineData("fn f(a: ptr<function, i32>, b: ptr<function, i32>) { *a = 1; _ = *b; } fn g() { var x: i32; f(&x, &x); }")]
+    [InlineData("var<private> x: array<i32, 4>; fn f(a: ptr<private, i32>, b: ptr<private, i32>) { *a += 1; *b = 2; } fn g() { f(&x[0], &x[1]); }")]
+    [InlineData("struct S { a: i32, b: i32 } var<private> x: S; fn f(a: ptr<private, i32>, b: ptr<private, i32>) { (*a)++; _ = *b; } fn g() { f(&x.a, &x.b); }")]
+    [InlineData("var<private> x: i32; fn f(p: ptr<private, i32>) { x = 1; _ = *p; } fn g() { f(&x); }")]
+    [InlineData("var<private> x: i32; fn h(p: ptr<private, i32>) { *p = 1; } fn f(a: ptr<private, i32>, b: ptr<private, i32>) { let c = &*a; h(c); _ = *b; } fn g() { f(&x, &x); }")]
+    [InlineData("var<private> x: array<i32, 4>; fn h(a: ptr<private, i32>, b: ptr<private, i32>) { *a = *b; } fn f(a: ptr<private, array<i32, 4>>, b: ptr<private, array<i32, 4>>) { h(&(*a)[0], &(*b)[0]); } fn g() { f(&x, &x); }")]
+    [InlineData("var<workgroup> x: atomic<i32>; fn f(a: ptr<workgroup, atomic<i32>>, b: ptr<workgroup, atomic<i32>>) { atomicStore(a, 1); _ = atomicLoad(b); } fn g() { f(&x, &x); }")]
+    public void AliasAnalysis_Error(string source)
+    {
+        var error = CompileError(source);
+        Assert.Contains("aliased pointer argument", error.Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("fn f(a: ptr<function, i32>, b: ptr<function, i32>) { _ = *a; _ = *b; } fn g() { var x: i32; f(&x, &x); }")]
+    [InlineData("fn f(a: ptr<function, i32>, b: ptr<function, i32>) { *a = 1; *b = 2; } fn g() { var x: i32; var y: i32; f(&x, &y); }")]
+    [InlineData("fn f(a: ptr<function, i32>, b: ptr<function, i32>) { *a = 1; { let p = &*&(*b); } } fn g() { var x: i32; f(&x, &x); }")]
+    [InlineData("var<private> v: i32; fn f(p: ptr<private, i32>) { *p = *p + 1; } fn g() { f(&v); }")]
+    [InlineData("fn f() { var v: i32; let a = &v; let b = &v; *a = 1; *b = 2; }")]
+    [InlineData("var<private> x: i32; var<private> y: i32; fn f(p: ptr<private, i32>) { x = 1; *p = 2; } fn g() { f(&y); }")]
+    [InlineData("var<workgroup> x: i32; fn f(a: ptr<workgroup, i32>, b: ptr<workgroup, i32>) -> i32 { return workgroupUniformLoad(a) + workgroupUniformLoad(b); } fn g() { _ = f(&x, &x); }")]
+    public void AliasAnalysis_Valid(string source)
+    {
+        CompileOk(source);
+    }
+
+    [Theory]
+    [InlineData("@group(0) @binding(0) var s: sampler; @group(0) @binding(1) var t: texture_1d<f32>; fn f() { _ = textureSample(t, s, 0.0f); } @vertex fn main() -> @builtin(position) vec4f { f(); return vec4f(); }", "textureSample")]
+    [InlineData("@group(0) @binding(0) var s: sampler; @group(0) @binding(1) var t: texture_2d<f32>; @compute @workgroup_size(1) fn main() { _ = textureSample(t, s, vec2f()); }", "textureSample")]
+    [InlineData("@group(0) @binding(0) var<storage, read_write> a: atomic<u32>; @vertex fn main() -> @builtin(position) vec4f { atomicStore(&a, 1u); return vec4f(); }", "atomicStore")]
+    public void Builtin_StageRestriction(string source, string function)
+    {
+        var error = CompileError(source);
+        Assert.Contains($"'{function}' cannot be used", error.Text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Uniformity_WarningFilter()
     {

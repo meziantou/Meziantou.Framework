@@ -118,6 +118,64 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void UsageScope_ChecksTheBindGroupsOfTheRenderPassesAndTheDispatches()
+    {
+        var result = Run(CreateDevice + """
+            const texture = device.createTexture({ size: [4, 4], format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
+            const target = device.createTexture({ size: [4, 4], format: 'r32float', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+            const layout = entry => device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.COMPUTE, ...entry }] });
+            const layouts = {
+                sampled: layout({ texture: { sampleType: 'unfilterable-float' } }),
+                writeOnly: layout({ storageTexture: { access: 'write-only', format: 'r32float' } }),
+                readWrite: layout({ storageTexture: { access: 'read-write', format: 'r32float' } }),
+            };
+            const group = name => device.createBindGroup({ layout: layouts[name], entries: [{ binding: 0, resource: texture.createView() }] });
+            async function validate(record) {
+                device.pushErrorScope('validation');
+                const encoder = device.createCommandEncoder();
+                record(encoder);
+                encoder.finish();
+                return (await device.popErrorScope()) ? 'error' : 'ok';
+            }
+
+            function render(attachment, ...groups) {
+                return validate(encoder => {
+                    const pass = encoder.beginRenderPass({ colorAttachments: [{ view: attachment.createView(), loadOp: 'clear', storeOp: 'store' }] });
+                    groups.forEach((name, index) => pass.setBindGroup(index, group(name)));
+                    pass.end();
+                });
+            }
+
+            // In a render pass, the bind groups are in the usage scope without a draw
+            const results = [await render(target, 'sampled', 'writeOnly'), await render(texture, 'sampled'), await render(target, 'writeOnly', 'writeOnly'), await render(target, 'writeOnly', 'readWrite')];
+
+            // In a compute pass, only the dispatches are checked, and a dispatch cannot write a texture through two bindings
+            const module = device.createShaderModule({ code: `
+                @group(0) @binding(0) var a: texture_storage_2d<r32float, write>;
+                @group(1) @binding(0) var b: texture_storage_2d<r32float, write>;
+                @compute @workgroup_size(1) fn main() { textureStore(a, vec2(0), vec4f()); textureStore(b, vec2(1), vec4f()); }` });
+            const pipeline = device.createComputePipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [layouts.writeOnly, layouts.writeOnly] }), compute: { module } });
+            for (const dispatch of [false, true]) {
+                results.push(await validate(encoder => {
+                    const pass = encoder.beginComputePass();
+                    pass.setPipeline(pipeline);
+                    pass.setBindGroup(0, group('writeOnly'));
+                    pass.setBindGroup(1, group('writeOnly'));
+                    if (dispatch) {
+                        pass.dispatchWorkgroups(1);
+                    }
+
+                    pass.end();
+                }));
+            }
+
+            document.title = results.join();
+            """);
+
+        Assert.Equal("error,error,ok,error,ok,error", result);
+    }
+
+    [Fact]
     public void RenderPass_ClearsTheAttachment()
     {
         var result = Run(CreateDevice + """
@@ -640,5 +698,47 @@ public sealed class WebGpuTests : IDisposable
 
         Assert.Equal("undefined,undefined,", disabled);
         Assert.Equal("object,", withoutBackend);
+    }
+
+    [Fact]
+    public void Render_WritesTheIntegerOutputsExactly()
+    {
+        var result = Run(CreateDevice + """
+            const storage = device.createTexture({ format: 'r32uint', dimension: '1d', size: [4, 1, 1], usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.STORAGE_BINDING });
+            device.queue.writeTexture({ texture: storage }, new Uint32Array([998277249, 16777217, 4294967295, 7]), { bytesPerRow: 16 }, [4, 1, 1]);
+            const module = device.createShaderModule({ code: `
+              @group(0) @binding(0) var t: texture_storage_1d<r32uint, read>;
+
+              struct Varyings {
+                @builtin(position) position: vec4f,
+                @location(0) @interpolate(flat) value: i32,
+              }
+
+              @vertex fn vs(@builtin(vertex_index) i: u32) -> Varyings {
+                var pos = array(vec2f(-1.0, 3.0), vec2f(3.0, -1.0), vec2f(-1.0, -1.0));
+                return Varyings(vec4f(pos[i], 0.0, 1.0), -16777217);
+              }
+
+              @fragment fn fs(v: Varyings) -> @location(0) vec4u {
+                return vec4u(textureLoad(t, u32(v.position.x)).x, bitcast<u32>(v.value), 0u, 0u);
+              }` });
+            const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba32uint' }] } });
+            const bindGroup = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: storage.createView() }] });
+            const target = device.createTexture({ format: 'rgba32uint', size: [4, 1], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+            const output = device.createBuffer({ size: 64, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }] });
+            pass.setPipeline(pipeline);
+            pass.setBindGroup(0, bindGroup);
+            pass.draw(3);
+            pass.end();
+            encoder.copyTextureToBuffer({ texture: target }, { buffer: output, bytesPerRow: 256 }, [4, 1]);
+            device.queue.submit([encoder.finish()]);
+            await output.mapAsync(GPUMapMode.READ);
+            const values = new Uint32Array(output.getMappedRange());
+            document.title = [values[0], values[4], values[8], values[12], new Int32Array(values.buffer)[1]].join();
+            """);
+
+        Assert.Equal("998277249,16777217,4294967295,7,-16777217", result);
     }
 }

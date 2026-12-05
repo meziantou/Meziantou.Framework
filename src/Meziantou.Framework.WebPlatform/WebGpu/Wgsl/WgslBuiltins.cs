@@ -74,6 +74,11 @@ internal sealed record WgslBuiltinResolution(WgslBuiltinCallTarget? Target, stri
 /// <summary>The table of the built-in functions, their overload resolution and their evaluation on constant values.</summary>
 internal static partial class WgslBuiltins
 {
+    // The stages are declared before the functions in this file: the static fields of a partial class are initialized in
+    // the textual order of each file, and the order of the files is unspecified
+    private static readonly WgslShaderStage[] FragmentAndCompute = [WgslShaderStage.Fragment, WgslShaderStage.Compute];
+    private static readonly WgslShaderStage[] FragmentOnly = [WgslShaderStage.Fragment];
+
     private static readonly Dictionary<string, WgslBuiltinFunction> Functions = CreateFunctions();
 
     public static bool IsBuiltinFunction(string name) => Functions.ContainsKey(name);

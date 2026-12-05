@@ -80,8 +80,7 @@ public static class YamlFuzzTargets
     ];
 
     /// <summary>
-    /// <see cref="Utf8YamlReader"/> reads the same nodes as the scanner-based parser (<see cref="Parser{TBuffer}"/>) from
-    /// every document that parser accepts. Its tokens, indicators and properties cover every byte that is not
+    /// The tokens, indicators and properties of <see cref="Utf8YamlReader"/> cover every byte that is not
     /// whitespace, a line break or a comment. Reading the input in parts gives the same tokens at the same positions,
     /// and <see cref="YamlDocument"/> holds the same nodes. A clone of a node holds the same nodes at the same positions.
     /// The fast paths of the common nodes read the same tokens, and report the same errors, as the general path.
@@ -119,20 +118,11 @@ public static class YamlFuzzTargets
             CheckPositions(document, utf8);
             CheckAliases(document);
         }
-
-        // The parser reads repeated byte order marks differently, see HasRepeatedByteOrderMark
-        var expected = ReadParserNodes(yaml);
-        if (expected.Error is null && !HasRepeatedByteOrderMark(yaml))
-        {
-            FuzzAssert.True(actual.Error is null, $"The reader rejects YAML that the parser accepts: {actual.Error}");
-            FuzzAssert.Equal(expected.Events, actual.Events, "The reader and the parser read different nodes");
-        }
     }
 
     /// <summary>
     /// The writer writes YAML that reads back as the same nodes: the read-only document of the input, written with its
-    /// styles, anchors and tags, gives the same values with the same types, and the scanner-based parser reads the
-    /// output the same way. Every scalar written as a string with the default style reads back as that string.
+    /// styles, anchors and tags, gives the same values with the same types. Every scalar written as a string with the default style reads back as that string.
     /// </summary>
     private static void Utf8Writer(ReadOnlySpan<byte> data)
     {
@@ -153,16 +143,6 @@ public static class YamlFuzzTargets
             using (var written = ParseWriterOutput(output))
             {
                 FuzzAssert.Equal(ReadTypedNodes(source), ReadTypedNodes(written), "The written YAML reads as other nodes");
-            }
-
-            // NEL, LS and PS are line breaks for the parser, like in YAML 1.1: the writer only writes them in the names of
-            // anchors, like the input
-            var text = Encoding.UTF8.GetString(output);
-            if (text.AsSpan().IndexOfAny('\u0085', '\u2028', '\u2029') < 0)
-            {
-                var parserNodes = ReadParserNodes(text);
-                FuzzAssert.True(parserNodes.Error is null, $"The parser rejects the written YAML: {parserNodes.Error}\n{text}");
-                FuzzAssert.Equal(parserNodes.Events, ReadUtf8ReaderNodes(output).Events, "The parser and the reader read the written YAML differently");
             }
 
             // Every scalar as a string, with the style the writer chooses, and comments wherever they can be written
@@ -1038,54 +1018,6 @@ public static class YamlFuzzTargets
         Next,
     }
 
-    // The nodes of the scanner-based parser, in the format of ReadUtf8ReaderNodes
-    private static ParserResult ReadParserNodes(string yaml)
-    {
-        var events = new List<string>();
-        try
-        {
-            var parser = new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml));
-            while (parser.MoveNext())
-            {
-                var current = parser.Current;
-                var properties = current is NodeEvent node ? (node.Anchor is null ? "" : " &" + node.Anchor) + (node.Tag is null ? "" : " !" + node.Tag) : "";
-                switch (current)
-                {
-                    case DocumentStart start:
-                        events.Add(start.IsImplicit ? "+DOC" : "+DOC ---");
-                        break;
-                    case DocumentEnd end:
-                        events.Add(end.IsImplicit ? "-DOC" : "-DOC ...");
-                        break;
-                    case MappingStart mapping:
-                        events.Add("+MAP" + (mapping.Style is YamlStyle.Flow ? " {}" : "") + properties);
-                        break;
-                    case MappingEnd:
-                        events.Add("-MAP");
-                        break;
-                    case SequenceStart sequence:
-                        events.Add("+SEQ" + (sequence.Style is YamlStyle.Flow ? " []" : "") + properties);
-                        break;
-                    case SequenceEnd:
-                        events.Add("-SEQ");
-                        break;
-                    case AnchorAlias alias:
-                        events.Add("=ALI *" + alias.Value);
-                        break;
-                    case Scalar scalar:
-                        events.Add("=VAL" + properties + " " + scalar.Style.ToString() + " " + EscapeValue(scalar.Value));
-                        break;
-                }
-            }
-        }
-        catch (YamlException ex)
-        {
-            return new ParserResult(string.Join('\n', events), ex.Message);
-        }
-
-        return new ParserResult(string.Join('\n', events), Error: null);
-    }
-
     private static ParserResult ReadUtf8ReaderNodes(byte[] utf8)
     {
         var events = new List<string>();
@@ -1203,11 +1135,6 @@ public static class YamlFuzzTargets
     {
         var yaml = FuzzText.Decode(data);
 
-        // The scanner-based parser: a capacity smaller than most tokens exercises the refills of the streaming buffer
-        var scanner = ReadEvents(new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml)));
-        var actual = ReadEvents(new Parser<LookAheadBuffer>(new LookAheadBuffer(new StringReader(yaml), capacity: 12)));
-        FuzzAssert.Equal(scanner, actual, "The string and streaming buffers produce different events");
-
         // Parser.CreateParser reads a StreamReader by blocks, with Utf8YamlReader. A stream that returns a few bytes per
         // read makes it continue in a new buffer at every position. The byte order mark is kept as a character, like the
         // string parser sees it.
@@ -1307,8 +1234,7 @@ public static class YamlFuzzTargets
 
     /// <summary>
     /// A byte order mark is a document prefix, which can repeat (YAML 1.2 §9.2). Utf8YamlReader reads the byte order marks
-    /// that follow each other at the start of a line as prefixes. The scanner-based parser reads an empty document for the
-    /// second one, or rejects it, which the grammar does not do.
+    /// that follow each other at the start of a line as prefixes.
     /// </summary>
     private static bool HasRepeatedByteOrderMark(string yaml)
     {

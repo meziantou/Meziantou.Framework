@@ -36,14 +36,6 @@ namespace Meziantou.Framework.Yaml
         void Emit(Meziantou.Framework.Yaml.Events.ParsingEvent @event);
     }
 
-    public interface ILookAheadBuffer
-    {
-        bool EndOfInput { get; }
-        void Cache(int length);
-        char Peek(int offset);
-        void Skip(int length);
-    }
-
     public interface IParser
     {
         Meziantou.Framework.Yaml.Events.ParsingEvent? Current { get; }
@@ -53,15 +45,6 @@ namespace Meziantou.Framework.Yaml
     public interface IYamlTypeInfoResolver
     {
         Meziantou.Framework.Yaml.YamlTypeInfo? GetTypeInfo(System.Type type, Meziantou.Framework.Yaml.YamlSerializerOptions options);
-    }
-
-    public class LookAheadBuffer : Meziantou.Framework.Yaml.ILookAheadBuffer
-    {
-        public bool EndOfInput { get => throw null; }
-        public LookAheadBuffer(System.IO.TextReader input, int capacity) { }
-        public void Cache(int length) { }
-        public char Peek(int offset) => throw null;
-        public void Skip(int length) { }
     }
 
     public readonly struct Mark
@@ -84,13 +67,6 @@ namespace Meziantou.Framework.Yaml
         public static Meziantou.Framework.Yaml.IParser CreateParser(System.IO.TextReader reader, int maxDepth, string? sourceName) => throw null;
     }
 
-    public class Parser<TBuffer> : Meziantou.Framework.Yaml.IParser where TBuffer : Meziantou.Framework.Yaml.ILookAheadBuffer
-    {
-        public Meziantou.Framework.Yaml.Events.ParsingEvent? Current { get => throw null; }
-        public Parser(TBuffer buffer, int maxDepth = 64, string? sourceName = null) { }
-        public bool MoveNext() => throw null;
-    }
-
     public sealed class ReflectionYamlTypeInfoResolver : Meziantou.Framework.Yaml.IYamlTypeInfoResolver
     {
         public static Meziantou.Framework.Yaml.ReflectionYamlTypeInfoResolver Default { get => throw null; }
@@ -105,15 +81,6 @@ namespace Meziantou.Framework.Yaml
         DoubleQuoted = 3,
         Literal = 4,
         Folded = 5,
-    }
-
-    public class Scanner<TBuffer> where TBuffer : Meziantou.Framework.Yaml.ILookAheadBuffer
-    {
-        public const int MaxBufferLength = 12;
-        public Meziantou.Framework.Yaml.Tokens.Token Current { get => throw null; }
-        public Meziantou.Framework.Yaml.Mark CurrentPosition { get => throw null; }
-        public Scanner(TBuffer buffer) { }
-        public bool MoveNext() => throw null;
     }
 
     public class SemanticErrorException : Meziantou.Framework.Yaml.YamlException
@@ -1554,121 +1521,6 @@ namespace Meziantou.Framework.Yaml.Syntax
 }
 namespace Meziantou.Framework.Yaml.Tokens
 {
-    public class Anchor : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public string Value { get => throw null; }
-        public Anchor(string value) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public Anchor(string value, Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-    }
-
-    public class AnchorAlias : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public string Value { get => throw null; }
-        public AnchorAlias(string value) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public AnchorAlias(string value, Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-    }
-
-    public class BlockEnd : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public BlockEnd() : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public BlockEnd(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-    }
-
-    public class BlockEntry : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public BlockEntry() : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public BlockEntry(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-    }
-
-    public class BlockMappingStart : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public BlockMappingStart() : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public BlockMappingStart(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-    }
-
-    public class BlockSequenceStart : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public BlockSequenceStart() : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public BlockSequenceStart(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-    }
-
-    public class DocumentEnd : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public DocumentEnd() : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public DocumentEnd(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-    }
-
-    public class DocumentStart : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public DocumentStart() : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public DocumentStart(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-    }
-
-    public class FlowEntry : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public FlowEntry() : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public FlowEntry(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-    }
-
-    public class FlowMappingEnd : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public FlowMappingEnd() : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public FlowMappingEnd(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-    }
-
-    public class FlowMappingStart : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public FlowMappingStart() : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public FlowMappingStart(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-    }
-
-    public class FlowSequenceEnd : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public FlowSequenceEnd() : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public FlowSequenceEnd(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-    }
-
-    public class FlowSequenceStart : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public FlowSequenceStart() : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public FlowSequenceStart(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-    }
-
-    public class Key : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public Key() : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public Key(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-    }
-
-    public class Scalar : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public Meziantou.Framework.Yaml.ScalarStyle Style { get => throw null; }
-        public string Value { get => throw null; }
-        public Scalar(string value) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public Scalar(string value, Meziantou.Framework.Yaml.ScalarStyle style) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public Scalar(string value, Meziantou.Framework.Yaml.ScalarStyle style, Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-    }
-
-    public class StreamEnd : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public StreamEnd() : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public StreamEnd(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-    }
-
-    public class StreamStart : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public StreamStart() : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public StreamStart(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-    }
-
-    public class Tag : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public string Handle { get => throw null; }
-        public string Suffix { get => throw null; }
-        public Tag(string handle, string suffix) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public Tag(string handle, string suffix, Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-    }
-
     public class TagDirective : Meziantou.Framework.Yaml.Tokens.Token
     {
         public string Handle { get => throw null; }
@@ -1685,12 +1537,6 @@ namespace Meziantou.Framework.Yaml.Tokens
         public Meziantou.Framework.Yaml.Mark End { get => throw null; }
         public Meziantou.Framework.Yaml.Mark Start { get => throw null; }
         protected Token(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) { }
-    }
-
-    public class Value : Meziantou.Framework.Yaml.Tokens.Token
-    {
-        public Value() : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
-        public Value(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) : base(default(Meziantou.Framework.Yaml.Mark), default(Meziantou.Framework.Yaml.Mark)) { }
     }
 
     public class VersionDirective : Meziantou.Framework.Yaml.Tokens.Token

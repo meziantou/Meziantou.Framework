@@ -137,8 +137,10 @@ public abstract class GpuPipelineBase : GpuObjectBase
             return $"The shaders use {immediateSize} bytes of immediate data, more than the maxImmediateSize limit.";
 
         var groups = new List<Dictionary<uint, GpuLayoutEntry>>();
-        foreach (var (resources, stage) in stages)
+        for (var stageIndex = 0; stageIndex < stages.Count; stageIndex++)
         {
+            var (resources, stage) = stages[stageIndex];
+            var entryPoint = entryPoints[stageIndex].EntryPoint;
             foreach (var resource in resources)
             {
                 if (resource.Group >= device.Limit(GpuLimit.MaxBindGroups))
@@ -149,13 +151,20 @@ public abstract class GpuPipelineBase : GpuObjectBase
                     groups.Add([]);
                 }
 
-                var entry = resource.ToDefaultEntry(stage);
+                var entry = resource.ToDefaultEntry(stage, entryPoint.SamplesTextureParameter || entryPoint.SampledTextures.Contains(resource.Variable));
                 if (groups[(int)resource.Group].TryGetValue(resource.Binding, out var existing))
                 {
-                    if (existing with { Visibility = 0, MinBindingSize = 0 } != entry with { Visibility = 0, MinBindingSize = 0 })
+                    // A texture is "float" when a stage samples it, and "unfilterable-float" in the other stages
+                    var sampleType = existing.SampleType;
+                    if (existing.SampleType != entry.SampleType && existing.SampleType is GpuTextureSampleType.Float or GpuTextureSampleType.UnfilterableFloat && entry.SampleType is GpuTextureSampleType.Float or GpuTextureSampleType.UnfilterableFloat)
+                    {
+                        sampleType = GpuTextureSampleType.Float;
+                    }
+
+                    if (existing with { Visibility = 0, MinBindingSize = 0, SampleType = sampleType } != entry with { Visibility = 0, MinBindingSize = 0, SampleType = sampleType })
                         return $"The binding {resource.Binding} of the group {resource.Group} has different types in the stages of the pipeline.";
 
-                    entry = existing with { Visibility = existing.Visibility | stage, MinBindingSize = Math.Max(existing.MinBindingSize, entry.MinBindingSize) };
+                    entry = existing with { Visibility = existing.Visibility | stage, MinBindingSize = Math.Max(existing.MinBindingSize, entry.MinBindingSize), SampleType = sampleType };
                 }
 
                 groups[(int)resource.Group][resource.Binding] = entry;
@@ -534,7 +543,7 @@ public sealed class GpuRenderPipeline : GpuPipelineBase
             return "The depth bias can only be used with the triangle topologies.";
 
         WritesDepth = info.HasDepth && state.DepthWriteEnabled == true;
-        WritesStencil = info.HasStencil && state.StencilWriteMask != 0 && (!IsReadOnly(state.StencilFront) || (descriptor.Primitive.CullMode != GpuCullMode.Back && !IsReadOnly(state.StencilBack)));
+        WritesStencil = info.HasStencil && state.StencilWriteMask != 0 && ((descriptor.Primitive.CullMode != GpuCullMode.Front && !IsReadOnly(state.StencilFront)) || (descriptor.Primitive.CullMode != GpuCullMode.Back && !IsReadOnly(state.StencilBack)));
         return null;
 
         static bool IsDefault(GpuStencilFaceState face) => face.Compare == GpuCompareFunction.Always && face.FailOp == GpuStencilOperation.Keep && face.DepthFailOp == GpuStencilOperation.Keep && face.PassOp == GpuStencilOperation.Keep;

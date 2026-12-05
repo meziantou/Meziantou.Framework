@@ -130,16 +130,18 @@ public sealed class GpuBuffer : GpuObjectBase
         if (_pendingMap is not null)
             return Reject(global, new DomException("The buffer already has a pending map.", "OperationError"), validationError: "The buffer already has a pending map.");
 
+        // The map is pending until the device timeline validates it: a failed validation rejects it in a task
+        // (https://gpuweb.github.io/gpuweb/#dom-gpubuffer-mapasync)
+        var pending = new TaskCompletionSource();
+        _pendingMap = pending;
         var rangeSize = size ?? (offset <= Size ? Size - offset : 0);
         var error = ValidateMap(mode, offset, size, rangeSize);
         if (error is not null)
-            return Reject(global, new DomException(error, "OperationError"), validationError: error);
+            return FailPendingMap(global, pending, new DomException(error, "OperationError"), validationError: error);
 
         if (Device.IsLost || !IsValid)
-            return Reject(global, new DomException("The device of the buffer is lost.", "OperationError"), validationError: null);
+            return FailPendingMap(global, pending, new DomException("The device of the buffer is lost.", "OperationError"), validationError: null);
 
-        var pending = new TaskCompletionSource();
-        _pendingMap = pending;
         global.QueueGlobalTask(() =>
         {
             if (_pendingMap != pending)
@@ -192,6 +194,25 @@ public sealed class GpuBuffer : GpuObjectBase
             return "The buffer does not have the MAP_WRITE usage.";
 
         return null;
+    }
+
+    private Task FailPendingMap(GlobalScope global, TaskCompletionSource pending, DomException exception, string? validationError)
+    {
+        if (validationError is not null)
+        {
+            Device.ValidationError(validationError);
+        }
+
+        global.QueueGlobalTask(() =>
+        {
+            if (_pendingMap == pending)
+            {
+                _pendingMap = null;
+            }
+
+            pending.TrySetException(exception);
+        });
+        return pending.Task;
     }
 
     private Task Reject(GlobalScope global, DomException exception, string? validationError)

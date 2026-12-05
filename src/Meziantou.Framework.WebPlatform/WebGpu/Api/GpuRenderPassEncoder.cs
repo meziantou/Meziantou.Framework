@@ -137,6 +137,10 @@ public sealed class GpuRenderPassEncoder : GpuRenderCommandsMixin
                     return $"The size of the resolveTarget of the color attachment {i} does not match the attachment.";
             }
 
+            // The content of a transient attachment is never loaded nor stored
+            if (IsTransient(view) && (attachment.LoadOp != GpuLoadOp.Clear || attachment.StoreOp != GpuStoreOp.Discard))
+                return $"The color attachment {i} is a transient attachment: its loadOp must be 'clear' and its storeOp 'discard'.";
+
             colorAttachments[i] = new GpuColorAttachment(view, depthSlice, resolveTarget, clearValues[i]!, attachment.LoadOp, attachment.StoreOp);
             UsageScope.Add(view, GpuInternalUsage.Attachment);
             Resources.Add(view.Texture);
@@ -174,6 +178,13 @@ public sealed class GpuRenderPassEncoder : GpuRenderCommandsMixin
 
             if (ValidateAspectOps(info.HasStencil, depthStencil.StencilReadOnly, depthStencil.StencilLoadOp, depthStencil.StencilStoreOp, "stencil") is { } stencilError)
                 return stencilError;
+
+            if (IsTransient(view)
+                && ((info.HasDepth && (depthStencil.DepthLoadOp != GpuLoadOp.Clear || depthStencil.DepthStoreOp != GpuStoreOp.Discard))
+                    || (info.HasStencil && (depthStencil.StencilLoadOp != GpuLoadOp.Clear || depthStencil.StencilStoreOp != GpuStoreOp.Discard))))
+            {
+                return "The depth-stencil attachment is a transient attachment: the load operations of its aspects must be 'clear' and their store operations 'discard'.";
+            }
 
             float depthClearValue = 0;
             if (info.HasDepth && depthStencil.DepthLoadOp == GpuLoadOp.Clear)
@@ -261,6 +272,8 @@ public sealed class GpuRenderPassEncoder : GpuRenderCommandsMixin
 
         return null;
     }
+
+    private static bool IsTransient(GpuTextureView view) => (view.Texture.Usage & GpuTextureUsage.TransientAttachment) != 0;
 
     private static string? ValidateAspectOps(bool hasAspect, bool readOnly, GpuLoadOp? loadOp, GpuStoreOp? storeOp, string aspect)
     {

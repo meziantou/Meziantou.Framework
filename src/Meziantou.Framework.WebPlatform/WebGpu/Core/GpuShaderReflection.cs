@@ -9,7 +9,9 @@ internal sealed record GpuShaderResource(uint Group, uint Binding, WgslVariableD
     public ulong MinBindingSize => (ulong)WgslLayout.SizeOf(Variable.StoreType!);
 
     /// <summary>The entry of the default layout of the pipeline for the variable (https://gpuweb.github.io/gpuweb/#default-pipeline-layout).</summary>
-    public GpuLayoutEntry ToDefaultEntry(uint visibility)
+    /// <param name="visibility">The stages that use the variable.</param>
+    /// <param name="usedWithSampler">Whether a texture built-in function uses the variable with a sampler: an f32 texture is then "float", and "unfilterable-float" otherwise.</param>
+    public GpuLayoutEntry ToDefaultEntry(uint visibility, bool usedWithSampler = true)
     {
         var type = Variable.StoreType!;
         switch (Variable.AddressSpace)
@@ -46,7 +48,7 @@ internal sealed record GpuShaderResource(uint Group, uint Binding, WgslVariableD
                     {
                         WgslScalarKind.I32 => GpuTextureSampleType.Sint,
                         WgslScalarKind.U32 => GpuTextureSampleType.Uint,
-                        _ => multisampled ? GpuTextureSampleType.UnfilterableFloat : GpuTextureSampleType.Float,
+                        _ => !multisampled && usedWithSampler ? GpuTextureSampleType.Float : GpuTextureSampleType.UnfilterableFloat,
                     };
                 return new GpuLayoutEntry(Binding, visibility, GpuBindingKind.SampledTexture, SampleType: sampleType, ViewDimension: ToViewDimension(texture.Dimension), Multisampled: multisampled);
             }

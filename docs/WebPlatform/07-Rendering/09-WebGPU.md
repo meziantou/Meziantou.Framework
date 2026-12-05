@@ -75,8 +75,9 @@ to remove the API: `navigator.gpu` and the `GPU*` interfaces are not exposed, an
 
 - The whole API of the specification, in the windows and in the workers: the validation and its errors (error scopes,
   `uncapturederror` events), the loss of the devices, the mapping of the buffers (`mapAsync()`, `getMappedRange()`), the
-  copies, `writeBuffer()` and `writeTexture()`, the render bundles, the indirect draws and dispatches, and the occlusion
-  and timestamp queries.
+  copies, `writeBuffer()` and `writeTexture()`, the render bundles, the indirect draws and dispatches, the occlusion
+  and timestamp queries, and the transient attachments (`TRANSIENT_ATTACHMENT`). The adapter has the default limits of
+  the specification, except `maxColorAttachmentBytesPerSample`, which is 64: 8 color attachments of 8 bytes.
 - The immediate data: `setImmediates()` sets the bytes that the `var<immediate>` variable of the shaders reads (the
   `immediate_address_space` language feature of WGSL), up to the `maxImmediateSize` limit (64 bytes). A draw or a
   dispatch is an error when a byte of the variable that the shaders use is not set, except for the padding of its
@@ -111,5 +112,8 @@ The [WPT coverage](../10-WptCoverage/webgpu.md) gives the results of the WebGPU 
   data and small canvases, not the animations of large canvases.
 - The ASTC compressed formats, the subgroups and the features `texture-compression-astc`,
   `texture-compression-astc-sliced-3d`, `subgroups` and `atomic-vec2u-min-max` are not supported.
+- The WGSL language features `texture_and_sampler_let`, `subgroup_id`, `subgroup_uniformity`, `swizzle_assignment`,
+  `linear_indexing`, `fragment_depth`, `buffer_view` and `unrestricted_aliasing` are not supported:
+  `navigator.gpu.wgslLanguageFeatures` does not list them, and a `requires` directive that names one is an error.
 - The precision of the floating-point operations is the one of .NET: the results of the transcendental functions may
   differ in the last bits from a GPU, within the accuracy that WGSL allows.

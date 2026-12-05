@@ -165,6 +165,12 @@ internal sealed class WgslFunctionDeclaration : WgslDeclaration
     /// <summary>The module-scope textures and samplers used together by the texture built-in functions of the function and the functions it calls.</summary>
     public HashSet<(WgslVariableDeclaration Texture, WgslVariableDeclaration Sampler)> TextureSamplerPairs { get; } = [];
 
+    /// <summary>The module-scope textures used with a sampler by the texture built-in functions of the function and the functions it calls.</summary>
+    public HashSet<WgslVariableDeclaration> SampledTextures { get; } = [];
+
+    /// <summary>Whether the function, or a function it calls, uses a texture that is not a module-scope variable (a parameter) with a sampler.</summary>
+    public bool SamplesTextureParameter { get; set; }
+
     /// <summary>The functions called by the function (directly).</summary>
     public HashSet<WgslFunctionDeclaration> Callees { get; } = [];
 

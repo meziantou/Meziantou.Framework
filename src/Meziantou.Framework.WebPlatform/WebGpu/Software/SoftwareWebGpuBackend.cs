@@ -49,7 +49,16 @@ internal sealed class SoftwareGpuAdapter(SoftwareWebGpuBackend backend) : GpuBac
 
     public override IReadOnlyList<GpuFeatureName> Features => SupportedFeatures;
 
-    public override ulong[] Limits { get; } = [.. GpuLimits.Defaults];
+    public override ulong[] Limits { get; } = CreateLimits();
+
+    private static ulong[] CreateLimits()
+    {
+        ulong[] limits = [.. GpuLimits.Defaults];
+
+        // The renderer has no tile memory: 8 color attachments of 8 bytes per sample fit, as on most GPUs
+        limits[(int)GpuLimit.MaxColorAttachmentBytesPerSample] = 64;
+        return limits;
+    }
 
     public override GpuBackendAdapterInfo Info { get; } = new("meziantou", "software", "", "Meziantou.Framework.WebPlatform software renderer", IsFallbackAdapter: true);
 

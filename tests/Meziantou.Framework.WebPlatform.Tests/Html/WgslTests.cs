@@ -83,6 +83,7 @@ public sealed class WgslTests
     [InlineData("var<private> unused: array<u32, 100000>; var<private> a: array<u32, 2048>; @compute @workgroup_size(1) fn main() { a[0] = 1u; }")]
     [InlineData("requires immediate_address_space; struct S { a: u32, b: mat2x2f } var<immediate> data: S; @compute @workgroup_size(1) fn main() { let p: ptr<immediate, S> = &data; _ = (*p).b; }")]
     [InlineData("var<immediate> a: u32; var<immediate> b: u32; @compute @workgroup_size(1) fn main_a() { _ = a; } @compute @workgroup_size(1) fn main_b() { _ = b; }")]
+    [InlineData("enable dual_source_blending; struct S { @location(0) @blend_src(0) a: vec4f, @location(0) @blend_src(1) b: vec4f }")]
     public void Compile_Valid(string source)
     {
         CompileOk(source);
@@ -167,6 +168,9 @@ public sealed class WgslTests
     [InlineData("var<immediate> data: u32; fn f() { *(&data) = 1u; }", "")]
     [InlineData("fn f() { var<immediate> data: u32; }", "function address space")]
     [InlineData("var<immediate> a: u32; var<immediate> b: u32; fn read_b() -> u32 { return b; } @compute @workgroup_size(1) fn main() { _ = a + read_b(); }", "immediate variables 'a' and 'b'")]
+    [InlineData("@diagnostic(off, derivative_uniformity) @diagnostic(warning, derivative_uniformity) fn f() { }", "duplicate diagnostic attributes")]
+    [InlineData("enable dual_source_blending; struct S { @location(0) @blend_src(0) a: vec4f, @location(0) @blend_src(1) b: vec4f, @location(1) c: vec4f }", "")]
+    [InlineData("enable dual_source_blending; struct S { @location(0) @blend_src(0) a: vec4f, @location(0) @blend_src(1) b: vec4i }", "")]
     public void Compile_Invalid(string source, string expectedMessage)
     {
         var error = CompileError(source);
@@ -444,6 +448,24 @@ public sealed class WgslTests
         return data;
     }
 
+    [Fact]
+    public void Execute_BitcastsTheF16VectorsToThemselves()
+    {
+        // The bitcast to the same type keeps the infinite component and the other ones
+        var data = Execute("""
+            enable f16;
+            @group(0) @binding(0) var<storage, read_write> out: array<f32>;
+
+            @compute @workgroup_size(1)
+            fn main() {
+                let infinity = f16(1) / f16(out[1]);
+                let v = bitcast<vec4<f16>>(vec4<f16>(infinity, 1, 2, 3));
+                out[0] = f32(v.y + v.z + v.w);
+            }
+            """, 8);
+        Assert.Equal(6f, BitConverter.ToSingle(data, 0));
+    }
+
     [Theory]
     [InlineData("out[0] = 1.5 + out[1];", 1.5f)]
     [InlineData("let m = mat2x2f(1, 2, 3, 4); out[0] = (m * vec2f(1, 1)).y;", 6f)]
@@ -467,6 +489,7 @@ public sealed class WgslTests
     [InlineData("let v = vec4f(1, 2, 3, 4); let i = u32(out[1]) + 2u; out[0] = v[i] + v.wzyx.x;", 7f)]
     [InlineData("out[0] = determinant(mat2x2f(out[1] + 1, 2, 3, 4));", -2f)]
     [InlineData("out[100] = 1; out[0] = out[100];", 0f)]
+    [InlineData("var a = vec3f(1, 2, out[1] + 3); let p = &a; let b = p.zy; out[0] = b.x * 10 + (&a).yx.x;", 32f)]
     public void Execute_ComputesTheValue(string body, float expected)
     {
         var source = $$"""

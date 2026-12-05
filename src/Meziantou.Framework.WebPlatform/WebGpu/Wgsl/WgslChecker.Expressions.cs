@@ -981,9 +981,17 @@ internal sealed partial class WgslChecker
     {
         var textureIndex = Array.FindIndex(argumentTypes, static type => type is WgslTextureType);
         var samplerIndex = Array.FindIndex(argumentTypes, static type => type is WgslSamplerType);
-        if (_function is not null && textureIndex >= 0 && samplerIndex >= 0
-            && Unparenthesize(call.Arguments[textureIndex]) is WgslIdentifierExpression { Resolved: WgslVariableDeclaration texture }
-            && Unparenthesize(call.Arguments[samplerIndex]) is WgslIdentifierExpression { Resolved: WgslVariableDeclaration sampler })
+        if (_function is null || textureIndex < 0 || samplerIndex < 0)
+            return;
+
+        if (Unparenthesize(call.Arguments[textureIndex]) is not WgslIdentifierExpression { Resolved: WgslVariableDeclaration texture })
+        {
+            _function.SamplesTextureParameter = true;
+            return;
+        }
+
+        _function.SampledTextures.Add(texture);
+        if (Unparenthesize(call.Arguments[samplerIndex]) is WgslIdentifierExpression { Resolved: WgslVariableDeclaration sampler })
         {
             _function.TextureSamplerPairs.Add((texture, sampler));
         }

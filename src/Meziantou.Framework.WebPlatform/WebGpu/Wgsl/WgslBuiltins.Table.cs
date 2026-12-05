@@ -282,7 +282,7 @@ internal static partial class WgslBuiltins
                 return new WgslCompositeConst(resultType, [fract, whole]);
             };
 
-            var ldexp = Add(new WgslBuiltinFunction { Name = "ldexp" }, O(WgslScalarSet.Float, "T", "T", "I"));
+            var ldexp = Add(new WgslBuiltinFunction { Name = "ldexp", IsComponentWise = true }, O(WgslScalarSet.Float, "T", "T", "I"));
             ldexp.Evaluate = (arguments, target) => WgslConstEvaluator.Map2(arguments[0], arguments[1], target.ReturnType!, (fraction, exponent) =>
             {
                 var bias = fraction.Type.Kind switch

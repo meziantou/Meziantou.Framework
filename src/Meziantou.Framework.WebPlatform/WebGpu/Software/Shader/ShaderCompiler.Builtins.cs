@@ -51,7 +51,8 @@ internal sealed partial class ShaderCompiler
                 return CompileBinary(WgslBinaryOperator.Divide, value, length, resultType!, shortCircuit: false);
             }
 
-            case "bitcast" when !UsesHalf(call.Arguments[0].Type!) && !UsesHalf(resultType!):
+            // A bitcast keeps the bits: f16 values are converted, except to the same type, which keeps the infinities and the NaNs
+            case "bitcast" when (!UsesHalf(call.Arguments[0].Type!) && !UsesHalf(resultType!)) || ValueType(call.Arguments[0].Type!).Equals(resultType):
             {
                 var value = CompileValue(call.Arguments[0]);
                 return value with { Type = resultType! };
@@ -71,7 +72,9 @@ internal sealed partial class ShaderCompiler
         return CompileEvaluation(target, arguments);
     }
 
-    private static bool UsesHalf(WgslType type) => (type is WgslReferenceType reference ? reference.StoreType : type).ScalarType?.Kind == WgslScalarKind.F16;
+    private static bool UsesHalf(WgslType type) => ValueType(type).ScalarType?.Kind == WgslScalarKind.F16;
+
+    private static WgslType ValueType(WgslType type) => type is WgslReferenceType reference ? reference.StoreType : type;
 
     /// <summary>The functions whose native implementation applies to each component, with parameters of the type of the result.</summary>
     private static bool IsComponentWise(WgslBuiltinFunction function, WgslBuiltinCallTarget target, int argumentCount)
@@ -198,7 +201,8 @@ internal sealed partial class ShaderCompiler
                 }
                 catch (Exception ex) when (ex is WgslConstEvalException or ArithmeticException or ArgumentException)
                 {
-                    output = new uint[count];
+                    // A component that cannot be represented must not change the others: they are evaluated one by one
+                    output = target.Function.IsComponentWise && count > 1 ? EvaluateComponents(evaluate, target, values, count) : new uint[count];
                 }
 
                 for (var c = 0; c < count && c < output.Length; c++)
@@ -207,6 +211,38 @@ internal sealed partial class ShaderCompiler
                 }
             }
         });
+    }
+
+    /// <summary>Evaluates a component-wise built-in function on each component of the vector arguments; a component that cannot be represented is zero.</summary>
+    private static uint[] EvaluateComponents(Func<WgslConst[], WgslBuiltinCallTarget, WgslConst> evaluate, WgslBuiltinCallTarget target, WgslConst[] values, int count)
+    {
+        var output = new uint[count];
+        var scalarTarget = new WgslBuiltinCallTarget
+        {
+            Function = target.Function,
+            ParameterTypes = Array.ConvertAll(target.ParameterTypes, type => (WgslType)type.ScalarType!),
+            ReturnType = target.ReturnType!.ScalarType,
+        };
+
+        var scalars = new WgslConst[values.Length];
+        for (var c = 0; c < count; c++)
+        {
+            for (var i = 0; i < values.Length; i++)
+            {
+                scalars[i] = values[i] is WgslCompositeConst composite ? composite.Elements[c] : values[i];
+            }
+
+            try
+            {
+                output[c] = evaluate(scalars, scalarTarget).ToComponents()[0];
+            }
+            catch (Exception ex) when (ex is WgslConstEvalException or ArithmeticException or ArgumentException)
+            {
+                output[c] = 0;
+            }
+        }
+
+        return output;
     }
 
     private ShaderValue CompileSelect(WgslCallExpression call, WgslType resultType)

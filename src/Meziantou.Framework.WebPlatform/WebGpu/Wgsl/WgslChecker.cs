@@ -270,6 +270,30 @@ internal sealed partial class WgslChecker
 
         WgslLayout.ComputeStructLayout(type, this, _diagnostics);
         declaration.Type = type;
+        CheckBlendSourceMembers(declaration, type);
+    }
+
+    /// <summary>
+    /// A structure with <c>@blend_src</c> has exactly two members with a location: <c>@location(0) @blend_src(0)</c> and
+    /// <c>@location(0) @blend_src(1)</c>, of the same type (https://gpuweb.github.io/gpuweb/wgsl/#blend-src-attr).
+    /// </summary>
+    private void CheckBlendSourceMembers(WgslStructDeclaration declaration, WgslStructType type)
+    {
+        var withBlendSource = type.Members.FindAll(member => member.BlendSource is not null);
+        if (withBlendSource.Count == 0)
+            return;
+
+        var withLocation = type.Members.FindAll(member => member.Location is not null);
+        if (withBlendSource.Count != 2
+            || withLocation.Count != 2
+            || !withBlendSource.TrueForAll(member => member.Location == 0)
+            || withBlendSource[0].BlendSource == withBlendSource[1].BlendSource
+            || withBlendSource[0].BlendSource is not (0 or 1)
+            || withBlendSource[1].BlendSource is not (0 or 1)
+            || withBlendSource[0].Type != withBlendSource[1].Type)
+        {
+            _diagnostics.Fail(declaration.NameOffset, declaration.Name.Length, "a structure with @blend_src must have exactly two members with a location: @location(0) @blend_src(0) and @location(0) @blend_src(1), of the same type");
+        }
     }
 
     private void ApplyMemberAttributes(WgslStructMember member, WgslStructMemberDeclaration declaration)
@@ -1289,6 +1313,8 @@ internal sealed partial class WgslChecker
             function.TransitiveGlobals.UnionWith(callee.TransitiveGlobals);
             function.TransitiveBuiltins.UnionWith(callee.TransitiveBuiltins);
             function.TextureSamplerPairs.UnionWith(callee.TextureSamplerPairs);
+            function.SampledTextures.UnionWith(callee.SampledTextures);
+            function.SamplesTextureParameter |= callee.SamplesTextureParameter;
         }
     }
 }

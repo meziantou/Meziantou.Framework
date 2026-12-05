@@ -350,6 +350,7 @@ internal sealed class WgslParser
     private List<WgslAttribute> ParseAttributes()
     {
         var attributes = new List<WgslAttribute>();
+        HashSet<string>? diagnosticRules = null;
         while (Current.Is("@"))
         {
             var start = Current.Offset;
@@ -361,6 +362,13 @@ internal sealed class WgslParser
             if (name.Text == "diagnostic")
             {
                 var control = ParseDiagnosticControl(start);
+
+                // The diagnostic attributes of a syntactic form must have different rules
+                diagnosticRules ??= new HashSet<string>(StringComparer.Ordinal);
+                if (!diagnosticRules.Add(control.Rule))
+                {
+                    _diagnostics.Fail(control.Offset, control.Length, $"duplicate diagnostic attributes for the rule '{control.Rule}'");
+                }
 
                 // The diagnostic control is represented by two identifier arguments
                 attribute.Arguments.Add(new WgslIdentifierExpression { Name = control.Severity.ToString().ToLowerInvariant(), Offset = control.Offset, Length = control.Length });

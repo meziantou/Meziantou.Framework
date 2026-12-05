@@ -45,6 +45,9 @@ internal sealed class WgslBuiltinFunction
     /// <summary>The evaluation of a call whose arguments are constant; null for the functions that only run in a shader.</summary>
     public Func<WgslConst[], WgslBuiltinCallTarget, WgslConst>? Evaluate { get; set; }
 
+    /// <summary>Whether each component of the result depends only on the same component of the arguments (the scalars apply to all the components).</summary>
+    public bool IsComponentWise { get; set; }
+
     /// <summary>A function whose result may be ignored (the atomics): it is not @must_use.</summary>
     public bool IsCallStatementAllowed { get; init; }
 
@@ -457,8 +460,11 @@ internal static partial class WgslBuiltins
     internal static WgslScalarType ElementOf(WgslType type) => type.ScalarType!;
 
     /// <summary>A component-wise evaluation of a function with one argument.</summary>
-    private static Func<WgslConst[], WgslBuiltinCallTarget, WgslConst> ComponentWise1(WgslBuiltinFunction function) => (arguments, target) =>
-        WgslConstEvaluator.Map(arguments[0], target.ReturnType!, x => Apply1(function, x, target));
+    private static Func<WgslConst[], WgslBuiltinCallTarget, WgslConst> ComponentWise1(WgslBuiltinFunction function)
+    {
+        function.IsComponentWise = true;
+        return (arguments, target) => WgslConstEvaluator.Map(arguments[0], target.ReturnType!, x => Apply1(function, x, target));
+    }
 
     private static WgslScalarConst Apply1(WgslBuiltinFunction function, WgslScalarConst x, WgslBuiltinCallTarget target)
     {
@@ -472,8 +478,10 @@ internal static partial class WgslBuiltins
         throw new WgslConstEvalException($"'{function.Name}' cannot be evaluated");
     }
 
-    private static Func<WgslConst[], WgslBuiltinCallTarget, WgslConst> ComponentWise2(WgslBuiltinFunction function) => (arguments, target) =>
-        WgslConstEvaluator.Map2(arguments[0], arguments[1], target.ReturnType!, (x, y) =>
+    private static Func<WgslConst[], WgslBuiltinCallTarget, WgslConst> ComponentWise2(WgslBuiltinFunction function)
+    {
+        function.IsComponentWise = true;
+        return (arguments, target) => WgslConstEvaluator.Map2(arguments[0], arguments[1], target.ReturnType!, (x, y) =>
         {
             var type = ElementOf(target.ReturnType!);
             if (type.IsFloat && function.Float2 is { } f)
@@ -484,8 +492,15 @@ internal static partial class WgslBuiltins
 
             throw new WgslConstEvalException($"'{function.Name}' cannot be evaluated");
         });
+    }
 
-    private static Func<WgslConst[], WgslBuiltinCallTarget, WgslConst> ComponentWise3(WgslBuiltinFunction function) => (arguments, target) =>
+    private static Func<WgslConst[], WgslBuiltinCallTarget, WgslConst> ComponentWise3(WgslBuiltinFunction function)
+    {
+        function.IsComponentWise = true;
+        return ComponentWise3Core(function);
+    }
+
+    private static Func<WgslConst[], WgslBuiltinCallTarget, WgslConst> ComponentWise3Core(WgslBuiltinFunction function) => (arguments, target) =>
     {
         var type = ElementOf(target.ReturnType!);
         var result = target.ReturnType!;

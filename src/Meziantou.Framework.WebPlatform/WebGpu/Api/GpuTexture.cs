@@ -289,8 +289,20 @@ public sealed class GpuTexture : GpuObjectBase
         if ((usage & ~0x3Fu) != 0)
             return $"The usage of the texture (0x{usage:X}) contains unknown flags.";
 
-        if ((usage & GpuTextureUsage.TransientAttachment) != 0 && usage != (GpuTextureUsage.TransientAttachment | GpuTextureUsage.RenderAttachment))
-            return "A transient attachment can only have the RENDER_ATTACHMENT usage.";
+        if ((usage & GpuTextureUsage.TransientAttachment) != 0)
+        {
+            if (usage != (GpuTextureUsage.TransientAttachment | GpuTextureUsage.RenderAttachment))
+                return "A transient attachment can only have the RENDER_ATTACHMENT usage.";
+
+            if (descriptor.Dimension != GpuTextureDimension.TwoD)
+                return "A transient attachment must be a 2D texture.";
+
+            if (size.DepthOrArrayLayers != 1 || descriptor.MipLevelCount != 1)
+                return "A transient attachment must have one array layer and one mip level.";
+
+            if (descriptor.ViewFormats.Count != 0)
+                return "A transient attachment cannot have view formats.";
+        }
 
         if ((usage & GpuTextureUsage.RenderAttachment) != 0)
         {

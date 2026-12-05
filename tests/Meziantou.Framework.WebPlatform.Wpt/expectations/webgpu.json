@@ -60,73 +60,7 @@
     "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,buffers,map:mapAsync,mapState:*": {
-    "total": 96,
-    "failures": {
-      ":usageType=\"invalid\";mapModeType=\"READ\";beforeUnmap=false;beforeDestroy=false;afterUnmap=false;afterDestroy=false": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"READ\";beforeUnmap=false;beforeDestroy=false;afterUnmap=false;afterDestroy=true": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"READ\";beforeUnmap=false;beforeDestroy=false;afterUnmap=true;afterDestroy=false": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"READ\";beforeUnmap=false;beforeDestroy=false;afterUnmap=true;afterDestroy=true": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"READ\";beforeUnmap=false;beforeDestroy=true;afterUnmap=false;afterDestroy=false": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"READ\";beforeUnmap=false;beforeDestroy=true;afterUnmap=false;afterDestroy=true": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"READ\";beforeUnmap=false;beforeDestroy=true;afterUnmap=true;afterDestroy=false": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"READ\";beforeUnmap=false;beforeDestroy=true;afterUnmap=true;afterDestroy=true": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"READ\";beforeUnmap=true;beforeDestroy=false;afterUnmap=false;afterDestroy=false": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"READ\";beforeUnmap=true;beforeDestroy=false;afterUnmap=false;afterDestroy=true": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"READ\";beforeUnmap=true;beforeDestroy=false;afterUnmap=true;afterDestroy=false": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"READ\";beforeUnmap=true;beforeDestroy=false;afterUnmap=true;afterDestroy=true": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"READ\";beforeUnmap=true;beforeDestroy=true;afterUnmap=false;afterDestroy=false": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"READ\";beforeUnmap=true;beforeDestroy=true;afterUnmap=false;afterDestroy=true": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"READ\";beforeUnmap=true;beforeDestroy=true;afterUnmap=true;afterDestroy=false": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"READ\";beforeUnmap=true;beforeDestroy=true;afterUnmap=true;afterDestroy=true": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"WRITE\";beforeUnmap=false;beforeDestroy=false;afterUnmap=false;afterDestroy=false": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"WRITE\";beforeUnmap=false;beforeDestroy=false;afterUnmap=false;afterDestroy=true": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"WRITE\";beforeUnmap=false;beforeDestroy=false;afterUnmap=true;afterDestroy=false": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"WRITE\";beforeUnmap=false;beforeDestroy=false;afterUnmap=true;afterDestroy=true": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"WRITE\";beforeUnmap=false;beforeDestroy=true;afterUnmap=false;afterDestroy=false": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"WRITE\";beforeUnmap=false;beforeDestroy=true;afterUnmap=false;afterDestroy=true": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"WRITE\";beforeUnmap=false;beforeDestroy=true;afterUnmap=true;afterDestroy=false": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"WRITE\";beforeUnmap=false;beforeDestroy=true;afterUnmap=true;afterDestroy=true": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"WRITE\";beforeUnmap=true;beforeDestroy=false;afterUnmap=false;afterDestroy=false": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"WRITE\";beforeUnmap=true;beforeDestroy=false;afterUnmap=false;afterDestroy=true": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"WRITE\";beforeUnmap=true;beforeDestroy=false;afterUnmap=true;afterDestroy=false": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"WRITE\";beforeUnmap=true;beforeDestroy=false;afterUnmap=true;afterDestroy=true": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"WRITE\";beforeUnmap=true;beforeDestroy=true;afterUnmap=false;afterDestroy=false": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"WRITE\";beforeUnmap=true;beforeDestroy=true;afterUnmap=false;afterDestroy=true": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"WRITE\";beforeUnmap=true;beforeDestroy=true;afterUnmap=true;afterDestroy=false": "FAIL",
-      ":usageType=\"invalid\";mapModeType=\"WRITE\";beforeUnmap=true;beforeDestroy=true;afterUnmap=true;afterDestroy=true": "FAIL",
-      ":usageType=\"read\";mapModeType=\"WRITE\";beforeUnmap=false;beforeDestroy=false;afterUnmap=false;afterDestroy=false": "FAIL",
-      ":usageType=\"read\";mapModeType=\"WRITE\";beforeUnmap=false;beforeDestroy=false;afterUnmap=false;afterDestroy=true": "FAIL",
-      ":usageType=\"read\";mapModeType=\"WRITE\";beforeUnmap=false;beforeDestroy=false;afterUnmap=true;afterDestroy=false": "FAIL",
-      ":usageType=\"read\";mapModeType=\"WRITE\";beforeUnmap=false;beforeDestroy=false;afterUnmap=true;afterDestroy=true": "FAIL",
-      ":usageType=\"read\";mapModeType=\"WRITE\";beforeUnmap=false;beforeDestroy=true;afterUnmap=false;afterDestroy=false": "FAIL",
-      ":usageType=\"read\";mapModeType=\"WRITE\";beforeUnmap=false;beforeDestroy=true;afterUnmap=false;afterDestroy=true": "FAIL",
-      ":usageType=\"read\";mapModeType=\"WRITE\";beforeUnmap=false;beforeDestroy=true;afterUnmap=true;afterDestroy=false": "FAIL",
-      ":usageType=\"read\";mapModeType=\"WRITE\";beforeUnmap=false;beforeDestroy=true;afterUnmap=true;afterDestroy=true": "FAIL",
-      ":usageType=\"read\";mapModeType=\"WRITE\";beforeUnmap=true;beforeDestroy=false;afterUnmap=false;afterDestroy=false": "FAIL",
-      ":usageType=\"read\";mapModeType=\"WRITE\";beforeUnmap=true;beforeDestroy=false;afterUnmap=false;afterDestroy=true": "FAIL",
-      ":usageType=\"read\";mapModeType=\"WRITE\";beforeUnmap=true;beforeDestroy=false;afterUnmap=true;afterDestroy=false": "FAIL",
-      ":usageType=\"read\";mapModeType=\"WRITE\";beforeUnmap=true;beforeDestroy=false;afterUnmap=true;afterDestroy=true": "FAIL",
-      ":usageType=\"read\";mapModeType=\"WRITE\";beforeUnmap=true;beforeDestroy=true;afterUnmap=false;afterDestroy=false": "FAIL",
-      ":usageType=\"read\";mapModeType=\"WRITE\";beforeUnmap=true;beforeDestroy=true;afterUnmap=false;afterDestroy=true": "FAIL",
-      ":usageType=\"read\";mapModeType=\"WRITE\";beforeUnmap=true;beforeDestroy=true;afterUnmap=true;afterDestroy=false": "FAIL",
-      ":usageType=\"read\";mapModeType=\"WRITE\";beforeUnmap=true;beforeDestroy=true;afterUnmap=true;afterDestroy=true": "FAIL",
-      ":usageType=\"write\";mapModeType=\"READ\";beforeUnmap=false;beforeDestroy=false;afterUnmap=false;afterDestroy=false": "FAIL",
-      ":usageType=\"write\";mapModeType=\"READ\";beforeUnmap=false;beforeDestroy=false;afterUnmap=false;afterDestroy=true": "FAIL",
-      ":usageType=\"write\";mapModeType=\"READ\";beforeUnmap=false;beforeDestroy=false;afterUnmap=true;afterDestroy=false": "FAIL",
-      ":usageType=\"write\";mapModeType=\"READ\";beforeUnmap=false;beforeDestroy=false;afterUnmap=true;afterDestroy=true": "FAIL",
-      ":usageType=\"write\";mapModeType=\"READ\";beforeUnmap=false;beforeDestroy=true;afterUnmap=false;afterDestroy=false": "FAIL",
-      ":usageType=\"write\";mapModeType=\"READ\";beforeUnmap=false;beforeDestroy=true;afterUnmap=false;afterDestroy=true": "FAIL",
-      ":usageType=\"write\";mapModeType=\"READ\";beforeUnmap=false;beforeDestroy=true;afterUnmap=true;afterDestroy=false": "FAIL",
-      ":usageType=\"write\";mapModeType=\"READ\";beforeUnmap=false;beforeDestroy=true;afterUnmap=true;afterDestroy=true": "FAIL",
-      ":usageType=\"write\";mapModeType=\"READ\";beforeUnmap=true;beforeDestroy=false;afterUnmap=false;afterDestroy=false": "FAIL",
-      ":usageType=\"write\";mapModeType=\"READ\";beforeUnmap=true;beforeDestroy=false;afterUnmap=false;afterDestroy=true": "FAIL",
-      ":usageType=\"write\";mapModeType=\"READ\";beforeUnmap=true;beforeDestroy=false;afterUnmap=true;afterDestroy=false": "FAIL",
-      ":usageType=\"write\";mapModeType=\"READ\";beforeUnmap=true;beforeDestroy=false;afterUnmap=true;afterDestroy=true": "FAIL",
-      ":usageType=\"write\";mapModeType=\"READ\";beforeUnmap=true;beforeDestroy=true;afterUnmap=false;afterDestroy=false": "FAIL",
-      ":usageType=\"write\";mapModeType=\"READ\";beforeUnmap=true;beforeDestroy=true;afterUnmap=false;afterDestroy=true": "FAIL",
-      ":usageType=\"write\";mapModeType=\"READ\";beforeUnmap=true;beforeDestroy=true;afterUnmap=true;afterDestroy=false": "FAIL",
-      ":usageType=\"write\";mapModeType=\"READ\";beforeUnmap=true;beforeDestroy=true;afterUnmap=true;afterDestroy=true": "FAIL"
-    }
+    "total": 96
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,buffers,map:mapAsync,read,typedArrayAccess:*": {
     "total": 9
@@ -408,23 +342,7 @@
     "total": 47
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,memory_sync,texture,readonly_depth_stencil:sampling_while_testing:*": {
-    "total": 16,
-    "failures": {
-      ":format=\"depth16unorm\";depthReadOnly=false;stencilReadOnly=\"_undef_\"": "FAIL",
-      ":format=\"depth16unorm\";depthReadOnly=true;stencilReadOnly=\"_undef_\"": "FAIL",
-      ":format=\"depth24plus\";depthReadOnly=false;stencilReadOnly=\"_undef_\"": "FAIL",
-      ":format=\"depth24plus\";depthReadOnly=true;stencilReadOnly=\"_undef_\"": "FAIL",
-      ":format=\"depth24plus-stencil8\";depthReadOnly=false;stencilReadOnly=false": "FAIL",
-      ":format=\"depth24plus-stencil8\";depthReadOnly=false;stencilReadOnly=true": "FAIL",
-      ":format=\"depth24plus-stencil8\";depthReadOnly=true;stencilReadOnly=false": "FAIL",
-      ":format=\"depth24plus-stencil8\";depthReadOnly=true;stencilReadOnly=true": "FAIL",
-      ":format=\"depth32float\";depthReadOnly=false;stencilReadOnly=\"_undef_\"": "FAIL",
-      ":format=\"depth32float\";depthReadOnly=true;stencilReadOnly=\"_undef_\"": "FAIL",
-      ":format=\"depth32float-stencil8\";depthReadOnly=false;stencilReadOnly=false": "FAIL",
-      ":format=\"depth32float-stencil8\";depthReadOnly=false;stencilReadOnly=true": "FAIL",
-      ":format=\"depth32float-stencil8\";depthReadOnly=true;stencilReadOnly=false": "FAIL",
-      ":format=\"depth32float-stencil8\";depthReadOnly=true;stencilReadOnly=true": "FAIL"
-    }
+    "total": 16
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,memory_sync,texture,same_subresource:rw,single_pass,load_resolve:*": {
     "total": 1
@@ -502,15 +420,7 @@
     "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,render_pass,clear_value:stencil_clear_value:*": {
-    "total": 30,
-    "failures": {
-      ":stencilFormat=\"depth24plus-stencil8\";stencilClearValue=258;applyStencilClearValueAsStencilReferenceValue=true": "FAIL",
-      ":stencilFormat=\"depth24plus-stencil8\";stencilClearValue=65539;applyStencilClearValueAsStencilReferenceValue=true": "FAIL",
-      ":stencilFormat=\"depth32float-stencil8\";stencilClearValue=258;applyStencilClearValueAsStencilReferenceValue=true": "FAIL",
-      ":stencilFormat=\"depth32float-stencil8\";stencilClearValue=65539;applyStencilClearValueAsStencilReferenceValue=true": "FAIL",
-      ":stencilFormat=\"stencil8\";stencilClearValue=258;applyStencilClearValueAsStencilReferenceValue=true": "FAIL",
-      ":stencilFormat=\"stencil8\";stencilClearValue=65539;applyStencilClearValueAsStencilReferenceValue=true": "FAIL"
-    }
+    "total": 30
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,render_pass,resolve:render_pass_resolve:*": {
     "total": 56
@@ -531,10 +441,7 @@
     "total": 2
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,render_pass,transient_attachment:increasing_attachments_count:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,render_pass,transient_attachment:overlapping_transient_attachments:*": {
     "total": 1
@@ -1584,11 +1491,7 @@
     "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,createTexture:depthOrArrayLayers_and_mipLevelCount_for_transient_attachments:*": {
-    "total": 2,
-    "failures": {
-      ":format=\"depth24plus\"": "FAIL",
-      ":format=\"rgba8unorm\"": "FAIL"
-    }
+    "total": 2
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,createTexture:dimension_type_and_format_compatibility:*": {
     "total": 404
@@ -1646,58 +1549,10 @@
     "total": 184
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,createTexture:texture_usage:*": {
-    "total": 330,
-    "failures": {
-      ":dimension=\"3d\";format=\"bgra8unorm\"": "FAIL",
-      ":dimension=\"3d\";format=\"bgra8unorm-srgb\"": "FAIL",
-      ":dimension=\"3d\";format=\"r16float\"": "FAIL",
-      ":dimension=\"3d\";format=\"r16sint\"": "FAIL",
-      ":dimension=\"3d\";format=\"r16snorm\"": "FAIL",
-      ":dimension=\"3d\";format=\"r16uint\"": "FAIL",
-      ":dimension=\"3d\";format=\"r16unorm\"": "FAIL",
-      ":dimension=\"3d\";format=\"r32float\"": "FAIL",
-      ":dimension=\"3d\";format=\"r32sint\"": "FAIL",
-      ":dimension=\"3d\";format=\"r32uint\"": "FAIL",
-      ":dimension=\"3d\";format=\"r8sint\"": "FAIL",
-      ":dimension=\"3d\";format=\"r8snorm\"": "FAIL",
-      ":dimension=\"3d\";format=\"r8uint\"": "FAIL",
-      ":dimension=\"3d\";format=\"r8unorm\"": "FAIL",
-      ":dimension=\"3d\";format=\"rg11b10ufloat\"": "FAIL",
-      ":dimension=\"3d\";format=\"rg16float\"": "FAIL",
-      ":dimension=\"3d\";format=\"rg16sint\"": "FAIL",
-      ":dimension=\"3d\";format=\"rg16snorm\"": "FAIL",
-      ":dimension=\"3d\";format=\"rg16uint\"": "FAIL",
-      ":dimension=\"3d\";format=\"rg16unorm\"": "FAIL",
-      ":dimension=\"3d\";format=\"rg32float\"": "FAIL",
-      ":dimension=\"3d\";format=\"rg32sint\"": "FAIL",
-      ":dimension=\"3d\";format=\"rg32uint\"": "FAIL",
-      ":dimension=\"3d\";format=\"rg8sint\"": "FAIL",
-      ":dimension=\"3d\";format=\"rg8snorm\"": "FAIL",
-      ":dimension=\"3d\";format=\"rg8uint\"": "FAIL",
-      ":dimension=\"3d\";format=\"rg8unorm\"": "FAIL",
-      ":dimension=\"3d\";format=\"rgb10a2uint\"": "FAIL",
-      ":dimension=\"3d\";format=\"rgb10a2unorm\"": "FAIL",
-      ":dimension=\"3d\";format=\"rgba16float\"": "FAIL",
-      ":dimension=\"3d\";format=\"rgba16sint\"": "FAIL",
-      ":dimension=\"3d\";format=\"rgba16snorm\"": "FAIL",
-      ":dimension=\"3d\";format=\"rgba16uint\"": "FAIL",
-      ":dimension=\"3d\";format=\"rgba16unorm\"": "FAIL",
-      ":dimension=\"3d\";format=\"rgba32float\"": "FAIL",
-      ":dimension=\"3d\";format=\"rgba32sint\"": "FAIL",
-      ":dimension=\"3d\";format=\"rgba32uint\"": "FAIL",
-      ":dimension=\"3d\";format=\"rgba8sint\"": "FAIL",
-      ":dimension=\"3d\";format=\"rgba8snorm\"": "FAIL",
-      ":dimension=\"3d\";format=\"rgba8uint\"": "FAIL",
-      ":dimension=\"3d\";format=\"rgba8unorm\"": "FAIL",
-      ":dimension=\"3d\";format=\"rgba8unorm-srgb\"": "FAIL"
-    }
+    "total": 330
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,createTexture:transient_viewFormats:*": {
-    "total": 2,
-    "failures": {
-      ":format=\"rgba8unorm\"": "FAIL",
-      ":format=\"rgba8unorm-srgb\"": "FAIL"
-    }
+    "total": 2
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,createTexture:usage:*": {
     "total": 36
@@ -2552,15 +2407,7 @@
     "total": 8
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,render_pass,attachment_compatibility:render_pass_or_bundle_and_pipeline,depth_stencil_read_only_write_state:*": {
-    "total": 14,
-    "failures": {
-      ":encoderType=\"render%20bundle\";format=\"depth24plus-stencil8\"": "FAIL",
-      ":encoderType=\"render%20bundle\";format=\"depth32float-stencil8\"": "FAIL",
-      ":encoderType=\"render%20bundle\";format=\"stencil8\"": "FAIL",
-      ":encoderType=\"render%20pass\";format=\"depth24plus-stencil8\"": "FAIL",
-      ":encoderType=\"render%20pass\";format=\"depth32float-stencil8\"": "FAIL",
-      ":encoderType=\"render%20pass\";format=\"stencil8\"": "FAIL"
-    }
+    "total": 14
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,render_pass,attachment_compatibility:render_pass_or_bundle_and_pipeline,sample_count:*": {
     "total": 4
@@ -2608,48 +2455,7 @@
     "total": 2
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,render_pass,render_pass_descriptor:color_attachments,loadOp_storeOp:*": {
-    "total": 39,
-    "failures": {
-      ":format=\"bgra8unorm\"": "FAIL",
-      ":format=\"bgra8unorm-srgb\"": "FAIL",
-      ":format=\"r16float\"": "FAIL",
-      ":format=\"r16sint\"": "FAIL",
-      ":format=\"r16snorm\"": "FAIL",
-      ":format=\"r16uint\"": "FAIL",
-      ":format=\"r16unorm\"": "FAIL",
-      ":format=\"r32float\"": "FAIL",
-      ":format=\"r32sint\"": "FAIL",
-      ":format=\"r32uint\"": "FAIL",
-      ":format=\"r8sint\"": "FAIL",
-      ":format=\"r8uint\"": "FAIL",
-      ":format=\"r8unorm\"": "FAIL",
-      ":format=\"rg11b10ufloat\"": "FAIL",
-      ":format=\"rg16float\"": "FAIL",
-      ":format=\"rg16sint\"": "FAIL",
-      ":format=\"rg16snorm\"": "FAIL",
-      ":format=\"rg16uint\"": "FAIL",
-      ":format=\"rg16unorm\"": "FAIL",
-      ":format=\"rg32float\"": "FAIL",
-      ":format=\"rg32sint\"": "FAIL",
-      ":format=\"rg32uint\"": "FAIL",
-      ":format=\"rg8sint\"": "FAIL",
-      ":format=\"rg8uint\"": "FAIL",
-      ":format=\"rg8unorm\"": "FAIL",
-      ":format=\"rgb10a2uint\"": "FAIL",
-      ":format=\"rgb10a2unorm\"": "FAIL",
-      ":format=\"rgba16float\"": "FAIL",
-      ":format=\"rgba16sint\"": "FAIL",
-      ":format=\"rgba16snorm\"": "FAIL",
-      ":format=\"rgba16uint\"": "FAIL",
-      ":format=\"rgba16unorm\"": "FAIL",
-      ":format=\"rgba32float\"": "FAIL",
-      ":format=\"rgba32sint\"": "FAIL",
-      ":format=\"rgba32uint\"": "FAIL",
-      ":format=\"rgba8sint\"": "FAIL",
-      ":format=\"rgba8uint\"": "FAIL",
-      ":format=\"rgba8unorm\"": "FAIL",
-      ":format=\"rgba8unorm-srgb\"": "FAIL"
-    }
+    "total": 39
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,render_pass,render_pass_descriptor:color_attachments,non_multisampled:*": {
     "total": 1
@@ -2661,15 +2467,7 @@
     "total": 18
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,render_pass,render_pass_descriptor:depth_stencil_attachment,loadOp_storeOp_match_depthReadOnly_stencilReadOnly:*": {
-    "total": 6,
-    "failures": {
-      ":format=\"depth16unorm\"": "FAIL",
-      ":format=\"depth24plus\"": "FAIL",
-      ":format=\"depth24plus-stencil8\"": "FAIL",
-      ":format=\"depth32float\"": "FAIL",
-      ":format=\"depth32float-stencil8\"": "FAIL",
-      ":format=\"stencil8\"": "FAIL"
-    }
+    "total": 6
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,render_pass,render_pass_descriptor:depth_stencil_attachment,sample_counts_mismatch:*": {
     "total": 1
@@ -2690,15 +2488,7 @@
     "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,render_pass,render_pass_descriptor:resolveTarget,format_supports_resolve:*": {
-    "total": 39,
-    "failures": {
-      ":format=\"r16snorm\"": "FAIL",
-      ":format=\"r16unorm\"": "FAIL",
-      ":format=\"rg16snorm\"": "FAIL",
-      ":format=\"rg16unorm\"": "FAIL",
-      ":format=\"rgba16snorm\"": "FAIL",
-      ":format=\"rgba16unorm\"": "FAIL"
-    }
+    "total": 39
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,render_pass,render_pass_descriptor:resolveTarget,mipmap_level_count:*": {
     "total": 1
@@ -4288,15 +4078,7 @@
     "total": 2
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,bitcast:f16_to_f16:*": {
-    "total": 32,
-    "failures": {
-      ":inputSource=\"storage_r\";vectorize=4;alias=false": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=4;alias=true": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=4;alias=false": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=4;alias=true": "FAIL",
-      ":inputSource=\"uniform\";vectorize=4;alias=false": "FAIL",
-      ":inputSource=\"uniform\";vectorize=4;alias=true": "FAIL"
-    }
+    "total": 32
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,bitcast:f32_to_f32:*": {
     "total": 32
@@ -4608,32 +4390,10 @@
     "total": 4
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,ldexp:f16:*": {
-    "total": 16,
-    "failures": {
-      ":inputSource=\"storage_r\";vectorize=2": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=3": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=4": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=2": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=3": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=4": "FAIL",
-      ":inputSource=\"uniform\";vectorize=2": "FAIL",
-      ":inputSource=\"uniform\";vectorize=3": "FAIL",
-      ":inputSource=\"uniform\";vectorize=4": "FAIL"
-    }
+    "total": 16
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,ldexp:f32:*": {
-    "total": 16,
-    "failures": {
-      ":inputSource=\"storage_r\";vectorize=2": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=3": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=4": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=2": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=3": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=4": "FAIL",
-      ":inputSource=\"uniform\";vectorize=2": "FAIL",
-      ":inputSource=\"uniform\";vectorize=3": "FAIL",
-      ":inputSource=\"uniform\";vectorize=4": "FAIL"
-    }
+    "total": 16
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,log2:abstract_float:*": {
     "total": 4
@@ -5361,99 +5121,7 @@
     "total": 240
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,unary,address_of_and_indirection:deref_swizzle:*": {
-    "total": 180,
-    "failures": {
-      ":inputSource=\"storage_r\";vectorize=2;scalarType=\"bool\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=2;scalarType=\"bool\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=2;scalarType=\"f16\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=2;scalarType=\"f16\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=2;scalarType=\"f32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=2;scalarType=\"f32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=2;scalarType=\"i32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=2;scalarType=\"i32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=2;scalarType=\"u32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=2;scalarType=\"u32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=3;scalarType=\"bool\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=3;scalarType=\"bool\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=3;scalarType=\"f16\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=3;scalarType=\"f16\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=3;scalarType=\"f32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=3;scalarType=\"f32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=3;scalarType=\"i32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=3;scalarType=\"i32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=3;scalarType=\"u32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=3;scalarType=\"u32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=4;scalarType=\"bool\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=4;scalarType=\"bool\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=4;scalarType=\"f16\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=4;scalarType=\"f16\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=4;scalarType=\"f32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=4;scalarType=\"f32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=4;scalarType=\"i32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=4;scalarType=\"i32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=4;scalarType=\"u32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_r\";vectorize=4;scalarType=\"u32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=2;scalarType=\"bool\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=2;scalarType=\"bool\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=2;scalarType=\"f16\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=2;scalarType=\"f16\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=2;scalarType=\"f32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=2;scalarType=\"f32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=2;scalarType=\"i32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=2;scalarType=\"i32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=2;scalarType=\"u32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=2;scalarType=\"u32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=3;scalarType=\"bool\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=3;scalarType=\"bool\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=3;scalarType=\"f16\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=3;scalarType=\"f16\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=3;scalarType=\"f32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=3;scalarType=\"f32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=3;scalarType=\"i32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=3;scalarType=\"i32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=3;scalarType=\"u32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=3;scalarType=\"u32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=4;scalarType=\"bool\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=4;scalarType=\"bool\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=4;scalarType=\"f16\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=4;scalarType=\"f16\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=4;scalarType=\"f32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=4;scalarType=\"f32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=4;scalarType=\"i32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=4;scalarType=\"i32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=4;scalarType=\"u32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"storage_rw\";vectorize=4;scalarType=\"u32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=2;scalarType=\"bool\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=2;scalarType=\"bool\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=2;scalarType=\"f16\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=2;scalarType=\"f16\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=2;scalarType=\"f32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=2;scalarType=\"f32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=2;scalarType=\"i32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=2;scalarType=\"i32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=2;scalarType=\"u32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=2;scalarType=\"u32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=3;scalarType=\"bool\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=3;scalarType=\"bool\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=3;scalarType=\"f16\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=3;scalarType=\"f16\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=3;scalarType=\"f32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=3;scalarType=\"f32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=3;scalarType=\"i32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=3;scalarType=\"i32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=3;scalarType=\"u32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=3;scalarType=\"u32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=4;scalarType=\"bool\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=4;scalarType=\"bool\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=4;scalarType=\"f16\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=4;scalarType=\"f16\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=4;scalarType=\"f32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=4;scalarType=\"f32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=4;scalarType=\"i32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=4;scalarType=\"i32\";derefType=\"pointer\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=4;scalarType=\"u32\";derefType=\"address_of_identifier\"": "FAIL",
-      ":inputSource=\"uniform\";vectorize=4;scalarType=\"u32\";derefType=\"pointer\"": "FAIL"
-    }
+    "total": 180
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,unary,af_arithmetic:negation:*": {
     "total": 4
@@ -8348,19 +8016,7 @@
     "total": 26
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,extension,dual_source_blending:blend_src_usage:*": {
-    "total": 23,
-    "failures": {
-      ":attr=\"struct_member_duplicate_blend_src_0\"": "FAIL",
-      ":attr=\"struct_member_duplicate_blend_src_1\"": "FAIL",
-      ":attr=\"struct_member_has_non_zero_location_blend_src_0\"": "FAIL",
-      ":attr=\"struct_member_has_non_zero_location_blend_src_1\"": "FAIL",
-      ":attr=\"struct_member_has_non_zero_location_no_blend_src\"": "FAIL",
-      ":attr=\"struct_member_no_location_blend_src_0\"": "FAIL",
-      ":attr=\"struct_member_no_location_blend_src_1\"": "FAIL",
-      ":attr=\"struct_member_non_zero_location_blend_src_0_blend_src_1\"": "FAIL",
-      ":attr=\"struct_member_only_blend_src_0\"": "FAIL",
-      ":attr=\"struct_member_only_blend_src_1\"": "FAIL"
-    }
+    "total": 23
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,extension,dual_source_blending:use_blend_src_requires_extension_enabled:*": {
     "total": 4
@@ -8578,25 +8234,7 @@
     "total": 18
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,parse,diagnostic:duplicate_attribute_same_location:*": {
-    "total": 32,
-    "failures": {
-      ":loc=\"compound\";same_rule=true": "FAIL",
-      ":loc=\"for_body\";same_rule=true": "FAIL",
-      ":loc=\"for_stmt\";same_rule=true": "FAIL",
-      ":loc=\"function\";same_rule=true": "FAIL",
-      ":loc=\"if_else\";same_rule=true": "FAIL",
-      ":loc=\"if_stmt\";same_rule=true": "FAIL",
-      ":loc=\"if_then\";same_rule=true": "FAIL",
-      ":loc=\"loop_body\";same_rule=true": "FAIL",
-      ":loc=\"loop_continuing\";same_rule=true": "FAIL",
-      ":loc=\"loop_stmt\";same_rule=true": "FAIL",
-      ":loc=\"switch_body\";same_rule=true": "FAIL",
-      ":loc=\"switch_case\";same_rule=true": "FAIL",
-      ":loc=\"switch_default\";same_rule=true": "FAIL",
-      ":loc=\"switch_stmt\";same_rule=true": "FAIL",
-      ":loc=\"while_body\";same_rule=true": "FAIL",
-      ":loc=\"while_stmt\";same_rule=true": "FAIL"
-    }
+    "total": 32
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,parse,diagnostic:invalid_locations:*": {
     "total": 56

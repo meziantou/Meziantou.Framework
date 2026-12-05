@@ -234,7 +234,10 @@ internal sealed partial class ShaderCompiler
 
     private ShaderValue CompileMemberValue(WgslMemberExpression expression)
     {
-        var composite = CompileValue(expression.Base);
+        // A swizzle of several components through a pointer (p.xy) is a value: the vector is loaded first
+        var composite = expression.Base.Type is WgslPointerType pointer
+            ? Load(CompileValue(expression.Base), pointer.StoreType)
+            : CompileValue(expression.Base);
         if (composite.Type is WgslStructType structure)
         {
             _ = structure.ComponentCount;

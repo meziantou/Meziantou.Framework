@@ -51,7 +51,8 @@ internal sealed partial class SoftwareRenderer
                     (_blendConstant[0], _blendConstant[1], _blendConstant[2], _blendConstant[3]) = (blend.R, blend.G, blend.B, blend.A);
                     break;
                 case GpuSetStencilReferenceCommand stencil:
-                    _stencilReference = stencil.Reference;
+                    // The stencil aspect has 8 bits: the reference keeps its 8 least significant bits
+                    _stencilReference = stencil.Reference & 0xFF;
                     break;
                 case GpuBeginOcclusionQueryCommand begin:
                     _occlusionIndex = (int)begin.QueryIndex;

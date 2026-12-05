@@ -227,6 +227,73 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void CreatePipeline_DerivesTheSampleTypesOfTheDefaultLayout()
+    {
+        var result = Run(CreateDevice + """
+            // A f32 texture is 'float' when a texture built-in function uses it with a sampler, and 'unfilterable-float' otherwise
+            const module = device.createShaderModule({ code: `
+                @group(0) @binding(0) var loaded: texture_2d<f32>;
+                @group(0) @binding(1) var sampled: texture_2d<f32>;
+                @group(0) @binding(2) var s: sampler;
+                @group(0) @binding(3) var<storage, read_write> output: vec4f;
+                fn sample() -> vec4f { return textureSampleLevel(sampled, s, vec2f(0), 0); }
+                @compute @workgroup_size(1) fn main() { output = textureLoad(loaded, vec2u(0), 0) + sample(); }` });
+            const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module } });
+            const layout = pipeline.getBindGroupLayout(0);
+            const results = [];
+            for (const [format, binding] of [['depth16unorm', 0], ['r32float', 0], ['depth16unorm', 1], ['r32float', 1], ['rgba8unorm', 1]]) {
+                const view = device.createTexture({ size: [1, 1], format, usage: GPUTextureUsage.TEXTURE_BINDING }).createView();
+                const entries = [0, 1].map(i => ({ binding: i, resource: i === binding ? view : device.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING }).createView() }));
+                entries.push({ binding: 2, resource: device.createSampler() }, { binding: 3, resource: { buffer: device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE }) } });
+                device.pushErrorScope('validation');
+                device.createBindGroup({ layout, entries });
+                results.push((await device.popErrorScope()) ? 'error' : 'ok');
+            }
+
+            document.title = results.join();
+            """);
+
+        Assert.Equal("ok,ok,error,error,ok", result);
+    }
+
+    [Fact]
+    public void Textures_ValidateTheTransientAttachments()
+    {
+        var result = Run(CreateDevice + """
+            async function validate(create) {
+                device.pushErrorScope('validation');
+                const value = create();
+                return (await device.popErrorScope()) ? 'error' : (value ?? 'ok');
+            }
+
+            const transient = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TRANSIENT_ATTACHMENT;
+            const results = [];
+            for (const descriptor of [{}, { usage: transient | GPUTextureUsage.TEXTURE_BINDING }, { size: [4, 4, 2] }, { mipLevelCount: 2 }, { viewFormats: ['rgba8unorm-srgb'] }]) {
+                results.push(await validate(() => { device.createTexture({ size: [4, 4], format: 'rgba8unorm', usage: transient, ...descriptor }); }));
+            }
+
+            // The content of a transient attachment cannot be loaded or stored
+            const view = device.createTexture({ size: [4, 4], format: 'rgba8unorm', usage: transient }).createView();
+            for (const [loadOp, storeOp] of [['clear', 'discard'], ['load', 'discard'], ['clear', 'store']]) {
+                results.push(await validate(() => {
+                    const encoder = device.createCommandEncoder();
+                    encoder.beginRenderPass({ colorAttachments: [{ view, loadOp, storeOp, clearValue: [0, 0, 0, 0] }] }).end();
+                    encoder.finish();
+                }));
+            }
+
+            // A failed mapAsync is pending until its promise is rejected
+            const buffer = device.createBuffer({ size: 4, usage: GPUBufferUsage.MAP_READ });
+            device.pushErrorScope('validation');
+            const map = buffer.mapAsync(GPUMapMode.WRITE);
+            results.push(buffer.mapState, await map.then(() => 'resolved', e => e.name), buffer.mapState, (await device.popErrorScope())?.constructor.name);
+            document.title = results.join();
+            """);
+
+        Assert.Equal("ok,error,error,error,error,ok,error,error,pending,OperationError,unmapped,GPUValidationError", result);
+    }
+
+    [Fact]
     public void RenderPass_ValidatesTheCommands()
     {
         var result = Run(CreateDevice + """

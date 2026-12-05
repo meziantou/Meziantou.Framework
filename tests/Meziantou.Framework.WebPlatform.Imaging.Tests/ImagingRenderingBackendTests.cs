@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Numerics;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Rendering;
@@ -61,6 +63,32 @@ public sealed class ImagingRenderingBackendTests
         snapshot.ReadPixels(snapshotPixels);
         Assert.Equal([0, 0, 255, 255], snapshotPixels.AsSpan(0, 4).ToArray());
         Assert.Equal([0, 0, 0, 0], ReadPixel(surface, 0, 0));
+    }
+
+    [Fact]
+    public void Draw_IsTraced()
+    {
+        // Only the activities of this test: the ones of the trace of its parent activity
+        using var parent = new Activity("test");
+        parent.Start();
+        var activities = new ConcurrentQueue<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Meziantou.Framework.WebPlatform",
+            Sample = (ref ActivityCreationOptions<ActivityContext> options) => options.TraceId == parent.TraceId ? ActivitySamplingResult.AllDataAndRecorded : ActivitySamplingResult.None,
+            ActivityStopped = activities.Enqueue,
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        using var surface = CreateSurface(width: 20, height: 10);
+        surface.Draw(List(new DrawRectItem(new PhysicalRect(0, 0, 10, 10), new DisplayPaint(Red)), new DrawRectItem(new PhysicalRect(10, 0, 10, 10), new DisplayPaint(Blue))));
+
+        var raster = Assert.Single(activities);
+        Assert.Equal("webplatform.raster", raster.OperationName);
+        Assert.Equal("surface", raster.GetTagItem("webplatform.raster.target"));
+        Assert.Equal(200L, raster.GetTagItem("webplatform.raster.pixels"));
+        Assert.Equal(2, raster.GetTagItem("webplatform.raster.display_list_items"));
+        Assert.Equal(ActivityStatusCode.Unset, raster.Status);
     }
 
     [Fact]

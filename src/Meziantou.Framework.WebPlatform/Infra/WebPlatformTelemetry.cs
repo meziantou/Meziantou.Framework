@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Infra;
@@ -23,12 +24,16 @@ internal static class WebPlatformTelemetry
     internal const string LayoutActivityName = "webplatform.layout";
     internal const string PaintActivityName = "webplatform.paint";
     internal const string FetchActivityName = "webplatform.fetch";
+    internal const string RasterActivityName = "webplatform.raster";
 
     internal const string ParseDurationName = "meziantou.framework.web_platform.parse.duration";
     internal const string RenderingUpdateDurationName = "meziantou.framework.web_platform.rendering_update.duration";
     internal const string LayoutDurationName = "meziantou.framework.web_platform.layout.duration";
     internal const string PaintDurationName = "meziantou.framework.web_platform.paint.duration";
     internal const string FetchDurationName = "meziantou.framework.web_platform.fetch.duration";
+    internal const string RasterDurationName = "meziantou.framework.web_platform.raster.duration";
+    internal const string TaskDurationName = "meziantou.framework.web_platform.event_loop.task.duration";
+    internal const string QueuedTasksName = "meziantou.framework.web_platform.event_loop.queued_tasks";
 
     internal const string DocumentTypeTagName = "webplatform.document.type";
     internal const string InputLengthTagName = "webplatform.parse.input_length";
@@ -44,6 +49,10 @@ internal static class WebPlatformTelemetry
     internal const string HttpStatusCodeTagName = "http.response.status_code";
     internal const string UrlSchemeTagName = "url.scheme";
     internal const string UrlFullTagName = "url.full";
+    internal const string RasterTargetTagName = "webplatform.raster.target";
+    internal const string RasterPixelsTagName = "webplatform.raster.pixels";
+    internal const string RasterDisplayListItemsTagName = "webplatform.raster.display_list_items";
+    internal const string TaskKindTagName = "webplatform.task.kind";
     internal const string ErrorTypeTagName = "error.type";
 
     internal const string HtmlDocumentType = "html";
@@ -57,6 +66,13 @@ internal static class WebPlatformTelemetry
     internal const string PaintKindFullPage = "full_page";
     internal const string PaintKindCapture = "capture";
 
+    internal const string RasterTargetScreenshot = "screenshot";
+    internal const string RasterTargetSurface = "surface";
+
+    internal const string TaskKindTask = "task";
+    internal const string TaskKindScheduler = "scheduler";
+    internal const string TaskKindIdle = "idle";
+
     internal const string NetworkErrorType = "network_error";
     internal const string AbortedErrorType = "aborted";
 
@@ -69,6 +85,18 @@ internal static class WebPlatformTelemetry
     private static readonly Histogram<double> LayoutDuration = Meter.CreateHistogram<double>(LayoutDurationName, unit: "s", description: "Duration of the layouts of the documents (the box tree, and the layout passes).");
     private static readonly Histogram<double> PaintDuration = Meter.CreateHistogram<double>(PaintDurationName, unit: "s", description: "Duration of the paintings of the documents into display lists.");
     private static readonly Histogram<double> FetchDuration = Meter.CreateHistogram<double>(FetchDurationName, unit: "s", description: "Duration of the fetches, until their response is available.");
+    private static readonly Histogram<double> RasterDuration = Meter.CreateHistogram<double>(RasterDurationName, unit: "s", description: "Duration of the rasterization of the display lists into pixels.");
+    private static readonly Histogram<double> TaskDuration = Meter.CreateHistogram<double>(TaskDurationName, unit: "s", description: "Duration of the tasks of the event loops, including their microtask checkpoint.");
+
+    /// <summary>The event loops whose queued tasks <see cref="QueuedTasksName"/> reports (the keys only: the values are not used).</summary>
+    private static readonly ConditionalWeakTable<DomEventLoop, object?> EventLoops = CreateEventLoops();
+
+    private static ConditionalWeakTable<DomEventLoop, object?> CreateEventLoops()
+    {
+        // The meter keeps the gauge, which is observed only once the table is assigned
+        Meter.CreateObservableGauge(QueuedTasksName, GetQueuedTaskCount, unit: "{task}", description: "Number of tasks queued in the event loops that are not disposed.");
+        return new ConditionalWeakTable<DomEventLoop, object?>();
+    }
 
     /// <summary>A measure in progress: its activity, and its start for the histogram (0 when the histogram is not enabled).</summary>
     internal readonly struct Measure(Activity? activity, long startTimestamp)
@@ -182,6 +210,58 @@ internal static class WebPlatformTelemetry
         {
             PaintDuration.Record(measure.GetElapsedTime().TotalSeconds, new KeyValuePair<string, object?>(PaintKindTagName, kind));
         }
+    }
+
+    public static Measure StartRaster(string target, int width, int height, int displayListItems)
+    {
+        var measure = Start(RasterActivityName, RasterDuration);
+        if (measure.Activity is { IsAllDataRequested: true } activity)
+        {
+            activity.SetTag(RasterTargetTagName, target);
+            activity.SetTag(RasterPixelsTagName, (long)width * height);
+            activity.SetTag(RasterDisplayListItemsTagName, displayListItems);
+        }
+
+        return measure;
+    }
+
+    public static void StopRaster(in Measure measure, string target, Exception? exception)
+    {
+        if (exception is not null)
+        {
+            SetError(measure.Activity, exception.GetType().FullName!, exception.Message);
+        }
+
+        measure.Activity?.Dispose();
+        if (measure.StartTimestamp != 0)
+        {
+            RasterDuration.Record(measure.GetElapsedTime().TotalSeconds, new KeyValuePair<string, object?>(RasterTargetTagName, target), new KeyValuePair<string, object?>(ErrorTypeTagName, exception?.GetType().FullName));
+        }
+    }
+
+    /// <summary>Returns the start of a task for <see cref="StopTask"/>, or 0 when its duration is not recorded.</summary>
+    public static long StartTask() => TaskDuration.Enabled ? Stopwatch.GetTimestamp() : 0;
+
+    public static void StopTask(long startTimestamp, string kind)
+    {
+        if (startTimestamp != 0)
+        {
+            TaskDuration.Record(Stopwatch.GetElapsedTime(startTimestamp).TotalSeconds, new KeyValuePair<string, object?>(TaskKindTagName, kind));
+        }
+    }
+
+    /// <summary>Reports the queued tasks of an event loop in <see cref="QueuedTasksName"/>.</summary>
+    public static void RegisterEventLoop(DomEventLoop eventLoop) => EventLoops.TryAdd(eventLoop, value: null);
+
+    private static long GetQueuedTaskCount()
+    {
+        var count = 0L;
+        foreach (var (eventLoop, _) in EventLoops)
+        {
+            count += eventLoop.QueuedTaskCount;
+        }
+
+        return count;
     }
 
     /// <summary>

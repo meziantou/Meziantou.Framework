@@ -1,6 +1,6 @@
 ---
 title: Telemetry
-description: Trace the parsing, the rendering updates, the layouts, the paintings and the fetches, and collect their durations.
+description: Trace the parsing, the rendering updates, the layouts, the paintings, the rasterizations and the fetches, and measure the tasks of the event loops.
 ---
 
 The engine creates activities from the `Meziantou.Framework.WebPlatform` activity source, and records metrics on the
@@ -50,6 +50,7 @@ listening does not change the time the pages see.
 | `webplatform.rendering_update` | |
 | `webplatform.layout` | `webplatform.layout.in_rendering_update`, `webplatform.layout.box_tree`, `webplatform.layout.passes`, `webplatform.layout.cache_hits` |
 | `webplatform.paint` | `webplatform.paint.kind` (`viewport`, `full_page` or `capture`), `webplatform.paint.display_list_items` |
+| `webplatform.raster` | `webplatform.raster.target` (`screenshot` or `surface`), `webplatform.raster.pixels`, `webplatform.raster.display_list_items` |
 | `webplatform.fetch` | `http.request.method`, `url.scheme`, `url.full`, `webplatform.fetch.destination`, `http.response.status_code`, `webplatform.fetch.cache_state` |
 
 - `webplatform.parse` traces the documents parsed by `HtmlDocumentParser` and `XmlDocumentParser`, until the parser
@@ -63,6 +64,9 @@ listening does not change the time the pages see.
   that changed are built again, and `reuse` when the styles did not change.
 - `webplatform.layout.passes` counts the layout passes: a pass is run again when the scrollbars that appear change the
   sizes. `webplatform.layout.cache_hits` counts the boxes whose previous layout is reused.
+- `webplatform.raster` traces the rasterizations of `Meziantou.Framework.WebPlatform.Imaging`: the display list of a
+  screenshot drawn into its pixels, or the display list of a canvas layer, an SVG image or a view transition drawn on a
+  surface. `webplatform.raster.pixels` is the number of pixels of the target.
 - `url.full` is set for the `http:`, `https:` and `file:` URLs only (a `data:` URL contains its body). The fetch activity
   ends when its response is available, before its body is read.
 - `webplatform.fetch.cache_state` is `local` for a response of the HTTP cache, and `validated` for a stored response
@@ -80,5 +84,16 @@ The status of an activity is `Error` when the operation fails. Its `error.type` 
 | `meziantou.framework.web_platform.layout.duration` | Histogram | `s` | `webplatform.layout.in_rendering_update`, `webplatform.layout.box_tree` |
 | `meziantou.framework.web_platform.paint.duration` | Histogram | `s` | `webplatform.paint.kind` |
 | `meziantou.framework.web_platform.fetch.duration` | Histogram | `s` | `webplatform.fetch.destination`, `webplatform.fetch.cache_state`, `error.type` |
+| `meziantou.framework.web_platform.raster.duration` | Histogram | `s` | `webplatform.raster.target`, `error.type` |
+| `meziantou.framework.web_platform.event_loop.task.duration` | Histogram | `s` | `webplatform.task.kind` |
+| `meziantou.framework.web_platform.event_loop.queued_tasks` | ObservableGauge | `{task}` | |
 
 All the browsing contexts share one meter.
+
+- `meziantou.framework.web_platform.event_loop.task.duration` measures each task of an event loop and the microtask
+  checkpoint that follows it. `webplatform.task.kind` is `task`, `scheduler` for the tasks of `scheduler.postTask` and
+  `scheduler.yield`, or `idle` for the idle callbacks. A task that runs while another task spins the event loop is part of
+  that task. Long tasks block the rendering updates and the input events of the page.
+- `meziantou.framework.web_platform.event_loop.queued_tasks` is the number of tasks waiting in all the event loops that
+  are not disposed. A timer counts once it is due and moved to the task queue. A number that keeps growing means the
+  pages queue tasks faster than the host runs them. There is no activity per task.

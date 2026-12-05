@@ -1,6 +1,7 @@
 using System.Buffers;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Rendering;
 
 namespace Meziantou.Framework.WebPlatform.Imaging;
@@ -74,7 +75,7 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
     public override void Draw(DisplayList displayList)
     {
         ArgumentNullException.ThrowIfNull(displayList);
-        _backend.Rasterize(Frame, displayList, _colorSpace);
+        _backend.Rasterize(Frame, displayList, _colorSpace, WebPlatformTelemetry.RasterTargetSurface);
         MakeOpaque();
     }
 

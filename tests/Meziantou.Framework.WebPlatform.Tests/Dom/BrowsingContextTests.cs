@@ -234,6 +234,48 @@ public sealed class BrowsingContextTests
         Assert.Contains(measurements, measurement => measurement.Instrument == "meziantou.framework.web_platform.layout.duration");
     }
 
+    [Fact]
+    public void Telemetry_RecordsTheTasksOfTheEventLoop()
+    {
+        var durations = new ConcurrentQueue<object?>();
+        var queuedTasks = new ConcurrentQueue<long>();
+        using var meterListener = new MeterListener();
+        meterListener.InstrumentPublished = (instrument, listener) =>
+        {
+            if (instrument.Meter.Name == "Meziantou.Framework.WebPlatform" && instrument.Name.StartsWith("meziantou.framework.web_platform.event_loop.", StringComparison.Ordinal))
+            {
+                listener.EnableMeasurementEvents(instrument);
+            }
+        };
+        meterListener.SetMeasurementEventCallback<double>((instrument, value, tags, state) =>
+        {
+            foreach (var tag in tags)
+            {
+                if (tag.Key == "webplatform.task.kind")
+                {
+                    durations.Enqueue(tag.Value);
+                }
+            }
+        });
+        meterListener.SetMeasurementEventCallback<long>((instrument, value, tags, state) => queuedTasks.Enqueue(value));
+        meterListener.Start();
+
+        using var context = new BrowsingContext();
+        var ran = 0;
+        for (var i = 0; i < 3; i++)
+        {
+            context.EventLoop.QueueTask(() => ran++);
+        }
+
+        // The gauge counts the tasks of all the event loops (the other tests that run meanwhile have some too)
+        meterListener.RecordObservableInstruments();
+        Assert.True(queuedTasks.Max() >= 3);
+
+        context.EventLoop.RunUntilIdle();
+        Assert.Equal(3, ran);
+        Assert.Contains("task", durations);
+    }
+
     private static Document Load(BrowsingContext context, string html, string url = "https://example.com/dir/page.html")
     {
         var document = context.Navigate(url, _ => html);

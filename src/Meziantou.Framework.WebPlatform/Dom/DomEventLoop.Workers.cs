@@ -56,6 +56,8 @@ public sealed partial class DomEventLoop
 
             owner._childLoops.Add(this);
         }
+
+        WebPlatformTelemetry.RegisterEventLoop(this);
     }
 
     /// <summary>

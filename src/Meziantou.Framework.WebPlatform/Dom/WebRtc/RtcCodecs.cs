@@ -11,7 +11,7 @@ internal sealed record RtcCodecDescription(byte PayloadType, string MimeType, ui
     public bool IsRtx => EncodingName.Equals("rtx", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The payload type of the codec a retransmission codec repairs (<c>apt</c>), or null.</summary>
-    public int? AssociatedPayloadType => IsRtx && RtcCodecs.GetFmtpParameter(Fmtp, "apt") is { } apt && int.TryParse(apt, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
+    public int? AssociatedPayloadType => IsRtx && RtcCodecs.GetFmtpParameter(Fmtp, "apt") is { } apt && SdpDescription.IsDecimal(apt) && int.TryParse(apt, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
 
     public RtcRtpCodec ToCodec() => new() { MimeType = MimeType, ClockRate = ClockRate, Channels = Channels, SdpFmtpLine = Fmtp };
 

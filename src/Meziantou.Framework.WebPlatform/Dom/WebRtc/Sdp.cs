@@ -111,6 +111,13 @@ internal sealed class SdpDescription
     /// <summary>The media descriptions.</summary>
     public List<SdpMediaSection> Media { get; } = [];
 
+    /// <summary>
+    /// Indicates whether a value is a non-empty sequence of ASCII digits. The number parsers of .NET accept trailing NUL
+    /// characters even with <see cref="NumberStyles.None"/> ("9\0" parses to 9), so the numbers of the SDP lines are checked
+    /// with this method before being parsed.
+    /// </summary>
+    internal static bool IsDecimal(string value) => value.Length > 0 && value.All(char.IsAsciiDigit);
+
     public string? GetSessionAttribute(string name)
     {
         foreach (var line in SessionLines)
@@ -267,7 +274,7 @@ internal sealed class SdpDescription
         int? portCount = null;
         if (portParts.Length == 2)
         {
-            if (!int.TryParse(portParts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var count) || count < 1)
+            if (!IsDecimal(portParts[1]) || !int.TryParse(portParts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var count) || count < 1)
                 return null;
 
             portCount = count;

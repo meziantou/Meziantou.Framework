@@ -32,6 +32,13 @@ internal static class WebPlatformTelemetry
     internal const string InputEventActivityName = "webplatform.input_event";
     internal const string StyleSheetParseActivityName = "webplatform.stylesheet.parse";
     internal const string ImageEncodeActivityName = "webplatform.image.encode";
+    internal const string LayoutBoxTreeActivityName = "webplatform.layout.box_tree";
+    internal const string LayoutPassActivityName = "webplatform.layout.pass";
+    internal const string FontLoadActivityName = "webplatform.font.load";
+    internal const string FontDecodeActivityName = "webplatform.font.decode";
+    internal const string ServiceWorkerFetchEventActivityName = "webplatform.service_worker.fetch_event";
+    internal const string WorkerStartActivityName = "webplatform.worker.start";
+    internal const string PrintActivityName = "webplatform.print";
 
     internal const string ParseDurationName = "meziantou.framework.web_platform.parse.duration";
     internal const string RenderingUpdateDurationName = "meziantou.framework.web_platform.rendering_update.duration";
@@ -46,6 +53,12 @@ internal static class WebPlatformTelemetry
     internal const string InputEventDurationName = "meziantou.framework.web_platform.input_event.duration";
     internal const string StyleSheetParseDurationName = "meziantou.framework.web_platform.stylesheet.parse.duration";
     internal const string ImageEncodeDurationName = "meziantou.framework.web_platform.image.encode.duration";
+    internal const string LayoutBoxTreeDurationName = "meziantou.framework.web_platform.layout.box_tree.duration";
+    internal const string FontLoadDurationName = "meziantou.framework.web_platform.font.load.duration";
+    internal const string FontDecodeDurationName = "meziantou.framework.web_platform.font.decode.duration";
+    internal const string ServiceWorkerFetchEventDurationName = "meziantou.framework.web_platform.service_worker.fetch_event.duration";
+    internal const string WorkerStartDurationName = "meziantou.framework.web_platform.worker.start.duration";
+    internal const string PrintDurationName = "meziantou.framework.web_platform.print.duration";
     internal const string TaskDurationName = "meziantou.framework.web_platform.event_loop.task.duration";
     internal const string QueuedTasksName = "meziantou.framework.web_platform.event_loop.queued_tasks";
 
@@ -80,6 +93,13 @@ internal static class WebPlatformTelemetry
     internal const string DevToolsSessionTagName = "webplatform.devtools.target_session";
     internal const string NavigationTopLevelTagName = "webplatform.navigation.top_level";
     internal const string NavigationOutcomeTagName = "webplatform.navigation.outcome";
+    internal const string FontFamilyTagName = "webplatform.font.family";
+    internal const string FontFormatTagName = "webplatform.font.format";
+    internal const string FontInputLengthTagName = "webplatform.font.input_length";
+    internal const string ServiceWorkerFetchEventOutcomeTagName = "webplatform.service_worker.fetch_event.outcome";
+    internal const string WorkerKindTagName = "webplatform.worker.kind";
+    internal const string WorkerOutcomeTagName = "webplatform.worker.outcome";
+    internal const string PrintPagesTagName = "webplatform.print.pages";
     internal const string ErrorTypeTagName = "error.type";
 
     internal const string HtmlDocumentType = "html";
@@ -121,6 +141,21 @@ internal static class WebPlatformTelemetry
     internal const string TaskKindScheduler = "scheduler";
     internal const string TaskKindIdle = "idle";
 
+    internal const string InvalidFontErrorType = "invalid_font";
+
+    internal const string ServiceWorkerFetchEventResponded = "responded";
+    internal const string ServiceWorkerFetchEventFallback = "fallback";
+    internal const string ServiceWorkerFetchEventNetworkError = "network_error";
+
+    internal const string WorkerKindDedicated = "dedicated";
+    internal const string WorkerKindShared = "shared";
+    internal const string WorkerKindService = "service";
+
+    internal const string WorkerOutcomeStarted = "started";
+    internal const string WorkerOutcomeAbrupt = "abrupt";
+    internal const string WorkerOutcomeFailed = "failed";
+    internal const string WorkerOutcomeTerminated = "terminated";
+
     internal const string NetworkErrorType = "network_error";
     internal const string AbortedErrorType = "aborted";
 
@@ -141,6 +176,12 @@ internal static class WebPlatformTelemetry
     private static readonly Histogram<double> ImageEncodeDuration = Meter.CreateHistogram<double>(ImageEncodeDurationName, unit: "s", description: "Duration of the encoding of the screenshots and of the canvases into image files.");
     private static readonly Histogram<double> InputEventDuration = Meter.CreateHistogram<double>(InputEventDurationName, unit: "s", description: "Duration of the dispatch of the trusted events of the user interactions, with their default actions.");
     private static readonly Histogram<double> StyleSheetParseDuration = Meter.CreateHistogram<double>(StyleSheetParseDurationName, unit: "s", description: "Duration of the parsing of the style sheets.");
+    private static readonly Histogram<double> LayoutBoxTreeDuration = Meter.CreateHistogram<double>(LayoutBoxTreeDurationName, unit: "s", description: "Duration of the building or the patching of the box trees of the layouts (the computed styles of the elements, and their boxes).");
+    private static readonly Histogram<double> FontLoadDuration = Meter.CreateHistogram<double>(FontLoadDurationName, unit: "s", description: "Duration of the loading of the web fonts, from the start of their load to the first source that is a font.");
+    private static readonly Histogram<double> FontDecodeDuration = Meter.CreateHistogram<double>(FontDecodeDurationName, unit: "s", description: "Duration of the decoding and the validation of the font files.");
+    private static readonly Histogram<double> ServiceWorkerFetchEventDuration = Meter.CreateHistogram<double>(ServiceWorkerFetchEventDurationName, unit: "s", description: "Duration of the fetch events of the service workers, from the start of the worker to the response of the event.");
+    private static readonly Histogram<double> WorkerStartDuration = Meter.CreateHistogram<double>(WorkerStartDurationName, unit: "s", description: "Duration of the start of the workers, from their creation to the end of the first run of their script.");
+    private static readonly Histogram<double> PrintDuration = Meter.CreateHistogram<double>(PrintDurationName, unit: "s", description: "Duration of the printing of the documents into PDF documents.");
     private static readonly Histogram<double> TaskDuration = Meter.CreateHistogram<double>(TaskDurationName, unit: "s", description: "Duration of the tasks of the event loops, including their microtask checkpoint.");
 
     /// <summary>The event loops whose queued tasks <see cref="QueuedTasksName"/> reports (the keys only: the values are not used).</summary>
@@ -393,13 +434,14 @@ internal static class WebPlatformTelemetry
 
     /// <summary>
     /// Stops an activity that is not the current activity, without changing the current activity (<see cref="Activity.Stop"/>
-    /// sets the parent of the activity as the current activity).
+    /// sets the parent of the activity as the current activity). When it is stopped in its own scope (see <see cref="EnterActivity"/>),
+    /// what runs afterwards in the scope has no current activity, until the scope ends.
     /// </summary>
     private static void StopDetached(Activity activity)
     {
         var current = Activity.Current;
         activity.Dispose();
-        Activity.Current = current;
+        Activity.Current = current == activity ? null : current;
     }
 
     /// <summary>
@@ -752,6 +794,256 @@ internal static class WebPlatformTelemetry
                 new KeyValuePair<string, object?>(FetchDestinationTagName, FetchMetadata.GetDestinationName(request.Destination)),
                 new KeyValuePair<string, object?>(FetchCacheStateTagName, cacheState),
                 new KeyValuePair<string, object?>(ErrorTypeTagName, errorType));
+        }
+    }
+
+    /// <summary>
+    /// Starts the measure of the box tree of a layout when it is built or patched, a child of the layout activity: the elements
+    /// whose styles changed get their computed style and their boxes again.
+    /// </summary>
+    public static Measure StartLayoutBoxTree() => Start(LayoutBoxTreeActivityName, LayoutBoxTreeDuration);
+
+    /// <summary>Stops the measure of <see cref="StartLayoutBoxTree"/>, and resets it so that it is stopped once.</summary>
+    public static void StopLayoutBoxTree(ref Measure measure, string boxTree)
+    {
+        if (!measure.IsActive)
+            return;
+
+        if (measure.Activity is { } activity)
+        {
+            if (activity.IsAllDataRequested)
+            {
+                activity.SetTag(BoxTreeTagName, boxTree);
+            }
+
+            activity.Dispose();
+        }
+
+        if (measure.StartTimestamp != 0)
+        {
+            LayoutBoxTreeDuration.Record(measure.GetElapsedTime().TotalSeconds, new KeyValuePair<string, object?>(BoxTreeTagName, boxTree));
+        }
+
+        measure = default;
+    }
+
+    /// <summary>Starts the activity of a layout pass, a child of the layout activity (the duration of the passes is part of the duration of the layout).</summary>
+    public static Activity? StartLayoutPass() => ActivitySource.HasListeners() ? ActivitySource.StartActivity(LayoutPassActivityName) : null;
+
+    /// <summary>Stops the activity of <see cref="StartLayoutPass"/>, and resets it so that it is stopped once.</summary>
+    public static void StopLayoutPass(ref Activity? activity, int cacheHits)
+    {
+        if (activity is null)
+            return;
+
+        if (activity.IsAllDataRequested)
+        {
+            activity.SetTag(LayoutCacheHitsTagName, cacheHits);
+        }
+
+        activity.Dispose();
+        activity = null;
+    }
+
+    /// <summary>
+    /// Starts the measure of the load of a web font, which ends when a source is a font or when no source is (see
+    /// <see cref="StopFontLoad"/>). Its activity is not the current activity: the steps of the load enter it (see <see cref="EnterActivity"/>).
+    /// </summary>
+    public static Measure StartFontLoad(string family)
+    {
+        var previous = Activity.Current;
+        var measure = Start(FontLoadActivityName, FontLoadDuration);
+        if (measure.Activity is { } activity)
+        {
+            if (activity.IsAllDataRequested)
+            {
+                activity.SetTag(FontFamilyTagName, family);
+            }
+
+            Activity.Current = previous;
+        }
+
+        return measure;
+    }
+
+    /// <param name="measure">The measure started by <see cref="StartFontLoad"/>.</param>
+    /// <param name="format">The format of the font file that was loaded, or null when the font face cannot be loaded.</param>
+    /// <param name="errorType">The name of the exception of the load (e.g. <c>NetworkError</c>), or null.</param>
+    public static void StopFontLoad(in Measure measure, string? format, string? errorType)
+    {
+        if (measure.Activity is { } activity)
+        {
+            if (format is not null && activity.IsAllDataRequested)
+            {
+                activity.SetTag(FontFormatTagName, format);
+            }
+
+            if (errorType is not null)
+            {
+                SetError(activity, errorType, description: null);
+            }
+
+            StopDetached(activity);
+        }
+
+        if (measure.StartTimestamp != 0)
+        {
+            FontLoadDuration.Record(measure.GetElapsedTime().TotalSeconds, new KeyValuePair<string, object?>(ErrorTypeTagName, errorType));
+        }
+    }
+
+    public static Measure StartFontDecode(int inputLength)
+    {
+        var measure = Start(FontDecodeActivityName, FontDecodeDuration);
+        if (measure.Activity is { IsAllDataRequested: true } activity)
+        {
+            activity.SetTag(FontInputLengthTagName, inputLength);
+        }
+
+        return measure;
+    }
+
+    /// <param name="measure">The measure started by <see cref="StartFontDecode"/>.</param>
+    /// <param name="format">The format of the font file (see <see cref="GetFontFormatName"/>), or null when the data is not a font file.</param>
+    /// <param name="exception">The exception of the decoder, or null.</param>
+    public static void StopFontDecode(in Measure measure, string? format, Exception? exception)
+    {
+        var errorType = exception?.GetType().FullName ?? (format is null ? InvalidFontErrorType : null);
+        if (measure.Activity is { } activity)
+        {
+            if (format is not null && activity.IsAllDataRequested)
+            {
+                activity.SetTag(FontFormatTagName, format);
+            }
+
+            if (errorType is not null)
+            {
+                SetError(activity, errorType, exception?.Message);
+            }
+
+            activity.Dispose();
+        }
+
+        if (measure.StartTimestamp != 0)
+        {
+            FontDecodeDuration.Record(measure.GetElapsedTime().TotalSeconds, new KeyValuePair<string, object?>(FontFormatTagName, format), new KeyValuePair<string, object?>(ErrorTypeTagName, errorType));
+        }
+    }
+
+    public static string GetFontFormatName(Css.Fonts.FontFileFormat format) => format switch
+    {
+        Css.Fonts.FontFileFormat.Woff => "woff",
+        Css.Fonts.FontFileFormat.Woff2 => "woff2",
+        Css.Fonts.FontFileFormat.Collection => "collection",
+        _ => "opentype",
+    };
+
+    public static Measure StartServiceWorkerFetchEvent(FetchRequest request)
+    {
+        var measure = Start(ServiceWorkerFetchEventActivityName, ServiceWorkerFetchEventDuration);
+        if (measure.Activity is { IsAllDataRequested: true } activity)
+        {
+            SetUrlTags(activity, request.CurrentUrl);
+            activity.SetTag(FetchDestinationTagName, FetchMetadata.GetDestinationName(request.Destination));
+        }
+
+        return measure;
+    }
+
+    /// <param name="measure">The measure started by <see cref="StartServiceWorkerFetchEvent"/>.</param>
+    /// <param name="response">The response of the fetch event, null when the request goes to the network.</param>
+    /// <param name="exception">The exception of the dispatch, or null.</param>
+    public static void StopServiceWorkerFetchEvent(in Measure measure, FetchResponse? response, Exception? exception)
+    {
+        var outcome = exception is not null ? null
+            : response is null ? ServiceWorkerFetchEventFallback
+            : response.IsNetworkError ? ServiceWorkerFetchEventNetworkError
+            : ServiceWorkerFetchEventResponded;
+        var errorType = exception?.GetType().FullName ?? (response is { IsNetworkError: true } ? NetworkErrorType : null);
+        if (measure.Activity is { } activity)
+        {
+            if (outcome is not null && activity.IsAllDataRequested)
+            {
+                activity.SetTag(ServiceWorkerFetchEventOutcomeTagName, outcome);
+            }
+
+            if (errorType is not null)
+            {
+                SetError(activity, errorType, exception?.Message);
+            }
+
+            activity.Dispose();
+        }
+
+        if (measure.StartTimestamp != 0)
+        {
+            ServiceWorkerFetchEventDuration.Record(measure.GetElapsedTime().TotalSeconds, new KeyValuePair<string, object?>(ServiceWorkerFetchEventOutcomeTagName, outcome), new KeyValuePair<string, object?>(ErrorTypeTagName, errorType));
+        }
+    }
+
+    /// <summary>
+    /// Starts the measure of the start of a worker, which ends after the first run of its script (see <see cref="StopWorkerStart"/>).
+    /// Its activity is not the current activity: the steps of the start enter it (see <see cref="EnterActivity"/>).
+    /// </summary>
+    public static Measure StartWorkerStart(string kind, Urls.UrlRecord url)
+    {
+        var previous = Activity.Current;
+        var measure = Start(WorkerStartActivityName, WorkerStartDuration);
+        if (measure.Activity is { } activity)
+        {
+            if (activity.IsAllDataRequested)
+            {
+                activity.SetTag(WorkerKindTagName, kind);
+                SetUrlTags(activity, url);
+            }
+
+            Activity.Current = previous;
+        }
+
+        return measure;
+    }
+
+    public static void StopWorkerStart(in Measure measure, string kind, string outcome)
+    {
+        if (measure.Activity is { } activity)
+        {
+            activity.SetTag(WorkerOutcomeTagName, outcome);
+            if (outcome is WorkerOutcomeFailed or WorkerOutcomeAbrupt)
+            {
+                activity.SetStatus(ActivityStatusCode.Error);
+            }
+
+            StopDetached(activity);
+        }
+
+        if (measure.StartTimestamp != 0)
+        {
+            WorkerStartDuration.Record(measure.GetElapsedTime().TotalSeconds, new KeyValuePair<string, object?>(WorkerKindTagName, kind), new KeyValuePair<string, object?>(WorkerOutcomeTagName, outcome));
+        }
+    }
+
+    public static Measure StartPrint() => Start(PrintActivityName, PrintDuration);
+
+    public static void StopPrint(in Measure measure, int pages, Exception? exception)
+    {
+        if (measure.Activity is { } activity)
+        {
+            if (exception is null && activity.IsAllDataRequested)
+            {
+                activity.SetTag(PrintPagesTagName, pages);
+            }
+
+            if (exception is not null)
+            {
+                SetError(activity, exception.GetType().FullName!, exception.Message);
+            }
+
+            activity.Dispose();
+        }
+
+        if (measure.StartTimestamp != 0)
+        {
+            PrintDuration.Record(measure.GetElapsedTime().TotalSeconds, new KeyValuePair<string, object?>(ErrorTypeTagName, exception?.GetType().FullName));
         }
     }
 }

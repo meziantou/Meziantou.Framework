@@ -1,6 +1,6 @@
 ---
 title: Telemetry
-description: Trace the navigations, the parsing, the scripts, the input events, the rendering steps, the images, the fetches and the DevTools commands, and measure the tasks of the event loops.
+description: Trace the navigations, the parsing, the scripts, the input events, the rendering steps, the images, the fonts, the fetches, the workers, the printing and the DevTools commands, and measure the tasks of the event loops.
 ---
 
 The engine creates activities from the `Meziantou.Framework.WebPlatform` activity source, and records metrics on the
@@ -53,11 +53,18 @@ listening does not change the time the pages see.
 | `webplatform.input_event` | `webplatform.event.type`, `webplatform.event.canceled` |
 | `webplatform.rendering_update` | |
 | `webplatform.layout` | `webplatform.layout.in_rendering_update`, `webplatform.layout.box_tree`, `webplatform.layout.passes`, `webplatform.layout.cache_hits` |
+| `webplatform.layout.box_tree` | `webplatform.layout.box_tree` (`build` or `patch`) |
+| `webplatform.layout.pass` | `webplatform.layout.cache_hits` |
 | `webplatform.paint` | `webplatform.paint.kind` (`viewport`, `full_page` or `capture`), `webplatform.paint.display_list_items` |
 | `webplatform.raster` | `webplatform.raster.target` (`screenshot` or `surface`), `webplatform.raster.pixels`, `webplatform.raster.display_list_items` |
 | `webplatform.image.decode` | `webplatform.image.format` (a MIME type), `webplatform.image.pixels` |
 | `webplatform.image.encode` | `webplatform.image.purpose` (`screenshot` or `canvas`), `webplatform.image.format`, `webplatform.image.pixels` |
+| `webplatform.font.load` | `webplatform.font.family`, `webplatform.font.format` |
+| `webplatform.font.decode` | `webplatform.font.input_length` (the number of bytes), `webplatform.font.format` (`opentype`, `collection`, `woff` or `woff2`) |
+| `webplatform.print` | `webplatform.print.pages` |
 | `webplatform.fetch` | `http.request.method`, `url.scheme`, `url.full`, `webplatform.fetch.destination`, `http.response.status_code`, `webplatform.fetch.cache_state` |
+| `webplatform.service_worker.fetch_event` | `url.scheme`, `url.full`, `webplatform.fetch.destination`, `webplatform.service_worker.fetch_event.outcome` |
+| `webplatform.worker.start` | `webplatform.worker.kind` (`dedicated`, `shared` or `service`), `url.scheme`, `url.full`, `webplatform.worker.outcome` |
 | `webplatform.devtools.command` | `webplatform.devtools.method`, `webplatform.devtools.target_session` |
 
 - `webplatform.navigation` traces a navigation to a new document, from its start (`BrowsingContext.Navigate`, a link, a
@@ -92,6 +99,10 @@ listening does not change the time the pages see.
   that changed are built again, and `reuse` when the styles did not change.
 - `webplatform.layout.passes` counts the layout passes: a pass is run again when the scrollbars that appear change the
   sizes. `webplatform.layout.cache_hits` counts the boxes whose previous layout is reused.
+- The children of `webplatform.layout` split its duration: `webplatform.layout.box_tree` is the building or the patching of
+  the box tree (the computed styles of the elements whose styles changed, and their boxes), and each
+  `webplatform.layout.pass` is a layout pass. There is no `webplatform.layout.box_tree` activity when the box tree is
+  reused. A slow box tree points to the selectors and the style changes, a slow pass to the layout of the boxes.
 - `webplatform.raster` traces the rasterizations of `Meziantou.Framework.WebPlatform.Imaging`: the display list of a
   screenshot drawn into its pixels, or the display list of a canvas layer, an SVG image or a view transition drawn on a
   surface. `webplatform.raster.pixels` is the number of pixels of the target.
@@ -99,6 +110,26 @@ listening does not change the time the pages see.
   `img` elements, the CSS images, `createImageBitmap`, `ImageDecoder`...). Its status is `Error` (`invalid_image`) when the
   frame cannot be decoded. `webplatform.image.encode` traces the encoding of the screenshots (`TakeScreenshotAsPng`,
   `TakeScreenshotAsJpeg`) and of the canvases (`toDataURL`, `toBlob`, `convertToBlob`) into files.
+- `webplatform.font.load` traces the load of a web font (an `@font-face` rule used by the page, or `FontFace.load()`), from
+  its start to the first source that is a valid font file. The fetches of its sources and the decoding of the font file are
+  its children. Its status is `Error` when no source is a font, and `error.type` is the name of the `DOMException` of the
+  font face (`NetworkError`). `webplatform.font.decode` traces the decoding and the validation of a font file (also for the
+  `FontFace` objects created from bytes): its status is `Error` (`invalid_font`) when the data is not a valid font file.
+- `webplatform.service_worker.fetch_event` traces a fetch event handled by a service worker, a child of the fetch it
+  answers: the start of the service worker when it is not running, the dispatch of the event, and the wait for the
+  response given to `respondWith`. The fetches that its listeners start are its children.
+  `webplatform.service_worker.fetch_event.outcome` is `responded`, `fallback` (the event was not answered: the request is
+  sent to the network) or `network_error`. The requests that the service worker does not handle (no `fetch` listener) are
+  not traced.
+- `webplatform.worker.start` traces the start of a dedicated, shared or service worker, from its creation (`new Worker()`,
+  `new SharedWorker()`, or a service worker that is not running) to the end of the first run of its script. The fetch of
+  its script and the run of its script are its children. `webplatform.worker.outcome` is `started`, `abrupt` (the script
+  of a service worker threw an exception), `failed` (the script cannot be fetched or parsed) or `terminated` (the worker
+  ended before its script ran); the status is `Error` for `abrupt` and `failed`. The activities of a worker are not
+  children of the code that created it.
+- `webplatform.print` traces the printing of a document into a PDF document (`PrintToPdf` of
+  `Meziantou.Framework.WebPlatform.PdfRendering`): the layout of the pages, and the rasterizations of what PDF cannot draw,
+  are its children. `webplatform.print.pages` is the number of pages.
 - `webplatform.devtools.command` traces a command of the DevTools protocol, from its reception to its response. Its
   display name is the method (e.g. `Runtime.callFunctionOn`). The work of a command of a page on the thread of its browser
   context is its child (the scripts it evaluates, the layouts, the screenshots), so the spans show whether a slow test waits
@@ -122,11 +153,17 @@ The status of an activity is `Error` when the operation fails. Its `error.type` 
 | `meziantou.framework.web_platform.script.duration` | Histogram | `s` | `webplatform.script.type`, `error.type` |
 | `meziantou.framework.web_platform.rendering_update.duration` | Histogram | `s` | |
 | `meziantou.framework.web_platform.layout.duration` | Histogram | `s` | `webplatform.layout.in_rendering_update`, `webplatform.layout.box_tree` |
+| `meziantou.framework.web_platform.layout.box_tree.duration` | Histogram | `s` | `webplatform.layout.box_tree` |
 | `meziantou.framework.web_platform.paint.duration` | Histogram | `s` | `webplatform.paint.kind` |
 | `meziantou.framework.web_platform.fetch.duration` | Histogram | `s` | `webplatform.fetch.destination`, `webplatform.fetch.cache_state`, `error.type` |
 | `meziantou.framework.web_platform.raster.duration` | Histogram | `s` | `webplatform.raster.target`, `error.type` |
 | `meziantou.framework.web_platform.image.decode.duration` | Histogram | `s` | `webplatform.image.format`, `error.type` |
 | `meziantou.framework.web_platform.image.encode.duration` | Histogram | `s` | `webplatform.image.purpose`, `webplatform.image.format`, `error.type` |
+| `meziantou.framework.web_platform.font.load.duration` | Histogram | `s` | `error.type` |
+| `meziantou.framework.web_platform.font.decode.duration` | Histogram | `s` | `webplatform.font.format`, `error.type` |
+| `meziantou.framework.web_platform.service_worker.fetch_event.duration` | Histogram | `s` | `webplatform.service_worker.fetch_event.outcome`, `error.type` |
+| `meziantou.framework.web_platform.worker.start.duration` | Histogram | `s` | `webplatform.worker.kind`, `webplatform.worker.outcome` |
+| `meziantou.framework.web_platform.print.duration` | Histogram | `s` | `error.type` |
 | `meziantou.framework.web_platform.devtools.command.duration` | Histogram | `s` | `webplatform.devtools.method`, `error.type` |
 | `meziantou.framework.web_platform.event_loop.task.duration` | Histogram | `s` | `webplatform.task.kind` |
 | `meziantou.framework.web_platform.event_loop.queued_tasks` | ObservableGauge | `{task}` | |

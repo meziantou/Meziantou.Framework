@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Infra;
@@ -226,6 +227,8 @@ internal sealed partial class LayoutEngine
         var boxTreeMode = WebPlatformTelemetry.BoxTreeReused;
         var passes = 0;
         var cacheHits = 0;
+        var boxTreeMeasure = default(WebPlatformTelemetry.Measure);
+        Activity? passActivity = null;
         try
         {
             _needsLayout = false;
@@ -237,6 +240,8 @@ internal sealed partial class LayoutEngine
             anchoring = _printSession is null && QueueScrollAnchoringAdjustments(previousBoxTree, stylesChanged: _boxTree is null || styleVersion != _boxTreeStyleVersion);
             if (_boxTree is null || styleVersion != _boxTreeStyleVersion)
             {
+                boxTreeMeasure = WebPlatformTelemetry.StartLayoutBoxTree();
+
                 // The box tree is patched with the boxes of the elements that changed since it was built, when the changes are
                 // known (see BoxTreeChanges), else it is built again. The changes are recorded from now on: the styles discarded
                 // while the tree is built are built again by the next update
@@ -278,6 +283,7 @@ internal sealed partial class LayoutEngine
             }
 
             ApplyLaidOutSkippedContents(_boxTree);
+            WebPlatformTelemetry.StopLayoutBoxTree(ref boxTreeMeasure, boxTreeMode);
 
             // https://drafts.csswg.org/css-overflow-3/#scrollbar-sizing: "To the extent that the presence of scrollbars can affect
             // sizing, UAs must start with the assumption that no scrollbars are needed, and recalculate sizes if it turns out they
@@ -293,6 +299,7 @@ internal sealed partial class LayoutEngine
                 var usedAnchorPositioning = UsesAnchorPositioning;
                 context = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = CanUseLayoutCache() };
                 passes++;
+                passActivity = WebPlatformTelemetry.StartLayoutPass();
                 if (_printSession is not null)
                 {
                     // The initial containing block of the paged media is the page area of the first page
@@ -311,6 +318,7 @@ internal sealed partial class LayoutEngine
                     if (!usedAnchorPositioning && UsesAnchorPositioning && context.LayoutCacheHitCount > 0)
                     {
                         LayoutCount++;
+                        WebPlatformTelemetry.StopLayoutPass(ref passActivity, context.LayoutCacheHitCount);
                         continue;
                     }
 
@@ -339,6 +347,7 @@ internal sealed partial class LayoutEngine
                 // out again (the groups have size containment: their markers do not change the columns, unless a group is
                 // absolutely positioned, hence the limit)
                 var columnsChanged = attempt < 3 && UpdateColumnScrollMarkers();
+                WebPlatformTelemetry.StopLayoutPass(ref passActivity, context.LayoutCacheHitCount);
                 if (!columnsChanged && (!scrollbarsChangedIntrinsicSizes || attempt > 0))
                     break;
             }
@@ -364,6 +373,10 @@ internal sealed partial class LayoutEngine
         {
             suspension.Dispose();
             _inLayout = false;
+
+            // The phase that threw is stopped before the layout
+            WebPlatformTelemetry.StopLayoutPass(ref passActivity, cacheHits: 0);
+            WebPlatformTelemetry.StopLayoutBoxTree(ref boxTreeMeasure, boxTreeMode);
             WebPlatformTelemetry.StopLayout(measure, inRenderingUpdate, boxTreeMode, passes, cacheHits);
         }
 

@@ -1,3 +1,7 @@
+extern alias MeziantouFramework;
+
+using System.Diagnostics;
+using MeziantouFramework::Meziantou.Framework.Diagnostics;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
@@ -266,6 +270,38 @@ public sealed class ServiceWorkerTests : IDisposable
         var document = Load(RegisterAndReload);
 
         Assert.Equal("from navigate iframe true|true", await WaitForTitleAsync(document));
+    }
+
+    [Fact]
+    public async Task Telemetry_TracesTheFetchEvents()
+    {
+        using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions
+        {
+            SourceNames = ["Meziantou.Framework.WebPlatform"],
+            SamplingResult = ActivitySamplingResult.AllDataAndRecorded,
+        });
+
+        AddScript("https://example.com/dir/sw.js", """
+            self.addEventListener('fetch', e => {
+              if (e.request.url.endsWith('controlled.html'))
+                e.respondWith(new Response('<p>from the worker</p>', { headers: { 'Content-Type': 'text/html' } }));
+            });
+            """);
+        AddPage("https://example.com/dir/controlled.html", "<p>network</p>");
+        var document = Load(RegisterAndReload);
+        Assert.Equal("from the worker|true", await WaitForTitleAsync(document));
+
+        var fetchEvent = Assert.Single(listener.Activities, activity => activity.OperationName == "webplatform.service_worker.fetch_event" && Equals(activity.GetTagItem("url.full"), "https://example.com/dir/controlled.html"));
+        Assert.Equal("responded", fetchEvent.GetTagItem("webplatform.service_worker.fetch_event.outcome"));
+        Assert.Equal("iframe", fetchEvent.GetTagItem("webplatform.fetch.destination"));
+        Assert.Equal(ActivityStatusCode.Unset, fetchEvent.Status);
+
+        // The fetch event is part of the fetch of the navigation
+        var fetch = Assert.Single(listener.Activities, activity => activity.SpanId == fetchEvent.ParentSpanId);
+        Assert.Equal("webplatform.fetch", fetch.OperationName);
+
+        // The service worker started before it handled the fetch event
+        Assert.Contains(listener.Activities, activity => activity.OperationName == "webplatform.worker.start" && Equals(activity.GetTagItem("webplatform.worker.kind"), "service") && Equals(activity.GetTagItem("webplatform.worker.outcome"), "started"));
     }
 
     [Fact]

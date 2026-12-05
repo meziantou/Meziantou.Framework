@@ -309,6 +309,37 @@ public sealed class BrowsingContextTests
     }
 
     [Fact]
+    public void Telemetry_TracesTheLayoutPhases()
+    {
+        using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions
+        {
+            SourceNames = ["Meziantou.Framework.WebPlatform"],
+            SamplingResult = ActivitySamplingResult.AllDataAndRecorded,
+        });
+
+        using var context = new BrowsingContext();
+        var document = context.Navigate("https://example.com/", _ => "<p>Hello</p>");
+        _ = document.QuerySelector("p")!.GetBoundingClientRect();
+
+        // The box tree (the computed styles and the boxes) and each layout pass are children of the layout
+        var layout = listener.Activities.Last(activity => activity.OperationName == "webplatform.layout");
+        var boxTree = Assert.Single(listener.Activities, activity => activity.OperationName == "webplatform.layout.box_tree" && activity.ParentSpanId == layout.SpanId);
+        Assert.Equal("build", boxTree.GetTagItem("webplatform.layout.box_tree"));
+        var passes = listener.Activities.Where(activity => activity.OperationName == "webplatform.layout.pass" && activity.ParentSpanId == layout.SpanId).ToArray();
+        Assert.NotEmpty(passes);
+        Assert.Equal(layout.GetTagItem("webplatform.layout.passes"), passes.Length);
+        Assert.All(passes, pass => Assert.True(pass.StartTimeUtc >= boxTree.StartTimeUtc + boxTree.Duration));
+
+        // A layout that reuses the box tree has no box tree activity
+        document.QuerySelector("p")!.SetAttribute("style", "width: 50px");
+        _ = document.QuerySelector("p")!.GetBoundingClientRect();
+        var relayout = listener.Activities.Last(activity => activity.OperationName == "webplatform.layout");
+        Assert.NotEqual(layout.SpanId, relayout.SpanId);
+        Assert.Equal(relayout.GetTagItem("webplatform.layout.box_tree") is "reuse" ? 0 : 1, listener.Activities.Count(activity => activity.OperationName == "webplatform.layout.box_tree" && activity.ParentSpanId == relayout.SpanId));
+        Assert.Null(Activity.Current);
+    }
+
+    [Fact]
     public void Telemetry_TracesTheInputEventsAndTheStyleSheets()
     {
         using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions

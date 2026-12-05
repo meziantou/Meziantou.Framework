@@ -1,5 +1,6 @@
 using Meziantou.Framework.Pdf;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.PdfRendering;
 
@@ -51,6 +52,25 @@ public static class PdfPrintExtensions
         if (!double.IsFinite(options.RasterizationScale) || options.RasterizationScale <= 0)
             throw new ArgumentException("The rasterization scale must be a positive number.", nameof(options));
 
+        var measure = WebPlatformTelemetry.StartPrint();
+        if (!measure.IsActive)
+            return Print(document, printOptions, options);
+
+        try
+        {
+            var pdf = Print(document, printOptions, options);
+            WebPlatformTelemetry.StopPrint(measure, pdf.Pages.Count, exception: null);
+            return pdf;
+        }
+        catch (Exception ex)
+        {
+            WebPlatformTelemetry.StopPrint(measure, pages: 0, ex);
+            throw;
+        }
+    }
+
+    private static PdfDocument Print(Document document, PrintOptions? printOptions, PdfPrintOptions options)
+    {
         using var session = document.BeginPrint(printOptions ?? PrintOptions.Default);
         session.FetchResources();
         return new PdfDocumentWriter(document, options).Write(session.Paint());

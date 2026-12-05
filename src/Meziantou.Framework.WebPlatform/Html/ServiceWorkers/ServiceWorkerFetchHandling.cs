@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 /// <summary>
@@ -448,6 +450,29 @@ internal static class ServiceWorkerFetchHandling
             return null;
         }
 
+        var measure = WebPlatformTelemetry.StartServiceWorkerFetchEvent(request);
+        try
+        {
+            var response = await DispatchFetchEventAndWaitAsync(request, registration, activeWorker, shouldSoftUpdate, isNonSubresource, clientId, preload, raceResponse, measure.Activity, cancellationToken).ConfigureAwait(false);
+            WebPlatformTelemetry.StopServiceWorkerFetchEvent(measure, response, exception: null);
+            return response;
+        }
+        catch (Exception ex)
+        {
+            WebPlatformTelemetry.StopServiceWorkerFetchEvent(measure, response: null, ex);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// https://w3c.github.io/ServiceWorker/#create-fetch-event-and-dispatch (the steps after the active worker handles the
+    /// fetch event): the fetch event is dispatched in the service worker, and its response is awaited. The listeners run in
+    /// <paramref name="activity"/>.
+    /// </summary>
+    private static async Task<FetchResponse?> DispatchFetchEventAndWaitAsync(FetchRequest request, ServiceWorkerRegistrationRecord registration, ServiceWorkerRecord activeWorker, bool shouldSoftUpdate, bool isNonSubresource, string clientId, NavigationPreload? preload, Task<FetchResponse>? raceResponse, System.Diagnostics.Activity? activity, CancellationToken cancellationToken)
+    {
+        var registry = registration.Registry;
+
         // The resulting client of a navigational prefetch is not exposed (https://github.com/WICG/nav-speculation/issues/346)
         var resultingClientId = isNonSubresource && !request.IsPrefetch && request.ReservedClient is { } reservedClient ? reservedClient.Id : "";
         var replacesClientId = request.Mode == RequestMode.Navigate ? request.ReplacesClientId ?? "" : "";
@@ -475,7 +500,11 @@ internal static class ServiceWorkerFetchHandling
                 // whether the event was dispatched or not; a worker that stopped otherwise lets the request go to the network
                 registry.QueueTaskOnWorker(
                     activeWorker,
-                    global => DispatchFetchEvent(global, registry, activeWorker, request, clientId, resultingClientId, replacesClientId, preload, wait, cancellationToken),
+                    global =>
+                    {
+                        using var activityScope = WebPlatformTelemetry.EnterActivity(activity);
+                        DispatchFetchEvent(global, registry, activeWorker, request, clientId, resultingClientId, replacesClientId, preload, wait, cancellationToken);
+                    },
                     () => wait.Complete(registration.IsUnregistered ? FetchEventOutcome.Terminated : FetchEventOutcome.Failed));
                 outcome = await wait.WaitAsync().ConfigureAwait(false);
             }

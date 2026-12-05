@@ -47,7 +47,8 @@ A fully managed PDF library for .NET, written from ISO 32000-2 (PDF 2.0): read, 
   scanned spreads split into pages (`PdfImposition`), a
   page as a form XObject, the page boxes and display coordinates, text extraction (`PdfPage.ExtractText`, with the
   right-to-left lines put in the order of the text by the Unicode Bidirectional Algorithm), positioned
-  text (`PdfPage.ExtractTextLayout`: lines, words and glyphs with their bounding boxes), the reading order of the
+  text (`PdfPage.ExtractTextLayout`: lines, words and glyphs with their bounding boxes), text search
+  (`PdfDocument.FindText`: strings and regular expressions, across words and lines, with the boxes of the matches), the reading order of the
   layout (`PdfTextReadingOrder.Layout`: columns and blocks found from the blank spaces of the page), ruled tables
   rebuilt from their rules and text (`PdfTableExtractor`, with a typed reason when it cannot), image extraction
   (`PdfPage.GetImages`), content drawn over or under the content of a page (`PdfContentPlacement`), text watermarks
@@ -55,7 +56,8 @@ A fully managed PDF library for .NET, written from ISO 32000-2 (PDF 2.0): read, 
   (`PdfDocument.AddHeaderFooter`, `PdfBates`), interactive forms created, read, filled and flattened (`PdfDocument.Form`), and their values exchanged as FDF
   and XFDF (`PdfFormData`), their scripts read (`PdfFormField.Actions`, `PdfInteractiveForm.CalculationOrder`,
   `PdfDocument.JavaScripts`; `Meziantou.Framework.Pdf.JavaScript` runs them), redaction
-  (`PdfPage.Redact`: the text, paths, image pixels and annotations of areas removed from the content, not hidden)
+  (`PdfPage.Redact`: the text, paths, image pixels and annotations of areas removed from the content, not hidden;
+  `PdfDocument.RedactText`: the occurrences of a text)
 - **Rendering** (`Meziantou.Framework.Pdf.Rendering`): the pages drawn to images on the canvas of
   `Meziantou.Framework.Imaging`: paths, clipping, optional content and annotation appearances; embedded TrueType, CFF,
   Type 1 and Type 3 fonts and substituted fonts; every color space and image filter; functions, the seven shading types

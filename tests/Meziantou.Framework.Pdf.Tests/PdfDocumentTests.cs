@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Text.RegularExpressions;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Pdf.Fonts;
 using Meziantou.Framework.Pdf.Objects;
@@ -2892,19 +2893,59 @@ public sealed class PdfDocumentTests
         #region Pdf_SearchText
         var document = PdfDocument.Open(path);
 
-        // The numbers of the pages whose text contains a word
-        var pages = new List<int>();
-        for (var i = 0; i < document.Pages.Count; i++)
-        {
-            var text = document.Pages[i].ExtractText();
-            if (text.Contains("revenue", StringComparison.OrdinalIgnoreCase))
-            {
-                pages.Add(i + 1);
-            }
-        }
+        // The numbers of the pages whose text contains a word, whatever its case
+        var options = new PdfTextSearchOptions { IgnoreCase = true, WholeWord = true };
+        var pages = document.FindText("revenue", options)
+            .Select(match => match.PageIndex + 1)
+            .Distinct()
+            .ToList();
         #endregion
 
         Assert.Equal([2, 3], pages);
+    }
+
+    [Fact]
+    public void Example_HighlightText()
+    {
+        var document = new PdfDocument();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder()
+            .DrawText("The revenue grew by 12% in the", font, 12, 50, 800)
+            .DrawText("third quarter of the year.", font, 12, 50, 786);
+
+        #region Pdf_HighlightText
+        // Highlights the matches: one rectangle per line of each match
+        foreach (var match in document.FindText("the third quarter"))
+        {
+            match.Page.Annotations.AddTextMarkup(PdfTextMarkupKind.Highlight, match.Bounds);
+        }
+        #endregion
+
+        var annotation = Assert.Single(document.Pages[0].Annotations);
+        Assert.HasCount(2, ((PdfTextMarkupAnnotation)annotation).Regions);
+    }
+
+    [Fact]
+    public void Example_FindTextWithRegex()
+    {
+        var document = new PdfDocument();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Invoice INV-2024-0042, due 2024-07-01", font, 12, 50, 800);
+
+        #region Pdf_FindTextWithRegex
+        var pattern = new Regex(@"INV-(?<year>\d{4})-(?<number>\d+)", RegexOptions.None, TimeSpan.FromSeconds(1));
+        var numbers = new List<(string Value, IReadOnlyList<PdfRectangle> Bounds)>();
+        foreach (var match in document.FindText(pattern))
+        {
+            // The value of a group, and its glyphs and boxes
+            var group = match.GetGroup("number")!;
+            numbers.Add((match.RegexMatch!.Groups["number"].Value, group.Bounds));
+        }
+        #endregion
+
+        var found = Assert.Single(numbers);
+        Assert.Equal("0042", found.Value);
+        Assert.Single(found.Bounds);
     }
 
     [Fact]

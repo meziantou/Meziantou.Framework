@@ -481,6 +481,57 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Compute_ReadsTheImmediateData()
+    {
+        var result = Run(CreateDevice + """
+            // The immediate data starts at the offset 0: the slots 0, 4 and 5 hold the members, the others are padding
+            const module = device.createShaderModule({ code: `
+                struct Params { scale: u32, @align(16) offset: vec2u }
+                var<immediate> params: Params;
+                @group(0) @binding(0) var<storage, read_write> output: array<u32, 2>;
+                @compute @workgroup_size(2) fn main(@builtin(local_invocation_index) i: u32) { output[i] = i * params.scale + params.offset[i]; }` });
+            const results = [];
+
+            // The layout must be large enough for the immediate data of the shaders
+            device.pushErrorScope('validation');
+            device.createComputePipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [], immediateSize: 16 }), compute: { module } });
+            results.push((await device.popErrorScope()) ? 'error' : 'ok');
+
+            const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module } });
+            const storage = device.createBuffer({ size: 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+            const bindGroup = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: storage } }] });
+            function encode(setImmediates) {
+                const encoder = device.createCommandEncoder();
+                const pass = encoder.beginComputePass();
+                pass.setPipeline(pipeline);
+                pass.setBindGroup(0, bindGroup);
+                setImmediates(pass);
+                pass.dispatchWorkgroups(1);
+                pass.end();
+                return encoder;
+            }
+
+            // All the slots used by the shader must be set, but not the padding
+            device.pushErrorScope('validation');
+            encode(pass => pass.setImmediates(0, new Uint32Array([3]))).finish();
+            results.push((await device.popErrorScope()) ? 'error' : 'ok');
+
+            const readback = device.createBuffer({ size: 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            const encoder = encode(pass => {
+                pass.setImmediates(0, new Uint32Array([3]));
+                pass.setImmediates(16, new Uint32Array([0, 10, 20, 0]), 1, 2);
+            });
+            encoder.copyBufferToBuffer(storage, 0, readback, 0, 8);
+            device.queue.submit([encoder.finish()]);
+            await readback.mapAsync(GPUMapMode.READ);
+            results.push(...new Uint32Array(readback.getMappedRange()));
+            document.title = results.join();
+            """);
+
+        Assert.Equal("error,error,10,23", result);
+    }
+
+    [Fact]
     public void Compute_RunsTheDivergentInvocations()
     {
         var result = Run(CreateDevice + RunCompute + """

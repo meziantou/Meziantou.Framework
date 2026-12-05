@@ -207,131 +207,28 @@
     "total": 9
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,command_buffer,programmable,immediate:basic_execution:*": {
-    "total": 51,
-    "failures": {
-      ":encoderType=\"compute%20pass\";dataType=\"f32\";scalarType=\"f32\";vectorSize=1": "FAIL",
-      ":encoderType=\"compute%20pass\";dataType=\"i32\";scalarType=\"i32\";vectorSize=1": "FAIL",
-      ":encoderType=\"compute%20pass\";dataType=\"struct\";scalarType=\"_undef_\";vectorSize=\"_undef_\"": "FAIL",
-      ":encoderType=\"compute%20pass\";dataType=\"u32\";scalarType=\"u32\";vectorSize=1": "FAIL",
-      ":encoderType=\"compute%20pass\";dataType=\"vec2%3Cf32%3E\";scalarType=\"f32\";vectorSize=2": "FAIL",
-      ":encoderType=\"compute%20pass\";dataType=\"vec2%3Ci32%3E\";scalarType=\"i32\";vectorSize=2": "FAIL",
-      ":encoderType=\"compute%20pass\";dataType=\"vec2%3Cu32%3E\";scalarType=\"u32\";vectorSize=2": "FAIL",
-      ":encoderType=\"compute%20pass\";dataType=\"vec3%3Cf32%3E\";scalarType=\"f32\";vectorSize=3": "FAIL",
-      ":encoderType=\"compute%20pass\";dataType=\"vec3%3Ci32%3E\";scalarType=\"i32\";vectorSize=3": "FAIL",
-      ":encoderType=\"compute%20pass\";dataType=\"vec3%3Cu32%3E\";scalarType=\"u32\";vectorSize=3": "FAIL",
-      ":encoderType=\"compute%20pass\";dataType=\"vec4%3Cf32%3E\";scalarType=\"f32\";vectorSize=4": "FAIL",
-      ":encoderType=\"compute%20pass\";dataType=\"vec4%3Ci32%3E\";scalarType=\"i32\";vectorSize=4": "FAIL",
-      ":encoderType=\"compute%20pass\";dataType=\"vec4%3Cu32%3E\";scalarType=\"u32\";vectorSize=4": "FAIL",
-      ":encoderType=\"render%20bundle\";dataType=\"f32\";scalarType=\"f32\";vectorSize=1": "FAIL",
-      ":encoderType=\"render%20bundle\";dataType=\"i32\";scalarType=\"i32\";vectorSize=1": "FAIL",
-      ":encoderType=\"render%20bundle\";dataType=\"struct\";scalarType=\"_undef_\";vectorSize=\"_undef_\"": "FAIL",
-      ":encoderType=\"render%20bundle\";dataType=\"u32\";scalarType=\"u32\";vectorSize=1": "FAIL",
-      ":encoderType=\"render%20bundle\";dataType=\"vec2%3Cf32%3E\";scalarType=\"f32\";vectorSize=2": "FAIL",
-      ":encoderType=\"render%20bundle\";dataType=\"vec2%3Ci32%3E\";scalarType=\"i32\";vectorSize=2": "FAIL",
-      ":encoderType=\"render%20bundle\";dataType=\"vec2%3Cu32%3E\";scalarType=\"u32\";vectorSize=2": "FAIL",
-      ":encoderType=\"render%20bundle\";dataType=\"vec3%3Cf32%3E\";scalarType=\"f32\";vectorSize=3": "FAIL",
-      ":encoderType=\"render%20bundle\";dataType=\"vec3%3Ci32%3E\";scalarType=\"i32\";vectorSize=3": "FAIL",
-      ":encoderType=\"render%20bundle\";dataType=\"vec3%3Cu32%3E\";scalarType=\"u32\";vectorSize=3": "FAIL",
-      ":encoderType=\"render%20bundle\";dataType=\"vec4%3Cf32%3E\";scalarType=\"f32\";vectorSize=4": "FAIL",
-      ":encoderType=\"render%20bundle\";dataType=\"vec4%3Ci32%3E\";scalarType=\"i32\";vectorSize=4": "FAIL",
-      ":encoderType=\"render%20bundle\";dataType=\"vec4%3Cu32%3E\";scalarType=\"u32\";vectorSize=4": "FAIL",
-      ":encoderType=\"render%20pass\";dataType=\"f32\";scalarType=\"f32\";vectorSize=1": "FAIL",
-      ":encoderType=\"render%20pass\";dataType=\"i32\";scalarType=\"i32\";vectorSize=1": "FAIL",
-      ":encoderType=\"render%20pass\";dataType=\"struct\";scalarType=\"_undef_\";vectorSize=\"_undef_\"": "FAIL",
-      ":encoderType=\"render%20pass\";dataType=\"u32\";scalarType=\"u32\";vectorSize=1": "FAIL",
-      ":encoderType=\"render%20pass\";dataType=\"vec2%3Cf32%3E\";scalarType=\"f32\";vectorSize=2": "FAIL",
-      ":encoderType=\"render%20pass\";dataType=\"vec2%3Ci32%3E\";scalarType=\"i32\";vectorSize=2": "FAIL",
-      ":encoderType=\"render%20pass\";dataType=\"vec2%3Cu32%3E\";scalarType=\"u32\";vectorSize=2": "FAIL",
-      ":encoderType=\"render%20pass\";dataType=\"vec3%3Cf32%3E\";scalarType=\"f32\";vectorSize=3": "FAIL",
-      ":encoderType=\"render%20pass\";dataType=\"vec3%3Ci32%3E\";scalarType=\"i32\";vectorSize=3": "FAIL",
-      ":encoderType=\"render%20pass\";dataType=\"vec3%3Cu32%3E\";scalarType=\"u32\";vectorSize=3": "FAIL",
-      ":encoderType=\"render%20pass\";dataType=\"vec4%3Cf32%3E\";scalarType=\"f32\";vectorSize=4": "FAIL",
-      ":encoderType=\"render%20pass\";dataType=\"vec4%3Ci32%3E\";scalarType=\"i32\";vectorSize=4": "FAIL",
-      ":encoderType=\"render%20pass\";dataType=\"vec4%3Cu32%3E\";scalarType=\"u32\";vectorSize=4": "FAIL"
-    }
+    "total": 51
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,command_buffer,programmable,immediate:multiple_updates_before_draw_or_dispatch:*": {
-    "total": 3,
-    "failures": {
-      ":encoderType=\"compute%20pass\"": "FAIL",
-      ":encoderType=\"render%20bundle\"": "FAIL",
-      ":encoderType=\"render%20pass\"": "FAIL"
-    }
+    "total": 3
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,command_buffer,programmable,immediate:pipeline_switch:*": {
-    "total": 4,
-    "failures": {
-      ":encoderType=\"compute%20pass\";sameImmediateSize=false": "FAIL",
-      ":encoderType=\"compute%20pass\";sameImmediateSize=true": "FAIL",
-      ":encoderType=\"render%20pass\";sameImmediateSize=false": "FAIL",
-      ":encoderType=\"render%20pass\";sameImmediateSize=true": "FAIL"
-    }
+    "total": 4
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,command_buffer,programmable,immediate:render_bundle_isolation:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,command_buffer,programmable,immediate:render_pass_and_bundle_mix:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,command_buffer,programmable,immediate:typed_array_arguments:*": {
-    "total": 36,
-    "failures": {
-      ":typedArray=\"BigInt64Array\";encoderType=\"compute%20pass\"": "FAIL",
-      ":typedArray=\"BigInt64Array\";encoderType=\"render%20bundle\"": "FAIL",
-      ":typedArray=\"BigInt64Array\";encoderType=\"render%20pass\"": "FAIL",
-      ":typedArray=\"BigUint64Array\";encoderType=\"compute%20pass\"": "FAIL",
-      ":typedArray=\"BigUint64Array\";encoderType=\"render%20bundle\"": "FAIL",
-      ":typedArray=\"BigUint64Array\";encoderType=\"render%20pass\"": "FAIL",
-      ":typedArray=\"Float32Array\";encoderType=\"compute%20pass\"": "FAIL",
-      ":typedArray=\"Float32Array\";encoderType=\"render%20bundle\"": "FAIL",
-      ":typedArray=\"Float32Array\";encoderType=\"render%20pass\"": "FAIL",
-      ":typedArray=\"Float64Array\";encoderType=\"compute%20pass\"": "FAIL",
-      ":typedArray=\"Float64Array\";encoderType=\"render%20bundle\"": "FAIL",
-      ":typedArray=\"Float64Array\";encoderType=\"render%20pass\"": "FAIL",
-      ":typedArray=\"Int16Array\";encoderType=\"compute%20pass\"": "FAIL",
-      ":typedArray=\"Int16Array\";encoderType=\"render%20bundle\"": "FAIL",
-      ":typedArray=\"Int16Array\";encoderType=\"render%20pass\"": "FAIL",
-      ":typedArray=\"Int32Array\";encoderType=\"compute%20pass\"": "FAIL",
-      ":typedArray=\"Int32Array\";encoderType=\"render%20bundle\"": "FAIL",
-      ":typedArray=\"Int32Array\";encoderType=\"render%20pass\"": "FAIL",
-      ":typedArray=\"Int8Array\";encoderType=\"compute%20pass\"": "FAIL",
-      ":typedArray=\"Int8Array\";encoderType=\"render%20bundle\"": "FAIL",
-      ":typedArray=\"Int8Array\";encoderType=\"render%20pass\"": "FAIL",
-      ":typedArray=\"Uint16Array\";encoderType=\"compute%20pass\"": "FAIL",
-      ":typedArray=\"Uint16Array\";encoderType=\"render%20bundle\"": "FAIL",
-      ":typedArray=\"Uint16Array\";encoderType=\"render%20pass\"": "FAIL",
-      ":typedArray=\"Uint32Array\";encoderType=\"compute%20pass\"": "FAIL",
-      ":typedArray=\"Uint32Array\";encoderType=\"render%20bundle\"": "FAIL",
-      ":typedArray=\"Uint32Array\";encoderType=\"render%20pass\"": "FAIL",
-      ":typedArray=\"Uint8Array\";encoderType=\"compute%20pass\"": "FAIL",
-      ":typedArray=\"Uint8Array\";encoderType=\"render%20bundle\"": "FAIL",
-      ":typedArray=\"Uint8Array\";encoderType=\"render%20pass\"": "FAIL",
-      ":typedArray=\"Uint8ClampedArray\";encoderType=\"compute%20pass\"": "FAIL",
-      ":typedArray=\"Uint8ClampedArray\";encoderType=\"render%20bundle\"": "FAIL",
-      ":typedArray=\"Uint8ClampedArray\";encoderType=\"render%20pass\"": "FAIL"
-    }
+    "total": 36
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,command_buffer,programmable,immediate:update_data:*": {
-    "total": 3,
-    "failures": {
-      ":encoderType=\"compute%20pass\"": "FAIL",
-      ":encoderType=\"render%20bundle\"": "FAIL",
-      ":encoderType=\"render%20pass\"": "FAIL"
-    }
+    "total": 3
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,command_buffer,programmable,immediate:use_max_immediate_size:*": {
-    "total": 3,
-    "failures": {
-      ":encoderType=\"compute%20pass\"": "FAIL",
-      ":encoderType=\"render%20bundle\"": "FAIL",
-      ":encoderType=\"render%20pass\"": "FAIL"
-    }
+    "total": 3
   },
   "webgpu/cts.https.html?q=webgpu:api,operation,command_buffer,programmable,state_tracking:bind_group_before_pipeline:*": {
     "total": 3
@@ -2232,204 +2129,16 @@
     "total": 9
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,encoding,programmable,pipeline_immediate:overprovisioned_immediate_data:*": {
-    "total": 6,
-    "failures": {
-      ":encoderType=\"compute%20pass\";scenario=\"larger_than_layout\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"larger_than_shader\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"larger_than_layout\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"larger_than_shader\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"larger_than_layout\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"larger_than_shader\"": "FAIL"
-    }
+    "total": 6
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,encoding,programmable,pipeline_immediate:render_bundle_execution_state_invalidation:*": {
-    "total": 1,
-    "failures": {
-      ":": "FAIL"
-    }
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,encoding,programmable,pipeline_immediate:required_slots_set:*": {
-    "total": 161,
-    "failures": {
-      ":encoderType=\"compute%20pass\";scenario=\"dynamic_indexing\";usage=\"full\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"dynamic_indexing\";usage=\"overprovision\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"dynamic_indexing\";usage=\"partial\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"dynamic_indexing\";usage=\"split\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"mixed_types\";usage=\"full\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"mixed_types\";usage=\"overprovision\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"mixed_types\";usage=\"partial\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"mixed_types\";usage=\"split\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"multiple_variables\";usage=\"full\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"multiple_variables\";usage=\"overprovision\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"multiple_variables\";usage=\"partial\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"multiple_variables\";usage=\"split\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"scalar\";usage=\"full\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"scalar\";usage=\"overprovision\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"scalar\";usage=\"partial\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"struct_padding\";usage=\"full\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"struct_padding\";usage=\"overprovision\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"struct_padding\";usage=\"partial\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"struct_padding\";usage=\"split\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"vector\";usage=\"full\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"vector\";usage=\"overprovision\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"vector\";usage=\"partial\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"compute%20pass\";scenario=\"vector\";usage=\"split\";stage=\"compute\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"dynamic_indexing\";usage=\"full\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"dynamic_indexing\";usage=\"full\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"dynamic_indexing\";usage=\"full\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"dynamic_indexing\";usage=\"overprovision\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"dynamic_indexing\";usage=\"overprovision\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"dynamic_indexing\";usage=\"overprovision\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"dynamic_indexing\";usage=\"partial\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"dynamic_indexing\";usage=\"partial\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"dynamic_indexing\";usage=\"partial\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"dynamic_indexing\";usage=\"split\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"dynamic_indexing\";usage=\"split\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"dynamic_indexing\";usage=\"split\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"mixed_types\";usage=\"full\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"mixed_types\";usage=\"full\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"mixed_types\";usage=\"full\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"mixed_types\";usage=\"overprovision\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"mixed_types\";usage=\"overprovision\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"mixed_types\";usage=\"overprovision\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"mixed_types\";usage=\"partial\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"mixed_types\";usage=\"partial\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"mixed_types\";usage=\"partial\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"mixed_types\";usage=\"split\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"mixed_types\";usage=\"split\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"mixed_types\";usage=\"split\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"multiple_variables\";usage=\"full\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"multiple_variables\";usage=\"full\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"multiple_variables\";usage=\"full\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"multiple_variables\";usage=\"overprovision\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"multiple_variables\";usage=\"overprovision\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"multiple_variables\";usage=\"overprovision\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"multiple_variables\";usage=\"partial\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"multiple_variables\";usage=\"partial\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"multiple_variables\";usage=\"partial\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"multiple_variables\";usage=\"split\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"multiple_variables\";usage=\"split\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"multiple_variables\";usage=\"split\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"scalar\";usage=\"full\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"scalar\";usage=\"full\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"scalar\";usage=\"full\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"scalar\";usage=\"overprovision\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"scalar\";usage=\"overprovision\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"scalar\";usage=\"overprovision\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"scalar\";usage=\"partial\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"scalar\";usage=\"partial\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"scalar\";usage=\"partial\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"struct_padding\";usage=\"full\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"struct_padding\";usage=\"full\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"struct_padding\";usage=\"full\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"struct_padding\";usage=\"overprovision\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"struct_padding\";usage=\"overprovision\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"struct_padding\";usage=\"overprovision\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"struct_padding\";usage=\"partial\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"struct_padding\";usage=\"partial\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"struct_padding\";usage=\"partial\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"struct_padding\";usage=\"split\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"struct_padding\";usage=\"split\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"struct_padding\";usage=\"split\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"vector\";usage=\"full\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"vector\";usage=\"full\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"vector\";usage=\"full\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"vector\";usage=\"overprovision\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"vector\";usage=\"overprovision\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"vector\";usage=\"overprovision\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"vector\";usage=\"partial\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"vector\";usage=\"partial\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"vector\";usage=\"partial\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"vector\";usage=\"split\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"vector\";usage=\"split\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20bundle\";scenario=\"vector\";usage=\"split\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"dynamic_indexing\";usage=\"full\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"dynamic_indexing\";usage=\"full\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"dynamic_indexing\";usage=\"full\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"dynamic_indexing\";usage=\"overprovision\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"dynamic_indexing\";usage=\"overprovision\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"dynamic_indexing\";usage=\"overprovision\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"dynamic_indexing\";usage=\"partial\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"dynamic_indexing\";usage=\"partial\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"dynamic_indexing\";usage=\"partial\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"dynamic_indexing\";usage=\"split\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"dynamic_indexing\";usage=\"split\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"dynamic_indexing\";usage=\"split\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"mixed_types\";usage=\"full\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"mixed_types\";usage=\"full\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"mixed_types\";usage=\"full\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"mixed_types\";usage=\"overprovision\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"mixed_types\";usage=\"overprovision\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"mixed_types\";usage=\"overprovision\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"mixed_types\";usage=\"partial\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"mixed_types\";usage=\"partial\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"mixed_types\";usage=\"partial\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"mixed_types\";usage=\"split\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"mixed_types\";usage=\"split\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"mixed_types\";usage=\"split\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"multiple_variables\";usage=\"full\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"multiple_variables\";usage=\"full\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"multiple_variables\";usage=\"full\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"multiple_variables\";usage=\"overprovision\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"multiple_variables\";usage=\"overprovision\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"multiple_variables\";usage=\"overprovision\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"multiple_variables\";usage=\"partial\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"multiple_variables\";usage=\"partial\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"multiple_variables\";usage=\"partial\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"multiple_variables\";usage=\"split\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"multiple_variables\";usage=\"split\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"multiple_variables\";usage=\"split\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"scalar\";usage=\"full\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"scalar\";usage=\"full\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"scalar\";usage=\"full\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"scalar\";usage=\"overprovision\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"scalar\";usage=\"overprovision\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"scalar\";usage=\"overprovision\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"scalar\";usage=\"partial\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"scalar\";usage=\"partial\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"scalar\";usage=\"partial\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"struct_padding\";usage=\"full\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"struct_padding\";usage=\"full\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"struct_padding\";usage=\"full\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"struct_padding\";usage=\"overprovision\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"struct_padding\";usage=\"overprovision\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"struct_padding\";usage=\"overprovision\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"struct_padding\";usage=\"partial\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"struct_padding\";usage=\"partial\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"struct_padding\";usage=\"partial\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"struct_padding\";usage=\"split\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"struct_padding\";usage=\"split\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"struct_padding\";usage=\"split\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"vector\";usage=\"full\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"vector\";usage=\"full\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"vector\";usage=\"full\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"vector\";usage=\"overprovision\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"vector\";usage=\"overprovision\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"vector\";usage=\"overprovision\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"vector\";usage=\"partial\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"vector\";usage=\"partial\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"vector\";usage=\"partial\";stage=\"vertex\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"vector\";usage=\"split\";stage=\"both\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"vector\";usage=\"split\";stage=\"fragment\"": "FAIL",
-      ":encoderType=\"render%20pass\";scenario=\"vector\";usage=\"split\";stage=\"vertex\"": "FAIL"
-    }
+    "total": 161
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,encoding,programmable,pipeline_immediate:unused_variable:*": {
-    "total": 12,
-    "failures": {
-      ":encoderType=\"compute%20pass\";usage=\"none\";scenario=\"not_referenced\"": "FAIL",
-      ":encoderType=\"compute%20pass\";usage=\"none\";scenario=\"referenced_in_unused_function\"": "FAIL",
-      ":encoderType=\"compute%20pass\";usage=\"partial_start\";scenario=\"not_referenced\"": "FAIL",
-      ":encoderType=\"compute%20pass\";usage=\"partial_start\";scenario=\"referenced_in_unused_function\"": "FAIL",
-      ":encoderType=\"render%20bundle\";usage=\"none\";scenario=\"not_referenced\"": "FAIL",
-      ":encoderType=\"render%20bundle\";usage=\"none\";scenario=\"referenced_in_unused_function\"": "FAIL",
-      ":encoderType=\"render%20bundle\";usage=\"partial_start\";scenario=\"not_referenced\"": "FAIL",
-      ":encoderType=\"render%20bundle\";usage=\"partial_start\";scenario=\"referenced_in_unused_function\"": "FAIL",
-      ":encoderType=\"render%20pass\";usage=\"none\";scenario=\"not_referenced\"": "FAIL",
-      ":encoderType=\"render%20pass\";usage=\"none\";scenario=\"referenced_in_unused_function\"": "FAIL",
-      ":encoderType=\"render%20pass\";usage=\"partial_start\";scenario=\"not_referenced\"": "FAIL",
-      ":encoderType=\"render%20pass\";usage=\"partial_start\";scenario=\"referenced_in_unused_function\"": "FAIL"
-    }
+    "total": 12
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,encoding,queries,begin_end:nesting:*": {
     "total": 1
@@ -2646,13 +2355,7 @@
     "total": 160
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,pipeline,immediates:pipeline_creation_immediate_size_mismatch:*": {
-    "total": 4,
-    "failures": {
-      ":pipelineType=\"compute\";isAsync=false": "FAIL",
-      ":pipelineType=\"compute\";isAsync=true": "FAIL",
-      ":pipelineType=\"render\";isAsync=false": "FAIL",
-      ":pipelineType=\"render\";isAsync=true": "FAIL"
-    }
+    "total": 4
   },
   "webgpu/cts.https.html?q=webgpu:api,validation,query_set,create:count:*": {
     "total": 2
@@ -8986,7 +8689,6 @@
     "failures": {
       ":feature=\"buffer_view\"": "FAIL",
       ":feature=\"fragment_depth\"": "FAIL",
-      ":feature=\"immediate_address_space\"": "FAIL",
       ":feature=\"linear_indexing\"": "FAIL",
       ":feature=\"subgroup_id\"": "FAIL",
       ":feature=\"subgroup_uniformity\"": "FAIL",

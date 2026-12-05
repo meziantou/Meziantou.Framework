@@ -474,6 +474,7 @@ public sealed class GpuRenderPassEncoder : GpuRenderCommandsMixin
     {
         Array.Clear(BindGroups);
         Array.Clear(VertexBuffers);
+        ResetImmediates();
         ClearPipelineState();
     }
 

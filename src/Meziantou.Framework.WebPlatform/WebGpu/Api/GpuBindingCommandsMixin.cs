@@ -14,7 +14,11 @@ public abstract class GpuBindingCommandsMixin : GpuDebugCommandsMixin
     {
         BindGroups = new GpuBoundGroup?[(int)device.Limit(GpuLimit.MaxBindGroups)];
         Immediates = new byte[device.Limit(GpuLimit.MaxImmediateSize)];
+        _immediateSlotsSet = new bool[Immediates.Length / 4];
     }
+
+    /// <summary>The 4-byte slots of the immediate data set by <c>setImmediates()</c>.</summary>
+    private readonly bool[] _immediateSlotsSet;
 
     /// <summary>The bind groups set by <c>setBindGroup()</c>.</summary>
     internal GpuBoundGroup?[] BindGroups { get; }
@@ -145,6 +149,27 @@ public abstract class GpuBindingCommandsMixin : GpuDebugCommandsMixin
         var immediates = (byte[])Immediates.Clone();
         data.CopyTo(immediates.AsSpan((int)rangeOffset));
         Immediates = immediates;
+        _immediateSlotsSet.AsSpan((int)rangeOffset / 4, data.Length / 4).Fill(value: true);
+    }
+
+    /// <summary>Unsets the immediate data (<c>executeBundles()</c> resets the state of the pass).</summary>
+    private protected void ResetImmediates()
+    {
+        Immediates = new byte[Immediates.Length];
+        Array.Clear(_immediateSlotsSet);
+    }
+
+    /// <summary>Checks that the immediate data statically used by the shaders of a pipeline is set.</summary>
+    internal string? ValidateImmediates(GpuPipelineBase pipeline)
+    {
+        var required = pipeline.RequiredImmediateSlots;
+        for (var i = 0; i < required.Length; i++)
+        {
+            if (required[i] && (i >= _immediateSlotsSet.Length || !_immediateSlotsSet[i]))
+                return $"The bytes {i * 4} to {(i * 4) + 3} of the immediate data used by the shaders are not set.";
+        }
+
+        return null;
     }
 
     /// <summary>

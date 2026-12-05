@@ -74,10 +74,22 @@ internal sealed partial class WgslChecker
 
         long privateBytes = 0;
         var bindings = new Dictionary<(int Group, int Binding), WgslVariableDeclaration>();
+        WgslVariableDeclaration? immediate = null;
         foreach (var global in function.TransitiveGlobals)
         {
             if (global is not WgslVariableDeclaration variable)
                 continue;
+
+            // An entry point uses at most one immediate variable: it starts at the offset 0 of the immediate data
+            if (variable.AddressSpace == WgslAddressSpace.Immediate)
+            {
+                if (immediate is not null)
+                {
+                    _diagnostics.Fail(function.NameOffset, function.Name.Length, $"the entry point uses the immediate variables '{immediate.Name}' and '{variable.Name}'");
+                }
+
+                immediate = variable;
+            }
 
             // Two resources used by an entry point cannot have the same group and binding
             if (variable is { Group: >= 0, Binding: >= 0 } && !bindings.TryAdd((variable.Group, variable.Binding), variable))

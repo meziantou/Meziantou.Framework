@@ -12,6 +12,7 @@ internal sealed class WgslCompileOptions
         "pointer_composite_access",
         "uniform_buffer_standard_layout",
         "texture_formats_tier1",
+        "immediate_address_space",
     ];
 
     /// <summary>The enable-extensions the device allows (https://gpuweb.github.io/gpuweb/wgsl/#enable-extensions-sec), e.g. "f16".</summary>

@@ -100,6 +100,9 @@ public sealed class GpuComputePassEncoder : GpuBindingCommandsMixin
         if (ValidateBindGroups(_pipeline) is { } error)
             return error;
 
+        if (ValidateImmediates(_pipeline) is { } immediateError)
+            return immediateError;
+
         var scope = new GpuUsageScope();
         AddBindGroupUsages(scope, _pipeline);
         if (indirectBuffer is not null)

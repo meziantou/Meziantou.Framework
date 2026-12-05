@@ -294,6 +294,9 @@ public abstract class GpuRenderCommandsMixin : GpuBindingCommandsMixin
         if (ValidateBindGroups(pipeline) is { } error)
             return error;
 
+        if (ValidateImmediates(pipeline) is { } immediateError)
+            return immediateError;
+
         var buffers = pipeline.Descriptor.Vertex.Buffers;
         for (var i = 0; i < buffers.Count; i++)
         {

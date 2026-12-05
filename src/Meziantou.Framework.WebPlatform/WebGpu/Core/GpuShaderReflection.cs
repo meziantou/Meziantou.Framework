@@ -155,6 +155,51 @@ internal static class GpuShaderReflection
     }
 
     /// <summary>
+    /// The immediate data statically used by an entry point: the size of its immediate variable (0 if none), and the 4-byte slots
+    /// that hold the bytes of the variable that are not padding.
+    /// </summary>
+    public static (uint Size, bool[] Slots) GetImmediates(WgslFunctionDeclaration entryPoint)
+    {
+        foreach (var declaration in entryPoint.TransitiveGlobals)
+        {
+            if (declaration is WgslVariableDeclaration { AddressSpace: WgslAddressSpace.Immediate, StoreType: { } type })
+            {
+                var size = WgslLayout.RoundUp(4, WgslLayout.SizeOf(type));
+                var slots = new bool[size / 4];
+                MarkImmediateSlots(type, 0, slots);
+                return ((uint)size, slots);
+            }
+        }
+
+        return (0, []);
+    }
+
+    private static void MarkImmediateSlots(WgslType type, int offset, bool[] slots)
+    {
+        switch (type)
+        {
+            case WgslStructType structure:
+                foreach (var member in structure.Members)
+                {
+                    MarkImmediateSlots(member.Type, offset + member.Offset, slots);
+                }
+
+                break;
+            case WgslMatrixType matrix:
+                var stride = WgslLayout.RoundUp(WgslLayout.AlignOf(matrix.ColumnType), WgslLayout.SizeOf(matrix.ColumnType));
+                for (var column = 0; column < matrix.Columns; column++)
+                {
+                    MarkImmediateSlots(matrix.ColumnType, offset + (column * stride), slots);
+                }
+
+                break;
+            default:
+                slots.AsSpan(offset / 4, ((offset + WgslLayout.SizeOf(type) + 3) / 4) - (offset / 4)).Fill(value: true);
+                break;
+        }
+    }
+
+    /// <summary>
     /// Resolves the entry point and the overrides of a programmable stage (https://gpuweb.github.io/gpuweb/#abstract-opdef-validating-gpuprogrammablestage).
     /// Returns the message of the first error.
     /// </summary>

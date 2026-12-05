@@ -77,6 +77,10 @@ to remove the API: `navigator.gpu` and the `GPU*` interfaces are not exposed, an
   `uncapturederror` events), the loss of the devices, the mapping of the buffers (`mapAsync()`, `getMappedRange()`), the
   copies, `writeBuffer()` and `writeTexture()`, the render bundles, the indirect draws and dispatches, and the occlusion
   and timestamp queries.
+- The immediate data: `setImmediates()` sets the bytes that the `var<immediate>` variable of the shaders reads (the
+  `immediate_address_space` language feature of WGSL), up to the `maxImmediateSize` limit (64 bytes). A draw or a
+  dispatch is an error when a byte of the variable that the shaders use is not set, except for the padding of its
+  structures; `executeBundles()` unsets them.
 - WGSL: the whole language, with its const and override expressions, the uniformity analysis, the alias analysis of the
   pointer arguments, the diagnostics and their filters, and the messages of `getCompilationInfo()`. An operation whose
   known operands make it invalid is an error even when its other operands are runtime values (`x / 0`, `x << 32u`,

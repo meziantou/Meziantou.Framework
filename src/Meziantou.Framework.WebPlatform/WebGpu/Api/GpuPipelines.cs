@@ -19,6 +19,9 @@ public abstract class GpuPipelineBase : GpuObjectBase
     /// <summary>The layout of the pipeline (the default layout derived from the shaders for the "auto" layout).</summary>
     internal GpuPipelineLayout? Layout { get; private protected set; }
 
+    /// <summary>The 4-byte slots of the immediate data that the shaders statically use, and that must be set before a draw or a dispatch.</summary>
+    internal bool[] RequiredImmediateSlots { get; private set; } = [];
+
     /// <summary>Returns the layout of a bind group of the pipeline.</summary>
     /// <param name="index">The index of the bind group.</param>
     /// <seealso href="https://gpuweb.github.io/gpuweb/#dom-gpupipelinebase-getbindgrouplayout"/>
@@ -70,10 +73,32 @@ public abstract class GpuPipelineBase : GpuObjectBase
             }
         }
 
+        // The immediate data: each stage uses at most one immediate variable, at the offset 0
+        uint immediateSize = 0;
+        foreach (var (entryPoint, _) in entryPoints)
+        {
+            var (size, slots) = GpuShaderReflection.GetImmediates(entryPoint);
+            immediateSize = Math.Max(immediateSize, size);
+            if (slots.Length > RequiredImmediateSlots.Length)
+            {
+                var required = new bool[slots.Length];
+                RequiredImmediateSlots.CopyTo(required, 0);
+                RequiredImmediateSlots = required;
+            }
+
+            for (var i = 0; i < slots.Length; i++)
+            {
+                RequiredImmediateSlots[i] |= slots[i];
+            }
+        }
+
         if (layout.Value is GpuPipelineLayout pipelineLayout)
         {
             if (!pipelineLayout.IsValidToUseWith(device))
                 return $"{pipelineLayout.Describe()} is invalid.";
+
+            if (immediateSize > pipelineLayout.ImmediateSize)
+                return $"The shaders use {immediateSize} bytes of immediate data, more than the immediateSize of the layout ({pipelineLayout.ImmediateSize}).";
 
             foreach (var (resources, stage) in stages)
             {
@@ -107,7 +132,10 @@ public abstract class GpuPipelineBase : GpuObjectBase
             return null;
         }
 
-        // The default layout: the bindings of all the stages, merged
+        // The default layout: the bindings of all the stages, merged, and the immediate data of the largest stage
+        if (immediateSize > device.Limit(GpuLimit.MaxImmediateSize))
+            return $"The shaders use {immediateSize} bytes of immediate data, more than the maxImmediateSize limit.";
+
         var groups = new List<Dictionary<uint, GpuLayoutEntry>>();
         foreach (var (resources, stage) in stages)
         {
@@ -159,7 +187,7 @@ public abstract class GpuPipelineBase : GpuObjectBase
         if (counts.Validate(device) is { } limitError)
             return limitError;
 
-        Layout = new GpuPipelineLayout(device, null, layouts, immediateSize: 0);
+        Layout = new GpuPipelineLayout(device, null, layouts, immediateSize);
         return null;
     }
 

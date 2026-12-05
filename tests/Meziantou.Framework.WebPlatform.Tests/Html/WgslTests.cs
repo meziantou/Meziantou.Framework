@@ -81,6 +81,8 @@ public sealed class WgslTests
     [InlineData("override cond: bool; override thirty_one = 31u; override foo = cond && i32(1 << thirty_one) < 0;")]
     [InlineData("@group(0) @binding(0) var<storage, read_write> out: array<u32>; @compute @workgroup_size(1) fn main() { out[0] = u32(2 << out[1]); }")]
     [InlineData("var<private> unused: array<u32, 100000>; var<private> a: array<u32, 2048>; @compute @workgroup_size(1) fn main() { a[0] = 1u; }")]
+    [InlineData("requires immediate_address_space; struct S { a: u32, b: mat2x2f } var<immediate> data: S; @compute @workgroup_size(1) fn main() { let p: ptr<immediate, S> = &data; _ = (*p).b; }")]
+    [InlineData("var<immediate> a: u32; var<immediate> b: u32; @compute @workgroup_size(1) fn main_a() { _ = a; } @compute @workgroup_size(1) fn main_b() { _ = b; }")]
     public void Compile_Valid(string source)
     {
         CompileOk(source);
@@ -157,6 +159,14 @@ public sealed class WgslTests
     [InlineData("@vertex fn main() -> @builtin(position, frag_depth) vec4f { return vec4f(); }", "argument")]
     [InlineData("struct S { @invariant a: vec4f }", "@invariant")]
     [InlineData("struct S { @builtin(workgroup_index) a: u32 }", "unknown built-in")]
+    [InlineData("var<immediate> data: array<u32, 4>;", "immediate address space")]
+    [InlineData("struct S { a: vec2<bool> } var<immediate> data: S;", "immediate address space")]
+    [InlineData("alias P = ptr<immediate, atomic<u32>>;", "immediate address space")]
+    [InlineData("var<immediate, read> data: u32;", "access mode")]
+    [InlineData("@group(0) @binding(0) var<immediate> data: u32;", "@group and @binding")]
+    [InlineData("var<immediate> data: u32; fn f() { *(&data) = 1u; }", "")]
+    [InlineData("fn f() { var<immediate> data: u32; }", "function address space")]
+    [InlineData("var<immediate> a: u32; var<immediate> b: u32; fn read_b() -> u32 { return b; } @compute @workgroup_size(1) fn main() { _ = a + read_b(); }", "immediate variables 'a' and 'b'")]
     public void Compile_Invalid(string source, string expectedMessage)
     {
         var error = CompileError(source);

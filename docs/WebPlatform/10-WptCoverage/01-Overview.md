@@ -61,7 +61,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 106
 - **TEST BUG**: 1,154
-- **NOT IMPLEMENTED**: 2,464
+- **NOT IMPLEMENTED**: 2,463
 - **REQUIRES**: 181
   - `layout`: 21
   - `media`: 16

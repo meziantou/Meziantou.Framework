@@ -21,7 +21,7 @@ public static partial class WebPlatformFuzzTargets
     [
         "enable f16;\n", "enable clip_distances;\n", "enable dual_source_blending;\n", "enable primitive_index;\n", "requires ", "diagnostic(off, derivative_uniformity);\n",
         "@diagnostic(warning, derivative_uniformity) ", "fn ", "main", "-> ", "return", "let ", "var ", "const ", "override ", "struct ", "alias ", "const_assert ",
-        "var<private> ", "var<workgroup> ", "var<uniform> ", "var<storage, read_write> ", "var<storage, read> ", "@group(0) @binding(0) ", "@group(0) @binding(1) ",
+        "var<private> ", "var<workgroup> ", "var<uniform> ", "var<storage, read_write> ", "var<storage, read> ", "var<immediate> ", "ptr<immediate, u32>", "@group(0) @binding(0) ", "@group(0) @binding(1) ",
         "@compute @workgroup_size(4) ", "@vertex ", "@fragment ", "@builtin(position) ", "@builtin(global_invocation_id) ", "@builtin(local_invocation_index) ",
         "@builtin(vertex_index) ", "@builtin(front_facing) ", "@builtin(frag_depth) ", "@location(0) ", "@interpolate(flat) ", "@id(1) ", "@align(16) ", "@size(8) ",
         "@must_use ", "i32", "u32", "f32", "f16", "bool", "vec2f", "vec3<f32>", "vec4u", "vec2i", "mat2x2f", "mat4x4<f32>", "array<u32, 4>", "array<f32>", "atomic<u32>",

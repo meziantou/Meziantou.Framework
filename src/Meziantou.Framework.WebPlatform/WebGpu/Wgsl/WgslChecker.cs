@@ -511,7 +511,7 @@ internal sealed partial class WgslChecker
         }
 
         var addressSpaceName = GetEnumerantName(template[0]);
-        if (WgslNames.ParseAddressSpace(addressSpaceName) is not { } addressSpace || addressSpace == WgslAddressSpace.Immediate)
+        if (WgslNames.ParseAddressSpace(addressSpaceName) is not { } addressSpace || (addressSpace == WgslAddressSpace.Immediate && !IsImmediateAddressSpaceEnabled))
         {
             _diagnostics.Fail(template[0].Offset, template[0].Length, $"unknown address space '{addressSpaceName}'");
             return default;
@@ -539,8 +539,27 @@ internal sealed partial class WgslChecker
             return (addressSpace, access);
         }
 
-        return (addressSpace, addressSpace is WgslAddressSpace.Uniform or WgslAddressSpace.Storage ? WgslAccessMode.Read : WgslAccessMode.ReadWrite);
+        return (addressSpace, DefaultAccessMode(addressSpace));
     }
+
+    /// <summary>The access mode of an address space when none is spelled: read for the buffers and the immediate data.</summary>
+    private static WgslAccessMode DefaultAccessMode(WgslAddressSpace addressSpace) => addressSpace is WgslAddressSpace.Uniform or WgslAddressSpace.Storage or WgslAddressSpace.Immediate ? WgslAccessMode.Read : WgslAccessMode.ReadWrite;
+
+    /// <summary>Whether the module can use the immediate address space (https://gpuweb.github.io/gpuweb/wgsl/#language_extension-immediate_address_space).</summary>
+    private bool IsImmediateAddressSpaceEnabled => _languageFeatures.Contains("immediate_address_space") || _options.LanguageFeatures.Contains("immediate_address_space");
+
+    /// <summary>
+    /// Whether a type can be the store type of the immediate data: a concrete host-shareable constructible type without arrays
+    /// (numeric scalars, vectors and matrices, and structures of them).
+    /// </summary>
+    internal static bool IsImmediateStoreType(WgslType type) => type switch
+    {
+        WgslScalarType { Kind: WgslScalarKind.I32 or WgslScalarKind.U32 or WgslScalarKind.F32 or WgslScalarKind.F16 } => true,
+        WgslVectorType vector => IsImmediateStoreType(vector.Element),
+        WgslMatrixType => true,
+        WgslStructType structure => structure.Members.TrueForAll(member => IsImmediateStoreType(member.Type)),
+        _ => false,
+    };
 
     private void CheckVariableType(WgslVariableDeclaration declaration, WgslAddressSpace addressSpace, WgslType type, ref WgslAccessMode accessMode)
     {
@@ -578,6 +597,14 @@ internal sealed partial class WgslChecker
                 if (accessMode == WgslAccessMode.Read && ContainsAtomic(type))
                 {
                     _diagnostics.Fail(span.Offset, span.Length, "atomic types require the read_write access mode");
+                }
+
+                WgslLayout.CheckStorageLayout(type, span, _diagnostics);
+                break;
+            case WgslAddressSpace.Immediate:
+                if (!IsImmediateStoreType(type))
+                {
+                    _diagnostics.Fail(span.Offset, span.Length, $"the type {type.Name} cannot be used in the immediate address space");
                 }
 
                 WgslLayout.CheckStorageLayout(type, span, _diagnostics);
@@ -1081,7 +1108,7 @@ internal sealed partial class WgslChecker
                 }
 
                 var addressSpaceName = GetEnumerantName(template[0]);
-                if (WgslNames.ParseAddressSpace(addressSpaceName) is not { } addressSpace || addressSpace == WgslAddressSpace.Immediate)
+                if (WgslNames.ParseAddressSpace(addressSpaceName) is not { } addressSpace || (addressSpace == WgslAddressSpace.Immediate && !IsImmediateAddressSpaceEnabled))
                 {
                     _diagnostics.Fail(template[0].Offset, template[0].Length, $"unknown address space '{addressSpaceName}'");
                     return null;
@@ -1107,12 +1134,17 @@ internal sealed partial class WgslChecker
                 }
                 else
                 {
-                    access = addressSpace is WgslAddressSpace.Uniform or WgslAddressSpace.Storage ? WgslAccessMode.Read : WgslAccessMode.ReadWrite;
+                    access = DefaultAccessMode(addressSpace);
                 }
 
                 if (!storeType.IsStorable && storeType is not WgslArrayType)
                 {
                     _diagnostics.Fail(template[1].Offset, template[1].Length, $"the type {storeType.Name} cannot be the store type of a pointer");
+                }
+
+                if (addressSpace == WgslAddressSpace.Immediate && !IsImmediateStoreType(storeType))
+                {
+                    _diagnostics.Fail(template[1].Offset, template[1].Length, $"the type {storeType.Name} cannot be used in the immediate address space");
                 }
 
                 return new WgslPointerType(addressSpace, storeType, access);

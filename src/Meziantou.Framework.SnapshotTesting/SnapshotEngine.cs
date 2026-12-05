@@ -2,12 +2,15 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Hashing;
 using System.Runtime.InteropServices;
+using Meziantou.Framework.SnapshotTesting.SnapshotUpdateStrategies;
 using Meziantou.Framework.SnapshotTesting.Utils;
 
 namespace Meziantou.Framework.SnapshotTesting;
 
 internal static class SnapshotEngine
 {
+    private const string ApprovalToolPackageName = "Meziantou.Framework.SnapshotTesting.Tool";
+
     private static readonly UTF8Encoding Utf8WithoutBomExceptionFallback = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private static readonly ConcurrentDictionary<FullPath, VerifiedSnapshotFileCache> VerifiedSnapshotFiles = new();
 
@@ -82,7 +85,7 @@ internal static class SnapshotEngine
         var serialized = Serialize(settings, type, value);
 
         if (serialized is null || serialized.Count == 0)
-            throw new SnapshotException("Serializer returned no snapshot data.");
+            throw new SnapshotException($"The serializer of the '{type.DisplayName}' snapshot returned no data for a value of type '{value?.GetType().FullName ?? "null"}'. A serializer must return at least one '{nameof(SnapshotData)}'.");
 
         List<SnapshotFile> actualFiles;
         SnapshotNameOwner? owner;
@@ -123,7 +126,7 @@ internal static class SnapshotEngine
         {
             if (comparison.HasDifferences)
             {
-                ThrowAssertion(AppendUpdatesDisabledReason(settings, AppendCaseReport(comparison.Message, caseReport)));
+                ThrowAssertion(AppendUpdatesDisabledReason(settings, AppendCaseReport(BuildMessage(comparison, snapshotsUpdated: false), caseReport)));
             }
 
             ThrowCaseReport(settings, caseReport);
@@ -145,7 +148,9 @@ internal static class SnapshotEngine
 
         if (comparison.HasDifferences && settings.SnapshotUpdateStrategy.MustReportError(settings, callerContext.SourceFilePath))
         {
-            ThrowAssertion(AppendCaseReport(comparison.Message, caseReport));
+            // Overwrite replaced the verified files: the guidance to approve them no longer applies.
+            var snapshotsUpdated = settings.SnapshotUpdateStrategy is AlwaysStrategy;
+            ThrowAssertion(AppendCaseReport(BuildMessage(comparison, snapshotsUpdated), caseReport));
         }
 
         ThrowCaseReport(settings, caseReport);
@@ -237,7 +242,7 @@ internal static class SnapshotEngine
         {
             sb.AppendLine();
             sb.AppendLine("On a case-insensitive file system (the default on Windows and macOS) the snapshot is still found, but on a case-sensitive one (Linux) it is missing.");
-            sb.AppendLine("Rename each file, or re-run the test with SNAPSHOTTESTING_STRATEGY=Overwrite (or OverwriteWithoutFailure) to rename them automatically.");
+            sb.AppendLine("Rename each file, or re-run the test with the environment variable SNAPSHOTTESTING_STRATEGY=Overwrite (or OverwriteWithoutFailure) to rename them automatically.");
         }
 
         return sb.ToString().TrimEnd();
@@ -331,7 +336,7 @@ internal static class SnapshotEngine
                 FullPath[] changedPath = [actualFile.FilePath];
                 var summary = FormatSummary(changedPath);
                 var mismatchReasons = mismatchReason is null ? null : new Dictionary<FullPath, string> { [actualFile.FilePath] = mismatchReason };
-                return new SnapshotComparisonResult(HasDifferences: true, BuildMessage([], [], changedPath, mismatchReasons), summary, summary, changedPath, [], [], changedPath);
+                return new SnapshotComparisonResult(HasDifferences: true, mismatchReasons, summary, summary, changedPath, [], [], changedPath);
             }
         }
 
@@ -363,9 +368,8 @@ internal static class SnapshotEngine
         }
 
         FullPath[] changedPathArray = [.. changedPaths];
-        var message = BuildMessage(missingPaths, extraPaths, changedPathArray, changedPathReasons);
         var pathsToUpdate = missingPaths.Concat(changedPaths).Distinct().ToArray();
-        return new SnapshotComparisonResult(HasDifferences: true, message, FormatSummary(expectedPaths), FormatSummary(actualPaths), changedPathArray, missingPaths, extraPaths, pathsToUpdate);
+        return new SnapshotComparisonResult(HasDifferences: true, changedPathReasons, FormatSummary(expectedPaths), FormatSummary(actualPaths), changedPathArray, missingPaths, extraPaths, pathsToUpdate);
     }
 
     /// <summary>
@@ -404,80 +408,138 @@ internal static class SnapshotEngine
         return settings.Comparers.Get(storedType);
     }
 
-    private static string BuildMessage(
-        FullPath[] missingPaths,
-        FullPath[] extraPaths,
-        FullPath[] changedPaths,
-        Dictionary<FullPath, string>? mismatchReasons)
+    /// <summary>Describes the differences between the snapshots and the verified files, and how to resolve them.</summary>
+    /// <param name="comparison">The differences to describe.</param>
+    /// <param name="snapshotsUpdated">Indicates whether the strategy already replaced the verified files with the actual content.</param>
+    private static string BuildMessage(SnapshotComparisonResult comparison, bool snapshotsUpdated)
     {
         var sb = new StringBuilder();
         sb.AppendLine("Snapshots do not match.");
 
-        var pathsToUpdate = missingPaths.Concat(changedPaths).Distinct().OrderBy(static p => p.Value, StringComparer.Ordinal).ToArray();
-        if (pathsToUpdate.Length > 0)
-        {
-            sb.AppendLine();
-            sb.AppendLine("Snapshot file paths:");
-            foreach (var path in pathsToUpdate)
-            {
-                var actualPath = GetActualSnapshotPath(path);
-                sb.Append("  * Verified: ").AppendLine(path.Value);
-                sb.Append("    Actual:   ").AppendLine(actualPath.Value);
-            }
-        }
-
-        if (missingPaths.Length > 0)
-        {
-            sb.AppendLine();
-            sb.AppendLine("Missing snapshot files:");
-            foreach (var path in missingPaths.OrderBy(static p => p.Value, StringComparer.Ordinal))
-            {
-                sb.Append("  + ").AppendLine(path.Value);
-            }
-        }
-
-        if (extraPaths.Length > 0)
-        {
-            sb.AppendLine();
-            sb.AppendLine("Unexpected snapshot files:");
-            foreach (var path in extraPaths.OrderBy(static p => p.Value, StringComparer.Ordinal))
-            {
-                // Nothing produces this file anymore, so there is no actual file to compare it with.
-                sb.Append("  - ").AppendLine(path.Value);
-            }
-        }
-
-        if (changedPaths.Length > 0)
+        if (comparison.ChangedPaths.Count > 0)
         {
             sb.AppendLine();
             sb.AppendLine("Changed snapshot files:");
-            foreach (var path in changedPaths.OrderBy(static p => p.Value, StringComparer.Ordinal))
+            foreach (var path in comparison.ChangedPaths.OrderBy(static p => p.Value, StringComparer.Ordinal))
             {
-                sb.Append("  * ").AppendLine(path.Value);
+                AppendVerifiedAndActualPaths(sb, '*', path);
 
                 // The comparer's explanation, such as a similarity score that did not reach its threshold
-                if (mismatchReasons is not null && mismatchReasons.TryGetValue(path, out var mismatchReason))
+                if (comparison.MismatchReasons is not null && comparison.MismatchReasons.TryGetValue(path, out var mismatchReason))
                 {
                     sb.Append("    ").AppendLine(mismatchReason);
                 }
             }
         }
 
-        AppendResolutionGuidance(sb);
+        if (comparison.MissingPaths.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("New snapshot files (no verified file exists yet):");
+            foreach (var path in comparison.MissingPaths.OrderBy(static p => p.Value, StringComparer.Ordinal))
+            {
+                AppendVerifiedAndActualPaths(sb, '+', path);
+            }
+        }
+
+        if (comparison.ExtraPaths.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Obsolete snapshot files (the test no longer produces them):");
+            foreach (var path in comparison.ExtraPaths.OrderBy(static p => p.Value, StringComparer.Ordinal))
+            {
+                // Nothing produces this file anymore, so there is no actual file to compare it with.
+                sb.Append("  - ").AppendLine(path.Value);
+            }
+        }
+
+        sb.AppendLine();
+        if (snapshotsUpdated)
+        {
+            AppendUpdatedGuidance(sb);
+        }
+        else
+        {
+            AppendResolutionGuidance(sb, comparison);
+        }
 
         return sb.ToString().TrimEnd();
     }
 
-    private static void AppendResolutionGuidance(StringBuilder sb)
+    private static void AppendVerifiedAndActualPaths(StringBuilder sb, char marker, FullPath verifiedPath)
     {
-        sb.AppendLine();
+        sb.Append("  ").Append(marker).Append(" Verified: ").AppendLine(verifiedPath.Value);
+        sb.Append("    Actual:   ").AppendLine(GetActualSnapshotPath(verifiedPath).Value);
+    }
+
+    private static void AppendResolutionGuidance(StringBuilder sb, SnapshotComparisonResult comparison)
+    {
         sb.AppendLine("Resolution guidance:");
-        sb.AppendLine("  - Compare each Verified/Actual pair listed above.");
-        sb.AppendLine("  - If the new behavior is correct, copy each .actual file to its .verified file.");
-        sb.AppendLine("  - To update snapshots automatically, re-run the test with SNAPSHOTTESTING_STRATEGY=Overwrite (or OverwriteWithoutFailure).");
-        sb.AppendLine("  - If the old behavior is correct, fix the test or production code so output matches the .verified files.");
-        sb.AppendLine("  - Remove unexpected .verified files when they are no longer expected.");
+        if (comparison.PathsToUpdate.Count > 0)
+        {
+            if (comparison.ChangedPaths.Count > 0)
+            {
+                sb.AppendLine("  - Compare each Verified/Actual pair listed above, for example in a diff tool.");
+            }
+
+            sb.AppendLine("  - If the actual content is correct, approve it: rename each .actual file to its .verified file, replacing the existing one.");
+            if (GetApprovalToolFolders(comparison.PathsToUpdate) is { } folders)
+            {
+                sb.AppendLine("    To approve them from the command line, install (or update) the approval tool, then run it on the snapshot folder:");
+                sb.Append("      dotnet tool update --global ").AppendLine(ApprovalToolPackageName);
+                foreach (var folder in folders)
+                {
+                    sb.Append("      ").Append(ApprovalToolPackageName).Append(" approve --folder \"").Append(folder.Value).AppendLine("\"");
+                }
+
+                sb.AppendLine("    The tool approves every .actual file of the folder, including those of other failed tests.");
+            }
+
+            sb.AppendLine("    You can also re-run the test with the environment variable SNAPSHOTTESTING_STRATEGY=Overwrite (or OverwriteWithoutFailure) to update the .verified files automatically.");
+            sb.AppendLine("  - If the verified content is correct, fix the code so that it produces the content of the .verified files again.");
+        }
+
+        if (comparison.ExtraPaths.Count > 0)
+        {
+            sb.AppendLine("  - Delete the obsolete .verified files listed above, or re-run the test with the environment variable SNAPSHOTTESTING_STRATEGY=Overwrite to delete them automatically.");
+        }
+
         sb.AppendLine("  - Re-run the test.");
+    }
+
+    private static void AppendUpdatedGuidance(StringBuilder sb)
+    {
+        sb.AppendLine($"The .verified files were updated, as '{nameof(SnapshotSettings)}.{nameof(SnapshotSettings.SnapshotUpdateStrategy)}' is '{nameof(SnapshotUpdateStrategy.Overwrite)}':");
+        sb.AppendLine("  - Review the changes, for example with 'git diff', and revert them if the previous content was correct.");
+        sb.AppendLine("  - Re-run the test: it passes once the code produces the content of the .verified files.");
+        sb.AppendLine($"  - To update snapshots without failing the test, use '{nameof(SnapshotUpdateStrategy.OverwriteWithoutFailure)}' (environment variable SNAPSHOTTESTING_STRATEGY=OverwriteWithoutFailure).");
+    }
+
+    /// <summary>
+    /// Returns the folders to run the approval tool on, or <see langword="null" /> when the tool cannot approve every
+    /// snapshot: it only looks for actual files in the <c>__snapshots__</c> folders, and only knows the default naming.
+    /// </summary>
+    private static List<FullPath>? GetApprovalToolFolders(IReadOnlyCollection<FullPath> verifiedPaths)
+    {
+        var folders = new List<FullPath>();
+        foreach (var verifiedPath in verifiedPaths)
+        {
+            var folder = verifiedPath.Parent;
+            if (!string.Equals(folder.Name, "__snapshots__", StringComparison.Ordinal))
+                return null;
+
+            var actualPath = GetActualSnapshotPath(verifiedPath);
+            if (!string.Equals(SnapshotFileName.GetVerifiedFileName(actualPath.Name), verifiedPath.Name, StringComparison.Ordinal))
+                return null;
+
+            if (!folders.Contains(folder))
+            {
+                folders.Add(folder);
+            }
+        }
+
+        folders.Sort(static (x, y) => string.CompareOrdinal(x.Value, y.Value));
+        return folders;
     }
 
     /// <summary>
@@ -1411,7 +1473,7 @@ internal static class SnapshotEngine
 
     private readonly record struct SnapshotComparisonResult(
         bool HasDifferences,
-        string Message,
+        Dictionary<FullPath, string>? MismatchReasons,
         string? ExpectedSummary,
         string? ActualSummary,
         IReadOnlyCollection<FullPath> ChangedPaths,
@@ -1419,7 +1481,7 @@ internal static class SnapshotEngine
         IReadOnlyCollection<FullPath> ExtraPaths,
         IReadOnlyCollection<FullPath> PathsToUpdate)
     {
-        public static SnapshotComparisonResult NoDifference { get; } = new(false, "", null, null, [], [], [], []);
+        public static SnapshotComparisonResult NoDifference { get; } = new(false, null, null, null, [], [], [], []);
     }
 
     private readonly record struct SnapshotFileToUpdate(FullPath VerifiedPath, FullPath ActualPath, byte[] ActualData);

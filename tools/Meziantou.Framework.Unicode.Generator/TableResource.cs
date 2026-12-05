@@ -1,36 +1,28 @@
 #pragma warning disable MA0047 // Declare types in namespaces
 #pragma warning disable MA0048 // File name must match type name
-using Meziantou.Framework;
+using System.Text.RegularExpressions;
 
-/// <summary>Collects the tables of a generated class into the files of a directory of <c>src/Meziantou.Framework.Unicode/Data</c>.</summary>
+/// <summary>Writes the tables of a generated class as byte literals.</summary>
 /// <remarks>
-/// Each table is a file, which the build of the library compiles into a byte literal, a member of <c>UnicodeData</c>
-/// (see the project file and <c>UnicodeData.cs</c>). A property of the generated class returns that literal, so the
-/// trimmer removes the tables that no code reads. The files are not compressed: the package and the files that Blazor
-/// WebAssembly downloads are compressed as a whole, which compresses the tables better than a compression of each
-/// file, and a table read in place takes no memory of the managed heap.
+/// Each table is a property that returns a byte literal, which the compiler stores in the image of the assembly: the
+/// table is read in place, takes no memory of the managed heap, and the trimmer removes it when no code reads it. The
+/// literals are part of the generated files, which are committed, so Source Link maps them like any other source and
+/// the PDB does not embed them. The tables are not compressed: the package and the files that Blazor WebAssembly
+/// downloads are compressed as a whole, which compresses the tables better than a compression of each table.
 /// </remarks>
-internal sealed class TableResource
+internal sealed partial class TableResource
 {
-    private const string Extension = ".bin";
+    private const int BytesPerLine = 32;
 
-    private readonly List<(string Name, byte[] Bytes)> _tables = [];
-
-    /// <param name="name">The name of the directory of the files, in <c>src/Meziantou.Framework.Unicode/Data</c>, usually the name of the generated class.</param>
-    public TableResource(string name)
-    {
-        Name = name;
-    }
-
-    public string Name { get; }
+    private readonly HashSet<string> _tableNames = new(StringComparer.Ordinal);
 
     /// <summary>Gets the size of each table, for the header of the generated file.</summary>
     public List<(string Name, int Bytes)> Sizes { get; } = [];
 
-    public int Length => _tables.Sum(table => table.Bytes.Length);
+    public int Length { get; private set; }
 
     /// <summary>Adds a table and gets the declaration of a property that returns it.</summary>
-    /// <param name="declaration">The modifiers, the type and the name of the property, such as <c>private static ReadOnlySpan&lt;byte&gt; Table</c>. The name of the property is the name of the table.</param>
+    /// <param name="declaration">The modifiers, the type and the name of the property, such as <c>private static ReadOnlySpan&lt;byte&gt; Table</c>.</param>
     /// <param name="bytes">The table.</param>
     /// <param name="indentation">The indentation of the members of the class.</param>
     /// <remarks>
@@ -40,72 +32,76 @@ internal sealed class TableResource
     public string AddProperty(string declaration, ReadOnlySpan<byte> bytes, string indentation = "    ")
     {
         var tableName = declaration[(declaration.LastIndexOf(' ', StringComparison.Ordinal) + 1)..];
-        if (_tables.Exists(table => table.Name == tableName))
+        if (!_tableNames.Add(tableName))
             throw new ArgumentException("The table already exists: " + tableName, nameof(declaration));
 
-        _tables.Add((tableName, bytes.ToArray()));
-        return $$"""
-            {{indentation}}{{declaration}}
-            {{indentation}}{
-            {{indentation}}    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            {{indentation}}    get => UnicodeData.{{GetMemberName(tableName)}};
-            {{indentation}}}
-            """;
-    }
-
-    /// <summary>Gets the comment that says where the tables are, for the body of the generated class.</summary>
-    /// <param name="indentation">The indentation of the members of the class.</param>
-    public string GetDeclaration(string indentation = "    ")
-    {
-        return $"{indentation}// The tables are byte literals of UnicodeData, which the build generates from the files of Data/{Name}, see UnicodeData.";
-    }
-
-    /// <summary>Gets the name of the member of <c>UnicodeData</c> that the build generates for a table.</summary>
-    /// <remarks>
-    /// The <c>Name</c> metadata of the <c>EmbeddedConstant</c> item of a file is its path without the extension, relative to
-    /// <c>Data</c>, which the task turns into an identifier by removing the separators and capitalizing what follows them,
-    /// and the task adds the <c>Bytes</c> suffix.
-    /// </remarks>
-    public string GetMemberName(string tableName) => Name + char.ToUpperInvariant(tableName[0]) + tableName[1..] + "Bytes";
-
-    /// <summary>Writes the files whose content changed, and deletes the files of the tables that no longer exist.</summary>
-    /// <returns><see langword="true"/> when a file was written or deleted.</returns>
-    public async Task<bool> WriteAsync(FullPath dataDirectory)
-    {
-        var directory = dataDirectory / Name;
-        var updated = false;
-        foreach (var (tableName, bytes) in _tables)
+        Length += bytes.Length;
+        var sb = new StringBuilder();
+        sb.Append(indentation).Append(declaration).Append('\n');
+        sb.Append(indentation).Append("{\n");
+        sb.Append(indentation).Append("    [MethodImpl(MethodImplOptions.AggressiveInlining)]\n");
+        if (bytes.IsEmpty)
         {
-            var path = directory / (tableName + Extension);
-            var existing = await ReadAsync(path);
-            if (existing is not null && existing.AsSpan().SequenceEqual(bytes))
-                continue;
-
-            path.CreateParentDirectory();
-            await File.WriteAllBytesAsync(path, bytes);
-            updated = true;
+            sb.Append(indentation).Append("    get => [];\n");
         }
-
-        var expected = _tables.Select(table => table.Name + Extension).ToHashSet(StringComparer.Ordinal);
-        foreach (var path in Directory.EnumerateFiles(directory, "*" + Extension))
+        else
         {
-            if (!expected.Contains(Path.GetFileName(path)))
+            sb.Append(indentation).Append("    get =>\n");
+            sb.Append(indentation).Append("    [\n");
+            for (var offset = 0; offset < bytes.Length; offset += BytesPerLine)
             {
-                File.Delete(path);
-                updated = true;
+                sb.Append(indentation).Append("        ");
+                var line = bytes.Slice(offset, Math.Min(BytesPerLine, bytes.Length - offset));
+                for (var i = 0; i < line.Length; i++)
+                {
+                    if (i > 0)
+                    {
+                        sb.Append(' ');
+                    }
+
+                    sb.Append("0x").Append(line[i].ToString("X2", CultureInfo.InvariantCulture)).Append(',');
+                }
+
+                sb.Append('\n');
             }
+
+            sb.Append(indentation).Append("    ];\n");
         }
 
-        return updated;
+        sb.Append(indentation).Append('}');
+        return sb.ToString();
     }
 
-    /// <summary>Reads the content of a file written by <see cref="WriteAsync"/>.</summary>
-    /// <returns>The content, or <see langword="null"/> when the file does not exist.</returns>
-    public static async Task<byte[]?> ReadAsync(FullPath path)
+    /// <summary>Gets the comment that describes the tables, for the body of the generated class.</summary>
+    /// <param name="indentation">The indentation of the members of the class.</param>
+    public static string GetDeclaration(string indentation = "    ")
     {
-        if (!File.Exists(path))
-            return null;
-
-        return await File.ReadAllBytesAsync(path);
+        return $"{indentation}// The tables are byte literals, read in place from the image of the assembly. The trimmer removes the tables that no code reads.";
     }
+
+    /// <summary>Reads the tables of a generated file written with <see cref="AddProperty"/>.</summary>
+    /// <param name="source">The content of the generated file.</param>
+    /// <returns>The tables, by name.</returns>
+    public static Dictionary<string, byte[]> ReadTables(string source)
+    {
+        var tables = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (Match match in TableRegex().Matches(source))
+        {
+            var bytes = new List<byte>();
+            foreach (Match value in ByteRegex().Matches(match.Groups["data"].Value))
+            {
+                bytes.Add(byte.Parse(value.Groups["value"].ValueSpan, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture));
+            }
+
+            tables[match.Groups["name"].Value] = [.. bytes];
+        }
+
+        return tables;
+    }
+
+    [GeneratedRegex(@"ReadOnlySpan<byte> (?<name>\w+)\s*\{\s*\[MethodImpl\(MethodImplOptions\.AggressiveInlining\)\]\s*get =>\s*\[(?<data>[^\]]*)\];", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex TableRegex();
+
+    [GeneratedRegex(@"0x(?<value>[0-9A-F]{2}),", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex ByteRegex();
 }

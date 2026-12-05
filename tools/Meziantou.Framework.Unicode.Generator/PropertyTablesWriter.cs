@@ -127,7 +127,7 @@ internal static class PropertyTablesWriter
         }
 
         var tables = new StringBuilder();
-        var resource = new TableResource("UnicodeTables");
+        var resource = new TableResource();
         var sizes = resource.Sizes;
         AppendTrie(tables, resource, "General", general, """
             Index of a 2-byte entry of GeneralTuples: General_Category (bits 0-4, a System.Globalization.UnicodeCategory),
@@ -224,7 +224,7 @@ internal static class PropertyTablesWriter
 
             {{ReadUInt16Method}}
 
-            {{resource.GetDeclaration()}}
+            {{TableResource.GetDeclaration()}}
             {{tables.ToString().TrimEnd()}}
             }
 
@@ -232,8 +232,7 @@ internal static class PropertyTablesWriter
 
         var enumsContent = FormatEnums(enums);
 
-        var updated = await resource.WriteAsync(outputPath / "Data");
-        updated |= await GeneratorFiles.WriteTextIfChanged(tablesPath, tablesContent);
+        var updated = await GeneratorFiles.WriteTextIfChanged(tablesPath, tablesContent);
         updated |= await GeneratorFiles.WriteTextIfChanged(enumsPath, enumsContent);
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  Property tables: {sizes.Sum(size => size.Bytes):N0} bytes"));
         return updated;

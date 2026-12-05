@@ -467,12 +467,11 @@ async Task WriteUnicodeCharacterInfosFile()
 {
     var emojiProperties = await LoadEmojiProperties();
     var unicodeDataEntries = await LoadUnicodeDataEntries(emojiProperties);
-    var (content, resource) = UnicodeCharacterInfosWriter.Generate(unicodeDataEntries, UcdUrls.UnicodeData);
-    var dataPath = outputPath / "Data";
+    var content = UnicodeCharacterInfosWriter.Generate(unicodeDataEntries, UcdUrls.UnicodeData);
     if (File.Exists(unicodeCharacterInfosFilePath))
     {
         var existing = await File.ReadAllTextAsync(unicodeCharacterInfosFilePath);
-        var existingEntries = await UnicodeCharacterInfosWriter.ReadAsync(existing, dataPath);
+        var existingEntries = UnicodeCharacterInfosWriter.Read(existing);
         if (existingEntries is null)
         {
             Console.WriteLine("The existing Unicode data tables use a different layout. Rewriting them.");
@@ -486,9 +485,6 @@ async Task WriteUnicodeCharacterInfosFile()
             }
         }
     }
-
-    if (await resource.WriteAsync(dataPath))
-        outputUpdated = true;
 
     if (await WriteTextIfChanged(unicodeCharacterInfosFilePath, content))
         outputUpdated = true;
@@ -642,7 +638,7 @@ async Task WriteUnicodeScriptsFile()
 
     Console.WriteLine($"  Loaded {extensionRanges.Count} script extension ranges ({extensionSets.Count} distinct sets)");
 
-    var resource = new TableResource("UnicodeScripts");
+    var resource = new TableResource();
     var sizes = resource.Sizes;
     var tries = new StringBuilder();
     PropertyTablesWriter.AppendTrie(tries, resource, "ScriptValue", scriptValues, "Script: the numeric value of a UnicodeScript.");
@@ -690,7 +686,7 @@ async Task WriteUnicodeScriptsFile()
 
         {{PropertyTablesWriter.ReadUInt16Method}}
 
-        {{resource.GetDeclaration()}}
+        {{TableResource.GetDeclaration()}}
         {{tries.ToString().TrimEnd()}}
 
             // 3-byte offsets into ExtensionSets.
@@ -734,9 +730,6 @@ async Task WriteUnicodeScriptsFile()
             }
         }
         """);
-
-    if (await resource.WriteAsync(outputPath / "Data"))
-        outputUpdated = true;
 
     if (await WriteTextIfChanged(unicodeScriptsFilePath, content))
         outputUpdated = true;
@@ -1191,7 +1184,7 @@ async Task WriteConfusableCharactersFile(List<Entry> confusableEntries, string c
         records.Add((byte)entry.Target.Length);
     }
 
-    var resource = new TableResource("UnicodeConfusables");
+    var resource = new TableResource();
     var sizes = resource.Sizes;
     var tables = new StringBuilder();
     PropertyTablesWriter.AppendTrie(tables, resource, "Confusable", confusable, """
@@ -1260,7 +1253,7 @@ async Task WriteConfusableCharactersFile(List<Entry> confusableEntries, string c
 
     {{PropertyTablesWriter.ReadUInt16Method}}
 
-    {{resource.GetDeclaration()}}
+    {{TableResource.GetDeclaration()}}
 
         /// <summary>Determines whether a code point has a replacement.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1307,9 +1300,6 @@ async Task WriteConfusableCharactersFile(List<Entry> confusableEntries, string c
     }
 
     """.ReplaceLineEndings("\n");
-
-    if (await resource.WriteAsync(outputPath / "Data"))
-        outputUpdated = true;
 
     if (await WriteTextIfChanged(confusableOutputFilePath, result))
         outputUpdated = true;

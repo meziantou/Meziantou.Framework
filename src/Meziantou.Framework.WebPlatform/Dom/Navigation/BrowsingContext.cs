@@ -3,6 +3,7 @@ using System.Text;
 using Meziantou.Framework.WebPlatform.Dom.FileApi;
 using Meziantou.Framework.WebPlatform.Encodings;
 using Meziantou.Framework.WebPlatform.Html;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Urls;
 using Meziantou.Framework.WebPlatform.Xml;
 
@@ -1116,21 +1117,33 @@ public sealed partial class BrowsingContext : IDisposable
         // https://wicg.github.io/scroll-to-text-fragment/#fragment-directive: the fragment directive is removed from the URL
         var fragmentDirective = AreTextDirectivesEnabled ? TextDirectives.RemoveFragmentDirective(urlRecord) : null;
 
+        // The new navigation aborts the ongoing one. The history handling is the one of an "auto" navigation.
+        var historyHandling = Document.IsInitialAboutBlank || UrlEquals(urlRecord, Document.UrlRecord, excludeFragments: false)
+            ? NavigationHistoryBehavior.Replace
+            : NavigationHistoryBehavior.Push;
+
         // The timing of the navigation: the resource is requested when the navigation starts
         var timing = new DocumentLoadTimingInfo { NavigationStart = EventLoop.TimeProvider.GetTimestamp() };
+        var measure = WebPlatformTelemetry.StartNavigation(urlRecord, GetNavigationType(historyHandling, traversal: false), topLevel: Parent is null);
         timing.FetchStart = EventLoop.TimeProvider.GetTimestamp();
-        var documentResource = resource(new Url(urlRecord));
-        if (IsDestroyed)
-            throw new InvalidOperationException("The browsing context is destroyed");
+        DocumentResource? documentResource;
+        try
+        {
+            documentResource = resource(new Url(urlRecord));
+            if (IsDestroyed)
+                throw new InvalidOperationException("The browsing context is destroyed");
+        }
+        catch
+        {
+            WebPlatformTelemetry.StopNavigation(measure, topLevel: Parent is null, WebPlatformTelemetry.NavigationOutcomeAborted);
+            throw;
+        }
 
-        // The new navigation aborts the ongoing one. The history handling is the one of an "auto" navigation.
         CancelOngoingNavigation();
-        var activeDocument = Document;
+        _navigationMeasure = measure;
         var parameters = new DocumentParameters
         {
-            HistoryHandling = activeDocument.IsInitialAboutBlank || UrlEquals(urlRecord, activeDocument.UrlRecord, excludeFragments: false)
-                ? NavigationHistoryBehavior.Replace
-                : NavigationHistoryBehavior.Push,
+            HistoryHandling = historyHandling,
             Timing = timing,
 
             // The application navigates the browsing context, as the user of a browser does with its user interface
@@ -1146,6 +1159,7 @@ public sealed partial class BrowsingContext : IDisposable
         }
         else if (HasNoDocument(documentResource))
         {
+            EndNavigationTelemetry(WebPlatformTelemetry.NavigationOutcomeNoDocument);
             return Document;
         }
         else if (documentResource.Url is not null)
@@ -1601,6 +1615,7 @@ public sealed partial class BrowsingContext : IDisposable
         var navigationId = Interlocked.Increment(ref s_nextNavigationId);
         _ongoingNavigation = navigationId;
         _ongoingNavigationSourceDocument = traversalEntry is null ? sourceDocument : null;
+        StartNavigationTelemetry(url, historyHandling, traversal: traversalEntry is not null);
         if (_containerResourceTiming is { NavigationId: 0 } containerResourceTiming)
         {
             containerResourceTiming.NavigationId = navigationId;
@@ -1701,11 +1716,14 @@ public sealed partial class BrowsingContext : IDisposable
         // https://w3c.github.io/webappsec-cspee/#html-integration: the required CSP of the target snapshot params (the csp
         // attribute of the iframe when the navigation starts)
         var requiredPolicy = GetRequiredContentSecurityPolicy();
+        var navigationActivity = _navigationMeasure.Activity;
         QueueTask(() =>
         {
             if (_ongoingNavigation != navigationId || IsDestroyed)
                 return;
 
+            // The fetch of the navigation is part of its activity
+            using var activityScope = WebPlatformTelemetry.EnterActivity(navigationActivity);
             StartLoadingDocument(navigationId, url, sourceDocument, sourceHasTransientActivation, historyHandling, srcdoc, referrerPolicy, iframeElementReferrerPolicy, targetSandboxingFlags, requiredPolicy, blobUrlEntry, postResource, traversalEntry, response, isFormSubmission: formData is not null, fragmentDirective, userInvolvement);
         });
     }
@@ -2009,6 +2027,7 @@ public sealed partial class BrowsingContext : IDisposable
         _ongoingNavigation = 0;
         _ongoingNavigationSourceDocument = null;
         _isTraversalOngoing = false;
+        EndNavigationTelemetry(WebPlatformTelemetry.NavigationOutcomeAborted);
         if (_loaderCancellation is { } cancellation)
         {
             _loaderCancellation = null;
@@ -2703,6 +2722,7 @@ public sealed partial class BrowsingContext : IDisposable
     private void EndNavigationWithoutDocument()
     {
         _ongoingNavigation = 0;
+        EndNavigationTelemetry(WebPlatformTelemetry.NavigationOutcomeNoDocument);
         Document.FireSuppressedContainerLoadEvent();
         if (IsDelayingLoadEvents)
         {
@@ -2790,7 +2810,7 @@ public sealed partial class BrowsingContext : IDisposable
     /// Creates the document of a navigation and loads it (https://html.spec.whatwg.org/multipage/document-lifecycle.html#loading-a-document).
     /// </summary>
     /// <returns>The new active document.</returns>
-    private Document LoadDocument(UrlRecord url, DocumentParameters parameters, DocumentResource resource)
+    private Document LoadDocumentCore(UrlRecord url, DocumentParameters parameters, DocumentResource resource)
     {
         // The URL of a redirect has its fragment directive (see ProcessNavigationResponse), which is not part of the URL of the
         // document
@@ -4234,6 +4254,7 @@ public sealed partial class BrowsingContext : IDisposable
     {
         StopCount++;
         CancelOngoingNavigation();
+        Document.EndNavigationTelemetry(WebPlatformTelemetry.NavigationOutcomeAborted);
         Document.AbortDocumentAndDescendants();
         Document.SuppressLoadEventOfDocumentAndDescendants();
         if (IsDelayingLoadEvents)

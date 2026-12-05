@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Meziantou.Framework.WebPlatform.DevTools.Network;
 using Meziantou.Framework.WebPlatform.DevTools.Protocol;
 using Meziantou.Framework.WebPlatform.DevTools.Runtime;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.DevTools.Targets;
 
@@ -72,6 +73,8 @@ internal sealed partial class PageSession(CdpConnection connection, string id, P
         // the response of Page.getFrameTree is sent before the lifecycle events of the page that runs next)
         return Target.Context.Engine.InvokeAsync(async () =>
         {
+            // The work of the command on the thread of the context (its scripts, its layouts...) is part of its activity
+            using var activityScope = WebPlatformTelemetry.EnterActivity(message.Telemetry.Activity);
             JsonObject? result;
             try
             {
@@ -107,7 +110,8 @@ internal sealed partial class PageSession(CdpConnection connection, string id, P
             "Emulation" => InvokeEmulation(method, parameters),
             "IO" => Target.Context.Browser.Streams.Invoke(method, parameters),
             "Target" => InvokeTarget(method, parameters),
-            "Log" or "Inspector" or "Security" or "Performance" or "CSS" or "Overlay" or "ServiceWorker" or "Accessibility" or "Audits" or "Autofill" or "Debugger" or "Profiler" or "HeapProfiler" or "Media" or "WebAuthn" or "BackgroundService" or "DOMStorage" or "Database" or "IndexedDB" or "CacheStorage" or "Animation" or "LayerTree" or "Memory" or "Storage" or "DeviceAccess" or "FedCm" or "PWA" or "Preload" or "BluetoothEmulation" or "Cast" or "EventBreakpoints" or "DOMDebugger" or "DOMSnapshot" or "HeadlessExperimental" => InvokeNoOp(method),
+            "Performance" => InvokePerformance(method),
+            "Log" or "Inspector" or "Security" or "CSS" or "Overlay" or "ServiceWorker" or "Accessibility" or "Audits" or "Autofill" or "Debugger" or "Profiler" or "HeapProfiler" or "Media" or "WebAuthn" or "BackgroundService" or "DOMStorage" or "Database" or "IndexedDB" or "CacheStorage" or "Animation" or "LayerTree" or "Memory" or "Storage" or "DeviceAccess" or "FedCm" or "PWA" or "Preload" or "BluetoothEmulation" or "Cast" or "EventBreakpoints" or "DOMDebugger" or "DOMSnapshot" or "HeadlessExperimental" => InvokeNoOp(method),
             _ => throw ProtocolException.NotFound(method),
         };
     }
@@ -121,7 +125,6 @@ internal sealed partial class PageSession(CdpConnection connection, string id, P
         "Profiler.startPreciseCoverage" => new JsonObject { ["timestamp"] = PageTarget.Timestamp },
         "CSS.stopRuleUsageTracking" => new JsonObject { ["ruleUsage"] = new JsonArray() },
         "CSS.getStyleSheetText" => new JsonObject { ["text"] = "" },
-        "Performance.getMetrics" => new JsonObject { ["metrics"] = new JsonArray() },
         "Accessibility.getFullAXTree" => new JsonObject { ["nodes"] = new JsonArray() },
         _ => null,
     };
@@ -164,6 +167,7 @@ internal sealed partial class PageSession(CdpConnection connection, string id, P
         Objects.Clear();
         Fetch?.Dispose();
         Fetch = null;
+        DisablePerformance();
         MarkDetached();
     }
 }

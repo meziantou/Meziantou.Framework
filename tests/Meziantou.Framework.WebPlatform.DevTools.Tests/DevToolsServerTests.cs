@@ -698,6 +698,100 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
     }
 
     [Fact]
+    public async Task Protocol_CommandsAreTraced()
+    {
+        var activities = new System.Collections.Concurrent.ConcurrentQueue<System.Diagnostics.Activity>();
+        using var listener = new System.Diagnostics.ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Meziantou.Framework.WebPlatform",
+            Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> options) => System.Diagnostics.ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activities.Enqueue,
+        };
+        System.Diagnostics.ActivitySource.AddActivityListener(listener);
+        var methods = new System.Collections.Concurrent.ConcurrentQueue<object?>();
+        using var meterListener = new System.Diagnostics.Metrics.MeterListener();
+        meterListener.InstrumentPublished = (instrument, listener) =>
+        {
+            if (instrument.Name == "meziantou.framework.web_platform.devtools.command.duration")
+            {
+                listener.EnableMeasurementEvents(instrument);
+            }
+        };
+        meterListener.SetMeasurementEventCallback<double>((instrument, value, tags, state) =>
+        {
+            foreach (var tag in tags)
+            {
+                if (tag.Key == "webplatform.devtools.method")
+                {
+                    methods.Enqueue(tag.Value);
+                }
+            }
+        });
+        meterListener.Start();
+
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var created = await client.SendAsync("""{"id":1,"method":"Target.createTarget","params":{"url":"about:blank"}}""");
+        var targetId = created.GetProperty("result").GetProperty("targetId").GetString();
+        var sessionId = (await client.SendAsync("{\"id\":2,\"method\":\"Target.attachToTarget\",\"params\":{\"targetId\":\"" + targetId + "\",\"flatten\":true}}")).GetProperty("result").GetProperty("sessionId").GetString();
+        var unknownMethod = "Telemetry.unknown" + Guid.NewGuid().ToString("N");
+        await client.SendAsync("{\"id\":3,\"method\":\"" + unknownMethod + "\"}");
+        await client.SendAsync("{\"id\":4,\"method\":\"Runtime.evaluate\",\"params\":{\"expression\":\"document.body.getBoundingClientRect().width\",\"returnByValue\":true},\"sessionId\":\"" + sessionId + "\"}");
+
+        var unknown = Assert.Single(activities, activity => Equals(activity.GetTagItem("webplatform.devtools.method"), unknownMethod));
+        Assert.Equal("webplatform.devtools.command", unknown.OperationName);
+        Assert.Equal(System.Diagnostics.ActivityStatusCode.Error, unknown.Status);
+        Assert.Equal(false, unknown.GetTagItem("webplatform.devtools.target_session"));
+
+        // The work of a command of a page (here the layout of the evaluated script) is part of the activity of the command
+        var commands = activities.Where(activity => activity.DisplayName == "Runtime.evaluate").Select(activity => activity.SpanId).ToHashSet();
+        Assert.Contains(activities, activity => activity.OperationName == "webplatform.layout" && commands.Contains(activity.ParentSpanId));
+
+        // The metrics record the methods that do not exist as _OTHER (the clients choose the names)
+        Assert.Contains("_OTHER", methods);
+        Assert.DoesNotContain(unknownMethod, methods);
+    }
+
+    [Fact]
+    public async Task Protocol_PerformanceMetrics()
+    {
+        var url = fixture.AddPage("performance-metrics.html", "<iframe srcdoc='<p>child</p>'></iframe><p id=p>Hello</p><script>var width = document.getElementById('p').getBoundingClientRect().width;</script>");
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var created = await client.SendAsync("""{"id":1,"method":"Target.createTarget","params":{"url":"about:blank"}}""");
+        var targetId = created.GetProperty("result").GetProperty("targetId").GetString();
+        var sessionId = (await client.SendAsync("{\"id\":2,\"method\":\"Target.attachToTarget\",\"params\":{\"targetId\":\"" + targetId + "\",\"flatten\":true}}")).GetProperty("result").GetProperty("sessionId").GetString();
+
+        // Like Chromium, there are no metrics while the domain is not enabled
+        var disabled = await client.SendAsync("{\"id\":3,\"method\":\"Performance.getMetrics\",\"sessionId\":\"" + sessionId + "\"}");
+        Assert.Empty(disabled.GetProperty("result").GetProperty("metrics").EnumerateArray());
+
+        await client.SendAsync("{\"id\":4,\"method\":\"Performance.enable\",\"sessionId\":\"" + sessionId + "\"}");
+        await client.SendAsync("{\"id\":5,\"method\":\"Page.navigate\",\"params\":{\"url\":\"" + url + "\"},\"sessionId\":\"" + sessionId + "\"}");
+        for (var i = 0; i < 100; i++)
+        {
+            var state = await client.SendAsync("{\"id\":6,\"method\":\"Runtime.evaluate\",\"params\":{\"expression\":\"location.pathname + ' ' + document.readyState\",\"returnByValue\":true},\"sessionId\":\"" + sessionId + "\"}");
+            if (state.GetProperty("result").GetProperty("result").GetProperty("value").GetString() == "/performance-metrics.html complete")
+                break;
+
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        var result = await client.SendAsync("{\"id\":7,\"method\":\"Performance.getMetrics\",\"sessionId\":\"" + sessionId + "\"}");
+        var metrics = result.GetProperty("result").GetProperty("metrics").EnumerateArray().ToDictionary(metric => metric.GetProperty("name").GetString()!, metric => metric.GetProperty("value").GetDouble());
+        Assert.Equal(["Timestamp", "Documents", "Frames", "Nodes", "LayoutCount", "LayoutDuration", "ScriptDuration", "TaskDuration"], metrics.Keys);
+        Assert.Equal(2, metrics["Frames"]);
+        Assert.Equal(2, metrics["Documents"]);
+        Assert.True(metrics["Nodes"] > 5);
+        Assert.True(metrics["LayoutCount"] > 0);
+        Assert.True(metrics["LayoutDuration"] > 0);
+        Assert.True(metrics["ScriptDuration"] > 0);
+        Assert.True(metrics["TaskDuration"] > 0);
+
+        await client.SendAsync("{\"id\":8,\"method\":\"Performance.disable\",\"sessionId\":\"" + sessionId + "\"}");
+        var afterDisable = await client.SendAsync("{\"id\":9,\"method\":\"Performance.getMetrics\",\"sessionId\":\"" + sessionId + "\"}");
+        Assert.Empty(afterDisable.GetProperty("result").GetProperty("metrics").EnumerateArray());
+    }
+
+    [Fact]
     public async Task Protocol_AttachToTargetWithoutAutoAttach()
     {
         // As Puppeteer: the targets are created, then attached (they run at once, nobody waits for them)

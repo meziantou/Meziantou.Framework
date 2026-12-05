@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 // Prioritized Task Scheduling (https://wicg.github.io/scheduling-apis/#sec-patches-html): the scheduler task queues of the
@@ -130,7 +132,7 @@ public sealed partial class DomEventLoop
         CurrentContinuationState = task.ContinuationState;
         try
         {
-            RunTaskAndMicrotasks(task.Steps);
+            RunTaskAndMicrotasks(task.Steps, WebPlatformTelemetry.TaskKindScheduler);
         }
         finally
         {

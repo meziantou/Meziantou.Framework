@@ -178,6 +178,7 @@ public sealed class Worker : EventTarget
             return;
         }
 
+        using var activityScope = agent.EnterStartActivity();
         WorkerScriptFetching.FetchWorkerScript(owner, agent.EventLoop, url, isShared: false, options.Type, options.Credentials, script =>
         {
             if (script is null)
@@ -408,6 +409,7 @@ internal static class SharedWorkerManager
                 registry.Add((key, agent, [worker]));
                 agent.Start();
                 var newAgent = agent;
+                using var activityScope = newAgent.EnterStartActivity();
                 WorkerScriptFetching.FetchWorkerScript(owner, newAgent.EventLoop, url, isShared: true, options.Type, options.Credentials, script =>
                 {
                     if (script is null)

@@ -90,3 +90,8 @@ PDF cannot draw everything that CSS can: the blurred shadows, the filters, the m
 than the default one (source-over), the 3D transforms, the conic gradients and the color glyphs are drawn as images, at [RasterizationScale](cref:Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintOptions.RasterizationScale)
 pixels per CSS pixel, in place. The color glyphs, such as the emoji, have an invisible text under their image. The text
 of the other ones (a filter, a mask, a 3D transform) cannot be extracted.
+
+## Telemetry
+
+Each call to `PrintToPdf` creates a `webplatform.print` activity, with the number of pages, and records its duration. The
+layout of the pages is one of its children. See [Telemetry](../11-Telemetry.md).

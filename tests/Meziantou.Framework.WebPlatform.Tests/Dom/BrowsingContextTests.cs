@@ -1,3 +1,9 @@
+extern alias MeziantouFramework;
+
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+using MeziantouFramework::Meziantou.Framework.Diagnostics;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Formatting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
@@ -112,6 +118,295 @@ public sealed class BrowsingContextTests
             """, indented);
         Assert.Equal("""<ul><li><a href=/a>A</a><li><li><a href=/c class=important data-id=3 style="text-decoration: underline;">C</a><li><a href=/d>D</a></ul>""", minified);
         #endregion
+    }
+
+    [Fact]
+    public void ReadmeExample_Telemetry()
+    {
+        #region WebPlatform_Telemetry
+        // Collect the activities of the current test only (ScopedActivityListener is in Meziantou.Framework)
+        using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions
+        {
+            SourceNames = ["Meziantou.Framework.WebPlatform"],
+            SamplingResult = ActivitySamplingResult.AllDataAndRecorded,
+        });
+
+        HtmlDocumentParser.ParseDocument("<p>Hello</p>");
+
+        using var context = new BrowsingContext();
+        var document = context.Navigate("https://example.com/", _ => "<p style='width: 100px'>Hello</p>");
+
+        // Reading the geometry forces a layout
+        var width = document.QuerySelector("p")!.GetBoundingClientRect().Width;
+        Assert.Equal(100, width);
+
+        var parse = listener.Activities.First(activity => activity.OperationName == "webplatform.parse");
+        Assert.Equal("html", parse.GetTagItem("webplatform.document.type"));
+        Assert.Equal(12, parse.GetTagItem("webplatform.parse.input_length"));
+
+        var layout = listener.Activities.Last(activity => activity.OperationName == "webplatform.layout");
+        Assert.Equal(false, layout.GetTagItem("webplatform.layout.in_rendering_update"));
+        Assert.Equal("build", layout.GetTagItem("webplatform.layout.box_tree"));
+        #endregion
+    }
+
+    [Fact]
+    public void Telemetry_TracesTheRenderingUpdatesAndThePaintings()
+    {
+        using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions
+        {
+            SourceNames = ["Meziantou.Framework.WebPlatform"],
+            SamplingResult = ActivitySamplingResult.AllDataAndRecorded,
+        });
+
+        var clock = new FakeTimeProvider();
+        using var context = new BrowsingContext(new BrowsingContextOptions { TimeProvider = clock });
+        var document = Load(context, "<div style='width: 10px; height: 10px; background: red'></div>");
+
+        // A document laid out once is laid out again by the next rendering update after its styles change
+        document.GetLayoutEngine().EnsureLayout();
+        ((HtmlElement)document.QuerySelector("div")!).Style.SetProperty("width", "20px");
+        context.EventLoop.RequestRenderingUpdate();
+        clock.Advance(TimeSpan.FromSeconds(1));
+        context.EventLoop.RunUntilIdle();
+        var displayList = document.GetDisplayList();
+
+        Assert.NotNull(displayList);
+        Assert.Contains(listener.Activities, activity => activity.OperationName == "webplatform.rendering_update");
+        Assert.Contains(listener.Activities, activity => activity.OperationName == "webplatform.layout" && Equals(activity.GetTagItem("webplatform.layout.in_rendering_update"), true));
+        var paint = listener.Activities.Last(activity => activity.OperationName == "webplatform.paint");
+        Assert.Equal("viewport", paint.GetTagItem("webplatform.paint.kind"));
+        Assert.Equal(displayList.Count, paint.GetTagItem("webplatform.paint.display_list_items"));
+    }
+
+    [Fact]
+    public void Telemetry_TracesTheParseErrors()
+    {
+        using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions
+        {
+            SourceNames = ["Meziantou.Framework.WebPlatform"],
+            SamplingResult = ActivitySamplingResult.AllDataAndRecorded,
+        });
+
+        Assert.Throws<System.Xml.XmlException>(() => XmlDocumentParser.ParseDocument("<a>"));
+
+        var parse = Assert.Single(listener.Activities);
+        Assert.Equal("webplatform.parse", parse.OperationName);
+        Assert.Equal("xml", parse.GetTagItem("webplatform.document.type"));
+        Assert.Equal(ActivityStatusCode.Error, parse.Status);
+        Assert.Equal(typeof(System.Xml.XmlException).FullName, parse.GetTagItem("error.type"));
+    }
+
+    [Fact]
+    public void Telemetry_RecordsTheDurations()
+    {
+        var measurements = new ConcurrentQueue<(string Instrument, object? DocumentType)>();
+        using var meterListener = new MeterListener();
+        meterListener.InstrumentPublished = (instrument, listener) =>
+        {
+            if (instrument.Meter.Name == "Meziantou.Framework.WebPlatform")
+            {
+                listener.EnableMeasurementEvents(instrument);
+            }
+        };
+        meterListener.SetMeasurementEventCallback<double>((instrument, value, tags, state) =>
+        {
+            object? documentType = null;
+            foreach (var tag in tags)
+            {
+                if (tag.Key == "webplatform.document.type")
+                {
+                    documentType = tag.Value;
+                }
+            }
+
+            measurements.Enqueue((instrument.Name, documentType));
+        });
+        meterListener.Start();
+
+        XmlDocumentParser.ParseDocument("<root />");
+        using var context = new BrowsingContext();
+        var document = Load(context, "<p>Hello</p>");
+        document.QuerySelector("p")!.GetBoundingClientRect();
+
+        // (the other tests that run meanwhile may record measurements too)
+        Assert.Contains(("meziantou.framework.web_platform.parse.duration", (object?)"xml"), measurements);
+        Assert.Contains(measurements, measurement => measurement.Instrument == "meziantou.framework.web_platform.layout.duration");
+    }
+
+    [Fact]
+    public void Telemetry_TracesTheScripts()
+    {
+        using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions
+        {
+            SourceNames = ["Meziantou.Framework.WebPlatform"],
+            SamplingResult = ActivitySamplingResult.AllDataAndRecorded,
+        });
+
+        using var engine = TestScriptEngines.CreateDisposable();
+        using var context = new BrowsingContext(new BrowsingContextOptions { ScriptEngine = engine });
+        var metrics = context.EventLoop.EnableMetrics();
+        Load(context, "<p>Hello</p><script>var width = document.querySelector('p').getBoundingClientRect().width;</script><script>throw new Error('boom');</script>");
+
+        var scripts = listener.Activities.Where(activity => activity.OperationName == "webplatform.script").ToArray();
+        Assert.Equal(2, scripts.Length);
+        Assert.All(scripts, script => Assert.Equal("classic", script.GetTagItem("webplatform.script.type")));
+        Assert.All(scripts, script => Assert.Equal("https://example.com/dir/page.html", script.GetTagItem("url.full")));
+        Assert.Equal(ActivityStatusCode.Unset, scripts[0].Status);
+        Assert.Equal(ActivityStatusCode.Error, scripts[1].Status);
+
+        // The layout forced by the script is a child of the activity of the script
+        Assert.Contains(listener.Activities, activity => activity.OperationName == "webplatform.layout" && activity.ParentSpanId == scripts[0].SpanId);
+
+        Assert.True(metrics.ScriptDuration > TimeSpan.Zero);
+        Assert.True(metrics.TaskDuration > TimeSpan.Zero);
+        Assert.True(metrics.LayoutCount > 0);
+        Assert.True(metrics.LayoutDuration > TimeSpan.Zero);
+
+        context.EventLoop.DisableMetrics();
+        Assert.Null(context.EventLoop.Metrics);
+    }
+
+    [Fact]
+    public void Telemetry_TracesTheNavigations()
+    {
+        using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions
+        {
+            SourceNames = ["Meziantou.Framework.WebPlatform"],
+            SamplingResult = ActivitySamplingResult.AllDataAndRecorded,
+        });
+
+        using var engine = TestScriptEngines.CreateDisposable();
+        using var context = new BrowsingContext(new BrowsingContextOptions
+        {
+            ScriptEngine = engine,
+            DocumentLoader = new DelegateDocumentLoader((_, _) => ValueTask.FromResult<DocumentResource?>(new DocumentResource("<p>child</p>"))),
+        });
+        Load(context, "<iframe src='child.html'></iframe><script>var x = 1;</script>");
+
+        // The navigation ends once the document is completely loaded, after its load event
+        var navigations = listener.Activities.Where(activity => activity.OperationName == "webplatform.navigation").ToArray();
+        var top = Assert.Single(navigations, activity => Equals(activity.GetTagItem("webplatform.navigation.top_level"), true));
+        Assert.Equal("https://example.com/dir/page.html", top.GetTagItem("url.full"));
+        Assert.Equal("replace", top.GetTagItem("webplatform.navigation.type"));
+        Assert.Equal("completed", top.GetTagItem("webplatform.navigation.outcome"));
+        Assert.Equal(["webplatform.navigation.response", "webplatform.navigation.dom_content_loaded"], top.Events.Select(e => e.Name));
+
+        // The parsing of the document, and the scripts it runs, are part of the navigation
+        var parse = Assert.Single(listener.Activities, activity => activity.OperationName == "webplatform.parse" && activity.ParentSpanId == top.SpanId);
+        Assert.Contains(listener.Activities, activity => activity.OperationName == "webplatform.script" && activity.ParentSpanId == parse.SpanId);
+
+        var child = Assert.Single(navigations, activity => Equals(activity.GetTagItem("webplatform.navigation.top_level"), false));
+        Assert.Equal("https://example.com/dir/child.html", child.GetTagItem("url.full"));
+        Assert.Equal("completed", child.GetTagItem("webplatform.navigation.outcome"));
+
+        // A response without a document (204) ends the navigation
+        context.Navigate("https://example.com/empty", _ => new DocumentResource("") { StatusCode = 204 });
+        var empty = listener.Activities.Last(activity => activity.OperationName == "webplatform.navigation");
+        Assert.Equal("https://example.com/empty", empty.GetTagItem("url.full"));
+        Assert.Equal("no_document", empty.GetTagItem("webplatform.navigation.outcome"));
+        Assert.Null(Activity.Current);
+    }
+
+    [Fact]
+    public void Telemetry_TracesTheLayoutPhases()
+    {
+        using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions
+        {
+            SourceNames = ["Meziantou.Framework.WebPlatform"],
+            SamplingResult = ActivitySamplingResult.AllDataAndRecorded,
+        });
+
+        using var context = new BrowsingContext();
+        var document = context.Navigate("https://example.com/", _ => "<p>Hello</p>");
+        _ = document.QuerySelector("p")!.GetBoundingClientRect();
+
+        // The box tree (the computed styles and the boxes) and each layout pass are children of the layout
+        var layout = listener.Activities.Last(activity => activity.OperationName == "webplatform.layout");
+        var boxTree = Assert.Single(listener.Activities, activity => activity.OperationName == "webplatform.layout.box_tree" && activity.ParentSpanId == layout.SpanId);
+        Assert.Equal("build", boxTree.GetTagItem("webplatform.layout.box_tree"));
+        var passes = listener.Activities.Where(activity => activity.OperationName == "webplatform.layout.pass" && activity.ParentSpanId == layout.SpanId).ToArray();
+        Assert.NotEmpty(passes);
+        Assert.Equal(layout.GetTagItem("webplatform.layout.passes"), passes.Length);
+        Assert.All(passes, pass => Assert.True(pass.StartTimeUtc >= boxTree.StartTimeUtc + boxTree.Duration));
+
+        // A layout that reuses the box tree has no box tree activity
+        document.QuerySelector("p")!.SetAttribute("style", "width: 50px");
+        _ = document.QuerySelector("p")!.GetBoundingClientRect();
+        var relayout = listener.Activities.Last(activity => activity.OperationName == "webplatform.layout");
+        Assert.NotEqual(layout.SpanId, relayout.SpanId);
+        Assert.Equal(relayout.GetTagItem("webplatform.layout.box_tree") is "reuse" ? 0 : 1, listener.Activities.Count(activity => activity.OperationName == "webplatform.layout.box_tree" && activity.ParentSpanId == relayout.SpanId));
+        Assert.Null(Activity.Current);
+    }
+
+    [Fact]
+    public void Telemetry_TracesTheInputEventsAndTheStyleSheets()
+    {
+        using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions
+        {
+            SourceNames = ["Meziantou.Framework.WebPlatform"],
+            SamplingResult = ActivitySamplingResult.AllDataAndRecorded,
+        });
+
+        using var context = new BrowsingContext();
+        const string Css = "body { margin: 0 } button { display: block; width: 100px; height: 40px }";
+        var document = Load(context, "<style>" + Css + "</style><button>Save</button>");
+        document.QuerySelector("button")!.AddEventListener("click", e => e.PreventDefault());
+        context.Input.Mouse.Move(50, 20);
+        context.Input.Mouse.Down();
+        context.Input.Mouse.Up();
+
+        var styleSheet = Assert.Single(listener.Activities, activity => activity.OperationName == "webplatform.stylesheet.parse" && Equals(activity.GetTagItem("webplatform.stylesheet.input_length"), Css.Length));
+        Assert.Equal(2, styleSheet.GetTagItem("webplatform.stylesheet.rules"));
+
+        // The trusted events of the interactions are traced (not the moves), with their default actions
+        var events = listener.Activities.Where(activity => activity.OperationName == "webplatform.input_event").ToArray();
+        Assert.Contains(events, activity => Equals(activity.GetTagItem("webplatform.event.type"), "mousedown"));
+        Assert.DoesNotContain(events, activity => Equals(activity.GetTagItem("webplatform.event.type"), "mousemove"));
+        var click = Assert.Single(events, activity => Equals(activity.GetTagItem("webplatform.event.type"), "click"));
+        Assert.Equal(true, click.GetTagItem("webplatform.event.canceled"));
+    }
+
+    [Fact]
+    public void Telemetry_RecordsTheTasksOfTheEventLoop()
+    {
+        var durations = new ConcurrentQueue<object?>();
+        var queuedTasks = new ConcurrentQueue<long>();
+        using var meterListener = new MeterListener();
+        meterListener.InstrumentPublished = (instrument, listener) =>
+        {
+            if (instrument.Meter.Name == "Meziantou.Framework.WebPlatform" && instrument.Name.StartsWith("meziantou.framework.web_platform.event_loop.", StringComparison.Ordinal))
+            {
+                listener.EnableMeasurementEvents(instrument);
+            }
+        };
+        meterListener.SetMeasurementEventCallback<double>((instrument, value, tags, state) =>
+        {
+            foreach (var tag in tags)
+            {
+                if (tag.Key == "webplatform.task.kind")
+                {
+                    durations.Enqueue(tag.Value);
+                }
+            }
+        });
+        meterListener.SetMeasurementEventCallback<long>((instrument, value, tags, state) => queuedTasks.Enqueue(value));
+        meterListener.Start();
+
+        using var context = new BrowsingContext();
+        var ran = 0;
+        for (var i = 0; i < 3; i++)
+        {
+            context.EventLoop.QueueTask(() => ran++);
+        }
+
+        // The gauge counts the tasks of all the event loops (the other tests that run meanwhile have some too)
+        meterListener.RecordObservableInstruments();
+        Assert.True(queuedTasks.Max() >= 3);
+
+        context.EventLoop.RunUntilIdle();
+        Assert.Equal(3, ran);
+        Assert.Contains("task", durations);
     }
 
     private static Document Load(BrowsingContext context, string html, string url = "https://example.com/dir/page.html")

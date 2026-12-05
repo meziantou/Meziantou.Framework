@@ -137,6 +137,33 @@ public sealed class PdfPrintTests : IDisposable
         AssertRendersAsTheRasterizer(context, pdf);
     }
 
+    [Fact]
+    public void PrintToPdf_IsTraced()
+    {
+        // Only the activities of this test: the ones of the trace of its parent activity
+        using var parent = new System.Diagnostics.Activity("test");
+        parent.Start();
+        var activities = new System.Collections.Concurrent.ConcurrentQueue<System.Diagnostics.Activity>();
+        using var listener = new System.Diagnostics.ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Meziantou.Framework.WebPlatform",
+            Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> options) => options.TraceId == parent.TraceId ? System.Diagnostics.ActivitySamplingResult.AllDataAndRecorded : System.Diagnostics.ActivitySamplingResult.None,
+            ActivityStopped = activities.Enqueue,
+        };
+        System.Diagnostics.ActivitySource.AddActivityListener(listener);
+
+        var context = _pages.Load("<style>@page { size: 100px 80px; margin: 0 }</style><div style='height: 120px'></div>");
+        var pdf = context.PrintToPdf();
+
+        var print = Assert.Single(activities, activity => activity.OperationName == "webplatform.print");
+        Assert.Equal(pdf.Pages.Count, print.GetTagItem("webplatform.print.pages"));
+        Assert.Equal(2, pdf.Pages.Count);
+        Assert.Equal(System.Diagnostics.ActivityStatusCode.Unset, print.Status);
+
+        // The layout of the paged media is part of the printing
+        Assert.Contains(activities, activity => activity.OperationName == "webplatform.layout" && activity.ParentSpanId == print.SpanId);
+    }
+
     [Theory]
     [MemberData(nameof(RenderingCases))]
     public void PrintToPdf_RendersAsTheRasterizer(string name)

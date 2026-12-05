@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Scripting;
 
@@ -16,12 +17,30 @@ internal static class ScriptExecution
     public static object? RunClassicScript(ScriptEngine engine, ClassicScript script, out bool threw)
     {
         threw = false;
-        var eventLoop = script.Global.EventLoop;
+
         // https://html.spec.whatwg.org/multipage/webappapis.html#check-if-we-can-run-script
-        var window = script.Global;
-        if (!window.CanRunScript)
+        if (!script.Global.CanRunScript)
             return null;
 
+        var measure = WebPlatformTelemetry.StartScript(WebPlatformTelemetry.ScriptTypeClassic, script.Url, nested: engine.IsScriptRunning, script.Global.EventLoop.Metrics);
+        Exception? exception = null;
+        try
+        {
+            return RunClassicScriptCore(engine, script, out exception);
+        }
+        finally
+        {
+            threw = exception is not null;
+            WebPlatformTelemetry.StopScript(measure, WebPlatformTelemetry.ScriptTypeClassic, exception);
+        }
+    }
+
+    /// <summary>Runs a classic script that can run; <paramref name="exception"/> is the exception the script threw (reported to its global object).</summary>
+    private static object? RunClassicScriptCore(ScriptEngine engine, ClassicScript script, out Exception? exception)
+    {
+        exception = null;
+        var eventLoop = script.Global.EventLoop;
+        var window = script.Global;
         object? result;
 
         // https://w3c.github.io/long-animation-frames/#record-classic-script-creation-time: the script is compiled and run in the same task
@@ -53,7 +72,7 @@ internal static class ScriptExecution
 #pragma warning restore CA1031
             {
                 ScriptErrors.Report(ex, window, script.MutedErrors);
-                threw = true;
+                exception = ex;
                 result = null;
             }
             finally
@@ -77,9 +96,26 @@ internal static class ScriptExecution
     /// </summary>
     public static void RunModuleScript(ScriptEngine engine, ModuleScript script)
     {
-        var window = script.Global;
-        if (!window.CanRunScript)
+        if (!script.Global.CanRunScript)
             return;
+
+        var measure = WebPlatformTelemetry.StartScript(WebPlatformTelemetry.ScriptTypeModule, script.Url, nested: engine.IsScriptRunning, script.Global.EventLoop.Metrics);
+        Exception? exception = null;
+        try
+        {
+            exception = RunModuleScriptCore(engine, script);
+        }
+        finally
+        {
+            WebPlatformTelemetry.StopScript(measure, WebPlatformTelemetry.ScriptTypeModule, exception);
+        }
+    }
+
+    /// <summary>Runs a module script that can run. Returns the exception it threw (reported to its global object), if any.</summary>
+    private static Exception? RunModuleScriptCore(ScriptEngine engine, ModuleScript script)
+    {
+        var window = script.Global;
+        Exception? exception = null;
 
         // https://w3c.github.io/long-animation-frames/#record-module-script-execution-start-time
         if (window is Window scriptWindow && !scriptWindow.EventLoop.HasPendingScriptEntryPoint)
@@ -105,6 +141,7 @@ internal static class ScriptExecution
 #pragma warning restore CA1031
         {
             ScriptErrors.Report(ex, window);
+            exception = ex;
         }
         finally
         {
@@ -115,5 +152,7 @@ internal static class ScriptExecution
         {
             window.EventLoop.PerformMicrotaskCheckpoint();
         }
+
+        return exception;
     }
 }

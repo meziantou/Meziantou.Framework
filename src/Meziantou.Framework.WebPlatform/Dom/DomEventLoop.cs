@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 /// <summary>
@@ -35,6 +37,7 @@ public sealed partial class DomEventLoop
     /// <summary>Creates the event loop of a browsing context group (<see cref="BrowsingContext"/>).</summary>
     internal DomEventLoop()
     {
+        WebPlatformTelemetry.RegisterEventLoop(this);
     }
 
     /// <summary>
@@ -691,6 +694,19 @@ public sealed partial class DomEventLoop
     /// </summary>
     private void UpdateTheRendering()
     {
+        var measure = WebPlatformTelemetry.StartRenderingUpdate();
+        try
+        {
+            UpdateTheRenderingCore();
+        }
+        finally
+        {
+            WebPlatformTelemetry.StopRenderingUpdate(measure);
+        }
+    }
+
+    private void UpdateTheRenderingCore()
+    {
         _renderingScheduled = false;
         var renderingUpdate = ++_renderingUpdateCount;
         if (_elementsWithDeferredMediaEvents.Count > 0)
@@ -1234,6 +1250,50 @@ public sealed partial class DomEventLoop
         WorkSignal?.Invoke();
     }
 
+    private readonly Lock _metricsLock = new();
+    private int _metricsUsers;
+
+    /// <summary>Gets the time spent in the tasks, the scripts and the layouts of the event loop, or null when they are not measured (see <see cref="EnableMetrics"/>).</summary>
+    internal EventLoopMetrics? Metrics { get; private set; }
+
+    /// <summary>
+    /// Starts measuring the time spent in the tasks, the scripts and the layouts of the event loop, if it is not measured yet,
+    /// and returns the metrics. Each call must be followed by a call to <see cref="DisableMetrics"/>. The metrics are updated
+    /// on the thread of the event loop, and must be read on that thread.
+    /// </summary>
+    internal EventLoopMetrics EnableMetrics()
+    {
+        lock (_metricsLock)
+        {
+            _metricsUsers++;
+            return Metrics ??= new EventLoopMetrics();
+        }
+    }
+
+    /// <summary>Stops measuring the metrics enabled by <see cref="EnableMetrics"/> once no one uses them.</summary>
+    internal void DisableMetrics()
+    {
+        lock (_metricsLock)
+        {
+            if (_metricsUsers > 0 && --_metricsUsers == 0)
+            {
+                Metrics = null;
+            }
+        }
+    }
+
+    /// <summary>Gets the number of queued tasks (0 once the event loop is disposed), for the telemetry.</summary>
+    internal int QueuedTaskCount
+    {
+        get
+        {
+            lock (_tasksLock)
+            {
+                return _isDisposed ? 0 : _tasks.Count;
+            }
+        }
+    }
+
     /// <summary>Gets whether there are pending tasks or microtasks.</summary>
     public bool HasPendingWork
     {
@@ -1458,7 +1518,7 @@ public sealed partial class DomEventLoop
             EndIdlePeriod();
             try
             {
-                RunTaskAndMicrotasks(task);
+                RunTaskAndMicrotasks(task, WebPlatformTelemetry.TaskKindTask);
             }
             finally
             {

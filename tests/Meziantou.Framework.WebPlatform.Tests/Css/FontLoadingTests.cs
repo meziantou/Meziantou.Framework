@@ -1,3 +1,7 @@
+extern alias MeziantouFramework;
+
+using System.Diagnostics;
+using MeziantouFramework::Meziantou.Framework.Diagnostics;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Rendering;
@@ -98,6 +102,57 @@ public sealed class FontLoadingTests : IDisposable
         Assert.Same(face, await task);
         Assert.Equal(FontFaceSetLoadStatus.Loaded, document.Fonts.Status);
         Assert.Equal(["https://example.com/missing.ttf", "https://example.com/font.woff"], _requests.Where(r => r.Destination == RequestDestination.Font).Select(r => r.Url));
+    }
+
+    [Fact]
+    public void FontFace_Load_IsTraced()
+    {
+        using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions
+        {
+            SourceNames = ["Meziantou.Framework.WebPlatform"],
+            SamplingResult = ActivitySamplingResult.AllDataAndRecorded,
+        });
+
+        var document = Load("");
+        var face = new FontFace("Traced", "url(missing.ttf), url(font.woff) format(woff)");
+        var failing = new FontFace("Failing", "url(missing.ttf)");
+        document.Fonts.Add(face);
+        document.Fonts.Add(failing);
+        _ = face.Load();
+        _ = failing.Load();
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(FontFaceLoadStatus.Loaded, face.Status);
+
+        // The load tries the sources in order: their fetches and the decoding of the font file are its children
+        var load = Assert.Single(listener.Activities, activity => activity.OperationName == "webplatform.font.load" && Equals(activity.GetTagItem("webplatform.font.family"), "Traced"));
+        Assert.Equal("opentype", load.GetTagItem("webplatform.font.format"));
+        Assert.Equal(ActivityStatusCode.Unset, load.Status);
+        Assert.Equal(["https://example.com/missing.ttf", "https://example.com/font.woff"], listener.Activities.Where(activity => activity.OperationName == "webplatform.fetch" && activity.ParentSpanId == load.SpanId).Select(activity => activity.GetTagItem("url.full")));
+        var decode = Assert.Single(listener.Activities, activity => activity.OperationName == "webplatform.font.decode" && activity.ParentSpanId == load.SpanId);
+        Assert.Equal("opentype", decode.GetTagItem("webplatform.font.format"));
+        Assert.Equal(FontData.Length, decode.GetTagItem("webplatform.font.input_length"));
+
+        var failed = Assert.Single(listener.Activities, activity => activity.OperationName == "webplatform.font.load" && Equals(activity.GetTagItem("webplatform.font.family"), "Failing"));
+        Assert.Equal(ActivityStatusCode.Error, failed.Status);
+        Assert.Equal("NetworkError", failed.GetTagItem("error.type"));
+        Assert.Null(Activity.Current);
+    }
+
+    [Fact]
+    public void FontFile_Load_InvalidData_IsTraced()
+    {
+        using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions
+        {
+            SourceNames = ["Meziantou.Framework.WebPlatform"],
+            SamplingResult = ActivitySamplingResult.AllDataAndRecorded,
+        });
+
+        Assert.Null(Meziantou.Framework.WebPlatform.Css.Fonts.FontFile.Load([0x77, 0x4F, 0x46, 0x32, 0, 0]));
+
+        var decode = Assert.Single(listener.Activities, activity => activity.OperationName == "webplatform.font.decode");
+        Assert.Equal(ActivityStatusCode.Error, decode.Status);
+        Assert.Equal("invalid_font", decode.GetTagItem("error.type"));
+        Assert.Null(decode.GetTagItem("webplatform.font.format"));
     }
 
     [Fact]

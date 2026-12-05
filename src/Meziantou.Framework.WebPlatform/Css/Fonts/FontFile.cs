@@ -1,3 +1,4 @@
+using Meziantou.Framework.WebPlatform.Infra;
 using SharedFontException = Meziantou.Framework.Fonts.FontException;
 using SharedFontFace = Meziantou.Framework.Fonts.FontFace;
 using SharedFontLoader = Meziantou.Framework.Fonts.FontLoader;
@@ -73,6 +74,30 @@ internal sealed class FontFile
 
     /// <summary>Loads a font file (OpenType, TrueType, a collection, WOFF or WOFF2); returns null when the data is not a valid font file.</summary>
     public static FontFile? Load(ReadOnlySpan<byte> data)
+    {
+        var measure = WebPlatformTelemetry.StartFontDecode(data.Length);
+        if (!measure.IsActive)
+            return LoadCore(data);
+
+        FontFile? file = null;
+        Exception? exception = null;
+        try
+        {
+            file = LoadCore(data);
+            return file;
+        }
+        catch (Exception ex)
+        {
+            exception = ex;
+            throw;
+        }
+        finally
+        {
+            WebPlatformTelemetry.StopFontDecode(measure, file is null ? null : WebPlatformTelemetry.GetFontFormatName(file.Format), exception);
+        }
+    }
+
+    private static FontFile? LoadCore(ReadOnlySpan<byte> data)
     {
         var format = FontBinary.U32(data, 0) switch
         {

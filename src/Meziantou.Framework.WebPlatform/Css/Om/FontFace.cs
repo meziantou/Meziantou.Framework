@@ -136,6 +136,7 @@ public sealed class FontFace
     private readonly string? _urls;
     private Document? _document;
     private Document? _documentDelayingTheLoadEvent;
+    private WebPlatformTelemetry.Measure _loadTelemetry;
     private bool _isStartingLoad;
     private string? _baseUrl;
     private CssFontFaceRule? _rule;
@@ -438,7 +439,9 @@ public sealed class FontFace
             _documentDelayingTheLoadEvent = document;
         }
 
+        _loadTelemetry = WebPlatformTelemetry.StartFontLoad(Family);
         _isStartingLoad = true;
+        var activityScope = WebPlatformTelemetry.EnterActivity(_loadTelemetry.Activity);
         try
         {
             var sources = GetSources();
@@ -447,6 +450,7 @@ public sealed class FontFace
         finally
         {
             _isStartingLoad = false;
+            activityScope.Dispose();
         }
 
         return Loaded;
@@ -647,6 +651,7 @@ public sealed class FontFace
 
     private void SetLoaded(FontFile file)
     {
+        EndLoadTelemetry(WebPlatformTelemetry.GetFontFormatName(file.Format), errorType: null);
         FontFile = file;
         Variations.SetAxes(file);
         Status = FontFaceLoadStatus.Loaded;
@@ -662,6 +667,7 @@ public sealed class FontFace
 
     private void SetError(DomException exception)
     {
+        EndLoadTelemetry(format: null, exception.Name);
         Status = FontFaceLoadStatus.Error;
         InvalidateFontSelectors();
         _fontStatusPromise.TrySetException(exception);
@@ -671,6 +677,16 @@ public sealed class FontFace
         }
 
         StopDelayingTheLoadEvent();
+    }
+
+    private void EndLoadTelemetry(string? format, string? errorType)
+    {
+        if (!_loadTelemetry.IsActive)
+            return;
+
+        var measure = _loadTelemetry;
+        _loadTelemetry = default;
+        WebPlatformTelemetry.StopFontLoad(measure, format, errorType);
     }
 
     /// <summary>A source of the src descriptor: a URL and its request URL modifiers, or the name of a local() font.</summary>
@@ -746,7 +762,7 @@ public sealed class FontFace
         {
             if (FindLocalFont(localName) is { } localFont)
             {
-                QueueTask(() => Complete(localFont));
+                QueueTask(() => CompleteInLoadActivity(localFont));
             }
             else
             {
@@ -774,7 +790,11 @@ public sealed class FontFace
         if (document is null)
         {
             var data = url.Scheme == "data" && DataUrl.Process(url) is var (_, body) ? body : null;
-            QueueTask(() => Complete(data is not null && SubresourceIntegrity.Matches(data, opaque: false, modifiers.IntegrityMetadata) ? FontFile.Load(data) : null));
+            QueueTask(() =>
+            {
+                using var activityScope = WebPlatformTelemetry.EnterActivity(_loadTelemetry.Activity);
+                Complete(data is not null && SubresourceIntegrity.Matches(data, opaque: false, modifiers.IntegrityMetadata) ? FontFile.Load(data) : null);
+            });
             return;
         }
 
@@ -812,8 +832,15 @@ public sealed class FontFace
                 timing?.Report(response);
             }
 
+            using var activityScope = WebPlatformTelemetry.EnterActivity(_loadTelemetry.Activity);
             Complete(response.ToDocumentResource() is { IsOkStatus: true } resource ? FontFile.Load(GetBytes(resource)) : null);
         }, QueueTask);
+
+        void CompleteInLoadActivity(FontFile file)
+        {
+            using var activityScope = WebPlatformTelemetry.EnterActivity(_loadTelemetry.Activity);
+            Complete(file);
+        }
 
         // The font is loaded when the response is a valid font file (https://drafts.csswg.org/css-fonts/#font-face-src-parsing:
         // the browsers sanitize the font data and reject the invalid fonts)

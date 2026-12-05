@@ -4,6 +4,7 @@ using JpegEncoder = Meziantou.Framework.Imaging.Formats.JpegEncoder;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Rendering;
 
 namespace Meziantou.Framework.WebPlatform.Imaging;
@@ -162,10 +163,24 @@ public static class ImagingScreenshotExtensions
             BackgroundColor = new Rgba64(ushort.MaxValue, ushort.MaxValue, ushort.MaxValue, ushort.MaxValue),
         };
 
-        using var image = ToImage(pixels, width, height);
-        using var stream = new MemoryStream();
-        image.Save(stream, encoder);
-        return stream.ToArray();
+        var measure = WebPlatformTelemetry.StartImageEncode(WebPlatformTelemetry.ImagePurposeScreenshot, width, height);
+        Exception? exception = null;
+        try
+        {
+            using var image = ToImage(pixels, width, height);
+            using var stream = new MemoryStream();
+            image.Save(stream, encoder);
+            return stream.ToArray();
+        }
+        catch (Exception ex)
+        {
+            exception = ex;
+            throw;
+        }
+        finally
+        {
+            WebPlatformTelemetry.StopImageEncode(measure, WebPlatformTelemetry.ImagePurposeScreenshot, exception is null ? "image/jpeg" : null, exception);
+        }
     }
 
     /// <summary>Renders the viewport of a document as pixels in the format of <c>ImageData</c> (red, green, blue, alpha; not premultiplied).</summary>
@@ -261,7 +276,7 @@ public static class ImagingScreenshotExtensions
 
         // The page is drawn with 16-bit samples (the layers too): the colors are rounded to 8 bits once
         using var image = new Image<Rgba64>(width, height);
-        backend.Rasterize(image.Frames[0], transformed, RenderingColorSpace.Srgb);
+        backend.Rasterize(image.Frames[0], transformed, RenderingColorSpace.Srgb, WebPlatformTelemetry.RasterTargetScreenshot);
         var length = checked(width * height * 4);
         var pixels = pool is null ? new byte[length] : pool.Rent(length);
         image.Frames[0].ProcessPixelRows(pixels, static (accessor, pixels) =>
@@ -292,12 +307,20 @@ public static class ImagingScreenshotExtensions
 
     private static byte[] EncodePngAndReturn(byte[] pixels, int width, int height)
     {
+        var measure = WebPlatformTelemetry.StartImageEncode(WebPlatformTelemetry.ImagePurposeScreenshot, width, height);
+        Exception? exception = null;
         try
         {
             return PngEncoder.Encode(width, height, pixels.AsSpan(0, width * height * 4));
         }
+        catch (Exception ex)
+        {
+            exception = ex;
+            throw;
+        }
         finally
         {
+            WebPlatformTelemetry.StopImageEncode(measure, WebPlatformTelemetry.ImagePurposeScreenshot, exception is null ? "image/png" : null, exception);
             Pool.Return(pixels);
         }
     }

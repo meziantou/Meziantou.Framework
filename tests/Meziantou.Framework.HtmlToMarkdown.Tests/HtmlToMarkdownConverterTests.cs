@@ -5110,7 +5110,23 @@ public sealed class HtmlToMarkdownConverterTests
         var html = "<table>" + string.Concat(Enumerable.Repeat("<tr><td colspan=\"1000\" rowspan=\"0\">x</td></tr>", 1000)) + "</table>";
         var markdown = HtmlToMarkdown.Convert(html, new() { TableSpanHandling = TableSpanHandling.Duplicate });
         Assert.HasCountLessThan(10_000_000, markdown);
-        Assert.StartsWith("| x | x |", markdown, StringComparison.Ordinal);
+        Assert.StartsWith("| x |\n| --- |\n| x |\n", markdown, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(100, 1000)]
+    [InlineData(101, 2)]
+    public void TableSpans_GridSizeIsLimitedTo100000Positions(int rowCount, int expectedColumnCount)
+    {
+        // The first span makes a grid of rowCount * 1000 positions, the second span is small
+        var html = "<table><tr><td colspan=\"1000\">a</td></tr><tr><td colspan=\"2\">b</td></tr>"
+            + string.Concat(Enumerable.Repeat("<tr><td>c</td></tr>", rowCount - 2))
+            + "</table>";
+        var markdown = HtmlToMarkdown.Convert(html, new() { TableSpanHandling = TableSpanHandling.EmptyCells });
+        var lines = markdown.Split('\n');
+        Assert.HasCount(rowCount + 1, lines);
+        Assert.All(lines, line => Assert.Equal(expectedColumnCount, line.Count(c => c == '|') - 1));
+        Assert.StartsWith("| b |  |", lines[2], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -5126,13 +5142,13 @@ public sealed class HtmlToMarkdownConverterTests
     public void TableSpans_RowSpanZeroWithLargeColSpansIsLimited()
     {
         // Each row starts after the spans of the previous rows, so the width of the grid grows with the number of rows. The
-        // spans of the first 25 rows fill 25 * 1000 columns of the 40 rows (the limit of the grid), the cells of the other
-        // rows ignore their spans and take the next column.
+        // spans of the first 2 rows fill 2 * 1000 columns of the 40 rows (a third span would make the grid larger than its
+        // limit), the cells of the other rows ignore their spans and take the next column.
         var html = "<table>" + string.Concat(Enumerable.Repeat("<tr><td colspan=\"1000\" rowspan=\"0\">x</td></tr>", 40)) + "</table>";
         var markdown = HtmlToMarkdown.Convert(html, new() { TableSpanHandling = TableSpanHandling.EmptyCells });
         var lines = markdown.Split('\n');
         Assert.HasCount(41, lines);
-        Assert.All(lines, line => Assert.Equal(25_001, line.Count(c => c == '|') - 1));
+        Assert.All(lines, line => Assert.Equal(2_001, line.Count(c => c == '|') - 1));
         Assert.StartsWith("| x |  |", lines[0], StringComparison.Ordinal);
         Assert.EndsWith("|  | x |", lines[^1], StringComparison.Ordinal);
     }

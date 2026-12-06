@@ -350,7 +350,7 @@ Assert.Equal("""
 - The alignment of a spanning header cell applies to every column it spans.
 - As in HTML, `colspan` is at most 1000, and a `rowspan` stops at the end of its `thead`, `tbody` or `tfoot`;
   `rowspan="0"` spans to that end.
-- A span that would make the table larger than 1,000,000 cells (rows × columns) is ignored, so that a small document
+- A span that would make the table larger than 100,000 cells (rows × columns) is ignored, so that a small document
   cannot produce a huge table.
 - [Duplicate](cref:Meziantou.Framework.TableSpanHandling.Duplicate) copies at most 1,000,000 characters in a document:
   the other positions of a span that would copy more are empty, as with

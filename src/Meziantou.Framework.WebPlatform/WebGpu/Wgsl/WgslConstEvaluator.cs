@@ -53,7 +53,7 @@ internal static class WgslConstEvaluator
     /// The result of an addition, a subtraction, a multiplication or a negation: the concrete integers wrap around
     /// (https://gpuweb.github.io/gpuweb/wgsl/#arithmetic-expr), only the abstract integers overflow.
     /// </summary>
-    private static WgslScalarConst MakeWrappingInt(WgslScalarType type, BigInteger value) => type.Kind switch
+    internal static WgslScalarConst MakeWrappingInt(WgslScalarType type, BigInteger value) => type.Kind switch
     {
         WgslScalarKind.I32 => WgslScalarConst.CreateInt(type, unchecked((int)(uint)(value & uint.MaxValue))),
         WgslScalarKind.U32 => WgslScalarConst.CreateInt(type, (uint)(value & uint.MaxValue)),

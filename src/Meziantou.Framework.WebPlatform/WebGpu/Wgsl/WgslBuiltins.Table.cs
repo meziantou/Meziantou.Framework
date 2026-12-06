@@ -522,15 +522,24 @@ internal static partial class WgslBuiltins
         if (type.IsFloat)
             return WgslConstEvaluator.MakeFloat(type, DotDouble(a, b));
 
+        // The concrete integers wrap around (https://gpuweb.github.io/gpuweb/wgsl/#integer-types), the intermediate
+        // results of an AbstractInt must not overflow (https://gpuweb.github.io/gpuweb/wgsl/#abstract-types)
         BigInteger sum = 0;
         var left = ((WgslCompositeConst)a).Elements;
         var right = ((WgslCompositeConst)b).Elements;
         for (var i = 0; i < left.Length; i++)
         {
-            sum += (BigInteger)I(left[i]) * I(right[i]);
+            var product = (BigInteger)I(left[i]) * I(right[i]);
+            if (type.Kind == WgslScalarKind.AbstractInt)
+            {
+                WgslConstEvaluator.MakeInt(type, product);
+                WgslConstEvaluator.MakeInt(type, sum + product);
+            }
+
+            sum += product;
         }
 
-        return WgslConstEvaluator.MakeInt(type, sum);
+        return WgslConstEvaluator.MakeWrappingInt(type, sum);
     }
 
     private static double DotDouble(WgslConst a, WgslConst b)

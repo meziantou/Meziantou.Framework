@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.X86;
 using ArmAes = System.Runtime.Intrinsics.Arm.Aes;
@@ -29,12 +30,14 @@ namespace Meziantou.Framework.Hashing;
 /// </para>
 /// <para>
 /// x64 processors have a carry-less multiplication (PCLMULQDQ), which <see cref="UpdateCarrylessMultiply"/> uses to fold
-/// the data 64 bytes at a time. The CRC is linear: the CRC of a message equals the CRC of any shorter message whose
+/// the data 64 bytes at a time, and 16 bytes at a time for inputs of 32 to 63 bytes. The CRC is linear: the CRC of a message equals the CRC of any shorter message whose
 /// polynomial is congruent modulo the generator <c>P</c> once aligned. A 128-bit block <c>A = A_hi x^64 + A_lo</c> followed
 /// by <c>D</c> bits contributes like <c>A_hi (x^(D+64) mod P) + A_lo (x^D mod P)</c>, which has fewer than 96 bits and
 /// is added to the block <c>D</c> bits further. The running CRC is added to the first 4 bytes, the blocks are folded onto
 /// the last 16 bytes of the whole blocks, and the CRC of these 16 bytes and of the remaining bytes, from zero, is the
-/// result. In the reflected bit order of this CRC, a block loaded as a little-endian 128-bit value has the coefficient of
+/// result. The CRC of the 16 bytes is computed by folding their first 8 bytes, of degrees 127 to 64, twice onto the bytes
+/// that follow with the constant of <c>x^64</c>: the product has at most 95 bits, so 64 bits remain after the second
+/// fold, whose CRC is one step of <see cref="UpdateTables"/>. In the reflected bit order of this CRC, a block loaded as a little-endian 128-bit value has the coefficient of
 /// <c>x^(127 - i)</c> at bit <c>i</c>; a constant <c>c = x (x^(n-1) mod P)</c>, of degree 1 to 32, is stored with the
 /// coefficient of <c>x^(64 - j)</c> at bit <c>j</c>, so that the carry-less product of a half and a constant has the same
 /// layout as a block, without a shift. The constants are computed from <c>P</c> when the type is initialized.
@@ -61,6 +64,9 @@ public static class Crc32
 
     // Folding by 128 bits (one block) and by 512 bits (four blocks): the constant of the high half, then of the low half
     private static readonly Vector128<ulong> Fold128 = GetFoldingConstants(128);
+
+    // Folding the high half of a block onto its low half (x^64), in the low lane only
+    private static readonly Vector128<ulong> FoldHalf = Vector128.CreateScalar(GetFoldingConstant(64));
     private static readonly Vector128<ulong> Fold512 = GetFoldingConstants(512);
     private static readonly Vector128<ulong> Fold1024 = GetFoldingConstants(1024);
 
@@ -210,11 +216,18 @@ public static class Crc32
         return target;
     }
 
-    /// <summary>The x64 version of <see cref="Update"/>: the data is folded with carry-less multiplications, 64 bytes per step.</summary>
+    /// <summary>
+    /// The x64 version of <see cref="Update"/>: the data is folded with carry-less multiplications, 64 bytes per step, or
+    /// 16 bytes per step when there are 32 to 63 bytes.
+    /// </summary>
     internal static uint UpdateCarrylessMultiply(uint crc, ReadOnlySpan<byte> data)
     {
-        if (data.Length < 4 * Vector128<byte>.Count)
+        // A single block costs two dependent multiplications to reduce, more than two steps of the tables
+        if (data.Length < 2 * Vector128<byte>.Count)
             return UpdateTables(crc, data);
+
+        if (data.Length < 4 * Vector128<byte>.Count)
+            return FinishCarrylessMultiply(Vector128.Create(data).AsUInt64() ^ Vector128.CreateScalar(crc).AsUInt64(), data[16..]);
 
         // Four independent blocks hide the latency of the multiplications
         var x0 = Vector128.Create(data).AsUInt64() ^ Vector128.CreateScalar(crc).AsUInt64();
@@ -308,9 +321,11 @@ public static class Crc32
             data = data[16..];
         }
 
-        Span<byte> block = stackalloc byte[Vector128<byte>.Count];
-        x.AsByte().CopyTo(block);
-        return UpdateTables(UpdateTables(0, block), data);
+        // The high half (degrees 127 to 64) times x^64 mod P has degrees 94 to 33: two folds leave 64 bits in the high lane
+        var lowHalf = Vector128.Create(0UL, ulong.MaxValue);
+        x = Pclmulqdq.CarrylessMultiply(x, FoldHalf, 0x00) ^ (x & lowHalf);
+        x = Pclmulqdq.CarrylessMultiply(x, FoldHalf, 0x00) ^ (x & lowHalf);
+        return UpdateTables(UpdateTables8(0, x.GetElement(1)), data);
     }
 
     private static Vector128<ulong> Fold(Vector128<ulong> value, Vector128<ulong> constants)
@@ -325,23 +340,30 @@ public static class Crc32
     /// <summary>The table-driven version of <see cref="Update"/>, 8 bytes per step.</summary>
     internal static uint UpdateTables(uint crc, ReadOnlySpan<byte> data)
     {
-        var tables = SlicingTables.AsSpan();
         while (data.Length >= 8)
         {
-            var low = crc ^ BinaryPrimitives.ReadUInt32LittleEndian(data);
-            var high = BinaryPrimitives.ReadUInt32LittleEndian(data[4..]);
-            crc = tables[(7 * 256) + (int)(low & 0xFF)]
-                ^ tables[(6 * 256) + (int)((low >> 8) & 0xFF)]
-                ^ tables[(5 * 256) + (int)((low >> 16) & 0xFF)]
-                ^ tables[(4 * 256) + (int)(low >> 24)]
-                ^ tables[(3 * 256) + (int)(high & 0xFF)]
-                ^ tables[(2 * 256) + (int)((high >> 8) & 0xFF)]
-                ^ tables[256 + (int)((high >> 16) & 0xFF)]
-                ^ tables[(int)(high >> 24)];
+            crc = UpdateTables8(crc, BinaryPrimitives.ReadUInt64LittleEndian(data));
             data = data[8..];
         }
 
         return UpdateScalar(crc, data);
+    }
+
+    /// <summary>Updates a running CRC with 8 bytes, read as a little-endian value, with the slicing tables.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint UpdateTables8(uint crc, ulong value)
+    {
+        var tables = SlicingTables.AsSpan();
+        var low = crc ^ (uint)value;
+        var high = (uint)(value >> 32);
+        return tables[(7 * 256) + (int)(low & 0xFF)]
+            ^ tables[(6 * 256) + (int)((low >> 8) & 0xFF)]
+            ^ tables[(5 * 256) + (int)((low >> 16) & 0xFF)]
+            ^ tables[(4 * 256) + (int)(low >> 24)]
+            ^ tables[(3 * 256) + (int)(high & 0xFF)]
+            ^ tables[(2 * 256) + (int)((high >> 8) & 0xFF)]
+            ^ tables[256 + (int)((high >> 16) & 0xFF)]
+            ^ tables[(int)(high >> 24)];
     }
 
     /// <summary>The byte-at-a-time reference of <see cref="Update"/> (PNG specification, Annex D).</summary>

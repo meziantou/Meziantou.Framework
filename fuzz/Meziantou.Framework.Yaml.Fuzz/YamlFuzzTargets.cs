@@ -1469,6 +1469,41 @@ public static class YamlFuzzTargets
         }
     }
 
+    /// <summary>
+    /// <see cref="YamlSerializerOptions.SourceName"/> only adds the name in front of the message of an error: the type of
+    /// the exception and its position are the same, and the position appears once in the message.
+    /// </summary>
+    private static void CheckSourceName(string yaml, YamlSerializerOptions options)
+    {
+        const string SourceName = "fuzz.yaml";
+        var expected = CaptureException(() => YamlSerializer.Deserialize<object>(yaml, options));
+        var actual = CaptureException(() => YamlSerializer.Deserialize<object>(yaml, options with { SourceName = SourceName }));
+        if (expected is null || actual is null)
+            throw new FuzzAssertionException($"Setting SourceName changes whether the input is valid: {expected?.Message} / {actual?.Message}");
+
+        FuzzAssert.Equal(expected.GetType().FullName, actual.GetType().FullName, "Setting SourceName changes the type of the exception");
+        FuzzAssert.Equal(SourceName, actual.SourceName, "The exception does not report the source name");
+        FuzzAssert.Equal(expected.Start.ToString(), actual.Start.ToString(), "Setting SourceName changes the start of the error");
+        FuzzAssert.Equal(expected.End.ToString(), actual.End.ToString(), "Setting SourceName changes the end of the error");
+        if (expected.Message.StartsWith($"({expected.Start}) - ({expected.End}): ", StringComparison.Ordinal))
+        {
+            FuzzAssert.Equal($"{SourceName}: {expected.Message}", actual.Message, "Setting SourceName changes the message of the error");
+        }
+
+        static YamlException? CaptureException(Action action)
+        {
+            try
+            {
+                action();
+                return null;
+            }
+            catch (YamlException ex)
+            {
+                return ex;
+            }
+        }
+    }
+
     private static void Deserialize(ReadOnlySpan<byte> data)
     {
         var options = CreateSerializerOptions(FuzzInput.ReadByte(ref data), FuzzInput.ReadByte(ref data));
@@ -1518,7 +1553,10 @@ public static class YamlFuzzTargets
         _ = YamlSerializer.TryDeserialize<Dictionary<string, object?>>(yaml, out _, options);
 
         if (fromString.Error is not null)
+        {
+            CheckSourceName(yaml, options);
             return;
+        }
 
         // ReferenceHandling.Preserve writes an anchor on every collection, which AllowAnchors would reject
         string serialized;
@@ -2380,6 +2418,9 @@ public static class YamlFuzzTargets
     [
         ("plain-scalars", "- 0\n- -5\n- +7\n- 007\n- 1234567890123456789\n- 18446744073709551615\n- 1_000\n- _12\n- +_1\n- _x\n- 0x1F\n- .5\n- -.inf\n- true\n- FALSE\n- tru\n- nullx\n- +foo\n- ~x\n- ~\n- Null\n- Infinity\n- 12 monkeys\n- café\n"),
         ("plain-keys", "0: a\n_12: b\ntrue: c\nnullx: d\n+foo: e\n1_000: f\n"),
+        ("syntax-error-unterminated-flow", "name: api\nports: [80, 443"),
+        ("syntax-error-escape-after-batch", string.Concat(Enumerable.Range(0, 200).Select(i => $"key{i}: value{i}\n")) + "a: \"\\q\""),
+        ("semantic-error-version", "%YAML 2.0\n---\na: 1"),
         ("big-integers", "- 18446744073709551616\n- -9223372036854775809\n- 0x10000000000000001\n- -0x10000000000000000\n- 0o2000000000000000000001\n- 0b10000000000000000000000000000000000000000000000000000000000000001\n- 1_8446_7440_7370_9551_617\n- {18446744073709551616: a, 18446744073709551617: b}\n"),
         ("aliases", "base: &x 1\nlist: [*x, *x]\nother: &x 2\nlast: *x\n---\n[&x 3, *x]\n"),
         ("merge-and-duplicate-keys", "a: 1\n<<: {a: 2, b: 3}\nb: 4\n"),

@@ -55,7 +55,8 @@ Assert.Equal("config.yaml: (Lin: 0, Col: 4, Chr: 4) - (Lin: 0, Col: 5, Chr: 5): 
 <!-- endref -->
 
 The message gives the start and end positions as `(Lin, Col, Chr)`, from `0`. [YamlException.SourceName](cref:Meziantou.Framework.Yaml.YamlException.SourceName) returns the
-name.
+name. The name changes nothing else: invalid YAML still throws a [SyntaxErrorException](cref:Meziantou.Framework.Yaml.SyntaxErrorException) or a
+[SemanticErrorException](cref:Meziantou.Framework.Yaml.SemanticErrorException), at the same position.
 
 ## Read without exceptions
 

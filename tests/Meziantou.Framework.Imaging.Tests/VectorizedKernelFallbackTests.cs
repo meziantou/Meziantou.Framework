@@ -106,10 +106,10 @@ public sealed partial class VectorizedKernelFallbackTests
     private static int? ReadSummaryCount(Match match) => match.Success ? int.Parse(match.Groups["count"].Value, CultureInfo.InvariantCulture) : null;
 
     [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The pattern only reads the output of the test process that this test starts")]
-    [GeneratedRegex(@"^\s*total:\s*(?<count>[0-9]+)", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^\s*total:\s*(?<count>[0-9]+)", RegexOptions.Multiline | RegexOptions.ExplicitCapture)]
     private static partial Regex TotalRegex();
 
     [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The pattern only reads the output of the test process that this test starts")]
-    [GeneratedRegex(@"^\s*failed:\s*(?<count>[0-9]+)", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^\s*failed:\s*(?<count>[0-9]+)", RegexOptions.Multiline | RegexOptions.ExplicitCapture)]
     private static partial Regex FailedRegex();
 }

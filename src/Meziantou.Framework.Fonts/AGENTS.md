@@ -155,7 +155,10 @@ they are loaded (`Type1FontConverter`), as a WOFF file is expanded: everything a
 font. `Type1Font` reads the file (`PostScriptTokenizer`, eexec and charstring decryption), `Type1CharstringConverter`
 runs each charstring into a Type 2 charstring (`Type2CharstringWriter`), `AdobeGlyphList` maps the glyph names with
 the Adobe Glyph List (`Type1/GlyphList`, vendored, see `THIRD-PARTY-NOTICES.md`). `AdobeGlyphList` is public: Pdf and
-VectorGraphics use it instead of carrying their own copy of the list.
+VectorGraphics use it instead of carrying their own copy of the list. The lists stay the vendored text (deflated by the
+build); on first use `AdobeGlyphList.GlyphTable` turns one into the names sorted ordinally as ASCII bytes of one array
+and their characters as chars of another, searched by binary search, rather than a dictionary of two strings per name
+(about 0.5 MB less heap, a lookup of ~60 ns instead of ~15 ns). The text of a name becomes a string once, then is shared.
 
 - Written from the Adobe Type 1 Font Format and Technical Note #5040 (PFB segments). The font program is never run as
   PostScript: the dictionaries are read from the tokens of the usual layout of a font.
@@ -242,12 +245,19 @@ reads the text, `AfmFontMetrics` indexes the characters and the kerning pairs.
 - AMFM (`StartMasterFontMetrics`) and ACFM (`StartCompFontMetrics`) files are `UnsupportedFontFeatureException`.
   `FontLoader` recognizes the three signatures and says to use `AfmFontMetrics`.
 - **Standard fonts.** `Afm/StandardFonts` holds the 14 AFM files of `Core14_AFMs.zip` as Adobe published them (CRLF line
-  endings, see `THIRD-PARTY-NOTICES.md`) and `MustRead.html`, which their license requires next to them: both are
-  embedded resources (`Meziantou.Framework.Fonts.Afm.<file>`). It is the only copy of these files in the repository;
-  never modify them. `GetStandardFont` reads a file once and shares the metrics; the tests read the raw files with the
-  internal `OpenStandardFontFile`.
-- Tests: `FontTests` (literals of the specification, and the embedded standard fonts), and
-  `FontFuzzTests.MutatedAfmFilesFailOnlyWithDocumentedErrors` (mutations of bytes and of lines of the standard fonts).
+  endings, see `THIRD-PARTY-NOTICES.md`) and `MustRead.html`, which their license requires next to them. It is the only
+  copy of these files in the repository; never modify them. They are not embedded:
+  `tools/Meziantou.Framework.Fonts.StandardFonts.Generator` encodes their metrics into `Afm/StandardFonts.bin` (the
+  layout is in the remarks of `AfmStandardFontsReader`: a shared table of glyph names, the values of the characters in
+  columns, the kerning pairs in runs of the same first character; 109 KB, 29 KB deflated, instead of 642 KB of text and
+  125 KB deflated), which starts with a notice of the modification, as the license requires. `StandardFonts.bin`
+  (deflated by the build) and `MustRead.html` are the embedded resources (`Meziantou.Framework.Fonts.Afm.<file>`).
+  Run the generator after changing the format or the files; it fails on a font that uses what the layout cannot encode.
+  `GetStandardFont` decodes a font once and shares the metrics.
+- Tests: `FontTests` (literals of the specification, and the standard fonts: the test project embeds the AFM files and
+  `TheStandardFontsHaveTheMetricsOfTheirAfmFiles` compares every public property of the decoded metrics with the parsed
+  files), and `FontFuzzTests.MutatedAfmFilesFailOnlyWithDocumentedErrors` (mutations of bytes and of lines of the
+  standard fonts, which the fuzz test project embeds).
 
 ## System fonts
 

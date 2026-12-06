@@ -11,7 +11,9 @@ authors made it available are reproduced below.
 - Source: `Core14_AFMs.zip`, as Adobe published it
   (<https://web.archive.org/web/20091223044748id_/http://partners.adobe.com/public/developer/en/pdf/Core14_AFMs.zip>,
   SHA-256 8c892c3c49553cfd2d2a27c4495b4bb12e2875115be7fd127ed3876df19d8654), unmodified (CRLF line endings)
-- Files: `Afm/StandardFonts/*.afm` and `Afm/StandardFonts/MustRead.html`, embedded in the assembly
+- Files: `Afm/StandardFonts/*.afm` and `Afm/StandardFonts/MustRead.html`. The assembly embeds `MustRead.html` and
+  `Afm/StandardFonts.bin`, the metrics of the AFM files converted into a binary form by
+  `tools/Meziantou.Framework.Fonts.StandardFonts.Generator` (a modification, which the file notes at its start)
 - Used for: `AfmFontMetrics.GetStandardFont`, the metrics of the standard fonts
 
 ```

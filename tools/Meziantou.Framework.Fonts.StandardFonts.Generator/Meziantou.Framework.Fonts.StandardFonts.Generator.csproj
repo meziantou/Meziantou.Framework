@@ -1,0 +1,13 @@
+<Project Sdk="Meziantou.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ValidateProjectTargets>false</ValidateProjectTargets>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Meziantou.Framework.FullPath/Meziantou.Framework.FullPath.csproj" />
+    <ProjectReference Include="../../src/Meziantou.Framework.Fonts/Meziantou.Framework.Fonts.csproj" />
+  </ItemGroup>
+
+</Project>

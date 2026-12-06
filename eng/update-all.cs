@@ -524,6 +524,7 @@ void RunUpdateProjectSlnxStep(FullPath rootPath, string outputPath)
 
     (string SrcName, string ToolName)[] toolProjectsBySrcName =
     [
+        ("Meziantou.Framework.Fonts", "Meziantou.Framework.Fonts.StandardFonts.Generator"),
         ("Meziantou.Framework.HtmlToMarkdown", "Meziantou.Framework.HtmlToMarkdown.Emoji.Generator"),
         ("Meziantou.Framework.Http.Hsts", "Meziantou.Framework.Http.Hsts.Generator"),
         ("Meziantou.Framework.JavaScriptEngine", "Meziantou.Framework.JavaScriptEngine.Data.Generator"),

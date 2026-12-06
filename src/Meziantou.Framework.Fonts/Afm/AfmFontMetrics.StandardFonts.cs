@@ -30,8 +30,8 @@ public sealed partial class AfmFontMetrics
     public static IReadOnlyList<string> StandardFontNames { get; } = Array.AsReadOnly(StandardNames);
 
     /// <summary>
-    /// Gets the metrics of one of the 14 standard fonts of PDF (ISO 32000-2, 9.6.2.2), read from the AFM files Adobe
-    /// published (<c>Core14_AFMs.zip</c>), which the library embeds.
+    /// Gets the metrics of one of the 14 standard fonts of PDF (ISO 32000-2, 9.6.2.2): the metrics of the AFM files Adobe
+    /// published (<c>Core14_AFMs.zip</c>), which the library embeds in a compact binary form.
     /// </summary>
     /// <param name="fontName">The PostScript name of the font, such as <c>Helvetica-Bold</c> (see <see cref="StandardFontNames"/>). The comparison is ordinal.</param>
     /// <returns>The metrics, read once and shared, or <see langword="null"/> when the name is not the name of a standard font.</returns>
@@ -45,20 +45,11 @@ public sealed partial class AfmFontMetrics
         var metrics = Volatile.Read(ref StandardFonts[index]);
         if (metrics is null)
         {
-            using var stream = OpenStandardFontFile(fontName + ".afm") ?? throw new InvalidOperationException($"The metrics of the standard font '{fontName}' are not embedded in the assembly");
-            metrics = Load(stream);
+            using var stream = CompressedResource.Open(typeof(AfmFontMetrics).Assembly, "Meziantou.Framework.Fonts.Afm.StandardFonts.bin");
+            metrics = AfmStandardFontsReader.Read(stream, index);
             metrics = Interlocked.CompareExchange(ref StandardFonts[index], metrics, comparand: null) ?? metrics;
         }
 
         return metrics;
-    }
-
-    /// <summary>Opens a file of the embedded AFM files of the standard fonts (<c>Helvetica.afm</c>, <c>MustRead.html</c>), or returns <see langword="null"/>.</summary>
-    /// <remarks>The build compresses the AFM files (see the project file), not <c>MustRead.html</c>.</remarks>
-    internal static Stream? OpenStandardFontFile(string fileName)
-    {
-        var assembly = typeof(AfmFontMetrics).Assembly;
-        var name = "Meziantou.Framework.Fonts.Afm." + fileName;
-        return fileName.EndsWith(".afm", StringComparison.Ordinal) ? CompressedResource.TryOpen(assembly, name) : assembly.GetManifestResourceStream(name);
     }
 }

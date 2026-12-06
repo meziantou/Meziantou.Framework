@@ -39,6 +39,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The AFM files of the 14 standard fonts, which Meziantou.Framework.Fonts embeds in a binary form, are the seeds of the AFM reader (FontFuzzTests) -->
+    <EmbeddedResource Include="..\..\src\Meziantou.Framework.Fonts\Afm\StandardFonts\*.afm" LogicalName="StandardFonts/%(Filename)%(Extension)" Link="StandardFonts\%(Filename)%(Extension)" />
     <!-- The corpus inputs are the fuzz seeds (FuzzSeeds, through FixtureRoot.GetDirectory) -->
     <None Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\**\*" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" />
     <!-- Minimized fuzz regressions (FuzzRegressionTests), kept apart from the golden corpus -->

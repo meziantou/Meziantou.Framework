@@ -117,6 +117,11 @@ internal static class MimeParser
 
             partStart = next;
             closed = isClose;
+            if (isClose)
+            {
+                // Keep the transport padding and the line break after the close delimiter, so the message is written back as it was read
+                multipart.CloseDelimiterSuffix = content[(lineStart + delimiter.Length + 2)..next];
+            }
         }
 
         if (partStart < 0)

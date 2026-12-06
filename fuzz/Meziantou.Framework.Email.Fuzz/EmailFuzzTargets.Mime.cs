@@ -47,7 +47,11 @@ public static partial class EmailFuzzTargets
 
         // A message written without changes reads back the same
         var written = message.ToByteArray();
-        FuzzAssert.Equal(string.Join('\n', description), string.Join('\n', DescribeMime(MimeMessage.Load(written, MimeOptions))), "The message written without changes reads differently");
+        var reread = MimeMessage.Load(written, MimeOptions);
+        FuzzAssert.Equal(string.Join('\n', description), string.Join('\n', DescribeMime(reread)), "The message written without changes reads differently");
+
+        // The writer normalizes the delimiter lines once: a written message is written back byte for byte
+        FuzzAssert.True(reread.ToByteArray().AsSpan().SequenceEqual(written), "The written message is not written back byte for byte");
     }
 
     private static void MimeRoundTrip(ReadOnlySpan<byte> data)

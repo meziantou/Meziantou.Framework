@@ -30,6 +30,9 @@ public sealed class MimeMultipart : MimeEntity
     /// <summary>Gets or sets whether the multipart ends with a close delimiter; a multipart read from a message without one is written without one.</summary>
     internal bool IsClosed { get; set; } = true;
 
+    /// <summary>Gets or sets the bytes read after the close delimiter, up to and including its line break: the transport padding and the line break, if any.</summary>
+    internal ReadOnlyMemory<byte> CloseDelimiterSuffix { get; set; }
+
     internal override void WriteTo(Stream stream)
     {
         var contentType = ContentType;
@@ -74,13 +77,28 @@ public sealed class MimeMultipart : MimeEntity
             return;
         }
 
-        // The line break after the close delimiter is the one before the delimiter of the enclosing multipart, or the end of the message
+        // The line break before the next delimiter of the enclosing multipart is written by the enclosing multipart
         stream.Write(delimiter);
         stream.Write("--"u8);
-        if (!Epilogue.IsEmpty)
+        // A multipart read from a message keeps the transport padding and the line break that followed its close delimiter.
+        // The delimiters are written with CRLF, so that line break is written as CRLF too.
+        var padding = CloseDelimiterSuffix.Span;
+        var hasLineBreak = !padding.IsEmpty && padding[^1] == '\n';
+        if (hasLineBreak)
+        {
+            padding = padding[..^1];
+            if (!padding.IsEmpty && padding[^1] == '\r')
+            {
+                padding = padding[..^1];
+            }
+        }
+
+        stream.Write(padding);
+        if (hasLineBreak || !Epilogue.IsEmpty)
         {
             stream.Write("\r\n"u8);
-            stream.Write(Epilogue.Span);
         }
+
+        stream.Write(Epilogue.Span);
     }
 }

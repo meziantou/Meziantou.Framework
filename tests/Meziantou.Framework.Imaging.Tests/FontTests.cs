@@ -4906,8 +4906,8 @@ public sealed class FontTests
             count++;
         }
 
-        // The 14 standard fonts and the 2 glyph lists
-        Assert.Equal(16, count);
+        // The metrics of the standard fonts and the 2 glyph lists
+        Assert.Equal(3, count);
         Assert.Null(CompressedResource.TryOpen(assembly, "missing"));
         Assert.Throws<InvalidOperationException>(() => CompressedResource.Open(assembly, "missing"));
     }

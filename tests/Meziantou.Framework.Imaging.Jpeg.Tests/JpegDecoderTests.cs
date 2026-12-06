@@ -177,6 +177,29 @@ public sealed class JpegDecoderTests
         }
     }
 
+    [Theory]
+    [InlineData(8, false)]
+    [InlineData(12, false)]
+    [InlineData(8, true)]
+    [InlineData(12, true)]
+    public void TheUncheckedReadsOfAnMcuStayInTheBufferedBytes(int precision, bool lossless)
+    {
+        // The Huffman decoders read the bytes of an MCU without bounds checks once the scan buffered GetRequiredBufferCapacity
+        // bytes: the largest MCU, and 24 more for the look-ahead of the bit accumulator. The largest block is a DC difference
+        // and 63 AC coefficients of the largest categories the decoder accepts (11 and 10 bits for 8-bit samples, 15 and 14
+        // for 12-bit samples), each after a 16-bit code, and 4 ZRL codes; the largest lossless difference is a 16-bit code
+        // and 15 bits (T.81 table H.2)
+        const int MaxCodeBits = 16;
+        var maxDcCategory = precision > 8 ? 15 : 11;
+        var maxAcCategory = precision > 8 ? 14 : 10;
+        var maxUnitBits = lossless ? MaxCodeBits + 15 : MaxCodeBits + maxDcCategory + (63 * (MaxCodeBits + maxAcCategory)) + (4 * MaxCodeBits);
+        var maxUnitBytes = (maxUnitBits + 7) / 8;
+        for (var unitsPerMcu = 1; unitsPerMcu <= 10; unitsPerMcu++)
+        {
+            Assert.True(JpegScanDecoder.GetRequiredBufferCapacity(unitsPerMcu, precision, arithmetic: false, lossless) >= (unitsPerMcu * maxUnitBytes) + 24, $"{unitsPerMcu} units of {maxUnitBytes} bytes");
+        }
+    }
+
     [Fact]
     public void TwelveBitSamplesAreScaledToTheWholeSixteenBitRange()
     {

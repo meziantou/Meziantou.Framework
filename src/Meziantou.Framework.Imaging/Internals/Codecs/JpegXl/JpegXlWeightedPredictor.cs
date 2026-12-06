@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -256,7 +255,10 @@ internal sealed class JpegXlWeightedPredictor : IDisposable
         var previousErrors = errors.Previous;
         var currentErrors = errors.Current;
         var currentSubErrors = errors.CurrentSub;
-        Debug.Assert(errors.PreviousSub.Length >= width * SubPredictorCount);
+        // The loads of the sub-errors below are not checked: they need four values per column
+        if (errors.PreviousSub.Length < width * SubPredictorCount)
+            throw new InvalidOperationException("The row of sub-errors is shorter than the row.");
+
         ref var previousSubErrors = ref unsafe(MemoryMarshal.GetReference(errors.PreviousSub));
         Vector128<uint> subN;
         Vector128<uint> subNE;

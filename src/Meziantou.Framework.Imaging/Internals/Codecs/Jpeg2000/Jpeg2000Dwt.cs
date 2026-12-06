@@ -602,6 +602,14 @@ internal static class Jpeg2000Dwt
         return index >= length ? (2 * (length - 1)) - index : index;
     }
 
+    // The vector loops of Interleave and Deinterleave read and write as many samples of the half the row starts with as of
+    // the other one, and twice as many of the line: past the end of the buffers if the first half is the shorter one
+    private static void CheckHalves(int firstLength, int secondLength)
+    {
+        if (firstLength < secondLength)
+            throw new InvalidOperationException("The half of the row that starts it has fewer samples than the other half.");
+    }
+
     /// <summary>1D_INTERLEAVE (F.3.5): the low-pass samples go to the even positions and the high-pass samples to the odd ones.</summary>
     private static void Interleave<T>(ReadOnlySpan<T> row, int lowCount, int parity, Span<T> line, bool useVectors)
     {
@@ -618,7 +626,7 @@ internal static class Jpeg2000Dwt
             line = line[..row.Length];
 
             // The loop reads and writes as many samples of "first" as of "second", and twice as many of the line
-            Debug.Assert(first.Length >= second.Length);
+            CheckHalves(first.Length, second.Length);
             ref var firstStart = ref unsafe(Unsafe.As<T, uint>(ref MemoryMarshal.GetReference(first)));
             ref var secondStart = ref unsafe(Unsafe.As<T, uint>(ref MemoryMarshal.GetReference(second)));
             ref var lineStart = ref unsafe(Unsafe.As<T, uint>(ref MemoryMarshal.GetReference(line)));
@@ -721,7 +729,7 @@ internal static class Jpeg2000Dwt
             line = line[..row.Length];
 
             // The loop reads and writes as many samples of "first" as of "second", and twice as many of the line
-            Debug.Assert(first.Length >= second.Length);
+            CheckHalves(first.Length, second.Length);
             ref var firstStart = ref unsafe(Unsafe.As<T, uint>(ref MemoryMarshal.GetReference(first)));
             ref var secondStart = ref unsafe(Unsafe.As<T, uint>(ref MemoryMarshal.GetReference(second)));
             ref var lineStart = ref unsafe(Unsafe.As<T, uint>(ref MemoryMarshal.GetReference(line)));

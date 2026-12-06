@@ -121,7 +121,9 @@ The tree is built as Playwright builds its snapshots:
   are not nodes: their content belongs to their parent.
 - The adjacent texts are merged into one `text` node, with the white space collapsed. A text that repeats the name of
   its parent is dropped (the text of a button named by its content). A text field shows its value.
-- The children follow the flat tree (the shadow trees and the slotted nodes), with the relocations of `aria-owns`.
+- The children follow the flat tree (the shadow trees and the slotted nodes), with the relocations of `aria-owns`. An
+  element is owned by the first element that references it in tree order, and a relocation that would make a cycle (an
+  element that owns one of its ancestors in the accessibility tree) is ignored.
 
 The snapshot uses the names and the states of `GetAccessibilityProperties`, so it differs from the snapshot of
 Playwright where the specifications and Playwright disagree:

@@ -138,6 +138,12 @@ public static class Crc32
         if (data.Length < 8 * Vector128<byte>.Count)
             return UpdateCrcInstructions(crc, data);
 
+        // The constants are read once: in code compiled with a profile where the loops never ran, each read of a static
+        // field in the loop can call the helper that checks the class is initialized
+        var fold128 = Fold128;
+        var fold512 = Fold512;
+        var fold1024 = Fold1024;
+
         Vector128<ulong> x;
         if (data.Length < 16 * Vector128<byte>.Count)
         {
@@ -149,14 +155,14 @@ public static class Crc32
             data = data[64..];
             while (data.Length >= 64)
             {
-                x0 = FoldPolynomialMultiply(Vector128.Create(data).AsUInt64(), x0, Fold512);
-                x1 = FoldPolynomialMultiply(Vector128.Create(data[16..]).AsUInt64(), x1, Fold512);
-                x2 = FoldPolynomialMultiply(Vector128.Create(data[32..]).AsUInt64(), x2, Fold512);
-                x3 = FoldPolynomialMultiply(Vector128.Create(data[48..]).AsUInt64(), x3, Fold512);
+                x0 = FoldPolynomialMultiply(Vector128.Create(data).AsUInt64(), x0, fold512);
+                x1 = FoldPolynomialMultiply(Vector128.Create(data[16..]).AsUInt64(), x1, fold512);
+                x2 = FoldPolynomialMultiply(Vector128.Create(data[32..]).AsUInt64(), x2, fold512);
+                x3 = FoldPolynomialMultiply(Vector128.Create(data[48..]).AsUInt64(), x3, fold512);
                 data = data[64..];
             }
 
-            x = FoldPolynomialMultiply(x3, FoldPolynomialMultiply(x2, FoldPolynomialMultiply(x1, x0, Fold128), Fold128), Fold128);
+            x = FoldPolynomialMultiply(x3, FoldPolynomialMultiply(x2, FoldPolynomialMultiply(x1, x0, fold128), fold128), fold128);
         }
         else
         {
@@ -172,29 +178,29 @@ public static class Crc32
             data = data[128..];
             while (data.Length >= 128)
             {
-                x0 = FoldPolynomialMultiply(Vector128.Create(data).AsUInt64(), x0, Fold1024);
-                x1 = FoldPolynomialMultiply(Vector128.Create(data[16..]).AsUInt64(), x1, Fold1024);
-                x2 = FoldPolynomialMultiply(Vector128.Create(data[32..]).AsUInt64(), x2, Fold1024);
-                x3 = FoldPolynomialMultiply(Vector128.Create(data[48..]).AsUInt64(), x3, Fold1024);
-                x4 = FoldPolynomialMultiply(Vector128.Create(data[64..]).AsUInt64(), x4, Fold1024);
-                x5 = FoldPolynomialMultiply(Vector128.Create(data[80..]).AsUInt64(), x5, Fold1024);
-                x6 = FoldPolynomialMultiply(Vector128.Create(data[96..]).AsUInt64(), x6, Fold1024);
-                x7 = FoldPolynomialMultiply(Vector128.Create(data[112..]).AsUInt64(), x7, Fold1024);
+                x0 = FoldPolynomialMultiply(Vector128.Create(data).AsUInt64(), x0, fold1024);
+                x1 = FoldPolynomialMultiply(Vector128.Create(data[16..]).AsUInt64(), x1, fold1024);
+                x2 = FoldPolynomialMultiply(Vector128.Create(data[32..]).AsUInt64(), x2, fold1024);
+                x3 = FoldPolynomialMultiply(Vector128.Create(data[48..]).AsUInt64(), x3, fold1024);
+                x4 = FoldPolynomialMultiply(Vector128.Create(data[64..]).AsUInt64(), x4, fold1024);
+                x5 = FoldPolynomialMultiply(Vector128.Create(data[80..]).AsUInt64(), x5, fold1024);
+                x6 = FoldPolynomialMultiply(Vector128.Create(data[96..]).AsUInt64(), x6, fold1024);
+                x7 = FoldPolynomialMultiply(Vector128.Create(data[112..]).AsUInt64(), x7, fold1024);
                 data = data[128..];
             }
 
-            x = FoldPolynomialMultiply(x1, x0, Fold128);
-            x = FoldPolynomialMultiply(x2, x, Fold128);
-            x = FoldPolynomialMultiply(x3, x, Fold128);
-            x = FoldPolynomialMultiply(x4, x, Fold128);
-            x = FoldPolynomialMultiply(x5, x, Fold128);
-            x = FoldPolynomialMultiply(x6, x, Fold128);
-            x = FoldPolynomialMultiply(x7, x, Fold128);
+            x = FoldPolynomialMultiply(x1, x0, fold128);
+            x = FoldPolynomialMultiply(x2, x, fold128);
+            x = FoldPolynomialMultiply(x3, x, fold128);
+            x = FoldPolynomialMultiply(x4, x, fold128);
+            x = FoldPolynomialMultiply(x5, x, fold128);
+            x = FoldPolynomialMultiply(x6, x, fold128);
+            x = FoldPolynomialMultiply(x7, x, fold128);
         }
 
         while (data.Length >= 16)
         {
-            x = FoldPolynomialMultiply(Vector128.Create(data).AsUInt64(), x, Fold128);
+            x = FoldPolynomialMultiply(Vector128.Create(data).AsUInt64(), x, fold128);
             data = data[16..];
         }
 
@@ -209,6 +215,7 @@ public static class Crc32
     /// polynomial multiplications of Arm64. The target is added first, so that only one addition follows the
     /// multiplications on the dependency chain of <paramref name="value"/>.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector128<ulong> FoldPolynomialMultiply(Vector128<ulong> target, Vector128<ulong> value, Vector128<ulong> constants)
     {
         target ^= ArmAes.PolynomialMultiplyWideningUpper(value, constants);
@@ -229,6 +236,11 @@ public static class Crc32
         if (data.Length < 4 * Vector128<byte>.Count)
             return FinishCarrylessMultiply(Vector128.Create(data).AsUInt64() ^ Vector128.CreateScalar(crc).AsUInt64(), data[16..]);
 
+        // The constants are read once: in code compiled with a profile where the loops never ran, each read of a static
+        // field in the loop can call the helper that checks the class is initialized
+        var fold128 = Fold128;
+        var fold512 = Fold512;
+
         // Four independent blocks hide the latency of the multiplications
         var x0 = Vector128.Create(data).AsUInt64() ^ Vector128.CreateScalar(crc).AsUInt64();
         var x1 = Vector128.Create(data[16..]).AsUInt64();
@@ -237,14 +249,14 @@ public static class Crc32
         data = data[64..];
         while (data.Length >= 64)
         {
-            x0 = Fold(x0, Fold512) ^ Vector128.Create(data).AsUInt64();
-            x1 = Fold(x1, Fold512) ^ Vector128.Create(data[16..]).AsUInt64();
-            x2 = Fold(x2, Fold512) ^ Vector128.Create(data[32..]).AsUInt64();
-            x3 = Fold(x3, Fold512) ^ Vector128.Create(data[48..]).AsUInt64();
+            x0 = Fold(x0, fold512) ^ Vector128.Create(data).AsUInt64();
+            x1 = Fold(x1, fold512) ^ Vector128.Create(data[16..]).AsUInt64();
+            x2 = Fold(x2, fold512) ^ Vector128.Create(data[32..]).AsUInt64();
+            x3 = Fold(x3, fold512) ^ Vector128.Create(data[48..]).AsUInt64();
             data = data[64..];
         }
 
-        var x = Fold(Fold(Fold(x0, Fold128) ^ x1, Fold128) ^ x2, Fold128) ^ x3;
+        var x = Fold(Fold(Fold(x0, fold128) ^ x1, fold128) ^ x2, fold128) ^ x3;
         return FinishCarrylessMultiply(x, data);
     }
 
@@ -254,6 +266,12 @@ public static class Crc32
         if (data.Length < 4 * Vector256<byte>.Count)
             return UpdateCarrylessMultiply(crc, data);
 
+        // The constants are read once: in code compiled with a profile where the loops never ran, each read of a static
+        // field in the loop can call the helper that checks the class is initialized
+        var fold256Lanes = Fold256Lanes;
+        var fold1024Lanes = Fold1024Lanes;
+        var reduce256Lanes = Reduce256Lanes;
+
         var x0 = Vector256.Create(data).AsUInt64() ^ Vector256.CreateScalar(crc).AsUInt64();
         var x1 = Vector256.Create(data[32..]).AsUInt64();
         var x2 = Vector256.Create(data[64..]).AsUInt64();
@@ -261,22 +279,22 @@ public static class Crc32
         data = data[128..];
         while (data.Length >= 128)
         {
-            x0 = Fold(x0, Fold1024Lanes) ^ Vector256.Create(data).AsUInt64();
-            x1 = Fold(x1, Fold1024Lanes) ^ Vector256.Create(data[32..]).AsUInt64();
-            x2 = Fold(x2, Fold1024Lanes) ^ Vector256.Create(data[64..]).AsUInt64();
-            x3 = Fold(x3, Fold1024Lanes) ^ Vector256.Create(data[96..]).AsUInt64();
+            x0 = Fold(x0, fold1024Lanes) ^ Vector256.Create(data).AsUInt64();
+            x1 = Fold(x1, fold1024Lanes) ^ Vector256.Create(data[32..]).AsUInt64();
+            x2 = Fold(x2, fold1024Lanes) ^ Vector256.Create(data[64..]).AsUInt64();
+            x3 = Fold(x3, fold1024Lanes) ^ Vector256.Create(data[96..]).AsUInt64();
             data = data[128..];
         }
 
-        var x = Fold(Fold(Fold(x0, Fold256Lanes) ^ x1, Fold256Lanes) ^ x2, Fold256Lanes) ^ x3;
+        var x = Fold(Fold(Fold(x0, fold256Lanes) ^ x1, fold256Lanes) ^ x2, fold256Lanes) ^ x3;
         while (data.Length >= 32)
         {
-            x = Fold(x, Fold256Lanes) ^ Vector256.Create(data).AsUInt64();
+            x = Fold(x, fold256Lanes) ^ Vector256.Create(data).AsUInt64();
             data = data[32..];
         }
 
         // The first lane is 128 bits before the last one; the folding constant of the last lane is zero
-        return FinishCarrylessMultiply(Fold(x, Reduce256Lanes).GetLower() ^ x.GetUpper(), data);
+        return FinishCarrylessMultiply(Fold(x, reduce256Lanes).GetLower() ^ x.GetUpper(), data);
     }
 
     /// <summary>The version of <see cref="UpdateCarrylessMultiply"/> with 512-bit carry-less multiplications: 256 bytes per step.</summary>
@@ -285,6 +303,12 @@ public static class Crc32
         if (data.Length < 4 * Vector512<byte>.Count)
             return UpdateCarrylessMultiply(crc, data);
 
+        // The constants are read once: in code compiled with a profile where the loops never ran, each read of a static
+        // field in the loop can call the helper that checks the class is initialized
+        var fold512Lanes = Fold512Lanes;
+        var fold2048Lanes = Fold2048Lanes;
+        var reduce512Lanes = Reduce512Lanes;
+
         var x0 = Vector512.Create(data).AsUInt64() ^ Vector512.CreateScalar(crc).AsUInt64();
         var x1 = Vector512.Create(data[64..]).AsUInt64();
         var x2 = Vector512.Create(data[128..]).AsUInt64();
@@ -292,48 +316,61 @@ public static class Crc32
         data = data[256..];
         while (data.Length >= 256)
         {
-            x0 = Fold(x0, Fold2048Lanes) ^ Vector512.Create(data).AsUInt64();
-            x1 = Fold(x1, Fold2048Lanes) ^ Vector512.Create(data[64..]).AsUInt64();
-            x2 = Fold(x2, Fold2048Lanes) ^ Vector512.Create(data[128..]).AsUInt64();
-            x3 = Fold(x3, Fold2048Lanes) ^ Vector512.Create(data[192..]).AsUInt64();
+            x0 = Fold(x0, fold2048Lanes) ^ Vector512.Create(data).AsUInt64();
+            x1 = Fold(x1, fold2048Lanes) ^ Vector512.Create(data[64..]).AsUInt64();
+            x2 = Fold(x2, fold2048Lanes) ^ Vector512.Create(data[128..]).AsUInt64();
+            x3 = Fold(x3, fold2048Lanes) ^ Vector512.Create(data[192..]).AsUInt64();
             data = data[256..];
         }
 
-        var x = Fold(Fold(Fold(x0, Fold512Lanes) ^ x1, Fold512Lanes) ^ x2, Fold512Lanes) ^ x3;
+        var x = Fold(Fold(Fold(x0, fold512Lanes) ^ x1, fold512Lanes) ^ x2, fold512Lanes) ^ x3;
         while (data.Length >= 64)
         {
-            x = Fold(x, Fold512Lanes) ^ Vector512.Create(data).AsUInt64();
+            x = Fold(x, fold512Lanes) ^ Vector512.Create(data).AsUInt64();
             data = data[64..];
         }
 
         // The lanes are 384, 256 and 128 bits before the last one; the folding constant of the last lane is zero
-        var folded = Fold(x, Reduce512Lanes);
+        var folded = Fold(x, reduce512Lanes);
         var block = folded.GetLower().GetLower() ^ folded.GetLower().GetUpper() ^ folded.GetUpper().GetLower() ^ x.GetUpper().GetUpper();
         return FinishCarrylessMultiply(block, data);
     }
 
     /// <summary>Folds the remaining whole blocks onto the folded block, then computes the CRC of the result and of the remaining bytes.</summary>
+    /// <remarks>
+    /// Inlined so that the block stays in a register: x64 Windows passes a <see cref="Vector128{T}"/> argument by reference,
+    /// and the code of the method otherwise stores the block to memory and reloads it after every fold.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static uint FinishCarrylessMultiply(Vector128<ulong> x, ReadOnlySpan<byte> data)
     {
+        var fold128 = Fold128;
         while (data.Length >= 16)
         {
-            x = Fold(x, Fold128) ^ Vector128.Create(data).AsUInt64();
+            x = Fold(x, fold128) ^ Vector128.Create(data).AsUInt64();
             data = data[16..];
         }
 
         // The high half (degrees 127 to 64) times x^64 mod P has degrees 94 to 33: two folds leave 64 bits in the high lane
         var lowHalf = Vector128.Create(0UL, ulong.MaxValue);
-        x = Pclmulqdq.CarrylessMultiply(x, FoldHalf, 0x00) ^ (x & lowHalf);
-        x = Pclmulqdq.CarrylessMultiply(x, FoldHalf, 0x00) ^ (x & lowHalf);
+        var foldHalf = FoldHalf;
+        x = Pclmulqdq.CarrylessMultiply(x, foldHalf, 0x00) ^ (x & lowHalf);
+        x = Pclmulqdq.CarrylessMultiply(x, foldHalf, 0x00) ^ (x & lowHalf);
         return UpdateTables(UpdateTables8(0, x.GetElement(1)), data);
     }
 
+    // The folding helpers are always inlined: when the method calling them is promoted to Tier 1 after short inputs only,
+    // the profile marks the folding loops as cold and the inliner would otherwise leave calls there, which pass the vectors
+    // through memory on every block
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector128<ulong> Fold(Vector128<ulong> value, Vector128<ulong> constants)
         => Pclmulqdq.CarrylessMultiply(value, constants, 0x00) ^ Pclmulqdq.CarrylessMultiply(value, constants, 0x11);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector256<ulong> Fold(Vector256<ulong> value, Vector256<ulong> constants)
         => Pclmulqdq.V256.CarrylessMultiply(value, constants, 0x00) ^ Pclmulqdq.V256.CarrylessMultiply(value, constants, 0x11);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector512<ulong> Fold(Vector512<ulong> value, Vector512<ulong> constants)
         => Pclmulqdq.V512.CarrylessMultiply(value, constants, 0x00) ^ Pclmulqdq.V512.CarrylessMultiply(value, constants, 0x11);
 

@@ -486,6 +486,37 @@ public class BarCode128Tests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DecodeScanLines_Code128_DataBarInsideTheBarsIsNotRead(bool reversed)
+    {
+        // Read backward, characters of this symbol make a GS1 DataBar symbol whose checksum matches (fuzz regression)
+        const string Text = " B\t\0\t\ta\0\u001B\ta\0\u001B\u0011\u0011\tb\0\0c;";
+        var barcode = Barcode.CreateCode128(Text);
+        var runs = new List<int> { 20 };
+        for (var column = 0; column < barcode.Width; column++)
+        {
+            if (barcode[0, column] != (runs.Count % 2 == 0))
+            {
+                runs.Add(0);
+            }
+
+            runs[^1] += 2;
+        }
+
+        runs.Add(20);
+        if (reversed)
+        {
+            runs.Reverse();
+        }
+
+        var results = BarcodeDecoder.DecodeScanLines([runs.ToArray(), runs.ToArray()]);
+
+        var result = Assert.Single(results);
+        Assert.Equal((BarcodeType.Code128, Text), (result.Type, result.Text));
+    }
+
+    [Theory]
     [InlineData("HELLO")]
     [InlineData("hello world")]
     [InlineData("12345678")]

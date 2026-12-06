@@ -105,13 +105,25 @@ public static partial class WebPlatformFuzzTargets
 
     // ---- Compressed texture blocks
 
-    /// <summary>The compressed formats that the software backend decodes (the ASTC formats are not supported).</summary>
-    private static readonly GpuTextureFormat[] WebGpuBlockFormats =
+    /// <summary>The compressed formats that the software backend decodes.</summary>
+    private static readonly GpuTextureFormat[] WebGpuBlockFormats = [.. Enum.GetValues<GpuTextureFormat>().Where(format => GpuFormats.Get(format).IsCompressed)];
+
+    /// <summary>ASTC blocks of the KTX 2.0 test files of Meziantou.Framework.Imaging (5x5, 10x8, 8x6 and 12x12 footprints), and a void-extent block of the color (1, 0.5, 0, 1).</summary>
+    private static readonly string[] AstcSeedBlocks =
     [
-        .. Enum.GetValues<GpuTextureFormat>().Where(format => GpuFormats.Get(format).IsCompressed && !format.ToString().StartsWith("Astc", StringComparison.Ordinal)),
+        "ce898d439800fe0727a800fc071086e1",
+        "51a8af018204b8225806970421ac7f7f",
+        "f19007079440488e48d4ab866d7f3ffe",
+        "44d3510328042ca1aae0f0f87cbedfef",
+        "df8541120a618c384c60949196c3731e",
+        "4491098decb329b110a80b0542bfdfef",
+        "6510d6218ff5dcd6915f2def80ff7fbf",
+        "248b976791663f497e1d18966ddf75dd",
+        "3e84f117b709f24ebaf1082092fae878",
+        "fcfdffffffffffffffff00800000ffff",
     ];
 
-    /// <summary>The first byte selects the format, the next bytes are blocks of the format (at most 64).</summary>
+    /// <summary>The first byte selects the format, the next bytes are blocks of the format (at most 64). An illegal ASTC block decodes to opaque magenta.</summary>
     public static void WebGpuTextureBlocks(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
@@ -121,16 +133,17 @@ public static partial class WebPlatformFuzzTargets
         var info = GpuFormats.Get(format);
         var name = format.ToString();
         var isSigned = name.Contains("snorm", StringComparison.OrdinalIgnoreCase) || format == GpuTextureFormat.Bc6hRgbFloat;
-        var hasAlpha = name.Contains("Rgba", StringComparison.Ordinal) || name.Contains("a1", StringComparison.Ordinal);
-        Span<double> texels = stackalloc double[64];
-        Span<double> again = stackalloc double[64];
+        var hasAlpha = name.Contains("Rgba", StringComparison.Ordinal) || name.Contains("a1", StringComparison.Ordinal) || name.StartsWith("Astc", StringComparison.Ordinal);
+        var length = info.BlockWidth * info.BlockHeight * 4;
+        Span<double> texels = stackalloc double[length];
+        Span<double> again = stackalloc double[length];
         for (var offset = 1; offset + info.BlockBytes <= data.Length && offset < 1 + (64 * info.BlockBytes); offset += info.BlockBytes)
         {
             var block = data.Slice(offset, info.BlockBytes);
             SoftwareTexels.DecodeBlock(format, block, texels);
             SoftwareTexels.DecodeBlock(format, block, again);
             FuzzAssert.True(texels.SequenceEqual(again), "The decoding is not deterministic");
-            for (var i = 0; i < 64; i++)
+            for (var i = 0; i < length; i++)
             {
                 var value = texels[i];
                 if (format is GpuTextureFormat.Bc6hRgbUfloat or GpuTextureFormat.Bc6hRgbFloat)
@@ -145,6 +158,16 @@ public static partial class WebPlatformFuzzTargets
                 if (i % 4 == 3 && !hasAlpha)
                 {
                     FuzzAssert.True(value == 1, $"The texels of {format} are opaque");
+                }
+            }
+
+            // The sRGB format of an ASTC footprint decodes the same block: the top 8 bits of the alpha of the UNORM format (decode_float16)
+            if (name.StartsWith("Astc", StringComparison.Ordinal) && info.SrgbPair is { } pair)
+            {
+                SoftwareTexels.DecodeBlock(pair, block, again);
+                for (var i = 3; i < length; i += 4)
+                {
+                    FuzzAssert.True(Math.Abs(texels[i] - again[i]) <= 2.0 / 255, $"The alpha {texels[i]} of {format} differs from the alpha {again[i]} of {pair}");
                 }
             }
         }
@@ -163,6 +186,11 @@ public static partial class WebPlatformFuzzTargets
             }
 
             yield return new FuzzSeed("webgpu-blocks-" + WebGpuBlockFormats[i].ToString().ToLowerInvariant(), seed);
+            if (WebGpuBlockFormats[i].ToString().StartsWith("Astc", StringComparison.Ordinal))
+            {
+                byte[] blocks = [(byte)i, .. AstcSeedBlocks.SelectMany(Convert.FromHexString)];
+                yield return new FuzzSeed("webgpu-blocks-" + WebGpuBlockFormats[i].ToString().ToLowerInvariant() + "-encoded", blocks);
+            }
         }
     }
 

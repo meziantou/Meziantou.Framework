@@ -89,10 +89,12 @@
     <!-- The Zstandard decoder of Meziantou.Framework.Imaging (the "dcz" content coding of the compression dictionaries) -->
     <Compile Include="../Meziantou.Framework.Imaging/Internals/Compression/ZstdDecoder.cs" Link="Compression/Shared/ZstdDecoder.cs" />
     <Compile Include="../Meziantou.Framework.Imaging/Internals/Compression/XxHash64.cs" Link="Compression/Shared/XxHash64.cs" />
-    <!-- The decoders of the compressed texture blocks of Meziantou.Framework.Imaging (BC, ETC2, EAC), sampled by the software WebGPU backend -->
+    <!-- The decoders of the compressed texture blocks of Meziantou.Framework.Imaging (BC, ETC2, EAC, ASTC), sampled by the software WebGPU backend -->
     <Compile Include="../Meziantou.Framework.Imaging/Internals/Codecs/BlockCompression/BlockDecoder.cs" Link="WebGpu/Software/Shared/BlockDecoder.cs" />
     <Compile Include="../Meziantou.Framework.Imaging/Internals/Codecs/BlockCompression/BptcTables.cs" Link="WebGpu/Software/Shared/BptcTables.cs" />
     <Compile Include="../Meziantou.Framework.Imaging/Internals/Codecs/Ktx2/Etc2BlockDecoder.cs" Link="WebGpu/Software/Shared/Etc2BlockDecoder.cs" />
+    <Compile Include="../Meziantou.Framework.Imaging/Internals/Codecs/Ktx2/AstcBlockDecoder.cs" Link="WebGpu/Software/Shared/AstcBlockDecoder.cs" />
+    <Compile Include="../Meziantou.Framework.Imaging/Internals/Codecs/Ktx2/AstcProfile.cs" Link="WebGpu/Software/Shared/AstcProfile.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- The HSTS preload list of Meziantou.Framework.Http.Hsts (see Dom/Fetch/StrictTransportSecurity.cs). It is compiled

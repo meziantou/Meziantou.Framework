@@ -32,6 +32,8 @@ internal sealed class SoftwareGpuAdapter(SoftwareWebGpuBackend backend) : GpuBac
         GpuFeatureName.TextureCompressionBc,
         GpuFeatureName.TextureCompressionBcSliced3d,
         GpuFeatureName.TextureCompressionEtc2,
+        GpuFeatureName.TextureCompressionAstc,
+        GpuFeatureName.TextureCompressionAstcSliced3d,
         GpuFeatureName.TimestampQuery,
         GpuFeatureName.IndirectFirstInstance,
         GpuFeatureName.ShaderF16,

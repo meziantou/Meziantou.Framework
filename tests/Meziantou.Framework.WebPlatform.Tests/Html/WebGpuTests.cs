@@ -88,6 +88,47 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Textures_DecodeTheAstcBlocks()
+    {
+        var result = Run("""
+            const device = await (await navigator.gpu.requestAdapter()).requestDevice({ requiredFeatures: ['texture-compression-astc'] });
+            // A void-extent block of the color (1, 0.5, 0, 1) as UNORM16, then an illegal block (a reserved block mode), which decodes to magenta
+            const blocks = new Uint8Array(32);
+            blocks.set([0xFC, 0xFD, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x80, 0x00, 0x00, 0xFF, 0xFF]);
+            const views = ['astc-6x6-unorm', 'astc-6x6-unorm-srgb'].map(format => {
+                const texture = device.createTexture({ size: [12, 6], format, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+                device.queue.writeTexture({ texture }, blocks, { bytesPerRow: 32 }, [12, 6]);
+                return texture.createView();
+            });
+            const module = device.createShaderModule({ code: `
+                @group(0) @binding(0) var linear: texture_2d<f32>;
+                @group(0) @binding(1) var srgb: texture_2d<f32>;
+                @group(0) @binding(2) var<storage, read_write> output: array<vec4f, 3>;
+                @compute @workgroup_size(1) fn main() {
+                    output[0] = textureLoad(linear, vec2u(1, 2), 0);
+                    output[1] = textureLoad(srgb, vec2u(5, 5), 0);
+                    output[2] = textureLoad(linear, vec2u(7, 3), 0);
+                }` });
+            const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module } });
+            const storage = device.createBuffer({ size: 48, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+            const readback = device.createBuffer({ size: 48, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            const entries = [{ binding: 0, resource: views[0] }, { binding: 1, resource: views[1] }, { binding: 2, resource: { buffer: storage } }];
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginComputePass();
+            pass.setPipeline(pipeline);
+            pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries }));
+            pass.dispatchWorkgroups(1);
+            pass.end();
+            encoder.copyBufferToBuffer(storage, 0, readback, 0, 48);
+            device.queue.submit([encoder.finish()]);
+            await readback.mapAsync(GPUMapMode.READ);
+            document.title = Array.from(new Float32Array(readback.getMappedRange()), v => v.toFixed(4)).join(' ');
+            """);
+
+        Assert.Equal("1.0000 0.5000 0.0000 1.0000 1.0000 0.2159 0.0000 1.0000 1.0000 0.0000 1.0000 1.0000", result);
+    }
+
+    [Fact]
     public void Buffers_AreWrittenCopiedAndMapped()
     {
         var result = Run(CreateDevice + """

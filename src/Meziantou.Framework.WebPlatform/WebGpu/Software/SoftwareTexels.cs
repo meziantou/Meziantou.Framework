@@ -33,15 +33,49 @@ internal static class SoftwareTexels
         if (info.IsCompressed)
         {
             var block = data.Slice(texture.GetOffset(plane, mipLevel, slice, x / (uint)info.BlockWidth, y / (uint)info.BlockHeight), info.BlockBytes);
-            Span<double> texels = stackalloc double[64];
-            DecodeBlock(format, block, texels);
-            var index = (int)(((y % 4) * 4) + (x % 4)) * 4;
-            texels.Slice(index, 4).CopyTo(value);
+            var texels = GetDecodedBlock(format, block);
+            var index = (int)((((y % (uint)info.BlockHeight) * (uint)info.BlockWidth) + (x % (uint)info.BlockWidth)) * 4);
+            texels.AsSpan(index, 4).CopyTo(value);
             return;
         }
 
         var position = texture.GetOffset(plane, mipLevel, slice, x, y) + ((int)sample * info.BlockBytes);
         GpuTexelCodec.Decode(format, data.Slice(position, info.BlockBytes), value);
+    }
+
+    /// <summary>
+    /// Decodes a block, or returns the texels of the last block that the thread decoded when the format and the bytes are the
+    /// same: the filtering reads several texels of a block, and an ASTC block of up to 144 texels is long to decode.
+    /// </summary>
+    private static double[] GetDecodedBlock(GpuTextureFormat format, ReadOnlySpan<byte> block)
+    {
+        var cache = s_lastBlock ??= new DecodedBlock();
+        if (cache.Texels is null || cache.Format != format || !block.SequenceEqual(cache.Bytes.AsSpan(0, block.Length)))
+        {
+            var info = GpuFormats.Get(format);
+            var length = info.BlockWidth * info.BlockHeight * 4;
+            var texels = cache.Texels is { } existing && existing.Length == length ? existing : new double[length];
+            cache.Texels = null;
+            DecodeBlock(format, block, texels);
+            block.CopyTo(cache.Bytes);
+            cache.Format = format;
+            cache.Texels = texels;
+        }
+
+        return cache.Texels;
+    }
+
+    [ThreadStatic]
+    private static DecodedBlock? s_lastBlock;
+
+    /// <summary>The last block that a thread decoded.</summary>
+    private sealed class DecodedBlock
+    {
+        public byte[] Bytes { get; } = new byte[16];
+
+        public GpuTextureFormat Format { get; set; }
+
+        public double[]? Texels { get; set; }
     }
 
     /// <summary>Writes a texel of an uncompressed color format (a storage texture).</summary>
@@ -52,9 +86,15 @@ internal static class SoftwareTexels
         GpuTexelCodec.Encode(format, value, data.Slice(position, texture.Info.BlockBytes));
     }
 
-    /// <summary>Decodes a block of a compressed format to its 16 texels (row by row, 4 components each).</summary>
+    /// <summary>Decodes a block of a compressed format to its texels (row by row, 4 components each): 16 texels, or the footprint of an ASTC format.</summary>
     public static void DecodeBlock(GpuTextureFormat format, ReadOnlySpan<byte> block, Span<double> texels)
     {
+        if (format is >= GpuTextureFormat.Astc4x4Unorm and <= GpuTextureFormat.Astc12x12UnormSrgb)
+        {
+            DecodeAstc(format, block, texels);
+            return;
+        }
+
         Span<byte> bytes = stackalloc byte[64];
         var srgb = false;
         switch (format)
@@ -170,6 +210,45 @@ internal static class SoftwareTexels
         {
             var component = bytes[i] / 255.0;
             texels[i] = srgb && i % 4 != 3 ? GpuTexelCodec.SrgbToLinear(component) : component;
+        }
+    }
+
+    /// <summary>
+    /// Decodes an ASTC block with the LDR profile: the halves of decode_float16 for a UNORM format, 8 bits for an sRGB format.
+    /// An illegal block, or HDR data, decodes to the error color, opaque magenta (section 23.23 of the Khronos Data Format Specification).
+    /// </summary>
+    private static void DecodeAstc(GpuTextureFormat format, ReadOnlySpan<byte> block, Span<double> texels)
+    {
+        var info = GpuFormats.Get(format);
+        var count = info.BlockWidth * info.BlockHeight * 4;
+        try
+        {
+            if (info.IsSrgb)
+            {
+                Span<byte> bytes = stackalloc byte[count];
+                AstcBlockDecoder.Decode(block, info.BlockWidth, info.BlockHeight, AstcProfile.Srgb, bytes, info.BlockWidth * 4);
+                for (var i = 0; i < count; i++)
+                {
+                    var component = bytes[i] / 255.0;
+                    texels[i] = i % 4 != 3 ? GpuTexelCodec.SrgbToLinear(component) : component;
+                }
+            }
+            else
+            {
+                Span<byte> halves = stackalloc byte[count * 2];
+                AstcBlockDecoder.Decode(block, info.BlockWidth, info.BlockHeight, AstcProfile.Linear, halves, info.BlockWidth * 8);
+                for (var i = 0; i < count; i++)
+                {
+                    texels[i] = (double)BitConverter.UInt16BitsToHalf(BinaryPrimitives.ReadUInt16LittleEndian(halves[(i * 2)..]));
+                }
+            }
+        }
+        catch (InvalidDataException)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                texels[i] = i % 4 == 1 ? 0 : 1;
+            }
         }
     }
 }

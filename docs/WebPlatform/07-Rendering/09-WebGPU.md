@@ -110,14 +110,17 @@ to remove the API: `navigator.gpu` and the `GPU*` interfaces are not exposed, an
     subgroup, not in the workgroup, and the reductions (`subgroupAdd()`, `subgroupBallot()`, `subgroupBroadcast()`...)
     return values that are uniform in the subgroup.
 - The texture formats of the core specification, and the features `depth-clip-control`, `depth32float-stencil8`,
-  `texture-compression-bc`, `texture-compression-bc-sliced-3d`, `texture-compression-etc2`, `timestamp-query`,
-  `indirect-first-instance`, `shader-f16`, `rg11b10ufloat-renderable`, `bgra8unorm-storage`, `float32-filterable`,
-  `float32-blendable`, `clip-distances`, `dual-source-blending`, `texture-formats-tier1`, `texture-formats-tier2`,
-  `primitive-index`, `texture-component-swizzle`, `texture-compression-unaligned`, `atomic-vec2u-min-max`, `subgroups`
-  and `subgroup-size-control`. With `texture-compression-unaligned`, the size of a compressed texture need not be a
-  multiple of its block size: the blocks at the edges are partly outside the texture. With `atomic-vec2u-min-max`, the
-  shaders that `enable atomic_vec2u_min_max;` declare `atomic<vec2u>` variables, 64-bit unsigned integers whose
-  component 0 holds the low 32 bits, and update them with `atomicStoreMin()` and `atomicStoreMax()`.
+  `texture-compression-bc`, `texture-compression-bc-sliced-3d`, `texture-compression-etc2`, `texture-compression-astc`,
+  `texture-compression-astc-sliced-3d`, `timestamp-query`, `indirect-first-instance`, `shader-f16`,
+  `rg11b10ufloat-renderable`, `bgra8unorm-storage`, `float32-filterable`, `float32-blendable`, `clip-distances`,
+  `dual-source-blending`, `texture-formats-tier1`, `texture-formats-tier2`, `primitive-index`,
+  `texture-component-swizzle`, `texture-compression-unaligned`, `atomic-vec2u-min-max`, `subgroups` and
+  `subgroup-size-control`. With `texture-compression-unaligned`, the size of a compressed texture need not be a multiple
+  of its block size: the blocks at the edges are partly outside the texture. With `atomic-vec2u-min-max`, the shaders
+  that `enable atomic_vec2u_min_max;` declare `atomic<vec2u>` variables, 64-bit unsigned integers whose component 0
+  holds the low 32 bits, and update them with `atomicStoreMin()` and `atomicStoreMax()`. The ASTC formats are decoded
+  with the LDR profile, as the GPUs: an `-unorm` format at the precision of `f16` (decode_float16), an `-unorm-srgb`
+  format at 8 bits. An illegal block, or a block of HDR data, reads as magenta, the error color of ASTC.
 - The subgroups of the compute and fragment shaders that `enable subgroups;`: the subgroup and quad functions, and the
   `subgroup_invocation_id` and `subgroup_size` built-in values. A subgroup has 32 invocations: the consecutive
   invocations of a workgroup (by `local_invocation_index`), or 8 quads of the fragments of a triangle, in the order of
@@ -144,8 +147,6 @@ The [WPT coverage](../10-WptCoverage/webgpu.md) gives the results of the WebGPU 
 
 - The renderer is slow: every invocation of a shader runs in the interpreter. It suits tests, compute shaders on small
   data and small canvases, not the animations of large canvases.
-- The ASTC compressed formats and the features `texture-compression-astc` and `texture-compression-astc-sliced-3d` are
-  not supported.
 - The frames of a video come from the [media backend](../05-LoadingPages/12-AudioAndVideo.md):
   `MetadataMediaBackend` decodes no frame, so the external textures and the copies of its videos are black.
 - The precision of the floating-point operations is the one of .NET: the results of the transcendental functions may

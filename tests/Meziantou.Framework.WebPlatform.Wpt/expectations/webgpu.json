@@ -5278,6 +5278,14 @@
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,textureLoad:depth:*": {
     "total": 15
   },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,textureLoad:external:*": {
+    "total": 3,
+    "failures": {
+      ":stage=\"c\"": "FAIL",
+      ":stage=\"f\"": "FAIL",
+      ":stage=\"v\"": "FAIL"
+    }
+  },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:*": {
     "total": 120
   },

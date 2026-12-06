@@ -1065,6 +1065,73 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Render_ClampsTheBiasWrapsTheCubeEdgesAndSwizzlesTheComparisons()
+    {
+        var result = Run("""
+            const device = await (await navigator.gpu.requestAdapter()).requestDevice({ requiredFeatures: ['texture-component-swizzle'] });
+
+            """ + Render + """
+            const module = await createModule(`
+                @group(0) @binding(0) var mips: texture_2d<f32>;
+                @group(0) @binding(1) var nearest: sampler;
+                @group(0) @binding(2) var cube: texture_cube<f32>;
+                @group(0) @binding(3) var depth: texture_depth_2d;
+                @group(0) @binding(4) var zeros: texture_depth_2d;
+                @group(0) @binding(5) var alphas: texture_depth_2d;
+                @group(0) @binding(6) var greater: sampler_comparison;
+
+                @vertex
+                fn vs(@builtin(vertex_index) vertex: u32) -> @builtin(position) vec4f {
+                    let uv = vec2f(f32((vertex << 1u) & 2u), f32(vertex & 2u));
+                    return vec4f(uv * 2 - 1, 0, 1);
+                }
+
+                @fragment
+                fn fs(@builtin(position) position: vec4f) -> @location(0) vec4f {
+                    // The level of the derivatives is -18: with the bias clamped to 15.99, the level 0 is sampled
+                    let biased = textureSampleBias(mips, nearest, position.xy / 1048576, 25).r;
+                    // Two texels of the footprint are on the -z face
+                    let gathered = textureGather(0, cube, nearest, vec3f(1, 0, -0.99));
+                    let compared = vec3f(textureSampleCompare(depth, greater, vec2f(0.5), 0.5), textureSampleCompare(zeros, greater, vec2f(0.5), 0.5), textureSampleCompare(alphas, greater, vec2f(0.5), 0.5));
+                    return select(gathered, vec4f(biased, compared), position.x < 1);
+                }`);
+            const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba8unorm' }] } });
+            const mips = device.createTexture({ size: [4, 4], mipLevelCount: 3, format: 'r8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+            device.queue.writeTexture({ texture: mips, mipLevel: 2 }, new Uint8Array([255]), { bytesPerRow: 1 }, [1, 1]);
+            const cube = device.createTexture({ size: [2, 2, 6], format: 'r8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+            device.queue.writeTexture({ texture: cube }, new Uint8Array([51, 102, 153, 204, 0, 255].flatMap(value => [value, value, value, value])), { bytesPerRow: 2, rowsPerImage: 2 }, [2, 2, 6]);
+            const depth = device.createTexture({ size: [1, 1], format: 'depth32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
+            const clear = device.createCommandEncoder();
+            clear.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: depth.createView(), depthClearValue: 0.25, depthLoadOp: 'clear', depthStoreOp: 'store' } }).end();
+            await submit(clear);
+            const bindGroup = device.createBindGroup({
+                layout: pipeline.getBindGroupLayout(0),
+                entries: [
+                    { binding: 0, resource: mips.createView() },
+                    { binding: 1, resource: device.createSampler() },
+                    { binding: 2, resource: cube.createView({ dimension: 'cube' }) },
+                    { binding: 3, resource: depth.createView() },
+                    { binding: 4, resource: depth.createView({ swizzle: '0000' }) },
+                    { binding: 5, resource: depth.createView({ swizzle: 'aaaa' }) },
+                    { binding: 6, resource: device.createSampler({ compare: 'greater' }) },
+                ],
+            });
+            const target = createTarget(2);
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginRenderPass({ colorAttachments: [attachment(target.createView())] });
+            pass.setPipeline(pipeline);
+            pass.setBindGroup(0, bindGroup);
+            pass.draw(3);
+            pass.end();
+            await submit(encoder);
+            const pixel = await readPixels(target);
+            document.title = [pixel(0, 0), pixel(1, 0)].join();
+            """);
+
+        Assert.Equal("0 255 0 255,51 255 255 51", result);
+    }
+
+    [Fact]
     public void Render_ResolvesTheMultisampledTarget()
     {
         var result = Run(CreateDevice + Render + """

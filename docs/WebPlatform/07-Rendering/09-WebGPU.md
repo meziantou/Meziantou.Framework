@@ -127,6 +127,10 @@ to remove the API: `navigator.gpu` and the `GPU*` interfaces are not exposed, an
   the rows. The helper invocations take part in the quad functions only. With `subgroup-size-control`, the
   `@subgroup_size` attribute of a compute entry point sets the size, a power of two from 4 to 128 that divides the size
   of the workgroup along x.
+- The sampling of the specification: nearest and linear filtering, mipmaps, anisotropic filtering, the bias of
+  `textureSampleBias()` (clamped to [-16, 15.99]), the depth comparisons (the swizzle of the view applies to their
+  result), and the seamless filtering of the cubes: a texel across an edge of a face comes from the adjacent face, and
+  a texel at a corner of the cube is the texel of the face.
 - The rasterization of the specification: clipping (with a guard band, as the GPUs: a triangle that the viewport cuts is
   rasterized whole, not split in triangles), viewport and scissor, culling, depth bias and depth clamping, stencil,
   blending (with the dual-source factors), multisampling with 4 samples (sample masks, alpha-to-coverage, resolve), and

@@ -85,6 +85,16 @@ internal sealed class ShaderTexture : ShaderResource
     /// </summary>
     public bool ReadTexel(int x, int y, int slice, int level, int sample, Span<double> value)
     {
+        if (!ReadUnswizzledTexel(x, y, slice, level, sample, value))
+            return false;
+
+        ApplySwizzle(value);
+        return true;
+    }
+
+    /// <summary>Reads a texel without the swizzle of the view: the depth comparisons apply the swizzle to their result.</summary>
+    private bool ReadUnswizzledTexel(int x, int y, int slice, int level, int sample, Span<double> value)
+    {
         var (width, height, depth) = (uint)level < MipLevelCount ? GetSize(level) : (0, 0, 0);
         var slices = Dimension == GpuTextureViewDimension.ThreeD ? depth : (int)ArrayLayerCount;
         if ((uint)x >= (uint)width || (uint)y >= (uint)height || (uint)slice >= (uint)slices || (uint)sample >= SampleCount)
@@ -107,7 +117,6 @@ internal sealed class ShaderTexture : ShaderResource
 
         var textureSlice = Dimension == GpuTextureViewDimension.ThreeD ? (uint)slice : BaseArrayLayer + (uint)slice;
         SoftwareTexels.Read(_texture!, Format, _plane, BaseMipLevel + (uint)level, textureSlice, (uint)x, (uint)y, (uint)sample, value);
-        ApplySwizzle(value);
         return true;
     }
 
@@ -273,9 +282,9 @@ internal sealed class ShaderTexture : ShaderResource
             if (weight == 0)
                 continue;
 
-            var x = Address(x0 + dx, width, modeU);
-            var y = is1D ? 0 : Address(y0 + dy, height, modeV);
-            var z = is3D ? Address(z0 + dz, depth, modeW) : layer;
+            var (x, y, z) = cube
+                ? WrapCube(x0 + dx, y0 + dy, layer, width)
+                : (Address(x0 + dx, width, modeU), is1D ? 0 : Address(y0 + dy, height, modeV), is3D ? Address(z0 + dz, depth, modeW) : layer);
             ReadFiltered(x, y, z, level, compare, sampler.Compare, texel);
             for (var i = 0; i < 4; i++)
             {
@@ -284,18 +293,24 @@ internal sealed class ShaderTexture : ShaderResource
         }
     }
 
-    /// <summary>Reads a texel, or the result of the depth comparison of a texel (https://gpuweb.github.io/gpuweb/#comparison-sampler).</summary>
+    /// <summary>
+    /// Reads a texel, or the result of the depth comparison of a texel (https://gpuweb.github.io/gpuweb/#comparison-sampler):
+    /// the swizzle of the view applies to the result of the comparison, (result, 0, 0, 1).
+    /// </summary>
     private void ReadFiltered(int x, int y, int slice, int level, double? reference, GpuCompareFunction? function, Span<double> value)
     {
-        ReadTexel(x, y, slice, level, 0, value);
-        if (reference is { } r && function is { } compare)
+        if (reference is not { } r || function is not { } compare)
         {
-            var passed = Compare(compare, r, value[0]) ? 1.0 : 0.0;
-            value[0] = passed;
-            value[1] = passed;
-            value[2] = passed;
-            value[3] = passed;
+            ReadTexel(x, y, slice, level, 0, value);
+            return;
         }
+
+        ReadUnswizzledTexel(x, y, slice, level, 0, value);
+        value[0] = Compare(compare, r, value[0]) ? 1.0 : 0.0;
+        value[1] = 0;
+        value[2] = 0;
+        value[3] = 1;
+        ApplySwizzle(value);
     }
 
     /// <summary>The four texels of the bilinear footprint of level 0 (https://gpuweb.github.io/gpuweb/wgsl/#texturegather): (umin, vmax), (umax, vmax), (umax, vmin), (umin, vmin).</summary>
@@ -303,19 +318,49 @@ internal sealed class ShaderTexture : ShaderResource
     {
         var (width, height, _) = GetSize(0);
         var cube = IsCube;
-        var modeU = cube ? GpuAddressMode.ClampToEdge : sampler.AddressModeU;
-        var modeV = cube ? GpuAddressMode.ClampToEdge : sampler.AddressModeV;
         var x0 = (int)Math.Floor((u * width) - 0.5) + (offset.Length > 0 ? offset[0] : 0);
         var y0 = (int)Math.Floor((v * height) - 0.5) + (offset.Length > 1 ? offset[1] : 0);
         Span<double> texel = stackalloc double[4];
         ReadOnlySpan<(int X, int Y)> corners = [(0, 1), (1, 1), (1, 0), (0, 0)];
         for (var i = 0; i < 4; i++)
         {
-            var x = Address(x0 + corners[i].X, width, modeU);
-            var y = Address(y0 + corners[i].Y, height, modeV);
-            ReadFiltered(x, y, layer, 0, compare, compare is null ? null : sampler.Compare, texel);
+            var (x, y, z) = cube
+                ? WrapCube(x0 + corners[i].X, y0 + corners[i].Y, layer, width)
+                : (Address(x0 + corners[i].X, width, sampler.AddressModeU), Address(y0 + corners[i].Y, height, sampler.AddressModeV), layer);
+            ReadFiltered(x, y, z, 0, compare, compare is null ? null : sampler.Compare, texel);
             result[i] = texel[component];
         }
+    }
+
+    /// <summary>
+    /// The texel of a cube face at coordinates that can be outside of the face, in the seamless filtering of the cubes
+    /// (https://gpuweb.github.io/gpuweb/#texture-cube): a texel outside of an edge is the texel of the adjacent face in the
+    /// direction of its center. Outside of two edges (a corner of the cube, whose texel the specifications leave to the
+    /// implementation), the coordinates are clamped to the face.
+    /// </summary>
+    private static (int X, int Y, int Layer) WrapCube(int x, int y, int layer, int size)
+    {
+        var outsideX = (uint)x >= (uint)size;
+        var outsideY = (uint)y >= (uint)size;
+        if (outsideX == outsideY)
+            return (Math.Clamp(x, 0, size - 1), Math.Clamp(y, 0, size - 1), layer);
+
+        // The direction of the center of the texel: the inverse of ProjectCube
+        var face = layer % 6;
+        var sc = (((2.0 * x) + 1) / size) - 1;
+        var tc = (((2.0 * y) + 1) / size) - 1;
+        var (dx, dy, dz) = face switch
+        {
+            0 => (1.0, -tc, -sc),
+            1 => (-1.0, -tc, sc),
+            2 => (sc, 1.0, tc),
+            3 => (sc, -1.0, -tc),
+            4 => (sc, -tc, 1.0),
+            _ => (-sc, -tc, -1.0),
+        };
+
+        var (adjacent, s, t) = ProjectCube(dx, dy, dz);
+        return (Math.Clamp((int)Math.Floor(s * size), 0, size - 1), Math.Clamp((int)Math.Floor(t * size), 0, size - 1), layer - face + adjacent);
     }
 
     public static bool Compare(GpuCompareFunction function, double reference, double value) => function switch

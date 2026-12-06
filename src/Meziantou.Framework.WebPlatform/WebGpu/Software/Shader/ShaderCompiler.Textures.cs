@@ -292,7 +292,8 @@ internal sealed partial class ShaderCompiler
 
                 if (bias is not null)
                 {
-                    lod += ReadFloat(execution, bias, 0, lane);
+                    // The bias is clamped to [-16.0, 15.99] (https://gpuweb.github.io/gpuweb/wgsl/#texturesamplebias)
+                    lod += Math.Clamp(ReadFloat(execution, bias, 0, lane), -16.0, 15.99);
                 }
 
                 if (anisotropy.Taps > 1)

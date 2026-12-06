@@ -14,6 +14,19 @@ public sealed class FuzzTextTests
     }
 
     [Fact]
+    public void AssertMessageIsOnlyFormattedWhenTheAssertionFails()
+    {
+        var value = new FormatCounter();
+        FuzzAssert.True(condition: true, $"a {value}");
+        FuzzAssert.False(condition: false, $"a {value}");
+        Assert.Equal(0, value.Count);
+
+        Assert.Equal("a 1 b", Assert.Throws<FuzzAssertionException>(() => FuzzAssert.True(condition: false, $"a {value} b")).Message);
+        Assert.Equal("a 2,   x", Assert.Throws<FuzzAssertionException>(() => FuzzAssert.False(condition: true, $"a {value}, {"x",3}")).Message);
+        Assert.Equal(2, value.Count);
+    }
+
+    [Fact]
     public void UnpairedSurrogatesRoundTrip()
     {
         // Built from char values: xunit sends InlineData through UTF-8, which loses unpaired surrogates
@@ -47,5 +60,12 @@ public sealed class FuzzTextTests
     {
         var target = new FuzzTarget("test", _ => { }) { Dictionary = ["a\u0100"], DictionaryEncoding = FuzzDictionaryEncoding.Binary };
         Assert.Throws<ArgumentException>(() => FuzzProgram.GetDictionary(target));
+    }
+
+    private sealed class FormatCounter
+    {
+        public int Count { get; private set; }
+
+        public override string ToString() => (++Count).ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 }

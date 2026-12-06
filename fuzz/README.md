@@ -40,7 +40,10 @@ private static void Parser(ReadOnlySpan<byte> data)
 
 - A target receives the bytes libFuzzer generates. Any exception that escapes it is a failure: catch the exceptions the
   library documents for invalid input, and check the properties of the results with `FuzzAssert` (round trips, agreement
-  between two implementations, bounds of the reported positions, ...).
+  between two implementations, bounds of the reported positions, ...). `FuzzAssert.True` and `FuzzAssert.False` only
+  format an interpolated message when the assertion fails, so a message can hold the input and the output even in a
+  loop over the elements of the output. A message built before the call (a `string` variable, `Equal`) costs its length
+  on every call: in a loop, that makes the target quadratic.
 - `FuzzText.Decode` turns the bytes into a string that can hold unpaired surrogates; `FuzzInput` reads option bytes
   (a dialect, a set of options) before the text.
 - The seeds are the inputs the corpus starts from, usually the conformance suites of the unit tests, embedded in the fuzz

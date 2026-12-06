@@ -872,6 +872,50 @@ public sealed class PdfWriterTests
         Assert.Throws<InvalidOperationException>(() => opened.SaveIncremental(output, new PdfSaveOptions { Linearize = true }));
     }
 
+    [Fact]
+    public void LinearizationFollowsReferencesToReferences()
+    {
+        // The catalog, the page tree and the second page are reached through references to references
+        var file = new HandWrittenPdf { Trailer = "<< /Size {size} /Root 10 0 R >>" }
+            .Add(1, "<< /Type /Catalog /Pages 12 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 13 0 R] /Count 2 /MediaBox [0 0 100 100] /Resources << /Font << /F1 7 0 R >> >> >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>")
+            .Add(5, HandWrittenPdf.Stream("BT /F1 12 Tf 10 10 Td (P0) Tj ET"))
+            .Add(6, HandWrittenPdf.Stream("BT /F1 12 Tf 10 10 Td (P1) Tj ET"))
+            .Add(7, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+            .Add(10, "11 0 R")
+            .Add(11, "1 0 R")
+            .Add(12, "2 0 R")
+            .Add(13, "4 0 R");
+        var document = PdfDocument.Open(file.ToArray());
+
+        var bytes = document.ToByteArray(new PdfSaveOptions { Linearize = true });
+        var read = PdfDocument.Open(bytes);
+
+        Assert.False(read.IsRepaired);
+        Assert.Equal(2, read.Pages.Count);
+        Assert.Equal("P0", read.Pages[0].ExtractText());
+        Assert.Equal("P1", read.Pages[1].ExtractText());
+        Assert.Equal(100, read.Pages[1].MediaBox.Width);
+        Assert.Equal(bytes, document.ToByteArray(new PdfSaveOptions { Linearize = true, MaxLinearizedBufferLength = 0 }));
+    }
+
+    [Fact]
+    public void LinearizationFollowsAReferenceToTheCatalogInAnObjectStream()
+    {
+        // A malformed file found by fuzzing: the object that the trailer's /Root refers to is a reference to the catalog
+        var data = Convert.FromBase64String(
+            "dHJhaWxlciA8PCAvUm9vdCA3IDAgUgolJUVPRgolUERGLTEuNwolv/ei/goxIDAgb2JqCjw8IC9UeXBlIC9PYmpTdG0gL0xlbmd0aCAxODAgL0ZpbHRlciAvRmxhdGVEZWNvZGUgL04gNCAvRmlyc3QgMjAgPj4Kc3RyZWFtCnicTY7LCsIwEEX3fsX9gzRp7QNKFi24EaFUd+Ii2lAK0kiagv69k5SIJAwDc+7lCCRIkWbIUJTYQ/B0V9dgnRr1QpcEPdjl89JgrXLqaUZIGYjWrLMDBztOw4IrFXj2Fumt4MfOTs/OY3nAijDLMKsYPOlhUo15E5XQy7lAUQl/6ZSleNTp9WJW+6B6332g7m3h5O8BKf3/84gajVp0wL28nbQFO693FzhP8xgKEIW+gA5LwGVuZHN0cmVhbQplbmRvYmoKNiAwIG9iago8PCAvTGVuZ3RoIDM3IC9GaWx0ZXIgL0ZsYXRlRGVjb2RlID4+CnN0cmVhbQp4nHMKUdB3M1QwNFIISVMwNwIiA4WQFAUNj9QKTYWQLABtBAdIZW5kc3RyZWFtCmVuZG9iago3IDAgb2JqCjw8IC9MZW5ndGggMzEgL0ZpbHRlciAvRmxhdGVEZWNvZGUgPj4Kc3RyZWFtCnic4zJQ0DUyUAhJUdBwLE7OzLcw1VQIyeICADwcBXFlbmRzdHJlYW0KZW5kb2JqCjggMCBvYmoKPDwgL0ZpbHRlciBbIC9BU0NJSUhleERlY29kZSAvUnVuTGVuZ3RoRGVjb2RlIF0gL0xlbmd0aCA1NyA+PgpzdHJlYW0KRkQyMDE3MzAyMDJEMzIzMDIwNTQ2NDIwMjg1Mjc1NkU0QzY1NkU2Nzc0NjgyOTIwNTQ2QTBBODA+ZW5kc3RyZWFtCmVuZG9iago5IDAgb2JqCjw8IC9MZW5ndGggMTAgL0ZpbHRlciAvRmxhdGVEZWNvZGUgPj4Kc3RyZWFtCniccw0BAADgAJplbmRzdHJlYW0KZW5kb2JqCjEwIDA3IDAgb2JqCjIgMCBSIGVuIG9iago8PCAvVHlwZSAvWFJlZiAvTGVuZ3RoIDQyIC9GaWx0ZXIgL0YAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAElEIFs8MDIwOGRkZGQyZWEwZmM1NzAgUmQ1NmMzZjY3MjM3ZjYyMGU2PjwwMjA4ZGRkZDJlYTBmYzUvQ2F0YWxvZzc1NmMzZjY3MjM3ZjY+MDYyZV0gPj4Kc3RyZWFtCnicY2IAAiZGBn4Q8YmBCchjRCL+M6r9BbKyQRKpQIJxOogVwAAAbp4E+AplbmRzdHJlYW0KZW5kb2JqCnN0YXJ0eHJlZgo3MzQKJSVFT0YK");
+        var document = PdfDocument.Open(data);
+
+        var bytes = document.ToByteArray(new PdfSaveOptions { Linearize = true });
+        var read = PdfDocument.Open(bytes);
+
+        Assert.Equal(document.Pages.Count, read.Pages.Count);
+        Assert.Equal(bytes, document.ToByteArray(new PdfSaveOptions { Linearize = true, MaxLinearizedBufferLength = 0 }));
+    }
+
     internal static PdfDocument CreateRichDocument()
     {
         var document = new PdfDocument();

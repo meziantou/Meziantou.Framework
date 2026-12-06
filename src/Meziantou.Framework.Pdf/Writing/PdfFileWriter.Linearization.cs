@@ -52,9 +52,12 @@ internal sealed partial class PdfFileWriter
 
         var objects = _document.Objects;
         var trailer = _document.Trailer;
-        var catalogReference = trailer[PdfNames.Root] as PdfReference ?? throw new InvalidOperationException("The catalog of a linearized file is an indirect object");
-        var catalogEntry = objects.GetEntry(catalogReference) ?? throw new InvalidOperationException("The catalog of the document does not exist");
-        var pages = _document.Pages.Select(page => objects.GetEntry(page.Reference) ?? throw new InvalidOperationException("A page of the document does not exist")).ToList();
+        var rootReference = trailer[PdfNames.Root] as PdfReference ?? throw new InvalidOperationException("The catalog of a linearized file is an indirect object");
+
+        // A reference to a reference is followed: the catalog and the pages are the objects at the end of the chain
+        var catalogEntry = GetTargetEntry(objects, rootReference) ?? throw new InvalidOperationException("The catalog of the document does not exist");
+        var catalogReference = catalogEntry.Reference;
+        var pages = _document.Pages.Select(page => GetTargetEntry(objects, page.Reference) ?? throw new InvalidOperationException("A page of the document does not exist")).ToList();
         if (pages.Count == 0)
             throw new InvalidOperationException("A linearized file has at least one page");
 
@@ -63,7 +66,7 @@ internal sealed partial class PdfFileWriter
 
         // Who uses each object (F.3): the entries of the catalog that open the document, each page, the page tree, the
         // outline and the others. A traversal does not enter the pages it does not start from, nor the page tree.
-        var catalog = (PdfDictionary)graph.GetValue(catalogEntry);
+        var catalog = graph.GetValue(catalogEntry) as PdfDictionary ?? throw new InvalidOperationException("The catalog of the document is not a dictionary");
         var root = graph.Get(catalogEntry);
         root.IsDocument = true;
         var outlinesOpen = catalog.GetName(PageModeName) == UseOutlinesName;
@@ -443,7 +446,7 @@ internal sealed partial class PdfFileWriter
         var visited = new HashSet<IndirectObjectEntry>();
         void Visit(PdfReference reference, Dictionary<PdfName, PdfObject> inherited, int depth)
         {
-            if (depth > MaxPageTreeDepth || !ReferenceEquals(reference.Owner, objects) || objects.GetEntry(reference) is not { } entry || !visited.Add(entry) || objects.Load(entry) is not PdfDictionary node)
+            if (depth > MaxPageTreeDepth || GetTargetEntry(objects, reference) is not { } entry || !visited.Add(entry) || objects.Load(entry) is not PdfDictionary node)
                 return;
 
             if (node.IsType(PagesName))
@@ -501,6 +504,24 @@ internal sealed partial class PdfFileWriter
         }
 
         return overrides;
+    }
+
+    /// <summary>Gets the entry of the object a reference points to, following a chain of references to references.</summary>
+    /// <returns>The entry, or <see langword="null"/> when the object does not exist, belongs to another document, or the chain is too long.</returns>
+    private static IndirectObjectEntry? GetTargetEntry(PdfIndirectObjectCollection objects, PdfReference reference)
+    {
+        for (var i = 0; i < PdfReference.MaxReferenceChain; i++)
+        {
+            if (!ReferenceEquals(reference.Owner, objects) || objects.GetEntry(reference) is not { } entry)
+                return null;
+
+            if (objects.Load(entry) is not PdfReference next)
+                return entry;
+
+            reference = next;
+        }
+
+        return null;
     }
 
     private static string Pad(long value) => value.ToString(CultureInfo.InvariantCulture).PadRight(PaddedNumberWidth);
@@ -642,7 +663,19 @@ internal sealed partial class PdfFileWriter
             while (stack.Count > 0)
             {
                 var (reference, depth) = stack.Pop();
-                if (depth > MaxPageTreeDepth || !ReferenceEquals(reference.Owner, objects) || objects.GetEntry(reference) is not { } entry || !visited.Add(entry) || GetValue(entry) is not PdfDictionary node || !node.IsType(PagesName))
+                if (depth > MaxPageTreeDepth || !ReferenceEquals(reference.Owner, objects) || objects.GetEntry(reference) is not { } entry || !visited.Add(entry))
+                    continue;
+
+                var linked = GetValue(entry);
+                if (linked is PdfReference next)
+                {
+                    // A reference to a reference in the page tree: the object is written with the tree, then followed
+                    Get(entry).IsPageTree = true;
+                    stack.Push((next, depth + 1));
+                    continue;
+                }
+
+                if (linked is not PdfDictionary node || !node.IsType(PagesName))
                     continue;
 
                 Get(entry).IsPageTree = true;

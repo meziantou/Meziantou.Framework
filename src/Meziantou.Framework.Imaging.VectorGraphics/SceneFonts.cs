@@ -31,7 +31,8 @@ public static class SceneFonts
 
     private static Font Load(string fileName)
     {
-        using var stream = typeof(SceneFonts).Assembly.GetManifestResourceStream("Meziantou.Framework.Imaging.VectorGraphics.Fonts." + fileName)
+        // The build compresses the fonts (see the project file)
+        using var stream = CompressedResource.TryOpen(typeof(SceneFonts).Assembly, "Meziantou.Framework.Imaging.VectorGraphics.Fonts." + fileName)
             ?? throw new InvalidOperationException($"The font '{fileName}' is not embedded in the assembly.");
         return Font.Load(stream);
     }

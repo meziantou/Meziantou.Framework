@@ -14,4 +14,7 @@ internal sealed class FontWoff2Options
     /// left side bearings of the glyphs that have an advance, bit 1 the ones of the other glyphs.
     /// </summary>
     public int HorizontalMetricsFlags { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the tables are in a Brotli stream of uncompressed meta-blocks (<see cref="FontStoredBrotli"/>).</summary>
+    public bool StoreUncompressed { get; set; }
 }

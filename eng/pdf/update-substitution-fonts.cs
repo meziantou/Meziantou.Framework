@@ -3,7 +3,9 @@
 #:package Meziantou.Prebuilt@3.11.0
 // Writes the fonts the renderer of Meziantou.Framework.Pdf bundles to replace the standard fonts that a document does not
 // embed: the Liberation fonts (SIL Open Font License 1.1), whose metrics are those of Arial, Times New Roman and Courier
-// New, subset to the characters of the Latin encodings of PDF (hb-subset), without hinting, as WOFF2 files.
+// New, subset to the characters of the Latin encodings of PDF (hb-subset), without hinting, as WOFF2 files whose tables
+// are stored uncompressed (tools/Meziantou.Framework.Fonts.UncompressedWoff2), so that they load on the browser, which
+// has no Brotli decoder; the build compresses them with Deflate.
 // The release is pinned by its digest: the output only changes with this script.
 using System.Diagnostics;
 using System.Formats.Tar;
@@ -57,6 +59,7 @@ finally
     Directory.Delete(work, recursive: true);
 }
 
+Run("dotnet", "run", "--project", Path.Combine(root, "tools", "Meziantou.Framework.Fonts.UncompressedWoff2"), "--", output);
 return 0;
 
 static void Run(string fileName, params string[] arguments)

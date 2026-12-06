@@ -133,6 +133,26 @@ public sealed class FontReaderTests
     }
 
     [Fact]
+    public void BundledFonts_AreReadWithoutBrotli()
+    {
+        // The browser (WebAssembly) has no Brotli decoder: the WOFF2 files store their tables uncompressed, and the build
+        // compresses the resources with Deflate
+        var environment = new Meziantou.Framework.Fonts.PooledFontEnvironment(Meziantou.Framework.Fonts.FontResourceLimits.Default, 1L << 28);
+        var woff2 = BundledFonts.All.Where(font => font.FileName.EndsWith(".woff2", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(11, woff2.Length);
+        foreach (var bundled in woff2)
+        {
+            using var stream = typeof(BundledFont).Assembly.GetManifestResourceStream(BundledFonts.ResourcePrefix + bundled.FileName)!;
+            using var archive = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read);
+            using var content = archive.Entries.Single().Open();
+            using var buffer = new MemoryStream();
+            content.CopyTo(buffer);
+            var font = Meziantou.Framework.Fonts.Woff2Reader.Decode(buffer.ToArray(), environment, out _, useBrotliDecoder: false);
+            Assert.Equal(bundled.Font.Data.ToArray(), font);
+        }
+    }
+
+    [Fact]
     public void BundledFonts_AllLoad()
     {
         Assert.Equal(12, BundledFonts.All.Count);

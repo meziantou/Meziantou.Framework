@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Downloads the bundled fonts of src/Meziantou.Framework.WebPlatform/Css/Fonts/Bundled from their official sources (pinned
-# commits) and subsets the generic family fallbacks to WOFF2 with fontTools (see the README.md of that folder).
+# commits) and subsets the generic family fallbacks to WOFF2 with fontTools (see the README.md of that folder). The WOFF2
+# files are then rewritten with their tables stored uncompressed (tools/Meziantou.Framework.Fonts.UncompressedWoff2), so
+# that they load on the browser, which has no Brotli decoder; the build compresses them with Deflate.
 #
 # Usage: eng/webplatform/update-fonts.sh
 #   Requires python3 (a virtual environment with the pinned fontTools and Brotli is created in a temporary folder).
@@ -68,5 +70,7 @@ done
 # dotless forms (dtls) and the flattened accents (flac)
 "$work/venv/bin/pyftsubset" "$work/STIXTwoMath-Regular.math" --unicodes="$MATH_UNICODES" --layout-features=kern,ssty,rtlm,dtls,flac \
   --no-hinting --name-IDs='*' --name-languages='*' --drop-tables+=Debg --flavor=woff2 --output-file="$out/STIXTwoMath-Regular.woff2"
+
+dotnet run --project "$root/tools/Meziantou.Framework.Fonts.UncompressedWoff2" -- "$out"
 
 ls -l "$out"

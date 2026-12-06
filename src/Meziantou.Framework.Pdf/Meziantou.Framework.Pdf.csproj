@@ -48,8 +48,14 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The fonts that replace the standard fonts in the renderer: Liberation, subset by eng/pdf/update-substitution-fonts.cs -->
-    <EmbeddedResource Include="Rendering\Fonts\Substitution\*.woff2" LogicalName="Meziantou.Framework.Pdf.Rendering.Fonts.%(Filename).woff2" />
+    <!--
+      The fonts that replace the standard fonts in the renderer: Liberation, subset by eng/pdf/update-substitution-fonts.cs.
+      The WOFF2 files store their tables uncompressed, so that they load on the browser (no Brotli there): the build
+      compresses them (Compression="Deflate")
+    -->
+    <EmbeddedResource Include="Rendering\Fonts\Substitution\*.woff2" LogicalName="Meziantou.Framework.Pdf.Rendering.Fonts.%(Filename).woff2" Compression="Deflate" />
+    <!-- Reads the resources the build compresses -->
+    <Compile Include="../../common/CompressedResource.cs" Link="Utils/CompressedResource.cs" />
   </ItemGroup>
 
   <ItemGroup>

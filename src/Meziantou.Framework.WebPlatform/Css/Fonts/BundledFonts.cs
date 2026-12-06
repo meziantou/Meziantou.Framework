@@ -31,10 +31,8 @@ internal sealed class BundledFont
 
     private OpenTypeFont Load()
     {
-        // The build compresses the TrueType fonts (see the project file); the WOFF2 fonts are compressed already
-        var assembly = typeof(BundledFont).Assembly;
-        var name = BundledFonts.ResourcePrefix + FileName;
-        using var stream = (FileName.EndsWith(".ttf", StringComparison.Ordinal) ? CompressedResource.TryOpen(assembly, name) : assembly.GetManifestResourceStream(name))
+        // The build compresses the fonts (see the project file): the WOFF2 files store their tables uncompressed
+        using var stream = CompressedResource.TryOpen(typeof(BundledFont).Assembly, BundledFonts.ResourcePrefix + FileName)
             ?? throw new InvalidOperationException($"The bundled font '{FileName}' is missing");
         var data = new byte[stream.Length];
         stream.ReadExactly(data);

@@ -19,6 +19,10 @@ namespace Meziantou.Framework.Fonts;
 /// <see cref="FontResourceLimits.MaxFontBytes"/> before it is allocated. The metadata and the private data of the file
 /// are kept apart from the font (<see cref="WoffExtendedData"/>).
 /// </para>
+/// <para>
+/// On the browser (WebAssembly), which has no Brotli decoder, only the files whose Brotli stream is stored in
+/// uncompressed meta-blocks are read (<see cref="StoredBrotliDecoder"/>).
+/// </para>
 /// </remarks>
 internal static class Woff2Reader
 {
@@ -29,7 +33,15 @@ internal static class Woff2Reader
     private static ReadOnlySpan<byte> KnownTags =>
         "cmapheadhheahmtxmaxpnameOS/2postcvt fpgmglyflocaprepCFF VORGEBDTEBLCgasphdmxkernLTSHPCLTVDMXvheavmtxBASEGDEFGPOSGSUBEBSCJSTFMATHCBDTCBLCCOLRCPALSVG sbixacntavarbdatblocbslncvarfdscfeatfmtxfvargvarhstyjustlcarmortmorxopbdproptrakZapfSilfGlatGlocFeatSill"u8;
 
-    public static byte[] Decode(ReadOnlySpan<byte> data, FontEnvironment environment, out WoffExtendedData? extendedData)
+    /// <summary>Expands a WOFF2 file to the font or the font collection it wraps.</summary>
+    /// <param name="data">The bytes of the WOFF2 file.</param>
+    /// <param name="environment">The limits and the storage of the font code.</param>
+    /// <param name="extendedData">The metadata and the private data of the file.</param>
+    /// <param name="useBrotliDecoder">
+    /// Whether a compressed Brotli stream is expanded by the decoder of the runtime; <see langword="false"/> reads the
+    /// files as the browser does, which only reads the streams of uncompressed meta-blocks.
+    /// </param>
+    public static byte[] Decode(ReadOnlySpan<byte> data, FontEnvironment environment, out WoffExtendedData? extendedData, bool useBrotliDecoder = true)
     {
         var limits = environment.Limits;
         var header = FontBinary.Slice(data, 0, HeaderLength);
@@ -59,7 +71,7 @@ internal static class Woff2Reader
             throw new FontResourceLimitException(FontResourceLimitKind.LiveAllocationBytes, scope.Limit, sourceLength);
 
         using var source = scope.Rent((int)sourceLength, clear: false);
-        Decompress(compressed, source.Span);
+        Decompress(compressed, source.Span, useBrotliDecoder);
 
         var rebuilt = new FontByteWriter?[tableCount];
         try
@@ -249,11 +261,15 @@ internal static class Woff2Reader
     }
 
     /// <summary>Expands the Brotli stream of the tables, whose expanded length the table directory gives.</summary>
-    private static void Decompress(ReadOnlySpan<byte> compressed, Span<byte> destination)
+    private static void Decompress(ReadOnlySpan<byte> compressed, Span<byte> destination, bool useBrotliDecoder)
     {
-        // Brotli is not available on the browser (WebAssembly)
-        if (OperatingSystem.IsBrowser())
-            throw new PlatformNotSupportedException("Reading a WOFF2 font is not supported on the browser.");
+        // A stream of uncompressed meta-blocks, such as the one of the fonts the libraries bundle, is read everywhere.
+        // Brotli is not available on the browser (WebAssembly).
+        if (StoredBrotliDecoder.TryDecode(compressed, destination))
+            return;
+
+        if (OperatingSystem.IsBrowser() || !useBrotliDecoder)
+            throw new PlatformNotSupportedException("Reading a WOFF2 font whose tables are compressed with Brotli is not supported on the browser: only the WOFF2 files whose Brotli stream is stored in uncompressed meta-blocks are.");
 
         using var decoder = new BrotliDecoder();
         var status = decoder.Decompress(compressed, destination, out var consumed, out var written);

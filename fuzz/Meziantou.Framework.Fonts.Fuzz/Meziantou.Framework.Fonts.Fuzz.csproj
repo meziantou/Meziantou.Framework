@@ -1,5 +1,5 @@
 <Project Sdk="Meziantou.NET.Sdk">
-  <!-- SharpFuzz targets of Meziantou.Framework.Fonts (the TrueType hinting interpreter, the cvar table, the hints of CFF outlines, the subsetter, the shaper, the bitmap glyphs, the blocks of WOFF files, the SVG table, the Type 1 reader and the reader of the compressed resources). See fuzz/README.md. -->
+  <!-- SharpFuzz targets of Meziantou.Framework.Fonts (the TrueType hinting interpreter, the cvar table, the hints of CFF outlines, the subsetter, the shaper, the bitmap glyphs, the blocks of WOFF files, the WOFF2 files read without Brotli, the SVG table, the Type 1 reader and the reader of the compressed resources). See fuzz/README.md. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
@@ -29,6 +29,9 @@
     <ShapingSeedFont Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\font-suites\aots\fonts\gsub*.otf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\font-suites\aots\fonts\gpos*.otf" />
     <EmbeddedResource Include="@(ShapingSeedFont)" LogicalName="Seeds/shaping/%(Filename)%(Extension)" Link="Seeds\shaping\%(Filename)%(Extension)" />
 
+    <!-- The seeds of the WOFF2 target without Brotli: bundled fonts, whose tables are stored uncompressed -->
+    <EmbeddedResource Include="..\..\src\Meziantou.Framework.Pdf\Rendering\Fonts\Substitution\LiberationSans-Regular.woff2;..\..\src\Meziantou.Framework.Pdf\Rendering\Fonts\Substitution\LiberationMono-Bold.woff2" LogicalName="Seeds/woff2/%(Filename)%(Extension)" Link="Seeds\woff2\%(Filename)%(Extension)" />
+
     <!-- The seeds of the bitmap target only: the fonts of the fixtures whose glyphs are images (sbix, CBDT); monochrome-boxes.ttf (EBDT) is a seed of every target -->
     <BitmapSeedFont Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\synthetic\bitmap-boxes.ttf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\synthetic\color-bitmaps.ttf" />
     <EmbeddedResource Include="@(BitmapSeedFont)" LogicalName="Seeds/bitmaps/%(Filename)%(Extension)" Link="Seeds\bitmaps\%(Filename)%(Extension)" />
@@ -40,6 +43,8 @@
   <ItemGroup>
     <!-- The writer of the Type 1 fonts of the tests: the seeds of the Type 1 targets, and the font the charstrings of the input are put in -->
     <Compile Include="..\..\tools\Meziantou.Framework.Imaging.CorpusGenerator\Common\FontType1Writer.cs" Link="Shared\FontType1Writer.cs" />
+    <!-- The writer of the Brotli streams of uncompressed meta-blocks: the seeds of the stored Brotli target -->
+    <Compile Include="..\..\tools\Meziantou.Framework.Imaging.CorpusGenerator\Common\FontStoredBrotli.cs" Link="Shared\FontStoredBrotli.cs" />
   </ItemGroup>
 
   <ItemGroup>

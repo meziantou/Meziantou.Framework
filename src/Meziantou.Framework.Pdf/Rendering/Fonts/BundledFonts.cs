@@ -29,7 +29,8 @@ internal static class BundledFonts
 
         return Faces.GetOrAdd(family + "-" + style, name =>
         {
-            using var stream = typeof(BundledFonts).Assembly.GetManifestResourceStream("Meziantou.Framework.Pdf.Rendering.Fonts." + name + ".woff2");
+            // The build compresses the fonts (see the project file)
+            using var stream = CompressedResource.TryOpen(typeof(BundledFonts).Assembly, "Meziantou.Framework.Pdf.Rendering.Fonts." + name + ".woff2");
             if (stream is null)
                 return null;
 

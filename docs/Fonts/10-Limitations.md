@@ -10,6 +10,11 @@ description: What the font reader and the shaper do not do.
 - **No decoding of encoded bitmap glyphs.** The PNG, JPEG and TIFF images of `sbix` and `CBDT` glyphs are given as
   encoded data; [Meziantou.Framework.Imaging](../Imaging/08-Text/02-Fonts.md#bitmap-glyphs) decodes them.
 - **WOFF metadata**: the metadata block of a WOFF or WOFF2 file is given as an XML document; it is not parsed.
+- **WOFF2 on the browser**: the browser (WebAssembly) has no Brotli decoder, so loading a WOFF2 file there throws a
+  `PlatformNotSupportedException`, unless its Brotli stream is made of uncompressed meta-blocks, which the package
+  expands itself. The fonts the WebPlatform, Pdf and Imaging.VectorGraphics libraries bundle are stored that way
+  ([`tools/Meziantou.Framework.Fonts.UncompressedWoff2`](https://github.com/meziantou/Meziantou.Framework/tree/main/tools/Meziantou.Framework.Fonts.UncompressedWoff2)),
+  so they load on every platform. Convert your WOFF2 files to TrueType or WOFF files to load them on the browser.
 - **Apple Advanced Typography**: the `mort` table (the version before `morx`), the state tables of the legacy `kern`
   table (formats 1 to 3, pairs only are applied), the variations of `kerx`, its anchors that are control points of the
   outlines, the tracks other than the normal one, and the features of a range of a run (the `morx` features apply to

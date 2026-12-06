@@ -379,6 +379,27 @@ public sealed class PdfRendererTests
     }
 
     [Fact]
+    public void TheBundledFontsAreReadWithoutBrotli()
+    {
+        // The browser (WebAssembly) has no Brotli decoder: the WOFF2 files store their tables uncompressed, and the build
+        // compresses the resources with Deflate
+        var assembly = typeof(PdfDocument).Assembly;
+        var names = assembly.GetManifestResourceNames().Where(name => name.EndsWith(".woff2", StringComparison.Ordinal)).ToArray();
+        Assert.HasCount(12, names);
+        var environment = new PooledFontEnvironment(FontResourceLimits.Default, 1L << 28);
+        foreach (var name in names)
+        {
+            using var stream = assembly.GetManifestResourceStream(name)!;
+            using var archive = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read);
+            using var content = archive.Entries.Single().Open();
+            using var buffer = new MemoryStream();
+            content.CopyTo(buffer);
+            var font = Woff2Reader.Decode(buffer.ToArray(), environment, out _, useBrotliDecoder: false);
+            Assert.Equal(FontLoader.Load(buffer.ToArray(), environment)[0].Data.Bytes.ToArray(), font);
+        }
+    }
+
+    [Fact]
     public void Type3Glyphs()
     {
         // A Type 3 font whose glyph "square" is a filled square of the glyph space; d1 makes it a stencil of the fill color

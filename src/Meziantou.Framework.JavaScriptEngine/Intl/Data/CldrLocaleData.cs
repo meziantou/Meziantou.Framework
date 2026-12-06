@@ -1,7 +1,7 @@
 namespace Meziantou.Framework.JavaScriptEngine.Intl.Data;
 
 /// <summary>
-/// The locale data of CLDR (Intl/Data/locales.bin). Chunk 0 is the index, decompressed on first use:
+/// The locale data of CLDR (Intl/Data/locales.bin), stored and read in place. Chunk 0 is the index, decoded on first use:
 /// <code>
 /// keyCount key*                                   (sorted by ordinal: the id of a key is its index)
 /// localeCount (name parentIndex+1)*               (sorted by ordinal, "und" is the root)
@@ -24,7 +24,7 @@ internal sealed class CldrLocaleData
     {
         _file = file;
         _supplemental = supplemental;
-        var reader = new CldrBinaryReader(file.GetChunk(0), 0);
+        var reader = new CldrBinaryReader(file.GetChunkSpan(0), 0);
         _keys = CldrKeys.Read(ref reader);
 
         var localeCount = reader.ReadVarInt32();
@@ -191,7 +191,7 @@ internal sealed class CldrLocaleData
         var chunk = Volatile.Read(ref _chunks[chunkIndex]);
         if (chunk is null)
         {
-            chunk = new CldrTreeChunk(_keys, _file.GetChunk(chunkIndex));
+            chunk = new CldrTreeChunk(_keys, _file, chunkIndex);
             chunk = Interlocked.CompareExchange(ref _chunks[chunkIndex], chunk, comparand: null) ?? chunk;
         }
 

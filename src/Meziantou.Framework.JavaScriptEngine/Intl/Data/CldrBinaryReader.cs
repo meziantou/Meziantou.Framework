@@ -4,17 +4,25 @@ namespace Meziantou.Framework.JavaScriptEngine.Intl.Data;
 
 /// <summary>Reads the primitives of the CLDR data files: LEB128 varints and UTF-8 strings prefixed by their byte length.</summary>
 [StructLayout(LayoutKind.Auto)]
-internal struct CldrBinaryReader(byte[] data, int position)
+internal ref struct CldrBinaryReader
 {
-    public int Position { readonly get; set; } = position;
+    private readonly ReadOnlySpan<byte> _data;
 
-    public readonly bool IsAtEnd => Position >= data.Length;
+    public CldrBinaryReader(ReadOnlySpan<byte> data, int position)
+    {
+        _data = data;
+        Position = position;
+    }
 
-    public byte ReadByte() => data[Position++];
+    public int Position { readonly get; set; }
+
+    public readonly bool IsAtEnd => Position >= _data.Length;
+
+    public byte ReadByte() => _data[Position++];
 
     public ReadOnlySpan<byte> ReadBytes(int length)
     {
-        var result = data.AsSpan(Position, length);
+        var result = _data.Slice(Position, length);
         Position += length;
         return result;
     }
@@ -29,7 +37,7 @@ internal struct CldrBinaryReader(byte[] data, int position)
         var shift = 0;
         while (true)
         {
-            var b = data[Position++];
+            var b = _data[Position++];
             result |= (ulong)(b & 0x7F) << shift;
             if ((b & 0x80) == 0)
                 return result;

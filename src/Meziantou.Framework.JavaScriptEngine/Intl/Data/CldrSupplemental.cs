@@ -72,7 +72,7 @@ internal sealed class CldrSupplemental
     internal CldrSupplemental(CldrChunkedFile file)
     {
         _file = file;
-        var reader = new CldrBinaryReader(file.GetChunk(0), 0);
+        var reader = new CldrBinaryReader(file.GetChunkSpan(0), 0);
         _keys = CldrKeys.Read(ref reader);
         var count = reader.ReadVarInt32();
         _sections = new Dictionary<string, (int, int)>(count, StringComparer.Ordinal);
@@ -103,7 +103,7 @@ internal sealed class CldrSupplemental
         var chunk = Volatile.Read(ref _chunks[location.Chunk]);
         if (chunk is null)
         {
-            chunk = new CldrTreeChunk(_keys, _file.GetChunk(location.Chunk));
+            chunk = new CldrTreeChunk(_keys, _file, location.Chunk);
             chunk = Interlocked.CompareExchange(ref _chunks[location.Chunk], chunk, comparand: null) ?? chunk;
         }
 

@@ -120,23 +120,14 @@ async Task<int> RunTzdbAsync()
 
     if (!IsSamePayload(binPath, payload))
     {
-        // The smallest of the compressor of .NET and DeflateCompressor
-        var compressed = DeflateCompressor.Compress(payload, dictionary: default);
-        using (var memory = new MemoryStream())
+        using var memory = new MemoryStream();
+        using (var deflate = new DeflateStream(memory, CompressionLevel.SmallestSize, leaveOpen: true))
         {
-            using (var deflate = new DeflateStream(memory, CompressionLevel.SmallestSize, leaveOpen: true))
-            {
-                deflate.Write(payload);
-            }
-
-            if (memory.Length < compressed.Length)
-            {
-                compressed = memory.ToArray();
-            }
+            deflate.Write(payload);
         }
 
-        await File.WriteAllBytesAsync(binPath, compressed);
-        Console.WriteLine($"Updated {binPath} ({compressed.Length} bytes)");
+        await File.WriteAllBytesAsync(binPath, memory.ToArray());
+        Console.WriteLine($"Updated {binPath} ({memory.Length} bytes)");
         changed = true;
     }
 

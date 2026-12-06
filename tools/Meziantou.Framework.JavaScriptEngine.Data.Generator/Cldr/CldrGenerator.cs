@@ -58,8 +58,9 @@ internal static class CldrGenerator
         }
 
         var localeGenerator = new LocaleDataGenerator(source, locales, rootNumbers);
+        // The locale data is stored, not compressed: the runtime reads it in place, from the memory of the assembly
         var localeChunks = localeGenerator.Build();
-        var localesFile = ChunkedFileWriter.Write(localeChunks, localeGenerator.ChunkDictionaries);
+        var localesFile = ChunkedFileWriter.Write(localeChunks, stored: true);
         Console.WriteLine($"Locale data: {stopwatch.Elapsed}, {localeGenerator.MissingInChildCount} values of a parent missing in the resolved data of a child");
 
         // The parents of the collations: the collations use truncation inheritance (zh-Hant inherits zh, as in ICU), except
@@ -200,7 +201,7 @@ internal static class CldrGenerator
 
     private static async Task<bool> WriteIfChangedAsync(FullPath path, IReadOnlyList<byte[]> chunks, byte[] content)
     {
-        if (ChunkedFileWriter.IsSameContent(path, chunks))
+        if (ChunkedFileWriter.IsSameContent(path, chunks, content))
             return false;
 
         Directory.CreateDirectory(path.Parent);

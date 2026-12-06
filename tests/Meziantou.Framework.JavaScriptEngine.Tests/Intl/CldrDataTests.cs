@@ -47,7 +47,9 @@ public sealed class CldrDataTests
         }
 
         TestContext.Current.TestOutputHelper?.WriteLine($"Total: {total} bytes, {locales.ChunkCount} chunks in locales.bin");
-        Assert.True(total <= 8 * 1024 * 1024, $"The CLDR data is {total} bytes");
+        // locales.bin is stored, not compressed (it is read in place)
+        Assert.True(locales.IsStored);
+        Assert.True(total <= 10 * 1024 * 1024, $"The CLDR data is {total} bytes");
     }
 
     [Fact]
@@ -75,8 +77,8 @@ public sealed class CldrDataTests
         var locale = data.GetLocale("fr-CA")!;
         Assert.Equal(",", locale.GetNumberSymbols("latn").Decimal);
 
-        // The index, the Numbers chunks of "fr" and of the root, and the dictionary of the Numbers chunks
-        Assert.True(CountLoadedChunks(data.LocalesFile) <= 4, $"{CountLoadedChunks(data.LocalesFile)} chunks are loaded");
+        // The chunks of locales.bin are read in place: none is copied to the heap
+        Assert.Equal(0, CountLoadedChunks(data.LocalesFile));
         Assert.Equal(0, CountLoadedChunks(data.SupplementalFile));
         Assert.Equal(0, CountLoadedChunks(data.CollationFile));
 

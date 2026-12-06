@@ -44,20 +44,20 @@ resolves to its zone, and `Etc/UTC`, `Etc/GMT` and their links to `UTC`.
 
 ## How the CLDR data is compiled
 
-All the files use the same container (`CldrChunkedFile`): a small uncompressed directory, then chunks compressed
-independently with Deflate, the only compression that the browser (WebAssembly) decompresses. A chunk is decompressed
-on its first use, so a script that does not use Intl reads nothing, and `new Intl.NumberFormat("fr")` decompresses the
-index, the Numbers chunks of `fr` and of the root, and the dictionary of the Numbers chunks only. Most chunks are data
+All the files use the same container (`CldrChunkedFile`): a small uncompressed directory, then chunks that are either
+all stored (not compressed) or all compressed independently with Deflate, the only compression that the browser
+(WebAssembly) decompresses. A chunk is read on its first use, so a script that does not use Intl reads nothing, and
+`new Intl.NumberFormat("fr")` reads the index and the Numbers chunks of `fr` and of the root only. Most chunks are data
 trees (`CldrTreeChunk`): a string table and a table of tables (keys sorted by ordinal, shared by the file), in which
 identical strings and identical tables are stored once.
 
-Each chunk is compressed with the smallest of the compressor of .NET and `DeflateCompressor`, a Deflate compressor of
-this tool (the algorithm of zlib level 9) that supports preset dictionaries, which .NET does not. The chunks of a
-category of `locales.bin` are small (one language each): each category has a dictionary of 28 KB, made of the 256-byte
-segments whose 8-byte substrings are in the most chunks of the category (`DeflateDictionaryBuilder`, the COVER algorithm
-of zstd), and its chunks are compressed with it when that is smaller (15% smaller in all, dictionaries included). The
-runtime gives the dictionary to the decompressor of .NET as a stored block before the data, and skips its output. The
-generator decompresses every chunk with the runtime and compares it with its content.
+The chunks of `locales.bin` are stored (9.2 MB): the runtime reads them in place, from the memory of the loaded assembly
+(`UnmanagedMemoryStream.PositionPointer`, or one copy of the file when the resource is not mapped), so no chunk is kept
+on the heap, only the decoded strings and tables. The assembly is about 6 MB larger than with Deflate chunks, but it
+downloads smaller where it matters: Blazor serves the assemblies compressed with Brotli, which compresses the whole file
+about 26% smaller than the Deflate chunks, each compressed on its own. `supplemental.bin` (65 KB) and `collation.bin`
+(398 KB) are compressed with the compressor of .NET (`CompressionLevel.SmallestSize`). The generator reads every chunk
+with the runtime and compares it with its content.
 
 - **Locales** (`locales.bin`): the locales of CLDR coverage `modern` and `moderate` (`cldr-core/coverageLevels.json`)
   and their parents (`parentLocales.json` and the rules of UTS 35, including `nonlikelyScript`), plus aliases: the

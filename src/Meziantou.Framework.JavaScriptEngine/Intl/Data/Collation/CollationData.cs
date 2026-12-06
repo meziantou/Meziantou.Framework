@@ -26,7 +26,7 @@ internal sealed class CollationData
     {
         _file = file;
         _supplemental = supplemental;
-        var reader = new CldrBinaryReader(file.GetChunk(0), 0);
+        var reader = new CldrBinaryReader(file.GetChunkSpan(0), 0);
         _keys = CldrKeys.Read(ref reader);
         UcaVersion = reader.ReadString();
         _rootChunk = reader.ReadVarInt32();
@@ -69,7 +69,7 @@ internal sealed class CollationData
         var chunk = Volatile.Read(ref _chunks[location.Chunk]);
         if (chunk is null)
         {
-            chunk = new CldrTreeChunk(_keys, _file.GetChunk(location.Chunk), CldrStringEncoding.CodePointDeltas);
+            chunk = new CldrTreeChunk(_keys, _file, location.Chunk, CldrStringEncoding.CodePointDeltas);
             chunk = Interlocked.CompareExchange(ref _chunks[location.Chunk], chunk, comparand: null) ?? chunk;
         }
 

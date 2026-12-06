@@ -30,14 +30,8 @@ internal sealed class LocaleDataGenerator(CldrJsonSource source, LocaleSet local
     /// <summary>Gets the number of values of the parents that the resolved data of a child does not have (stored as <see cref="CldrLocale.NoValueMarker"/>).</summary>
     public int MissingInChildCount { get; private set; }
 
-    /// <summary>The size of the preset dictionary of the chunks of a category.</summary>
-    private const int DictionaryLength = 28000;
-
-    /// <summary>Gets the category of each chunk (null for the index; the dictionary of a category has the category).</summary>
+    /// <summary>Gets the category of each chunk (null for the index).</summary>
     public List<CldrCategory?> ChunkCategories { get; } = [null];
-
-    /// <summary>Gets the index of the dictionary chunk of each chunk, or -1 (see ChunkedFileWriter.Write).</summary>
-    public List<int> ChunkDictionaries { get; } = [-1];
 
     public List<byte[]> Build()
     {
@@ -122,7 +116,6 @@ internal sealed class LocaleDataGenerator(CldrJsonSource source, LocaleSet local
                 {
                     chunks.Add(writer.ToArray());
                     ChunkCategories.Add(category);
-                    ChunkDictionaries.Add(-1);
                 }
             }
         }
@@ -156,22 +149,6 @@ internal sealed class LocaleDataGenerator(CldrJsonSource source, LocaleSet local
         }
 
         chunks[0] = header.ToArray();
-
-        // A preset dictionary per category, made of the strings common to its chunks: the chunks are small (a language
-        // each), and Deflate does not find what they have in common
-        foreach (var category in Categories)
-        {
-            var indexes = Enumerable.Range(0, chunks.Count).Where(index => ChunkCategories[index] == category).ToList();
-            foreach (var index in indexes)
-            {
-                ChunkDictionaries[index] = chunks.Count;
-            }
-
-            chunks.Add(DeflateDictionaryBuilder.Build([.. indexes.Select(index => chunks[index])], DictionaryLength));
-            ChunkCategories.Add(category);
-            ChunkDictionaries.Add(-1);
-        }
-
         return chunks;
     }
 

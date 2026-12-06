@@ -294,29 +294,22 @@ internal sealed class TreeChunkWriter(TreeKeys keys, CldrStringEncoding stringEn
 }
 
 /// <summary>
-/// Writes a file read by CldrChunkedFile: each chunk is compressed independently, with the compressor of .NET or with
-/// <see cref="DeflateCompressor"/> (the smallest output), and with a preset dictionary for the chunks that have one.
+/// Writes a file read by CldrChunkedFile: each chunk is compressed independently, or the chunks are stored, not
+/// compressed, so that the runtime reads them in place.
 /// </summary>
 internal static class ChunkedFileWriter
 {
     /// <param name="chunks">The content of the chunks.</param>
-    /// <param name="dictionaries">For each chunk, the index of the chunk that is its dictionary, or -1.</param>
-    public static byte[] Write(IReadOnlyList<byte[]> chunks, IReadOnlyList<int>? dictionaries = null)
+    /// <param name="stored">Whether the chunks are stored, not compressed.</param>
+    public static byte[] Write(IReadOnlyList<byte[]> chunks, bool stored = false)
     {
         var compressed = new byte[chunks.Count][];
-        Parallel.For(0, chunks.Count, index =>
-        {
-            var dictionary = dictionaries?[index] ?? -1;
-            if (dictionary >= 0 && (dictionary == index || chunks[dictionary].Length > CldrChunkedFile.MaxDictionaryLength || dictionaries![dictionary] >= 0))
-                throw new InvalidDataException("Invalid dictionary of chunk " + index);
-
-            compressed[index] = Compress(chunks[index], dictionary, dictionary >= 0 ? chunks[dictionary] : null);
-        });
+        Parallel.For(0, chunks.Count, index => compressed[index] = stored ? chunks[index] : Compress(chunks[index]));
 
         var output = new BinaryBuffer();
         output.WriteBytes("MFCD"u8);
         output.WriteByte(CldrChunkedFile.FormatVersion);
-        output.WriteBytes([0, 0, 0]);
+        output.WriteBytes([stored ? CldrChunkedFile.StoredFlag : (byte)0, 0, 0]);
         output.WriteUInt32((uint)chunks.Count);
         var offset = 12 + ((chunks.Count + 1) * 4);
         foreach (var chunk in compressed)
@@ -336,15 +329,15 @@ internal static class ChunkedFileWriter
         var file = CldrChunkedFile.FromBytes(result);
         for (var i = 0; i < chunks.Count; i++)
         {
-            if (!file.GetChunk(i).AsSpan().SequenceEqual(chunks[i]))
+            if (!file.GetChunkSpan(i).SequenceEqual(chunks[i]))
                 throw new InvalidDataException("The compressed chunk " + i + " differs from its content");
         }
 
         return result;
     }
 
-    /// <summary>Gets whether a file contains the same chunks once decompressed (the compressed bytes depend on the version of zlib).</summary>
-    public static bool IsSameContent(string path, IReadOnlyList<byte[]> chunks)
+    /// <summary>Gets whether a file contains the same chunks once decompressed (the compressed bytes depend on the version of zlib), stored or compressed as <paramref name="content"/>.</summary>
+    public static bool IsSameContent(string path, IReadOnlyList<byte[]> chunks, byte[] content)
     {
         if (!File.Exists(path))
             return false;
@@ -352,12 +345,12 @@ internal static class ChunkedFileWriter
         try
         {
             var file = CldrChunkedFile.FromBytes(File.ReadAllBytes(path));
-            if (file.ChunkCount != chunks.Count)
+            if (file.ChunkCount != chunks.Count || file.IsStored != CldrChunkedFile.FromBytes(content).IsStored)
                 return false;
 
             for (var i = 0; i < chunks.Count; i++)
             {
-                if (!file.GetChunk(i).AsSpan().SequenceEqual(chunks[i]))
+                if (!file.GetChunkSpan(i).SequenceEqual(chunks[i]))
                     return false;
             }
 
@@ -369,41 +362,18 @@ internal static class ChunkedFileWriter
         }
     }
 
-    // Deflate is the only compression that the browser (WebAssembly) decompresses. The smallest of: DeflateCompressor with
-    // and without the dictionary, and the compressor of .NET.
-    private static byte[] Compress(byte[] content, int dictionaryIndex, byte[]? dictionary)
+    // Deflate is the only compression that the browser (WebAssembly) decompresses
+    private static byte[] Compress(byte[] content)
     {
-        var deflate = DeflateCompressor.Compress(content, dictionary: default);
-        using (var stream = new MemoryStream())
+        using var output = new MemoryStream();
+        Span<byte> length = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(length, content.Length);
+        output.Write(length);
+        using (var deflate = new DeflateStream(output, CompressionLevel.SmallestSize, leaveOpen: true))
         {
-            using (var deflateStream = new DeflateStream(stream, CompressionLevel.SmallestSize, leaveOpen: true))
-            {
-                deflateStream.Write(content);
-            }
-
-            if (stream.Length < deflate.Length)
-            {
-                deflate = stream.ToArray();
-            }
+            deflate.Write(content);
         }
 
-        if (dictionary is not null)
-        {
-            var withDictionary = DeflateCompressor.Compress(content, dictionary);
-            if (withDictionary.Length < deflate.Length)
-            {
-                deflate = withDictionary;
-            }
-            else
-            {
-                dictionaryIndex = -1;
-            }
-        }
-
-        var output = new BinaryBuffer();
-        output.WriteUInt32((uint)content.Length);
-        output.WriteVarUInt(dictionaryIndex + 1);
-        output.WriteBytes(deflate);
         return output.ToArray();
     }
 }

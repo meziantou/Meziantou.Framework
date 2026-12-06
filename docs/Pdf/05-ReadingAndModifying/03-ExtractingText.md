@@ -190,6 +190,8 @@ Bidirectional Algorithm (UAX #9):
   follows the blank spaces of the page: columns that no blank space separates, such as text that flows around an
   image, are not detected, and the columns of vertical writing are not ordered.
 - A text drawn as paths or as an image (a scanned page) has no characters to extract.
+- A glyph whose position or size is not a finite number (a font size or a matrix so large that the coordinates
+  overflow) is not on the page: it is not extracted.
 - A font without encoding information, such as some embedded fonts of old documents, can give wrong characters.
 - The predefined encodings of the CNS 11643 and GB/T 12345 character sets (`CNS-EUC-H`, `GBT-EUC-H`, ...) and the
   characters of the Hong Kong extensions of Big Five have no text without a `ToUnicode` map. The widths of the glyphs of

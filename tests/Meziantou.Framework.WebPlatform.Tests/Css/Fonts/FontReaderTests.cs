@@ -635,7 +635,7 @@ public sealed class FontReaderTests
             count++;
         }
 
-        // The WebIDL scripts and the Ahem font
-        Assert.Equal(7, count);
+        // The WebIDL scripts, the Ahem font and the WOFF2 fonts
+        Assert.Equal(18, count);
     }
 }

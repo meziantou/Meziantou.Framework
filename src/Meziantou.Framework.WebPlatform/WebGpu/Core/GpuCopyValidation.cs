@@ -72,18 +72,19 @@ internal static class GpuCopyValidation
 
         var resolvedBytesPerRow = layout.BytesPerRow ?? bytesInLastRow;
         var resolvedRowsPerImage = layout.RowsPerImage ?? heightInBlocks;
-        var required = 0UL;
-        if (widthInBlocks > 0 && heightInBlocks > 0 && size.DepthOrArrayLayers > 0)
-        {
-            var bytesPerImage = (UInt128)resolvedBytesPerRow * resolvedRowsPerImage;
-            var total = bytesPerImage * (size.DepthOrArrayLayers - 1) + (UInt128)resolvedBytesPerRow * (heightInBlocks - 1) + bytesInLastRow;
-            if (total > ulong.MaxValue)
-                return (default, "The copy is too large.");
 
-            required = (ulong)total;
+        // The images before the last one count even when the copy has no row or no column: the unspecified values are multiplied by 0
+        UInt128 required = 0;
+        if (size.DepthOrArrayLayers > 0)
+        {
+            required = (UInt128)(layout.BytesPerRow ?? 0) * (layout.RowsPerImage ?? 0) * (size.DepthOrArrayLayers - 1);
+            if (heightInBlocks > 0)
+            {
+                required += ((UInt128)(layout.BytesPerRow ?? 0) * (heightInBlocks - 1)) + bytesInLastRow;
+            }
         }
 
-        if ((UInt128)layout.Offset + required > byteSize)
+        if (layout.Offset + required > byteSize)
             return (default, $"The copy ({required} bytes at the offset {layout.Offset}) is out of the bounds of the data ({byteSize} bytes).");
 
         return (new GpuTexelLayout(layout.Offset, resolvedBytesPerRow, resolvedRowsPerImage), null);

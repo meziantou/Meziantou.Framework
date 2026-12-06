@@ -221,13 +221,21 @@ public sealed class WebGpuTests : IDisposable
             results.push(String(texture.textureBindingViewDimension), await validate(() => texture.createView({ arrayLayerCount: 2 })));
             results.push(await validate(() => device.createTexture({ size: [4, 4], format: 'r32uint', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT })));
 
+            // A view without usage has the usage of the texture, even when its format cannot be used for storage textures
+            const storage2d = device.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.STORAGE_BINDING, viewFormats: ['rgba8unorm-srgb'] });
+            results.push(await validate(() => storage2d.createView({ format: 'rgba8unorm-srgb' })));
+
+            // The images before the last one count in the size of the data, even when the copy has no row
+            const texture3d = device.createTexture({ size: [4, 4, 2], dimension: '3d', format: 'r8unorm', usage: GPUTextureUsage.COPY_DST });
+            results.push(await validate(() => device.queue.writeTexture({ texture: texture3d }, new Uint8Array(4), { bytesPerRow: 256, rowsPerImage: 4 }, [4, 0, 2])));
+
             // Alpha to coverage requires a fragment stage
             const vertex = { module: device.createShaderModule({ code: '@vertex fn main() -> @builtin(position) vec4f { return vec4f(); }' }) };
             results.push(await validate(() => device.createRenderPipeline({ layout: 'auto', vertex, depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'always' }, multisample: { count: 4, alphaToCoverageEnabled: true } })));
             document.title = results.join();
             """);
 
-        Assert.Equal("resolved,true,error,OperationError,AbortError,true,ok,error,undefined,ok,error,error", result);
+        Assert.Equal("resolved,true,error,OperationError,AbortError,true,ok,error,undefined,ok,error,error,error,error", result);
     }
 
     [Fact]

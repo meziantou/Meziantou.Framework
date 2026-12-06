@@ -396,22 +396,9 @@ public sealed class GpuTextureView : GpuObjectBase
             _ => texture.ArrayLayerCount > descriptor.BaseArrayLayer ? texture.ArrayLayerCount - descriptor.BaseArrayLayer : 0,
         };
 
-        var usage = descriptor.Usage;
-        if (usage == 0)
-        {
-            usage = texture.Usage;
-            if (!GpuFormats.Get(view.Format).IsStorageCapable(device.EnabledFeatures))
-            {
-                usage &= ~GpuTextureUsage.StorageBinding;
-            }
-
-            if (!GpuFormats.Get(view.Format).IsRenderable(device.EnabledFeatures))
-            {
-                usage &= ~GpuTextureUsage.RenderAttachment;
-            }
-        }
-
-        view.Usage = usage;
+        // A view without usage has the usage of the texture, which must be valid for the format of the view
+        // (https://gpuweb.github.io/gpuweb/#abstract-opdef-resolving-gputextureviewdescriptor-defaults)
+        view.Usage = descriptor.Usage == 0 ? texture.Usage : descriptor.Usage;
         if (!texture.IsValid)
         {
             device.ValidationError($"{texture.Describe()} is invalid.");

@@ -150,6 +150,9 @@ public sealed class WgslTests
     [InlineData("var<private> a: array<u32, 2048>; var<private> b: u32; @compute @workgroup_size(1) fn main() { a[0] = b; }", "private variables")]
     [InlineData("var<private> a: array<vec4u, 1000000000>; @compute @workgroup_size(1) fn main() { a[0].x = 1u; }", "too large")]
     [InlineData("enable f16; const v = length(vec2(-65504.0h, -63.96875h));", "cannot be represented")]
+    [InlineData("const v = faceForward(vec2f(1), vec2f(-3e38), vec2f(-3e38));", "cannot be represented")]
+    [InlineData("const v = refract(vec2f(1), vec2f(0), 1e30f);", "cannot be represented")]
+    [InlineData("const v = mix(vec2f(-3e38), vec2f(-3e38), -3e38f);", "cannot be represented")]
     [InlineData("fn f(x: i32) -> i32 { return x / 0; }", "division by zero")]
     [InlineData("fn f(x: vec2u) -> vec2u { return x % vec2(1u, 0u); }", "division by zero")]
     [InlineData("fn f() { var v = 1; v /= 0; }", "division by zero")]
@@ -535,6 +538,25 @@ public sealed class WgslTests
             }
             """, 8);
         Assert.Equal(6f, BitConverter.ToSingle(data, 0));
+    }
+
+    [Fact]
+    public void Execute_BitcastsTheF16VectorsWithInfinities()
+    {
+        // The components that are not infinite keep their value, at runtime the result of a bitcast may be infinite
+        var data = Execute("""
+            enable f16;
+            @group(0) @binding(0) var<storage, read_write> out: array<f32>;
+
+            @compute @workgroup_size(1)
+            fn main() {
+                let halves = bitcast<vec2<f16>>(u32(out[2]) + 0x7C003C00u);
+                out[0] = f32(halves.x);
+                out[1] = bitcast<f32>(bitcast<u32>(vec2<f16>(f16(2), halves.y)));
+            }
+            """, 12);
+        Assert.Equal(1f, BitConverter.ToSingle(data, 0));
+        Assert.Equal(0x7C004000u, BitConverter.ToUInt32(data, 4));
     }
 
     [Theory]

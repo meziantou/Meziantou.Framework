@@ -122,7 +122,18 @@ internal static partial class WgslBuiltins
             };
 
             var mix = Add(new WgslBuiltinFunction { Name = "mix", Float3 = (a, b, t) => (a * (1 - t)) + (b * t) }, O(WgslScalarSet.Float, "T", "T", "T", "T"), O(WgslScalarSet.Float, "vN", "vN", "vN", "S"));
-            mix.Evaluate = ComponentWise3(mix);
+            mix.IsComponentWise = true;
+
+            // Every intermediate result must be representable: a * (1 - t) + b * t
+            mix.Evaluate = (arguments, target) =>
+            {
+                var type = ElementOf(target.ReturnType!);
+                return Map3(arguments[0], arguments[1], arguments[2], target.ReturnType!, (a, b, t) =>
+                {
+                    var left = Checked(type, a.Float * Checked(type, 1 - t.Float));
+                    return WgslConstEvaluator.MakeFloat(type, left + Checked(type, b.Float * t.Float));
+                });
+            };
         }
 
         // Bit functions on i32 and u32
@@ -213,7 +224,7 @@ internal static partial class WgslBuiltins
             var faceForward = Add(new WgslBuiltinFunction { Name = "faceForward" }, O(WgslScalarSet.Float, "vN", "vN", "vN", "vN"));
             faceForward.Evaluate = (arguments, target) =>
             {
-                var d = DotDouble(arguments[1], arguments[2]);
+                var d = CheckedDot(arguments[1], arguments[2]);
                 return d < 0 ? arguments[0] : WgslConstEvaluator.Unary(WgslUnaryOperator.Negate, arguments[0]);
             };
 
@@ -227,13 +238,16 @@ internal static partial class WgslBuiltins
             var refract = Add(new WgslBuiltinFunction { Name = "refract" }, O(WgslScalarSet.Float, "vN", "vN", "vN", "S"));
             refract.Evaluate = (arguments, target) =>
             {
+                // Every intermediate result must be representable
+                var type = ElementOf(target.ReturnType!);
                 var eta = F(arguments[2]);
-                var d = DotDouble(arguments[1], arguments[0]);
-                var k = 1 - (eta * eta * (1 - (d * d)));
+                var d = CheckedDot(arguments[1], arguments[0]);
+                var k = Checked(type, 1 - Checked(type, Checked(type, eta * eta) * Checked(type, 1 - Checked(type, d * d))));
                 if (k < 0)
                     return WgslConst.Zero(target.ReturnType!);
 
-                return WgslConstEvaluator.Map2(arguments[0], arguments[1], target.ReturnType!, (e1, e2) => WgslConstEvaluator.MakeFloat(e1.Type, (eta * e1.Float) - (((eta * d) + Math.Sqrt(k)) * e2.Float)));
+                var factor = Checked(type, Checked(type, eta * d) + Math.Sqrt(k));
+                return WgslConstEvaluator.Map2(arguments[0], arguments[1], target.ReturnType!, (e1, e2) => WgslConstEvaluator.MakeFloat(type, Checked(type, eta * e1.Float) - Checked(type, factor * e2.Float)));
             };
 
             var determinant = Add(new WgslBuiltinFunction { Name = "determinant" }, O(WgslScalarSet.Float, "S", "MS"));
@@ -537,6 +551,21 @@ internal static partial class WgslBuiltins
         : ((WgslCompositeConst)a).Elements.Zip(((WgslCompositeConst)b).Elements, static (x, y) => (F(x), F(y)));
 
     /// <summary>Returns a value rounded to a float type, checking that it is representable (an intermediate result of a const-expression).</summary>
+    /// <summary>The dot product of two vectors, checking that every intermediate result is representable.</summary>
+    private static double CheckedDot(WgslConst a, WgslConst b)
+    {
+        var type = a.Type.ScalarType!;
+        var left = ((WgslCompositeConst)a).Elements;
+        var right = ((WgslCompositeConst)b).Elements;
+        double sum = 0;
+        for (var i = 0; i < left.Length; i++)
+        {
+            sum = Checked(type, sum + Checked(type, F(left[i]) * F(right[i])));
+        }
+
+        return sum;
+    }
+
     private static double Checked(WgslScalarType type, double value) => WgslConstEvaluator.MakeFloat(type, value).Float;
 
     /// <summary>The sum of the squares of the components of a vector, checking that every intermediate result is representable.</summary>

@@ -57,12 +57,15 @@ internal sealed partial class ShaderCompiler
                 return CompileBinary(WgslBinaryOperator.Divide, value, length, resultType!, shortCircuit: false);
             }
 
-            // A bitcast keeps the bits: f16 values are converted, except to the same type, which keeps the infinities and the NaNs
+            // A bitcast keeps the bits: the registers of the f16 values hold f32 values, which are repacked two by 32-bit word
             case "bitcast" when (!UsesHalf(call.Arguments[0].Type!) && !UsesHalf(resultType!)) || ValueType(call.Arguments[0].Type!).Equals(resultType):
             {
                 var value = CompileValue(call.Arguments[0]);
                 return value with { Type = resultType! };
             }
+
+            case "bitcast":
+                return CompileHalfBitcast(CompileValue(call.Arguments[0]), resultType!);
 
             case "atomicLoad" or "atomicStore" or "atomicAdd" or "atomicSub" or "atomicMax" or "atomicMin" or "atomicAnd" or "atomicOr" or "atomicXor" or "atomicExchange" or "atomicCompareExchangeWeak":
                 return CompileAtomic(name, call, resultType);
@@ -82,6 +85,49 @@ internal sealed partial class ShaderCompiler
             return CompileComponentWise(function, arguments, resultType);
 
         return CompileEvaluation(target, arguments);
+    }
+
+    /// <summary>
+    /// A bitcast from or to f16 values. The result keeps the infinities and the NaNs: the constant evaluator rejects them, but a
+    /// value that is not finite is an indeterminate value at runtime (https://gpuweb.github.io/gpuweb/wgsl/#bitcast-builtin).
+    /// </summary>
+    private ShaderValue CompileHalfBitcast(ShaderValue value, WgslType resultType)
+    {
+        var sourceIsHalf = UsesHalf(value.Type);
+        var targetIsHalf = UsesHalf(resultType);
+        var sourceCount = value.Type.ComponentCount;
+        var count = resultType.ComponentCount;
+        var register = _program.AddRegister(count);
+        return new ShaderValue(register, resultType, (execution, mask) =>
+        {
+            value.Run(execution, mask);
+            var lanes = execution.Lanes;
+            var source = execution.Registers[value.Register];
+            var result = execution.Registers[register];
+            Span<byte> bytes = stackalloc byte[16];
+            foreach (var lane in ShaderMask.Lanes(mask))
+            {
+                for (var c = 0; c < sourceCount; c++)
+                {
+                    var bits = source[(c * lanes) + lane];
+                    if (sourceIsHalf)
+                    {
+                        System.Buffers.Binary.BinaryPrimitives.WriteHalfLittleEndian(bytes[(c * 2)..], (Half)ShaderOperations.ToSingle(bits));
+                    }
+                    else
+                    {
+                        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes[(c * 4)..], bits);
+                    }
+                }
+
+                for (var c = 0; c < count; c++)
+                {
+                    result[(c * lanes) + lane] = targetIsHalf
+                        ? ShaderOperations.FromSingle((float)System.Buffers.Binary.BinaryPrimitives.ReadHalfLittleEndian(bytes[(c * 2)..]))
+                        : System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes[(c * 4)..]);
+                }
+            }
+        });
     }
 
     private static bool UsesHalf(WgslType type) => ValueType(type).ScalarType?.Kind == WgslScalarKind.F16;

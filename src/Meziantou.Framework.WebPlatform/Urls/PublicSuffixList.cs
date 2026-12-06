@@ -5,7 +5,7 @@ namespace Meziantou.Framework.WebPlatform.Urls;
 /// <summary>
 /// The Public Suffix List algorithm (https://github.com/publicsuffix/list/wiki/Format#formal-algorithm), used to obtain the
 /// public suffix (https://url.spec.whatwg.org/#host-public-suffix) and the registrable domain
-/// (https://url.spec.whatwg.org/#host-registrable-domain) of a host. The rules are generated from the list (tests/Meziantou.Framework.WebPlatform.SpecData/publicsuffix).
+/// (https://url.spec.whatwg.org/#host-registrable-domain) of a host. The rules are generated from the list (tests/Meziantou.Framework.WebPlatform.SpecData/publicsuffix) by tools/Meziantou.Framework.Uri.PublicSuffix.Generator, which also generates the rules of Meziantou.Framework.Uri.
 /// </summary>
 internal static partial class PublicSuffixList
 {
@@ -112,19 +112,55 @@ internal static partial class PublicSuffixList
 
         public static Rules Create()
         {
+            var normal = new HashSet<string>(StringComparer.Ordinal);
+            var wildcards = new HashSet<string>(StringComparer.Ordinal);
+            var exceptions = new HashSet<string>(StringComparer.Ordinal);
+
+            // The URL Standard uses the rules of both sections of the list
+            AddRules(IcannRules, normal, wildcards, exceptions);
+            AddRules(PrivateRules, normal, wildcards, exceptions);
             return new Rules
             {
-                Normal = Parse(NormalRules),
-                Wildcards = Parse(WildcardRules),
-                Exceptions = Parse(ExceptionRules),
+                Normal = normal.ToFrozenSet(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>(),
+                Wildcards = wildcards.ToFrozenSet(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>(),
+                Exceptions = exceptions.ToFrozenSet(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>(),
             };
         }
 
-        private static FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>> Parse(string data)
+        /// <summary>
+        /// Adds the rules of a section of the list, generated in the syntax of the list (<c>*.suffix</c> for a wildcard rule,
+        /// <c>!suffix</c> for an exception rule) and separated by a space or a line break.
+        /// </summary>
+        private static void AddRules(ReadOnlySpan<byte> rules, HashSet<string> normal, HashSet<string> wildcards, HashSet<string> exceptions)
         {
-            return data.Split([' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
-                .ToFrozenSet(StringComparer.Ordinal)
-                .GetAlternateLookup<ReadOnlySpan<char>>();
+            while (true)
+            {
+                var start = rules.IndexOfAnyExcept((byte)' ', (byte)'\r', (byte)'\n');
+                if (start < 0)
+                    return;
+
+                rules = rules[start..];
+                var length = rules.IndexOfAny((byte)' ', (byte)'\r', (byte)'\n');
+                if (length < 0)
+                {
+                    length = rules.Length;
+                }
+
+                var rule = rules[..length];
+                rules = rules[length..];
+                if (rule[0] is (byte)'!')
+                {
+                    exceptions.Add(Encoding.ASCII.GetString(rule[1..]));
+                }
+                else if (rule.StartsWith("*."u8))
+                {
+                    wildcards.Add(Encoding.ASCII.GetString(rule[2..]));
+                }
+                else
+                {
+                    normal.Add(Encoding.ASCII.GetString(rule));
+                }
+            }
         }
     }
 }

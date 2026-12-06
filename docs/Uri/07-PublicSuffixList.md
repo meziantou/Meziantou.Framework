@@ -8,7 +8,8 @@ name: `com`, `co.uk`, and services such as `github.io`. It tells which part of a
 it to scope cookies, or to decide whether two hosts are the same site.
 
 [PublicSuffixList](cref:Meziantou.Framework.PublicSuffixList) looks host names up in a snapshot of the list compiled into the assembly: it never accesses the
-network.
+network. The rules are loaded the first time a method is called, which takes a few milliseconds and keeps about 1.3 MB
+in memory.
 
 ## Decompose a host name
 

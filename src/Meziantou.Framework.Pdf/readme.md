@@ -19,11 +19,15 @@ A fully managed PDF library for .NET, written from ISO 32000-2 (PDF 2.0): read, 
   cross-reference streams); the file is streamed to the output through a bounded buffer; the output depends only on the
   document and the options, except the random keys and vectors of the encryption
 - **Conformance**: PDF/A-1 (b, a), PDF/A-2 (b, u, a), PDF/A-3 (b, u, a) and PDF/A-4 (4, 4e, 4f) output
-  (`PdfDocument.PdfAConformance`), the conversion of existing documents to PDF/A-2 and PDF/A-3 (b, u)
-  (`PdfDocument.ConvertToPdfA`: actions, appearances, substitute fonts, LZW, metadata), PDF/UA-1 and PDF/UA-2 (`PdfDocument.PdfUAConformance`), and Tagged PDF: a structure tree with a role map, alternate descriptions,
+  (`PdfDocument.PdfAConformance`), the conversion of existing documents to every level of PDF/A
+  (`PdfDocument.ConvertToPdfA`: actions, appearances, substitute fonts, LZW, metadata, and for PDF/A-1 the
+  transparency that changes nothing, layers, 16-bit images), PDF/UA-1 and PDF/UA-2 (`PdfDocument.PdfUAConformance`), and Tagged PDF: a structure tree with a role map, alternate descriptions,
   languages and artifacts (`PdfDocument.StructureTree`, `PdfContentBuilder.BeginStructureElement`); the documents are
   validated by veraPDF in the tests, and an inspector of the accessibility issues of existing documents
   (`PdfAccessibilityInspector`)
+- **Electronic invoices**: hybrid invoices of Factur-X 1.0, ZUGFeRD 2 and XRechnung, a PDF/A-3 document that carries
+  the XML of the invoice with its XMP description (`PdfDocument.AttachElectronicInvoice`), and the invoice of a
+  document, also of ZUGFeRD 1.0 and 2.0 and without metadata (`PdfDocument.GetElectronicInvoice`)
 - **Encryption**: the standard security handler, revisions 2 to 6 (RC4 with 40-bit and 128-bit keys, AES-128,
   AES-256), with crypt filters, for reading (`PdfReadOptions.Password`) and writing (`PdfDocument.Encryption`), and the
   public-key security handler for the RSA certificates of recipients (`PdfEncryptionRecipient`,
@@ -47,7 +51,8 @@ A fully managed PDF library for .NET, written from ISO 32000-2 (PDF 2.0): read, 
   scanned spreads split into pages (`PdfImposition`), a
   page as a form XObject, the page boxes and display coordinates, text extraction (`PdfPage.ExtractText`, with the
   right-to-left lines put in the order of the text by the Unicode Bidirectional Algorithm), positioned
-  text (`PdfPage.ExtractTextLayout`: lines, words and glyphs with their bounding boxes), the reading order of the
+  text (`PdfPage.ExtractTextLayout`: lines, words and glyphs with their bounding boxes), text search
+  (`PdfDocument.FindText`: strings and regular expressions, across words and lines, with the boxes of the matches), the reading order of the
   layout (`PdfTextReadingOrder.Layout`: columns and blocks found from the blank spaces of the page), ruled tables
   rebuilt from their rules and text (`PdfTableExtractor`, with a typed reason when it cannot), image extraction
   (`PdfPage.GetImages`), content drawn over or under the content of a page (`PdfContentPlacement`), text watermarks
@@ -55,7 +60,8 @@ A fully managed PDF library for .NET, written from ISO 32000-2 (PDF 2.0): read, 
   (`PdfDocument.AddHeaderFooter`, `PdfBates`), interactive forms created, read, filled and flattened (`PdfDocument.Form`), and their values exchanged as FDF
   and XFDF (`PdfFormData`), their scripts read (`PdfFormField.Actions`, `PdfInteractiveForm.CalculationOrder`,
   `PdfDocument.JavaScripts`; `Meziantou.Framework.Pdf.JavaScript` runs them), redaction
-  (`PdfPage.Redact`: the text, paths, image pixels and annotations of areas removed from the content, not hidden)
+  (`PdfPage.Redact`: the text, paths, image pixels and annotations of areas removed from the content, not hidden;
+  `PdfDocument.RedactText`: the occurrences of a text)
 - **Rendering** (`Meziantou.Framework.Pdf.Rendering`): the pages drawn to images on the canvas of
   `Meziantou.Framework.Imaging`: paths, clipping, optional content and annotation appearances; embedded TrueType, CFF,
   Type 1 and Type 3 fonts and substituted fonts; every color space and image filter; functions, the seven shading types
@@ -260,7 +266,8 @@ the conformance tests validate the documents the library writes with veraPDF.
 | PDF/A-1b, PDF/A-1a | PDF 1.4 | A 1.4 header and a cross-reference table, without object streams; an sRGB output intent of version 2; the `CIDSet` of the font subsets. No transparency (alpha, blend modes, soft masks, images with an alpha channel, transparency groups), no LZW or JPEG 2000 filter, no layers, no embedded files, no ICC profile of version 4 |
 | PDF/A-2b, -2u, -2a | PDF 1.7 | The embedded files are PDF/A-1 or PDF/A-2 documents |
 | PDF/A-3b, -3u, -3a | PDF 1.7 | The embedded files, of any format, have a MIME type and a relationship |
-| PDF/A-4, PDF/A-4e | PDF 2.0 | No document information dictionary; the embedded files are PDF/A-1, -2 or -4 documents |
+| PDF/A-4 | PDF 2.0 | No document information dictionary; the embedded files are PDF/A-1, -2 or -4 documents |
+| PDF/A-4e | PDF 2.0 | PDF/A-4 with 3D and rich media content, and embedded files of any format |
 | PDF/A-4f | PDF 2.0 | PDF/A-4 with at least one embedded file, of any format |
 
 <!-- ref:../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_PdfA;format=md-fenced-code-block;dedent=true -->
@@ -272,6 +279,32 @@ document.Information.Title = "Archived";
 document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Office", font, 24, 60, 700);
 
 // The save adds the sRGB output intent and the PDF/A identification of the XMP metadata
+var pdf = document.ToByteArray();
+```
+<!-- endref -->
+
+### Electronic invoices
+
+`PdfDocument.AttachElectronicInvoice` makes a hybrid electronic invoice of Factur-X 1.0, ZUGFeRD 2.1 and later, or
+XRechnung: it embeds the XML of the invoice (the library does not build it) as `factur-x.xml` (`xrechnung.xml` for
+XRechnung), associated with the document, describes it in the XMP metadata (the `fx` schema and its PDF/A extension
+schema), and sets PDF/A-3 (b, unless the document claims another PDF/A-3 level). `PdfDocument.GetElectronicInvoice`
+returns the invoice of a document, or `null`.
+
+<!-- ref:../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_AttachElectronicInvoice;format=md-fenced-code-block;dedent=true -->
+```csharp
+var font = PdfFont.Load(fontData);
+var document = new PdfDocument();
+document.Information.Title = "Invoice 2026-001";
+document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Invoice 2026-001", font, 18, 60, 760);
+
+// Embeds factur-x.xml, describes it in the XMP metadata, and saves the document as PDF/A-3b
+document.AttachElectronicInvoice(invoiceXml, PdfElectronicInvoiceProfile.EN16931, new PdfElectronicInvoiceOptions
+{
+    Description = "Factur-X invoice",
+    ModificationDate = new DateTimeOffset(2026, 10, 29, 8, 0, 0, TimeSpan.Zero),
+});
+
 var pdf = document.ToByteArray();
 ```
 <!-- endref -->
@@ -604,12 +637,28 @@ var signed = await PdfSigner.SignAsync(document, options, XunitCancellationToken
 ```
 <!-- endref -->
 
+Several time stamp authorities can be given (`FallbackTimestampAuthorities`), asked in order when one fails;
+`ContinueWithoutTimestamp` signs without time stamp when none answers, and `PdfSigner.SignWithResultAsync` reports which
+authority stamped the signature. Document time stamps have the same options.
+
+### Sign with a key outside the process
+
+A key of a cloud key management service, of a hardware security module or of a remote signing service signs through a
+`PdfExternalSigner` given with the certificate (`new PdfSignatureOptions(certificate, externalSigner)`): it receives
+the data to sign and its digest, and returns the signature value (RSA PKCS #1 v1.5 or PSS, or ECDSA in the IEEE P1363
+format or DER encoded), which the library checks with the public key of the certificate. For a signature value that
+comes later, `PdfSigner.PrepareSignature` returns the data to sign and a state that can be stored
+(`PdfPreparedSignature.Export`), and `PdfSigner.CompleteSignatureAsync` writes the signature value and its time stamp.
+
 ### Trust
 
 `PdfSignatureVerifier` checks that the document was not modified and that the signature matches the certificate it
-embeds; it does not decide whether the signer is trusted. Build the chain of `PdfSignatureInfo.Certificate` with
-`X509Chain`, with the trust anchors and the revocation policy of the application, and check `CoversWholeDocument`:
-a signature that does not cover the whole file was followed by incremental updates, which `Modifications` lists.
+embeds (`IsValid`), and reports the PAdES level of each signature (`Level`) and its weak algorithms
+(`WeakAlgorithms`). With `PdfSignatureVerificationOptions`, it also builds the chain of the signer to the trusted roots
+at the time of the time stamp of the signature, and checks the revocation of its certificates offline with the OCSP
+responses and the revocation lists of the document (`IsTrusted`, `ChainStatus`, `RevocationStatus`). Check
+`CoversWholeDocument` too: a signature that does not cover the whole file was followed by incremental updates, which
+`Modifications` lists.
 
 ## Errors and limits
 

@@ -19,7 +19,7 @@ the XML documentation and `readme.md` consistent in the same change.
   repository are `Meziantou.Framework.Imaging` (the image codecs and the ICC profiles), `Meziantou.Framework.Fonts`
   (the fonts to embed: the reader, the shaper and the subsetter `FontSubsetter`, the AFM metrics of the standard fonts)
   and `Meziantou.Framework.Unicode` (the line breaking and the hyphenation of the content builder, the normalization of
-  the passwords).
+  the passwords, the decomposition of the characters of the text search, so that it does not depend on ICU).
   The library uses their public API only, so it depends on them with normal (minimum) versions: never give it access to
   their internals again (`InternalsVisibleTo`); make a type public in Fonts or
   Imaging, or compile its source into this library, instead.
@@ -38,7 +38,9 @@ the XML documentation and `readme.md` consistent in the same change.
   font subsets; PDF/UA-2 puts the PDF 2.0 standard types in the PDF 2.0 namespace and needs structure destinations).
   `PdfAConformance` is a published enum: new levels are appended, never inserted. Embedded files
   (`Navigation/PdfEmbeddedFile*.cs`) write the name tree as one flat sorted node and associate the document files with
-  the catalog (`/AF`). The
+  the catalog (`/AF`). The electronic invoices (`PdfDocument.ElectronicInvoice.cs`, Factur-X 1.0 / ZUGFeRD 2) embed
+  the XML and write the `fx` properties with their PDF/A extension schema when the invoice is attached
+  (`XmpPacketWriter` replaces the extension schemas of the same namespace); the save keeps them. The
   structure tree keeps its parent tree in objects as the content is tagged (`/StructParents` of the pages,
   `/StructParent` of the annotations) and writes it as one flat number tree. `ConformanceInteropTests` validates the
   documents with the veraPDF of the Meziantou.Prebuilt release: the rules they are known to fail are listed in
@@ -191,8 +193,8 @@ Measured with `benchmarks/Meziantou.Framework.Pdf.Benchmarks`; each kept an outp
 
 Signs and verifies the signatures of documents, with `System.Security.Cryptography.Pkcs`.
 
-- **Clean room**: write the code from ISO 32000-2, ETSI EN 319 142-1 (PAdES), RFC 5652 (CMS), RFC 5035 (ESS) and
-  RFC 3161. Apache PDFBox and Poppler are test oracles only.
+- **Clean room**: write the code from ISO 32000-2, ETSI EN 319 142-1 (PAdES), RFC 5652 (CMS), RFC 5035 (ESS),
+  RFC 3161, RFC 5280 (certificates and revocation lists) and RFC 6960 (OCSP). Apache PDFBox and Poppler are test oracles only.
 - The signature is appended as an incremental update: the bytes of the file it is added to never change, so that the
   earlier signatures stay valid. The byte ranges and the signature are written in place of placeholders of fixed
   widths; the writer does not encrypt the `/Contents` of a signature dictionary.
@@ -201,6 +203,12 @@ Signs and verifies the signatures of documents, with `System.Security.Cryptograp
 - The CMS signed data is encoded and checked by `CmsSignature`, not by `SignedCms`, so that the digest of the file is
   computed range by range without a copy of the file; `SignedCms` decodes the signatures and checks the algorithms
   `CmsSignature` does not know, and the signatures without signed attributes, with a copy of the signed bytes.
+- The signature values computed outside the process (`PdfExternalSigner`, `PdfPreparedSignature`) are checked with the
+  public key of the certificate before they are written (an ECDSA value in the IEEE P1363 format is converted to DER).
+  The space reserved for a signature is computed from the largest signature value of the key, without signing.
+- The trust checks (`SignatureTrustEvaluator`) build the chains with `X509Chain` without revocation, and check the
+  revocation with the OCSP responses (RFC 6960, `OcspResponseData`) and the revocation lists (RFC 5280,
+  `CertificateRevocationListData`) the document embeds, whose readers the `pdf-revocation-data` fuzz target covers.
 - The verifier reads a signature dictionary from the revision the signature covers (a prefix of the file opened as a
   document), and `PdfModificationAnalyzer` compares that revision with the document to list and classify the changes
   made after it, for the DocMDP and FieldMDP permissions.

@@ -25,9 +25,15 @@ internal sealed class TestTimestampAuthority : HttpMessageHandler
 
     public int RequestCount { get; private set; }
 
+    /// <summary>Gets the addresses that answer with an HTTP error.</summary>
+    public HashSet<Uri> FailingAuthorities { get; } = [];
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         RequestCount++;
+        if (FailingAuthorities.Contains(request.RequestUri!))
+            return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+
         var body = await request.Content!.ReadAsByteArrayAsync(cancellationToken);
         if (!Rfc3161TimestampRequest.TryDecode(body, out var timestampRequest, out _))
             return new HttpResponseMessage(HttpStatusCode.BadRequest);

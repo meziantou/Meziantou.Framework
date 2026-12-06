@@ -1,6 +1,6 @@
 ---
 title: Digital signatures
-description: Sign a document with a certificate (PAdES B-B to B-LTA), certify it or lock fields, show the signature, and verify the signatures and the changes made after them.
+description: Sign a document with a certificate or a key outside the process (PAdES B-B to B-LTA), certify it or lock fields, show the signature, and verify the signatures, their trust and the changes made after them.
 ---
 
 A signature proves that the signed bytes of a document did not change since it was signed, and binds them to the
@@ -32,7 +32,9 @@ var isValid = signature.IsValid && signature.CoversWholeDocument;
   at the offset of its cross-reference entry, or a stream whose `/Length` goes past the end of the file. A later update
   could add an object that the reader takes in place of the signed one, without changing its cross-reference entry.
 - The certificate must have its private key (RSA or ECDSA): `X509CertificateLoader.LoadPkcs12FromFile` loads one from
-  a `.pfx` file. Encrypted documents are signed with their keys.
+  a `.pfx` file. A key the process does not hold (a cloud key management service, a hardware security module, a remote
+  signing service) signs through an external signer or in two steps: see
+  [Sign with a key outside the process](#sign-with-a-key-outside-the-process). Encrypted documents are signed with their keys.
 
 | [PdfSignatureOptions](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions) | Default | Sets |
 | --- | --- | --- |
@@ -45,6 +47,7 @@ var isValid = signature.IsValid && signature.CoversWholeDocument;
 | [Appearance](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.Appearance) | Invisible | The page and the rectangle of a visible signature, and its drawing or the options of the default layout |
 | [Certification](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.Certification), [FieldLock](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.FieldLock) | none | The changes a certification signature allows, and the fields the signature locks |
 | [TimestampAuthority](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.TimestampAuthority), [HttpClient](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.HttpClient) | none | The time stamp authority of a B-T signature, and the client to call it |
+| [FallbackTimestampAuthorities](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.FallbackTimestampAuthorities), [ContinueWithoutTimestamp](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.ContinueWithoutTimestamp) | none, `false` | The authorities asked when the previous ones fail, and whether to sign without time stamp when all fail |
 | [ReservedSize](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.ReservedSize) | Computed | The bytes reserved for the signature in the file |
 
 ## Time stamp a signature
@@ -65,6 +68,107 @@ var signed = await PdfSigner.SignAsync(document, options, XunitCancellationToken
 <!-- endref -->
 
 [SignAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.SignAsync) throws `HttpRequestException` when the authority cannot be reached.
+
+### Several time stamp authorities
+
+A time stamp authority can be down. [FallbackTimestampAuthorities](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.FallbackTimestampAuthorities) lists the authorities asked, in order,
+when the previous one cannot be reached, answers with an error, times out or gives a response that is not valid. With
+[ContinueWithoutTimestamp](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.ContinueWithoutTimestamp), the document is signed without time stamp (PAdES B-B) when none answers.
+[SignWithResultAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.SignWithResultAsync) tells which authority stamped the signature and why the others failed:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_TimestampFailover;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The authorities are asked in order; when none answers, the signature is made without time stamp (PAdES B-B)
+var options = new PdfSignatureOptions(certificate)
+{
+    TimestampAuthority = new Uri("http://timestamp1.example.com/"),
+    FallbackTimestampAuthorities = { new Uri("http://timestamp2.example.com/") },
+    ContinueWithoutTimestamp = true,
+    HttpClient = httpClient,
+};
+var result = await PdfSigner.SignWithResultAsync(document, options, XunitCancellationToken);
+
+// TimestampAuthority is the authority that stamped the signature, TimestampFailures the errors of the others
+var isTimestamped = result.IsTimestamped;
+var signed = result.File;
+```
+<!-- endref -->
+
+- Without [ContinueWithoutTimestamp](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.ContinueWithoutTimestamp), the signature fails when no authority answers: with the
+  exception of the authority when there is one, or an `AggregateException` of the errors of each.
+- A signature without time stamp can be time stamped later by a document time stamp (see
+  [Long-term validation](#long-term-validation)), which makes it B-T.
+- [PdfTimestampOptions](cref:Meziantou.Framework.Pdf.Signing.PdfTimestampOptions) has the same options for the document time stamps;
+  [TimestampWithResultAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.TimestampWithResultAsync) returns the file without document time stamp when none answers and
+  [ContinueWithoutTimestamp](cref:Meziantou.Framework.Pdf.Signing.PdfTimestampOptions.ContinueWithoutTimestamp) is set.
+
+## Sign with a key outside the process
+
+The private key of a signer is often in a cloud key management service, a hardware security module or a remote
+signing service. Give the certificate of the signer, without its private key, and an
+[PdfExternalSigner](cref:Meziantou.Framework.Pdf.Signing.PdfExternalSigner) that computes the signature value:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_ExternalSigner;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The private key stays in a key management service: the library gives the digest to sign, the service returns the signature value
+var externalSigner = PdfExternalSigner.Create((request, cancellationToken) =>
+{
+    // Such as the Sign operation of a cloud key management service, with request.Hash and request.SignatureAlgorithm
+    var signatureValue = key.SignHash(request.Hash.ToArray(), request.HashAlgorithm, request.RsaSignaturePadding!);
+    return ValueTask.FromResult(signatureValue);
+});
+
+// The certificate has no private key
+var options = new PdfSignatureOptions(certificate, externalSigner) { Reason = "I approve this contract" };
+var signed = await PdfSigner.SignAsync(document, options, XunitCancellationToken);
+```
+<!-- endref -->
+
+- The signer receives a [PdfSignatureRequest](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRequest): the data to sign ([Data](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRequest.Data), the signed attributes of the CMS
+  signature), its digest ([Hash](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRequest.Hash)), the digest algorithm and the [SignatureAlgorithm](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRequest.SignatureAlgorithm):
+  RSA with PKCS #1 v1.5 padding, RSA with PSS padding ([RsaSignaturePadding](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.RsaSignaturePadding) set to `RSASignaturePadding.Pss`: MGF1
+  with the digest algorithm and a salt of the length of the digest), or ECDSA. Sign the data for a service that hashes
+  it, or the digest for a service that signs a digest: the hash is the bare digest, not a PKCS #1 `DigestInfo`.
+- An ECDSA signature value can be in the IEEE P1363 format (`r` and `s` concatenated, as `ECDsa.SignHash` and most
+  key vaults return it) or DER encoded: the library converts it to the DER encoding CMS needs.
+- The library checks the signature value with the public key of the certificate before it writes it, and throws a
+  `CryptographicException` when it is not valid (a wrong key, padding or digest), instead of writing an invalid signature.
+- `Sign` calls the external signer synchronously: use `SignAsync` when it does I/O.
+
+### Sign in two steps
+
+When the signature value comes later, or from another process (a signing service that asks the signer for an
+approval), [PdfSigner.PrepareSignature](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.PrepareSignature) writes the file with the space reserved for the signature and returns the data to
+sign; [PdfSigner.CompleteSignatureAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.CompleteSignatureAsync) writes the signature value, with the time stamp when the options of the
+preparation give a time stamp authority:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_PrepareAndComplete;format=md-fenced-code-block;dedent=true -->
+```csharp
+// 1. Prepare the file and the data to sign, and keep the state until the signature value comes back
+var prepared = PdfSigner.PrepareSignature(document, new PdfSignatureOptions(certificate)
+{
+    TimestampAuthority = new Uri("http://timestamp.example.com/"),
+});
+var hashToSign = prepared.Request.Hash.ToArray();
+var state = prepared.Export();
+
+// 2. The signing service signs the digest, possibly after the approval of the signer
+var signatureValue = key.SignHash(hashToSign);
+
+// 3. Complete the signature, later or in another process: the time stamp is requested now
+var restored = PdfPreparedSignature.Import(state);
+var result = await PdfSigner.CompleteSignatureAsync(restored, signatureValue, httpClient, XunitCancellationToken);
+var signed = result.File;
+```
+<!-- endref -->
+
+- [Export](cref:Meziantou.Framework.Pdf.Signing.PdfPreparedSignature.Export) gives the state of the prepared signature (the file, the certificates, the algorithms and the time
+  stamp authorities) as bytes to store until the signature value comes back, and [Import](cref:Meziantou.Framework.Pdf.Signing.PdfPreparedSignature.Import) reads them back. The
+  `HttpClient` of the options is not part of the state: pass one to [CompleteSignatureAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.CompleteSignatureAsync).
+- The time stamp is requested when the signature is completed: it stamps the signature value, which does not exist
+  before.
+- [CompleteSignature](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.CompleteSignature) completes a signature without time stamp synchronously. A prepared signature can be
+  completed again, for instance after a signature value that was not valid.
 
 ## Show the signature on a page
 
@@ -195,8 +299,9 @@ var withValidationData = await PdfSigner.AddValidationDataAsync(PdfDocument.Open
 ## Verify the signatures
 
 [PdfSignatureVerifier.Verify](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerifier.Verify) finds the signatures of a file and checks each of them: the bytes it covers are those that
-were signed, the cryptographic signature matches the certificate it embeds, and its time stamp is valid. It does not
-decide whether the signer is trusted: build the chain of the certificate with the trust anchors and the revocation
+were signed, the cryptographic signature matches the certificate it embeds, and its time stamp is valid. Without
+verification options, it does not decide whether the signer is trusted: check the trust with
+[PdfSignatureVerificationOptions](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions) ([Check the trust](#check-the-trust)), or build the chain of the certificate with the
 policy of the application. Pass [PdfReadOptions](cref:Meziantou.Framework.Pdf.PdfReadOptions) with the password to verify an encrypted document.
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_Verify;format=md-fenced-code-block;dedent=true -->
@@ -235,6 +340,9 @@ public static bool IsSignedByTrustedSigner(byte[] file, X509Certificate2 trusted
 | [SigningTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.SigningTime), [TimestampTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.TimestampTime) | The time the signer claims, and the time a time stamp proves |
 | [Reason](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.Reason), `Location`, [ContactInfo](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.ContactInfo), [SignerName](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.SignerName), [FieldName](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.FieldName) | The information of the signature |
 | [SubFilter](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.SubFilter), [IsDocumentTimestamp](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsDocumentTimestamp) | The format: `ETSI.CAdES.detached`, `adbe.pkcs7.detached`, `adbe.pkcs7.sha1`, or `ETSI.RFC3161` for a document time stamp |
+| [Level](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.Level) | The PAdES baseline level the signature reaches: B-B, B-T, B-LT, B-LTA, or `None` for the other formats, the document time stamps and the signatures that are not valid |
+| [WeakAlgorithms](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.WeakAlgorithms), [HasWeakAlgorithms](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.HasWeakAlgorithms) | The weak algorithms of the signature and of its time stamps: MD5 and SHA-1 digests, RSA keys of fewer than 2048 bits, elliptic curve keys of fewer than 256 bits |
+| [IsTrusted](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsTrusted), [ChainStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.ChainStatus), [RevocationStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.RevocationStatus), [IsTimestampTrusted](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsTimestampTrusted), [ValidationTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.ValidationTime) | The trust of the signer and of the time stamp authority, with [PdfSignatureVerificationOptions](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions) only (see [Check the trust](#check-the-trust)) |
 | [Error](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.Error) | Why the signature could not be checked |
 
 - The information of a signature (its name, reason, time and format) is read from the revision it signs: a later
@@ -265,3 +373,46 @@ public static bool IsSignedByTrustedSigner(byte[] file, X509Certificate2 trusted
 
 The signatures of other tools are verified as well, in the formats above, with or without signed attributes, and RSA
 signatures with PKCS #1 v1.5 or PSS padding.
+
+### Check the trust
+
+With [PdfSignatureVerificationOptions](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions), [Verify](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerifier.Verify) also builds the chain of the certificate of each signer to the
+trusted roots, and checks the revocation of its certificates:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_VerifyTrust;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The chains are built to the trusted roots at the time of the time stamp, and the revocation of their
+// certificates is checked offline with the OCSP responses and the revocation lists of the document
+var verificationOptions = new PdfSignatureVerificationOptions();
+verificationOptions.TrustedRoots.Add(trustedRoot);
+verificationOptions.TrustedRoots.Add(timestampRoot);
+var signature = PdfSignatureVerifier.Verify(file, options: null, verificationOptions).Single();
+var isTrusted = signature.IsValid && signature.IsTrusted == true && signature.RevocationStatus == PdfRevocationStatus.Good;
+```
+<!-- endref -->
+
+| [PdfSignatureVerificationOptions](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions) | Default | Sets |
+| --- | --- | --- |
+| [TrustedRoots](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustedRoots) | Empty | The trusted root certificates |
+| [TrustMode](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustMode) | `CustomRootTrust` | `CustomRootTrust` trusts the roots of [TrustedRoots](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustedRoots) only, `System` the roots of the system |
+| [ExtraCertificates](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.ExtraCertificates) | Empty | Intermediate certificates the document does not embed |
+| [CheckRevocationOnline](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.CheckRevocationOnline) | `false` | Checks online, with the system, the revocation of the certificates the data of the document does not cover, and downloads the missing certificates |
+| [VerificationTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.VerificationTime) | Now | The time the signatures without a trusted time stamp are checked at |
+
+- The chain of a signer is built from the certificates the signature embeds, those of the document security store and
+  those of the options. It is checked at the time of the time stamp of the signature when the time stamp is valid and
+  its authority is trusted ([IsTimestampTrusted](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsTimestampTrusted)), so that a signature stays valid after its certificate expires, and at
+  [VerificationTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.VerificationTime) otherwise. A document time stamp is checked at its own time.
+  [ValidationTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.ValidationTime) tells which time was used. Add the roots of the time stamp authorities to
+  [TrustedRoots](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustedRoots) too.
+- The revocation is checked offline by default, with the OCSP responses and the revocation lists of the document security
+  store and of the `adbe-revocationInfoArchival` attribute of the signature: a response or a list counts when its
+  signature is valid (an OCSP response signed by the issuer of the certificate or by a responder it delegated), and when
+  it was issued after the validation time or is valid until after it. [RevocationStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.RevocationStatus) is `Revoked` when a
+  certificate of the chain is revoked at the validation time, `Good` when every certificate but the root is covered, and
+  `Unknown` otherwise.
+- [IsTrusted](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsTrusted) is `true` when the chain is built to a trusted root without error ([ChainStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.ChainStatus) is `NoError`)
+  and no certificate of the chain is revoked. It does not require revocation evidence, and says nothing about the
+  signature itself: check [IsValid](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsValid) too, and [RevocationStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.RevocationStatus) when the application requires
+  evidence of the revocation status.
+- [IsValid](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsValid) does not depend on the trust: it means the same with and without verification options.

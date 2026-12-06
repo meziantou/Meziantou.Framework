@@ -32,6 +32,12 @@ description: What the library does not do, so that you can plan around it.
   ([Read the columns in order](05-ReadingAndModifying/03-ExtractingText.md#read-the-columns-in-order)) finds the columns
   from the blank spaces of the page: it reads them from left to right, and keeps the order of the content for the text
   written vertically.
+- The text search ([Search a document](05-ReadingAndModifying/03-ExtractingText.md#search-a-document)) ignores the case
+  with the simple case mapping of Unicode, not the rules of a language ("ß" does not match "SS"), and ignores the
+  diacritics by removing the nonspacing marks of the canonical
+  decomposition, not with a linguistic comparison. A match does not span two pages, and a compound word cut at its
+  hyphen at the end of a line is joined without its hyphen unless
+  [JoinHyphenatedWords](cref:Meziantou.Framework.Pdf.PdfTextSearchOptions.JoinHyphenatedWords) is `false`.
 - The library reports the permissions of an encrypted document, but does not enforce them.
 - The folders of a portfolio are read, not created, and the files are not associated with their folder. The actions
   without a class of their own (threads, sounds, movies, renditions, transitions, 3D views, rich media) are read as
@@ -54,17 +60,29 @@ description: What the library does not do, so that you can plan around it.
   the other rules of the level: validate the documents with veraPDF.
 - A visible signature is a new signature field: an existing signature field that is not signed yet keeps its widget,
   and the library does not draw an appearance for it.
-- The verification of a signature does not decide whether the signer is trusted: the application builds the certificate
-  chain.
+- The trust checks of the verification ([Check the trust](07-Security/04-DigitalSignatures.md#check-the-trust)) build
+  the certificate chains with the platform and check the revocation with the OCSP responses and the full revocation
+  lists of the document: the delta and indirect revocation lists, the distribution points of a list, the revocation of
+  the OCSP responders, the key usages of the certificates and the signature policies are not checked. Without
+  [CheckRevocationOnline](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.CheckRevocationOnline), nothing is downloaded; online, the system checks the revocation at the current time.
+- The PAdES level of a signature is computed from the structure of the document: B-LT needs the chains and the
+  revocation evidence of the signer and of the time stamp authority of the signature in the document security store,
+  whether or not the evidence is valid; B-LTA needs a valid document time stamp that covers such a store.
+- A key outside the process ([Sign with a key outside the process](07-Security/04-DigitalSignatures.md#sign-with-a-key-outside-the-process))
+  signs with RSA and the PKCS #1 v1.5 or PSS padding (a salt of the length of the digest), or with ECDSA. DSA and EdDSA
+  keys are not supported, here or with a private key.
 - The writer encrypts the embedded files with the method of the other streams.
 - A linearized file cannot be encrypted, has no object streams, and its objects are serialized twice above 64 MB. It has no
   thumbnail hint table: the thumbnails of the pages, if any, are counted with the objects of their pages.
 
 ## Converting to PDF/A
 
-- [ConvertToPdfA](cref:Meziantou.Framework.Pdf.PdfDocument.ConvertToPdfA) converts to PDF/A-2 and PDF/A-3, levels b and u, and level a for a document
-  that is tagged ([AutoTag](cref:Meziantou.Framework.Pdf.PdfDocument.AutoTag) tags one, from a guess of its layout). It does not convert to PDF/A-1, which
-  has no transparency, or to PDF/A-4.
+- [ConvertToPdfA](cref:Meziantou.Framework.Pdf.PdfDocument.ConvertToPdfA) converts to PDF/A-1, PDF/A-2 and PDF/A-3, levels b and u, level a for a document
+  that is tagged ([AutoTag](cref:Meziantou.Framework.Pdf.PdfDocument.AutoTag) tags one, from a guess of its layout), and to PDF/A-4, PDF/A-4e and PDF/A-4f.
+- It does not flatten transparency: a document whose pages show transparency (opacity, blend modes, soft masks) cannot
+  be converted to PDF/A-1, nor one whose hidden layers would show, whose images are JPEG 2000, or whose font subsets
+  lack the `CharSet` or `CIDSet` PDF/A-1 needs. Convert these to PDF/A-2 or later: see
+  [Converting to PDF/A-1](08-AccessibilityAndArchiving/04-ConvertingToPdfA.md#converting-to-pdfa-1).
 - [AutoTag](cref:Meziantou.Framework.Pdf.PdfDocument.AutoTag) puts a text operator in one element, does not reorder the content, and finds the tables from their
   rules only: see [Tagging existing documents](08-AccessibilityAndArchiving/06-AutoTagging.md#limits).
 - It embeds substitutes for the Latin standard fonts only, and has no CMYK profile: see
@@ -79,6 +97,9 @@ description: What the library does not do, so that you can plan around it.
   sRGB.
 - A form, an image or a content stream that something else than the redacted placement uses keeps its content, which is in the
   saved file: see [Shared resources](07-Security/05-Redaction.md#shared-resources).
+- The redaction of text ([Redact text](07-Security/05-Redaction.md#redact-text)) uses rectangles: for text that is neither
+  horizontal nor vertical, they can reach the glyphs next to a match, which are removed too. A glyph whose outline
+  reaches into the box of a match is removed with it.
 
 ## Rendering
 

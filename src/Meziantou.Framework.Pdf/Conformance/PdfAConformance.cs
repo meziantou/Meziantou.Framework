@@ -34,7 +34,7 @@ public enum PdfAConformance
     /// <summary>PDF/A-1a: PDF/A-1b, and the document is tagged and every glyph maps to Unicode.</summary>
     PdfA1A,
 
-    /// <summary>PDF/A-4e (ISO 19005-4): PDF/A-4 for engineering documents, which can have 3D and rich media content.</summary>
+    /// <summary>PDF/A-4e (ISO 19005-4): PDF/A-4 for engineering documents, which can have 3D and rich media content, and embedded files of any format.</summary>
     PdfA4E,
 
     /// <summary>PDF/A-4f (ISO 19005-4): PDF/A-4 with one or more embedded files of any format (<see cref="PdfDocument.EmbeddedFiles"/>).</summary>

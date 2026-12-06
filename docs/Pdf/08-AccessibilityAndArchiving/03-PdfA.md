@@ -31,15 +31,16 @@ A save that changes nothing in the metadata leaves its stream unchanged, so an i
 
 Besides the rules of each level in the table below, the save refuses a document that:
 
-- has actions that the level does not allow: Launch, Sound, Movie, ResetForm, ImportData, Hide, Rendition, Trans,
-  SetOCGState and GoTo3DView; JavaScript before PDF/A-4; the named actions other than NextPage, PrevPage, FirstPage and
-  LastPage. The actions of the document, of the pages, of the annotations, of the outline and of the form are checked.
+- has actions that the level does not allow: Launch, Sound, Movie, ResetForm, ImportData, Hide, Rendition, Trans;
+  SetOCGState and GoTo3DView, except in PDF/A-4e; JavaScript before PDF/A-4; the named actions other than NextPage,
+  PrevPage, FirstPage and LastPage. The actions of the document, of the pages, of the annotations, of the outline and of the form are checked.
 - has additional actions (`/AA`) on the document, the pages or the fields (PDF/A-4: on the annotations, only those of
   the cursor and the focus), or an action on a widget.
 - has an annotation without appearance (from PDF/A-2; the links, the popups and the annotations without size need none),
   or with an appearance other than the normal one.
 - has an annotation of a type that the level does not allow: Sound, Screen, Movie, and the types that are not standard;
-  3D and RichMedia, except in PDF/A-4e; Polygon, PolyLine, Caret, FileAttachment, Watermark and Redact in PDF/A-1.
+  3D and RichMedia, except in PDF/A-4e; Polygon, PolyLine, Caret, Watermark and Redact in PDF/A-1; FileAttachment in
+  PDF/A-1, PDF/A-4 and PDF/A-4e.
 - asks the viewer to generate the appearances of the form (`NeedAppearances`), or has a dynamic form (`XFA`,
   `NeedsRendering`, from PDF/A-2).
 - has a stream, or an inline image, encoded with `LZWDecode`, or whose data is in an external file. The streams of the
@@ -77,7 +78,8 @@ The part (1 to 4) is the version of PDF/A; the letter the level of conformance:
 | PDF/A-1b, PDF/A-1a | PDF 1.4 | A 1.4 header and a cross-reference table, without object streams; an sRGB output intent of version 2. No transparency (opacity, blend modes, soft masks, images with an alpha channel, transparency groups), no LZW or JPEG 2000 compression, no layers, no embedded files, no ICC profile of version 4 |
 | PDF/A-2b, -2u, -2a | PDF 1.7 | The embedded files are PDF/A-1 or PDF/A-2 documents |
 | PDF/A-3b, -3u, -3a | PDF 1.7 | The embedded files, of any format, have a MIME type and a relationship |
-| PDF/A-4, PDF/A-4e | PDF 2.0 | No document information dictionary; the embedded files are PDF/A-1, -2 or -4 documents |
+| PDF/A-4 | PDF 2.0 | No document information dictionary; the embedded files are PDF/A-1, -2 or -4 documents |
+| PDF/A-4e | PDF 2.0 | PDF/A-4 with 3D and rich media content, and embedded files of any format |
 | PDF/A-4f | PDF 2.0 | PDF/A-4 with at least one embedded file, of any format |
 
 PDF/A-2 suits most documents: it allows transparency and compression, which PDF/A-1 does not. Choose PDF/A-1 only when
@@ -110,4 +112,4 @@ var pdf = document.ToByteArray();
 
 [Alternative](cref:Meziantou.Framework.Pdf.PdfAssociatedFileRelationship.Alternative) says that the file is another representation of the content; [Data](cref:Meziantou.Framework.Pdf.PdfAssociatedFileRelationship.Data) (the data the content was made
 from), [Source](cref:Meziantou.Framework.Pdf.PdfAssociatedFileRelationship.Source) and [Supplement](cref:Meziantou.Framework.Pdf.PdfAssociatedFileRelationship.Supplement) are the other relationships. A standard of electronic invoices names the file and the
-relationship it requires.
+relationship it requires: for Factur-X, ZUGFeRD and XRechnung, see [Electronic invoices](07-ElectronicInvoices.md).

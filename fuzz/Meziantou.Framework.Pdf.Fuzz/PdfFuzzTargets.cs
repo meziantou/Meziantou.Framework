@@ -43,6 +43,14 @@ public static partial class PdfFuzzTargets
         "/OCProperties", "/OC", "/OCGs", "/D", "/OFF", "/BDC", "/EMC", "/Length", "/Filter", "/FlateDecode",
     ];
 
+    private static readonly string[] PdfAConversionTokens =
+    [
+        .. PdfTokens,
+        "/Group", "/S /Transparency", "/SMask", "/BM", "/Normal", "/Multiply", "/ca", "/CA", "/BitsPerComponent 16", "/Width", "/Height",
+        "/OCMD", "/P /AllOff", "/BaseState", "/ON", "/EmbeddedFiles", "/EF", "/Filespec", "/FileAttachment", "/Requirements", "/PresSteps",
+        "/CIDSet", "/CharSet", "/Version", "/ICCBased", "/JPXDecode", "/LZWDecode",
+    ];
+
     private static readonly string[] AppearanceTokens =
     [
         "<body>", "</body>", "<p>", "</p>", "<b>", "</b>", "<i>", "</i>", "<span style=\"", "</span>", "<br/>", "<div>", "</div>",
@@ -166,9 +174,12 @@ public static partial class PdfFuzzTargets
         new("pdf-page-labels", PageLabels) { Seeds = GetPageLabelSeeds },
         new("pdf-remove-page", RemovePage) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
         new("pdf-pdfa-conversion", PdfAConversion) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
+        new("pdf-pdfa-conversion-levels", PdfAConversionLevels) { Seeds = GetPdfAConversionLevelSeeds, Dictionary = PdfAConversionTokens },
         new("pdf-pdfa-output-profile", PdfAOutputProfile) { Seeds = GetOutputProfileSeeds, Dictionary = ["acsp", "prtr", "mntr", "RGB ", "CMYK", "GRAY", "XYZ ", "Lab ", "A2B0", "kTRC"] },
         new("pdf-image-samples", ImageSamples) { Seeds = GetImageSamplesSeeds, Dictionary = ImageTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         .. DocumentTargets,
+        .. TextSearchTargets,
+        .. SigningTargets,
     ];
 
     /// <summary>
@@ -1232,6 +1243,111 @@ public static partial class PdfFuzzTargets
         FuzzAssert.True(data.Length > 132 && System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data) == data.Length && data.Slice(36, 4).SequenceEqual("acsp"u8), "An output profile that is not complete is accepted");
         FuzzAssert.Equal(1, PdfDocument.Open(document.ToByteArray()).Catalog.Get<PdfArray>(PdfName.Create("OutputIntents"))?.Count, "The document does not have one output intent");
     }
+
+    /// <summary>
+    /// The input is a PDF file, converted to PDF/A-1b, PDF/A-4, PDF/A-4e and PDF/A-4f: the conformance is set only when
+    /// the conversion succeeds, and a converted document is saved and read back with the version of PDF of its part,
+    /// without the document information (PDF/A-4), and without optional content or embedded files (PDF/A-1).
+    /// </summary>
+    private static void PdfAConversionLevels(ReadOnlySpan<byte> data)
+    {
+        var file = data.ToArray();
+        foreach (var level in new[] { PdfAConformance.PdfA1B, PdfAConformance.PdfA4, PdfAConformance.PdfA4E, PdfAConformance.PdfA4F })
+        {
+            try
+            {
+                var document = PdfDocument.Open(file, ReadOptions);
+                var result = document.ConvertToPdfA(level);
+                FuzzAssert.Equal(result.Succeeded, document.PdfAConformance == level, "The conformance is not the result of the conversion");
+                if (!result.Succeeded)
+                    continue;
+
+                var read = PdfDocument.Open(document.ToByteArray(), ReadOptions);
+                if (level == PdfAConformance.PdfA1B)
+                {
+                    FuzzAssert.Equal(PdfVersion.Pdf14, read.Version, "A PDF/A-1 document is not a PDF 1.4 document");
+                    FuzzAssert.False(read.Catalog.ContainsKey(PdfName.Create("OCProperties")), "A PDF/A-1 document has optional content");
+                    FuzzAssert.Equal(0, read.EmbeddedFiles.Count, "A PDF/A-1 document has embedded files");
+                }
+                else
+                {
+                    FuzzAssert.Equal(PdfVersion.Pdf20, read.Version, "A PDF/A-4 document is not a PDF 2.0 document");
+                    FuzzAssert.True(read.Trailer[PdfNames.Info] is null, "A PDF/A-4 document has a document information dictionary");
+                }
+            }
+            catch (PdfException)
+            {
+            }
+            catch (InvalidOperationException ex) when (ex.Message.StartsWith("No object number", StringComparison.Ordinal))
+            {
+                // The file uses the highest object numbers: no object can be added
+            }
+        }
+    }
+
+    /// <summary>The PDF files of the seeds, and the documents of the tests of the conversion to PDF/A-1 and PDF/A-4.</summary>
+    private static IEnumerable<FuzzSeed> GetPdfAConversionLevelSeeds()
+    {
+        foreach (var seed in GetSeeds(".pdf"))
+        {
+            yield return seed;
+        }
+
+        yield return new FuzzSeed("transparency-without-effect", CreatePdfASeed(
+            "q /GS0 gs 10 0 0 10 0 0 cm /Im0 Do Q",
+            "<< /ExtGState << /GS0 << /ca 1 /CA 1 /BM [/Normal /Multiply] /SMask /None >> >> /XObject << /Im0 5 0 R >> >>",
+            pageEntries: "/Group << /S /Transparency /CS /DeviceRGB >>",
+            catalogEntries: "",
+            PdfASeedStream("\u00124Vx\u009A¼", "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 16 /SMask 6 0 R"),
+            PdfASeedStream("àê", "/Type /XObject /Subtype /Image /Width 3 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 1")));
+        yield return new FuzzSeed("transparency", CreatePdfASeed("q /GS0 gs 0 0 10 10 re f Q", "<< /ExtGState << /GS0 << /ca 0.5 /BM /Multiply >> >> >>", pageEntries: "/Group << /S /Transparency >>", catalogEntries: ""));
+        yield return new FuzzSeed("optional-content", CreatePdfASeed(
+            "/OC /L0 BDC 0 0 10 10 re f EMC /Fm Do",
+            "<< /Properties << /L0 5 0 R >> /XObject << /Fm 6 0 R >> >>",
+            pageEntries: "",
+            catalogEntries: "/OCProperties << /OCGs [5 0 R] /D << /OFF [5 0 R] >> >>",
+            "<< /Type /OCG /Name (Layer) >>",
+            PdfASeedStream("", "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /OC 7 0 R"),
+            "<< /Type /OCMD /OCGs [5 0 R] /P /AllOff >>"));
+        yield return new FuzzSeed("actions-and-files", CreatePdfASeed(
+            "",
+            "<< >>",
+            pageEntries: "/Annots [5 0 R 6 0 R] /PresSteps << >> /AA << /O << /S /JavaScript /JS (1) >> >>",
+            catalogEntries: "/Version /1.7 /AA << /WC << /S /JavaScript /JS (1) >> >> /Requirements [] /Names << /EmbeddedFiles << /Names [(data.csv) 7 0 R] >> >>",
+            "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /F 4 /AA << /E << /S /JavaScript /JS (1) >> /PO << /S /JavaScript /JS (2) >> /X << /S /Launch /F (a.exe) >> >> >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [20 20 36 40] /FS 7 0 R >>",
+            "<< /Type /Filespec /F (data.csv) /EF << /F 8 0 R >> >>",
+            PdfASeedStream("a,b", "/Type /EmbeddedFile")));
+        yield return new FuzzSeed("font-subset", CreatePdfASeed(
+            "BT /F1 12 Tf 10 10 Td <0001> Tj ET",
+            "<< /Font << /F1 5 0 R >> >>",
+            pageEntries: "",
+            catalogEntries: "",
+            "<< /Type /Font /Subtype /Type0 /BaseFont /ABCDEF+Noto /Encoding /Identity-H /DescendantFonts [6 0 R] >>",
+            "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /ABCDEF+Noto /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 7 0 R /CIDToGIDMap /Identity >>",
+            "<< /Type /FontDescriptor /FontName /ABCDEF+Noto /Flags 4 /FontBBox [0 0 1000 1000] /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 8 0 R >>",
+            PdfASeedStream("", "")));
+    }
+
+    /// <summary>Writes a document of one page whose objects are numbered from 5, without cross-reference table: the reader rebuilds it.</summary>
+    private static byte[] CreatePdfASeed(string content, string resources, string pageEntries, string catalogEntries, params string[] objects)
+    {
+        var builder = new StringBuilder("%PDF-1.7\n");
+        builder.Append("1 0 obj\n<< /Type /Catalog /Pages 2 0 R ").Append(catalogEntries).Append(" >>\nendobj\n");
+        builder.Append("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+        builder.Append("3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources ").Append(resources).Append(" /Contents 4 0 R ").Append(pageEntries).Append(" >>\nendobj\n");
+        builder.Append("4 0 obj\n").Append(PdfASeedStream(content, "")).Append("\nendobj\n");
+        for (var i = 0; i < objects.Length; i++)
+        {
+            builder.Append((5 + i).ToString(CultureInfo.InvariantCulture)).Append(" 0 obj\n").Append(objects[i]).Append("\nendobj\n");
+        }
+
+        builder.Append("trailer\n<< /Root 1 0 R >>\n%%EOF\n");
+        return Encoding.Latin1.GetBytes(builder.ToString());
+    }
+
+    /// <summary>Writes a stream object whose characters are the bytes of the data.</summary>
+    private static string PdfASeedStream(string data, string entries) => "<< " + entries + " /Length " + data.Length.ToString(CultureInfo.InvariantCulture) + " >>\nstream\n" + data + "\nendstream";
 
     private static IEnumerable<FuzzSeed> GetOutputProfileSeeds()
     {

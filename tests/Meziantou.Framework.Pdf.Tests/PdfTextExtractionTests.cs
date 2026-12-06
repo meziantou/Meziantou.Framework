@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering.Fonts;
 using Meziantou.Framework.Pdf.Text;
@@ -962,5 +963,251 @@ public sealed class PdfTextExtractionTests
 
         Assert.True(result.Succeeded, result.Message);
         Assert.Equal([["a", "b"], ["c", "d"]], result.Table.Rows);
+    }
+
+    private static PdfPage CreateSearchPage(Action<PdfContentBuilder> draw, int rotation = 0)
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+        page.Rotation = rotation;
+        draw(page.CreateContentBuilder());
+        return PdfDocument.Open(document.ToByteArray()).Pages[0];
+    }
+
+    [Fact]
+    public void FindText_SpansSeveralFonts()
+    {
+        var page = CreateSearchPage(builder => builder
+            .BeginText()
+            .MoveTextPosition(72, 720)
+            .SetFont(PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 12)
+            .ShowText("Hello ")
+            .SetFont(PdfFont.GetStandardFont(PdfStandardFont.TimesBold), 14)
+            .ShowText("World")
+            .SetFont(PdfFont.GetStandardFont(PdfStandardFont.Courier), 10)
+            .ShowText(" again")
+            .EndText());
+
+        var match = Assert.Single(page.FindText("lo Wor"));
+
+        Assert.Equal("lo Wor", match.Text);
+        Assert.Equal(0, match.PageIndex);
+        Assert.Equal(["l", "o", " ", "W", "o", "r"], match.Glyphs.Select(glyph => glyph.Text));
+        Assert.Equal(["Helvetica", "Helvetica", "Helvetica", "Times-Bold", "Times-Bold", "Times-Bold"], match.Glyphs.Select(glyph => glyph.FontName));
+        var bounds = Assert.Single(match.Bounds);
+        Assert.Equal(match.Glyphs[0].Bounds.Left, bounds.Left, 6.0);
+        Assert.Equal(match.Glyphs[^1].Bounds.Right, bounds.Right, 6.0);
+        Assert.Equal(match.Glyphs[^1].Bounds.Top, bounds.Top, 6.0);
+        AssertQuadrilateral(bounds, Assert.Single(match.Quadrilaterals));
+        Assert.Single(page.FindText("World again"));
+    }
+
+    [Fact]
+    public void FindText_SpansTwoLines()
+    {
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var page = CreateSearchPage(builder => builder
+            .DrawText("The quick brown", font, 12, 72, 720)
+            .DrawText("fox jumps", font, 12, 72, 706));
+
+        var match = Assert.Single(page.FindText("brown fox"));
+
+        Assert.Equal("brown fox", match.Text);
+        Assert.HasCount(2, match.Bounds);
+        Assert.HasCount(2, match.Quadrilaterals);
+        Assert.Equal(720 - 2.4, match.Bounds[0].Bottom, 6.0);
+        Assert.Equal(706 - 2.4, match.Bounds[1].Bottom, 6.0);
+        Assert.Equal(72, match.Bounds[1].Left, 6.0);
+        Assert.Equal(page.FindText("fox").Single().Bounds[0].Right, match.Bounds[1].Right, 6.0);
+
+        // The line break is a space, whatever the white space of the string
+        Assert.Single(page.FindText("brown\n  fox"));
+        Assert.Empty(page.FindText("brownfox"));
+    }
+
+    [Fact]
+    public void FindText_JoinsHyphenatedWords()
+    {
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var page = CreateSearchPage(builder => builder
+            .DrawText("An exam-", font, 12, 72, 720)
+            .DrawText("ple of text", font, 12, 72, 706));
+
+        var match = Assert.Single(page.FindText("example"));
+
+        Assert.Equal("example", match.Text);
+        Assert.Equal(["e", "x", "a", "m", "-", "p", "l", "e"], match.Glyphs.Select(glyph => glyph.Text));
+        Assert.HasCount(2, match.Bounds);
+        Assert.Empty(page.FindText("exam- ple"));
+
+        var options = new PdfTextSearchOptions { JoinHyphenatedWords = false };
+        Assert.Empty(page.FindText("example", options));
+        Assert.Single(page.FindText("exam- ple", options));
+    }
+
+    [Fact]
+    public void FindText_IgnoresTheCase()
+    {
+        var page = CreateSearchPage(builder => builder.DrawText("Hello HELLO hello h\u00C9llo", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 12, 72, 720));
+
+        Assert.Equal(["hello"], page.FindText("hello").Select(match => match.Text));
+        Assert.Equal(["Hello", "HELLO", "hello"], page.FindText("hello", new PdfTextSearchOptions { IgnoreCase = true }).Select(match => match.Text));
+        Assert.Equal(["h\u00C9llo"], page.FindText("H\u00E9LLO", new PdfTextSearchOptions { IgnoreCase = true }).Select(match => match.Text));
+        Assert.Equal(["Hello", "HELLO", "hello", "hEllo"], page.FindText("hello", new PdfTextSearchOptions { IgnoreCase = true, IgnoreDiacritics = true }).Select(match => match.Text));
+    }
+
+    [Fact]
+    public void FindText_IgnoresTheDiacritics()
+    {
+        var page = CreateSearchPage(builder => builder.DrawText("R\u00E9sum\u00E9 and resume", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 12, 72, 720));
+
+        Assert.Equal(["resume"], page.FindText("resume").Select(match => match.Text));
+        Assert.Equal(["R\u00E9sum\u00E9"], page.FindText("R\u00E9sum\u00E9").Select(match => match.Text));
+        var matches = page.FindText("r\u00E9sume", new PdfTextSearchOptions { IgnoreDiacritics = true, IgnoreCase = true }).ToList();
+        Assert.Equal(["Resume", "resume"], matches.Select(match => match.Text));
+        Assert.Equal(["R", "\u00E9", "s", "u", "m", "\u00E9"], matches[0].Glyphs.Select(glyph => glyph.Text));
+    }
+
+    [Fact]
+    public void FindText_WholeWord()
+    {
+        var page = CreateSearchPage(builder => builder.DrawText("cat concatenate cat_2 cat.", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 12, 72, 720));
+
+        Assert.HasCount(4, page.FindText("cat").ToList());
+        var matches = page.FindText("cat", new PdfTextSearchOptions { WholeWord = true }).ToList();
+        Assert.HasCount(2, matches);
+        Assert.Equal(72, matches[0].Bounds[0].Left, 6.0);
+    }
+
+    [Fact]
+    public void FindText_NoMatch()
+    {
+        var page = CreateSearchPage(builder => builder.DrawText("Nothing to see", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 12, 72, 720));
+
+        Assert.Empty(page.FindText("secret"));
+        Assert.Empty(page.FindText(""));
+        Assert.Empty(page.FindText(new Regex("[0-9]+", RegexOptions.None, TimeSpan.FromSeconds(1))));
+        Assert.Empty(page.FindText(new Regex("x*", RegexOptions.None, TimeSpan.FromSeconds(1))));
+        Assert.Throws<ArgumentNullException>(() => page.FindText((string)null!));
+        Assert.Throws<ArgumentNullException>(() => page.FindText((Regex)null!));
+    }
+
+    [Fact]
+    public void FindText_RegexGroups()
+    {
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var page = CreateSearchPage(builder => builder
+            .DrawText("Name: John Smith, Phone: 555-1234", font, 12, 72, 720)
+            .DrawText("Phone: 555-9876", font, 12, 72, 700));
+        var pattern = new Regex(@"Phone: (?<number>\d{3}-\d{4})", RegexOptions.None, TimeSpan.FromSeconds(1));
+
+        var matches = page.FindText(pattern).ToList();
+
+        Assert.Equal(["Phone: 555-1234", "Phone: 555-9876"], matches.Select(match => match.Text));
+        Assert.Equal("555-1234", matches[0].RegexMatch!.Groups["number"].Value);
+        var number = matches[0].GetGroup("number")!;
+        Assert.Equal("555-1234", number.Text);
+        Assert.Equal(["5", "5", "5", "-", "1", "2", "3", "4"], number.Glyphs.Select(glyph => glyph.Text));
+        Assert.True(number.Bounds[0].Left > matches[0].Bounds[0].Left);
+        Assert.Equal(matches[0].Bounds[0].Right, number.Bounds[0].Right, 6.0);
+        Assert.Equal("555-9876", matches[1].GetGroup(1)!.Text);
+        Assert.Null(matches[0].GetGroup(2));
+        Assert.Null(matches[0].GetGroup("missing"));
+        Assert.Null(page.FindText("Phone").First().GetGroup(0));
+    }
+
+    [Fact]
+    public void FindText_RotatedText()
+    {
+        var page = CreateSearchPage(builder => builder
+            .SaveGraphicsState()
+            .Translate(100, 100)
+            .Rotate(30)
+            .DrawText("A rotated secret line", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 20, 0, 0)
+            .RestoreGraphicsState());
+
+        var match = Assert.Single(page.FindText("secret"));
+        var quadrilateral = Assert.Single(match.Quadrilaterals);
+        var glyphs = match.Glyphs;
+
+        // The bottom side is parallel to the baseline and as long as the advances of the glyphs
+        var dx = quadrilateral.BottomRight.X - quadrilateral.BottomLeft.X;
+        var dy = quadrilateral.BottomRight.Y - quadrilateral.BottomLeft.Y;
+        Assert.Equal(30, glyphs[0].Angle, 0.0001);
+        Assert.Equal(glyphs[0].Angle, Math.Atan2(dy, dx) * 180 / Math.PI, 0.0001);
+        var advance = Math.Sqrt(Math.Pow(glyphs[^1].End.X - glyphs[0].Origin.X, 2) + Math.Pow(glyphs[^1].End.Y - glyphs[0].Origin.Y, 2));
+        Assert.Equal(advance, Math.Sqrt((dx * dx) + (dy * dy)), 0.0001);
+        var height = Math.Sqrt(Math.Pow(quadrilateral.TopLeft.X - quadrilateral.BottomLeft.X, 2) + Math.Pow(quadrilateral.TopLeft.Y - quadrilateral.BottomLeft.Y, 2));
+        Assert.Equal(20, height, 0.0001);
+
+        // The corner at the start of the descent is the origin of the first glyph moved down by the descent (0.2 of the font size)
+        var (sin, cos) = Math.SinCos(Math.PI / 6);
+        Assert.Equal(glyphs[0].Origin.X + (4 * sin), quadrilateral.BottomLeft.X, 0.0001);
+        Assert.Equal(glyphs[0].Origin.Y - (4 * cos), quadrilateral.BottomLeft.Y, 0.0001);
+        Assert.Equal(match.Bounds[0].Left, quadrilateral.Bounds.Left, 0.0001);
+        Assert.Equal(match.Bounds[0].Top, quadrilateral.Bounds.Top, 0.0001);
+    }
+
+    [Fact]
+    public void FindText_RotatedPage()
+    {
+        // The coordinates are those of the page before its rotation
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var page = CreateSearchPage(builder => builder.DrawText("Turned page", font, 12, 72, 720), rotation: 90);
+        var vertical = CreateSearchPage(builder => builder.SaveGraphicsState().Transform(new PdfMatrix(0, 1, -1, 0, 300, 300)).DrawText("Upward text", font, 12, 0, 0).RestoreGraphicsState());
+
+        var match = Assert.Single(page.FindText("page"));
+        Assert.Equal(90, page.Rotation);
+        Assert.Equal(717.6, match.Bounds[0].Bottom, 0.000001);
+        AssertQuadrilateral(match.Bounds[0], match.Quadrilaterals[0]);
+
+        var upward = Assert.Single(vertical.FindText("text"));
+        Assert.Equal(90, upward.Glyphs[0].Angle, 0.000001);
+        AssertQuadrilateral(upward.Bounds[0], upward.Quadrilaterals[0]);
+        Assert.True(upward.Bounds[0].Height > upward.Bounds[0].Width);
+    }
+
+    [Fact]
+    public void FindText_ExpandsTheLigatures()
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>")
+            .Add(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding << /Differences [1 /fi] >> >>")
+            .Add(5, HandWrittenPdf.Stream("BT /F1 12 Tf 72 720 Td (of\\001ce) Tj ET"));
+        var page = PdfDocument.Open(file.ToArray()).Pages[0];
+
+        var match = Assert.Single(page.FindText("ffi"));
+
+        Assert.Equal(["f", "fi"], match.Glyphs.Select(glyph => glyph.Text));
+        Assert.Empty(page.FindText("ffi", new PdfTextSearchOptions { ExpandLigatures = false }));
+    }
+
+    [Fact]
+    public void FindText_InTheDocument()
+    {
+        var document = new PdfDocument();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Revenue grew", font, 12, 50, 800);
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Nothing here", font, 12, 50, 800);
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("revenue by region, revenue", font, 12, 50, 800);
+
+        var matches = document.FindText("revenue", new PdfTextSearchOptions { IgnoreCase = true }).ToList();
+
+        Assert.Equal([0, 2, 2], matches.Select(match => match.PageIndex));
+        Assert.Same(document.Pages[2], matches[1].Page);
+        Assert.Equal(["Revenue", "revenue", "revenue"], matches.Select(match => match.Text));
+        Assert.Equal([2], document.FindText(new Regex("region", RegexOptions.None, TimeSpan.FromSeconds(1))).Select(match => match.PageIndex));
+        Assert.Equal(2, document.Pages[2].FindText("revenue").First().PageIndex);
+    }
+
+    private static void AssertQuadrilateral(PdfRectangle expected, PdfQuadrilateral quadrilateral)
+    {
+        var bounds = quadrilateral.Bounds;
+        Assert.Equal(expected.Left, bounds.Left, 0.000001);
+        Assert.Equal(expected.Bottom, bounds.Bottom, 0.000001);
+        Assert.Equal(expected.Right, bounds.Right, 0.000001);
+        Assert.Equal(expected.Top, bounds.Top, 0.000001);
     }
 }

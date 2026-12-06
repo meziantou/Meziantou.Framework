@@ -37,7 +37,7 @@ public static class PdfSigner
     public static byte[] Sign(PdfDocument document, PdfSignatureOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (options.TimestampAuthority is not null)
+        if (options.GetTimestampAuthorities().Count > 0)
             throw new ArgumentException("A time stamp is requested from a server: use SignAsync", nameof(options));
 
         return SignAsync(document, options, CancellationToken.None).GetAwaiter().GetResult();
@@ -48,22 +48,145 @@ public static class PdfSigner
     /// <param name="options">The options.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns>The signed file.</returns>
-    /// <exception cref="ArgumentException">The certificate has no private key, or the field name is used by a field that is not an unsigned signature field.</exception>
+    /// <exception cref="ArgumentException">The certificate has no private key and the options have no external signer, or the field name is used by a field that is not an unsigned signature field.</exception>
     /// <exception cref="InvalidOperationException">
     /// The document has no pages, its certification does not allow another signature (<see cref="PdfCertificationLevel.NoChanges"/>),
     /// or a certification signature is requested and the document is already signed.
     /// </exception>
     /// <exception cref="HttpRequestException">The time stamp authority could not be reached.</exception>
-    /// <exception cref="CryptographicException">The signature or the time stamp could not be computed.</exception>
+    /// <exception cref="AggregateException">Several time stamp authorities are set, and none gave a time stamp: the errors of each.</exception>
+    /// <exception cref="CryptographicException">The signature or the time stamp could not be computed, or the signature value of the external signer is not valid.</exception>
     public static async Task<byte[]> SignAsync(PdfDocument document, PdfSignatureOptions options, CancellationToken cancellationToken = default)
+    {
+        var result = await SignWithResultAsync(document, options, cancellationToken).ConfigureAwait(false);
+        return result.File;
+    }
+
+    /// <summary>
+    /// Signs a document, with the time stamp of the first time stamp authority of the options that gives one (PAdES B-T),
+    /// and reports which one did and the errors of the others.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="options">The options.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>The signed file, and the time stamp authorities that gave a time stamp or failed.</returns>
+    /// <exception cref="ArgumentException">The certificate has no private key and the options have no external signer, or the field name is used by a field that is not an unsigned signature field.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The document has no pages, its certification does not allow another signature (<see cref="PdfCertificationLevel.NoChanges"/>),
+    /// or a certification signature is requested and the document is already signed.
+    /// </exception>
+    /// <exception cref="HttpRequestException">The time stamp authority could not be reached, and <see cref="PdfSignatureOptions.ContinueWithoutTimestamp"/> is not set.</exception>
+    /// <exception cref="AggregateException">Several time stamp authorities are set, none gave a time stamp, and <see cref="PdfSignatureOptions.ContinueWithoutTimestamp"/> is not set: the errors of each.</exception>
+    /// <exception cref="CryptographicException">The signature or the time stamp could not be computed, or the signature value of the external signer is not valid.</exception>
+    public static async Task<PdfSignatureResult> SignWithResultAsync(PdfDocument document, PdfSignatureOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(options);
-        if (!options.Certificate.HasPrivateKey)
-            throw new ArgumentException("The certificate has no private key", nameof(options));
+        if (options.ExternalSigner is null && !options.Certificate.HasPrivateKey)
+            throw new ArgumentException("The certificate has no private key, and the options have no external signer", nameof(options));
 
+        var prepared = Prepare(document, options);
+        var request = prepared.Request;
+        byte[] signature;
+        if (options.ExternalSigner is { } externalSigner)
+        {
+            var value = await externalSigner.SignAsync(request, cancellationToken).ConfigureAwait(false);
+            signature = CmsSignature.NormalizeSignatureValue(request, value);
+        }
+        else
+        {
+            signature = CmsSignature.SignWithPrivateKey(request, nameof(options));
+        }
+
+        return await CompleteAsync(prepared, signature, options.HttpClient, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Prepares the signature of a document whose signature value is computed later or elsewhere: the file with the
+    /// signature field and the space reserved for the signature, and the data to sign. Complete it with
+    /// <see cref="CompleteSignatureAsync"/>. The certificate does not need its private key; the external signer of the
+    /// options is not used.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="options">The options: the certificate, the information of the signature and the time stamp authorities, which the completion asks.</param>
+    /// <returns>The prepared signature: <see cref="PdfPreparedSignature.Request"/> is the data to sign, and <see cref="PdfPreparedSignature.Export"/> the state to keep until the completion.</returns>
+    /// <exception cref="ArgumentException">The key of the certificate is not an RSA or an ECDSA key, the digest algorithm is not supported, or the field name is used by a field that is not an unsigned signature field.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The document has no pages, its certification does not allow another signature (<see cref="PdfCertificationLevel.NoChanges"/>),
+    /// or a certification signature is requested and the document is already signed.
+    /// </exception>
+    public static PdfPreparedSignature PrepareSignature(PdfDocument document, PdfSignatureOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(options);
+        return Prepare(document, options);
+    }
+
+    /// <summary>Completes a prepared signature without time stamp (PAdES B-B) with the signature value of its data.</summary>
+    /// <param name="prepared">The prepared signature.</param>
+    /// <param name="signatureValue">The signature value of <see cref="PdfSignatureRequest.Data"/>: RSA, or ECDSA in the IEEE P1363 format or DER encoded.</param>
+    /// <returns>The signed file.</returns>
+    /// <exception cref="ArgumentException">The prepared signature has time stamp authorities: use <see cref="CompleteSignatureAsync"/>.</exception>
+    /// <exception cref="CryptographicException">The signature value is not a valid signature of the data for the certificate.</exception>
+    /// <exception cref="InvalidOperationException">The signature is larger than the space reserved for it.</exception>
+    public static byte[] CompleteSignature(PdfPreparedSignature prepared, ReadOnlySpan<byte> signatureValue)
+    {
+        ArgumentNullException.ThrowIfNull(prepared);
+        if (prepared.TimestampAuthorities.Count > 0)
+            throw new ArgumentException("A time stamp is requested from a server: use CompleteSignatureAsync", nameof(prepared));
+
+        var signature = CmsSignature.NormalizeSignatureValue(prepared.Request, signatureValue);
+        return CompleteAsync(prepared, signature, httpClient: null, CancellationToken.None).GetAwaiter().GetResult().File;
+    }
+
+    /// <summary>
+    /// Completes a prepared signature with the signature value of its data, and the time stamp of the first time stamp
+    /// authority of the prepared signature that gives one (PAdES B-T).
+    /// </summary>
+    /// <param name="prepared">The prepared signature.</param>
+    /// <param name="signatureValue">The signature value of <see cref="PdfSignatureRequest.Data"/>: RSA, or ECDSA in the IEEE P1363 format or DER encoded.</param>
+    /// <param name="httpClient">The client the time stamp requests are sent with; <see langword="null"/> for the client of the options of the preparation, or a client of the library.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>The signed file, and the time stamp authorities that gave a time stamp or failed.</returns>
+    /// <exception cref="CryptographicException">The signature value is not a valid signature of the data for the certificate, or the time stamp could not be computed.</exception>
+    /// <exception cref="InvalidOperationException">The signature is larger than the space reserved for it.</exception>
+    /// <exception cref="HttpRequestException">The time stamp authority could not be reached, and the prepared signature does not continue without time stamp.</exception>
+    /// <exception cref="AggregateException">Several time stamp authorities are set, none gave a time stamp, and the prepared signature does not continue without time stamp: the errors of each.</exception>
+    public static Task<PdfSignatureResult> CompleteSignatureAsync(PdfPreparedSignature prepared, ReadOnlyMemory<byte> signatureValue, HttpClient? httpClient = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(prepared);
+        var signature = CmsSignature.NormalizeSignatureValue(prepared.Request, signatureValue.Span);
+        return CompleteAsync(prepared, signature, httpClient ?? prepared.HttpClient, cancellationToken);
+    }
+
+    /// <summary>The signed data of the signature value, with its time stamp, written in the space reserved in the file.</summary>
+    private static async Task<PdfSignatureResult> CompleteAsync(PdfPreparedSignature prepared, byte[] signature, HttpClient? httpClient, CancellationToken cancellationToken)
+    {
+        // PAdES B-T: the time stamp of the signature value (ETSI EN 319 122-1, 5.3)
+        byte[]? timestamp = null;
+        Uri? authority = null;
+        IReadOnlyList<PdfTimestampFailure> failures = [];
+        if (prepared.TimestampAuthorities.Count > 0)
+        {
+            (timestamp, authority, failures) = await CmsSignature.RequestTimestampAsync(httpClient, prepared.TimestampAuthorities, prepared.ContinueWithoutTimestamp, SHA256.HashData(signature), HashAlgorithmName.SHA256, cancellationToken).ConfigureAwait(false);
+        }
+
+        var request = prepared.Request;
+        var contents = CmsSignature.Encode(request.Certificate, prepared.Certificates, request.HashAlgorithm, request.SignatureAlgorithm, prepared.SignedAttributes, signature, timestamp);
+        var file = prepared.CopyFile();
+        WriteContents(file, prepared.ContentsStart, contents, prepared.ReservedSize, nameof(PdfSignatureOptions.ReservedSize));
+        return new PdfSignatureResult(file, authority, failures);
+    }
+
+    private static PdfPreparedSignature Prepare(PdfDocument document, PdfSignatureOptions options)
+    {
         if (options.Certification is { } certification && !Enum.IsDefined(certification))
             throw new ArgumentException("The certification level is not valid", nameof(options));
+
+        CmsSignature.GetOid(options.HashAlgorithm);
+        var signatureAlgorithm = CmsSignature.GetSignatureAlgorithm(options.Certificate, options.RsaSignaturePadding, nameof(options));
+        var timestampAuthorities = options.GetTimestampAuthorities();
+        var certificates = options.Certificates.Select(certificate => certificate.RawData).ToList();
 
         var (basisLength, signed) = OpenBasis(document);
 
@@ -74,18 +197,14 @@ public static class PdfSigner
         if (options.Certification is not null && PdfSignatureFields.GetFields(signed).Exists(field => field.Type == "Sig" && field.Field.GetResolved(PdfSignatureFields.ValueName) is PdfDictionary))
             throw new InvalidOperationException("A certification signature is the first signature of a document, and the document is already signed");
 
-        // The size of the signature: a signature of the same certificates, and room for a time stamp
+        // The size of the signature: a signature of the same certificates with the largest signature value of the key, and room for a time stamp
         var reserved = options.ReservedSize;
         if (reserved == 0)
         {
-            var sampleOptions = new PdfSignatureOptions(options.Certificate) { HashAlgorithm = options.HashAlgorithm, RsaSignaturePadding = options.RsaSignaturePadding };
-            sampleOptions.Certificates.AddRange(options.Certificates);
-            var sample = await CmsSignature.CreateAsync(new byte[64], sampleOptions, cancellationToken).ConfigureAwait(false);
-            reserved = sample.Length + 2048 + (options.TimestampAuthority is null ? 0 : DefaultTimestampReservedSize);
-        }
-        else
-        {
-            CmsSignature.GetOid(options.HashAlgorithm);
+            var sampleAttributes = CmsSignature.EncodeSignedAttributes(new byte[64], options.Certificate);
+            var sampleSignature = new byte[CmsSignature.GetMaxSignatureLength(options.Certificate, signatureAlgorithm)];
+            var sample = CmsSignature.Encode(options.Certificate, certificates, options.HashAlgorithm, signatureAlgorithm, sampleAttributes, sampleSignature, timestamp: null);
+            reserved = sample.Length + 2048 + (timestampAuthorities.Count == 0 ? 0 : DefaultTimestampReservedSize);
         }
 
         var signature = CreateSignatureDictionary("Sig", "ETSI.CAdES.detached", reserved);
@@ -133,11 +252,8 @@ public static class PdfSigner
         }
 
         var file = SaveUpdate(signed, basisLength, reserved);
-        var (contentsStart, contentsEnd) = FillByteRange(file, basisLength, reserved);
-        var digest = CmsSignature.Hash(options.HashAlgorithm, file.AsSpan(0, contentsStart), file.AsSpan(contentsEnd));
-        var contents = await CmsSignature.CreateAsync(digest, options, cancellationToken).ConfigureAwait(false);
-        WriteContents(file, contentsStart, contents, reserved, nameof(PdfSignatureOptions.ReservedSize));
-        return file;
+        var (contentsStart, _) = FillByteRange(file, basisLength, reserved);
+        return new PdfPreparedSignature(file, contentsStart, reserved, options.Certificate, certificates, options.HashAlgorithm, signatureAlgorithm, timestampAuthorities, options.ContinueWithoutTimestamp, options.HttpClient);
     }
 
     /// <summary>
@@ -151,8 +267,29 @@ public static class PdfSigner
     /// <exception cref="ArgumentException">The field name is used by a field that is not an unsigned signature field, or the digest algorithm is not supported.</exception>
     /// <exception cref="InvalidOperationException">The document has no pages, or the reserved size is too small for the time stamp token.</exception>
     /// <exception cref="HttpRequestException">The time stamp authority could not be reached.</exception>
+    /// <exception cref="AggregateException">Several time stamp authorities are set, and none gave a time stamp: the errors of each.</exception>
     /// <exception cref="CryptographicException">The response of the time stamp authority is not valid.</exception>
     public static async Task<byte[]> TimestampAsync(PdfDocument document, PdfTimestampOptions options, CancellationToken cancellationToken = default)
+    {
+        var result = await TimestampWithResultAsync(document, options, cancellationToken).ConfigureAwait(false);
+        return result.File;
+    }
+
+    /// <summary>
+    /// Adds a document time stamp (ISO 32000-2, 12.8.5) from the first time stamp authority of the options that gives one,
+    /// and reports which one did and the errors of the others. With <see cref="PdfTimestampOptions.ContinueWithoutTimestamp"/>,
+    /// the file is returned without document time stamp when none does.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="options">The options.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>The time-stamped file, and the time stamp authorities that gave the time stamp or failed.</returns>
+    /// <exception cref="ArgumentException">The field name is used by a field that is not an unsigned signature field, or the digest algorithm is not supported.</exception>
+    /// <exception cref="InvalidOperationException">The document has no pages, or the reserved size is too small for the time stamp token.</exception>
+    /// <exception cref="HttpRequestException">The time stamp authority could not be reached, and <see cref="PdfTimestampOptions.ContinueWithoutTimestamp"/> is not set.</exception>
+    /// <exception cref="AggregateException">Several time stamp authorities are set, none gave a time stamp, and <see cref="PdfTimestampOptions.ContinueWithoutTimestamp"/> is not set: the errors of each.</exception>
+    /// <exception cref="CryptographicException">The response of the time stamp authority is not valid, and <see cref="PdfTimestampOptions.ContinueWithoutTimestamp"/> is not set.</exception>
+    public static async Task<PdfSignatureResult> TimestampWithResultAsync(PdfDocument document, PdfTimestampOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(options);
@@ -166,9 +303,15 @@ public static class PdfSigner
         var file = SaveUpdate(signed, basisLength, reserved);
         var (contentsStart, contentsEnd) = FillByteRange(file, basisLength, reserved);
         var digest = CmsSignature.Hash(options.HashAlgorithm, file.AsSpan(0, contentsStart), file.AsSpan(contentsEnd));
-        var token = await CmsSignature.RequestTimestampAsync(options.HttpClient, options.TimestampAuthority, digest, options.HashAlgorithm, cancellationToken).ConfigureAwait(false);
+        var (token, authority, failures) = await CmsSignature.RequestTimestampAsync(options.HttpClient, [options.TimestampAuthority, .. options.FallbackTimestampAuthorities], options.ContinueWithoutTimestamp, digest, options.HashAlgorithm, cancellationToken).ConfigureAwait(false);
+        if (token is null)
+        {
+            // Without time stamp, the file is the document without the field of the time stamp
+            return new PdfSignatureResult(file.AsSpan(0, basisLength).ToArray(), timestampAuthority: null, failures);
+        }
+
         WriteContents(file, contentsStart, token, reserved, nameof(PdfTimestampOptions.ReservedSize));
-        return file;
+        return new PdfSignatureResult(file, authority, failures);
     }
 
     /// <summary>

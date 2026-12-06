@@ -1,6 +1,6 @@
 ---
 title: Extracting text
-description: Get the text of the pages of a document, search a document for a word, find where the words are, extract ruled tables, read right-to-left text in order, and know what the extraction can and cannot do.
+description: Get the text of the pages of a document, search a document for a word or a regular expression and highlight the matches, find where the words are, extract ruled tables, read right-to-left text in order, and know what the extraction can and cannot do.
 ---
 
 [PdfPage.ExtractText](cref:Meziantou.Framework.Pdf.PdfPage.ExtractText) returns the text of a page, with a line break between the lines:
@@ -15,22 +15,93 @@ var text = document.Pages[0].ExtractText();
 
 ## Search a document
 
+[PdfDocument.FindText](cref:Meziantou.Framework.Pdf.PdfDocument.FindText) and [PdfPage.FindText](cref:Meziantou.Framework.Pdf.PdfPage.FindText) find the occurrences of a string or the matches of a
+regular expression, with their glyphs and where they are:
+
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_SearchText;format=md-fenced-code-block;dedent=true -->
 ```csharp
 var document = PdfDocument.Open(path);
 
-// The numbers of the pages whose text contains a word
-var pages = new List<int>();
-for (var i = 0; i < document.Pages.Count; i++)
+// The numbers of the pages whose text contains a word, whatever its case
+var options = new PdfTextSearchOptions { IgnoreCase = true, WholeWord = true };
+var pages = document.FindText("revenue", options)
+    .Select(match => match.PageIndex + 1)
+    .Distinct()
+    .ToList();
+```
+<!-- endref -->
+
+The pages are read as the matches are enumerated: stop the enumeration (`First`, `Take`, `Any`) to stop reading a large
+document. Each [PdfTextMatch](cref:Meziantou.Framework.Pdf.PdfTextMatch) gives its page, its [Text](cref:Meziantou.Framework.Pdf.PdfTextMatch.Text), its [Glyphs](cref:Meziantou.Framework.Pdf.PdfTextMatch.Glyphs) and its boxes.
+
+### What the search matches
+
+- A match can span several words and lines: a line break is a space, and so is each run of white space of the page and
+  of the string. "brown fox" finds "brown" at the end of a line and "fox" at the start of the next one. A match does
+  not span two pages.
+- A word cut by a hyphen at the end of a line is joined: "example" finds "exam-" followed by "ple" on the next line, and
+  the match includes the hyphen. A line that ends with a hyphen (`-`, U+2010 or a soft hyphen) after a letter is joined
+  to a next line that starts with a letter, so a compound word cut at its hyphen ("self-" and "contained") is searched
+  as "selfcontained". Set [JoinHyphenatedWords](cref:Meziantou.Framework.Pdf.PdfTextSearchOptions.JoinHyphenatedWords) to `false` to keep the hyphen and the line break.
+- The Latin ligatures are searched as their letters ([ExpandLigatures](cref:Meziantou.Framework.Pdf.PdfTextSearchOptions.ExpandLigatures)): "office" finds a word shown with
+  the glyph `ﬃ`.
+- The lines follow each other in the order of the content, or in the reading order of the layout with
+  [ReadingOrder](cref:Meziantou.Framework.Pdf.PdfTextSearchOptions.ReadingOrder) ([Read the columns in order](#read-the-columns-in-order)): set it when a phrase continues in the next line of a
+  column.
+
+| [PdfTextSearchOptions](cref:Meziantou.Framework.Pdf.PdfTextSearchOptions) | Effect |
+| --- | --- |
+| [IgnoreCase](cref:Meziantou.Framework.Pdf.PdfTextSearchOptions.IgnoreCase) | The case is ignored, with the simple case mapping of Unicode, which does not depend on the culture: "ß" does not match "SS" |
+| [WholeWord](cref:Meziantou.Framework.Pdf.PdfTextSearchOptions.WholeWord) | A match starts and ends at the boundaries of words: "cat" does not match "concatenate" |
+| [IgnoreDiacritics](cref:Meziantou.Framework.Pdf.PdfTextSearchOptions.IgnoreDiacritics) | The accents and the other nonspacing marks are ignored: "resume" matches "résumé" |
+| [JoinHyphenatedWords](cref:Meziantou.Framework.Pdf.PdfTextSearchOptions.JoinHyphenatedWords) | The words cut by a hyphen at the end of a line are joined (the default) |
+| [ExpandLigatures](cref:Meziantou.Framework.Pdf.PdfTextSearchOptions.ExpandLigatures) | The ligatures are searched as their letters (the default) |
+| [ReadingOrder](cref:Meziantou.Framework.Pdf.PdfTextSearchOptions.ReadingOrder) | The order of the lines |
+
+The comparisons do not use the globalization libraries of the system: the search gives the same results in the
+invariant globalization mode.
+
+### Search with a regular expression
+
+A regular expression runs on the same text, where the white space is one space. Its own options apply, not
+[IgnoreCase](cref:Meziantou.Framework.Pdf.PdfTextSearchOptions.IgnoreCase) and [WholeWord](cref:Meziantou.Framework.Pdf.PdfTextSearchOptions.WholeWord): use `RegexOptions.IgnoreCase` and `\b`. [RegexMatch](cref:Meziantou.Framework.Pdf.PdfTextMatch.RegexMatch) gives the values of the
+groups, and [GetGroup](cref:Meziantou.Framework.Pdf.PdfTextMatch.GetGroup) a group as a match of its own, with its glyphs and boxes:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_FindTextWithRegex;format=md-fenced-code-block;dedent=true -->
+```csharp
+var pattern = new Regex(@"INV-(?<year>\d{4})-(?<number>\d+)", RegexOptions.None, TimeSpan.FromSeconds(1));
+var numbers = new List<(string Value, IReadOnlyList<PdfRectangle> Bounds)>();
+foreach (var match in document.FindText(pattern))
 {
-    var text = document.Pages[i].ExtractText();
-    if (text.Contains("revenue", StringComparison.OrdinalIgnoreCase))
-    {
-        pages.Add(i + 1);
-    }
+    // The value of a group, and its glyphs and boxes
+    var group = match.GetGroup("number")!;
+    numbers.Add((match.RegexMatch!.Groups["number"].Value, group.Bounds));
 }
 ```
 <!-- endref -->
+
+Give the regular expressions of untrusted users a timeout: the search throws `RegexMatchTimeoutException` when it
+expires.
+
+### Highlight the matches
+
+[Bounds](cref:Meziantou.Framework.Pdf.PdfTextMatch.Bounds) has a rectangle for the part of the match on each line, the box of its glyphs without the spaces at its
+ends. Give them to [AddTextMarkup](cref:Meziantou.Framework.Pdf.PdfAnnotationCollection.AddTextMarkup) to highlight the match:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_HighlightText;format=md-fenced-code-block;dedent=true -->
+```csharp
+// Highlights the matches: one rectangle per line of each match
+foreach (var match in document.FindText("the third quarter"))
+{
+    match.Page.Annotations.AddTextMarkup(PdfTextMarkupKind.Highlight, match.Bounds);
+}
+```
+<!-- endref -->
+
+The rectangles are in the default user space of the page, as the boxes of the text layout. The rectangle of rotated
+text is larger than the text: [Quadrilaterals](cref:Meziantou.Framework.Pdf.PdfTextMatch.Quadrilaterals) has the box of each part along the direction of the writing,
+from the start of its first glyph to the end of its last one, and from the lowest descent to the highest ascent of its
+fonts. To remove the matches from the document, see [Redact text](../07-Security/05-Redaction.md#redact-text).
 
 ## Find where the text is
 
@@ -151,7 +222,8 @@ var text = document.Pages[0].ExtractText(options);
 ```
 <!-- endref -->
 
-By default, the text is exactly what the fonts give.
+By default, the text is exactly what the fonts give. [FindText](cref:Meziantou.Framework.Pdf.PdfPage.FindText) expands the ligatures by default
+([Search a document](#search-a-document)).
 
 ## Right-to-left text
 

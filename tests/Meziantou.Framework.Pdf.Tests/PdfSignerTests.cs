@@ -1378,6 +1378,7 @@ public sealed class PdfSignerTests
     [InlineData("StreamLengthPastTheEnd")]
     [InlineData("StreamLengthToTheEndOfTheRevision")]
     [InlineData("WrongObjectStreamEntry")]
+    [InlineData("ObjectMissingFromItsObjectStream")]
     public void AnObjectThatAnUpdateShadowsIsAModification(string attack)
     {
         // A signed revision whose object is not where its cross-reference entry says (another signer kept the entry): the
@@ -1403,6 +1404,7 @@ public sealed class PdfSignerTests
     [InlineData("StreamLengthPastTheEnd")]
     [InlineData("StreamLengthToTheEndOfTheRevision")]
     [InlineData("WrongObjectStreamEntry")]
+    [InlineData("ObjectMissingFromItsObjectStream")]
     public void TheSignerRewritesAFileWhoseObjectsAppendedBytesCanChange(string attack)
     {
         using var certificate = CreateCertificate("rsa");
@@ -1601,6 +1603,15 @@ public sealed class PdfSignerTests
                 shadowed.EntryOffsets[6] = "%PDF-1.7\n".Length;
                 const string Data = "4 0 5 11 (replaced) (same)";
                 return (original.ToArray(), shadowed.ToArray(), 4, file => HandWrittenPdf.AppendUpdate(file, [], Trailer(file), unlisted: [(6, HandWrittenPdf.Stream(Data, " /Type /ObjStm /N 2 /First 9"))]));
+            }
+            case "ObjectMissingFromItsObjectStream":
+            {
+                // The object stream of the entry of object 4 does not have it (its first object is numbered 9): the object
+                // is looked for in the file, where the update appends it without an entry (fuzz regression)
+                var original = CreateObjectStreamFile().ToArray();
+                var shadowed = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(original).Replace("stream\n4 0 5 11 ", "stream\n9 0 5 11 ", StringComparison.Ordinal));
+                Assert.NotEqual(original, shadowed);
+                return (original, shadowed, 4, file => HandWrittenPdf.AppendUpdate(file, [], Trailer(file), unlisted: [(4, "(replaced)")]));
             }
 
             default:

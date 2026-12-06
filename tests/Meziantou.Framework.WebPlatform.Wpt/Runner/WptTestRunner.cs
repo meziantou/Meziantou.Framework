@@ -2895,6 +2895,19 @@ internal sealed partial class WptTestRunner
     // Scripts
     // ----------------------------------------------------------------------------------------------------------------
 
+    /// <summary>The script that sets the data store of the cache of the WebGPU conformance test suite: the files of resources/cache.</summary>
+    private const string WebGpuCtsDataStoreScript = """
+        import { dataCache as runnerDataCache } from '/webgpu/common/framework/data_cache.js';
+        runnerDataCache.setStore({
+            load: async path => {
+                const response = await fetch('/webgpu/resources/cache/' + path);
+                if (!response.ok) throw new Error(`${path}: ${response.status}`);
+                return new Uint8Array(await response.arrayBuffer());
+            },
+        });
+
+        """;
+
     /// <summary>Returns a script of the test suite given its absolute URL, or null when it does not exist.</summary>
     private DocumentResource? LoadScript(string url, RequestDestination destination = RequestDestination.Script)
     {
@@ -2924,6 +2937,12 @@ internal sealed partial class WptTestRunner
         // testdriver.js (e.g. the frames of a test, which use test_driver.set_test_context()) can use the test driver
         if (path == "/resources/testdriver.js" && File.Exists(file))
             return new DocumentResource(WptFiles.ReadAllText(file) + "\n" + TestDriverVendorScript.Value) { Headers = [new("Content-Type", "text/javascript")] };
+
+        // As the runners of the browsers, the runner of the WebGPU conformance test suite gives the cache of the suite the
+        // precomputed cases of the shader execution tests (resources/cache): the out-wpt build of the suite sets no data store,
+        // and computing the cases in JavaScript takes 10 times as long as the tests
+        if (path is "/webgpu/common/runtime/wpt.js" or "/webgpu/common/runtime/helper/test_worker-worker.js" && File.Exists(file))
+            return new DocumentResource(WebGpuCtsDataStoreScript + WptFiles.ReadAllText(file)) { Headers = [new("Content-Type", "text/javascript")] };
 
         if (!File.Exists(file))
         {

@@ -196,7 +196,7 @@ internal static class GpuTexelCodec
             case GpuTextureFormat.Rgba8unormSrgb:
                 for (var i = 0; i < 4; i++)
                 {
-                    value[i] = i < 3 ? SrgbToLinear(source[i] / 255.0) : source[i] / 255.0;
+                    value[i] = i < 3 ? SrgbToLinear(source[i]) : source[i] / 255.0;
                 }
 
                 break;
@@ -205,9 +205,9 @@ internal static class GpuTexelCodec
             case GpuTextureFormat.Bgra8unormSrgb:
             {
                 var srgb = format == GpuTextureFormat.Bgra8unormSrgb;
-                value[0] = srgb ? SrgbToLinear(source[2] / 255.0) : source[2] / 255.0;
-                value[1] = srgb ? SrgbToLinear(source[1] / 255.0) : source[1] / 255.0;
-                value[2] = srgb ? SrgbToLinear(source[0] / 255.0) : source[0] / 255.0;
+                value[0] = srgb ? SrgbToLinear(source[2]) : source[2] / 255.0;
+                value[1] = srgb ? SrgbToLinear(source[1]) : source[1] / 255.0;
+                value[2] = srgb ? SrgbToLinear(source[0]) : source[0] / 255.0;
                 value[3] = source[3] / 255.0;
                 break;
             }
@@ -374,6 +374,22 @@ internal static class GpuTexelCodec
     }
 
     public static double SrgbToLinear(double value) => value <= 0.04045 ? value / 12.92 : Math.Pow((value + 0.055) / 1.055, 2.4);
+
+    /// <summary>The linear value of an 8-bit sRGB component (<see cref="SrgbToLinear(double)"/> of value / 255).</summary>
+    public static double SrgbToLinear(byte value) => SrgbToLinearTable[value];
+
+    private static readonly double[] SrgbToLinearTable = CreateSrgbToLinearTable();
+
+    private static double[] CreateSrgbToLinearTable()
+    {
+        var table = new double[256];
+        for (var i = 0; i < table.Length; i++)
+        {
+            table[i] = SrgbToLinear(i / 255.0);
+        }
+
+        return table;
+    }
 
     public static double LinearToSrgb(double value)
     {

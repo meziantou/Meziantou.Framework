@@ -44,31 +44,44 @@ internal static class SoftwareTexels
     }
 
     /// <summary>
-    /// Decodes a block, or returns the texels of the last block that the thread decoded when the format and the bytes are the
-    /// same: the filtering reads several texels of a block, and an ASTC block of up to 144 texels is long to decode.
+    /// Decodes a block, or returns the texels of a block that the thread decoded recently when the format and the bytes are the
+    /// same: the filtering and the gathers read several texels of the neighbor blocks, and an ASTC block of up to 144 texels is
+    /// long to decode.
     /// </summary>
     private static double[] GetDecodedBlock(GpuTextureFormat format, ReadOnlySpan<byte> block)
     {
-        var cache = s_lastBlock ??= new DecodedBlock();
-        if (cache.Texels is null || cache.Format != format || !block.SequenceEqual(cache.Bytes.AsSpan(0, block.Length)))
+        var cache = s_decodedBlocks ??= new DecodedBlock[DecodedBlockCount];
+        foreach (var entry in cache)
         {
-            var info = GpuFormats.Get(format);
-            var length = info.BlockWidth * info.BlockHeight * 4;
-            var texels = cache.Texels is { } existing && existing.Length == length ? existing : new double[length];
-            cache.Texels = null;
-            DecodeBlock(format, block, texels);
-            block.CopyTo(cache.Bytes);
-            cache.Format = format;
-            cache.Texels = texels;
+            if (entry is { Texels: { } cached } && entry.Format == format && block.SequenceEqual(entry.Bytes.AsSpan(0, block.Length)))
+                return cached;
         }
 
-        return cache.Texels;
+        // Replaces the entries in turn
+        var index = s_nextDecodedBlock;
+        s_nextDecodedBlock = (index + 1) % DecodedBlockCount;
+        var replaced = cache[index] ??= new DecodedBlock();
+        var info = GpuFormats.Get(format);
+        var length = info.BlockWidth * info.BlockHeight * 4;
+        var texels = replaced.Texels is { } existing && existing.Length == length ? existing : new double[length];
+        replaced.Texels = null;
+        DecodeBlock(format, block, texels);
+        block.CopyTo(replaced.Bytes);
+        replaced.Format = format;
+        replaced.Texels = texels;
+        return texels;
     }
 
-    [ThreadStatic]
-    private static DecodedBlock? s_lastBlock;
+    /// <summary>The number of decoded blocks that a thread keeps: the 4 blocks of a bilinear footprint, and of a gather, on 2 mip levels.</summary>
+    private const int DecodedBlockCount = 8;
 
-    /// <summary>The last block that a thread decoded.</summary>
+    [ThreadStatic]
+    private static DecodedBlock?[]? s_decodedBlocks;
+
+    [ThreadStatic]
+    private static int s_nextDecodedBlock;
+
+    /// <summary>A block that a thread decoded.</summary>
     private sealed class DecodedBlock
     {
         public byte[] Bytes { get; } = new byte[16];
@@ -208,8 +221,7 @@ internal static class SoftwareTexels
 
         for (var i = 0; i < 64; i++)
         {
-            var component = bytes[i] / 255.0;
-            texels[i] = srgb && i % 4 != 3 ? GpuTexelCodec.SrgbToLinear(component) : component;
+            texels[i] = srgb && i % 4 != 3 ? GpuTexelCodec.SrgbToLinear(bytes[i]) : bytes[i] / 255.0;
         }
     }
 
@@ -229,8 +241,7 @@ internal static class SoftwareTexels
                 AstcBlockDecoder.Decode(block, info.BlockWidth, info.BlockHeight, AstcProfile.Srgb, bytes, info.BlockWidth * 4);
                 for (var i = 0; i < count; i++)
                 {
-                    var component = bytes[i] / 255.0;
-                    texels[i] = i % 4 != 3 ? GpuTexelCodec.SrgbToLinear(component) : component;
+                    texels[i] = i % 4 != 3 ? GpuTexelCodec.SrgbToLinear(bytes[i]) : bytes[i] / 255.0;
                 }
             }
             else

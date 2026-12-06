@@ -3223,10 +3223,25 @@
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,af_division:vector_scalar:*": {
     "total": 3
   },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,af_matrix_addition:matrix:*": {
+    "total": 9
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,af_matrix_matrix_multiplication:matrix_matrix:*": {
+    "total": 27
+  },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,af_matrix_scalar_multiplication:matrix_scalar:*": {
     "total": 9
   },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,af_matrix_scalar_multiplication:scalar_matrix:*": {
+    "total": 9
+  },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,af_matrix_subtraction:matrix:*": {
+    "total": 9
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,af_matrix_vector_multiplication:matrix_vector:*": {
+    "total": 9
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,af_matrix_vector_multiplication:vector_matrix:*": {
     "total": 9
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,af_multiplication:scalar:*": {
@@ -3433,6 +3448,15 @@
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f16_division:vector_scalar:*": {
     "total": 12
   },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f16_division:vector_scalar_compound:*": {
+    "total": 12
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f16_matrix_vector_multiplication:matrix_vector:*": {
+    "total": 36
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f16_matrix_vector_multiplication:vector_matrix_compound:*": {
+    "total": 12
+  },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f16_multiplication:scalar:*": {
     "total": 4
   },
@@ -3450,6 +3474,27 @@
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f16_multiplication:vector_scalar_compound:*": {
     "total": 12
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f16_remainder:scalar:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f16_remainder:scalar_compound:*": {
+    "total": 16
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f16_remainder:scalar_vector:*": {
+    "total": 12
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f16_remainder:vector:*": {
+    "total": 12
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f16_remainder:vector_scalar:*": {
+    "total": 12
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f16_remainder:vector_scalar_compound:*": {
+    "total": 12
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f16_subtraction:scalar:*": {
+    "total": 4
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f16_subtraction:scalar_compound:*": {
     "total": 16
@@ -3520,6 +3565,9 @@
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f32_division:vector_scalar_compound:*": {
     "total": 12
   },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f32_matrix_vector_multiplication:vector_matrix_compound:*": {
+    "total": 12
+  },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f32_multiplication:scalar:*": {
     "total": 4
   },
@@ -3527,6 +3575,9 @@
     "total": 16
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f32_multiplication:scalar_vector:*": {
+    "total": 12
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f32_multiplication:vector:*": {
     "total": 12
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f32_multiplication:vector_scalar:*": {
@@ -3537,6 +3588,15 @@
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f32_remainder:scalar:*": {
     "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f32_remainder:scalar_compound:*": {
+    "total": 16
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f32_remainder:scalar_vector:*": {
+    "total": 12
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f32_remainder:vector:*": {
+    "total": 12
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,binary,f32_remainder:vector_scalar:*": {
     "total": 12
@@ -3769,6 +3829,9 @@
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,abs:u32:*": {
     "total": 16
   },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,acos:abstract_float:*": {
+    "total": 4
+  },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,acos:f16:*": {
     "total": 16
   },
@@ -3779,6 +3842,9 @@
     "total": 4
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,acosh:f16:*": {
+    "total": 16
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,acosh:f32:*": {
     "total": 16
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,all:bool:*": {
@@ -3804,6 +3870,9 @@
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,asin:abstract_float:*": {
     "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,asin:f16:*": {
+    "total": 16
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,asin:f32:*": {
     "total": 16
@@ -3949,6 +4018,9 @@
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,bitcast:af_to_vec2f16:*": {
     "total": 1
   },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,bitcast:ai_to_f32:*": {
+    "total": 8
+  },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,bitcast:ai_to_u32:*": {
     "total": 8
   },
@@ -3975,6 +4047,9 @@
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,bitcast:u32_to_u32:*": {
     "total": 32
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,bitcast:vec2af_to_vec4f16:*": {
+    "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,bitcast:vec2ai_to_vec4h:*": {
     "total": 2
@@ -4051,6 +4126,12 @@
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,ceil:f32:*": {
     "total": 16
   },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,clamp:abstract_int:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,clamp:i32:*": {
+    "total": 16
+  },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,cos:abstract_float:*": {
     "total": 4
   },
@@ -4087,6 +4168,12 @@
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,countTrailingZeros:u32:*": {
     "total": 16
   },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,cross:f16:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,cross:f32:*": {
+    "total": 4
+  },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,degrees:abstract_float:*": {
     "total": 4
   },
@@ -4096,13 +4183,94 @@
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,degrees:f32:*": {
     "total": 16
   },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,determinant:abstract_float:*": {
+    "total": 3
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,determinant:f16:*": {
+    "total": 12
+  },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,determinant:f32:*": {
     "total": 12
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,distance:abstract_float:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,distance:abstract_float_vec2:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,distance:abstract_float_vec3:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,distance:f16_vec2:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,distance:f16_vec3:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,distance:f16_vec4:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,distance:f32_vec2:*": {
+    "total": 4
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot4I8Packed:basic:*": {
     "total": 4
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot4U8Packed:basic:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot:abstract_float_vec2:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot:abstract_float_vec3:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot:abstract_float_vec4:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot:abstract_int_vec2:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot:abstract_int_vec3:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot:abstract_int_vec4:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot:f16_vec2:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot:f16_vec3:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot:f16_vec4:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot:f32_vec2:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot:f32_vec3:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot:f32_vec4:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot:i32_vec2:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot:i32_vec3:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot:i32_vec4:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot:u32_vec2:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot:u32_vec3:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dot:u32_vec4:*": {
     "total": 4
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,dpdx:f32:*": {
@@ -4273,10 +4441,49 @@
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,ldexp:f32:*": {
     "total": 16
   },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,length:abstract_float:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,length:abstract_float_vec2:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,length:abstract_float_vec3:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,length:abstract_float_vec4:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,length:f16:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,length:f16_vec2:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,length:f16_vec3:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,length:f16_vec4:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,length:f32:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,length:f32_vec2:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,length:f32_vec3:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,length:f32_vec4:*": {
+    "total": 4
+  },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,log2:abstract_float:*": {
     "total": 4
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,log2:f16:*": {
+    "total": 16
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,log2:f32:*": {
     "total": 16
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,log:abstract_float:*": {
@@ -4396,6 +4603,33 @@
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,modf:f32_whole:*": {
     "total": 4
   },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,normalize:abstract_float_vec2:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,normalize:abstract_float_vec3:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,normalize:abstract_float_vec4:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,normalize:f16_vec2:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,normalize:f16_vec3:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,normalize:f16_vec4:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,normalize:f32_vec2:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,normalize:f32_vec3:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,normalize:f32_vec4:*": {
+    "total": 4
+  },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,pack2x16snorm:pack:*": {
     "total": 4
   },
@@ -4462,6 +4696,36 @@
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,radians:f32:*": {
     "total": 16
   },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,reflect:abstract_float_vec2:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,reflect:abstract_float_vec3:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,reflect:abstract_float_vec4:*": {
+    "total": 1
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,reflect:f16_vec2:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,reflect:f16_vec3:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,reflect:f16_vec4:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,reflect:f32_vec2:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,reflect:f32_vec3:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,reflect:f32_vec4:*": {
+    "total": 4
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,refract:abstract_float_vec2:*": {
+    "total": 1
+  },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,reverseBits:i32:*": {
     "total": 16
   },
@@ -4527,6 +4791,9 @@
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,sinh:f32:*": {
     "total": 16
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,smoothstep:abstract_float:*": {
+    "total": 4
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,sqrt:abstract_float:*": {
     "total": 4
@@ -4705,6 +4972,9 @@
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,tan:f32:*": {
     "total": 16
   },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,tanh:abstract_float:*": {
+    "total": 4
+  },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,tanh:f16:*": {
     "total": 16
   },
@@ -4811,6 +5081,9 @@
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,texture_utils:createTextureWithRandomDataAndGetTexels_with_generator:*": {
     "total": 24
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,texture_utils:weights:*": {
+    "total": 3
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,transpose:abstract_float:*": {
     "total": 9

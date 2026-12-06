@@ -39,6 +39,9 @@ internal sealed partial class ShaderCompiler
             case "dot":
                 return CompileDot(CompileValue(call.Arguments[0]), CompileValue(call.Arguments[1]), resultType!);
 
+            case "faceForward":
+                return CompileFaceForward(CompileValue(call.Arguments[0]), CompileValue(call.Arguments[1]), CompileValue(call.Arguments[2]));
+
             case "length":
                 return CompileLength(CompileValue(call.Arguments[0]), resultType!);
 
@@ -398,6 +401,35 @@ internal sealed partial class ShaderCompiler
                     }
 
                     result[lane] = sum;
+                }
+            }
+        });
+    }
+
+    /// <summary>
+    /// faceForward(e1, e2, e3) returns e1 when dot(e2, e3) is negative, -e1 otherwise. The dot product can overflow at runtime: the
+    /// constant evaluator rejects it, but the result is still e1 or -e1 (https://gpuweb.github.io/gpuweb/wgsl/#faceForward-builtin).
+    /// </summary>
+    private ShaderValue CompileFaceForward(ShaderValue e1, ShaderValue e2, ShaderValue e3)
+    {
+        var dot = CompileDot(e2, e3, e1.Type.ScalarType!);
+        var count = e1.Type.ComponentCount;
+        var register = _program.AddRegister(count);
+        return new ShaderValue(register, e1.Type, (execution, mask) =>
+        {
+            e1.Run(execution, mask);
+            dot.Run(execution, mask);
+            var lanes = execution.Lanes;
+            var source = execution.Registers[e1.Register];
+            var products = execution.Registers[dot.Register];
+            var result = execution.Registers[register];
+            foreach (var lane in ShaderMask.Lanes(mask))
+            {
+                // The registers of the f16 values hold f32 values: flipping the sign bit negates both
+                var sign = ShaderOperations.ToSingle(products[lane]) < 0 ? 0u : 0x8000_0000u;
+                for (var c = 0; c < count; c++)
+                {
+                    result[(c * lanes) + lane] = source[(c * lanes) + lane] ^ sign;
                 }
             }
         });

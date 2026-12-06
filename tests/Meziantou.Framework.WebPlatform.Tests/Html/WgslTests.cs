@@ -573,6 +573,8 @@ public sealed class WgslTests
     [InlineData("var p = Pair(1.5, vec2f(2, 3)); p.b.y = 8; out[0] = p.a + p.b.y;", 9.5f)]
     [InlineData("out[0] = dot(vec3f(1, 2, out[1] + 3), vec3f(4, 5, 6));", 32f)]
     [InlineData("out[0] = sqrt(out[1] + 16);", 4f)]
+    [InlineData("out[0] = faceForward(vec2f(1, -10), vec2f(out[1] + 1, 0), vec2f(-1, 0)).y;", -10f)]
+    [InlineData("let big = vec2f(out[1] - 3e38, 0); out[0] = abs(faceForward(vec2f(1, -10), big, big).y);", 10f)]
     [InlineData("counter++; out[0] = f32(counter);", 4f)]
     [InlineData("var values = array<i32, 4>(1, 2, 3, 4); var total = 0; var i = 0; loop { if i >= 4 { break; } total += values[i]; continuing { i++; break if i == 3; } } out[0] = f32(total);", 6f)]
     [InlineData("var total = 0u; for (var i = 0u; i < 10u; i++) { if (i % 2u == 0u) { continue; } total += i; } out[0] = f32(total);", 25f)]

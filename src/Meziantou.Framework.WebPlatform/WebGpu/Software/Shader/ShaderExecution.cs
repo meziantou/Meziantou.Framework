@@ -245,8 +245,23 @@ internal sealed class ShaderExecution
     /// <summary>The lanes of a mask that run the current statement.</summary>
     public ulong[] Alive(ulong[] mask) => ShaderMask.AndNot(mask, Dead);
 
-    /// <summary>Counts the statements run by the lanes of a mask.</summary>
-    public void Step(ulong[] mask) => Budget.Step(ShaderMask.Count(mask));
+    /// <summary>The statements that the execution reserved from <see cref="Budget"/> and did not run yet.</summary>
+    private long _reservedSteps;
+
+    /// <summary>
+    /// Counts the statements run by the lanes of a mask. The execution reserves the statements from the budget by chunks: the
+    /// batches of a command run in parallel, and a shared counter per statement is contended.
+    /// </summary>
+    public void Step(ulong[] mask)
+    {
+        var count = ShaderMask.Count(mask);
+        if (count > _reservedSteps)
+        {
+            _reservedSteps += Budget.Reserve(count - _reservedSteps);
+        }
+
+        _reservedSteps -= count;
+    }
 
     // ---- Memory accesses
 
@@ -297,11 +312,26 @@ internal sealed class ShaderExecution
 /// <summary>The number of shader statements a command can still run (shared by the batches of the command).</summary>
 internal sealed class ShaderBudget(long remaining)
 {
+    /// <summary>The number of statements an execution reserves at once, when the budget has them.</summary>
+    private const long Chunk = 65536;
+
     private long _remaining = remaining;
 
-    public void Step(int count)
+    /// <summary>
+    /// Reserves at least <paramref name="needed"/> statements (up to <see cref="Chunk"/> when the budget has them) and returns
+    /// their number, or throws when the budget has fewer than <paramref name="needed"/> statements left.
+    /// </summary>
+    public long Reserve(long needed)
     {
-        if (Interlocked.Add(ref _remaining, -count) < 0)
-            throw new ShaderBudgetExceededException("The shader ran too many statements (the device is lost, as a GPU watchdog would do).");
+        while (true)
+        {
+            var current = Volatile.Read(ref _remaining);
+            if (current < needed)
+                throw new ShaderBudgetExceededException("The shader ran too many statements (the device is lost, as a GPU watchdog would do).");
+
+            var reserved = Math.Min(Math.Max(needed, Chunk), current);
+            if (Interlocked.CompareExchange(ref _remaining, current - reserved, current) == current)
+                return reserved;
+        }
     }
 }

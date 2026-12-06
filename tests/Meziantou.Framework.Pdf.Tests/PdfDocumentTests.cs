@@ -1204,6 +1204,30 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void ExtractLayout_IgnoresTheGlyphsAtAnInfinitePosition()
+    {
+        // The font size overflows to the largest double: the glyphs after the first one are at an infinite position
+        var content = "BT /F1 20 Tf 72 720 Td (Title) Tj ET\nBT /F1 1" + new string('0', 400) + " Tf 72 690 Td (Huge text) Tj ET\nBT /F1 11 Tf 72 660 Td (Body text.) Tj ET";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>")
+            .Add(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+            .Add(5, HandWrittenPdf.Stream(content))
+            .ToArray();
+        var document = PdfDocument.Open(file);
+
+        var nodes = document.Pages[0].ExtractLayout().Nodes;
+
+        Assert.All(nodes, node => Assert.True(double.IsFinite(node.Bounds.Width) && node.Bounds.Width >= 0 && double.IsFinite(node.Bounds.Height) && node.Bounds.Height >= 0, $"{node.Kind}: {node.Bounds}"));
+        Assert.Equal(["Title", "Body text."], document.Pages[0].ExtractTextLayout().Lines.Select(line => line.Text));
+        Assert.Contains(nodes, node => node is { Kind: PdfLayoutNodeKind.Heading, Text: "Title" });
+        Assert.Contains(nodes, node => node is { Kind: PdfLayoutNodeKind.Paragraph, Text: "Body text." });
+        document.AutoTag();
+        Assert.True(PdfDocument.Open(document.ToByteArray()).StructureTree.Exists);
+    }
+
+    [Fact]
     public void ConvertToPdfA_LevelANeedsTheTextOfTheGlyphs()
     {
         var font = (EmbeddedPdfFont)PdfFont.Load(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");

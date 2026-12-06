@@ -21,6 +21,9 @@ internal static class LayoutAnalyzer
     // The rules of the tables: the segments a page draws, bounded
     private const int MaxRules = 10_000;
 
+    // The coordinates of the lines: the boxes of the nodes, unions of the lines, have a finite size
+    private const double MaxCoordinate = double.MaxValue / 4;
+
     public static List<PdfLayoutPage> Analyze(IReadOnlyList<PdfPage> pages, PdfLayoutOptions options)
     {
         var data = new List<PageData>();
@@ -40,7 +43,7 @@ internal static class LayoutAnalyzer
         {
             foreach (var block in page.Layout.Blocks)
             {
-                if (IsHeadingCandidate(block.Lines, bodySize, options) is { } size)
+                if (IsHeadingCandidate(GetLines(block), bodySize, options) is { } size)
                 {
                     headingSizes.Add(size);
                 }
@@ -67,7 +70,7 @@ internal static class LayoutAnalyzer
         foreach (var block in page.Layout.Blocks)
         {
             var lines = new List<PdfTextLine>();
-            foreach (var line in block.Lines)
+            foreach (var line in GetLines(block))
             {
                 if (tableBounds.Any(bounds => Contains(bounds, Center(line.Bounds))))
                 {
@@ -172,7 +175,7 @@ internal static class LayoutAnalyzer
     }
 
     /// <summary>Gets the font size of a block that can be a heading: short, in a font larger than the body, or bold and not smaller; <see langword="null"/> otherwise.</summary>
-    private static double? IsHeadingCandidate(IReadOnlyList<PdfTextLine> lines, double bodySize, PdfLayoutOptions options)
+    private static double? IsHeadingCandidate(List<PdfTextLine> lines, double bodySize, PdfLayoutOptions options)
     {
         if (lines.Count is 0 or > MaxHeadingLines || lines.Sum(line => line.Text.Length) > MaxHeadingLength || IsListItemStart(lines[0].Text))
             return null;
@@ -220,7 +223,7 @@ internal static class LayoutAnalyzer
         var counts = new Dictionary<double, int>();
         foreach (var page in pages)
         {
-            foreach (var line in page.Layout.Lines)
+            foreach (var line in page.Layout.Lines.Where(line => IsBounded(line.Bounds)))
             {
                 foreach (var glyph in line.Glyphs)
                 {
@@ -241,7 +244,7 @@ internal static class LayoutAnalyzer
         {
             var height = page.Page.MediaBox.Height;
             var keys = new HashSet<(string, int)>();
-            foreach (var line in page.Layout.Lines)
+            foreach (var line in page.Layout.Lines.Where(line => IsBounded(line.Bounds)))
             {
                 if (line.Bounds.Bottom > height * (1 - MarginRatio) || line.Bounds.Top < height * MarginRatio)
                 {
@@ -435,6 +438,15 @@ internal static class LayoutAnalyzer
 
         return new PdfLayoutNode(PdfLayoutNodeKind.Paragraph, Union(words.Select(word => word.Bounds)), string.Join(' ', words.Select(word => word.Text)), []) { Operations = operations };
     }
+
+    /// <summary>Gets the lines of a block whose box has a size (<see cref="IsBounded"/>).</summary>
+    private static List<PdfTextLine> GetLines(PdfTextBlock block) => [.. block.Lines.Where(line => IsBounded(line.Bounds))];
+
+    /// <summary>
+    /// Indicates whether a box is in the range where the boxes that contain it have a size: a huge font size or matrix
+    /// puts glyphs near the largest doubles, where the width of the union of two boxes overflows to infinity.
+    /// </summary>
+    private static bool IsBounded(PdfRectangle bounds) => Math.Abs(bounds.Left) <= MaxCoordinate && Math.Abs(bounds.Bottom) <= MaxCoordinate && Math.Abs(bounds.Right) <= MaxCoordinate && Math.Abs(bounds.Top) <= MaxCoordinate;
 
     private static PdfRectangle Union(IEnumerable<PdfRectangle> rectangles)
     {

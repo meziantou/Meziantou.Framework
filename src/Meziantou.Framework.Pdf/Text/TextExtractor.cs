@@ -494,6 +494,12 @@ internal sealed partial class TextExtractor : IDisposable
 
     private void AddGlyph(in TextGlyph glyph, PdfRectangle bounds)
     {
+        // A glyph at an infinite position or of an infinite size (a huge font size or matrix overflows the coordinates) is
+        // not on the page: the comparisons of its position with the other glyphs would join every glyph of the page in one line
+        if (!double.IsFinite(glyph.X) || !double.IsFinite(glyph.Y) || !double.IsFinite(glyph.EndX) || !double.IsFinite(glyph.EndY) || !double.IsFinite(glyph.Size) || !double.IsFinite(glyph.Angle)
+            || !double.IsFinite(bounds.Left) || !double.IsFinite(bounds.Bottom) || !double.IsFinite(bounds.Right) || !double.IsFinite(bounds.Top))
+            return;
+
         if (_glyphs.Count >= MaxGlyphs)
             throw new PdfResourceLimitException($"The content of the page shows more than {MaxGlyphs} glyphs");
 

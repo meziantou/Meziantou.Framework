@@ -24,14 +24,29 @@ internal sealed partial class WgslChecker
                 _diagnostics.Fail(expression.Offset, expression.Length, "an atomic cannot be loaded: use atomicLoad");
             }
 
+            // An expression cannot evaluate to a buffer (https://gpuweb.github.io/gpuweb/wgsl/#buffer-types)
+            if (reference.StoreType is WgslBufferType)
+            {
+                _diagnostics.Fail(expression.Offset, expression.Length, "a buffer cannot be loaded: use bufferView or bufferArrayView");
+            }
+
             return reference.StoreType;
         }
+
+        // The swizzle view load rule (https://gpuweb.github.io/gpuweb/wgsl/#swizzle-view-load-rule)
+        if (type is WgslSwizzleViewType view)
+            return view.ValueType;
 
         return type;
     }
 
-    /// <summary>The value type of a checked expression (the store type of a memory view).</summary>
-    internal static WgslType ValueType(WgslExpression expression) => expression.Type is WgslReferenceType reference ? reference.StoreType : expression.Type!;
+    /// <summary>The value type of a checked expression (the store type of a memory view, the vector of a swizzle view).</summary>
+    internal static WgslType ValueType(WgslExpression expression) => expression.Type switch
+    {
+        WgslReferenceType reference => reference.StoreType,
+        WgslSwizzleViewType view => view.ValueType,
+        _ => expression.Type!,
+    };
 
     /// <summary>
     /// Converts an expression of an abstract type to its concrete type (https://gpuweb.github.io/gpuweb/wgsl/#concretization):
@@ -290,6 +305,17 @@ internal sealed partial class WgslChecker
             baseType = new WgslReferenceType(pointer.AddressSpace, pointer.StoreType, pointer.AccessMode);
         }
 
+        // A component of a swizzle view (https://gpuweb.github.io/gpuweb/wgsl/#swizzle-view-expr)
+        if (baseType is WgslSwizzleViewType view)
+        {
+            if (expression.Index.Constant is WgslScalarConst viewIndex && (viewIndex.Int < 0 || viewIndex.Int >= view.ValueType.Size))
+            {
+                _diagnostics.Fail(expression.Index.Offset, expression.Index.Length, $"the index {viewIndex.Int} is out of bounds [0, {view.ValueType.Size - 1}]");
+            }
+
+            return new WgslReferenceType(view.AddressSpace, view.Vector.Element, WgslAccessMode.ReadWrite);
+        }
+
         var isReference = baseType is WgslReferenceType;
         var reference = baseType as WgslReferenceType;
         var composite = reference?.StoreType ?? baseType;
@@ -371,6 +397,9 @@ internal sealed partial class WgslChecker
             baseType = new WgslReferenceType(pointer.AddressSpace, pointer.StoreType, pointer.AccessMode);
         }
 
+        if (baseType is WgslSwizzleViewType view)
+            return CheckSwizzleOfSwizzleView(expression, view);
+
         var reference = baseType as WgslReferenceType;
         var composite = reference?.StoreType ?? baseType;
         switch (composite)
@@ -421,6 +450,13 @@ internal sealed partial class WgslChecker
                     return vector.Element;
                 }
 
+                // A multi-component swizzle of a read_write memory view is a swizzle view (https://gpuweb.github.io/gpuweb/wgsl/#swizzle-view-expr)
+                if (reference is { AccessMode: WgslAccessMode.ReadWrite } && HasLanguageFeature("swizzle_assignment"))
+                {
+                    expression.ViewComponents = swizzle;
+                    return new WgslSwizzleViewType(reference.AddressSpace, vector, swizzle.Length);
+                }
+
                 // A multi-component swizzle of a memory view is a value (the memory view is loaded)
                 if (reference is not null && reference.AccessMode == WgslAccessMode.Write)
                 {
@@ -446,6 +482,54 @@ internal sealed partial class WgslChecker
             default:
                 _diagnostics.Fail(expression.Offset, expression.Length, $"a value of type {composite.Name} has no member '{expression.Member}'");
                 return null;
+        }
+    }
+
+    /// <summary>A swizzle of a swizzle view: a reference to a component, or a swizzle view (https://gpuweb.github.io/gpuweb/wgsl/#swizzle-view-expr).</summary>
+    private WgslType CheckSwizzleOfSwizzleView(WgslMemberExpression expression, WgslSwizzleViewType view)
+    {
+        var swizzle = ParseSwizzle(expression.Member, view.ValueType.Size);
+        if (swizzle is null)
+        {
+            _diagnostics.Fail(expression.Offset, expression.Length, $"invalid vector swizzle '{expression.Member}'");
+            return null;
+        }
+
+        var components = GetSwizzleViewComponents(expression.Base);
+        expression.Swizzle = swizzle;
+        expression.ViewComponents = Array.ConvertAll(swizzle, index => components[index]);
+        if (swizzle.Length == 1)
+            return new WgslReferenceType(view.AddressSpace, view.Vector.Element, WgslAccessMode.ReadWrite);
+
+        return new WgslSwizzleViewType(view.AddressSpace, view.Vector, swizzle.Length);
+    }
+
+    /// <summary>The components of the vector in memory that an expression of a swizzle view type selects.</summary>
+    internal static int[] GetSwizzleViewComponents(WgslExpression expression) => expression switch
+    {
+        WgslParenthesizedExpression parenthesized => GetSwizzleViewComponents(parenthesized.Inner),
+        WgslMemberExpression { ViewComponents: { } components } => components,
+        _ => throw new InvalidOperationException("The expression is not a swizzle view"),
+    };
+
+    /// <summary>The expression of the memory view or the pointer of the vector of a swizzle view.</summary>
+    internal static WgslExpression GetSwizzleViewVector(WgslExpression expression)
+    {
+        while (true)
+        {
+            switch (expression)
+            {
+                case WgslParenthesizedExpression parenthesized:
+                    expression = parenthesized.Inner;
+                    break;
+                case WgslMemberExpression member when member.Base.Type is WgslSwizzleViewType:
+                    expression = member.Base;
+                    break;
+                case WgslMemberExpression member:
+                    return member.Base;
+                default:
+                    throw new InvalidOperationException("The expression is not a swizzle view");
+            }
         }
     }
 
@@ -851,6 +935,7 @@ internal sealed partial class WgslChecker
         }
 
         var parameterTypes = new WgslType[function.Parameters.Count];
+        var hasBufferArgument = false;
         for (var i = 0; i < call.Arguments.Count; i++)
         {
             var argument = call.Arguments[i];
@@ -859,7 +944,12 @@ internal sealed partial class WgslChecker
             var argumentType = CheckValueExpression(argument);
             if (parameterType is WgslPointerType)
             {
-                if (!argumentType.Equals(parameterType))
+                if (parameterType is WgslPointerType { StoreType: WgslBufferType })
+                {
+                    hasBufferArgument = true;
+                }
+
+                if (!argumentType.Equals(parameterType) && !IsBufferPointerConversion(argumentType, parameterType))
                 {
                     _diagnostics.Fail(argument.Offset, argument.Length, $"cannot convert a value of type {argumentType.Name} to {parameterType.Name}");
                 }
@@ -873,9 +963,24 @@ internal sealed partial class WgslChecker
         }
 
         _function.Callees.Add(function);
+        if (hasBufferArgument)
+        {
+            _function.BufferCalls.Add(call);
+        }
+
         call.Target = new WgslFunctionCallTarget { Function = function, ParameterTypes = parameterTypes, ReturnType = function.ReturnType };
         return function.ReturnType ?? WgslVoidType.Instance;
     }
+
+    /// <summary>
+    /// The conversion of a pointer to a fixed-size buffer to a pointer to a smaller or a runtime-sized buffer
+    /// (https://gpuweb.github.io/gpuweb/wgsl/#conversion-rank).
+    /// </summary>
+    private static bool IsBufferPointerConversion(WgslType argument, WgslType parameter)
+        => argument is WgslPointerType { StoreType: WgslBufferType from } fromPointer
+            && parameter is WgslPointerType { StoreType: WgslBufferType to } toPointer
+            && fromPointer.AddressSpace == toPointer.AddressSpace && fromPointer.AccessMode == toPointer.AccessMode
+            && !from.IsRuntimeSized && (to.IsRuntimeSized || (to.Size is { } toSize && from.Size is { } fromSize && toSize < fromSize));
 
     /// <summary>
     /// The pointer arguments of a call are the address of a whole variable, or a pointer parameter
@@ -917,7 +1022,7 @@ internal sealed partial class WgslChecker
         WgslType? templateType = null;
         if (call.Callee.TemplateArguments is { } template)
         {
-            if (call.Callee.Name != "bitcast" || template.Count != 1)
+            if (call.Callee.Name is not ("bitcast" or "bufferView" or "bufferArrayView") || template.Count != 1)
             {
                 _diagnostics.Fail(call.Callee.Offset, call.Callee.Length, $"'{call.Callee.Name}' does not take template arguments");
             }
@@ -974,6 +1079,21 @@ internal sealed partial class WgslChecker
         else if (target.Function.Evaluate is not null && call.Arguments.TrueForAll(argument => argument.Constant is not null || argument.IsOverride))
         {
             call.IsOverride = true;
+        }
+
+        if (call.Callee.Name is "bufferView" or "bufferArrayView" && target.TemplateType is { } viewType)
+        {
+            var pointer = (WgslPointerType)target.ParameterTypes[0];
+            if (pointer.AddressSpace == WgslAddressSpace.Uniform)
+            {
+                WgslLayout.CheckUniformLayout(viewType, call, _diagnostics, HasLanguageFeature("uniform_buffer_standard_layout"));
+            }
+            else
+            {
+                WgslLayout.CheckStorageLayout(viewType, call, _diagnostics);
+            }
+
+            _function?.BufferCalls.Add(call);
         }
 
         WgslBuiltins.CheckConstArguments(call, target, _diagnostics);

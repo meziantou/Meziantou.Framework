@@ -77,6 +77,7 @@ internal sealed partial class WgslChecker
         foreach (var function in functions)
         {
             ComputeTransitiveUses(function);
+            CheckBufferCalls(function);
         }
 
         foreach (var function in functions)
@@ -87,8 +88,110 @@ internal sealed partial class WgslChecker
             }
         }
 
-        WgslAliasAnalysis.Analyze(functions, _diagnostics);
+        // The aliased pointers are valid with the unrestricted_aliasing language feature
+        if (!HasLanguageFeature("unrestricted_aliasing"))
+        {
+            WgslAliasAnalysis.Analyze(functions, _diagnostics);
+        }
         WgslUniformity.Analyze(_unit, functions, _diagnostics);
+    }
+
+    /// <summary>
+    /// Checks the sizes of the buffer views through the function calls (https://gpuweb.github.io/gpuweb/wgsl/#buffer-view-builtin-functions):
+    /// a view of a runtime-sized buffer parameter is checked with the fixed-size buffers that the callers pass, and gives the
+    /// minimum binding size of the runtime-sized buffer variables. The callees are checked first.
+    /// </summary>
+    private void CheckBufferCalls(WgslFunctionDeclaration function)
+    {
+        foreach (var callee in function.Callees)
+        {
+            foreach (var (variable, size) in callee.BufferViewSizes)
+            {
+                AddBufferViewSize(function, variable, size);
+            }
+        }
+
+        foreach (var call in function.BufferCalls)
+        {
+            switch (call.Target)
+            {
+                case WgslBuiltinCallTarget { TemplateType: { } viewType } when call.Arguments[0].Type is WgslPointerType { StoreType: WgslBufferType { IsRuntimeSized: true } }:
+                    AddBufferRequirement(function, call.Arguments[0], call, viewType);
+                    break;
+
+                case WgslFunctionCallTarget { Function: var callee }:
+                    foreach (var (parameter, viewCall) in callee.BufferViewRequirements)
+                    {
+                        var argument = call.Arguments[parameter];
+                        if (argument.Type is WgslPointerType { StoreType: WgslBufferType buffer } && buffer.IsRuntimeSized)
+                        {
+                            AddBufferRequirement(function, argument, viewCall, ((WgslBuiltinCallTarget)viewCall.Target!).TemplateType!);
+                        }
+                    }
+
+                    if (WgslPartialEvaluation.Check(call, static operand => operand.Constant) is { } error)
+                    {
+                        _diagnostics.Fail(call.Offset, call.Length, error);
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    private static void AddBufferRequirement(WgslFunctionDeclaration function, WgslExpression pointer, WgslCallExpression viewCall, WgslType viewType)
+    {
+        switch (GetBufferRoot(pointer))
+        {
+            case WgslValueDeclaration { Kind: WgslValueKind.Parameter } parameter when function.Parameters.IndexOf(parameter) is var index and >= 0:
+                function.BufferViewRequirements.Add((index, viewCall));
+                break;
+
+            case WgslVariableDeclaration variable:
+                AddBufferViewSize(function, variable, WgslLayout.MinTypeSizeOf(viewType));
+                break;
+        }
+    }
+
+    private static void AddBufferViewSize(WgslFunctionDeclaration function, WgslVariableDeclaration variable, long size)
+    {
+        function.BufferViewSizes[variable] = Math.Max(function.BufferViewSizes.GetValueOrDefault(variable), size);
+    }
+
+    /// <summary>The variable or the pointer parameter a buffer pointer comes from.</summary>
+    private static WgslDeclaration? GetBufferRoot(WgslExpression expression)
+    {
+        while (true)
+        {
+            switch (expression)
+            {
+                case WgslParenthesizedExpression parenthesized:
+                    expression = parenthesized.Inner;
+                    break;
+                case WgslUnaryExpression { Operator: WgslUnaryOperator.AddressOf } addressOf:
+                    var operand = addressOf.Operand;
+                    while (operand is WgslParenthesizedExpression inner)
+                    {
+                        operand = inner.Inner;
+                    }
+
+                    if (operand is WgslIdentifierExpression { Resolved: WgslVariableDeclaration variable })
+                        return variable;
+
+                    if (operand is not WgslUnaryExpression { Operator: WgslUnaryOperator.Dereference } dereference)
+                        return null;
+
+                    expression = dereference.Operand;
+                    break;
+                case WgslIdentifierExpression { Resolved: WgslValueDeclaration { Kind: WgslValueKind.Parameter } parameter }:
+                    return parameter;
+                case WgslIdentifierExpression { Resolved: WgslValueDeclaration { Kind: WgslValueKind.Let, Initializer: { } initializer } }:
+                    expression = initializer;
+                    break;
+                default:
+                    return null;
+            }
+        }
     }
 
     // ---- Directives
@@ -253,7 +356,7 @@ internal sealed partial class WgslChecker
             }
 
             var memberType = ResolveType(memberDeclaration.TypeExpression);
-            if (!memberType.IsStorable && memberType is not WgslArrayType)
+            if ((!memberType.IsStorable && memberType is not WgslArrayType) || memberType is WgslBufferType)
             {
                 _diagnostics.Fail(memberDeclaration.TypeExpression.Offset, memberDeclaration.TypeExpression.Length, $"the type {memberType.Name} cannot be used as a structure member");
             }
@@ -326,8 +429,7 @@ internal sealed partial class WgslChecker
                     member.Location = GetNonNegativeIntegerArgument(attribute);
                     break;
                 case "builtin":
-                    ExpectArgumentCount(attribute, 1);
-                    member.Builtin = GetNameArgument(attribute, 0);
+                    member.Builtin = GetBuiltinArgument(attribute);
                     if (member.Builtin is { } builtinName && !BuiltinValues.ContainsKey(builtinName))
                     {
                         _diagnostics.Fail(attribute.Offset, attribute.Length, $"unknown built-in value '{builtinName}'");
@@ -584,7 +686,7 @@ internal sealed partial class WgslChecker
     private static WgslAccessMode DefaultAccessMode(WgslAddressSpace addressSpace) => addressSpace is WgslAddressSpace.Uniform or WgslAddressSpace.Storage or WgslAddressSpace.Immediate ? WgslAccessMode.Read : WgslAccessMode.ReadWrite;
 
     /// <summary>Whether the module can use the immediate address space (https://gpuweb.github.io/gpuweb/wgsl/#language_extension-immediate_address_space).</summary>
-    private bool IsImmediateAddressSpaceEnabled => _languageFeatures.Contains("immediate_address_space") || _options.LanguageFeatures.Contains("immediate_address_space");
+    private bool IsImmediateAddressSpaceEnabled => HasLanguageFeature("immediate_address_space");
 
     /// <summary>
     /// Whether a type can be the store type of the immediate data: a concrete host-shareable constructible type without arrays
@@ -619,12 +721,13 @@ internal sealed partial class WgslChecker
 
                 break;
             case WgslAddressSpace.Uniform:
-                if (!type.IsHostShareable || !type.IsConstructible)
+                // A fixed-size buffer, whose size is a const-expression, can be a uniform buffer (https://gpuweb.github.io/gpuweb/wgsl/#buffer-types)
+                if ((!type.IsHostShareable || !type.IsConstructible) && type is not WgslBufferType { Size: not null })
                 {
                     _diagnostics.Fail(span.Offset, span.Length, $"the type {type.Name} cannot be used in the uniform address space");
                 }
 
-                WgslLayout.CheckUniformLayout(type, span, _diagnostics, _languageFeatures.Contains("uniform_buffer_standard_layout") || _options.LanguageFeatures.Contains("uniform_buffer_standard_layout"));
+                WgslLayout.CheckUniformLayout(type, span, _diagnostics, HasLanguageFeature("uniform_buffer_standard_layout"));
                 break;
             case WgslAddressSpace.Storage:
                 // An array sized by an override has a fixed footprint: only the workgroup variables can have one
@@ -665,6 +768,7 @@ internal sealed partial class WgslChecker
 
     private static bool ContainsOverrideSizedArray(WgslType type) => type switch
     {
+        WgslBufferType buffer => buffer.OverrideSize is not null,
         WgslArrayType array => array.OverrideCount is not null || ContainsOverrideSizedArray(array.Element),
         WgslStructType structure => structure.Members.Exists(member => ContainsOverrideSizedArray(member.Type)),
         _ => false,
@@ -788,7 +892,7 @@ internal sealed partial class WgslChecker
         switch (type)
         {
             case WgslPointerType pointer:
-                var unrestricted = _languageFeatures.Contains("unrestricted_pointer_parameters") || _options.LanguageFeatures.Contains("unrestricted_pointer_parameters");
+                var unrestricted = HasLanguageFeature("unrestricted_pointer_parameters");
                 if (!unrestricted && pointer.AddressSpace is not (WgslAddressSpace.Function or WgslAddressSpace.Private))
                 {
                     _diagnostics.Fail(span.Offset, span.Length, $"a pointer parameter cannot point to the {WgslNames.Format(pointer.AddressSpace)} address space");
@@ -908,6 +1012,28 @@ internal sealed partial class WgslChecker
 
         return identifier.Name;
     }
+
+    /// <summary>The name of the built-in value of a @builtin attribute, and its depth mode (https://gpuweb.github.io/gpuweb/wgsl/#language_extension-fragment_depth).</summary>
+    private string GetBuiltinArgument(WgslAttribute attribute)
+    {
+        var name = GetNameArgument(attribute, 0);
+        if (attribute.Arguments.Count == 2 && name == "frag_depth" && HasLanguageFeature("fragment_depth"))
+        {
+            if (GetNameArgument(attribute, 1) is not ("less" or "greater"))
+            {
+                _diagnostics.Fail(attribute.Offset, attribute.Length, "the depth mode of the frag_depth built-in value must be 'less' or 'greater'");
+            }
+        }
+        else
+        {
+            ExpectArgumentCount(attribute, 1);
+        }
+
+        return name;
+    }
+
+    /// <summary>Whether the module can use a language feature: the implementation supports it, or the module requires it.</summary>
+    private bool HasLanguageFeature(string feature) => _languageFeatures.Contains(feature) || _options.LanguageFeatures.Contains(feature);
 
     private WgslInterpolation GetInterpolation(WgslAttribute attribute)
     {
@@ -1045,7 +1171,11 @@ internal sealed partial class WgslChecker
         }
 
         WgslType? result;
-        if (PredeclaredTypes.TryGetValue(name, out var predeclared))
+        if (name == "buffer" && HasLanguageFeature("buffer_view"))
+        {
+            result = ResolveBufferType(identifier, template);
+        }
+        else if (PredeclaredTypes.TryGetValue(name, out var predeclared))
         {
             if (template is not null)
             {
@@ -1102,7 +1232,7 @@ internal sealed partial class WgslChecker
                 }
 
                 var element = ResolveType(template[0]);
-                if (!element.IsStorable || !element.HasCreationFixedFootprint)
+                if (!element.IsStorable || !element.HasCreationFixedFootprint || element is WgslBufferType)
                 {
                     _diagnostics.Fail(template[0].Offset, template[0].Length, $"the type {element.Name} cannot be an array element");
                 }
@@ -1207,7 +1337,8 @@ internal sealed partial class WgslChecker
                     _diagnostics.Fail(template[1].Offset, template[1].Length, $"atomic types cannot be used in the {WgslNames.Format(addressSpace)} address space");
                 }
 
-                if (addressSpace != WgslAddressSpace.Storage && ContainsRuntimeSizedArray(storeType))
+                // The views of the buffer_view built-in functions can be runtime-sized in the uniform and workgroup address spaces
+                if (addressSpace != WgslAddressSpace.Storage && !(addressSpace is WgslAddressSpace.Uniform or WgslAddressSpace.Workgroup && HasLanguageFeature("buffer_view")) && ContainsRuntimeSizedArray(storeType))
                 {
                     _diagnostics.Fail(template[1].Offset, template[1].Length, $"the runtime-sized arrays cannot be used in the {WgslNames.Format(addressSpace)} address space");
                 }
@@ -1281,6 +1412,51 @@ internal sealed partial class WgslChecker
         }
 
         return new WgslTextureType(name == "texture_multisampled_2d" ? WgslTextureKind.Multisampled : WgslTextureKind.Sampled, dimension.Value, sampled);
+    }
+
+    /// <summary>Resolves a buffer type (https://gpuweb.github.io/gpuweb/wgsl/#buffer-types): <c>buffer</c> or <c>buffer&lt;N&gt;</c>.</summary>
+    private WgslBufferType ResolveBufferType(WgslIdentifierExpression identifier, List<WgslExpression>? template)
+    {
+        if (template is null)
+            return WgslBufferType.RuntimeSized;
+
+        ExpectTemplateCount(identifier, template, 1);
+        var sizeExpression = template[0];
+        var sizeType = CheckValueExpression(sizeExpression);
+        if (sizeType is not WgslScalarType { IsInteger: true })
+        {
+            _diagnostics.Fail(sizeExpression.Offset, sizeExpression.Length, "the size of a buffer must be an integer");
+        }
+
+        if (sizeExpression.Constant is WgslScalarConst size)
+        {
+            if (CheckBufferSize(size.Int, IsEnabled("f16")) is { } error)
+            {
+                _diagnostics.Fail(sizeExpression.Offset, sizeExpression.Length, error);
+            }
+
+            return new WgslBufferType((int)Math.Min(size.Int, int.MaxValue));
+        }
+
+        if (!sizeExpression.IsOverride)
+        {
+            _diagnostics.Fail(sizeExpression.Offset, sizeExpression.Length, "the size of a buffer must be a const-expression or an override-expression");
+        }
+
+        Concretize(sizeExpression);
+        return new WgslBufferType(size: null, sizeExpression);
+    }
+
+    /// <summary>Checks the size of a buffer: positive, and a multiple of 4 (2 when f16 is enabled).</summary>
+    internal static string? CheckBufferSize(long size, bool f16)
+    {
+        if (size <= 0)
+            return "the size of a buffer must be greater than 0";
+
+        if (size % (f16 ? 2 : 4) != 0)
+            return $"the size of a buffer must be a multiple of {(f16 ? 2 : 4)}";
+
+        return null;
     }
 
     private void ExpectTemplateCount(WgslIdentifierExpression identifier, List<WgslExpression> template, int count)

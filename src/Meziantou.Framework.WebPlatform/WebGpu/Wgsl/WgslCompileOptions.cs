@@ -13,6 +13,14 @@ internal sealed class WgslCompileOptions
         "uniform_buffer_standard_layout",
         "texture_formats_tier1",
         "immediate_address_space",
+        "texture_and_sampler_let",
+        "subgroup_id",
+        "subgroup_uniformity",
+        "swizzle_assignment",
+        "linear_indexing",
+        "fragment_depth",
+        "buffer_view",
+        "unrestricted_aliasing",
     ];
 
     /// <summary>The enable-extensions the device allows (https://gpuweb.github.io/gpuweb/wgsl/#enable-extensions-sec), e.g. "f16".</summary>

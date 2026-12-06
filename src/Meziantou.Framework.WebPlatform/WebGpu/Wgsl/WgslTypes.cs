@@ -360,12 +360,87 @@ internal sealed class WgslPointerType(WgslAddressSpace addressSpace, WgslType st
 
     public override string Name => $"ptr<{WgslNames.Format(AddressSpace)}, {StoreType.Name}, {WgslNames.Format(AccessMode)}>";
 
-    /// <summary>A pointer is two registers: the region and the offset of the memory location.</summary>
-    public override int ComponentCount => 2;
+    /// <summary>
+    /// A pointer is two registers: the region and the offset of the memory location, and a third one, the end of the memory
+    /// view in the region, when the size of the store type is known at runtime (a buffer, a runtime-sized array).
+    /// </summary>
+    public override int ComponentCount => GetComponentCount(StoreType);
+
+    /// <summary>The registers of a pointer or a reference to a store type.</summary>
+    public static int GetComponentCount(WgslType storeType) => HasEnd(storeType) ? 3 : 2;
+
+    /// <summary>Whether a memory view of the type has its end in its pointers: a buffer, a runtime-sized array, or a structure ending with one.</summary>
+    public static bool HasEnd(WgslType storeType) => storeType switch
+    {
+        WgslBufferType => true,
+        WgslArrayType array => array.IsRuntimeSized,
+        WgslStructType structure => structure.Members.Count > 0 && structure.Members[^1].Type is WgslArrayType { IsRuntimeSized: true },
+        _ => false,
+    };
 
     public override bool Equals(WgslType? other) => other is WgslPointerType pointer && pointer.AddressSpace == AddressSpace && pointer.StoreType.Equals(StoreType) && pointer.AccessMode == AccessMode;
 
     public override int GetHashCode() => HashCode.Combine(5, AddressSpace, StoreType, AccessMode);
+}
+
+/// <summary>
+/// A buffer type (https://gpuweb.github.io/gpuweb/wgsl/#buffer-types): bytes that the buffer_view built-in functions view as
+/// other host-shareable types. The size is a const-expression, an override-expression, or the size of the binding.
+/// </summary>
+internal sealed class WgslBufferType(int? size, WgslExpression? overrideSize = null) : WgslType
+{
+    public static readonly WgslBufferType RuntimeSized = new(size: null);
+
+    /// <summary>The size of a buffer sized by a const-expression.</summary>
+    public int? Size { get; } = size;
+
+    /// <summary>The override-expression of the size (https://gpuweb.github.io/gpuweb/wgsl/#fixed-size-buffer).</summary>
+    public WgslExpression? OverrideSize { get; } = overrideSize;
+
+    /// <summary>The size resolved at pipeline creation (for a buffer sized by an override).</summary>
+    public int? ResolvedSize { get; set; }
+
+    public bool IsRuntimeSized => Size is null && OverrideSize is null;
+
+    public override string Name => Size is { } size ? $"buffer<{size}>" : OverrideSize is not null ? "buffer<override>" : "buffer";
+
+    public override int ComponentCount => 0;
+
+    public override bool IsStorable => true;
+
+    public override bool IsHostShareable => true;
+
+    public override bool HasCreationFixedFootprint => Size is not null;
+
+    public override bool HasFixedFootprint => !IsRuntimeSized;
+
+    public override bool Equals(WgslType? other) => other is WgslBufferType buffer && buffer.Size == Size
+        && (ReferenceEquals(buffer.OverrideSize, OverrideSize) || (buffer.OverrideSize is WgslIdentifierExpression { Resolved: { } left } && OverrideSize is WgslIdentifierExpression { Resolved: { } right } && ReferenceEquals(left, right)));
+
+    public override int GetHashCode() => HashCode.Combine(8, Size);
+}
+
+/// <summary>
+/// A swizzle view type: components of a vector in memory, read and written as a vector of <paramref name="size"/> components
+/// (https://gpuweb.github.io/gpuweb/wgsl/#swizzle-view-types).
+/// </summary>
+internal sealed class WgslSwizzleViewType(WgslAddressSpace addressSpace, WgslVectorType vector, int size) : WgslType
+{
+    public WgslAddressSpace AddressSpace { get; } = addressSpace;
+
+    /// <summary>The type of the vector in memory.</summary>
+    public WgslVectorType Vector { get; } = vector;
+
+    /// <summary>The type of the value read or written through the view.</summary>
+    public WgslVectorType ValueType { get; } = new(size, vector.Element);
+
+    public override string Name => $"swizzle<{WgslNames.Format(AddressSpace)}, {Vector.Element.Name}, {Vector.Size}, {ValueType.Size}>";
+
+    public override int ComponentCount => 2;
+
+    public override bool Equals(WgslType? other) => other is WgslSwizzleViewType view && view.AddressSpace == AddressSpace && view.Vector.Equals(Vector) && view.ValueType.Equals(ValueType);
+
+    public override int GetHashCode() => HashCode.Combine(7, AddressSpace, Vector, ValueType);
 }
 
 /// <summary>A reference type: the type of a memory view (https://gpuweb.github.io/gpuweb/wgsl/#ref-ptr-types).</summary>
@@ -379,7 +454,7 @@ internal sealed class WgslReferenceType(WgslAddressSpace addressSpace, WgslType 
 
     public override string Name => $"ref<{WgslNames.Format(AddressSpace)}, {StoreType.Name}, {WgslNames.Format(AccessMode)}>";
 
-    public override int ComponentCount => 2;
+    public override int ComponentCount => WgslPointerType.GetComponentCount(StoreType);
 
     public override bool Equals(WgslType? other) => other is WgslReferenceType reference && reference.AddressSpace == AddressSpace && reference.StoreType.Equals(StoreType) && reference.AccessMode == AccessMode;
 

@@ -396,6 +396,9 @@ internal static partial class WgslBuiltins
 
         // Arrays, synchronization
         Add(new WgslBuiltinFunction { Name = "arrayLength", Resolver = ResolveArrayLength });
+        Add(new WgslBuiltinFunction { Name = "bufferView", Resolver = (templateType, arguments, types) => ResolveBufferView("bufferView", templateType, types, sizeArgument: false) });
+        Add(new WgslBuiltinFunction { Name = "bufferArrayView", Resolver = (templateType, arguments, types) => ResolveBufferView("bufferArrayView", templateType, types, sizeArgument: true) });
+        Add(new WgslBuiltinFunction { Name = "bufferLength", Resolver = ResolveBufferLength });
         Add(new WgslBuiltinFunction { Name = "storageBarrier", Stages = [WgslShaderStage.Compute] }, O(WgslScalarSet.None, null));
         Add(new WgslBuiltinFunction { Name = "workgroupBarrier", Stages = [WgslShaderStage.Compute] }, O(WgslScalarSet.None, null));
         Add(new WgslBuiltinFunction { Name = "textureBarrier", Stages = [WgslShaderStage.Compute] }, O(WgslScalarSet.None, null));
@@ -606,8 +609,45 @@ internal static partial class WgslBuiltins
 
     private static WgslBuiltinResolution ResolveArrayLength(WgslType? templateType, IReadOnlyList<WgslExpression> arguments, WgslType[] types)
     {
-        if (types.Length != 1 || types[0] is not WgslPointerType { AddressSpace: WgslAddressSpace.Storage, StoreType: WgslArrayType { IsRuntimeSized: true } })
+        // The runtime-sized arrays of the uniform and workgroup address spaces are the views of buffers (bufferView, bufferArrayView)
+        if (types.Length != 1 || types[0] is not WgslPointerType { AddressSpace: WgslAddressSpace.Storage or WgslAddressSpace.Uniform or WgslAddressSpace.Workgroup, StoreType: WgslArrayType { IsRuntimeSized: true } })
             return Error($"no matching overload for arrayLength({WgslNames.FormatTypes(types)})");
+
+        return Ok([types[0]], WgslScalarType.U32);
+    }
+
+    // ---- The buffer_view built-in functions (https://gpuweb.github.io/gpuweb/wgsl/#buffer-view-builtin-functions)
+
+    private static bool IsBufferPointer(WgslType type) => type is WgslPointerType { StoreType: WgslBufferType, AddressSpace: WgslAddressSpace.Storage or WgslAddressSpace.Uniform or WgslAddressSpace.Workgroup };
+
+    private static bool IsBufferIndexType(WgslType type) => type is WgslScalarType { Kind: WgslScalarKind.I32 or WgslScalarKind.U32 or WgslScalarKind.AbstractInt };
+
+    private static WgslBuiltinResolution ResolveBufferView(string name, WgslType? templateType, WgslType[] types, bool sizeArgument)
+    {
+        if (templateType is null || types.Length != (sizeArgument ? 3 : 2) || !IsBufferPointer(types[0]) || !IsBufferIndexType(types[1]) || (sizeArgument && !IsBufferIndexType(types[2])))
+            return Error($"no matching overload for {name}({WgslNames.FormatTypes(types)})");
+
+        if (!templateType.IsHostShareable || templateType is WgslBufferType || WgslChecker.ContainsAtomic(templateType))
+            return Error($"the type {templateType.Name} cannot be the view of a buffer");
+
+        if (sizeArgument && templateType.HasFixedFootprint)
+            return Error($"the type of bufferArrayView must be a runtime-sized array or a structure that ends with one, found {templateType.Name}");
+
+        var pointer = (WgslPointerType)types[0];
+        var parameters = new WgslType[types.Length];
+        parameters[0] = pointer;
+        for (var i = 1; i < types.Length; i++)
+        {
+            parameters[i] = WgslConversions.Concretize(types[i]);
+        }
+
+        return Ok(parameters, new WgslPointerType(pointer.AddressSpace, templateType, pointer.AccessMode), templateType);
+    }
+
+    private static WgslBuiltinResolution ResolveBufferLength(WgslType? templateType, IReadOnlyList<WgslExpression> arguments, WgslType[] types)
+    {
+        if (types.Length != 1 || !IsBufferPointer(types[0]))
+            return Error($"no matching overload for bufferLength({WgslNames.FormatTypes(types)})");
 
         return Ok([types[0]], WgslScalarType.U32);
     }

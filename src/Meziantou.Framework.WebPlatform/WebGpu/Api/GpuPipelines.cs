@@ -203,8 +203,8 @@ public abstract class GpuPipelineBase : GpuObjectBase
         return null;
     }
 
-    /// <summary>Sets the sizes of the override-sized arrays of the workgroup variables, and returns the workgroup memory of the entry point.</summary>
-    internal static long ResolveWorkgroupMemory(WgslFunctionDeclaration entryPoint, WgslOverrideValues overrides)
+    /// <summary>Sets the sizes of the override-sized arrays and buffers of the workgroup variables, and returns the workgroup memory of the entry point.</summary>
+    internal static long ResolveWorkgroupMemory(WgslFunctionDeclaration entryPoint, WgslOverrideValues overrides, bool f16)
     {
         long total = 0;
         foreach (var declaration in entryPoint.TransitiveGlobals)
@@ -219,6 +219,15 @@ public abstract class GpuPipelineBase : GpuObjectBase
                     throw new WgslConstEvalException($"the element count of the array '{variable.Name}' must be greater than 0");
 
                 array.ResolvedCount = (int)Math.Min(count.Int, int.MaxValue);
+            }
+
+            if (variable.StoreType is WgslBufferType { OverrideSize: { } sizeExpression } buffer)
+            {
+                var size = (WgslScalarConst)overrides.Evaluate(sizeExpression);
+                if (WgslChecker.CheckBufferSize(size.Int, f16) is { } error)
+                    throw new WgslConstEvalException($"{error} ('{variable.Name}')");
+
+                buffer.ResolvedSize = (int)Math.Min(size.Int, int.MaxValue);
             }
 
             total += WgslLayout.RoundUp(16, WgslLayout.SizeOf(variable.StoreType!));
@@ -249,6 +258,20 @@ public sealed class GpuComputePipeline : GpuPipelineBase
 
     /// <summary>The program of the backend, created by the first dispatch.</summary>
     internal object? Program { get; set; }
+
+    /// <summary>Whether the linear indices of a dispatch overflow a u32: the workgroup_index or global_invocation_index built-in values of the entry point (https://gpuweb.github.io/gpuweb/#dom-gpucomputepassencoder-dispatchworkgroups).</summary>
+    internal bool LinearIndicesOverflow(uint workgroupCountX, uint workgroupCountY, uint workgroupCountZ)
+    {
+        if (EntryPoint is not { } entryPoint)
+            return false;
+
+        var workgroups = (UInt128)workgroupCountX * workgroupCountY * workgroupCountZ;
+        if (workgroups > uint.MaxValue && entryPoint.Inputs.Exists(static input => input.Builtin == "workgroup_index"))
+            return true;
+
+        var invocations = workgroups * WorkgroupSize.X * WorkgroupSize.Y * WorkgroupSize.Z;
+        return invocations > uint.MaxValue && entryPoint.Inputs.Exists(static input => input.Builtin == "global_invocation_index");
+    }
 
     // https://gpuweb.github.io/gpuweb/#dom-gpudevice-createcomputepipeline
     internal static (GpuComputePipeline Pipeline, GpuError? Error) Create(GpuDevice device, GpuComputePipelineDescriptor descriptor)
@@ -301,7 +324,8 @@ public sealed class GpuComputePipeline : GpuPipelineBase
                 return "The number of invocations of a workgroup exceeds the maxComputeInvocationsPerWorkgroup limit.";
 
             WorkgroupSize = (sizes[0], sizes[1], sizes[2]);
-            if (ResolveWorkgroupMemory(entryPoint!, overrides!) > (long)device.Limit(GpuLimit.MaxComputeWorkgroupStorageSize))
+            var f16 = stage.Module.Module.Unit?.Enables.Exists(static token => token.Text == "f16") == true;
+            if (ResolveWorkgroupMemory(entryPoint!, overrides!, f16) > (long)device.Limit(GpuLimit.MaxComputeWorkgroupStorageSize))
                 return "The workgroup memory exceeds the maxComputeWorkgroupStorageSize limit.";
         }
         catch (WgslConstEvalException exception)

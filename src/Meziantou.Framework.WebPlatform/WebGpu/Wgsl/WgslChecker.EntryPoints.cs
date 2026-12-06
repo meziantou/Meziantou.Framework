@@ -2,7 +2,7 @@ namespace Meziantou.Framework.WebPlatform.Wgsl;
 
 internal sealed partial class WgslChecker
 {
-    private sealed record BuiltinValue(WgslShaderStage Stage, bool IsInput, WgslType Type, string? Extension = null);
+    private sealed record BuiltinValue(WgslShaderStage Stage, bool IsInput, WgslType Type, string? Extension = null, string? LanguageFeature = null);
 
     /// <summary>The built-in values (https://gpuweb.github.io/gpuweb/wgsl/#builtin-inputs-outputs).</summary>
     private static readonly Dictionary<string, BuiltinValue[]> BuiltinValues = new(StringComparer.Ordinal)
@@ -21,6 +21,8 @@ internal sealed partial class WgslChecker
         ["global_invocation_id"] = [new(WgslShaderStage.Compute, true, new WgslVectorType(3, WgslScalarType.U32))],
         ["workgroup_id"] = [new(WgslShaderStage.Compute, true, new WgslVectorType(3, WgslScalarType.U32))],
         ["num_workgroups"] = [new(WgslShaderStage.Compute, true, new WgslVectorType(3, WgslScalarType.U32))],
+        ["global_invocation_index"] = [new(WgslShaderStage.Compute, true, WgslScalarType.U32, LanguageFeature: "linear_indexing")],
+        ["workgroup_index"] = [new(WgslShaderStage.Compute, true, WgslScalarType.U32, LanguageFeature: "linear_indexing")],
     };
 
     private static string Format(WgslShaderStage stage) => stage switch
@@ -184,8 +186,7 @@ internal sealed partial class WgslChecker
                     location = GetNonNegativeIntegerArgument(attribute);
                     break;
                 case "builtin":
-                    ExpectArgumentCount(attribute, 1);
-                    builtin = GetNameArgument(attribute, 0);
+                    builtin = GetBuiltinArgument(attribute);
                     break;
                 case "interpolate":
                     interpolation = GetInterpolation(attribute);
@@ -294,6 +295,11 @@ internal sealed partial class WgslChecker
         if (value.Extension is { } extension)
         {
             RequireExtension(span, extension);
+        }
+
+        if (value.LanguageFeature is { } feature && !HasLanguageFeature(feature))
+        {
+            _diagnostics.Fail(span.Offset, span.Length, $"the built-in value '{builtin}' requires the language feature '{feature}'");
         }
 
         if (value.Type != type)

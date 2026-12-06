@@ -3,10 +3,13 @@ using Meziantou.Framework.WebPlatform.Wgsl;
 namespace Meziantou.Framework.WebPlatform.WebGpu;
 
 /// <summary>A resource binding of an entry point: a module-scope variable with <c>@group</c> and <c>@binding</c>.</summary>
-internal sealed record GpuShaderResource(uint Group, uint Binding, WgslVariableDeclaration Variable)
+/// <param name="BufferViewSize">The largest minimum size of the types that the buffer views of the entry point view in a runtime-sized buffer variable.</param>
+internal sealed record GpuShaderResource(uint Group, uint Binding, WgslVariableDeclaration Variable, long BufferViewSize = 0)
 {
     /// <summary>The minimum size of a buffer bound to the variable (https://gpuweb.github.io/gpuweb/#minimum-buffer-binding-size).</summary>
-    public ulong MinBindingSize => (ulong)WgslLayout.SizeOf(Variable.StoreType!);
+    public ulong MinBindingSize => Variable.StoreType is WgslBufferType { IsRuntimeSized: true }
+        ? (ulong)BufferViewSize
+        : (ulong)WgslLayout.SizeOf(Variable.StoreType!);
 
     /// <summary>The entry of the default layout of the pipeline for the variable (https://gpuweb.github.io/gpuweb/#default-pipeline-layout).</summary>
     /// <param name="visibility">The stages that use the variable.</param>
@@ -148,7 +151,7 @@ internal static class GpuShaderReflection
         {
             if (declaration is WgslVariableDeclaration { Group: >= 0, Binding: >= 0 } variable)
             {
-                result.Add(new GpuShaderResource((uint)variable.Group, (uint)variable.Binding, variable));
+                result.Add(new GpuShaderResource((uint)variable.Group, (uint)variable.Binding, variable, entryPoint.BufferViewSizes.GetValueOrDefault(variable)));
             }
         }
 

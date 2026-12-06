@@ -44,6 +44,19 @@ internal static class WgslPartialEvaluation
 
                 break;
 
+            case WgslCallExpression { Target: WgslBuiltinCallTarget { Function.Name: "bufferView" or "bufferArrayView" }, Arguments: [{ Type: WgslPointerType { StoreType: WgslBufferType buffer } }, ..] } bufferCall:
+                return CheckBufferView(bufferCall, buffer, valueOf);
+
+            case WgslCallExpression { Target: WgslFunctionCallTarget target } functionCall:
+                // The views of the runtime-sized buffer parameters, with the fixed-size buffers of the arguments
+                foreach (var (parameter, viewCall) in target.Function.BufferViewRequirements)
+                {
+                    if (functionCall.Arguments[parameter].Type is WgslPointerType { StoreType: WgslBufferType { IsRuntimeSized: false } argumentBuffer } && CheckBufferView(viewCall, argumentBuffer, valueOf) is { } error)
+                        return error;
+                }
+
+                break;
+
             case WgslIndexExpression index when valueOf(index.Index) is WgslScalarConst position:
                 var baseType = ValueType(index.Base.Type);
                 var length = (baseType is WgslPointerType pointer ? pointer.StoreType : baseType) switch
@@ -100,8 +113,62 @@ internal static class WgslPartialEvaluation
         };
     }
 
+    /// <summary>
+    /// Checks a call of bufferView or bufferArrayView with the known values of its offset, its size and the size of the buffer
+    /// (https://gpuweb.github.io/gpuweb/wgsl/#bufferview-builtin).
+    /// </summary>
+    private static string? CheckBufferView(WgslCallExpression call, WgslBufferType buffer, Func<WgslExpression, WgslConst?> valueOf)
+    {
+        var target = (WgslBuiltinCallTarget)call.Target!;
+        var viewType = target.TemplateType!;
+        var minSize = WgslLayout.MinTypeSizeOf(viewType);
+        var alignment = WgslLayout.AlignOf(viewType);
+        var offset = (valueOf(call.Arguments[1]) as WgslScalarConst)?.Int;
+        var size = call.Arguments.Count > 2 ? (valueOf(call.Arguments[2]) as WgslScalarConst)?.Int : null;
+        var bufferSize = buffer.Size ?? (buffer.OverrideSize is { } sizeExpression ? (valueOf(sizeExpression) as WgslScalarConst)?.Int : null);
+        if (offset < 0)
+            return "the offset of the buffer view must not be negative";
+
+        if (offset is { } alignedOffset && alignedOffset % alignment != 0)
+            return $"the offset of the buffer view must be a multiple of {alignment}";
+
+        if (bufferSize is { } fixedSize && minSize > fixedSize)
+            return $"the buffer ({fixedSize} bytes) is too small for {viewType.Name} ({minSize} bytes)";
+
+        if (call.Arguments.Count == 2)
+        {
+            if (bufferSize is { } length && offset is { } start && start + minSize > length)
+                return $"the view of {viewType.Name} at the offset {start} exceeds the buffer ({length} bytes)";
+
+            return null;
+        }
+
+        if (size < 0)
+            return "the size of the buffer view must not be negative";
+
+        if (size is { } viewSize)
+        {
+            if (minSize > viewSize)
+                return $"the size of the buffer view ({viewSize} bytes) is too small for {viewType.Name} ({minSize} bytes)";
+
+            var array = WgslLayout.RuntimeSizedArrayOf(viewType)!;
+            if ((viewSize - WgslLayout.ArrayOffsetOf(viewType)) % WgslLayout.StrideOf(array) != 0)
+                return $"the size of the buffer view must be the offset of the runtime-sized array plus a multiple of its stride ({WgslLayout.StrideOf(array)})";
+        }
+
+        if (bufferSize is { } total && (offset is not null || size is not null) && (offset ?? 0) + (size ?? 0) > total)
+            return $"the buffer view exceeds the buffer ({total} bytes)";
+
+        return null;
+    }
+
     /// <summary>The type of the value of an expression (the store type of a memory view).</summary>
-    private static WgslType? ValueType(WgslType? type) => type is WgslReferenceType reference ? reference.StoreType : type;
+    private static WgslType? ValueType(WgslType? type) => type switch
+    {
+        WgslReferenceType reference => reference.StoreType,
+        WgslSwizzleViewType view => view.ValueType,
+        _ => type,
+    };
 
     private static string? CheckBitRange(WgslConst? offset, WgslConst? count)
     {

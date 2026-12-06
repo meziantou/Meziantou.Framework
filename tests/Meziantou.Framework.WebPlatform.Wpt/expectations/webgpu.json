@@ -8149,17 +8149,7 @@
     "total": 1
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,parse,requires:have_all_language_features:*": {
-    "total": 15,
-    "failures": {
-      ":feature=\"buffer_view\"": "FAIL",
-      ":feature=\"fragment_depth\"": "FAIL",
-      ":feature=\"linear_indexing\"": "FAIL",
-      ":feature=\"subgroup_id\"": "FAIL",
-      ":feature=\"subgroup_uniformity\"": "FAIL",
-      ":feature=\"swizzle_assignment\"": "FAIL",
-      ":feature=\"texture_and_sampler_let\"": "FAIL",
-      ":feature=\"unrestricted_aliasing\"": "FAIL"
-    }
+    "total": 15
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,parse,requires:requires:*": {
     "total": 15

@@ -94,7 +94,7 @@ internal sealed partial class SoftwareGpuDevice
 
             // An indirect dispatch whose size exceeds the limit does nothing (https://gpuweb.github.io/gpuweb/#dom-gpucomputepassencoder-dispatchworkgroupsindirect)
             var max = pipeline.Device.Limit(GpuLimit.MaxComputeWorkgroupsPerDimension);
-            if (countX > max || countY > max || countZ > max)
+            if (countX > max || countY > max || countZ > max || pipeline.LinearIndicesOverflow(countX, countY, countZ))
                 return;
         }
 
@@ -160,6 +160,15 @@ internal sealed partial class SoftwareGpuDevice
                             break;
                         case "global_invocation_id":
                             SetVector(register, input.ComponentOffset, lanes, lane, (groupX * sizeX) + ((uint)lane % sizeX), (groupY * sizeY) + ((uint)lane / sizeX % sizeY), (groupZ * sizeZ) + ((uint)lane / (sizeX * sizeY)));
+                            break;
+                        case "workgroup_index":
+                            register[(input.ComponentOffset * lanes) + lane] = (uint)index;
+                            break;
+                        case "global_invocation_index":
+                            var globalX = (groupX * sizeX) + ((uint)lane % sizeX);
+                            var globalY = (groupY * sizeY) + ((uint)lane / sizeX % sizeY);
+                            var globalZ = (groupZ * sizeZ) + ((uint)lane / (sizeX * sizeY));
+                            register[(input.ComponentOffset * lanes) + lane] = globalX + (globalY * sizeX * countX) + (globalZ * sizeX * countX * sizeY * countY);
                             break;
                     }
                 }

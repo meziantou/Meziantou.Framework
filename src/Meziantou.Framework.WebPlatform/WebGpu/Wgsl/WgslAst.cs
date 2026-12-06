@@ -174,6 +174,21 @@ internal sealed class WgslFunctionDeclaration : WgslDeclaration
     /// <summary>The functions called by the function (directly).</summary>
     public HashSet<WgslFunctionDeclaration> Callees { get; } = [];
 
+    /// <summary>The calls of bufferView and bufferArrayView, and the calls of functions with buffer pointer parameters.</summary>
+    public List<WgslCallExpression> BufferCalls { get; } = [];
+
+    /// <summary>
+    /// The largest minimum size of the types that bufferView and bufferArrayView view in the runtime-sized buffer variables, in the
+    /// function and its callees (https://gpuweb.github.io/gpuweb/#minimum-buffer-binding-size).
+    /// </summary>
+    public Dictionary<WgslVariableDeclaration, long> BufferViewSizes { get; } = [];
+
+    /// <summary>
+    /// The calls of bufferView and bufferArrayView (in the function or its callees) on a runtime-sized buffer pointer parameter:
+    /// their sizes are checked with the buffers the callers pass (https://gpuweb.github.io/gpuweb/wgsl/#buffer-view-builtin-functions).
+    /// </summary>
+    public List<(int Parameter, WgslCallExpression Call)> BufferViewRequirements { get; } = [];
+
     /// <summary>The built-in functions called by the function and the functions it calls (e.g. the derivatives).</summary>
     public HashSet<string> TransitiveBuiltins { get; } = new(StringComparer.Ordinal);
 
@@ -399,6 +414,12 @@ internal sealed class WgslMemberExpression : WgslExpression
 
     /// <summary>The components selected by a swizzle.</summary>
     public int[]? Swizzle { get; set; }
+
+    /// <summary>
+    /// The components of the vector in memory that a swizzle of a swizzle view, or of a read_write memory view, selects
+    /// (https://gpuweb.github.io/gpuweb/wgsl/#swizzle-view-expr).
+    /// </summary>
+    public int[]? ViewComponents { get; set; }
 
     /// <summary>The base is a pointer (https://gpuweb.github.io/gpuweb/wgsl/#language_extension-pointer_composite_access).</summary>
     public bool ThroughPointer { get; set; }

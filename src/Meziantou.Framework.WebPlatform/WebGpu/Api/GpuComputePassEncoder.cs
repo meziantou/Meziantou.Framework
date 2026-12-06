@@ -71,6 +71,9 @@ public sealed class GpuComputePassEncoder : GpuBindingCommandsMixin
         if (!Check(ValidateDispatch() ?? (workgroupCountX > max || workgroupCountY > max || workgroupCountZ > max ? "The number of workgroups exceeds the maxComputeWorkgroupsPerDimension limit." : null)))
             return;
 
+        if (!Check(_pipeline!.LinearIndicesOverflow(workgroupCountX, workgroupCountY, workgroupCountZ) ? "The workgroup_index or global_invocation_index built-in value of the dispatch exceeds the range of a u32." : null))
+            return;
+
         _dispatches.Add(new GpuDispatchCommand(_pipeline!, SnapshotBindGroups(_pipeline!), Immediates, workgroupCountX, workgroupCountY, workgroupCountZ, null, 0));
     }
 

@@ -229,7 +229,8 @@ internal sealed partial class ShaderCompiler
     private ShaderStatement CompileVariableInitialization(WgslVariableDeclaration variable, int root, int offset)
     {
         var type = variable.StoreType!;
-        var pointer = AddConstant(new WgslPointerType(variable.AddressSpace, type, WgslAccessMode.ReadWrite), [(uint)root, (uint)offset]);
+        var pointerType = new WgslPointerType(variable.AddressSpace, type, WgslAccessMode.ReadWrite);
+        var pointer = AddConstant(pointerType, GetPointerComponents(pointerType, type, root, offset));
         var layout = GetLayout(type);
         var value = variable.Initializer is { } initializer ? CompileValue(initializer) : AddConstant(type, WgslConst.Zero(type).ToComponents());
         return (execution, mask) =>
@@ -345,7 +346,7 @@ internal sealed partial class ShaderCompiler
 
         var compiled = CompileValue(value);
         var result = function.ResultRegister;
-        var count = value.Type is WgslReferenceType reference ? reference.StoreType.ComponentCount : value.Type!.ComponentCount;
+        var count = WgslChecker.ValueType(value).ComponentCount;
         return (execution, mask) =>
         {
             compiled.Run(execution, mask);
@@ -542,6 +543,9 @@ internal sealed partial class ShaderCompiler
         if (statement.Target is null)
             return CompileValue(statement.Value).Evaluate ?? (static (_, _) => { });
 
+        if (statement.Target.Type is WgslSwizzleViewType)
+            return CompileSwizzleAssignment(statement);
+
         var reference = (WgslReferenceType)statement.Target.Type!;
         var pointer = CompileReference(statement.Target);
         var layout = GetLayout(reference.StoreType);
@@ -563,6 +567,45 @@ internal sealed partial class ShaderCompiler
             pointer.Run(execution, mask);
             value.Run(execution, mask);
             execution.Store(execution.Registers[pointer.Register], layout, execution.Registers[value.Register], 0, mask);
+        };
+    }
+
+    /// <summary>
+    /// A swizzle assignment (https://gpuweb.github.io/gpuweb/wgsl/#swizzle-assignment-section): the pointer is evaluated, then the
+    /// value, then the vector is read and written with the components of the view replaced.
+    /// </summary>
+    private ShaderStatement CompileSwizzleAssignment(WgslAssignmentStatement statement)
+    {
+        var target = statement.Target!;
+        var view = (WgslSwizzleViewType)target.Type!;
+        var components = WgslChecker.GetSwizzleViewComponents(target);
+        var pointer = CompileSwizzleViewPointer(target);
+        var evaluated = pointer with { Evaluate = null };
+        ShaderValue value;
+        if (statement.Operator is { } op)
+        {
+            var current = CompileSelect(Load(evaluated, view.Vector), view.ValueType, components);
+            var operand = CompileValue(statement.Value);
+            value = CompileBinary(WgslPartialEvaluation.GetCompoundOperator(op), current, operand, view.ValueType, shortCircuit: false);
+        }
+        else
+        {
+            value = CompileValue(statement.Value);
+        }
+
+        var vector = Load(evaluated, view.Vector);
+        var layout = GetLayout(view.Vector);
+        return (execution, mask) =>
+        {
+            pointer.Run(execution, mask);
+            value.Run(execution, mask);
+            vector.Run(execution, mask);
+            for (var i = 0; i < components.Length; i++)
+            {
+                CopyComponents(execution, mask, value.Register, i, vector.Register, components[i], 1);
+            }
+
+            execution.Store(execution.Registers[pointer.Register], layout, execution.Registers[vector.Register], 0, mask);
         };
     }
 

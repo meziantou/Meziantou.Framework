@@ -24,6 +24,12 @@ internal sealed partial class ShaderCompiler
             case "arrayLength":
                 return CompileArrayLength(call);
 
+            case "bufferView" or "bufferArrayView":
+                return CompileBufferView(call, target.TemplateType!);
+
+            case "bufferLength":
+                return CompileBufferLength(call);
+
             case "select":
                 return CompileSelect(call, resultType!);
 
@@ -74,7 +80,12 @@ internal sealed partial class ShaderCompiler
 
     private static bool UsesHalf(WgslType type) => ValueType(type).ScalarType?.Kind == WgslScalarKind.F16;
 
-    private static WgslType ValueType(WgslType type) => type is WgslReferenceType reference ? reference.StoreType : type;
+    private static WgslType ValueType(WgslType type) => type switch
+    {
+        WgslReferenceType reference => reference.StoreType,
+        WgslSwizzleViewType view => view.ValueType,
+        _ => type,
+    };
 
     /// <summary>The functions whose native implementation applies to each component, with parameters of the type of the result.</summary>
     private static bool IsComponentWise(WgslBuiltinFunction function, WgslBuiltinCallTarget target, int argumentCount)
@@ -371,6 +382,7 @@ internal sealed partial class ShaderCompiler
         var pointer = CompileValue(call.Arguments[0]);
         var array = (WgslArrayType)((WgslPointerType)call.Arguments[0].Type!).StoreType;
         var stride = (uint)WgslLayout.StrideOf(array);
+        var hasEnd = pointer.Type.ComponentCount == 3;
         var register = _program.AddRegister(1);
         return new ShaderValue(register, WgslScalarType.U32, (execution, mask) =>
         {
@@ -380,9 +392,86 @@ internal sealed partial class ShaderCompiler
             var result = execution.Registers[register];
             foreach (var lane in ShaderMask.Lanes(mask))
             {
-                var size = (uint)execution.Roots[source[lane]].Size;
+                var size = GetPointerEnd(execution, source, lane, hasEnd);
                 var offset = source[lanes + lane];
-                result[lane] = size > offset ? (size - offset) / stride : 0;
+                result[lane] = size > offset && offset != uint.MaxValue ? (size - offset) / stride : 0;
+            }
+        });
+    }
+
+    /// <summary>
+    /// <c>bufferView</c> and <c>bufferArrayView</c> (https://gpuweb.github.io/gpuweb/wgsl/#buffer-view-builtin-functions): a pointer
+    /// at an offset of the buffer, aligned down, whose end is the end of the buffer or the offset plus the size; the pointer is
+    /// invalid when the view does not fit in the buffer.
+    /// </summary>
+    private ShaderValue CompileBufferView(WgslCallExpression call, WgslType viewType)
+    {
+        var pointer = CompileValue(call.Arguments[0]);
+        var offsetValue = CompileValue(call.Arguments[1]);
+        var sizeValue = call.Arguments.Count > 2 ? CompileValue(call.Arguments[2]) : null;
+        var minSize = (ulong)WgslLayout.MinTypeSizeOf(viewType);
+        var alignment = (uint)WgslLayout.AlignOf(viewType);
+        var arrayOffset = (ulong)WgslLayout.ArrayOffsetOf(viewType);
+        var stride = WgslLayout.RuntimeSizedArrayOf(viewType) is { } array ? (ulong)WgslLayout.StrideOf(array) : 1;
+        var resultType = new WgslPointerType(((WgslPointerType)pointer.Type).AddressSpace, viewType, ((WgslPointerType)pointer.Type).AccessMode);
+        var hasEnd = resultType.ComponentCount == 3;
+        var register = _program.AddRegister(resultType.ComponentCount);
+        return new ShaderValue(register, resultType, (execution, mask) =>
+        {
+            pointer.Run(execution, mask);
+            offsetValue.Run(execution, mask);
+            sizeValue?.Run(execution, mask);
+            var lanes = execution.Lanes;
+            var source = execution.Registers[pointer.Register];
+            var offsets = execution.Registers[offsetValue.Register];
+            var sizes = sizeValue is null ? null : execution.Registers[sizeValue.Register];
+            var result = execution.Registers[register];
+            foreach (var lane in ShaderMask.Lanes(mask))
+            {
+                var root = source[lane];
+                var start = source[lanes + lane];
+                var end = (ulong)GetPointerEnd(execution, source, lane, hasEnd: true);
+                var offset = (ulong)(offsets[lane] & ~(alignment - 1));
+                var valid = start != uint.MaxValue && end >= start;
+                ulong viewEnd = end;
+                if (sizes is not null)
+                {
+                    var size = (ulong)sizes[lane];
+                    size = size >= arrayOffset ? ((size - arrayOffset) / stride * stride) + arrayOffset : size;
+                    valid &= size >= minSize && start + offset + size <= end;
+                    viewEnd = start + offset + size;
+                }
+                else
+                {
+                    valid &= start + offset + minSize <= end;
+                }
+
+                result[lane] = root;
+                result[lanes + lane] = valid ? (uint)(start + offset) : uint.MaxValue;
+                if (hasEnd)
+                {
+                    result[(2 * lanes) + lane] = valid ? (uint)viewEnd : 0;
+                }
+            }
+        });
+    }
+
+    /// <summary><c>bufferLength</c>: the bytes of the buffer, the smallest buffer of the call stack.</summary>
+    private ShaderValue CompileBufferLength(WgslCallExpression call)
+    {
+        var pointer = CompileValue(call.Arguments[0]);
+        var register = _program.AddRegister(1);
+        return new ShaderValue(register, WgslScalarType.U32, (execution, mask) =>
+        {
+            pointer.Run(execution, mask);
+            var lanes = execution.Lanes;
+            var source = execution.Registers[pointer.Register];
+            var result = execution.Registers[register];
+            foreach (var lane in ShaderMask.Lanes(mask))
+            {
+                var start = source[lanes + lane];
+                var end = GetPointerEnd(execution, source, lane, hasEnd: true);
+                result[lane] = start != uint.MaxValue && end > start ? end - start : 0;
             }
         });
     }

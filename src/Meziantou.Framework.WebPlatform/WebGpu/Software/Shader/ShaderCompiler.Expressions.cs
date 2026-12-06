@@ -18,6 +18,10 @@ internal sealed partial class ShaderCompiler
             return Load(CompileReference(expression), reference.StoreType);
         }
 
+        // The swizzle view load rule: the whole vector is read (https://gpuweb.github.io/gpuweb/wgsl/#swizzle-view-load-rule)
+        if (expression.Type is WgslSwizzleViewType view)
+            return CompileSelect(Load(CompileSwizzleViewPointer(expression), view.Vector), view.ValueType, WgslChecker.GetSwizzleViewComponents(expression));
+
         if (expression.IsOverride)
             return AddConstant(Concretize(_overrides.Evaluate(expression)));
 
@@ -80,7 +84,7 @@ internal sealed partial class ShaderCompiler
             case WgslIdentifierExpression { Resolved: WgslVariableDeclaration variable }:
             {
                 var (root, offset) = _variables[variable];
-                return AddConstant(expression.Type!, [(uint)root, (uint)offset]);
+                return AddConstant(expression.Type!, GetPointerComponents(expression.Type!, variable.StoreType!, root, offset));
             }
 
             case WgslUnaryExpression { Operator: WgslUnaryOperator.Dereference } unary:
@@ -95,7 +99,7 @@ internal sealed partial class ShaderCompiler
                 var offset = composite switch
                 {
                     WgslStructType structure => structure.Members[member.MemberIndex].Offset,
-                    WgslVectorType vector => member.Swizzle![0] * vector.Element.ByteSize,
+                    WgslVectorType vector => (member.ViewComponents ?? member.Swizzle!)[0] * vector.Element.ByteSize,
                     _ => throw new InvalidOperationException($"Unknown member access on {composite.Name}"),
                 };
 
@@ -107,20 +111,46 @@ internal sealed partial class ShaderCompiler
         }
     }
 
-    /// <summary>The pointer of the base of an index or a member access (a memory view or a pointer), and the type it points to.</summary>
+    /// <summary>The pointer of the base of an index or a member access (a memory view, a pointer or a swizzle view), and the type it points to.</summary>
     private (ShaderValue Pointer, WgslType StoreType) CompileBasePointer(WgslExpression expression) => expression.Type switch
     {
         WgslPointerType pointer => (CompileValue(expression), pointer.StoreType),
         WgslReferenceType reference => (CompileReference(expression), reference.StoreType),
+        WgslSwizzleViewType view => (CompileSwizzleViewPointer(expression), view.Vector),
         _ => throw new InvalidOperationException("The base is not a memory view"),
     };
 
+    /// <summary>The pointer to the vector of a swizzle view.</summary>
+    private ShaderValue CompileSwizzleViewPointer(WgslExpression expression) => CompileBasePointer(WgslChecker.GetSwizzleViewVector(expression)).Pointer;
+
+    /// <summary>The registers of a pointer to a variable: the root, the offset, and the end of a buffer or a runtime-sized array (the end of the root).</summary>
+    private uint[] GetPointerComponents(WgslType pointerType, WgslType storeType, int root, int offset)
+    {
+        if (pointerType.ComponentCount == 2)
+            return [(uint)root, (uint)offset];
+
+        var end = storeType is WgslBufferType { IsRuntimeSized: false } buffer ? (uint)(offset + GetBufferSize(buffer)) : uint.MaxValue;
+        return [(uint)root, (uint)offset, end];
+    }
+
+    /// <summary>The size of a fixed-size buffer, an override-expression evaluated with the values of the pipeline.</summary>
+    private int GetBufferSize(WgslBufferType buffer)
+    {
+        if (buffer.Size is { } size)
+            return size;
+
+        var value = (WgslScalarConst)_overrides.Evaluate(buffer.OverrideSize!);
+        return (int)Math.Clamp(value.Int, 0, int.MaxValue);
+    }
+
     private ShaderValue OffsetPointer(ShaderValue pointer, WgslType type, int offset)
     {
-        if (offset == 0)
+        var hasEnd = type.ComponentCount == 3;
+        if (offset == 0 && (!hasEnd || pointer.Type.ComponentCount == 3))
             return pointer with { Type = type };
 
-        var register = _program.AddRegister(2);
+        var sourceHasEnd = pointer.Type.ComponentCount == 3;
+        var register = _program.AddRegister(type.ComponentCount);
         return new ShaderValue(register, type, (execution, mask) =>
         {
             pointer.Run(execution, mask);
@@ -132,12 +162,26 @@ internal sealed partial class ShaderCompiler
                 result[lane] = source[lane];
                 var baseOffset = source[lanes + lane];
                 result[lanes + lane] = baseOffset == uint.MaxValue ? uint.MaxValue : baseOffset + (uint)offset;
+                if (hasEnd)
+                {
+                    result[(2 * lanes) + lane] = sourceHasEnd ? source[(2 * lanes) + lane] : uint.MaxValue;
+                }
             }
         });
     }
 
+    /// <summary>The end of the memory view of a pointer register: its third component, bounded by the size of the root.</summary>
+    internal static uint GetPointerEnd(ShaderExecution execution, uint[] pointer, int lane, bool hasEnd)
+    {
+        var size = (uint)execution.Roots[pointer[lane]].Size;
+        return hasEnd ? Math.Min(size, pointer[(2 * execution.Lanes) + lane]) : size;
+    }
+
     private ShaderValue CompileIndexReference(WgslIndexExpression expression)
     {
+        if (expression.Base.Type is WgslSwizzleViewType)
+            return CompileSwizzleViewIndexReference(expression);
+
         var (pointer, composite) = CompileBasePointer(expression.Base);
         var index = CompileValue(expression.Index);
         int stride;
@@ -160,6 +204,7 @@ internal sealed partial class ShaderCompiler
                 throw new InvalidOperationException($"Cannot index {composite.Name}");
         }
 
+        var hasEnd = pointer.Type.ComponentCount == 3;
         var register = _program.AddRegister(2);
         return new ShaderValue(register, expression.Type!, (execution, mask) =>
         {
@@ -189,10 +234,37 @@ internal sealed partial class ShaderCompiler
                 }
                 else
                 {
-                    var size = execution.Roots[root].Size;
+                    var size = GetPointerEnd(execution, source, lane, hasEnd);
                     var elements = size > baseOffset ? ((ulong)size - baseOffset) / (ulong)stride : 0;
                     result[lanes + lane] = position < elements ? baseOffset + (uint)(position * (ulong)stride) : uint.MaxValue;
                 }
+            }
+        });
+    }
+
+    /// <summary>A component of a swizzle view: the index selects a component of the view, an index out of the view is invalid.</summary>
+    private ShaderValue CompileSwizzleViewIndexReference(WgslIndexExpression expression)
+    {
+        var view = (WgslSwizzleViewType)expression.Base.Type!;
+        var pointer = CompileSwizzleViewPointer(expression.Base);
+        var components = WgslChecker.GetSwizzleViewComponents(expression.Base);
+        var stride = (uint)view.Vector.Element.ByteSize;
+        var index = CompileValue(expression.Index);
+        var register = _program.AddRegister(2);
+        return new ShaderValue(register, expression.Type!, (execution, mask) =>
+        {
+            pointer.Run(execution, mask);
+            index.Run(execution, mask);
+            var lanes = execution.Lanes;
+            var source = execution.Registers[pointer.Register];
+            var indices = execution.Registers[index.Register];
+            var result = execution.Registers[register];
+            foreach (var lane in ShaderMask.Lanes(mask))
+            {
+                result[lane] = source[lane];
+                var baseOffset = source[lanes + lane];
+                var position = indices[lane];
+                result[lanes + lane] = baseOffset == uint.MaxValue || position >= (uint)components.Length ? uint.MaxValue : baseOffset + ((uint)components[position] * stride);
             }
         });
     }
@@ -452,6 +524,7 @@ internal sealed partial class ShaderCompiler
         var function = CompileFunction(declaration);
         var arguments = call.Arguments.ConvertAll(CompileValue).ToArray();
         var counts = Array.ConvertAll(arguments, static argument => argument.Type.ComponentCount);
+        var bufferSizes = declaration.Parameters.ConvertAll(parameter => parameter.Type is WgslPointerType { StoreType: WgslBufferType { IsRuntimeSized: false } buffer } ? GetBufferSize(buffer) : (int?)null).ToArray();
         var returnType = declaration.ReturnType;
         var resultCount = returnType?.ComponentCount ?? 0;
         var register = _program.AddRegister(resultCount);
@@ -465,6 +538,20 @@ internal sealed partial class ShaderCompiler
             for (var i = 0; i < arguments.Length; i++)
             {
                 CopyComponents(execution, mask, arguments[i].Register, 0, function.ParameterRegisters[i], 0, counts[i]);
+                if (bufferSizes[i] is { } bufferSize)
+                {
+                    // A pointer to a smaller fixed-size buffer parameter views the start of the buffer
+                    var lanes = execution.Lanes;
+                    var parameter = execution.Registers[function.ParameterRegisters[i]];
+                    foreach (var lane in ShaderMask.Lanes(mask))
+                    {
+                        var offset = parameter[lanes + lane];
+                        if (offset != uint.MaxValue)
+                        {
+                            parameter[(2 * lanes) + lane] = (uint)Math.Min(parameter[(2 * lanes) + lane], (ulong)offset + (ulong)bufferSize);
+                        }
+                    }
+                }
             }
 
             var outerFunction = execution.Function;

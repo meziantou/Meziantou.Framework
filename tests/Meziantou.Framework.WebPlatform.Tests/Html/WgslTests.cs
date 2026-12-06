@@ -165,7 +165,7 @@ public sealed class WgslTests
     [InlineData("struct S { @builtin(position) @invariant() p: vec4f }", "does not take arguments")]
     [InlineData("@vertex fn main() -> @builtin(position, frag_depth) vec4f { return vec4f(); }", "argument")]
     [InlineData("struct S { @invariant a: vec4f }", "@invariant")]
-    [InlineData("struct S { @builtin(workgroup_index) a: u32 }", "unknown built-in")]
+    [InlineData("struct S { @builtin(workgroup_id_linear) a: u32 }", "unknown built-in")]
     [InlineData("var<immediate> data: array<u32, 4>;", "immediate address space")]
     [InlineData("struct S { a: vec2<bool> } var<immediate> data: S;", "immediate address space")]
     [InlineData("alias P = ptr<immediate, atomic<u32>>;", "immediate address space")]
@@ -191,6 +191,13 @@ public sealed class WgslTests
     [InlineData("fn f() { var a: array<u32, 4096>; var b: array<u32, 2>; }", "function address space")]
     [InlineData("enable dual_source_blending; struct S { @location(0) @blend_src(0) a: vec4f, @location(0) @blend_src(1) b: vec4f, @location(1) c: vec4f }", "")]
     [InlineData("enable dual_source_blending; struct S { @location(0) @blend_src(0) a: vec4f, @location(0) @blend_src(1) b: vec4i }", "")]
+    [InlineData("fn f() { var v = vec4f(); v.xzx = vec3f(); }", "more than once")]
+    [InlineData("@fragment fn main() -> @builtin(frag_depth, nearest) f32 { return 0; }", "'less' or 'greater'")]
+    [InlineData("@group(0) @binding(0) var<storage, read_write> v: buffer; fn f() { _ = bufferView<vec4u>(&v, 4); }", "multiple of 16")]
+    [InlineData("@group(0) @binding(0) var<uniform> v: buffer<8>; fn f() { _ = bufferView<vec4u>(&v, 0); }", "too small")]
+    [InlineData("@group(0) @binding(0) var<storage> v: buffer<32>; fn f() { _ = bufferView<vec4u>(&v, 32); }", "exceeds the buffer")]
+    [InlineData("@group(0) @binding(0) var<storage, read_write> v: buffer; fn f() { let b = *(&v); }", "")]
+    [InlineData("var<private> v: buffer<16>;", "")]
     public void Compile_Invalid(string source, string expectedMessage)
     {
         var error = CompileError(source);
@@ -393,8 +400,10 @@ public sealed class WgslTests
     [InlineData("var<workgroup> x: atomic<i32>; fn f(a: ptr<workgroup, atomic<i32>>, b: ptr<workgroup, atomic<i32>>) { atomicStore(a, 1); _ = atomicLoad(b); } fn g() { f(&x, &x); }")]
     public void AliasAnalysis_Error(string source)
     {
-        var error = CompileError(source);
+        // The unrestricted_aliasing language feature removes the alias analysis
+        var error = CompileError(source, new WgslCompileOptions { LanguageFeatures = [.. WgslCompileOptions.SupportedLanguageFeatures.Where(static feature => feature != "unrestricted_aliasing")] });
         Assert.Contains("aliased pointer argument", error.Text, StringComparison.Ordinal);
+        CompileOk(source);
     }
 
     [Theory]
@@ -529,6 +538,8 @@ public sealed class WgslTests
     [InlineData("out[0] = determinant(mat2x2f(out[1] + 1, 2, 3, 4));", -2f)]
     [InlineData("out[100] = 1; out[0] = out[100];", 0f)]
     [InlineData("var a = vec3f(1, 2, out[1] + 3); let p = &a; let b = p.zy; out[0] = b.x * 10 + (&a).yx.x;", 32f)]
+    [InlineData("var v = vec4f(1, 2, 3, 4); v.wx = vec2f(10, 20); v.zy *= 2; out[0] = v.x * 1000 + v.y * 100 + v.z + v.w;", 20416f)]
+    [InlineData("var v = vec4f(1, 2, 3, 4); let p = &v; (*p).yx = p.xy; p.w = p.zw.y + 1; out[0] = v.x * 100 + v.y * 10 + v.w;", 215f)]
     public void Execute_ComputesTheValue(string body, float expected)
     {
         var source = $$"""
@@ -551,5 +562,44 @@ public sealed class WgslTests
 
         var data = Execute(source, 8);
         Assert.Equal(expected, BitConverter.ToSingle(data, 0));
+    }
+
+    [Fact]
+    public void Execute_ViewsTheBufferAsOtherTypes()
+    {
+        // The views share the memory of the buffer; the view out of the buffer is an invalid pointer: its writes are dropped
+        var data = Execute("""
+            struct Header { count: u32, values: array<u32> }
+            @group(0) @binding(0) var<storage, read_write> data: buffer;
+
+            fn store(p: ptr<storage, buffer, read_write>, offset: u32, value: u32) {
+                *bufferView<u32>(p, offset) = value;
+            }
+
+            @compute @workgroup_size(1)
+            fn main() {
+                let header = bufferArrayView<Header>(&data, 0, 16);
+                header.count = arrayLength(&header.values);
+                header.values[1] = bufferLength(&data);
+                bufferView<vec4u>(&data, 16).zx = vec2u(7, 8);
+                store(&data, 12, 9);
+                store(&data, 32, 10);
+            }
+            """, 32);
+        Assert.Equal([3u, 0u, 32u, 9u, 8u, 0u, 7u, 0u], Enumerable.Range(0, 8).Select(i => BitConverter.ToUInt32(data, i * 4)));
+    }
+
+    [Fact]
+    public void Compile_LinearIndexing()
+    {
+        var module = CompileOk("""
+            @compute @workgroup_size(4)
+            fn main(@builtin(global_invocation_index) global: u32, @builtin(workgroup_index) group: u32) { }
+            """);
+        Assert.Equal(2, module.FindEntryPoint("main", WgslShaderStage.Compute)!.Inputs.Count);
+        Assert.Contains("linear_indexing", CompileError("""
+            @compute @workgroup_size(4)
+            fn main(@builtin(workgroup_index) group: u32) { }
+            """, new WgslCompileOptions { LanguageFeatures = [] }).Text, StringComparison.Ordinal);
     }
 }

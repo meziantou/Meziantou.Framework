@@ -150,7 +150,7 @@ internal sealed class WgslAliasAnalysis
     /// <summary>Visits an expression whose value is used: a memory view is loaded (the load rule).</summary>
     private void VisitValue(WgslExpression expression)
     {
-        if (expression.Type is WgslReferenceType)
+        if (expression.Type is WgslReferenceType or WgslSwizzleViewType)
         {
             Mark(expression, Access.Read);
             VisitViewOperands(expression);
@@ -200,7 +200,7 @@ internal sealed class WgslAliasAnalysis
     /// <summary>Visits an expression whose memory view is used without being loaded or stored (the operand of <c>&amp;</c>, the base of an access).</summary>
     private void VisitView(WgslExpression expression)
     {
-        if (expression.Type is WgslReferenceType)
+        if (expression.Type is WgslReferenceType or WgslSwizzleViewType)
         {
             VisitViewOperands(expression);
         }

@@ -22,8 +22,23 @@ internal static class WgslLayout
         WgslMatrixType matrix => matrix.Columns * RoundUp(AlignOf(matrix.ColumnType), SizeOf(matrix.ColumnType)),
         WgslArrayType array => (int)Math.Min((long)(array.Count ?? array.ResolvedCount ?? 1) * StrideOf(array), int.MaxValue),
         WgslStructType structure => structure.Size,
+        WgslBufferType buffer => buffer.Size ?? buffer.ResolvedSize ?? 0,
         _ => 0,
     };
+
+    /// <summary>The offset of the runtime-sized array of a structure that ends with one, or 0 (https://gpuweb.github.io/gpuweb/wgsl/#arrayoffset).</summary>
+    public static int ArrayOffsetOf(WgslType type) => type is WgslStructType { Members: [.., { Type: WgslArrayType { IsRuntimeSized: true } } last] } ? last.Offset : 0;
+
+    /// <summary>The runtime-sized array of a type: the type, or the last member of a structure, or null.</summary>
+    public static WgslArrayType? RuntimeSizedArrayOf(WgslType type) => type switch
+    {
+        WgslArrayType { IsRuntimeSized: true } array => array,
+        WgslStructType { Members: [.., { Type: WgslArrayType { IsRuntimeSized: true } array }] } => array,
+        _ => null,
+    };
+
+    /// <summary>The minimum size of a type: its size, or the size of one element of its runtime-sized array (https://gpuweb.github.io/gpuweb/wgsl/#mintypesize).</summary>
+    public static long MinTypeSizeOf(WgslType type) => RuntimeSizedArrayOf(type) is { } array ? (long)ArrayOffsetOf(type) + StrideOf(array) : SizeOf(type);
 
     /// <summary>The distance between the elements of an array.</summary>
     public static int StrideOf(WgslArrayType array) => RoundUp(AlignOf(array.Element), SizeOf(array.Element));

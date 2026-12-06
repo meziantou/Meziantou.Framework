@@ -800,15 +800,25 @@ internal sealed class WgslParser
         }
 
         // A function call: an identifier with an optional template list followed by '('
+        WgslExpression target;
         if (token.Kind == WgslTokenKind.Identifier && IsCallAhead())
         {
             var call = (WgslCallExpression)ParsePrimaryExpression();
-            statement = new WgslCallStatement { Call = call };
-            statement.SetSpan(start, PreviousEnd);
-            return statement;
+            if (Current.Is(";") || Current.Is(")") || Current.Kind == WgslTokenKind.EndOfFile)
+            {
+                statement = new WgslCallStatement { Call = call };
+                statement.SetSpan(start, PreviousEnd);
+                return statement;
+            }
+
+            // A call that returns a pointer (bufferView) is the core of the left-hand side of an assignment
+            target = ParsePostfix(call, start);
+        }
+        else
+        {
+            target = ParseLhsExpression();
         }
 
-        var target = ParseLhsExpression();
         if (Accept("++"))
         {
             statement = new WgslIncrementStatement { Target = target, Increment = true };
@@ -914,6 +924,10 @@ internal sealed class WgslParser
                 Expect(")");
                 core = new WgslParenthesizedExpression { Inner = inner };
                 core.SetSpan(start, PreviousEnd);
+            }
+            else if (Current.Kind == WgslTokenKind.Identifier && IsCallAhead())
+            {
+                core = ParsePrimaryExpression();
             }
             else
             {

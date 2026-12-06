@@ -277,7 +277,7 @@ internal sealed class WgslUniformity
 
         foreach (var attribute in function.ParameterAttributes[index])
         {
-            if (attribute.Name == "builtin" && attribute.Arguments is [WgslIdentifierExpression identifier])
+            if (attribute.Name == "builtin" && attribute.Arguments is [WgslIdentifierExpression identifier, ..])
                 return IsUniformBuiltin(identifier.Name);
         }
 
@@ -785,7 +785,7 @@ internal sealed class WgslUniformity
         if (expression.Constant is not null || expression.IsOverride)
             return (cf, cf);
 
-        if (expression.Type is WgslReferenceType)
+        if (expression.Type is WgslReferenceType or WgslSwizzleViewType)
         {
             (cf, var reference) = Reference(expression, cf);
             return (cf, Load(reference, cf));
@@ -909,6 +909,20 @@ internal sealed class WgslUniformity
             case WgslIdentifierExpression { Resolved: WgslValueDeclaration let } when _pointerLets.TryGetValue(let, out var reference):
                 return (cf, reference);
 
+            // A view of a buffer is a memory location of the buffer, at the offset of the arguments
+            case WgslCallExpression { Target: WgslBuiltinCallTarget { Function.Name: "bufferView" or "bufferArrayView" } } view:
+            {
+                (cf, var buffer) = PointerReference(view.Arguments[0], cf);
+                var index = buffer.Index;
+                for (var i = 1; i < view.Arguments.Count; i++)
+                {
+                    (cf, var argument) = Value(view.Arguments[i], cf);
+                    index = Join(index, argument);
+                }
+
+                return (cf, buffer with { Index = index });
+            }
+
             default:
                 return (cf, new Location(Root: null, NonUniformMemory: true, cf));
         }
@@ -940,14 +954,33 @@ internal sealed class WgslUniformity
 
         // A partial write (a member, an element, through a pointer) keeps the other parts of the previous value. The contents
         // of a pointer parameter are a whole for the function: the caller keeps the other parts of a partial pointer
-        var whole = target is WgslIdentifierExpression or WgslParenthesizedExpression { Inner: WgslIdentifierExpression }
-            || (target is WgslUnaryExpression { Operator: WgslUnaryOperator.Dereference, Operand: WgslIdentifierExpression { Resolved: var resolved } } && resolved == reference.Root && reference.Root is WgslValueDeclaration { Kind: WgslValueKind.Parameter });
-        if (!whole && _state.TryGetValue(reference.Root, out var previous))
+        if (!IsFullReference(target, reference) && _state.TryGetValue(reference.Root, out var previous))
         {
             node = Join(node, previous);
         }
 
         _state[reference.Root] = node;
+    }
+
+    /// <summary>
+    /// Whether an assignment writes the whole variable: a full reference, or a full swizzle view, which writes every
+    /// component of a whole vector (https://gpuweb.github.io/gpuweb/wgsl/#full-swizzle-view).
+    /// </summary>
+    private static bool IsFullReference(WgslExpression target, Location reference)
+    {
+        if (target.Type is WgslSwizzleViewType view)
+        {
+            var components = WgslChecker.GetSwizzleViewComponents(target);
+            if (components.Length != view.Vector.Size || components.Distinct().Count() != components.Length)
+                return false;
+
+            target = WgslChecker.GetSwizzleViewVector(target);
+            if (target.Type is WgslPointerType)
+                return target is WgslIdentifierExpression { Resolved: var pointer } && pointer == reference.Root && reference.Root is WgslValueDeclaration { Kind: WgslValueKind.Parameter };
+        }
+
+        return target is WgslIdentifierExpression or WgslParenthesizedExpression { Inner: WgslIdentifierExpression }
+            || (target is WgslUnaryExpression { Operator: WgslUnaryOperator.Dereference, Operand: WgslIdentifierExpression { Resolved: var resolved } } && resolved == reference.Root && reference.Root is WgslValueDeclaration { Kind: WgslValueKind.Parameter });
     }
 
     // ---- Calls

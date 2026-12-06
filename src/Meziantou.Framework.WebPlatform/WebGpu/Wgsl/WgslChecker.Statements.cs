@@ -518,7 +518,7 @@ internal sealed partial class WgslChecker
                     type = Concretize(initializer);
                 }
 
-                if (!type.IsConstructible && type is not WgslPointerType)
+                if (!type.IsConstructible && type is not WgslPointerType && !(type is WgslTextureType or WgslSamplerType && HasLanguageFeature("texture_and_sampler_let")))
                 {
                     _diagnostics.Fail(let.Offset, let.Length, $"the type {type.Name} cannot be used for a let declaration");
                 }
@@ -551,6 +551,17 @@ internal sealed partial class WgslChecker
 
         var reference = CheckWritableReference(assignment.Target);
         var valueType = CheckValueExpression(assignment.Value);
+
+        // A swizzle assignment writes each component once (https://gpuweb.github.io/gpuweb/wgsl/#swizzle-assignment-section)
+        if (assignment.Target.Type is WgslSwizzleViewType)
+        {
+            var components = GetSwizzleViewComponents(assignment.Target);
+            if (components.Distinct().Count() != components.Length)
+            {
+                _diagnostics.Fail(assignment.Target.Offset, assignment.Target.Length, "a swizzle assignment cannot write a component more than once");
+            }
+        }
+
         if (assignment.Operator is null)
         {
             if (!reference.StoreType.IsConstructible)
@@ -588,6 +599,9 @@ internal sealed partial class WgslChecker
     private WgslReferenceType CheckWritableReference(WgslExpression target)
     {
         var type = CheckExpression(target);
+        if (type is WgslSwizzleViewType view)
+            return new WgslReferenceType(view.AddressSpace, view.ValueType, WgslAccessMode.ReadWrite);
+
         if (type is not WgslReferenceType reference)
         {
             _diagnostics.Fail(target.Offset, target.Length, "the left-hand side of the assignment must be a memory view");

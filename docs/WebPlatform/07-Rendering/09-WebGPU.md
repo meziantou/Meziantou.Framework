@@ -91,6 +91,22 @@ to remove the API: `navigator.gpu` and the `GPU*` interfaces are not exposed, an
   in quads of 2×2 pixels, so the derivatives (`dpdx()`, `fwidth()`...) and the implicit level of detail of the texture
   lookups are the ones of a GPU. A sampler with a `maxAnisotropy` greater than 1 (up to 16) filters anisotropically: it
   uses the level of detail of the minor axis of the footprint and averages the samples along its major axis.
+- The WGSL language features of `navigator.gpu.wgslLanguageFeatures`, which the shaders use without a `requires`
+  directive:
+  - `swizzle_assignment`: a swizzle of a vector variable is assigned (`v.zx = vec2f(1, 2);`), as are its compound
+    assignments.
+  - `buffer_view`: the `buffer` and `buffer<N>` types are untyped memory that `bufferView()` and `bufferArrayView()`
+    view as other types, and `bufferLength()` measures. A view that does not fit in the buffer is an error when its
+    offset and size are const-expressions (or override-expressions, when the pipeline is created); at runtime, it is an
+    invalid pointer, whose reads return zero and whose writes are dropped. The views of a runtime-sized buffer give the
+    minimum binding size of the default layout.
+  - `linear_indexing`: the `global_invocation_index` and `workgroup_index` built-in values of the compute shaders. A
+    dispatch whose invocations cannot be indexed by a `u32` is an error.
+  - `fragment_depth`: `@builtin(frag_depth, less)` and `@builtin(frag_depth, greater)`.
+  - `texture_and_sampler_let`: a `let` holds a texture or a sampler.
+  - `unrestricted_aliasing`: the pointer arguments of a function can alias the memory it writes.
+  - `subgroup_id` and `subgroup_uniformity` are listed, but the subgroups are not supported: the shaders cannot enable
+    them.
 - The texture formats of the core specification, and the features `depth-clip-control`, `depth32float-stencil8`,
   `texture-compression-bc`, `texture-compression-bc-sliced-3d`, `texture-compression-etc2`, `timestamp-query`,
   `indirect-first-instance`, `shader-f16`, `rg11b10ufloat-renderable`, `bgra8unorm-storage`, `float32-filterable`,
@@ -117,9 +133,6 @@ The [WPT coverage](../10-WptCoverage/webgpu.md) gives the results of the WebGPU 
   data and small canvases, not the animations of large canvases.
 - The ASTC compressed formats, the subgroups and the features `texture-compression-astc`,
   `texture-compression-astc-sliced-3d`, `subgroups` and `atomic-vec2u-min-max` are not supported.
-- The WGSL language features `texture_and_sampler_let`, `subgroup_id`, `subgroup_uniformity`, `swizzle_assignment`,
-  `linear_indexing`, `fragment_depth`, `buffer_view` and `unrestricted_aliasing` are not supported:
-  `navigator.gpu.wgslLanguageFeatures` does not list them, and a `requires` directive that names one is an error.
 - The frames of a video come from the [media backend](../05-LoadingPages/12-AudioAndVideo.md):
   `MetadataMediaBackend` decodes no frame, so the external textures and the copies of its videos are black.
 - The precision of the floating-point operations is the one of .NET: the results of the transcendental functions may

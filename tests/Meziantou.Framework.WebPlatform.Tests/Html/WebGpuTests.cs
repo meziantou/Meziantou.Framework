@@ -688,6 +688,39 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Compute_UsesTheLinearIndicesAndTheBufferViews()
+    {
+        var result = Run(CreateDevice + RunCompute + """
+            const code = `
+                @group(0) @binding(0) var<storage, read_write> data: buffer;
+
+                @compute @workgroup_size(2, 2)
+                fn main(@builtin(global_invocation_index) global: u32, @builtin(workgroup_index) group: u32) {
+                    let values = bufferArrayView<array<u32>>(&data, 0, 64);
+                    values[global] = group * 100u + global;
+                }`;
+            const values = new Uint32Array(await runCompute(code, 64, 3));
+            const results = [Array.from(values.slice(0, 12)).join(' ')];
+
+            // The minimum binding size of the default layout comes from the views of the entry point
+            const module = device.createShaderModule({ code: `
+                @group(0) @binding(0) var<storage, read_write> data: buffer;
+                @compute @workgroup_size(1) fn main() { bufferView<vec4u>(&data, 32).x = 1u; }
+                fn unused() { bufferView<array<u32, 16>>(&data, 0)[0] = 1u; }` });
+            const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module } });
+            for (const size of [12, 16]) {
+                device.pushErrorScope('validation');
+                device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: device.createBuffer({ size, usage: GPUBufferUsage.STORAGE }) } }] });
+                results.push((await device.popErrorScope()) ? 'error' : 'ok');
+            }
+
+            document.title = results.join();
+            """);
+
+        Assert.Equal("0 1 102 103 204 205 6 7 108 109 210 211,error,ok", result);
+    }
+
+    [Fact]
     public void Compute_ReadsTheImmediateData()
     {
         var result = Run(CreateDevice + """

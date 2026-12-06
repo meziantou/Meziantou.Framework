@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
 
@@ -9,12 +10,21 @@ namespace Meziantou.Framework.JavaScriptEngine.Intl.Data;
 /// the browser (WebAssembly) decompresses.
 /// <code>
 /// "MFCD" formatVersion:u8 reserved:u8[3] chunkCount:u32 offset:u32[chunkCount + 1]   (little endian, from the file start)
-/// chunk: uncompressedLength:u32 deflate-data
+/// chunk: uncompressedLength:u32 dictionary:varint deflate-data
 /// </code>
+/// A chunk may be compressed with a preset dictionary, as with deflateSetDictionary of zlib (dictionary = the index of
+/// the chunk that contains it + 1, 0 for none): the Deflate data refers to the dictionary as if it preceded the data, so
+/// the small chunks of a category compress much better with a dictionary of the strings that are common in the category.
+/// The decompressors of .NET do not support preset dictionaries: the dictionary is given to the decompressor as a stored
+/// block before the data, and its output is skipped.
 /// </summary>
 internal sealed class CldrChunkedFile
 {
-    public const byte FormatVersion = 2;
+    public const byte FormatVersion = 3;
+
+    /// <summary>The maximum size of a dictionary: the window of Deflate.</summary>
+    public const int MaxDictionaryLength = 32768;
+
     private const int HeaderSize = 12;
 
     private readonly string? _resourceName;
@@ -64,12 +74,18 @@ internal sealed class CldrChunkedFile
         var chunk = Volatile.Read(ref _chunks[index]);
         if (chunk is null)
         {
-            chunk = Decompress(ReadCompressedChunk(index));
+            chunk = Decompress(index);
             chunk = Interlocked.CompareExchange(ref _chunks[index], chunk, comparand: null) ?? chunk;
         }
 
         return chunk;
     }
+
+    /// <summary>
+    /// Decompresses a chunk without keeping it, for the chunks that are decoded into other structures once (e.g. the root
+    /// collation table): the decompressed bytes are not retained.
+    /// </summary>
+    public byte[] ReadChunk(int index) => Volatile.Read(ref _chunks[index]) ?? Decompress(index);
 
     /// <summary>Gets the compressed size of a chunk, in bytes.</summary>
     public int GetCompressedChunkLength(int index) => (int)(_offsets[index + 1] - _offsets[index]);
@@ -102,14 +118,64 @@ internal sealed class CldrChunkedFile
         return (BinaryPrimitives.ReadInt32LittleEndian(header[8..]) + 1) * 4;
     }
 
-    private static byte[] Decompress(byte[] compressed)
+    private byte[] Decompress(int index)
     {
+        var compressed = ReadCompressedChunk(index);
+        var reader = new CldrBinaryReader(compressed, 4);
+        if (compressed.Length < 5)
+            throw new InvalidDataException("A chunk of the CLDR data file is invalid");
+
         var length = BinaryPrimitives.ReadInt32LittleEndian(compressed);
-        var result = new byte[length];
-        using var input = new MemoryStream(compressed, 4, compressed.Length - 4, writable: false);
-        using var deflate = new DeflateStream(input, CompressionMode.Decompress);
+        var dictionaryIndex = (long)reader.ReadVarUInt64() - 1;
+        if (length < 0 || dictionaryIndex >= _chunks.Length || dictionaryIndex == index)
+            throw new InvalidDataException("A chunk of the CLDR data file is invalid");
+
+        if (dictionaryIndex < 0)
+            return Inflate(compressed, reader.Position, compressed.Length - reader.Position, skip: 0, length);
+
+        // A stored block (BFINAL = 0, BTYPE = 00, LEN, NLEN) that contains the dictionary, then the data
+        var dictionary = GetChunk((int)dictionaryIndex);
+        if (dictionary.Length > MaxDictionaryLength)
+            throw new InvalidDataException("A dictionary of the CLDR data file is invalid");
+
+        var inputLength = 5 + dictionary.Length + compressed.Length - reader.Position;
+        var input = ArrayPool<byte>.Shared.Rent(inputLength);
         try
         {
+            input[0] = 0;
+            BinaryPrimitives.WriteUInt16LittleEndian(input.AsSpan(1), (ushort)dictionary.Length);
+            BinaryPrimitives.WriteUInt16LittleEndian(input.AsSpan(3), (ushort)~dictionary.Length);
+            dictionary.CopyTo(input, 5);
+            compressed.AsSpan(reader.Position).CopyTo(input.AsSpan(5 + dictionary.Length));
+            return Inflate(input, 0, inputLength, dictionary.Length, length);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(input);
+        }
+    }
+
+    // Decompresses the data and skips the first bytes of the output (the dictionary)
+    private static byte[] Inflate(byte[] input, int offset, int count, int skip, int length)
+    {
+        var result = new byte[length];
+        using var stream = new MemoryStream(input, offset, count, writable: false);
+        using var deflate = new DeflateStream(stream, CompressionMode.Decompress);
+        try
+        {
+            if (skip > 0)
+            {
+                var skipped = ArrayPool<byte>.Shared.Rent(skip);
+                try
+                {
+                    deflate.ReadExactly(skipped, 0, skip);
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(skipped);
+                }
+            }
+
             deflate.ReadExactly(result);
         }
         catch (EndOfStreamException ex)

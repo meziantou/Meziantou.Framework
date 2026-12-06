@@ -35,9 +35,13 @@ internal enum LocaleAliasType
 
 /// <summary>
 /// The supplemental data of CLDR (Intl/Data/supplemental.bin), one data tree per section, each section in its own chunk.
-/// The sections and their content (the keys of cldr-json, with the leading '_' of the attributes kept):
+/// Chunk 0 is the index:
+/// <code>
+/// keyCount key* sectionCount (name chunk table)* likelySubtagsChunk
+/// </code>
+/// The likely subtags have a chunk of their own (<see cref="Data.LikelySubtags"/>). The sections and their content (the
+/// keys of cldr-json, with the leading '_' of the attributes kept):
 /// <list type="bullet">
-/// <item>likelySubtags: "und-TW" = "zh-Hant-TW"</item>
 /// <item>aliases: languageAlias, scriptAlias, territoryAlias, variantAlias, subdivisionAlias, zoneAlias (nested by '/'): key = replacement (space-separated for several regions)</item>
 /// <item>plurals, ordinals: language = { "pluralRule-count-one" = "i = 1 and v = 0 @integer 1" }</item>
 /// <item>pluralRanges: language = { "pluralRange-start-one-end-other" = "other" }</item>
@@ -62,6 +66,7 @@ internal sealed class CldrSupplemental
     private readonly CldrTreeChunk?[] _chunks;
     private readonly ConcurrentDictionary<string, PluralRules?> _cardinalRules = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PluralRules?> _ordinalRules = new(StringComparer.Ordinal);
+    private readonly int _likelySubtagsChunk;
     private LikelySubtags? _likelySubtags;
 
     internal CldrSupplemental(CldrChunkedFile file)
@@ -79,13 +84,15 @@ internal sealed class CldrSupplemental
             _sections.Add(name, (chunk, table));
         }
 
+        _likelySubtagsChunk = reader.ReadVarInt32();
+
         _chunks = new CldrTreeChunk?[file.ChunkCount];
     }
 
     /// <summary>Gets the names of the sections.</summary>
     public IEnumerable<string> SectionNames => _sections.Keys;
 
-    public LikelySubtags LikelySubtags => Volatile.Read(ref _likelySubtags) ?? CldrData.InitializeOnce(ref _likelySubtags, new LikelySubtags(GetRequiredSection("likelySubtags")));
+    public LikelySubtags LikelySubtags => Volatile.Read(ref _likelySubtags) ?? CldrData.InitializeOnce(ref _likelySubtags, new LikelySubtags(_file.ReadChunk(_likelySubtagsChunk)));
 
     /// <summary>Gets the root table of a section, or null when the section does not exist.</summary>
     public CldrTable? GetSection(string name)
@@ -340,8 +347,6 @@ internal sealed class CldrSupplemental
             return (int.Parse(value.AsSpan(0, separator), NumberStyles.None, CultureInfo.InvariantCulture) * 60) + int.Parse(value.AsSpan(separator + 1), NumberStyles.None, CultureInfo.InvariantCulture);
         }
     }
-
-    private CldrTable GetRequiredSection(string name) => GetSection(name) ?? throw new InvalidDataException("The section of the supplemental data is missing: " + name);
 
     private static int GetInt32(CldrTable table, string key, int defaultValue)
     {

@@ -75,8 +75,8 @@ public sealed class CldrDataTests
         var locale = data.GetLocale("fr-CA")!;
         Assert.Equal(",", locale.GetNumberSymbols("latn").Decimal);
 
-        // The index, and the Numbers chunks of "fr" and of the root
-        Assert.True(CountLoadedChunks(data.LocalesFile) <= 3, $"{CountLoadedChunks(data.LocalesFile)} chunks are loaded");
+        // The index, the Numbers chunks of "fr" and of the root, and the dictionary of the Numbers chunks
+        Assert.True(CountLoadedChunks(data.LocalesFile) <= 4, $"{CountLoadedChunks(data.LocalesFile)} chunks are loaded");
         Assert.Equal(0, CountLoadedChunks(data.SupplementalFile));
         Assert.Equal(0, CountLoadedChunks(data.CollationFile));
 
@@ -731,6 +731,37 @@ public sealed class CldrDataTests
         Assert.Equal(["no", "und"], collation.GetFallbackChain(LanguageId.Parse("nb")));
         Assert.Equal(["pinyin", "standard", "stroke", "unihan", "zhuyin"], collation.GetCollationTypes(LanguageId.Parse("zh-Hant")).Where(type => type is not ("emoji" or "eor" or "search")).ToArray());
         Assert.Equal("[backwards 2]", collation.GetRules(LanguageId.Parse("fr-CA"), "standard"));
+    }
+
+    // The strings of the tailorings: ASCII as bytes, the other code points as the difference to the previous one
+    [Theory]
+    [InlineData("", new byte[0])]
+    [InlineData("&a<b", new byte[] { 0x26, 0x61, 0x3C, 0x62 })]
+    [InlineData("\u0080\u0081\u0080", new byte[] { 0xC0, 0x04, 0x82, 0x81 })]
+    [InlineData("<\u4E00\u4E01<\u4E03", new byte[] { 0x3C, 0xC0, 0xF0, 0x04, 0x82, 0x3C, 0x84 })]
+    [InlineData("\U00020000\U0010FFFF", new byte[] { 0xC0, 0x80, 0x20, 0xFE, 0xFF, 0xEF, 0x01 })]
+    public void CodePointDeltas(string text, byte[] expected)
+    {
+        Assert.Equal(expected, CldrCodePointDeltas.Encode(text));
+        Assert.Equal(text, CldrCodePointDeltas.Decode(expected));
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0xC0 })]
+    [InlineData(new byte[] { 0xC0, 0x80 })]
+    [InlineData(new byte[] { 0x81 })]
+    [InlineData(new byte[] { 0xC0, 0xC0, 0x87, 0x1B })]
+    [InlineData(new byte[] { 0xC0, 0xFF, 0xFF, 0xFF, 0x7F })]
+    [InlineData(new byte[] { 0xC0, 0xC0, 0x0D })]
+    public void CodePointDeltas_Invalid(byte[] data)
+    {
+        Assert.Throws<InvalidDataException>(() => CldrCodePointDeltas.Decode(data));
+    }
+
+    [Fact]
+    public void CodePointDeltas_LoneSurrogate()
+    {
+        Assert.Throws<ArgumentException>(() => CldrCodePointDeltas.Encode("a\uD800b"));
     }
 
     // The collator with the root collation: each line of the conformance tests of CLDR sorts after the previous one

@@ -5,12 +5,14 @@ namespace Meziantou.Framework.JavaScriptEngine.Data.Generator;
 /// Writes the uncompressed content of tzdb.bin, read by TimeZoneDatabase in the engine. Integers are LEB128 varints
 /// (signed ones zigzag-encoded), strings are ASCII prefixed by their length.
 /// <code>
-/// "MFTZ" formatVersion(1) version abbreviationCount abbreviation*
+/// "MFTZ" formatVersion(2) version abbreviationCount abbreviation*
 /// zoneCount (name dataLength data)*   (sorted by name)
 /// linkCount (name targetZoneIndex)*   (sorted by name)
 /// windowsCount (windowsId ianaId)*
-/// zone data: typeCount (offset isDst abbreviationIndex)* initialType transitionCount (timeDelta typeIndex:byte)*
+/// zone data: typeCount (offset isDst abbreviationIndex)* initialType transitionCount timeDelta* typeIndex:byte*
 ///            hasRule [firstYear standardOffset ruleCount (month dayKind day weekday at atKind save typeIndex)*]
+/// timeDelta: the seconds since the previous transition (0 for the first one): zigzag(delta / 60) &lt;&lt; 1 when it is
+///            whole minutes (most transitions), else zigzag(delta) &lt;&lt; 1 | 1
 /// </code>
 /// </summary>
 internal static class TzdbWriter
@@ -29,7 +31,7 @@ internal static class TzdbWriter
 
         var output = new Buffer();
         output.WriteBytes("MFTZ"u8);
-        output.WriteByte(1);
+        output.WriteByte(2);
         output.WriteString(version);
         output.WriteVarUInt((ulong)abbreviations.Count);
         foreach (var abbreviation in abbreviations)
@@ -63,6 +65,8 @@ internal static class TzdbWriter
 
         return output.ToArray();
     }
+
+    private static ulong ZigZag(long value) => (ulong)((value << 1) ^ (value >> 63));
 
     /// <summary>Follows a chain of links to a zone name.</summary>
     public static string ResolveLink(string name, IReadOnlyDictionary<string, string> links)
@@ -98,9 +102,14 @@ internal static class TzdbWriter
         var previous = 0L;
         foreach (var (time, type) in zone.Transitions)
         {
-            output.WriteVarInt(time - previous);
-            output.WriteByte((byte)type);
+            var delta = time - previous;
+            output.WriteVarUInt(delta % 60 == 0 ? ZigZag(delta / 60) << 1 : (ZigZag(delta) << 1) | 1);
             previous = time;
+        }
+
+        foreach (var (_, type) in zone.Transitions)
+        {
+            output.WriteByte((byte)type);
         }
 
         if (zone.RecurringRules.Count == 0)
@@ -148,7 +157,7 @@ internal static class TzdbWriter
             WriteByte((byte)value);
         }
 
-        public void WriteVarInt(long value) => WriteVarUInt((ulong)((value << 1) ^ (value >> 63)));
+        public void WriteVarInt(long value) => WriteVarUInt(ZigZag(value));
 
         public void WriteString(string value)
         {

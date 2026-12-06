@@ -43,22 +43,24 @@ internal sealed class CldrKeys
 /// <summary>
 /// A decompressed data chunk: a string table and a table of tables, decoded on first use.
 /// <code>
-/// stringCount (utf8Length utf8)*
+/// stringCount (byteLength bytes)*                                  (UTF-8, or <see cref="CldrStringEncoding"/>)
 /// tableCount (entryCount (keyIdDelta value)*)*      value = index &lt;&lt; 1 | isTable
 /// </code>
 /// </summary>
 internal sealed class CldrTreeChunk
 {
     private readonly byte[] _data;
+    private readonly CldrStringEncoding _stringEncoding;
     private readonly int[] _stringOffsets;
     private readonly int[] _tableOffsets;
     private readonly string?[] _strings;
     private readonly CldrTable?[] _tables;
 
-    public CldrTreeChunk(CldrKeys keys, byte[] data)
+    public CldrTreeChunk(CldrKeys keys, byte[] data, CldrStringEncoding stringEncoding = CldrStringEncoding.Utf8)
     {
         Keys = keys;
         _data = data;
+        _stringEncoding = stringEncoding;
         var reader = new CldrBinaryReader(data, 0);
         _stringOffsets = new int[reader.ReadVarInt32()];
         for (var i = 0; i < _stringOffsets.Length; i++)
@@ -94,7 +96,7 @@ internal sealed class CldrTreeChunk
         if (value is null)
         {
             var reader = new CldrBinaryReader(_data, _stringOffsets[index]);
-            value = reader.ReadString();
+            value = _stringEncoding is CldrStringEncoding.CodePointDeltas ? CldrCodePointDeltas.Decode(reader.ReadBytes(reader.ReadVarInt32())) : reader.ReadString();
             value = Interlocked.CompareExchange(ref _strings[index], value, comparand: null) ?? value;
         }
 

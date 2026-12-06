@@ -45,7 +45,8 @@ internal static class CldrGenerator
 
         var source = new CldrJsonSource(jsonArchive);
         var supplementalChunks = SupplementalGenerator.Build(source);
-        var supplemental = new CldrSupplemental(CldrChunkedFile.FromBytes(ChunkedFileWriter.Write(supplementalChunks)));
+        var supplementalFile = ChunkedFileWriter.Write(supplementalChunks);
+        var supplemental = new CldrSupplemental(CldrChunkedFile.FromBytes(supplementalFile));
         Console.WriteLine($"Supplemental data: {stopwatch.Elapsed}");
 
         var locales = new LocaleSet(source, supplemental.LikelySubtags);
@@ -58,7 +59,7 @@ internal static class CldrGenerator
 
         var localeGenerator = new LocaleDataGenerator(source, locales, rootNumbers);
         var localeChunks = localeGenerator.Build();
-        var localesFile = ChunkedFileWriter.Write(localeChunks);
+        var localesFile = ChunkedFileWriter.Write(localeChunks, localeGenerator.ChunkDictionaries);
         Console.WriteLine($"Locale data: {stopwatch.Elapsed}, {localeGenerator.MissingInChildCount} values of a parent missing in the resolved data of a child");
 
         // The parents of the collations: the collations use truncation inheritance (zh-Hant inherits zh, as in ICU), except
@@ -97,7 +98,7 @@ internal static class CldrGenerator
         Console.WriteLine($"Collation data: {stopwatch.Elapsed}");
 
         // The runtime must resolve the same values as cldr-json
-        var data = new CldrData(CldrChunkedFile.FromBytes(localesFile), CldrChunkedFile.FromBytes(ChunkedFileWriter.Write(supplementalChunks)), CldrChunkedFile.FromBytes(collationFile));
+        var data = new CldrData(CldrChunkedFile.FromBytes(localesFile), CldrChunkedFile.FromBytes(supplementalFile), CldrChunkedFile.FromBytes(collationFile));
         var errors = localeGenerator.Verify(data.Locales);
         Console.WriteLine($"Verification: {errors} errors, {stopwatch.Elapsed}");
         if (errors > 0)
@@ -108,7 +109,7 @@ internal static class CldrGenerator
         var outputDirectory = root / "src" / "Meziantou.Framework.JavaScriptEngine" / "Intl" / "Data";
         var updated = false;
         updated |= await WriteIfChangedAsync(outputDirectory / "locales.bin", localeChunks, localesFile);
-        updated |= await WriteIfChangedAsync(outputDirectory / "supplemental.bin", supplementalChunks, ChunkedFileWriter.Write(supplementalChunks));
+        updated |= await WriteIfChangedAsync(outputDirectory / "supplemental.bin", supplementalChunks, supplementalFile);
         updated |= await WriteIfChangedAsync(outputDirectory / "collation.bin", collationChunks, collationFile);
         Console.WriteLine($"locales.bin: {localesFile.Length} bytes ({localeChunks.Count} chunks, {localeChunks.Sum(chunk => (long)chunk.Length)} bytes uncompressed)");
         var compressedLocales = CldrChunkedFile.FromBytes(localesFile);
@@ -117,7 +118,7 @@ internal static class CldrGenerator
             Console.WriteLine($"  {group.Key?.ToString() ?? "Index"}: {group.Sum(compressedLocales.GetCompressedChunkLength)} bytes ({group.Sum(index => (long)localeChunks[index].Length)} bytes uncompressed)");
         }
 
-        Console.WriteLine($"supplemental.bin: {ChunkedFileWriter.Write(supplementalChunks).Length} bytes ({supplementalChunks.Sum(chunk => (long)chunk.Length)} bytes uncompressed)");
+        Console.WriteLine($"supplemental.bin: {supplementalFile.Length} bytes ({supplementalChunks.Sum(chunk => (long)chunk.Length)} bytes uncompressed)");
         Console.WriteLine($"collation.bin: {collationFile.Length} bytes ({collationChunks.Sum(chunk => (long)chunk.Length)} bytes uncompressed)");
 
         var versionFile = $$"""

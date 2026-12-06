@@ -38,16 +38,26 @@ source with these links.
 
 For each zone, the file contains the transitions (in seconds, the offsets keep their seconds) until the year after
 the last year a non-recurring rule applies, then the rules whose TO field is `max`: the engine computes the later
-transitions from them, until year +275760. The links resolve to their zone. ECMA-402 primary identifiers: a link
+transitions from them, until year +275760. The times of the transitions of a zone are stored before their types, as
+differences in minutes (in seconds when a difference is not whole minutes), which Deflate compresses better. The links resolve to their zone. ECMA-402 primary identifiers: a link
 resolves to its zone, and `Etc/UTC`, `Etc/GMT` and their links to `UTC`.
 
 ## How the CLDR data is compiled
 
 All the files use the same container (`CldrChunkedFile`): a small uncompressed directory, then chunks compressed
-independently with Deflate, the only compression that the browser (WebAssembly) decompresses. A chunk is decompressed on its first use, so a script that does not use Intl reads nothing,
-and `new Intl.NumberFormat("fr")` decompresses the index and the Numbers chunks of `fr` and of the root only. Most
-chunks are data trees (`CldrTreeChunk`): a string table and a table of tables (keys sorted by ordinal, shared by the
-file), in which identical strings and identical tables are stored once.
+independently with Deflate, the only compression that the browser (WebAssembly) decompresses. A chunk is decompressed
+on its first use, so a script that does not use Intl reads nothing, and `new Intl.NumberFormat("fr")` decompresses the
+index, the Numbers chunks of `fr` and of the root, and the dictionary of the Numbers chunks only. Most chunks are data
+trees (`CldrTreeChunk`): a string table and a table of tables (keys sorted by ordinal, shared by the file), in which
+identical strings and identical tables are stored once.
+
+Each chunk is compressed with the smallest of the compressor of .NET and `DeflateCompressor`, a Deflate compressor of
+this tool (the algorithm of zlib level 9) that supports preset dictionaries, which .NET does not. The chunks of a
+category of `locales.bin` are small (one language each): each category has a dictionary of 28 KB, made of the 256-byte
+segments whose 8-byte substrings are in the most chunks of the category (`DeflateDictionaryBuilder`, the COVER algorithm
+of zstd), and its chunks are compressed with it when that is smaller (15% smaller in all, dictionaries included). The
+runtime gives the dictionary to the decompressor of .NET as a stored block before the data, and skips its output. The
+generator decompresses every chunk with the runtime and compares it with its content.
 
 - **Locales** (`locales.bin`): the locales of CLDR coverage `modern` and `moderate` (`cldr-core/coverageLevels.json`)
   and their parents (`parentLocales.json` and the rules of UTS 35, including `nonlikelyScript`), plus aliases: the
@@ -64,17 +74,23 @@ file), in which identical strings and identical tables are stored once.
   other numbering systems of `common/main/root.xml` that are not aliases (`arab`, `arabext`) are added to it, and every
   locale inherits them. Subdivisions, measurement system names, minimal pairs, annotations, person names, RBNF and
   segmentation suppressions are not included.
-- **Supplemental** (`supplemental.bin`): one chunk per section (likelySubtags, aliases, plurals, ordinals,
-  pluralRanges, currencyData, timeData, weekData, calendarPreferenceData, calendarData, numberingSystems, metaZones,
-  dayPeriods, primaryZones, bcp47), with the structure of cldr-json (see `CldrSupplemental`). The plural rules are kept
-  as text (with their samples, which the tests check) and parsed on first use by `PluralRules`. The metazone periods
-  are in seconds since the epoch.
+- **Supplemental** (`supplemental.bin`): one chunk per section (aliases, plurals, ordinals, pluralRanges,
+  currencyData, timeData, weekData, calendarPreferenceData, calendarData, numberingSystems, metaZones, dayPeriods,
+  primaryZones, bcp47), with the structure of cldr-json (see `CldrSupplemental`). The plural rules are kept as text
+  (with their samples, which the tests check) and parsed on first use by `PluralRules`. The metazone periods are in
+  seconds since the epoch. The likely subtags (about 8,000 entries, most of the keys of the file) have a chunk of their
+  own (see `LikelySubtags`): the keys sorted and front-coded, then the values as indexes of a language (the one of the
+  key for most of them), a script and a region.
 - **Collation** (`collation.bin`): the root collation from `common/uca/allkeys_CLDR.txt` (the collation elements of
   each code point and contraction), the implicit weights of the siniform scripts (from the DUCET weights in the comments
   of `FractionalUCA.txt`) and of the Unified_Ideograph code points (`PropList.txt`). The tailorings of
   `common/collation/*.xml` of the languages of the embedded locales are stored as rules (one tree per locale: type =
   rules, `_default` = the default type), with the imports inlined and the comments removed; the generator checks that
-  the parser of the engine (`CollationTailoring.Parse`) accepts them. The collator applies them to the root table. As
+  the parser of the engine (`CollationTailoring.Parse`) accepts them. The root table is stored as one stream per field
+  (code points, element counts, primary weights as differences, secondary and tertiary weights), and the strings of the
+  rules as the differences between their code points (`CldrStringEncoding.CodePointDeltas`): the Chinese rules are long
+  lists of ideographs. Once compressed, the root table is 5 times smaller than with interleaved fields, and the Chinese
+  rules 1.8 times smaller than in UTF-8. The collator applies the rules to the root table. As
   ICU, the collations marked `draft="unconfirmed"` or `"provisional"` and the `alt="proposed"` ones are not included.
   The collations inherit by truncation (`zh-Hant` -> `zh`, as ICU); the parents of the index are the parentLocales of
   the "collations" component and the main parentLocales to a locale other than the root of the locales without a script

@@ -140,7 +140,7 @@ engine, so only the first use of a locale in the process pays for it.
 
 - The first collator of a locale costs the most: `Intl.Collator` and `localeCompare` build the collation of the locale
   from the rules of CLDR. The Chinese collations are the largest, and the first one takes on the order of 100 ms.
-- Using the formatters, the plural rules, the display names and the collator in about 80 locales keeps about 25 MB.
+- Using the formatters, the plural rules, the display names and the collator in about 80 locales keeps about 24 MB.
 
 To keep this cost out of the first request of a server, create the collators and the formatters of the locales you
 expect when the application starts:

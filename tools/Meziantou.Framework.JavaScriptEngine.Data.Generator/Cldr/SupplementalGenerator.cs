@@ -1,16 +1,19 @@
 using System.Globalization;
 using System.Text.Json;
+using Meziantou.Framework.JavaScriptEngine.Intl.Data;
 
 namespace Meziantou.Framework.JavaScriptEngine.Data.Generator.Cldr;
 
-/// <summary>Builds supplemental.bin (read by CldrSupplemental): one data tree per section, each in its own chunk.</summary>
+/// <summary>
+/// Builds supplemental.bin (read by CldrSupplemental): one data tree per section, each in its own chunk, and the likely
+/// subtags in a chunk of their own (read by LikelySubtags).
+/// </summary>
 internal static class SupplementalGenerator
 {
     public static List<byte[]> Build(CldrJsonSource source)
     {
         var sections = new SortedDictionary<string, TreeTable>(StringComparer.Ordinal)
         {
-            ["likelySubtags"] = Read(source, "likelySubtags.json", "likelySubtags"),
             ["aliases"] = SimplifyAliases(Read(source, "aliases.json", "metadata", "alias")),
             ["plurals"] = Read(source, "plurals.json", "plurals-type-cardinal"),
             ["ordinals"] = Read(source, "ordinals.json", "plurals-type-ordinal"),
@@ -49,8 +52,83 @@ internal static class SupplementalGenerator
             chunks.Add(writer.ToArray());
         }
 
+        // The likely subtags are most of the keys: they have their own format, so that the keys of the other sections are
+        // smaller and they are stored as language-script-region (most values extend their key)
+        header.WriteVarUInt(chunks.Count);
+        chunks.Add(BuildLikelySubtags(Read(source, "likelySubtags.json", "likelySubtags")));
+
         chunks[0] = header.ToArray();
         return chunks;
+    }
+
+    private static byte[] BuildLikelySubtags(TreeTable table)
+    {
+        var entries = new List<(string Key, string Language, string Script, string Region)>();
+        foreach (var (key, value) in table.Entries)
+        {
+            var parts = ((string)value).Split('-');
+            if (parts.Length != 3 || !Ascii.IsValid(key) || key.Length > byte.MaxValue)
+                throw new InvalidDataException($"Unexpected likely subtags: {key} = {value}");
+
+            entries.Add((key, parts[0], parts[1], parts[2]));
+        }
+
+        entries.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+        var languages = entries.Where(entry => entry.Language != GetLanguage(entry.Key)).Select(entry => entry.Language).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var scripts = entries.Select(entry => entry.Script).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var regions = entries.Select(entry => entry.Region).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+
+        var output = new BinaryBuffer();
+        output.WriteVarUInt(entries.Count);
+        foreach (var list in (List<string>[])[languages, scripts, regions])
+        {
+            output.WriteVarUInt(list.Count);
+            foreach (var item in list)
+            {
+                output.WriteString(item);
+            }
+        }
+
+        // The keys, then the values: Deflate compresses the two streams better than the interleaved fields
+        var keys = new BinaryBuffer();
+        var values = new BinaryBuffer();
+        var previous = "";
+        foreach (var (key, language, script, region) in entries)
+        {
+            var prefix = 0;
+            while (prefix < Math.Min(key.Length, previous.Length) && key[prefix] == previous[prefix])
+            {
+                prefix++;
+            }
+
+            keys.WriteByte((byte)prefix);
+            keys.WriteString(key[prefix..]);
+            values.WriteVarUInt(language == GetLanguage(key) ? 0 : languages.BinarySearch(language, StringComparer.Ordinal) + 1);
+            values.WriteVarUInt(scripts.BinarySearch(script, StringComparer.Ordinal));
+            values.WriteVarUInt(regions.BinarySearch(region, StringComparer.Ordinal));
+            previous = key;
+        }
+
+        output.WriteVarUInt(keys.Length);
+        output.WriteBytes(keys.ToArray());
+        output.WriteBytes(values.ToArray());
+
+        // The runtime must read the same entries
+        var bytes = output.ToArray();
+        var likely = new LikelySubtags(bytes);
+        if (likely.Count != entries.Count)
+            throw new InvalidDataException("The likely subtags differ");
+
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var (key, value) = likely.GetEntry(i);
+            if (key != entries[i].Key || value != new LanguageId(entries[i].Language, entries[i].Script, entries[i].Region))
+                throw new InvalidDataException("The likely subtags differ: " + entries[i].Key);
+        }
+
+        return bytes;
+
+        static string GetLanguage(string key) => key.Split('-')[0];
     }
 
     private static TreeTable Read(CldrJsonSource source, string fileName, params string[] path)

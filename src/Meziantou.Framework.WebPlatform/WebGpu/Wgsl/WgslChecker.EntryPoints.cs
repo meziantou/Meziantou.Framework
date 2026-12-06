@@ -132,9 +132,9 @@ internal sealed partial class WgslChecker
             }
         }
 
-        if (privateBytes > MaxAddressSpaceBytes)
+        if (privateBytes > MaxPrivateVariableBytes)
         {
-            _diagnostics.Fail(function.NameOffset, function.Name.Length, $"the private variables used by the entry point '{function.Name}' use {privateBytes} bytes, more than {MaxAddressSpaceBytes}");
+            _diagnostics.Fail(function.NameOffset, function.Name.Length, $"the private variables used by the entry point '{function.Name}' use {privateBytes} bytes, more than {MaxPrivateVariableBytes}");
         }
     }
 

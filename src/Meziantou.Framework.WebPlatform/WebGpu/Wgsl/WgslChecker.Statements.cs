@@ -22,10 +22,17 @@ internal sealed partial class WgslChecker
     }
 
     /// <summary>
-    /// The maximum combined byte-size of the variables of the private address space statically accessed by a shader
-    /// (https://gpuweb.github.io/gpuweb/wgsl/#limits).
+    /// The minimum that the implementations support for the combined byte-size of the variables of the private and of the
+    /// function address spaces (https://gpuweb.github.io/gpuweb/wgsl/#limits).
     /// </summary>
     internal const int MaxAddressSpaceBytes = 8192;
+
+    /// <summary>
+    /// The maximum combined byte-size of the variables of the private address space statically accessed by a shader: twice the
+    /// minimum of the specification (https://gpuweb.github.io/gpuweb/wgsl/#limits), as the GPUs run shaders with more than
+    /// 8192 bytes of private variables.
+    /// </summary>
+    internal const int MaxPrivateVariableBytes = 2 * MaxAddressSpaceBytes;
 
     /// <summary>
     /// The maximum combined byte-size of the variables of the function address space declared in a function: twice the minimum of

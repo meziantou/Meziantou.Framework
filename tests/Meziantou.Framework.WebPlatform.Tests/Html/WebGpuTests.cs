@@ -67,6 +67,27 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Features_AllowUnalignedCompressedTexturesAnd64BitAtomics()
+    {
+        var result = Run("""
+            const results = [];
+            for (const requiredFeatures of [['texture-compression-bc'], ['texture-compression-bc', 'texture-compression-unaligned', 'atomic-vec2u-min-max']]) {
+                const device = await (await navigator.gpu.requestAdapter()).requestDevice({ requiredFeatures });
+                device.pushErrorScope('validation');
+                device.createTexture({ size: [5, 3], format: 'bc1-rgba-unorm', usage: GPUTextureUsage.TEXTURE_BINDING });
+                results.push((await device.popErrorScope()) ? 'error' : 'ok');
+
+                const module = device.createShaderModule({ code: 'enable atomic_vec2u_min_max;' });
+                results.push((await module.getCompilationInfo()).messages.length > 0 ? 'error' : 'ok');
+            }
+
+            document.title = results.join();
+            """);
+
+        Assert.Equal("error,error,ok,ok", result);
+    }
+
+    [Fact]
     public void Buffers_AreWrittenCopiedAndMapped()
     {
         var result = Run(CreateDevice + """

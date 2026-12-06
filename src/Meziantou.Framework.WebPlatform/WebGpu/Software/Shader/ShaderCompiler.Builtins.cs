@@ -66,6 +66,9 @@ internal sealed partial class ShaderCompiler
 
             case "atomicLoad" or "atomicStore" or "atomicAdd" or "atomicSub" or "atomicMax" or "atomicMin" or "atomicAnd" or "atomicOr" or "atomicXor" or "atomicExchange" or "atomicCompareExchangeWeak":
                 return CompileAtomic(name, call, resultType);
+
+            case "atomicStoreMin" or "atomicStoreMax":
+                return CompileAtomicStoreMinMax(name == "atomicStoreMax", call);
         }
 
         if (name.StartsWith("texture", StringComparison.Ordinal) || name.StartsWith("dpdx", StringComparison.Ordinal) || name.StartsWith("dpdy", StringComparison.Ordinal) || name.StartsWith("fwidth", StringComparison.Ordinal))
@@ -472,6 +475,43 @@ internal sealed partial class ShaderCompiler
                 var start = source[lanes + lane];
                 var end = GetPointerEnd(execution, source, lane, hasEnd: true);
                 result[lane] = start != uint.MaxValue && end > start ? end - start : 0;
+            }
+        });
+    }
+
+    /// <summary>
+    /// atomicStoreMin and atomicStoreMax on an <c>atomic&lt;vec2&lt;u32&gt;&gt;</c>: the minimum or the maximum of the 64-bit unsigned
+    /// integers whose component 0 holds the 32 least significant bits (https://gpuweb.github.io/gpuweb/wgsl/#atomic-store-min-max).
+    /// </summary>
+    private ShaderValue CompileAtomicStoreMinMax(bool max, WgslCallExpression call)
+    {
+        var pointer = CompileValue(call.Arguments[0]);
+        var value = CompileValue(call.Arguments[1]);
+        return new ShaderValue(_program.AddRegister(1), WgslScalarType.Bool, (execution, mask) =>
+        {
+            pointer.Run(execution, mask);
+            value.Run(execution, mask);
+            var lanes = execution.Lanes;
+            var pointers = execution.Registers[pointer.Register];
+            var values = execution.Registers[value.Register];
+            foreach (var lane in ShaderMask.Lanes(mask))
+            {
+                var root = execution.Roots[pointers[lane]];
+                var offset = pointers[lanes + lane];
+                var address = offset == uint.MaxValue ? -1 : root.GetAddress(lane, offset, 8);
+                if (address < 0 || !root.IsWritable || root.LaneStride == 0 && ShaderMask.Contains(execution.Helpers, lane))
+                    continue;
+
+                var candidate = ((ulong)values[lanes + lane] << 32) | values[lane];
+                lock (root)
+                {
+                    var data = root.Data.AsSpan(address, 8);
+                    var current = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(data);
+                    if (max ? candidate > current : candidate < current)
+                    {
+                        System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(data, candidate);
+                    }
+                }
             }
         });
     }

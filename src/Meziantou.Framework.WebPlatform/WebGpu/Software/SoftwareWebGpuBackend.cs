@@ -45,6 +45,8 @@ internal sealed class SoftwareGpuAdapter(SoftwareWebGpuBackend backend) : GpuBac
         GpuFeatureName.TextureFormatsTier2,
         GpuFeatureName.PrimitiveIndex,
         GpuFeatureName.TextureComponentSwizzle,
+        GpuFeatureName.TextureCompressionUnaligned,
+        GpuFeatureName.AtomicVec2uMinMax,
     ];
 
     public override IReadOnlyList<GpuFeatureName> Features => SupportedFeatures;

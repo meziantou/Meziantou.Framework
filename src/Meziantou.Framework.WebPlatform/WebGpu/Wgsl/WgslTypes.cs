@@ -188,21 +188,31 @@ internal sealed class WgslMatrixType(int columns, int rows, WgslScalarType eleme
     public override int GetHashCode() => HashCode.Combine(2, Columns, Rows, Element);
 }
 
-internal sealed class WgslAtomicType(WgslScalarType element) : WgslType
+internal sealed class WgslAtomicType(WgslScalarType element, bool isVector = false) : WgslType
 {
+    /// <summary>The type of the components: i32 or u32.</summary>
     public WgslScalarType Element { get; } = element;
 
-    public override string Name => $"atomic<{Element.Name}>";
+    /// <summary>
+    /// Whether the atomic is <c>atomic&lt;vec2&lt;u32&gt;&gt;</c> (the atomic_vec2u_min_max extension): a 64-bit unsigned integer whose
+    /// component 0 holds the 32 least significant bits.
+    /// </summary>
+    public bool IsVector { get; } = isVector;
 
-    public override int ComponentCount => 1;
+    /// <summary>The type of the value of the atomic.</summary>
+    public WgslType ValueType => IsVector ? new WgslVectorType(2, Element) : Element;
+
+    public override string Name => $"atomic<{ValueType.Name}>";
+
+    public override int ComponentCount => IsVector ? 2 : 1;
 
     public override bool IsStorable => true;
 
     public override bool IsHostShareable => true;
 
-    public override bool Equals(WgslType? other) => other is WgslAtomicType atomic && atomic.Element.Equals(Element);
+    public override bool Equals(WgslType? other) => other is WgslAtomicType atomic && atomic.Element.Equals(Element) && atomic.IsVector == IsVector;
 
-    public override int GetHashCode() => HashCode.Combine(3, Element);
+    public override int GetHashCode() => HashCode.Combine(3, Element, IsVector);
 }
 
 /// <summary>

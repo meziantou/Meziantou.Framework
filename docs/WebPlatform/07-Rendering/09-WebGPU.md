@@ -111,7 +111,11 @@ to remove the API: `navigator.gpu` and the `GPU*` interfaces are not exposed, an
   `texture-compression-bc`, `texture-compression-bc-sliced-3d`, `texture-compression-etc2`, `timestamp-query`,
   `indirect-first-instance`, `shader-f16`, `rg11b10ufloat-renderable`, `bgra8unorm-storage`, `float32-filterable`,
   `float32-blendable`, `clip-distances`, `dual-source-blending`, `texture-formats-tier1`, `texture-formats-tier2`,
-  `primitive-index` and `texture-component-swizzle`.
+  `primitive-index`, `texture-component-swizzle`, `texture-compression-unaligned` and `atomic-vec2u-min-max`. With
+  `texture-compression-unaligned`, the size of a compressed texture need not be a multiple of its block size: the blocks
+  at the edges are partly outside the texture. With `atomic-vec2u-min-max`, the shaders that `enable atomic_vec2u_min_max;`
+  declare `atomic<vec2u>` variables, 64-bit unsigned integers whose component 0 holds the low 32 bits, and update them
+  with `atomicStoreMin()` and `atomicStoreMax()`.
 - The rasterization of the specification: clipping, viewport and scissor, culling, depth bias and depth clamping,
   stencil, blending (with the dual-source factors), multisampling with 4 samples (sample masks, alpha-to-coverage,
   resolve), and the per-sample shading.
@@ -132,7 +136,7 @@ The [WPT coverage](../10-WptCoverage/webgpu.md) gives the results of the WebGPU 
 - The renderer is slow: every invocation of a shader runs in the interpreter. It suits tests, compute shaders on small
   data and small canvases, not the animations of large canvases.
 - The ASTC compressed formats, the subgroups and the features `texture-compression-astc`,
-  `texture-compression-astc-sliced-3d`, `subgroups` and `atomic-vec2u-min-max` are not supported.
+  `texture-compression-astc-sliced-3d` and `subgroups` are not supported.
 - The frames of a video come from the [media backend](../05-LoadingPages/12-AudioAndVideo.md):
   `MetadataMediaBackend` decodes no frame, so the external textures and the copies of its videos are black.
 - The precision of the floating-point operations is the one of .NET: the results of the transcendental functions may

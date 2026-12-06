@@ -85,8 +85,12 @@ internal sealed class ShaderTypeLayout
                 break;
 
             case WgslAtomicType atomic:
-                offsets.Add(offset);
-                kinds.Add(GetKind(atomic.Element));
+                for (var i = 0; i < atomic.ComponentCount; i++)
+                {
+                    offsets.Add(offset + (i * 4));
+                    kinds.Add(GetKind(atomic.Element));
+                }
+
                 break;
 
             case WgslVectorType vector:

@@ -260,7 +260,8 @@ public sealed class GpuTexture : GpuObjectBase
                 break;
         }
 
-        if (size.Width % info.BlockWidth != 0 || size.Height % info.BlockHeight != 0)
+        // texture-compression-unaligned allows the partial blocks at the edges of the mip level 0
+        if (!features.Contains(GpuFeatureName.TextureCompressionUnaligned) && (size.Width % info.BlockWidth != 0 || size.Height % info.BlockHeight != 0))
             return $"The size of a texture of the format '{descriptor.Format.ToIdlString()}' must be a multiple of its block size.";
 
         if (descriptor.MipLevelCount > GetMaxMipLevelCount(descriptor.Dimension, size))

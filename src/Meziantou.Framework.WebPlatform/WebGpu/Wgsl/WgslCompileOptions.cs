@@ -34,6 +34,6 @@ internal sealed class WgslCompileOptions
     /// <summary>The options of a device with all the extensions the implementation supports.</summary>
     public static WgslCompileOptions AllExtensions { get; } = new()
     {
-        AllowedExtensions = new(StringComparer.Ordinal) { "f16", "clip_distances", "dual_source_blending", "primitive_index" },
+        AllowedExtensions = new(StringComparer.Ordinal) { "f16", "clip_distances", "dual_source_blending", "primitive_index", "atomic_vec2u_min_max" },
     };
 }

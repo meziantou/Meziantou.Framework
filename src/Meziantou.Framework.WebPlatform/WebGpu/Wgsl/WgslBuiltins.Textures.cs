@@ -13,6 +13,12 @@ internal static partial class WgslBuiltins
             functions.Add(name, new WgslBuiltinFunction { Name = name, Stages = FragmentAndCompute, IsCallStatementAllowed = true, Resolver = (_, _, types) => ResolveAtomic(name, types, valueCount: 1, hasResult: true) });
         }
 
+        // atomic_vec2u_min_max (https://gpuweb.github.io/gpuweb/wgsl/#atomic-store-min-max)
+        foreach (var name in new[] { "atomicStoreMin", "atomicStoreMax" })
+        {
+            functions.Add(name, new WgslBuiltinFunction { Name = name, Stages = FragmentAndCompute, Extension = "atomic_vec2u_min_max", Resolver = (_, _, types) => ResolveAtomicVec2u(name, types) });
+        }
+
         functions.Add("atomicCompareExchangeWeak", new WgslBuiltinFunction
         {
             Name = "atomicCompareExchangeWeak",
@@ -32,7 +38,7 @@ internal static partial class WgslBuiltins
     private static WgslBuiltinResolution ResolveAtomic(string name, WgslType[] types, int valueCount, bool hasResult)
     {
         if (types.Length != valueCount + 1
-            || types[0] is not WgslPointerType { AddressSpace: WgslAddressSpace.Storage or WgslAddressSpace.Workgroup, AccessMode: WgslAccessMode.ReadWrite, StoreType: WgslAtomicType atomic } pointer)
+            || types[0] is not WgslPointerType { AddressSpace: WgslAddressSpace.Storage or WgslAddressSpace.Workgroup, AccessMode: WgslAccessMode.ReadWrite, StoreType: WgslAtomicType { IsVector: false } atomic } pointer)
         {
             return Error($"no matching overload for {name}({WgslNames.FormatTypes(types)})");
         }
@@ -48,6 +54,17 @@ internal static partial class WgslBuiltins
         }
 
         return Ok(parameters, hasResult ? atomic.Element : null);
+    }
+
+    private static WgslBuiltinResolution ResolveAtomicVec2u(string name, WgslType[] types)
+    {
+        if (types is not [WgslPointerType { AddressSpace: WgslAddressSpace.Storage, AccessMode: WgslAccessMode.ReadWrite, StoreType: WgslAtomicType { IsVector: true } atomic } pointer, var value]
+            || WgslConversions.Rank(value, atomic.ValueType) == int.MaxValue)
+        {
+            return Error($"no matching overload for {name}({WgslNames.FormatTypes(types)})");
+        }
+
+        return Ok([pointer, atomic.ValueType], null);
     }
 
     // ---- Textures (https://gpuweb.github.io/gpuweb/wgsl/#texture-builtin-functions)

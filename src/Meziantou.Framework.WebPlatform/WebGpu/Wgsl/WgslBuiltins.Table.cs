@@ -654,7 +654,7 @@ internal static partial class WgslBuiltins
 
     private static WgslBuiltinResolution ResolveWorkgroupUniformLoad(WgslType? templateType, IReadOnlyList<WgslExpression> arguments, WgslType[] types)
     {
-        if (types.Length != 1 || types[0] is not WgslPointerType { AddressSpace: WgslAddressSpace.Workgroup } pointer || !pointer.StoreType.IsConstructible && pointer.StoreType is not WgslAtomicType)
+        if (types.Length != 1 || types[0] is not WgslPointerType { AddressSpace: WgslAddressSpace.Workgroup } pointer || !pointer.StoreType.IsConstructible && pointer.StoreType is not WgslAtomicType { IsVector: false })
             return Error($"no matching overload for workgroupUniformLoad({WgslNames.FormatTypes(types)})");
 
         var resultType = pointer.StoreType is WgslAtomicType atomic ? atomic.Element : pointer.StoreType;

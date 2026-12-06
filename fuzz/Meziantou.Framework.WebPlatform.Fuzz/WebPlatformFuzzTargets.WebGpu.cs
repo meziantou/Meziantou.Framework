@@ -30,7 +30,9 @@ public static partial class WebPlatformFuzzTargets
         "storageBarrier();", "atomicAdd(&", "arrayLength(&", "select(", "dot(", "normalize(", "clamp(", "sqrt(", "pow(", "bitcast<u32>(", "bitcast<vec4<f16>>(", "ldexp(", "textureSample(",
         "textureLoad(", "textureStore(", "textureDimensions(", "dpdx(", "fwidth(", "pack4x8unorm(", "countOneBits(", "{", "}", "(", ")", "[", "]", "<", ">", ";", ":",
         ",", ".", "=", "+=", "++", "--", "+", "-", "*", "/", "%", "&", "|", "^", "~", "!", "&&", "||", "<<", ">>", "==", "!=", "<=", ">=", "->", "&", "0", "1", "1u", "2i",
-        "1.5", "0.5f", "1h", "0x7fffffff", "4294967295u", "1e38", "true", "false",
+        "1.5", "0.5f", "1h", "0x7fffffff", "4294967295u", "1e38", "true", "false", "enable atomic_vec2u_min_max;\n", "atomic<vec2u>", "atomicStoreMin(&",
+        "atomicStoreMax(&", "buffer", "buffer<64>", "bufferView<u32>(&", "bufferArrayView<array<u32>>(&", "bufferLength(&", "@builtin(global_invocation_index) ",
+        "@builtin(workgroup_index) ", "@builtin(frag_depth, less) ", ".zx = ",
     ];
 
     public static void WgslShaders(ReadOnlySpan<byte> data)

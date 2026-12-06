@@ -196,7 +196,7 @@ internal sealed partial class WgslChecker
 
     // ---- Directives
 
-    private static readonly HashSet<string> KnownExtensions = new(StringComparer.Ordinal) { "f16", "clip_distances", "dual_source_blending", "primitive_index", "subgroups" };
+    private static readonly HashSet<string> KnownExtensions = new(StringComparer.Ordinal) { "f16", "clip_distances", "dual_source_blending", "primitive_index", "subgroups", "atomic_vec2u_min_max" };
 
     private void CheckDirectives()
     {
@@ -1275,6 +1275,12 @@ internal sealed partial class WgslChecker
             {
                 ExpectTemplateCount(identifier, template, 1);
                 var element = ResolveType(template[0]);
+                if (element is WgslVectorType { Size: 2, Element.Kind: WgslScalarKind.U32 } vector)
+                {
+                    RequireExtension(template[0], "atomic_vec2u_min_max");
+                    return new WgslAtomicType(vector.Element, isVector: true);
+                }
+
                 if (element is not WgslScalarType { Kind: WgslScalarKind.I32 or WgslScalarKind.U32 } scalar)
                 {
                     _diagnostics.Fail(template[0].Offset, template[0].Length, $"the type of an atomic must be i32 or u32, found {element.Name}");

@@ -198,6 +198,10 @@ public sealed class WgslTests
     [InlineData("@group(0) @binding(0) var<storage> v: buffer<32>; fn f() { _ = bufferView<vec4u>(&v, 32); }", "exceeds the buffer")]
     [InlineData("@group(0) @binding(0) var<storage, read_write> v: buffer; fn f() { let b = *(&v); }", "")]
     [InlineData("var<private> v: buffer<16>;", "")]
+    [InlineData("@group(0) @binding(0) var<storage, read_write> a: atomic<vec2u>;", "atomic_vec2u_min_max")]
+    [InlineData("enable atomic_vec2u_min_max; var<workgroup> a: atomic<vec2u>; fn f() { atomicStoreMin(&a, vec2u()); }", "no matching overload")]
+    [InlineData("enable atomic_vec2u_min_max; @group(0) @binding(0) var<storage, read_write> a: atomic<vec2u>; fn f() { _ = atomicLoad(&a); }", "no matching overload")]
+    [InlineData("enable atomic_vec2u_min_max; @group(0) @binding(0) var<storage, read_write> a: atomic<vec2u>; fn f() { atomicStoreMax(&a, vec2i()); }", "no matching overload")]
     public void Compile_Invalid(string source, string expectedMessage)
     {
         var error = CompileError(source);
@@ -601,5 +605,25 @@ public sealed class WgslTests
             @compute @workgroup_size(4)
             fn main(@builtin(workgroup_index) group: u32) { }
             """, new WgslCompileOptions { LanguageFeatures = [] }).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Execute_StoresTheMinimumAndMaximumOf64BitAtomics()
+    {
+        // The component 1 holds the 32 most significant bits
+        var data = Execute("""
+            enable atomic_vec2u_min_max;
+            @group(0) @binding(0) var<storage, read_write> values: array<atomic<vec2u>, 2>;
+
+            @compute @workgroup_size(1)
+            fn main() {
+                atomicStoreMax(&values[0], vec2u(5, 1));
+                atomicStoreMax(&values[0], vec2u(0xffffffffu, 0));
+                atomicStoreMax(&values[1], vec2u(0, 3));
+                atomicStoreMin(&values[1], vec2u(7, 2));
+                atomicStoreMin(&values[1], vec2u(8, 2));
+            }
+            """, 16);
+        Assert.Equal([5u, 1u, 7u, 2u], Enumerable.Range(0, 4).Select(i => BitConverter.ToUInt32(data, i * 4)));
     }
 }

@@ -6,7 +6,7 @@ internal static class WgslLayout
     public static int AlignOf(WgslType type) => type switch
     {
         WgslScalarType scalar => scalar.ByteSize,
-        WgslAtomicType => 4,
+        WgslAtomicType atomic => atomic.IsVector ? 8 : 4,
         WgslVectorType vector => vector.Element.ByteSize * (vector.Size == 2 ? 2 : 4),
         WgslMatrixType matrix => AlignOf(matrix.ColumnType),
         WgslArrayType array => AlignOf(array.Element),
@@ -17,7 +17,7 @@ internal static class WgslLayout
     public static int SizeOf(WgslType type) => type switch
     {
         WgslScalarType scalar => scalar.ByteSize,
-        WgslAtomicType => 4,
+        WgslAtomicType atomic => atomic.IsVector ? 8 : 4,
         WgslVectorType vector => vector.Element.ByteSize * vector.Size,
         WgslMatrixType matrix => matrix.Columns * RoundUp(AlignOf(matrix.ColumnType), SizeOf(matrix.ColumnType)),
         WgslArrayType array => (int)Math.Min((long)(array.Count ?? array.ResolvedCount ?? 1) * StrideOf(array), int.MaxValue),

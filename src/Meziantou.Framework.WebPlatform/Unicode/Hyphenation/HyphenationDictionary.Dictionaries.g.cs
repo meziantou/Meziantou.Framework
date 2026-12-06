@@ -11,6 +11,9 @@ internal sealed partial class HyphenationDictionary
     /// <summary>The names of the dictionaries: the locales of the dictionaries of Chrome (lowercase).</summary>
     private static readonly string[] DictionaryNames = ["af", "as", "be", "bg", "bn", "cy", "da", "de-1996", "de-ch-1901", "el", "en-gb", "en-us", "es", "et", "eu", "fr", "ga", "gl", "gu", "hi", "hr", "it", "ka", "kn", "la", "lt", "ml", "mn-cyrl", "mr", "nb", "nl", "nn", "or", "pa", "pt", "ru", "sk", "sl", "sq", "sr-cyrl", "sr-latn", "sv", "ta", "te", "tk", "uk"];
 
-    /// <summary>The embedded resource of each dictionary of <see cref="DictionaryNames"/> (<c>Unicode/Hyphenation/&lt;name&gt;.hyph</c>): the dictionaries with the same patterns share it.</summary>
-    private static readonly string[] DictionaryResources = ["af", "as", "be", "bg", "as", "cy", "da", "de-1996", "de-ch-1901", "el", "en-gb", "en-us", "es", "et", "eu", "fr", "ga", "gl", "gu", "hi", "hr", "it", "ka", "kn", "la", "lt", "ml", "mn-cyrl", "hi", "nb", "nl", "nn", "or", "pa", "pt", "ru", "sk", "sl", "sq", "sr-cyrl", "sr-latn", "sv", "ta", "te", "tk", "uk"];
+    /// <summary>The embedded resource of each dictionary of <see cref="DictionaryNames"/> (<c>Unicode/Hyphenation/&lt;name&gt;.hyph</c>): the dictionaries with the same trie share it.</summary>
+    private static readonly string[] DictionaryResources = ["af", "as", "be", "bg", "as", "cy", "da", "de-1996", "de-ch-1901", "el", "en-gb", "en-us", "es", "et", "eu", "fr", "ga", "gl", "gu", "hi", "hr", "it", "ka", "kn", "la", "lt", "ml", "mn-cyrl", "hi", "nb", "nl", "nb", "or", "pa", "pt", "ru", "sk", "sl", "sq", "sr-cyrl", "sr-latn", "sv", "ta", "te", "tk", "uk"];
+
+    /// <summary>The value table of each dictionary of <see cref="DictionaryNames"/> in its resource: the dictionaries with the same patterns share it.</summary>
+    private static readonly byte[] DictionaryVariants = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 }

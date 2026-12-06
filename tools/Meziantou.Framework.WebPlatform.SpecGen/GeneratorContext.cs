@@ -1,5 +1,3 @@
-using System.Buffers.Binary;
-using System.IO.Compression;
 using System.Text;
 
 namespace SpecGen;
@@ -31,13 +29,10 @@ internal sealed class GeneratorContext(string root, bool check)
         Console.WriteLine($"Updated {Path.GetRelativePath(Root, path)}");
     }
 
-    /// <summary>
-    /// Writes a binary file compressed with Brotli: the length of the content (32-bit little-endian), then the Brotli stream.
-    /// An existing file is compared after decompression, so that another version of the encoder does not make it outdated.
-    /// </summary>
-    public void WriteCompressedFile(string path, byte[] content)
+    /// <summary>Writes a binary file.</summary>
+    public void WriteBinaryFile(string path, byte[] content)
     {
-        if (File.Exists(path) && ReadCompressedFile(File.ReadAllBytes(path)) is { } existing && existing.AsSpan().SequenceEqual(content))
+        if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(content))
             return;
 
         if (check)
@@ -46,23 +41,9 @@ internal sealed class GeneratorContext(string root, bool check)
             return;
         }
 
-        var compressed = new byte[4 + BrotliEncoder.GetMaxCompressedLength(content.Length)];
-        BinaryPrimitives.WriteInt32LittleEndian(compressed, content.Length);
-        if (!BrotliEncoder.TryCompress(content, compressed.AsSpan(4), out var written, quality: 11, window: 24))
-            throw new InvalidOperationException($"Cannot compress {path}");
-
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllBytes(path, compressed.AsSpan(0, 4 + written).ToArray());
+        File.WriteAllBytes(path, content);
         Console.WriteLine($"Updated {Path.GetRelativePath(Root, path)}");
-
-        static byte[]? ReadCompressedFile(byte[] data)
-        {
-            if (data.Length < 4)
-                return null;
-
-            var content = new byte[BinaryPrimitives.ReadInt32LittleEndian(data)];
-            return BrotliDecoder.TryDecompress(data.AsSpan(4), content, out var written) && written == content.Length ? content : null;
-        }
     }
 
     public void DeleteFile(string path)

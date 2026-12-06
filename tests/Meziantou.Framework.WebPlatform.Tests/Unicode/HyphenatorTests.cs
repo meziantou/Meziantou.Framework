@@ -97,6 +97,52 @@ public sealed class HyphenatorTests
         Assert.True(HyphenationDictionary.Get("de")!.HyphenatesCapitalizedWords);
         Assert.False(HyphenationDictionary.Get("en")!.HyphenatesCapitalizedWords);
         Assert.False(HyphenationDictionary.Get("en-gb")!.HyphenatesCapitalizedWords);
+
+        // nb and nn share the trie of their resource, and have their own values
+        var bokmal = HyphenationDictionary.Get("nb")!;
+        var nynorsk = HyphenationDictionary.Get("nn")!;
+        Assert.NotSame(bokmal, nynorsk);
+        Assert.Equal("nn", nynorsk.Locale);
+        Assert.Equal("ut-vik-ling", Hyphenate("nn", "utvikling"));
+        Assert.Equal("ut-vik-ling", Hyphenate("nb", "utvikling"));
+    }
+
+    [Fact]
+    public void InvalidData()
+    {
+        var data = ReadResource("eu");
+        Assert.Equal("eu", HyphenationDictionary.Read("eu", new MemoryStream(data), variant: 0).Locale);
+
+        // Truncated, another version, a variant that the resource does not have, a first child past the last node, and a
+        // value whose digits are after the end of its pattern
+        Assert.Throws<InvalidDataException>(() => HyphenationDictionary.Read("eu", new MemoryStream(data[..^1]), variant: 0));
+        Assert.Throws<InvalidDataException>(() => HyphenationDictionary.Read("eu", new MemoryStream([1, .. data[1..]]), variant: 0));
+        Assert.Throws<InvalidDataException>(() => HyphenationDictionary.Read("eu", new MemoryStream(data), variant: 1));
+        var alphabetLength = data[2] | (data[3] << 8);
+        var nodeCount = data[4] | (data[5] << 8);
+        var firstChildrenOffset = (16 + (3 * alphabetLength) + 3) & ~3;
+        byte[] invalid = [.. data];
+        invalid[firstChildrenOffset + 2] = 255;
+        invalid[firstChildrenOffset + 3] = 255;
+        Assert.Throws<InvalidDataException>(() => HyphenationDictionary.Read("eu", new MemoryStream(invalid), variant: 0));
+
+        // The value of the first node with one, whose first digit is moved after the end of its pattern
+        var valueOffsetsOffset = (firstChildrenOffset + (2 * (nodeCount + 1)) + 3) & ~3;
+        var edgeLettersOffset = (valueOffsetsOffset + (2 * nodeCount) + 3) & ~3;
+        var valuesOffset = (edgeLettersOffset + nodeCount + 3) & ~3;
+        var node = Enumerable.Range(0, nodeCount).First(i => data[valueOffsetsOffset + (2 * i)] != 0 || data[valueOffsetsOffset + (2 * i) + 1] != 0);
+        var offset = data[valueOffsetsOffset + (2 * node)] | (data[valueOffsetsOffset + (2 * node) + 1] << 8);
+        invalid = [.. data];
+        invalid[valuesOffset + offset] = 200;
+        Assert.Throws<InvalidDataException>(() => HyphenationDictionary.Read("eu", new MemoryStream(invalid), variant: 0));
+
+        static byte[] ReadResource(string name)
+        {
+            using var stream = typeof(HyphenationDictionary).Assembly.GetManifestResourceStream("Meziantou.Framework.WebPlatform.Unicode.Hyphenation." + name + ".hyph")!;
+            using var output = new MemoryStream();
+            stream.CopyTo(output);
+            return output.ToArray();
+        }
     }
 
     [Fact]

@@ -88,6 +88,7 @@ namespace Meziantou.Framework.Yaml
         public SemanticErrorException(string message) { }
         public SemanticErrorException(string message, System.Exception inner) { }
         public SemanticErrorException(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end, string message) { }
+        public SemanticErrorException(string? sourceName, Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end, string message, System.Exception? innerException) { }
     }
 
     public class SyntaxErrorException : Meziantou.Framework.Yaml.YamlException
@@ -95,6 +96,7 @@ namespace Meziantou.Framework.Yaml
         public SyntaxErrorException(string message) { }
         public SyntaxErrorException(string message, System.Exception inner) { }
         public SyntaxErrorException(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end, string message) { }
+        public SyntaxErrorException(string? sourceName, Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end, string message, System.Exception? innerException) { }
     }
 
     public class TagDirectiveCollection : System.Collections.ObjectModel.KeyedCollection<string, Meziantou.Framework.Yaml.Tokens.TagDirective>

@@ -404,6 +404,36 @@ internal static partial class WgslBuiltins
         Add(new WgslBuiltinFunction { Name = "textureBarrier", Stages = [WgslShaderStage.Compute] }, O(WgslScalarSet.None, null));
         Add(new WgslBuiltinFunction { Name = "workgroupUniformLoad", Stages = [WgslShaderStage.Compute], Resolver = ResolveWorkgroupUniformLoad });
 
+        // Subgroup and quad operations (https://gpuweb.github.io/gpuweb/wgsl/#subgroup-builtin-functions)
+        {
+            const WgslScalarSet ConcreteNumeric = WgslScalarSet.I32 | WgslScalarSet.U32 | WgslScalarSet.F32 | WgslScalarSet.F16;
+            WgslBuiltinFunction Subgroup(string name, params WgslOverload[] overloads) => Add(new WgslBuiltinFunction { Name = name, Stages = FragmentAndCompute, Extension = "subgroups" }, overloads);
+
+            foreach (var name in new[] { "subgroupAdd", "subgroupExclusiveAdd", "subgroupInclusiveAdd", "subgroupMul", "subgroupExclusiveMul", "subgroupInclusiveMul", "subgroupMax", "subgroupMin", "subgroupBroadcastFirst", "quadSwapX", "quadSwapY", "quadSwapDiagonal" })
+            {
+                Subgroup(name, O(ConcreteNumeric, "T", "T"));
+            }
+
+            foreach (var name in new[] { "subgroupAnd", "subgroupOr", "subgroupXor" })
+            {
+                Subgroup(name, O(WgslScalarSet.Integer, "T", "T"));
+            }
+
+            Subgroup("subgroupAll", O(WgslScalarSet.None, "bool", "bool"));
+            Subgroup("subgroupAny", O(WgslScalarSet.None, "bool", "bool"));
+            Subgroup("subgroupBallot", O(WgslScalarSet.None, "vec4<u32>", "bool"));
+            Subgroup("subgroupElect", O(WgslScalarSet.None, "bool"));
+            foreach (var name in new[] { "subgroupBroadcast", "subgroupShuffle", "quadBroadcast" })
+            {
+                Subgroup(name, O(ConcreteNumeric, "T", "T", "u32"), O(ConcreteNumeric, "T", "T", "i32"));
+            }
+
+            foreach (var name in new[] { "subgroupShuffleUp", "subgroupShuffleDown", "subgroupShuffleXor" })
+            {
+                Subgroup(name, O(ConcreteNumeric, "T", "T", "u32"));
+            }
+        }
+
         AddAtomicFunctions(functions);
         AddTextureFunctions(functions);
         return functions;

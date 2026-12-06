@@ -90,6 +90,8 @@ public sealed class WgslTests
     [InlineData("fn f() { var a: array<u32, 2048>; for (var i = 0u; i < 2048u; i++) { a[i] = i; } }")]
     [InlineData("fn f() { loop { let cond = false; continue; continuing { break if cond; } } }")]
     [InlineData("fn f() { loop { continue; let cond = false; continuing { break if false; } } }")]
+    [InlineData("enable subgroup_size_control; @compute @workgroup_size(8) @subgroup_size(4) fn main(@builtin(subgroup_size) size: u32) { _ = subgroupAdd(size); }")]
+    [InlineData("enable subgroups; @fragment fn main(@builtin(subgroup_invocation_id) id: u32) -> @location(0) vec4u { return vec4u(quadBroadcast(id, 3), subgroupBallot(true).x, 0, 0); }")]
     public void Compile_Valid(string source)
     {
         CompileOk(source);
@@ -202,6 +204,14 @@ public sealed class WgslTests
     [InlineData("enable atomic_vec2u_min_max; var<workgroup> a: atomic<vec2u>; fn f() { atomicStoreMin(&a, vec2u()); }", "no matching overload")]
     [InlineData("enable atomic_vec2u_min_max; @group(0) @binding(0) var<storage, read_write> a: atomic<vec2u>; fn f() { _ = atomicLoad(&a); }", "no matching overload")]
     [InlineData("enable atomic_vec2u_min_max; @group(0) @binding(0) var<storage, read_write> a: atomic<vec2u>; fn f() { atomicStoreMax(&a, vec2i()); }", "no matching overload")]
+    [InlineData("@compute @workgroup_size(64) fn main() { _ = subgroupElect(); }", "subgroups")]
+    [InlineData("enable subgroups; @compute @workgroup_size(64) fn main() { _ = subgroupBroadcast(1u, 128u); }", "")]
+    [InlineData("enable subgroups; @compute @workgroup_size(64) fn main() { _ = subgroupShuffleDown(1u, 200u); }", "[0, 128)")]
+    [InlineData("enable subgroups; @vertex fn main() -> @builtin(position) vec4f { _ = subgroupElect(); return vec4f(); }", "subgroupElect")]
+    [InlineData("enable subgroups; @compute @workgroup_size(4) @subgroup_size(4) fn main() { }", "subgroup_size_control")]
+    [InlineData("enable subgroup_size_control; @compute @workgroup_size(6) @subgroup_size(6) fn main() { }", "power of two")]
+    [InlineData("enable subgroup_size_control; @compute @workgroup_size(4) @subgroup_size(4.0) fn main() { }", "integer")]
+    [InlineData("enable subgroup_size_control; @fragment @subgroup_size(4) fn main() -> @location(0) vec4f { return vec4f(); }", "@subgroup_size")]
     public void Compile_Invalid(string source, string expectedMessage)
     {
         var error = CompileError(source);
@@ -371,6 +381,11 @@ public sealed class WgslTests
     [InlineData("fn keep(p: ptr<function, u32>, c: bool) { if c { *p = 0u; } } @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { var x = i; keep(&x, true); if x == 0u { workgroupBarrier(); } }")]
     [InlineData("@compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { var v = vec4u(i); if dot((&v).yw, vec2u()) > 0u { workgroupBarrier(); } }")]
     [InlineData("fn foo(p: ptr<function, u32>) { if *p > 0u { workgroupBarrier(); } } @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { var x = i; foo(&x); }")]
+    [InlineData("enable subgroups; @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { if i == 0u { _ = subgroupElect(); } }")]
+    [InlineData("enable subgroups; @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { _ = subgroupShuffleUp(1u, i); }")]
+    [InlineData("enable subgroups; @compute @workgroup_size(64) fn main() { if subgroupAdd(1u) == 0u { workgroupBarrier(); } }")]
+    [InlineData("enable subgroups; @compute @workgroup_size(64) fn main(@builtin(subgroup_id) s: u32) { if s == 0u { workgroupBarrier(); } }")]
+    [InlineData("enable subgroups; @fragment fn main(@builtin(subgroup_size) size: u32) -> @location(0) vec4f { if size == 32u { _ = subgroupElect(); } return vec4f(); }")]
     public void Uniformity_Error(string source)
     {
         var error = CompileError(source);
@@ -389,6 +404,10 @@ public sealed class WgslTests
     [InlineData("diagnostic(off, derivative_uniformity); @fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f { if uv.x > 0.5 { return vec4f(dpdx(uv.x)); } return vec4f(); }")]
     [InlineData("fn store(p: ptr<function, u32>) { *p = 0u; } @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { var x = i; store(&x); if x == 0u { workgroupBarrier(); } }")]
     [InlineData("fn foo(p: ptr<function, u32>) { if *p > 0u { workgroupBarrier(); } } @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { var x = i; x = 1u; foo(&x); }")]
+    [InlineData("@compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { loop { return; continuing { break if i == 0u; } } workgroupBarrier(); }")]
+    [InlineData("enable subgroups; @compute @workgroup_size(64) fn main(@builtin(subgroup_id) s: u32, @builtin(subgroup_size) size: u32) { if s == 0u && size == 32u { _ = subgroupElect(); } }")]
+    [InlineData("enable subgroups; @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { if subgroupAdd(1u) == 0u { _ = quadSwapX(i); } }")]
+    [InlineData("enable subgroups; diagnostic(off, subgroup_uniformity); @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) { if i == 0u { _ = subgroupElect(); } }")]
     public void Uniformity_Valid(string source)
     {
         CompileOk(source);

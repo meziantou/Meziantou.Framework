@@ -256,6 +256,9 @@ public sealed class GpuComputePipeline : GpuPipelineBase
     /// <summary>The size of the workgroups.</summary>
     internal (uint X, uint Y, uint Z) WorkgroupSize { get; private set; }
 
+    /// <summary>The size of the subgroups set by the <c>@subgroup_size</c> attribute of the entry point, or 0.</summary>
+    internal uint SubgroupSize { get; private set; }
+
     /// <summary>The program of the backend, created by the first dispatch.</summary>
     internal object? Program { get; set; }
 
@@ -324,6 +327,23 @@ public sealed class GpuComputePipeline : GpuPipelineBase
                 return "The number of invocations of a workgroup exceeds the maxComputeInvocationsPerWorkgroup limit.";
 
             WorkgroupSize = (sizes[0], sizes[1], sizes[2]);
+            if (entryPoint!.SubgroupSize is { } subgroupSizeExpression)
+            {
+                // https://gpuweb.github.io/gpuweb/wgsl/#subgroup-size-attr
+                var subgroupSize = ((WgslScalarConst)overrides!.Evaluate(subgroupSizeExpression)).Int;
+                if (subgroupSize <= 0 || !long.IsPow2(subgroupSize))
+                    return "The subgroup size must be a power of two.";
+
+                var adapterInfo = device.AdapterInfo;
+                if (subgroupSize < adapterInfo.SubgroupMinSize || subgroupSize > adapterInfo.SubgroupMaxSize)
+                    return $"The subgroup size must be between {adapterInfo.SubgroupMinSize} and {adapterInfo.SubgroupMaxSize}.";
+
+                if (sizes[0] % subgroupSize != 0)
+                    return "The x-dimension of the workgroup size must be a multiple of the subgroup size.";
+
+                SubgroupSize = (uint)subgroupSize;
+            }
+
             var f16 = stage.Module.Module.Unit?.Enables.Exists(static token => token.Text == "f16") == true;
             if (ResolveWorkgroupMemory(entryPoint!, overrides!, f16) > (long)device.Limit(GpuLimit.MaxComputeWorkgroupStorageSize))
                 return "The workgroup memory exceeds the maxComputeWorkgroupStorageSize limit.";
@@ -732,7 +752,7 @@ public sealed class GpuRenderPipeline : GpuPipelineBase
         if (FragmentEntryPoint is not { } fragment)
             return null;
 
-        var builtinInputs = fragment.Inputs.Count(static input => input.Builtin is "front_facing" or "sample_index" or "sample_mask" or "primitive_index");
+        var builtinInputs = fragment.Inputs.Count(static input => input.Builtin is "front_facing" or "sample_index" or "sample_mask" or "primitive_index" or "subgroup_invocation_id" or "subgroup_size");
         foreach (var input in fragment.Inputs)
         {
             if (input.Location is not { } location)

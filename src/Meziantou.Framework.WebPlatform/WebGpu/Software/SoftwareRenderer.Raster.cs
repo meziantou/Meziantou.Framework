@@ -5,16 +5,25 @@ internal sealed partial class SoftwareRenderer
     /// <summary>The subpixel precision of the rasterizer: the positions are snapped to 1/256 of a pixel.</summary>
     private const double SubpixelScale = 256;
 
+    /// <summary>
+    /// The guard band of the triangles, relative to the view volume: a triangle whose vertices are in front of the eye and within
+    /// the band is not clipped against the x and y planes, as GPUs do: the rasterizer visits only the pixels of the drawable area,
+    /// and the quads of the triangle are shaded together (a clipped triangle is split in a fan of triangles, whose quads along the
+    /// inner edges would be shaded once per triangle, with different helper invocations). The band keeps the edge functions exact.
+    /// </summary>
+    private const double GuardBand = 16;
+
     /// <summary>The planes of the view volume and the clip distances (https://gpuweb.github.io/gpuweb/#primitive-clipping): a vertex is kept when its distance is not negative.</summary>
-    private List<Func<ClipVertex, double>> GetClipPlanes(DrawContext context)
+    private List<Func<ClipVertex, double>> GetClipPlanes(DrawContext context, bool clipXY = true)
     {
-        var planes = new List<Func<ClipVertex, double>>
+        var planes = new List<Func<ClipVertex, double>>();
+        if (clipXY)
         {
-            static v => v.Position[3] + v.Position[0],
-            static v => v.Position[3] - v.Position[0],
-            static v => v.Position[3] + v.Position[1],
-            static v => v.Position[3] - v.Position[1],
-        };
+            planes.Add(static v => v.Position[3] + v.Position[0]);
+            planes.Add(static v => v.Position[3] - v.Position[0]);
+            planes.Add(static v => v.Position[3] + v.Position[1]);
+            planes.Add(static v => v.Position[3] - v.Position[1]);
+        }
 
         if (context.Descriptor.Primitive.UnclippedDepth)
         {
@@ -96,8 +105,9 @@ internal sealed partial class SoftwareRenderer
     private void DrawTriangle(DrawContext context, ClipVertex[] corners, uint primitiveIndex)
     {
         // Sutherland-Hodgman clipping of the triangle in homogeneous coordinates
+        var inGuardBand = Array.TrueForAll(corners, static v => v.Position[3] > 0 && Math.Abs(v.Position[0]) <= GuardBand * v.Position[3] && Math.Abs(v.Position[1]) <= GuardBand * v.Position[3]);
         var polygon = new List<ClipVertex>(corners);
-        foreach (var plane in GetClipPlanes(context))
+        foreach (var plane in GetClipPlanes(context, clipXY: !inGuardBand))
         {
             if (polygon.Count == 0)
                 break;

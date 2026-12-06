@@ -409,6 +409,23 @@ internal static partial class WgslBuiltins
     public static void CheckConstArguments(WgslCallExpression call, WgslBuiltinCallTarget target, WgslDiagnostics diagnostics)
     {
         var name = call.Callee.Name;
+        if (name is "subgroupBroadcast" or "quadBroadcast")
+        {
+            // The id of the invocation: a const-expression in [0, 128) (in [0, 4) for a quad)
+            var id = call.Arguments[1];
+            var count = name == "quadBroadcast" ? 4 : 128;
+            if (id.Constant is not WgslScalarConst value)
+            {
+                diagnostics.Fail(id.Offset, id.Length, $"the id of {name}() must be a const-expression");
+            }
+            else if (value.Int < 0 || value.Int >= count)
+            {
+                diagnostics.Fail(id.Offset, id.Length, $"the id of {name}() must be in [0, {count})");
+            }
+
+            return;
+        }
+
         if (!name.StartsWith("texture", StringComparison.Ordinal))
             return;
 

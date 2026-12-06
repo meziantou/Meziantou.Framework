@@ -81,6 +81,16 @@ public sealed class GpuShaderModule : GpuObjectBase
             extensions.Add("primitive_index");
         }
 
+        if (device.HasFeature(GpuFeatureName.Subgroups))
+        {
+            extensions.Add("subgroups");
+        }
+
+        if (device.HasFeature(GpuFeatureName.SubgroupSizeControl))
+        {
+            extensions.Add("subgroup_size_control");
+        }
+
         if (device.HasFeature(GpuFeatureName.AtomicVec2uMinMax))
         {
             extensions.Add("atomic_vec2u_min_max");

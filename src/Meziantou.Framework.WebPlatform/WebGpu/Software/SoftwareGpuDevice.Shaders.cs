@@ -115,6 +115,10 @@ internal sealed partial class SoftwareGpuDevice
             roots[ShaderProgram.WorkgroupRoot] = new ShaderRoot(new byte[program.WorkgroupMemorySize], 0, program.WorkgroupMemorySize);
             var execution = program.CreateExecution(lanes, roots, budget);
             execution.Resources = resources;
+            if (pipeline.SubgroupSize != 0)
+            {
+                execution.SubgroupSize = (int)pipeline.SubgroupSize;
+            }
 
             // The built-in values that do not depend on the workgroup
             foreach (var input in program.Inputs)
@@ -135,6 +139,18 @@ internal sealed partial class SoftwareGpuDevice
                             break;
                         case "num_workgroups":
                             SetVector(register, input.ComponentOffset, lanes, lane, countX, countY, countZ);
+                            break;
+                        case "subgroup_invocation_id":
+                            register[(input.ComponentOffset * lanes) + lane] = (uint)(lane % execution.SubgroupSize);
+                            break;
+                        case "subgroup_size":
+                            register[(input.ComponentOffset * lanes) + lane] = (uint)execution.SubgroupSize;
+                            break;
+                        case "subgroup_id":
+                            register[(input.ComponentOffset * lanes) + lane] = (uint)(lane / execution.SubgroupSize);
+                            break;
+                        case "num_subgroups":
+                            register[(input.ComponentOffset * lanes) + lane] = (uint)((lanes + execution.SubgroupSize - 1) / execution.SubgroupSize);
                             break;
                     }
                 }

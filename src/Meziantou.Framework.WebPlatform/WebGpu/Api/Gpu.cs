@@ -172,12 +172,12 @@ public sealed class GpuAdapterInfo
     [IdlMember("description", "https://gpuweb.github.io/gpuweb/#dom-gpuadapterinfo-description")]
     public string Description { get; }
 
-    /// <summary>Gets the minimum size of the subgroups: the implementation does not support subgroups.</summary>
+    /// <summary>Gets the minimum size of the subgroups.</summary>
     /// <seealso href="https://gpuweb.github.io/gpuweb/#dom-gpuadapterinfo-subgroupminsize"/>
     [IdlMember("subgroupMinSize", "https://gpuweb.github.io/gpuweb/#dom-gpuadapterinfo-subgroupminsize")]
     public uint SubgroupMinSize => 4;
 
-    /// <summary>Gets the maximum size of the subgroups: the implementation does not support subgroups.</summary>
+    /// <summary>Gets the maximum size of the subgroups.</summary>
     /// <seealso href="https://gpuweb.github.io/gpuweb/#dom-gpuadapterinfo-subgroupmaxsize"/>
     [IdlMember("subgroupMaxSize", "https://gpuweb.github.io/gpuweb/#dom-gpuadapterinfo-subgroupmaxsize")]
     public uint SubgroupMaxSize => 128;
@@ -273,6 +273,12 @@ public sealed class GpuAdapter
         if (features.Contains(GpuFeatureName.TextureFormatsTier1))
         {
             features.Add(GpuFeatureName.Rg11b10ufloatRenderable);
+        }
+
+        // subgroup-size-control enables subgroups
+        if (features.Contains(GpuFeatureName.SubgroupSizeControl))
+        {
+            features.Add(GpuFeatureName.Subgroups);
         }
 
         foreach (var (key, value) in descriptor.RequiredLimits)

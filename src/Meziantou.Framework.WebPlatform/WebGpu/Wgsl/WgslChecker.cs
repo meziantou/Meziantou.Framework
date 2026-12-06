@@ -93,7 +93,8 @@ internal sealed partial class WgslChecker
         {
             WgslAliasAnalysis.Analyze(functions, _diagnostics);
         }
-        WgslUniformity.Analyze(_unit, functions, _diagnostics);
+
+        WgslUniformity.Analyze(_unit, functions, _diagnostics, HasLanguageFeature("subgroup_uniformity"));
     }
 
     /// <summary>
@@ -196,7 +197,7 @@ internal sealed partial class WgslChecker
 
     // ---- Directives
 
-    private static readonly HashSet<string> KnownExtensions = new(StringComparer.Ordinal) { "f16", "clip_distances", "dual_source_blending", "primitive_index", "subgroups", "atomic_vec2u_min_max" };
+    private static readonly HashSet<string> KnownExtensions = new(StringComparer.Ordinal) { "f16", "clip_distances", "dual_source_blending", "primitive_index", "subgroups", "subgroup_size_control", "atomic_vec2u_min_max" };
 
     private void CheckDirectives()
     {
@@ -213,6 +214,12 @@ internal sealed partial class WgslChecker
             }
 
             _enabled.Add(token.Text);
+
+            // subgroup_size_control enables subgroups
+            if (token.Text == "subgroup_size_control")
+            {
+                _enabled.Add("subgroups");
+            }
         }
 
         foreach (var token in _unit.Requires)
@@ -842,6 +849,9 @@ internal sealed partial class WgslChecker
                 case "workgroup_size":
                     CheckWorkgroupSize(function, attribute);
                     break;
+                case "subgroup_size":
+                    CheckSubgroupSize(function, attribute);
+                    break;
                 case "must_use":
                     ExpectArgumentCount(attribute, 0);
                     if (function.ReturnType is null)
@@ -867,6 +877,11 @@ internal sealed partial class WgslChecker
         if (function.Stage != WgslShaderStage.Compute && function.WorkgroupSize is not null)
         {
             _diagnostics.Fail(function.NameOffset, function.Name.Length, "only a compute entry point can have the @workgroup_size attribute");
+        }
+
+        if (function.Stage != WgslShaderStage.Compute && function.SubgroupSize is not null)
+        {
+            _diagnostics.Fail(function.NameOffset, function.Name.Length, "only a compute entry point can have the @subgroup_size attribute");
         }
 
         if (function.Stage is null)
@@ -958,6 +973,36 @@ internal sealed partial class WgslChecker
         }
 
         function.WorkgroupSize = sizes;
+    }
+
+    /// <summary>The <c>@subgroup_size</c> attribute (https://gpuweb.github.io/gpuweb/wgsl/#subgroup-size-attr): an i32 or u32 const-expression or override-expression, a power of two.</summary>
+    private void CheckSubgroupSize(WgslFunctionDeclaration function, WgslAttribute attribute)
+    {
+        RequireExtension(attribute, "subgroup_size_control");
+        ExpectArgumentCount(attribute, 1);
+        if (attribute.Arguments.Count != 1)
+            return;
+
+        var argument = attribute.Arguments[0];
+        var type = CheckValueExpression(argument);
+        if (argument.Constant is null && !argument.IsOverride)
+        {
+            _diagnostics.Fail(argument.Offset, argument.Length, "the argument of @subgroup_size must be a const-expression or an override-expression");
+        }
+
+        if (type is not WgslScalarType { IsInteger: true } scalar)
+        {
+            _diagnostics.Fail(argument.Offset, argument.Length, "the argument of @subgroup_size must be an integer");
+            return;
+        }
+
+        ConvertTo(argument, scalar.IsAbstract ? WgslScalarType.I32 : scalar);
+        if (argument.Constant is WgslScalarConst constant && (constant.Int <= 0 || !long.IsPow2(constant.Int)))
+        {
+            _diagnostics.Fail(argument.Offset, argument.Length, "the subgroup size must be a power of two");
+        }
+
+        function.SubgroupSize = argument;
     }
 
     // ---- Attributes

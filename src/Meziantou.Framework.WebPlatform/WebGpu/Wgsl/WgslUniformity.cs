@@ -60,6 +60,7 @@ internal sealed class WgslUniformity
     private static readonly WgslSeverity[] Severities = [WgslSeverity.Error, WgslSeverity.Warning, WgslSeverity.Info];
 
     private readonly WgslDiagnostics _diagnostics;
+    private readonly bool _subgroupUniformity;
     private readonly Dictionary<string, WgslSeverity> _moduleFilters = new(StringComparer.Ordinal);
     private readonly List<List<int>> _edges = [];
     private readonly List<Requirement> _requirements = [];
@@ -75,9 +76,14 @@ internal sealed class WgslUniformity
     private int _valueReturn;
     private int[] _pointerReturnNodes = [];
 
-    private WgslUniformity(WgslTranslationUnit unit, WgslDiagnostics diagnostics)
+    // The subgroup uniformity scope (subgroup_uniformity language feature): the subgroup and quad built-in functions require the
+    // uniformity of the subgroup, the barriers and the derivatives have no requirement
+    private bool _subgroupScope;
+
+    private WgslUniformity(WgslTranslationUnit unit, WgslDiagnostics diagnostics, bool subgroupUniformity)
     {
         _diagnostics = diagnostics;
+        _subgroupUniformity = subgroupUniformity;
         foreach (var control in unit.Diagnostics)
         {
             _moduleFilters[control.Rule] = control.Severity;
@@ -96,14 +102,29 @@ internal sealed class WgslUniformity
         public List<int> ControlFlows { get; } = [];
     }
 
-    public static void Analyze(WgslTranslationUnit unit, List<WgslFunctionDeclaration> functions, WgslDiagnostics diagnostics)
+    /// <summary>
+    /// Analyzes the functions, callees first. With the subgroup_uniformity language feature, the analysis runs once per uniformity
+    /// scope: the workgroup (or the draw) for the barriers and the derivatives, the subgroup for the subgroup and quad functions.
+    /// </summary>
+    public static void Analyze(WgslTranslationUnit unit, List<WgslFunctionDeclaration> functions, WgslDiagnostics diagnostics, bool subgroupUniformity)
     {
-        var analysis = new WgslUniformity(unit, diagnostics);
+        var analysis = new WgslUniformity(unit, diagnostics, subgroupUniformity);
         foreach (var function in functions)
         {
             analysis.AnalyzeFunction(function);
         }
+
+        if (subgroupUniformity && unit.Enables.Exists(static token => token.Text == "subgroups"))
+        {
+            analysis._subgroupScope = true;
+            foreach (var function in functions)
+            {
+                analysis.AnalyzeFunction(function);
+            }
+        }
     }
+
+    private WgslFunctionUniformity? GetTags(WgslFunctionDeclaration function) => _subgroupScope ? function.SubgroupUniformity : function.Uniformity;
 
     private int NewNode()
     {
@@ -159,7 +180,7 @@ internal sealed class WgslUniformity
             _parameterNodes[i] = NewNode();
             _parameterContentNodes[i] = NewNode();
             _pointerReturnNodes[i] = NewNode();
-            if (function.Stage is not null && !IsUniformEntryPointInput(function, i))
+            if (function.Stage is not null && !IsUniformEntryPointInput(function, i, _subgroupScope))
             {
                 Edge(_parameterNodes[i], MayBeNonUniform);
             }
@@ -236,7 +257,14 @@ internal sealed class WgslUniformity
             }
         }
 
-        function.Uniformity = tags;
+        if (_subgroupScope)
+        {
+            function.SubgroupUniformity = tags;
+        }
+        else
+        {
+            function.Uniformity = tags;
+        }
     }
 
     private bool[] Reach(List<int> roots)
@@ -267,10 +295,19 @@ internal sealed class WgslUniformity
         return visited;
     }
 
-    /// <summary>The built-in values that are uniform: workgroup_id, num_workgroups (and subgroup_size).</summary>
-    private static bool IsUniformEntryPointInput(WgslFunctionDeclaration function, int index)
+    /// <summary>
+    /// The built-in values that are uniform: workgroup_id, num_workgroups, num_subgroups, subgroup_size in a compute shader, and
+    /// subgroup_id at the subgroup scope (https://gpuweb.github.io/gpuweb/wgsl/#uniformity-function-calls).
+    /// </summary>
+    private static bool IsUniformEntryPointInput(WgslFunctionDeclaration function, int index, bool subgroupScope)
     {
-        static bool IsUniformBuiltin(string? name) => name is "workgroup_id" or "num_workgroups" or "subgroup_size";
+        bool IsUniformBuiltin(string? name) => name switch
+        {
+            "workgroup_id" or "num_workgroups" or "num_subgroups" => true,
+            "subgroup_size" => function.Stage == WgslShaderStage.Compute,
+            "subgroup_id" => subgroupScope,
+            _ => false,
+        };
 
         if (function.Parameters[index].Type is WgslStructType structure)
             return structure.Members.TrueForAll(member => IsUniformBuiltin(member.Builtin));
@@ -403,7 +440,7 @@ internal sealed class WgslUniformity
                 return Switch(@switch, cf);
 
             case WgslLoopStatement loop:
-                return Loop(statement, cf, condition: null, loop.Body, loop.Continuing, loop.BreakIf, update: null);
+                return Loop(cf, condition: null, loop.Body, loop.Continuing, loop.BreakIf, update: null);
 
             case WgslForStatement @for:
             {
@@ -412,11 +449,11 @@ internal sealed class WgslUniformity
                     cf = Statement(initializer, cf);
                 }
 
-                return Loop(statement, cf, @for.Condition, @for.Body, continuing: null, breakIf: null, @for.Update);
+                return Loop(cf, @for.Condition, @for.Body, continuing: null, breakIf: null, @for.Update);
             }
 
             case WgslWhileStatement @while:
-                return Loop(statement, cf, @while.Condition, @while.Body, continuing: null, breakIf: null, update: null);
+                return Loop(cf, @while.Condition, @while.Body, continuing: null, breakIf: null, update: null);
 
             case WgslBreakStatement:
                 if (_breakTargets.Count > 0)
@@ -575,8 +612,19 @@ internal sealed class WgslUniformity
         return end;
     }
 
-    private int Loop(WgslStatement statement, int cf, WgslExpression? condition, WgslCompoundStatement body, WgslCompoundStatement? continuing, WgslExpression? breakIf, WgslStatement? update)
+    /// <summary>
+    /// A loop (https://gpuweb.github.io/gpuweb/wgsl/#uniformity-statements): s1 is the condition and the body, s2 the continuing
+    /// statements, the update and the break-if. When s1 can reach the end of an iteration, the start of an iteration (CF') depends
+    /// on the end of the previous one. The control flow after the loop is the one before it, unless s1 can return: it is then the
+    /// end of s1 when it cannot reach the end of an iteration or when the loop has no continuing statement, CF' otherwise.
+    /// </summary>
+    private int Loop(int cf, WgslExpression? condition, WgslCompoundStatement body, WgslCompoundStatement? continuing, WgslExpression? breakIf, WgslStatement? update)
     {
+        var bodyBehavior = Behaviors(body) | (condition is null ? StatementBehavior.None : StatementBehavior.Break);
+        var reachesEnd = (bodyBehavior & (StatementBehavior.Next | StatementBehavior.Continue)) != StatementBehavior.None;
+        var hasContinuing = continuing is not null || breakIf is not null || update is not null;
+        var returns = bodyBehavior.HasFlag(StatementBehavior.Return);
+
         // The head of the loop: its control flow and the values of the variables depend on the end of the previous iteration
         var head = NewNode();
         Edge(head, cf);
@@ -604,24 +652,29 @@ internal sealed class WgslUniformity
             bodyCf = conditionValue;
         }
 
-        var endCf = Compound(body, bodyCf);
-        var bodyBehavior = Behaviors(body);
+        var bodyEndCf = Compound(body, bodyCf);
+        _breakTargets.RemoveAt(_breakTargets.Count - 1);
+        _continueTargets.RemoveAt(_continueTargets.Count - 1);
+        if (!reachesEnd)
+        {
+            // A single iteration: the continuing statements never run
+            _state = Merge(entry, breaks.States, heads);
+            return returns ? bodyEndCf : cf;
+        }
 
         // The continuing statements run after the end of the body and after the continue statements
         var states = new List<Dictionary<object, int>>(continues.States);
-        if (bodyBehavior.HasFlag(StatementBehavior.Next))
+        if (Behaviors(body).HasFlag(StatementBehavior.Next))
         {
             states.Add(_state);
         }
 
         _state = Merge(entry, states, heads);
+        var endCf = bodyEndCf;
         foreach (var continueCf in continues.ControlFlows)
         {
             endCf = Join(endCf, continueCf);
         }
-
-        _breakTargets.RemoveAt(_breakTargets.Count - 1);
-        _continueTargets.RemoveAt(_continueTargets.Count - 1);
 
         // A break in the continuing block is invalid: it only contains the break-if
         _breakTargets.Add(breaks);
@@ -656,7 +709,10 @@ internal sealed class WgslUniformity
         }
 
         _state = Merge(entry, breaks.States, heads);
-        return Behaviors(statement) == StatementBehavior.Next ? cf : head;
+        if (!returns)
+            return cf;
+
+        return hasContinuing ? head : bodyEndCf;
     }
 
     /// <summary>The state after the merge of control flows: a variable whose value differs depends on all the values.</summary>
@@ -1012,7 +1068,7 @@ internal sealed class WgslUniformity
 
         switch (call.Target)
         {
-            case WgslFunctionCallTarget { Function: var function } when function.Uniformity is { } tags:
+            case WgslFunctionCallTarget { Function: var function } when GetTags(function) is { } tags:
             {
                 if (tags.CallSiteRequirement is { } callSite)
                 {
@@ -1112,21 +1168,39 @@ internal sealed class WgslUniformity
     private void BuiltinCall(WgslCallExpression call, WgslBuiltinCallTarget target, int cf, int[] values, Location?[] references, int result)
     {
         var name = call.Callee.Name;
+        if (name.StartsWith("subgroup", StringComparison.Ordinal) || name.StartsWith("quad", StringComparison.Ordinal))
+        {
+            SubgroupCall(call, name, cf, values, result);
+            return;
+        }
+
         switch (name)
         {
             case "workgroupBarrier" or "storageBarrier" or "textureBarrier":
-                Require(WgslSeverity.Error, cf, call, $"'{name}' must only be called from uniform control flow");
+                if (!_subgroupScope)
+                {
+                    Require(WgslSeverity.Error, cf, call, $"'{name}' must only be called from uniform control flow");
+                }
+
                 return;
 
             case "workgroupUniformLoad":
-                Require(WgslSeverity.Error, cf, call, $"'{name}' must only be called from uniform control flow");
-                Require(WgslSeverity.Error, values[0], call.Arguments[0], $"the pointer argument of '{name}' must be uniform");
+                if (!_subgroupScope)
+                {
+                    Require(WgslSeverity.Error, cf, call, $"'{name}' must only be called from uniform control flow");
+                    Require(WgslSeverity.Error, values[0], call.Arguments[0], $"the pointer argument of '{name}' must be uniform");
+                }
+
                 return;
 
             case "dpdx" or "dpdxCoarse" or "dpdxFine" or "dpdy" or "dpdyCoarse" or "dpdyFine" or "fwidth" or "fwidthCoarse" or "fwidthFine"
                 or "textureSample" or "textureSampleBias" or "textureSampleCompare":
                 // The derivatives and the implicit level of detail depend on the other invocations of the quad: the result is non-uniform
-                Require(GetSeverity("derivative_uniformity"), cf, call, $"'{name}' must only be called from uniform control flow");
+                if (!_subgroupScope)
+                {
+                    Require(GetSeverity("derivative_uniformity"), cf, call, $"'{name}' must only be called from uniform control flow");
+                }
+
                 Edge(result, MayBeNonUniform);
                 return;
 
@@ -1151,6 +1225,36 @@ internal sealed class WgslUniformity
             {
                 Edge(result, Load(reference, cf));
             }
+        }
+    }
+
+    /// <summary>
+    /// The subgroup and quad built-in functions (https://gpuweb.github.io/gpuweb/wgsl/#uniformity-function-calls): they require the
+    /// uniformity of the subgroup scope (of the workgroup scope without the subgroup_uniformity language feature), the delta and
+    /// the mask of the shuffles must be uniform, and the result is uniform only for the reductions at the subgroup scope.
+    /// </summary>
+    private void SubgroupCall(WgslCallExpression call, string name, int cf, int[] values, int result)
+    {
+        if (_subgroupScope || !_subgroupUniformity)
+        {
+            var severity = GetSeverity("subgroup_uniformity");
+            Require(severity, cf, call, $"'{name}' must only be called from uniform control flow");
+            if (name is "subgroupShuffleUp" or "subgroupShuffleDown" or "subgroupShuffleXor")
+            {
+                Require(severity, values[1], call.Arguments[1], $"the argument 2 of '{name}' must be uniform");
+            }
+        }
+
+        var uniformResult = _subgroupScope && name is "subgroupAdd" or "subgroupAll" or "subgroupAnd" or "subgroupAny" or "subgroupBallot" or "subgroupBroadcast"
+            or "subgroupBroadcastFirst" or "subgroupMax" or "subgroupMin" or "subgroupMul" or "subgroupOr" or "subgroupXor";
+        if (!uniformResult)
+        {
+            Edge(result, MayBeNonUniform);
+        }
+
+        foreach (var value in values)
+        {
+            Edge(result, value);
         }
     }
 }

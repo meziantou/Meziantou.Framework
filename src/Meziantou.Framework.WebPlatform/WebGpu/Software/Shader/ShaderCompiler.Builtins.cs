@@ -71,6 +71,9 @@ internal sealed partial class ShaderCompiler
                 return CompileAtomicStoreMinMax(name == "atomicStoreMax", call);
         }
 
+        if (name.StartsWith("subgroup", StringComparison.Ordinal) || name.StartsWith("quad", StringComparison.Ordinal))
+            return CompileSubgroup(name, call, resultType!);
+
         if (name.StartsWith("texture", StringComparison.Ordinal) || name.StartsWith("dpdx", StringComparison.Ordinal) || name.StartsWith("dpdy", StringComparison.Ordinal) || name.StartsWith("fwidth", StringComparison.Ordinal))
             return CompileTextureOrDerivative(target, call);
 

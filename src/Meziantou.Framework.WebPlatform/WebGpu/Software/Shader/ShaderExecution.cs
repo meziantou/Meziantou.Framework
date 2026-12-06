@@ -229,6 +229,15 @@ internal sealed class ShaderExecution
     /// <summary>The lanes are fragments in quads of 2×2 (lane 4q + i is the pixel (i % 2, i / 2) of the quad q): the derivatives are their differences.</summary>
     public bool IsQuad { get; set; }
 
+    /// <summary>
+    /// The number of invocations of a subgroup (https://gpuweb.github.io/gpuweb/wgsl/#subgroup): the lane L is the invocation
+    /// L % size of the subgroup L / size. A multiple of 4, so that a subgroup holds whole quads.
+    /// </summary>
+    public int SubgroupSize { get; set; } = DefaultSubgroupSize;
+
+    /// <summary>The size of the subgroups of the software backend.</summary>
+    public const int DefaultSubgroupSize = 32;
+
     public ShaderControlFrame? Control { get; set; }
 
     public ShaderFunctionFrame? Function { get; set; }

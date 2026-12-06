@@ -32,7 +32,11 @@ public static partial class WebPlatformFuzzTargets
         ",", ".", "=", "+=", "++", "--", "+", "-", "*", "/", "%", "&", "|", "^", "~", "!", "&&", "||", "<<", ">>", "==", "!=", "<=", ">=", "->", "&", "0", "1", "1u", "2i",
         "1.5", "0.5f", "1h", "0x7fffffff", "4294967295u", "1e38", "true", "false", "enable atomic_vec2u_min_max;\n", "atomic<vec2u>", "atomicStoreMin(&",
         "atomicStoreMax(&", "buffer", "buffer<64>", "bufferView<u32>(&", "bufferArrayView<array<u32>>(&", "bufferLength(&", "@builtin(global_invocation_index) ",
-        "@builtin(workgroup_index) ", "@builtin(frag_depth, less) ", ".zx = ",
+        "@builtin(workgroup_index) ", "@builtin(frag_depth, less) ", ".zx = ", "enable subgroups;\n", "enable subgroup_size_control;\n", "@subgroup_size(4) ",
+        "diagnostic(off, subgroup_uniformity);\n", "@builtin(subgroup_invocation_id) ", "@builtin(subgroup_size) ", "@builtin(subgroup_id) ", "@builtin(num_subgroups) ",
+        "subgroupAdd(", "subgroupExclusiveAdd(", "subgroupInclusiveMul(", "subgroupBallot(", "subgroupElect()", "subgroupBroadcast(", "subgroupBroadcastFirst(",
+        "subgroupShuffle(", "subgroupShuffleXor(", "subgroupShuffleUp(", "subgroupShuffleDown(", "subgroupMin(", "subgroupAll(", "subgroupAnd(", "quadBroadcast(",
+        "quadSwapX(", "quadSwapDiagonal(",
     ];
 
     public static void WgslShaders(ReadOnlySpan<byte> data)

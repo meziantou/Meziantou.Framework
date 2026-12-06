@@ -1160,4 +1160,110 @@ public sealed class WebGpuTests : IDisposable
 
         Assert.Equal("998277249,16777217,4294967295,7,-16777217", result);
     }
+
+    [Fact]
+    public void Compute_RunsTheSubgroupOperations()
+    {
+        // The subgroups have 32 invocations: the invocation 37 is the invocation 5 of the subgroup 1, half of whose invocations are odd
+        var result = Run("""
+            const device = await (await navigator.gpu.requestAdapter()).requestDevice({ requiredFeatures: ['subgroups'] });
+
+            """ + RunCompute + """
+            const code = `
+                enable subgroups;
+                diagnostic(off, subgroup_uniformity);
+                @group(0) @binding(0) var<storage, read_write> out: array<u32>;
+
+                @compute @workgroup_size(64)
+                fn main(@builtin(local_invocation_index) i: u32, @builtin(subgroup_invocation_id) id: u32, @builtin(subgroup_size) size: u32, @builtin(subgroup_id) group: u32, @builtin(num_subgroups) count: u32) {
+                    var odd = 0u;
+                    if (i % 2u == 1u) {
+                        odd = subgroupAdd(1u);
+                    }
+
+                    let base = i * 8u;
+                    out[base] = id + group * 1000u;
+                    out[base + 1u] = size * 100u + count;
+                    out[base + 2u] = subgroupAdd(i);
+                    out[base + 3u] = subgroupExclusiveAdd(i);
+                    out[base + 4u] = subgroupBallot(i % 3u == 0u).x;
+                    out[base + 5u] = subgroupShuffleXor(i, 5u) + quadSwapY(i) * 1000u;
+                    out[base + 6u] = select(0u, 1u, subgroupElect()) + subgroupBroadcastFirst(i) * 10u;
+                    out[base + 7u] = odd;
+                }`;
+            const values = new Uint32Array(await runCompute(code, 64 * 8 * 4, 1));
+            document.title = [Array.from(values.slice(0, 8)).join(' '), Array.from(values.slice(37 * 8, 38 * 8)).join(' ')].join();
+            """);
+
+        Assert.Equal("0 3202 496 0 1227133513 2005 1 0,1005 3202 1520 170 2454267026 39032 320 16", result);
+    }
+
+    [Fact]
+    public void Compute_UsesTheSubgroupSizeOfThePipeline()
+    {
+        var result = Run("""
+            const device = await (await navigator.gpu.requestAdapter()).requestDevice({ requiredFeatures: ['subgroup-size-control'] });
+
+            """ + RunCompute + """
+            const results = [device.features.has('subgroups')];
+            const code = `
+                enable subgroup_size_control;
+                @group(0) @binding(0) var<storage, read_write> out: array<u32>;
+                override S: u32 = 4;
+                override W: u32 = 8;
+
+                @compute @workgroup_size(W) @subgroup_size(S)
+                fn main(@builtin(local_invocation_index) i: u32, @builtin(subgroup_size) size: u32, @builtin(num_subgroups) count: u32) {
+                    out[i] = size * 100u + count * 10u + subgroupAdd(1u);
+                }`;
+            const module = device.createShaderModule({ code });
+            for (const constants of [{ S: 6 }, { S: 4, W: 6 }, { S: 256, W: 256 }, { S: 8 }]) {
+                device.pushErrorScope('validation');
+                device.createComputePipeline({ layout: 'auto', compute: { module, constants } });
+                results.push((await device.popErrorScope()) ? 'error' : 'ok');
+            }
+
+            results.push(new Uint32Array(await runCompute(code, 32, 1))[7]);
+            document.title = results.join();
+            """);
+
+        Assert.Equal("true,error,error,error,ok,424", result);
+    }
+
+    [Fact]
+    public void Render_RunsTheSubgroupOperationsOnTheQuads()
+    {
+        // A subgroup holds 8 quads: 2 rows of a target of 16 pixels. The triangle covers the target and is not split by the clipping.
+        var result = Run("""
+            const device = await (await navigator.gpu.requestAdapter()).requestDevice({ requiredFeatures: ['subgroups'] });
+            const module = device.createShaderModule({ code: `
+              enable subgroups;
+
+              @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+                const vertices = array(vec2(-2, 4), vec2(-2, -4), vec2(2, 0));
+                return vec4f(vec2f(vertices[i]), 0, 1);
+              }
+
+              @fragment fn fs(@builtin(position) position: vec4f, @builtin(subgroup_size) size: u32) -> @location(0) vec4u {
+                let linear = u32(position.x) + u32(position.y) * 16u;
+                return vec4u(subgroupBroadcastFirst(linear), quadSwapX(linear), size, subgroupBallot(true).x);
+              }` });
+            const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba32uint' }] } });
+            const target = device.createTexture({ format: 'rgba32uint', size: [16, 16], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+            const output = device.createBuffer({ size: 256 * 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }] });
+            pass.setPipeline(pipeline);
+            pass.draw(3);
+            pass.end();
+            encoder.copyTextureToBuffer({ texture: target }, { buffer: output, bytesPerRow: 256 }, [16, 16]);
+            device.queue.submit([encoder.finish()]);
+            await output.mapAsync(GPUMapMode.READ);
+            const values = new Uint32Array(output.getMappedRange());
+            const pixel = (x, y) => Array.from(values.slice((y * 64) + (x * 4), (y * 64) + (x * 4) + 4)).join(' ');
+            document.title = [pixel(5, 3), pixel(15, 14)].join();
+            """);
+
+        Assert.Equal("32 52 32 4294967295,224 238 32 4294967295", result);
+    }
 }

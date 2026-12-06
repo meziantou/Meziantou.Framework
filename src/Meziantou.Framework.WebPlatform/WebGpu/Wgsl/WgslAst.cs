@@ -159,6 +159,9 @@ internal sealed class WgslFunctionDeclaration : WgslDeclaration
     /// <summary>The <c>@workgroup_size</c> expressions of a compute entry point.</summary>
     public WgslExpression?[]? WorkgroupSize { get; set; }
 
+    /// <summary>The <c>@subgroup_size</c> expression of a compute entry point (https://gpuweb.github.io/gpuweb/wgsl/#subgroup-size-attr).</summary>
+    public WgslExpression? SubgroupSize { get; set; }
+
     /// <summary>The module-scope variables and overrides used by the function and the functions it calls.</summary>
     public HashSet<WgslDeclaration> TransitiveGlobals { get; } = [];
 
@@ -194,6 +197,9 @@ internal sealed class WgslFunctionDeclaration : WgslDeclaration
 
     /// <summary>The uniformity tags of the function (https://gpuweb.github.io/gpuweb/wgsl/#function-tags).</summary>
     public WgslFunctionUniformity? Uniformity { get; set; }
+
+    /// <summary>The uniformity tags of the function at the subgroup uniformity scope (https://gpuweb.github.io/gpuweb/wgsl/#subgroup-uniformity-scope).</summary>
+    public WgslFunctionUniformity? SubgroupUniformity { get; set; }
 
     /// <summary>The inputs of an entry point (the parameters, and the members of the structure parameters).</summary>
     public List<WgslIoVariable> Inputs { get; } = [];

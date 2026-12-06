@@ -499,6 +499,12 @@ internal sealed partial class SoftwareRenderer
                     case "primitive_index":
                         register[(offset * lanes) + lane] = primitive.Index;
                         continue;
+                    case "subgroup_invocation_id":
+                        register[(offset * lanes) + lane] = (uint)(lane % execution.SubgroupSize);
+                        continue;
+                    case "subgroup_size":
+                        register[(offset * lanes) + lane] = (uint)execution.SubgroupSize;
+                        continue;
                 }
 
                 if (input.Variable.Location is not { } location || _program.Varyings.Find(varying => varying.Location == location) is not { } varyingInfo)

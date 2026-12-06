@@ -44,6 +44,12 @@ internal static class WgslPartialEvaluation
 
                 break;
 
+            case WgslCallExpression { Target: WgslBuiltinCallTarget { Function.Name: ("subgroupShuffle" or "subgroupShuffleUp" or "subgroupShuffleDown" or "subgroupShuffleXor") and var shuffle }, Arguments: [_, var id] }:
+                if (valueOf(id) is WgslScalarConst { Int: < 0 or > 127 })
+                    return $"the {(shuffle == "subgroupShuffle" ? "id" : shuffle == "subgroupShuffleXor" ? "mask" : "delta")} of {shuffle}() must be in [0, 128)";
+
+                break;
+
             case WgslCallExpression { Target: WgslBuiltinCallTarget { Function.Name: "bufferView" or "bufferArrayView" }, Arguments: [{ Type: WgslPointerType { StoreType: WgslBufferType buffer } }, ..] } bufferCall:
                 return CheckBufferView(bufferCall, buffer, valueOf);
 

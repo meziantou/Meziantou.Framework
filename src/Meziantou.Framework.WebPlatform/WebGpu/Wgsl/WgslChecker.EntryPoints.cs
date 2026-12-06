@@ -23,6 +23,10 @@ internal sealed partial class WgslChecker
         ["num_workgroups"] = [new(WgslShaderStage.Compute, true, new WgslVectorType(3, WgslScalarType.U32))],
         ["global_invocation_index"] = [new(WgslShaderStage.Compute, true, WgslScalarType.U32, LanguageFeature: "linear_indexing")],
         ["workgroup_index"] = [new(WgslShaderStage.Compute, true, WgslScalarType.U32, LanguageFeature: "linear_indexing")],
+        ["subgroup_invocation_id"] = [new(WgslShaderStage.Compute, true, WgslScalarType.U32, "subgroups"), new(WgslShaderStage.Fragment, true, WgslScalarType.U32, "subgroups")],
+        ["subgroup_size"] = [new(WgslShaderStage.Compute, true, WgslScalarType.U32, "subgroups"), new(WgslShaderStage.Fragment, true, WgslScalarType.U32, "subgroups")],
+        ["subgroup_id"] = [new(WgslShaderStage.Compute, true, WgslScalarType.U32, "subgroups", "subgroup_id")],
+        ["num_subgroups"] = [new(WgslShaderStage.Compute, true, WgslScalarType.U32, "subgroups", "subgroup_id")],
     };
 
     private static string Format(WgslShaderStage stage) => stage switch

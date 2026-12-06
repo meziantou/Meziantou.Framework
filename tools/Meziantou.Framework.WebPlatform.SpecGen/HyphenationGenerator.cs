@@ -17,17 +17,23 @@ namespace SpecGen;
 /// the alphabet maps each letter and the characters whose simple lowercase mapping is a letter to its number.
 /// </para>
 /// <para>
-/// Format (little-endian, compressed with Brotli by <see cref="GeneratorContext.WriteCompressedFile"/>): version (u8), reserved
-/// (u8), alphabet length A (u16), node count N (i32), value pool length V (u16), reserved (u16); the code points of the
-/// alphabet (A × u16, sorted) and their letters (A × u8); the trie in breadth-first order, so that the children of a node are
-/// consecutive and sorted by letter: the child count of each node (N × u8), the letter of the edge to each node (N × u8, 0 for
-/// the root), and the offset of the values of each node in the pool (N × u16, 0 for none); the value pool (V × u8): for each
-/// value, the position of its first non-zero digit, the number of digits, and the digits.
+/// Format (little-endian, compressed with Deflate by <see cref="GeneratorContext.WriteCompressedFile"/>, which a browser
+/// application can decompress): version (u8), variant count P (u8), alphabet length A (u16), node count N (i32), value count
+/// D (u16), reserved (u16); the code points of the alphabet (A × u16, sorted) and their letters (A × u8); the trie in
+/// breadth-first order, so that the children of a node are consecutive and sorted by letter: the child count of each node
+/// (N × u8), the letter of the edge to each node (N × u8, 0 for the root), and the value of each node (1 to D in the order of
+/// their first use, 0 for none: the low bytes N × u8, then the high bytes N × u8, which compresses better than offsets);
+/// then P value tables: the length V (u16) and the values (V × u8): for each value, the position of its first non-zero digit,
+/// the number of digits, and the digits.
+/// </para>
+/// <para>
+/// The dictionaries whose tries are the same and whose values differ (nb and nn differ by two digits) share a resource, of
+/// which they are variants: their value tables follow the trie. The dictionaries whose patterns are the same share a variant.
 /// </para>
 /// </remarks>
 internal static class HyphenationGenerator
 {
-    private const byte FormatVersion = 1;
+    private const byte FormatVersion = 2;
 
     /// <summary>
     /// The dictionaries: the name (the locale of the dictionary of Chrome, see <c>HyphenationDictionary</c>) and the source (the language of
@@ -51,9 +57,11 @@ internal static class HyphenationGenerator
         var lowercaseMappings = LoadLowercaseMappings(context.SpecData("unicode", "UnicodeData.txt"));
         var outputDirectory = context.Source("Unicode", "Hyphenation");
 
-        // The dictionaries whose compiled data is identical (e.g. nb and nn) share their resource
-        var resources = new List<(string Name, byte[] Data)>();
+        // The dictionaries whose trie is identical (e.g. nb and nn) share their resource, and the ones whose values are
+        // identical too (e.g. bn and as) share a variant
+        var resources = new List<(string Name, byte[] Trie, List<byte[]> Values)>();
         var resourceNames = new List<string>();
+        var resourceVariants = new List<int>();
         var notices = new StringBuilder();
         notices.Append("The hyphenation dictionaries of this folder (*.hyph) are compiled by tools/Meziantou.Framework.WebPlatform.SpecGen (HyphenationGenerator) from the\n");
         notices.Append("hyphenation patterns of hyph-utf8 (https://github.com/hyphenation/tex-hyphen). The data has been modified: the\n");
@@ -64,17 +72,24 @@ internal static class HyphenationGenerator
             var patterns = File.ReadAllText(Path.Combine(patternsDirectory, "txt", $"hyph-{source}.pat.txt"));
             var exceptionsPath = Path.Combine(patternsDirectory, "txt", $"hyph-{source}.hyp.txt");
             var exceptions = File.Exists(exceptionsPath) ? File.ReadAllText(exceptionsPath) : "";
-            var data = Compile(source, patterns, exceptions, lowercaseMappings);
-            var existing = resources.FindIndex(resource => resource.Data.AsSpan().SequenceEqual(data));
-            if (existing >= 0)
+            var (trie, values) = Compile(source, patterns, exceptions, lowercaseMappings);
+            var existing = resources.FindIndex(resource => resource.Trie.AsSpan().SequenceEqual(trie));
+            if (existing < 0)
             {
-                resourceNames.Add(resources[existing].Name);
+                existing = resources.Count;
+                resources.Add((name, trie, []));
             }
-            else
+
+            var variants = resources[existing].Values;
+            var variant = variants.FindIndex(v => v.AsSpan().SequenceEqual(values));
+            if (variant < 0)
             {
-                resources.Add((name, data));
-                resourceNames.Add(name);
+                variant = variants.Count;
+                variants.Add(values);
             }
+
+            resourceNames.Add(resources[existing].Name);
+            resourceVariants.Add(variant);
 
             notices.Append('\n').Append('=', 100).Append('\n');
             notices.Append(CultureInfo.InvariantCulture, $"{name}: hyph-{source}.tex\n");
@@ -88,9 +103,22 @@ internal static class HyphenationGenerator
             }
         }
 
-        foreach (var (name, data) in resources)
+        foreach (var (name, trie, values) in resources)
         {
-            context.WriteCompressedFile(Path.Combine(outputDirectory, name + ".hyph"), data);
+            var output = new MemoryStream();
+            output.Write(trie);
+            output.Position = 1;
+            output.WriteByte(checked((byte)values.Count));
+            output.Seek(0, SeekOrigin.End);
+            var buffer = new byte[2];
+            foreach (var table in values)
+            {
+                BinaryPrimitives.WriteUInt16LittleEndian(buffer, checked((ushort)table.Length));
+                output.Write(buffer);
+                output.Write(table);
+            }
+
+            context.WriteCompressedFile(Path.Combine(outputDirectory, name + ".hyph"), output.ToArray());
         }
 
         foreach (var path in Directory.Exists(outputDirectory) ? Directory.GetFiles(outputDirectory, "*.hyph") : [])
@@ -110,8 +138,11 @@ internal static class HyphenationGenerator
             writer.Summary("The names of the dictionaries: the locales of the dictionaries of Chrome (lowercase).");
             writer.Line("private static readonly string[] DictionaryNames = [" + string.Join(", ", Dictionaries.Select(d => CodeWriter.Literal(d.Name))) + "];");
             writer.Line();
-            writer.Summary("The embedded resource of each dictionary of <see cref=\"DictionaryNames\"/> (<c>Unicode/Hyphenation/&lt;name&gt;.hyph</c>): the dictionaries with the same patterns share it.");
+            writer.Summary("The embedded resource of each dictionary of <see cref=\"DictionaryNames\"/> (<c>Unicode/Hyphenation/&lt;name&gt;.hyph</c>): the dictionaries with the same trie share it.");
             writer.Line("private static readonly string[] DictionaryResources = [" + string.Join(", ", resourceNames.Select(CodeWriter.Literal)) + "];");
+            writer.Line();
+            writer.Summary("The value table of each dictionary of <see cref=\"DictionaryNames\"/> in its resource: the dictionaries with the same patterns share it.");
+            writer.Line("private static readonly byte[] DictionaryVariants = [" + string.Join(", ", resourceVariants) + "];");
         }
 
         context.WriteFile(Path.Combine(outputDirectory, "HyphenationDictionary.Dictionaries.g.cs"), writer.ToString());
@@ -145,7 +176,8 @@ internal static class HyphenationGenerator
         public byte[]? Values { get; set; }
     }
 
-    private static byte[] Compile(string source, string patternsText, string exceptionsText, Dictionary<char, char> lowercaseMappings)
+    /// <summary>Compiles the patterns of a language: the header and the trie (the variant count is 0), and the value table.</summary>
+    private static (byte[] Trie, byte[] Values) Compile(string source, string patternsText, string exceptionsText, Dictionary<char, char> lowercaseMappings)
     {
         // The letters of each pattern (with the word boundaries ".") and its values: values[i] is the digit before letter i
         var entries = new Dictionary<string, byte[]>(StringComparer.Ordinal);
@@ -262,10 +294,11 @@ internal static class HyphenationGenerator
             }
         }
 
-        // The values, without the zeros before and after the digits, shared by the nodes
-        var pool = new List<byte> { 0 };
-        var offsets = new Dictionary<string, int>(StringComparer.Ordinal);
-        var valueOffsets = new ushort[nodes.Count];
+        // The values, without the zeros before and after the digits, shared by the nodes and numbered in the order of their
+        // first use
+        var pool = new List<byte>();
+        var ids = new Dictionary<string, int>(StringComparer.Ordinal);
+        var valueIds = new ushort[nodes.Count];
         for (var i = 0; i < nodes.Count; i++)
         {
             if (nodes[i].Node.Values is not { } values)
@@ -278,16 +311,16 @@ internal static class HyphenationGenerator
             var last = Array.FindLastIndex(values, v => v != 0);
             var digits = values.AsSpan(first, last - first + 1).ToArray();
             var key = first + ":" + Convert.ToHexString(digits);
-            if (!offsets.TryGetValue(key, out var offset))
+            if (!ids.TryGetValue(key, out var id))
             {
-                offset = pool.Count;
-                offsets.Add(key, offset);
+                id = ids.Count + 1;
+                ids.Add(key, id);
                 pool.Add((byte)first);
                 pool.Add((byte)digits.Length);
                 pool.AddRange(digits);
             }
 
-            valueOffsets[i] = checked((ushort)offset);
+            valueIds[i] = checked((ushort)id);
         }
 
         var output = new MemoryStream();
@@ -295,7 +328,7 @@ internal static class HyphenationGenerator
         header[0] = FormatVersion;
         BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(2), checked((ushort)alphabet.Count));
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4), nodes.Count);
-        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(8), checked((ushort)pool.Count));
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(8), checked((ushort)ids.Count));
         output.Write(header);
         var buffer = new byte[2];
         foreach (var c in alphabet.Keys)
@@ -319,14 +352,17 @@ internal static class HyphenationGenerator
             output.WriteByte(code);
         }
 
-        foreach (var offset in valueOffsets)
+        foreach (var id in valueIds)
         {
-            BinaryPrimitives.WriteUInt16LittleEndian(buffer, offset);
-            output.Write(buffer);
+            output.WriteByte((byte)id);
         }
 
-        output.Write(pool.ToArray());
-        return output.ToArray();
+        foreach (var id in valueIds)
+        {
+            output.WriteByte((byte)(id >> 8));
+        }
+
+        return (output.ToArray(), [.. pool]);
 
         void Add(string letters, byte[] values)
         {

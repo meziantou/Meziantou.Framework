@@ -29,6 +29,10 @@ namespace Meziantou.Framework.WebPlatform.Unicode;
 internal sealed partial class HyphenationDictionary
 {
     private const string ResourcePrefix = "Meziantou.Framework.WebPlatform.Unicode.Hyphenation.";
+    private const byte FormatVersion = 2;
+
+    // The greatest node count of a dictionary: the value offsets of the nodes are 16-bit, and the largest dictionary has about 60,000 nodes
+    private const int MaxNodeCount = 1 << 20;
 
     // The limits of the hyphenator of Android (hyphenator_aosp.h): MIN_PREFIX, MIN_SUFFIX, and MAX_HYPHENATED_SIZE minus the
     // two word boundaries
@@ -89,54 +93,143 @@ internal sealed partial class HyphenationDictionary
 
     private readonly ushort[] _alphabet;
     private readonly byte[] _letters;
-    private readonly byte[] _childCounts;
+
+    // The trie in breadth-first order: the children of node i are the nodes _firstChildren[i] to _firstChildren[i + 1] - 1
     private readonly int[] _firstChildren;
     private readonly byte[] _edgeLetters;
     private readonly ushort[] _valueOffsets;
     private readonly byte[] _values;
 
-    private HyphenationDictionary(string locale, ReadOnlySpan<byte> data)
+    /// <summary>Reads a dictionary (see HyphenationGenerator for the format) and the value table of one of its variants.</summary>
+    /// <exception cref="InvalidDataException">The data is not a valid dictionary.</exception>
+    private HyphenationDictionary(string locale, Stream data, int variant)
     {
-        // See HyphenationGenerator for the format
         Locale = locale;
-        if (data.Length < 12 || data[0] != 1)
-            throw new InvalidDataException($"The hyphenation dictionary '{locale}' is invalid");
+        Span<byte> header = stackalloc byte[12];
+        ReadExactly(data, header);
+        var variantCount = header[1];
+        var alphabetLength = BinaryPrimitives.ReadUInt16LittleEndian(header[2..]);
+        var nodeCount = BinaryPrimitives.ReadInt32LittleEndian(header[4..]);
+        var valueCount = BinaryPrimitives.ReadUInt16LittleEndian(header[8..]);
+        if (header[0] != FormatVersion || (uint)variant >= variantCount || nodeCount is < 1 or > MaxNodeCount)
+            throw new InvalidDataException("The hyphenation dictionary is invalid");
 
-        var alphabetLength = BinaryPrimitives.ReadUInt16LittleEndian(data[2..]);
-        var nodeCount = BinaryPrimitives.ReadInt32LittleEndian(data[4..]);
-        var poolLength = BinaryPrimitives.ReadUInt16LittleEndian(data[8..]);
-        var position = 12;
+        Span<byte> buffer = stackalloc byte[1024];
         _alphabet = new ushort[alphabetLength];
-        for (var i = 0; i < alphabetLength; i++, position += 2)
+        _letters = new byte[alphabetLength];
+        for (var i = 0; i < alphabetLength; i++)
         {
-            _alphabet[i] = BinaryPrimitives.ReadUInt16LittleEndian(data[position..]);
+            ReadExactly(data, buffer[..2]);
+            _alphabet[i] = BinaryPrimitives.ReadUInt16LittleEndian(buffer);
         }
 
-        _letters = data.Slice(position, alphabetLength).ToArray();
-        position += alphabetLength;
-        _childCounts = data.Slice(position, nodeCount).ToArray();
-        position += nodeCount;
-        _edgeLetters = data.Slice(position, nodeCount).ToArray();
-        position += nodeCount;
-        _valueOffsets = new ushort[nodeCount];
-        for (var i = 0; i < nodeCount; i++, position += 2)
-        {
-            _valueOffsets[i] = BinaryPrimitives.ReadUInt16LittleEndian(data[position..]);
-        }
+        ReadExactly(data, _letters);
 
-        _values = data.Slice(position, poolLength).ToArray();
-
-        // The nodes are in breadth-first order: the children of each node follow the children of the nodes before it
-        _firstChildren = new int[nodeCount];
+        // The child counts: each node is a child of a node before it, and the root is not a child
+        _firstChildren = new int[nodeCount + 1];
         var next = 1;
+        for (var start = 0; start < nodeCount; start += buffer.Length)
+        {
+            var chunk = buffer[..Math.Min(buffer.Length, nodeCount - start)];
+            ReadExactly(data, chunk);
+            for (var i = 0; i < chunk.Length; i++)
+            {
+                if (next <= start + i && start + i > 0)
+                    throw new InvalidDataException("The hyphenation dictionary is invalid");
+
+                _firstChildren[start + i] = next;
+                next += chunk[i];
+            }
+        }
+
+        if (next != nodeCount)
+            throw new InvalidDataException("The hyphenation dictionary is invalid");
+
+        _firstChildren[nodeCount] = next;
+        _edgeLetters = new byte[nodeCount];
+        ReadExactly(data, _edgeLetters);
+
+        // The value of each node: its number, then its offset in _values (0 for none)
+        _valueOffsets = new ushort[nodeCount];
+        for (var shift = 0; shift <= 8; shift += 8)
+        {
+            for (var start = 0; start < nodeCount; start += buffer.Length)
+            {
+                var chunk = buffer[..Math.Min(buffer.Length, nodeCount - start)];
+                ReadExactly(data, chunk);
+                for (var i = 0; i < chunk.Length; i++)
+                {
+                    _valueOffsets[start + i] |= (ushort)(chunk[i] << shift);
+                }
+            }
+        }
+
+        // The value tables of the variants before the one of the dictionary are skipped
+        byte[]? values = null;
+        for (var i = 0; i <= variant; i++)
+        {
+            ReadExactly(data, buffer[..2]);
+            int length = BinaryPrimitives.ReadUInt16LittleEndian(buffer);
+            if (i == variant)
+            {
+                // The offset 0 is no value
+                values = new byte[length + 1];
+                ReadExactly(data, values.AsSpan(1));
+            }
+            else
+            {
+                for (var remaining = length; remaining > 0; remaining -= buffer.Length)
+                {
+                    ReadExactly(data, buffer[..Math.Min(remaining, buffer.Length)]);
+                }
+            }
+        }
+
+        _values = values!;
+        var offsets = new ushort[valueCount + 1];
+        var offset = 1;
+        for (var i = 1; i <= valueCount; i++)
+        {
+            if (offset + 2 > _values.Length || offset + 2 + _values[offset + 1] > _values.Length)
+                throw new InvalidDataException("The hyphenation dictionary is invalid");
+
+            offsets[i] = (ushort)offset;
+            offset += 2 + _values[offset + 1];
+        }
+
+        if (offset != _values.Length)
+            throw new InvalidDataException("The hyphenation dictionary is invalid");
+
+        // The digits of the value of a node at depth d (a pattern of d letters) are before or after its letters: Hyphenate
+        // writes them between the start of the pattern and its end
+        var depths = new byte[nodeCount];
         for (var i = 0; i < nodeCount; i++)
         {
-            _firstChildren[i] = next;
-            next += _childCounts[i];
+            var depth = (byte)Math.Min(depths[i] + 1, byte.MaxValue);
+            depths.AsSpan(_firstChildren[i], _firstChildren[i + 1] - _firstChildren[i]).Fill(depth);
+            var id = _valueOffsets[i];
+            if (id > valueCount || (id != 0 && i == 0))
+                throw new InvalidDataException("The hyphenation dictionary is invalid");
+
+            _valueOffsets[i] = offsets[id];
+            if (id != 0 && _values[offsets[id]] + _values[offsets[id] + 1] > depths[i] + 1)
+                throw new InvalidDataException("The hyphenation dictionary is invalid");
         }
 
         // https://github.com/w3c/csswg-drafts/issues/5157: Chrome does not hyphenate the capitalized words in English
         HyphenatesCapitalizedWords = !locale.StartsWith("en", StringComparison.OrdinalIgnoreCase);
+
+        static void ReadExactly(Stream stream, Span<byte> buffer)
+        {
+            try
+            {
+                stream.ReadExactly(buffer);
+            }
+            catch (EndOfStreamException ex)
+            {
+                throw new InvalidDataException("The hyphenation dictionary is truncated", ex);
+            }
+        }
     }
 
     /// <summary>The locale of the dictionary (e.g. <c>en-us</c>).</summary>
@@ -165,10 +258,6 @@ internal sealed partial class HyphenationDictionary
 
             locale = mapped;
         }
-
-        // The dictionaries are compressed with Brotli, which a browser application cannot decompress: there is no hyphenation
-        if (OperatingSystem.IsBrowser())
-            return null;
 
         return Registry.Indexes.TryGetValue(locale, out var index) ? Registry.Dictionaries[index].Value : null;
     }
@@ -320,9 +409,8 @@ internal sealed partial class HyphenationDictionary
     /// <summary>Returns the child of a node of the trie for a letter, or -1.</summary>
     private int FindChild(int node, byte letter)
     {
-        var first = _firstChildren[node];
-        var end = first + _childCounts[node];
-        for (var child = first; child < end; child++)
+        var end = _firstChildren[node + 1];
+        for (var child = _firstChildren[node]; child < end; child++)
         {
             var edge = _edgeLetters[child];
             if (edge == letter)
@@ -335,21 +423,17 @@ internal sealed partial class HyphenationDictionary
         return -1;
     }
 
-    private static HyphenationDictionary Load(string locale, string resource)
+    /// <summary>Reads a dictionary that is not compressed: the variant is the index of the value table of the dictionary.</summary>
+    /// <exception cref="InvalidDataException">The data is not a valid dictionary.</exception>
+    internal static HyphenationDictionary Read(string locale, Stream data, int variant) => new(locale, data, variant);
+
+    private static HyphenationDictionary Load(string locale, string resource, int variant)
     {
-        if (OperatingSystem.IsBrowser())
-            throw BrowserPlatform.NotSupported("Brotli");
-
+        // Compressed with Deflate (GeneratorContext.WriteCompressedFile of tools/Meziantou.Framework.WebPlatform.SpecGen), which a
+        // browser application can decompress: the trie is decompressed into its arrays
         using var stream = typeof(HyphenationDictionary).Assembly.GetManifestResourceStream(ResourcePrefix + resource + ".hyph") ?? throw new InvalidOperationException($"The hyphenation dictionary '{resource}' is missing");
-        var compressed = new byte[stream.Length];
-        stream.ReadExactly(compressed);
-
-        // A 32-bit length, then the Brotli stream (GeneratorContext.WriteCompressedFile of tools/Meziantou.Framework.WebPlatform.SpecGen)
-        var data = new byte[BinaryPrimitives.ReadInt32LittleEndian(compressed)];
-        if (!BrotliDecoder.TryDecompress(compressed.AsSpan(4), data, out var written) || written != data.Length)
-            throw new InvalidDataException($"The hyphenation dictionary '{resource}' is invalid");
-
-        return new HyphenationDictionary(locale, data);
+        using var deflate = new DeflateStream(stream, CompressionMode.Decompress);
+        return new HyphenationDictionary(locale, deflate, variant);
     }
 
     /// <summary>The dictionaries, loaded on first use (in a nested class: the tables of the generated part are initialized first).</summary>
@@ -357,6 +441,6 @@ internal sealed partial class HyphenationDictionary
     {
         public static readonly FrozenDictionary<string, int> Indexes = DictionaryNames.Index().ToFrozenDictionary(entry => entry.Item, entry => entry.Index, StringComparer.OrdinalIgnoreCase);
 
-        public static readonly Lazy<HyphenationDictionary>[] Dictionaries = [.. DictionaryNames.Select((name, index) => new Lazy<HyphenationDictionary>(() => Load(name, DictionaryResources[index]), LazyThreadSafetyMode.ExecutionAndPublication))];
+        public static readonly Lazy<HyphenationDictionary>[] Dictionaries = [.. DictionaryNames.Select((name, index) => new Lazy<HyphenationDictionary>(() => Load(name, DictionaryResources[index], DictionaryVariants[index]), LazyThreadSafetyMode.ExecutionAndPublication))];
     }
 }

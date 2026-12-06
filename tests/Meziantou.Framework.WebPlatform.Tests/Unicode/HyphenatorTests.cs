@@ -97,6 +97,39 @@ public sealed class HyphenatorTests
         Assert.True(HyphenationDictionary.Get("de")!.HyphenatesCapitalizedWords);
         Assert.False(HyphenationDictionary.Get("en")!.HyphenatesCapitalizedWords);
         Assert.False(HyphenationDictionary.Get("en-gb")!.HyphenatesCapitalizedWords);
+
+        // nb and nn share the trie of their resource, and have their own values
+        var bokmal = HyphenationDictionary.Get("nb")!;
+        var nynorsk = HyphenationDictionary.Get("nn")!;
+        Assert.NotSame(bokmal, nynorsk);
+        Assert.Equal("nn", nynorsk.Locale);
+        Assert.Equal("ut-vik-ling", Hyphenate("nn", "utvikling"));
+        Assert.Equal("ut-vik-ling", Hyphenate("nb", "utvikling"));
+    }
+
+    [Fact]
+    public void InvalidData()
+    {
+        var data = ReadResource("eu");
+        Assert.Equal("eu", HyphenationDictionary.Read("eu", new MemoryStream(data), variant: 0).Locale);
+
+        // Truncated, another version, a variant that the resource does not have, and a child count past the last node
+        Assert.Throws<InvalidDataException>(() => HyphenationDictionary.Read("eu", new MemoryStream(data[..^1]), variant: 0));
+        Assert.Throws<InvalidDataException>(() => HyphenationDictionary.Read("eu", new MemoryStream([1, .. data[1..]]), variant: 0));
+        Assert.Throws<InvalidDataException>(() => HyphenationDictionary.Read("eu", new MemoryStream(data), variant: 1));
+        var alphabetLength = data[2] | (data[3] << 8);
+        byte[] invalid = [.. data];
+        invalid[12 + (3 * alphabetLength)] = 255;
+        Assert.Throws<InvalidDataException>(() => HyphenationDictionary.Read("eu", new MemoryStream(invalid), variant: 0));
+
+        static byte[] ReadResource(string name)
+        {
+            using var stream = typeof(HyphenationDictionary).Assembly.GetManifestResourceStream("Meziantou.Framework.WebPlatform.Unicode.Hyphenation." + name + ".hyph")!;
+            using var deflate = new System.IO.Compression.DeflateStream(stream, System.IO.Compression.CompressionMode.Decompress);
+            using var output = new MemoryStream();
+            deflate.CopyTo(output);
+            return output.ToArray();
+        }
     }
 
     [Fact]

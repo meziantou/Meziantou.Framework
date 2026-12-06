@@ -6,9 +6,10 @@ of `hyphens: auto` (see [layout.md](../../../../docs/layout.md#line-breaking)). 
 (`tests/Meziantou.Framework.WebPlatform.SpecData/hyphenation`, pinned in `tests/Meziantou.Framework.WebPlatform.SpecData/versions.json`), the source of the dictionaries of Chrome on Android, Linux
 and ChromeOS and of Firefox. Do not edit them: update the source and run `dotnet run --project tools/Meziantou.Framework.WebPlatform.SpecGen`.
 
-Each file is a packed trie of the patterns and the exceptions of a language (Liang's algorithm), compressed with Brotli:
-about 470 KB for the 46 dictionaries (bn uses the file of as, and mr the file of hi: their patterns are the same). A
-dictionary is loaded on first use (about 1 ms for the largest ones: de-1996, de-ch-1901, nb, nn and af).
+Each file is a packed trie of the patterns and the exceptions of a language (Liang's algorithm), compressed with Deflate,
+which a browser application (WebAssembly) can decompress: about 450 KB for the 46 dictionaries (bn uses the file of as, and
+mr the file of hi: their patterns are the same; nn uses the trie of nb, with its own value table). A dictionary is loaded on
+first use, and decompressed into arrays (7 bytes per node: about 410 KB for de-1996, the largest one).
 
 The names are the locales of the dictionaries of Chrome (`el` is `hyph-el-monoton`; `sr-cyrl` and `sr-latn` are the
 Serbo-Croatian patterns `hyph-sh-cyrl` and `hyph-sh-latn`). [LICENSES.txt](LICENSES.txt) has the copyright and license

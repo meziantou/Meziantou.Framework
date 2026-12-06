@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 
@@ -32,12 +31,13 @@ internal sealed class GeneratorContext(string root, bool check)
     }
 
     /// <summary>
-    /// Writes a binary file compressed with Brotli: the length of the content (32-bit little-endian), then the Brotli stream.
-    /// An existing file is compared after decompression, so that another version of the encoder does not make it outdated.
+    /// Writes a binary file compressed with Deflate (RFC 1951, without a header): a browser application can decompress it, as
+    /// .NET has no Brotli decoder on WebAssembly. An existing file is compared after decompression, so that another version of
+    /// the encoder does not make it outdated.
     /// </summary>
     public void WriteCompressedFile(string path, byte[] content)
     {
-        if (File.Exists(path) && ReadCompressedFile(File.ReadAllBytes(path)) is { } existing && existing.AsSpan().SequenceEqual(content))
+        if (File.Exists(path) && ReadCompressedFile(path).AsSpan().SequenceEqual(content))
             return;
 
         if (check)
@@ -46,22 +46,29 @@ internal sealed class GeneratorContext(string root, bool check)
             return;
         }
 
-        var compressed = new byte[4 + BrotliEncoder.GetMaxCompressedLength(content.Length)];
-        BinaryPrimitives.WriteInt32LittleEndian(compressed, content.Length);
-        if (!BrotliEncoder.TryCompress(content, compressed.AsSpan(4), out var written, quality: 11, window: 24))
-            throw new InvalidOperationException($"Cannot compress {path}");
+        var compressed = new MemoryStream();
+        using (var deflate = new DeflateStream(compressed, CompressionLevel.SmallestSize, leaveOpen: true))
+        {
+            deflate.Write(content);
+        }
 
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllBytes(path, compressed.AsSpan(0, 4 + written).ToArray());
+        File.WriteAllBytes(path, compressed.ToArray());
         Console.WriteLine($"Updated {Path.GetRelativePath(Root, path)}");
 
-        static byte[]? ReadCompressedFile(byte[] data)
+        static byte[]? ReadCompressedFile(string path)
         {
-            if (data.Length < 4)
+            try
+            {
+                using var deflate = new DeflateStream(File.OpenRead(path), CompressionMode.Decompress);
+                var content = new MemoryStream();
+                deflate.CopyTo(content);
+                return content.ToArray();
+            }
+            catch (InvalidDataException)
+            {
                 return null;
-
-            var content = new byte[BinaryPrimitives.ReadInt32LittleEndian(data)];
-            return BrotliDecoder.TryDecompress(data.AsSpan(4), content, out var written) && written == content.Length ? content : null;
+            }
         }
     }
 

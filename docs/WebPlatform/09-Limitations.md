@@ -119,9 +119,8 @@ documents. The members that need what a browser application does not have are ma
 - The scripts (the constructor of [ScriptEngine](cref:Meziantou.Framework.WebPlatform.Scripting.ScriptEngine)): the
   workers need threads, and Web Cryptography and Web Authentication use the native cryptography of the platform.
 
-The other features degrade: there is no hyphenation (`hyphens: auto`, its dictionaries are compressed with Brotli), the
-responses compressed with a dictionary (`dcb`) are network errors, and the layout of a tree nested too deep for the
-stack of the thread throws an `InsufficientExecutionStackException` instead of continuing on a new thread.
+The other features degrade: the responses compressed with a dictionary (`dcb`) are network errors, and the layout of a
+tree nested too deep for the stack of the thread throws an `InsufficientExecutionStackException` instead of continuing on a new thread.
 
 ## Experimental APIs
 

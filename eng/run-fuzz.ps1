@@ -238,7 +238,7 @@ foreach ($target in $Targets) {
     $result | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $targetDirectory 'result.json')
     if ($env:GITHUB_STEP_SUMMARY) {
         $status = if ($result.failed) { 'failed' } else { 'passed' }
-        "- ``$target``: $status in $elapsed s, $((Get-ChildItem $corpus -File).Count) corpus inputs" >> $env:GITHUB_STEP_SUMMARY
+        "- ``$target``: $status in $elapsed s, $(@(Get-ChildItem $corpus -File).Count) corpus inputs" >> $env:GITHUB_STEP_SUMMARY
     }
 }
 

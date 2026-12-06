@@ -6,7 +6,7 @@ namespace Meziantou.Framework.Pdf.Objects;
 /// <remarks>References are created by <see cref="PdfIndirectObjectCollection"/>: a reference belongs to the indirect objects of one document.</remarks>
 public sealed class PdfReference : PdfObject, IEquatable<PdfReference>
 {
-    private const int MaxReferenceChain = 32;
+    internal const int MaxReferenceChain = 32;
 
     internal PdfReference(PdfIndirectObjectCollection owner, int objectNumber, int generation)
     {

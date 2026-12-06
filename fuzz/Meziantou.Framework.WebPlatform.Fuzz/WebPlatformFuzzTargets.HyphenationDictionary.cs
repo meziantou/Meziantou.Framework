@@ -1,21 +1,20 @@
-using System.IO.Compression;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.WebPlatform.Unicode;
 
 namespace Meziantou.Framework.WebPlatform.Fuzz;
 
 /// <summary>
-/// The target of the reader of the hyphenation dictionaries (the decompressed <c>Unicode/Hyphenation/*.hyph</c> resources): the
+/// The target of the reader of the hyphenation dictionaries (the <c>Unicode/Hyphenation/*.hyph</c> resources): the
 /// first byte of the input is the variant (the value table) to read, and the rest is the dictionary. The reader accepts the data
 /// or throws an <see cref="InvalidDataException"/>; a dictionary that it accepts hyphenates any word without reading or writing
-/// outside of its arrays, and finds the same opportunities each time, between the limits of the patterns.
+/// outside of its data, and finds the same opportunities each time, between the limits of the patterns.
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
     private static readonly string[] HyphenationDictionaryWords = ["hyphenation", "Silbentrennung", "associate", "разделение", "हिन्दीभाषा", "abc", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"];
 
     /// <summary>The magic number and the version of the format, the fields of its header.</summary>
-    private static string[] HyphenationDictionaryTokens => ["\u0002\u0001", "\u0002\u0002", "\u0000\u0000", "ÿÿ", "\u000A\u000B"];
+    private static string[] HyphenationDictionaryTokens => ["\u0003\u0001", "\u0003\u0002", "\u0000\u0000", "ÿÿ", "\u0001\u0000"];
 
     /// <summary>Reads a hyphenation dictionary, and hyphenates words with it.</summary>
     public static void HyphenationDictionaryData(ReadOnlySpan<byte> data)
@@ -47,17 +46,16 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    /// <summary>The seeds: the dictionaries of the library (the small ones, and nb, whose resource has 2 variants), decompressed.</summary>
+    /// <summary>The seeds: the dictionaries of the library (the small ones, and nb, whose resource has 2 variants).</summary>
     private static IEnumerable<FuzzSeed> GetHyphenationDictionarySeeds()
     {
         (string Resource, byte Variant)[] seeds = [("as", 0), ("hi", 0), ("eu", 0), ("pt", 0), ("la", 0), ("el", 0), ("tk", 0), ("nb", 1)];
         foreach (var (resource, variant) in seeds)
         {
             using var stream = typeof(HyphenationDictionary).Assembly.GetManifestResourceStream("Meziantou.Framework.WebPlatform.Unicode.Hyphenation." + resource + ".hyph")!;
-            using var deflate = new DeflateStream(stream, CompressionMode.Decompress);
             using var output = new MemoryStream();
             output.WriteByte(variant);
-            deflate.CopyTo(output);
+            stream.CopyTo(output);
             yield return new FuzzSeed("hyphenation-dictionary-" + resource, output.ToArray());
         }
     }

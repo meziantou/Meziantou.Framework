@@ -99,7 +99,7 @@ Sources:
   - `QuotesGenerator` lists the quotation marks of the locales of the CLDR that differ from the ones of the locale without
     its last subtag (`Css/Layout/BoxTree/LanguageQuotes.g.cs`), for `quotes: auto`.
   - `HyphenationGenerator` compiles the hyphenation patterns of each language into a packed trie, the embedded resources
-    `Unicode/Hyphenation/*.hyph` (Brotli-compressed binary files, compared after decompression by `--check`), with the table of
+    `Unicode/Hyphenation/*.hyph` (binary files, read in place by the library), with the table of
     the dictionaries (`HyphenationDictionary.Dictionaries.g.cs`) and the license notices of the sources (`LICENSES.txt`). See
     [layout.md](layout.md#hyphenation). To add a language, add its files to `sources.json` and to the `Dictionaries` of the
     generator after checking its license, then run `update hyphenation`.

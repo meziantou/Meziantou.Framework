@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Text;
 
 namespace SpecGen;
@@ -30,14 +29,10 @@ internal sealed class GeneratorContext(string root, bool check)
         Console.WriteLine($"Updated {Path.GetRelativePath(Root, path)}");
     }
 
-    /// <summary>
-    /// Writes a binary file compressed with Deflate (RFC 1951, without a header): a browser application can decompress it, as
-    /// .NET has no Brotli decoder on WebAssembly. An existing file is compared after decompression, so that another version of
-    /// the encoder does not make it outdated.
-    /// </summary>
-    public void WriteCompressedFile(string path, byte[] content)
+    /// <summary>Writes a binary file.</summary>
+    public void WriteBinaryFile(string path, byte[] content)
     {
-        if (File.Exists(path) && ReadCompressedFile(path).AsSpan().SequenceEqual(content))
+        if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(content))
             return;
 
         if (check)
@@ -46,30 +41,9 @@ internal sealed class GeneratorContext(string root, bool check)
             return;
         }
 
-        var compressed = new MemoryStream();
-        using (var deflate = new DeflateStream(compressed, CompressionLevel.SmallestSize, leaveOpen: true))
-        {
-            deflate.Write(content);
-        }
-
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllBytes(path, compressed.ToArray());
+        File.WriteAllBytes(path, content);
         Console.WriteLine($"Updated {Path.GetRelativePath(Root, path)}");
-
-        static byte[]? ReadCompressedFile(string path)
-        {
-            try
-            {
-                using var deflate = new DeflateStream(File.OpenRead(path), CompressionMode.Decompress);
-                var content = new MemoryStream();
-                deflate.CopyTo(content);
-                return content.ToArray();
-            }
-            catch (InvalidDataException)
-            {
-                return null;
-            }
-        }
     }
 
     public void DeleteFile(string path)

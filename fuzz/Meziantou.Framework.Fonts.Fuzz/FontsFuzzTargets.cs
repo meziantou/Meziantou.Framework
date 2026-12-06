@@ -153,6 +153,13 @@ public static class FontsFuzzTargets
         "PK\x03\x04", "PK\x01\x02", "PK\x05\x06", "\x14\0", "\0\0", "\x08\0", "\x02\0", "\x08\x08", "\x01\0", "\xFF\xFF\xFF\xFF", "content",
     ];
 
+    // The headers of uncompressed meta-blocks (the first one after the window size, then the next ones), the empty last
+    // meta-block, and the window sizes
+    private static readonly string[] StoredBrotliTokens =
+    [
+        "\x00\x00\x10", "\x00\x00\x08", "\xF0\xFF\x1F", "\xF8\xFF\x0F", "\x03", "\x06", "\x0F", "\x01", "\x11", "\x21",
+    ];
+
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
         new("fonts-hinting", Hinting) { Seeds = GetHintingSeeds },
@@ -167,6 +174,8 @@ public static class FontsFuzzTargets
         new("fonts-svg-document", ExpandSvgDocument) { Seeds = GetSvgDocumentSeeds, Dictionary = SvgTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("fonts-woff-blocks", WoffBlocks) { Seeds = GetWoffBlocksSeeds, Dictionary = WoffBlocksTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("fonts-compressed-resource", ReadCompressedResource) { Seeds = GetCompressedResourceSeeds, Dictionary = CompressedResourceTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("fonts-stored-brotli", StoredBrotli) { Seeds = GetStoredBrotliSeeds, Dictionary = StoredBrotliTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("fonts-woff2-without-brotli", Woff2WithoutBrotli) { Seeds = GetWoff2WithoutBrotliSeeds, Dictionary = WoffBlocksTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         .. Type1FuzzTargets.All,
     ];
 
@@ -448,6 +457,90 @@ public static class FontsFuzzTargets
             }
         }
     }
+
+    /// <summary>
+    /// Expands a Brotli stream without the Brotli decoder (the 2 first bytes are the expanded length, then comes the
+    /// stream): a stream the managed decoder expands must expand to the same bytes with the Brotli decoder of the runtime.
+    /// </summary>
+    private static void StoredBrotli(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 2)
+            return;
+
+        var length = BinaryPrimitives.ReadUInt16LittleEndian(data);
+        var stream = data[2..];
+        var expanded = new byte[length];
+        if (!StoredBrotliDecoder.TryDecode(stream, expanded))
+            return;
+
+        // One more byte of room: the Brotli decoder must end the stream at the same length
+        var expected = new byte[length + 1];
+        FuzzAssert.True(BrotliDecoder.TryDecompress(stream, expected, out var written), "A stream of uncompressed meta-blocks is not a valid Brotli stream");
+        FuzzAssert.Equal(length, written, "A stream of uncompressed meta-blocks expands to another length with the Brotli decoder");
+        FuzzAssert.True(expected.AsSpan(0, length).SequenceEqual(expanded), "A stream of uncompressed meta-blocks expands to other bytes with the Brotli decoder");
+    }
+
+    /// <summary>Streams of uncompressed meta-blocks, of one and several meta-blocks, and a compressed stream.</summary>
+    private static IEnumerable<FuzzSeed> GetStoredBrotliSeeds()
+    {
+        foreach (var length in (int[])[0, 1, 100, 65536, 65540])
+        {
+            var data = new byte[length];
+            for (var i = 0; i < length; i++)
+            {
+                data[i] = (byte)(i * 7);
+            }
+
+            yield return new FuzzSeed("stored-" + length.ToString(System.Globalization.CultureInfo.InvariantCulture), (byte[])[(byte)length, (byte)(length >> 8), .. FontStoredBrotli.Write(data)]);
+        }
+
+        using var buffer = new MemoryStream();
+        using (var brotli = new BrotliStream(buffer, CompressionLevel.SmallestSize, leaveOpen: true))
+        {
+            brotli.Write(new byte[100]);
+        }
+
+        yield return new FuzzSeed("compressed-100", (byte[])[100, 0, .. buffer.ToArray()]);
+    }
+
+    /// <summary>
+    /// Reads a WOFF2 file as the browser does, without the Brotli decoder: it only reads the files whose stream is made
+    /// of uncompressed meta-blocks, and then expands them to the font the Brotli decoder expands them to, or rejects them
+    /// with the same error.
+    /// </summary>
+    private static void Woff2WithoutBrotli(ReadOnlySpan<byte> data)
+    {
+        var withoutBrotli = Decode(data, useBrotliDecoder: false);
+        if (withoutBrotli.Error == nameof(PlatformNotSupportedException))
+            return;
+
+        var withBrotli = Decode(data, useBrotliDecoder: true);
+        FuzzAssert.Equal(withBrotli.Error, withoutBrotli.Error, "A WOFF2 file is read differently without the Brotli decoder");
+        if (withBrotli.Font is not null && withoutBrotli.Font is not null)
+        {
+            FuzzAssert.True(withBrotli.Font.AsSpan().SequenceEqual(withoutBrotli.Font), "A WOFF2 file expands to another font without the Brotli decoder");
+        }
+
+        static (string? Error, byte[]? Font) Decode(ReadOnlySpan<byte> data, bool useBrotliDecoder)
+        {
+            try
+            {
+                return (null, Woff2Reader.Decode(data, SharedEnvironment, out _, useBrotliDecoder));
+            }
+            catch (FontException exception)
+            {
+                return (exception.GetType().Name + ": " + exception.Message, null);
+            }
+            catch (PlatformNotSupportedException)
+            {
+                return (nameof(PlatformNotSupportedException), null);
+            }
+        }
+    }
+
+    /// <summary>The WOFF2 seeds: the bundled fonts, whose stream is stored uncompressed, and a compressed file.</summary>
+    private static IEnumerable<FuzzSeed> GetWoff2WithoutBrotliSeeds()
+        => GetFontSeeds("Seeds/woff2/").Concat(GetFontSeeds().Where(seed => seed.Name.EndsWith(".woff2", StringComparison.Ordinal)));
 
     /// <summary>The containers of the font seeds, with and without a metadata block and a private data block.</summary>
     private static IEnumerable<FuzzSeed> GetWoffBlocksSeeds()

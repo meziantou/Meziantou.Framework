@@ -130,7 +130,8 @@ internal static class SubstituteFont
             _ => "Regular",
         };
 
-        using var stream = typeof(SubstituteFont).Assembly.GetManifestResourceStream("Meziantou.Framework.Pdf.Rendering.Fonts." + family + "-" + style + ".woff2");
+        // The build compresses the fonts (see the project file)
+        using var stream = CompressedResource.TryOpen(typeof(SubstituteFont).Assembly, "Meziantou.Framework.Pdf.Rendering.Fonts." + family + "-" + style + ".woff2");
         if (stream is null)
             return null;
 

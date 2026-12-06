@@ -181,9 +181,12 @@ internal sealed class WoffExtendedData
 
     private static void Unbrotli(byte[] compressed, Span<byte> destination)
     {
-        // Brotli is not available on the browser (WebAssembly)
+        // A stream of uncompressed meta-blocks is read everywhere. Brotli is not available on the browser (WebAssembly).
+        if (StoredBrotliDecoder.TryDecode(compressed, destination))
+            return;
+
         if (OperatingSystem.IsBrowser())
-            throw new PlatformNotSupportedException("The Brotli-compressed extended metadata of a WOFF2 font is not supported on the browser.");
+            throw new PlatformNotSupportedException("The Brotli-compressed extended metadata of a WOFF2 font is not supported on the browser: only metadata stored in uncompressed Brotli meta-blocks is.");
 
         try
         {

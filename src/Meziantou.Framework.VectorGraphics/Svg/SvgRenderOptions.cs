@@ -33,7 +33,9 @@ public sealed class SvgRenderOptions
     /// Gets or sets a value that indicates whether the fonts of the scene (<see cref="Scene.Fonts"/>) are embedded in the
     /// SVG, as <c>@font-face</c> rules, so every viewer draws the texts with the fonts that measured them. Only the faces
     /// that draw a character of a text are embedded, whole; the faces of font collections (<c>.ttc</c>, <c>.otc</c>) are
-    /// not embedded. The default is <see langword="false"/>.
+    /// not embedded. A WOFF2 file whose tables are stored uncompressed, such as the fonts the libraries bundle, is
+    /// embedded with its tables compressed with Brotli, except on the browser, which has no Brotli encoder. The default
+    /// is <see langword="false"/>.
     /// </summary>
     public bool EmbedFonts { get; set; }
 }

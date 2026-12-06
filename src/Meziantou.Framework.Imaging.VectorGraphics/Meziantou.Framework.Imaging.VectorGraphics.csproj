@@ -12,11 +12,19 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Liberation Sans 2.1.5 (SIL Open Font License 1.1, see THIRD-PARTY-NOTICES.md), the subsets Meziantou.Framework.Pdf bundles -->
-    <EmbeddedResource Include="../Meziantou.Framework.Pdf/Rendering/Fonts/Substitution/LiberationSans-Regular.woff2" Link="Fonts/LiberationSans-Regular.woff2" LogicalName="Meziantou.Framework.Imaging.VectorGraphics.Fonts.LiberationSans-Regular.woff2" />
-    <EmbeddedResource Include="../Meziantou.Framework.Pdf/Rendering/Fonts/Substitution/LiberationSans-Bold.woff2" Link="Fonts/LiberationSans-Bold.woff2" LogicalName="Meziantou.Framework.Imaging.VectorGraphics.Fonts.LiberationSans-Bold.woff2" />
-    <EmbeddedResource Include="../Meziantou.Framework.Pdf/Rendering/Fonts/Substitution/LiberationSans-Italic.woff2" Link="Fonts/LiberationSans-Italic.woff2" LogicalName="Meziantou.Framework.Imaging.VectorGraphics.Fonts.LiberationSans-Italic.woff2" />
-    <EmbeddedResource Include="../Meziantou.Framework.Pdf/Rendering/Fonts/Substitution/LiberationSans-BoldItalic.woff2" Link="Fonts/LiberationSans-BoldItalic.woff2" LogicalName="Meziantou.Framework.Imaging.VectorGraphics.Fonts.LiberationSans-BoldItalic.woff2" />
+    <!--
+      Liberation Sans 2.1.5 (SIL Open Font License 1.1, see THIRD-PARTY-NOTICES.md), the subsets Meziantou.Framework.Pdf
+      bundles. The WOFF2 files store their tables uncompressed, so that they load on the browser: the build compresses them
+    -->
+    <EmbeddedResource Include="../Meziantou.Framework.Pdf/Rendering/Fonts/Substitution/LiberationSans-Regular.woff2" Link="Fonts/LiberationSans-Regular.woff2" LogicalName="Meziantou.Framework.Imaging.VectorGraphics.Fonts.LiberationSans-Regular.woff2" Compression="Deflate" />
+    <EmbeddedResource Include="../Meziantou.Framework.Pdf/Rendering/Fonts/Substitution/LiberationSans-Bold.woff2" Link="Fonts/LiberationSans-Bold.woff2" LogicalName="Meziantou.Framework.Imaging.VectorGraphics.Fonts.LiberationSans-Bold.woff2" Compression="Deflate" />
+    <EmbeddedResource Include="../Meziantou.Framework.Pdf/Rendering/Fonts/Substitution/LiberationSans-Italic.woff2" Link="Fonts/LiberationSans-Italic.woff2" LogicalName="Meziantou.Framework.Imaging.VectorGraphics.Fonts.LiberationSans-Italic.woff2" Compression="Deflate" />
+    <EmbeddedResource Include="../Meziantou.Framework.Pdf/Rendering/Fonts/Substitution/LiberationSans-BoldItalic.woff2" Link="Fonts/LiberationSans-BoldItalic.woff2" LogicalName="Meziantou.Framework.Imaging.VectorGraphics.Fonts.LiberationSans-BoldItalic.woff2" Compression="Deflate" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Reads the resources the build compresses -->
+    <Compile Include="../../common/CompressedResource.cs" Link="Utils/CompressedResource.cs" />
   </ItemGroup>
 
   <ItemGroup>

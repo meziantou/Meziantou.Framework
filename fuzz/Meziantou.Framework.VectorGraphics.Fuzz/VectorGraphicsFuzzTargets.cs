@@ -41,6 +41,7 @@ public static partial class VectorGraphicsFuzzTargets
         new("vectorgraphics-wrap", WrapTarget) { Seeds = GetWrapSeeds, Dictionary = TextTokens },
         new("vectorgraphics-svg", SvgTarget) { Seeds = GetSvgSeeds, Dictionary = SvgTokens },
         new("vectorgraphics-fontface", FontFaceTarget) { Seeds = GetFontFaceSeeds, Dictionary = FontFileTokens },
+        new("vectorgraphics-woff2-recompression", Woff2RecompressionTarget) { Seeds = GetFontFaceSeeds, Dictionary = FontFileTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("vectorgraphics-fonts", FontsTarget) { Seeds = GetFontsSeeds, Dictionary = FontFamilyTokens },
         new("vectorgraphics-path", PathTarget) { Seeds = GetPathSeeds },
         new("vectorgraphics-curves", CurvesTarget) { Seeds = GetCurvesSeeds },

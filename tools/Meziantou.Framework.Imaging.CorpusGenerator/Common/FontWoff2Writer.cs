@@ -17,7 +17,11 @@ internal static class FontWoff2Writer
         "cmapheadhheahmtxmaxpnameOS/2postcvt fpgmglyflocaprepCFF VORGEBDTEBLCgasphdmxkernLTSHPCLTVDMXvheavmtxBASEGDEFGPOSGSUBEBSCJSTFMATHCBDTCBLCCOLRCPALSVG sbixacntavarbdatblocbslncvarfdscfeatfmtxfvargvarhstyjustlcarmortmorxopbdproptrakZapfSilfGlatGlocFeatSill";
 
     /// <summary>Writes a font.</summary>
-    public static byte[] Write(FontBuilder font, FontWoff2Options? options = null) => WriteContainer(0x00010000, CreateTables(font, options ?? new FontWoff2Options()));
+    public static byte[] Write(FontBuilder font, FontWoff2Options? options = null)
+    {
+        options ??= new FontWoff2Options();
+        return WriteContainer(0x00010000, CreateTables(font, options), storeUncompressed: options.StoreUncompressed);
+    }
 
     /// <summary>Creates the tables of a font, in the order of the file: by tag, the glyph locations after the glyphs.</summary>
     public static List<FontWoff2Table> CreateTables(FontBuilder font, FontWoff2Options options)
@@ -70,7 +74,8 @@ internal static class FontWoff2Writer
     }
 
     /// <summary>Writes a file from its tables, as they are given.</summary>
-    public static byte[] WriteContainer(uint flavor, IReadOnlyList<FontWoff2Table> tables, byte[]? metadata = null, byte[]? privateData = null)
+    /// <param name="storeUncompressed">Whether the tables and the metadata are in Brotli streams of uncompressed meta-blocks (<see cref="FontStoredBrotli"/>).</param>
+    public static byte[] WriteContainer(uint flavor, IReadOnlyList<FontWoff2Table> tables, byte[]? metadata = null, byte[]? privateData = null, bool storeUncompressed = false)
     {
         var directory = new FontWriter();
         var stream = new FontWriter();
@@ -96,7 +101,7 @@ internal static class FontWoff2Writer
             fontLength += (originalLength + 3) & ~3;
         }
 
-        var compressed = Compress(stream.ToArray());
+        var compressed = storeUncompressed ? FontStoredBrotli.Write(stream.ToArray()) : Compress(stream.ToArray());
         var writer = new FontWriter();
         writer.Tag("wOF2");
         writer.UInt32(flavor);
@@ -116,7 +121,7 @@ internal static class FontWoff2Writer
         // The metadata block, compressed with Brotli, then the private data block, each at a 4-byte boundary.
         if (metadata is not null)
         {
-            var compressedMetadata = Compress(metadata);
+            var compressedMetadata = storeUncompressed ? FontStoredBrotli.Write(metadata) : Compress(metadata);
             writer.Pad(4);
             writer.PatchUInt32(28, (uint)writer.Length);
             writer.PatchUInt32(32, (uint)compressedMetadata.Length);

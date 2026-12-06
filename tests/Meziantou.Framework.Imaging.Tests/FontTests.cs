@@ -1906,6 +1906,78 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void AWoff2FileWhoseTablesAreStoredUncompressedIsReadWithoutBrotli()
+    {
+        var environment = new Meziantou.Framework.Fonts.PooledFontEnvironment(Meziantou.Framework.Fonts.FontResourceLimits.Default, 1L << 28);
+        foreach (var create in (Func<FontBuilder>[])[FontSamples.Boxes, FontSamples.Curves, FontSamples.Deltas])
+        {
+            var compressed = FontWoff2Writer.Write(create());
+            var stored = FontWoff2Writer.Write(create(), new FontWoff2Options { StoreUncompressed = true });
+            Assert.HasCountGreaterThan(compressed.Length, stored);
+
+            // The browser has no Brotli decoder: only the stored stream is read there
+            var expected = Meziantou.Framework.Fonts.Woff2Reader.Decode(compressed, environment, out _);
+            Assert.Equal(expected, Meziantou.Framework.Fonts.Woff2Reader.Decode(stored, environment, out _, useBrotliDecoder: false));
+            Assert.Throws<PlatformNotSupportedException>(() => Meziantou.Framework.Fonts.Woff2Reader.Decode(compressed, environment, out _, useBrotliDecoder: false));
+            AssertSameFont(Font.Load(compressed), Font.Load(stored), sameGlyphBytes: true);
+        }
+
+        // The metadata block is stored the same way
+        var metadata = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><metadata version=\"1.0\"><vendor name=\"Meziantou\"/></metadata>"u8.ToArray();
+        var file = FontWoff2Writer.WriteContainer(0x00010000, FontWoff2Writer.CreateTables(FontSamples.Boxes(), new FontWoff2Options()), metadata, storeUncompressed: true);
+        Assert.Equal(Encoding.UTF8.GetString(metadata), Font.Load(file).Face.Data.GetWoffMetadata());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(1000)]
+    [InlineData(65536)]
+    [InlineData(65537)]
+    [InlineData(200_000)]
+    public void AStoredBrotliStreamIsExpandedAsTheBrotliDecoderDoes(int length)
+    {
+        var data = new byte[length];
+        for (var i = 0; i < length; i++)
+        {
+            data[i] = (byte)((i * 31) + (i / 7));
+        }
+
+        var stream = FontStoredBrotli.Write(data);
+
+        var expanded = new byte[length];
+        Assert.True(Meziantou.Framework.Fonts.StoredBrotliDecoder.TryDecode(stream, expanded));
+        Assert.Equal(data, expanded);
+        var decoded = new byte[length + 1];
+        Assert.True(System.IO.Compression.BrotliDecoder.TryDecompress(stream, decoded, out var written));
+        Assert.Equal(data, decoded.AsSpan(0, written).ToArray());
+
+        // Bytes after the end of the stream are ignored, as the Brotli decoder does
+        Assert.True(Meziantou.Framework.Fonts.StoredBrotliDecoder.TryDecode([.. stream, 0xFF], expanded));
+
+        // Any other stream is left to the Brotli decoder
+        Assert.False(Meziantou.Framework.Fonts.StoredBrotliDecoder.TryDecode(stream, new byte[length + 1]));
+        Assert.False(Meziantou.Framework.Fonts.StoredBrotliDecoder.TryDecode(stream.AsSpan(0, stream.Length - 1), expanded));
+        if (length > 0)
+        {
+            Assert.False(Meziantou.Framework.Fonts.StoredBrotliDecoder.TryDecode(stream, new byte[length - 1]));
+
+            // A padding bit of the first meta-block header that is not 0
+            var padded = stream.ToArray();
+            padded[2] |= 0x80;
+            Assert.False(Meziantou.Framework.Fonts.StoredBrotliDecoder.TryDecode(padded, expanded));
+        }
+
+        // A compressed stream (an encoder stores a short data uncompressed)
+        if (length >= 1000)
+        {
+            var buffer = new byte[System.IO.Compression.BrotliEncoder.GetMaxCompressedLength(length)];
+            Assert.True(System.IO.Compression.BrotliEncoder.TryCompress(new byte[length], buffer, out var compressedLength, quality: 11, window: 22));
+            Assert.False(Meziantou.Framework.Fonts.StoredBrotliDecoder.TryDecode(buffer.AsSpan(0, compressedLength), expanded));
+        }
+    }
+
+    [Fact]
     public void AMalformedWoff2FileIsRejected()
     {
         // The transformed glyph table: a header of 36 bytes with the lengths of seven streams, then the streams.

@@ -2302,13 +2302,17 @@ public static class SvgSceneRenderer
             var rules = new StringBuilder();
             foreach (var face in fonts.Faces)
             {
-                if (!used.Contains(face) || face.FaceCount > 1 || GetMediaType(face.Data.Span) is not { } mediaType)
+                if (!used.Contains(face) || face.FaceCount > 1)
+                    continue;
+
+                var data = face.GetEmbeddedData().Span;
+                if (GetMediaType(data) is not { } mediaType)
                     continue;
 
                 rules.Append("@font-face{font-family:").Append(CssString(face.FamilyName))
                     .Append(";font-weight:").Append(face.Weight.ToString(System.Globalization.CultureInfo.InvariantCulture))
                     .Append(";font-style:").Append(face.IsItalic ? "italic" : "normal")
-                    .Append(";src:url(data:").Append(mediaType).Append(";base64,").Append(Convert.ToBase64String(face.Data.Span)).Append(")}\n");
+                    .Append(";src:url(data:").Append(mediaType).Append(";base64,").Append(Convert.ToBase64String(data)).Append(")}\n");
             }
 
             return rules.ToString();

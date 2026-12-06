@@ -1317,10 +1317,11 @@ public static partial class HtmlToMarkdown
     /// Places the cells of the rows in a grid. When <see cref="HtmlToMarkdownOptions.TableSpanHandling"/> honors the spans,
     /// a cell fills every position it spans, and the following cells of a row skip the positions that a cell of a
     /// previous row spans, as the table model of HTML does. A position that no cell fills is <see langword="null"/>.
-    /// A span that would make the grid larger than <see cref="MaximumTableGridSize"/> positions is ignored, so that a
-    /// small document cannot allocate a huge grid. When <see cref="TableSpanHandling.Duplicate"/> would copy more than
-    /// <see cref="MaximumDuplicatedTableContentLength"/> characters in the document, the other positions of the
-    /// following spans are empty, so that a small document cannot produce a huge Markdown by duplicating large cells.
+    /// A span that would make the grid larger than <see cref="MaximumTableGridSize"/> (100,000) positions is ignored: the
+    /// cell takes a single position, so that a small document cannot allocate a huge grid and produce a huge Markdown.
+    /// When <see cref="TableSpanHandling.Duplicate"/> would copy more than <see cref="MaximumDuplicatedTableContentLength"/>
+    /// characters in the document, the other positions of the following spans are empty, so that a small document
+    /// cannot produce a huge Markdown by duplicating large cells.
     /// </summary>
     private static List<List<TableCell?>> BuildTableGrid(List<List<Element>> groups, ConversionState state, out bool hasSpans, out bool hasBlocks)
     {
@@ -1418,7 +1419,7 @@ public static partial class HtmlToMarkdown
         return rows;
     }
 
-    private const int MaximumTableGridSize = 1_000_000;
+    private const int MaximumTableGridSize = 100_000;
     private const int MaximumDuplicatedTableContentLength = 1_000_000;
 
     /// <summary>

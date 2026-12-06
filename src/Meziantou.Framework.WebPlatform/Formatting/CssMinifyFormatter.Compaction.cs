@@ -89,8 +89,14 @@ public sealed partial class CssMinifyFormatter
                     continue;
 
                 // Without the whitespace, "/" followed by "*" would start a comment
-                if (CanRemoveWhitespace(tokens[i - 1], tokens[i + 1], kind) && !(lastChar == '/' && input[tokens[i + 1].Start] == '*'))
+                // "+ 2em" is a delimiter and a dimension: without the whitespace, "+2em" is a dimension. The whitespace on both
+                // sides of the "+" is kept, as in calc(): "calc(2px + 2em)" in the argument of a forgiving selector such as
+                // :is() is not written "calc(2px+2em)" (fuzz regression)
+                if (CanRemoveWhitespace(tokens[i - 1], tokens[i + 1], kind) && !(lastChar == '/' && input[tokens[i + 1].Start] == '*') &&
+                    !IsPlusBeforeNumber(tokens, i - 1) && !IsPlusBeforeNumber(tokens, i + 1))
+                {
                     continue;
+                }
 
                 output.Write(' ');
                 lastChar = ' ';
@@ -164,6 +170,21 @@ public sealed partial class CssMinifyFormatter
         };
 
         static bool IsDelim(CssToken token, string chars) => token.Type == CssTokenType.Delim && token.Value.Length == 1 && chars.Contains(token.Value[0], StringComparison.Ordinal);
+    }
+
+    /// <summary>Whether the token at <paramref name="index"/> is a "+" delimiter followed by a number, a percentage or a dimension, after the whitespace.</summary>
+    private static bool IsPlusBeforeNumber(List<CssToken> tokens, int index)
+    {
+        if (!tokens[index].IsDelim('+'))
+            return false;
+
+        index++;
+        while (index < tokens.Count && tokens[index].Type == CssTokenType.Whitespace)
+        {
+            index++;
+        }
+
+        return index < tokens.Count && tokens[index].Type is CssTokenType.Number or CssTokenType.Percentage or CssTokenType.Dimension;
     }
 
     /// <summary>Reads the components of <c>rgb(r, g, b)</c> when they are integers between 0 and 255, from the token that follows the function token to the closing parenthesis.</summary>

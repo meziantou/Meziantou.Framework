@@ -14,6 +14,7 @@ public sealed class CssMinifyFormatterTests
     [InlineData("li:nth-child(2n + 1 of .a) { color: red }", "li:nth-child(2n+1 of .a){color:red}")]
     [InlineData("a[title = \"a  b\"] { color: red }", "a[title=\"a  b\"]{color:red}")]
     [InlineData("-- > p, a-- > p, --x > p { color: red }", "-- >p,a-->p,--x>p{color:red}")] // "-->" is the CDC token
+    [InlineData("a :is(calc(2px + 2em), b + .5, c + d) { color: red }", "a :is(calc(2px + 2em),b + .5,c+d){color:red}")] // "+2em" is a dimension (fuzz regression)
     // Declarations
     [InlineData("a { color: red; margin: 0 auto !important; }", "a{color:red;margin:0px auto!important}")]
     [InlineData("a { font: 12px / 1.5 \"Times New Roman\", serif }", "a{font:12px/1.5 Times New Roman,serif}")]

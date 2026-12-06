@@ -5114,6 +5114,30 @@ public sealed class HtmlToMarkdownConverterTests
     }
 
     [Fact]
+    public void TableSpans_RowSpanZeroPushesTheCellsOfTheFollowingRowsAfterTheSpan()
+    {
+        AssertHtmlToMarkdown(
+            "<table><tr><td colspan=\"3\" rowspan=\"0\">x</td></tr><tr><td colspan=\"3\" rowspan=\"0\">y</td></tr></table>",
+            "| x |  |  |  |  |  |\n| --- | --- | --- | --- | --- | --- |\n|  |  |  | y |  |  |",
+            new() { TableSpanHandling = TableSpanHandling.EmptyCells });
+    }
+
+    [Fact]
+    public void TableSpans_RowSpanZeroWithLargeColSpansIsLimited()
+    {
+        // Each row starts after the spans of the previous rows, so the width of the grid grows with the number of rows. The
+        // spans of the first 25 rows fill 25 * 1000 columns of the 40 rows (the limit of the grid), the cells of the other
+        // rows ignore their spans and take the next column.
+        var html = "<table>" + string.Concat(Enumerable.Repeat("<tr><td colspan=\"1000\" rowspan=\"0\">x</td></tr>", 40)) + "</table>";
+        var markdown = HtmlToMarkdown.Convert(html, new() { TableSpanHandling = TableSpanHandling.EmptyCells });
+        var lines = markdown.Split('\n');
+        Assert.HasCount(41, lines);
+        Assert.All(lines, line => Assert.Equal(25_001, line.Count(c => c == '|') - 1));
+        Assert.StartsWith("| x |  |", lines[0], StringComparison.Ordinal);
+        Assert.EndsWith("|  | x |", lines[^1], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TableSpans_DuplicatedContentIsLimited()
     {
         var content = new string('a', 2000);

@@ -253,8 +253,8 @@ public static bool IsSignedByTrustedSigner(byte[] file, X509Certificate2 trusted
   revision had its object (a field that no page and no form referenced, or that the form referenced with another
   generation): adding it is not the filling of a form.
 - An object whose cross-reference entry is the same in the signed revision and in the current document is compared by
-  value when the signed revision does not have it at the offset of its entry, or when its bytes reach the end of the
-  revision (a stream whose `/Length` goes past it, or ends so close to it that the `endstream` keyword is cut): the bytes
+  value when the signed revision does not have it at the offset of its entry or in the object stream of its entry, or
+  when its bytes reach the end of the revision (a stream whose `/Length` goes past it, or ends so close to it that the `endstream` keyword is cut): the bytes
   an update appends can change such an object without a new cross-reference entry.
 - The trailer of the file is compared too: an update whose trailer gives another catalog (`/Root`), another encryption
   (`/Encrypt`) or another first part of the file identifier (`/ID`, from which the keys of an encrypted file are

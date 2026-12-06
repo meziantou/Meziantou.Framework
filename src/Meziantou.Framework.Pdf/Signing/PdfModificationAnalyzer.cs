@@ -199,12 +199,16 @@ internal sealed class PdfModificationAnalyzer
     /// <summary>
     /// Gets a value indicating whether the signed revision has the object of an entry at the offset of the entry, and the
     /// bytes of the object do not depend on the end of the revision: the same entry in the current document locates the
-    /// same object. An object of an object stream is the same when the object stream is (<see cref="IsChangedContainer"/>).
+    /// same object. An object of an object stream is the same when the object stream is (<see cref="IsChangedContainer"/>)
+    /// and has the object: otherwise the object is looked for in the file, and the last object of this number is read.
     /// </summary>
     private bool IsAtItsEntry(IndirectObjectEntry entry)
     {
         if (entry.ContainerNumber > 0)
-            return true;
+        {
+            _signed.Objects.Resolve(entry.Reference);
+            return _signed.Reader is not { } signedReader || !signedReader.IsAffectedByAppendedBytes(entry.Reference.ObjectNumber);
+        }
 
         // The objects of a repaired file end at the next object, which an update can add
         if (_signed.Reader is not { IsRepaired: false } reader || _current.Reader is not { IsRepaired: false })

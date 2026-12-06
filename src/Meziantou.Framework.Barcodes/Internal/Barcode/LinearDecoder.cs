@@ -57,7 +57,19 @@ internal static class LinearDecoder
         var stacked = results[resultCount..];
         results.RemoveAll(result => IsWithoutCheckCharacter(result.Type) && stacked.Exists(symbol => symbol.FirstScanLine <= result.FirstScanLine && result.LastScanLine <= symbol.LastScanLine && symbol.Start <= result.Start && result.End <= symbol.End));
         AssembleExpanded(expandedRows, results);
+
+        // Barcodes do not overlap: a symbol read inside the bars of a symbol with a check character, on the same lines, is a
+        // part of it that reads as another symbol (a GS1 DataBar in the characters of a Code 128 symbol read backward)
+        var containers = results.Where(result => !IsWithoutCheckCharacter(result.Type)).ToList();
+        results.RemoveAll(result => containers.Exists(container => IsInside(result, container)));
         return results;
+    }
+
+    // The range of the result is in the range of the container, and is smaller, on lines that the container covers too
+    private static bool IsInside(BarcodeDecodeResult result, BarcodeDecodeResult container)
+    {
+        return container.Start <= result.Start && result.End <= container.End && (result.Start, result.End) != (container.Start, container.End)
+            && result.FirstScanLine <= container.LastScanLine && container.FirstScanLine <= result.LastScanLine;
     }
 
     private static bool IsWithoutCheckCharacter(BarcodeType type) => type is BarcodeType.Codabar or BarcodeType.Code39 or BarcodeType.Itf;

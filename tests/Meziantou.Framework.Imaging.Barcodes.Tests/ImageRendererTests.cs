@@ -1526,6 +1526,27 @@ public sealed class ImageRendererTests
         Assert.Equal((type, barcode.Text), (result.Result.Type, result.Text));
     }
 
+    [Theory]
+    [InlineData(RotateMode.None)]
+    [InlineData(RotateMode.Rotate90)]
+    [InlineData(RotateMode.Rotate180)]
+    [InlineData(RotateMode.Rotate270)]
+    public void ReadBarcodes_Code128WhoseBarsReadBackwardAsADataBar(RotateMode rotation)
+    {
+        // Read backward, characters of this symbol make a GS1 DataBar symbol whose checksum matches (fuzz regression)
+        const string Text = " B\t\0\t\ta\0\u001B\ta\0\u001B\u0011\u0011\tb\0\0c;";
+        var barcode = Barcode.CreateCode128(Text);
+        using var image = barcode.ToImage(new BarcodeRenderOptions { ModuleWidth = 2, ModuleHeight = 40 });
+        if (rotation is not RotateMode.None)
+        {
+            image.Rotate(rotation);
+        }
+
+        var result = Assert.Single(image.ReadBarcodes());
+
+        Assert.Equal((BarcodeType.Code128, Text), (result.Result.Type, result.Text));
+    }
+
     [Fact]
     public void ReadBarcodes_MirroredBlurredCompressedAndInverted()
     {

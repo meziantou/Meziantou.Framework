@@ -5,9 +5,9 @@ namespace Meziantou.Framework.WebPlatform.Urls;
 /// <summary>
 /// The Public Suffix List algorithm (https://github.com/publicsuffix/list/wiki/Format#formal-algorithm), used to obtain the
 /// public suffix (https://url.spec.whatwg.org/#host-public-suffix) and the registrable domain
-/// (https://url.spec.whatwg.org/#host-registrable-domain) of a host. The rules are generated from the list (tests/Meziantou.Framework.WebPlatform.SpecData/publicsuffix) by tools/Meziantou.Framework.Uri.PublicSuffix.Generator, which also generates the rules of Meziantou.Framework.Uri.
+/// (https://url.spec.whatwg.org/#host-registrable-domain) of a host. The rules are generated from the list (tests/Meziantou.Framework.WebPlatform.SpecData/publicsuffix) by tools/Meziantou.Framework.Uri.PublicSuffix.Generator into common/PublicSuffixRules.g.cs, which Meziantou.Framework.Uri also compiles.
 /// </summary>
-internal static partial class PublicSuffixList
+internal static class PublicSuffixList
 {
     private static readonly Lazy<Rules> AllRules = new(Rules.Create);
 
@@ -117,8 +117,8 @@ internal static partial class PublicSuffixList
             var exceptions = new HashSet<string>(StringComparer.Ordinal);
 
             // The URL Standard uses the rules of both sections of the list
-            AddRules(IcannRules, normal, wildcards, exceptions);
-            AddRules(PrivateRules, normal, wildcards, exceptions);
+            AddRules(PublicSuffixRules.Icann, normal, wildcards, exceptions);
+            AddRules(PublicSuffixRules.Private, normal, wildcards, exceptions);
             return new Rules
             {
                 Normal = normal.ToFrozenSet(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>(),

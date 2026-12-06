@@ -331,8 +331,7 @@ async Task RunValidatePublicSuffixListStep(FullPath rootPath)
     if (exitCode is not 0)
     {
         Console.WriteLine("ERROR: The public suffix list of Meziantou.Framework.Uri or Meziantou.Framework.WebPlatform is out of date. Run 'dotnet run --project tools/Meziantou.Framework.Uri.PublicSuffix.Generator'");
-        updatedFiles.Enqueue("src/Meziantou.Framework.Uri/PublicSuffix/PublicSuffixList.g.cs");
-        updatedFiles.Enqueue("src/Meziantou.Framework.WebPlatform/Urls/PublicSuffixList.g.cs");
+        updatedFiles.Enqueue("common/PublicSuffixRules.g.cs");
     }
 }
 

@@ -9,7 +9,7 @@ namespace Meziantou.Framework;
 /// <remarks>
 /// The list is compiled into the assembly, so no network access is performed. It is refreshed when a new version of the package is released.
 /// </remarks>
-public static partial class PublicSuffixList
+public static class PublicSuffixList
 {
     // A domain name can contain at most 127 labels
     private const int MaxLabelCount = 128;
@@ -24,10 +24,10 @@ public static partial class PublicSuffixList
     private static readonly FrozenDictionary<string, RuleEntry>.AlternateLookup<ReadOnlySpan<char>> RulesLookup = LoadRules().GetAlternateLookup<ReadOnlySpan<char>>();
 
     /// <summary>The number of rules of the embedded list.</summary>
-    public static int RuleCount => RuleCountValue;
+    public static int RuleCount => PublicSuffixRules.RuleCount;
 
     /// <summary>The date of the version of the embedded list.</summary>
-    public static DateTimeOffset LastUpdated => new(LastUpdatedTicks, TimeSpan.Zero);
+    public static DateTimeOffset LastUpdated => new(PublicSuffixRules.LastUpdatedTicks, TimeSpan.Zero);
 
     /// <summary>
     /// Determines whether the domain is a public suffix, that is whether it matches a rule of the list.
@@ -286,10 +286,10 @@ public static partial class PublicSuffixList
     private static FrozenDictionary<string, RuleEntry> LoadRules()
     {
         // A suffix can be the target of several rules ("foo" and "*.foo"), so the flags are merged before the entries are created
-        var flagsBySuffix = new Dictionary<string, RuleEntry>(EntryCount, StringComparer.Ordinal);
+        var flagsBySuffix = new Dictionary<string, RuleEntry>(PublicSuffixRules.RuleCount, StringComparer.Ordinal);
         var entries = new RuleEntry?[(int)PublicSuffixRuleFlags.PrivateException << 1];
-        AddRules(flagsBySuffix, entries, IcannRules, PublicSuffixRuleFlags.IcannRule, PublicSuffixRuleFlags.IcannWildcard, PublicSuffixRuleFlags.IcannException);
-        AddRules(flagsBySuffix, entries, PrivateRules, PublicSuffixRuleFlags.PrivateRule, PublicSuffixRuleFlags.PrivateWildcard, PublicSuffixRuleFlags.PrivateException);
+        AddRules(flagsBySuffix, entries, PublicSuffixRules.Icann, PublicSuffixRuleFlags.IcannRule, PublicSuffixRuleFlags.IcannWildcard, PublicSuffixRuleFlags.IcannException);
+        AddRules(flagsBySuffix, entries, PublicSuffixRules.Private, PublicSuffixRuleFlags.PrivateRule, PublicSuffixRuleFlags.PrivateWildcard, PublicSuffixRuleFlags.PrivateException);
         return flagsBySuffix.ToFrozenDictionary(StringComparer.Ordinal);
     }
 

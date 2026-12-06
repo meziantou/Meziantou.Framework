@@ -88,11 +88,23 @@ public sealed class VectorizedKernelFallbackTests
         }
 
         var output = await outputTask + await errorTask;
-        Assert.True(process.ExitCode is 0, $"The tests of {nameof(VectorizedKernelTests)} failed with {setting}=0 (exit code {process.ExitCode}):{Environment.NewLine}{output}");
 
         // The run must not be an empty one that a filter or a handshake failure ended early
-        var total = Regex.Match(output, @"^\s*total:\s*(?<count>[0-9]+)", RegexOptions.Multiline, TimeSpan.FromSeconds(1));
-        Assert.True(total.Success, $"The test run printed no total:{Environment.NewLine}{output}");
-        Assert.True(int.Parse(total.Groups["count"].Value, CultureInfo.InvariantCulture) > 100, $"Too few tests ran with {setting}=0:{Environment.NewLine}{output}");
+        var total = ReadSummaryCount(output, "total");
+        var failed = ReadSummaryCount(output, "failed");
+        Assert.True(total is not null && failed is not null, $"The test run printed no summary with {setting}=0 (exit code {process.ExitCode}):{Environment.NewLine}{output}");
+        Assert.True(failed is 0, $"The tests of {nameof(VectorizedKernelTests)} failed with {setting}=0 (exit code {process.ExitCode}):{Environment.NewLine}{output}");
+        Assert.True(total > 100, $"Too few tests ran with {setting}=0:{Environment.NewLine}{output}");
+
+        // After the run, xunit calls Environment.Exit(1) when the process has not exited within 11 seconds. On a busy CI
+        // machine, a child whose tests all passed can hit it although it has no foreground thread: that exit is not a failure.
+        var exitedByShutdownTimer = process.ExitCode is 1 && output.Contains("Foreground threads were left running", StringComparison.Ordinal);
+        Assert.True(process.ExitCode is 0 || exitedByShutdownTimer, $"The tests of {nameof(VectorizedKernelTests)} failed with {setting}=0 (exit code {process.ExitCode}):{Environment.NewLine}{output}");
+    }
+
+    private static int? ReadSummaryCount(string output, string name)
+    {
+        var match = Regex.Match(output, $@"^\s*{name}:\s*(?<count>[0-9]+)", RegexOptions.Multiline, TimeSpan.FromSeconds(1));
+        return match.Success ? int.Parse(match.Groups["count"].Value, CultureInfo.InvariantCulture) : null;
     }
 }

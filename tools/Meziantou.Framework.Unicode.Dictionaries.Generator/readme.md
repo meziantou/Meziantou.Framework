@@ -13,15 +13,24 @@ The release is pinned in `data-versions.json` (version and SHA-256 of the archiv
 ## How the word lists are compiled
 
 A list is read as `gendict` reads it (a word, then optionally white space and its value; `#` starts a comment) and
-compiled into a trie in breadth-first order (the format is described by `IcuWordDictionary`). As in the build of ICU
+compiled into a trie (the formats are described by the constructor of `IcuWordDictionary`). As in the build of ICU
 (`icu4c/source/data/BUILDRULES.py`), `cjdict.txt` keeps the UTF-16 code units of the words and their values (the costs
-of the Chinese and Japanese segmentation), and the other lists are byte tries: a letter is the offset of the character
-from the start of the block of the script (`gendict --transform offset-0x0e00` for Thai), U+200C is 0xFE and U+200D is
-0xFF. A file is the length of the trie (32 bits, little endian), then the trie compressed with Deflate (the only
-compression that the browser decompresses). The generator
-reads every word back through the runtime (`IcuWordDictionary`) with its value; any difference fails the run (exit code
-3). A file is only rewritten when its content changes once decompressed: the compressed bytes depend on the version of
-zlib.
+of the Chinese and Japanese segmentation), and the other lists have byte letters: a letter is the offset of the
+character from the start of the block of the script (`gendict --transform offset-0x0e00` for Thai), U+200C is 0xFE and
+U+200D is 0xFF.
+
+The runtime reads a file in place, from the memory of the assembly, so the files are not compressed:
+
+- `cjdict.dict` is a trie in breadth-first order, in arrays: a block of bits per 64 nodes (has children, ends a word)
+  with the ranks of the blocks, the first child of each node that has children (16-bit offsets from a 32-bit base per
+  64 nodes), the letters, and a value per word.
+- The other lists are minimized tries (DAWGs: the nodes that end the same words are merged), written as records in
+  depth-first order: a record has its letters and the offsets of its children, and the nodes with one child and one
+  parent are chains of letters. This takes a quarter to a third of the size of a trie in arrays for these lists.
+
+The generator prints the size of each file, and its size once compressed with Deflate (as in the package). It reads
+every word back through the runtime (`IcuWordDictionary`) with its value; any difference fails the run (exit code 3). A
+file is only rewritten when its content changes.
 
 ## Usage
 

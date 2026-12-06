@@ -1,5 +1,4 @@
 #pragma warning disable MA0004 // Use Task.ConfigureAwait
-using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -70,10 +69,9 @@ using (var zip = new ZipArchive(new MemoryStream(archive), ZipArchiveMode.Read))
 
         var words = DictionaryCompiler.ReadWords(file, text, out var hasValues);
         var content = DictionaryCompiler.Compile(file, words, DictionaryCompiler.GetCodePointBase(kind), hasValues);
-        var compressed = Compress(content);
 
         // The runtime must find every word with its value
-        var dictionary = IcuWordDictionary.LoadCompressed(kind, new MemoryStream(compressed));
+        var dictionary = IcuWordDictionary.Load(kind, content);
         if (dictionary.WordCount != words.Count)
         {
             Console.WriteLine($"{file}: {dictionary.WordCount} words read back, expected {words.Count}");
@@ -95,14 +93,13 @@ using (var zip = new ZipArchive(new MemoryStream(archive), ZipArchiveMode.Read))
             errors++;
         }
 
-        Console.WriteLine($"{kind}: {words.Count} words, {content.Length} bytes uncompressed, {compressed.Length} bytes compressed");
+        Console.WriteLine($"{kind}: {words.Count} words, {content.Length} bytes, {GetDeflatedLength(content)} bytes once compressed with Deflate");
 
-        // The compressed bytes depend on the version of zlib: the file is only written when its content changes
         var path = projectPath / "Data" / (fileName + ".dict");
-        if (!IsSameContent(path, content))
+        if (!File.Exists(path) || !(await File.ReadAllBytesAsync(path)).AsSpan().SequenceEqual(content))
         {
             Directory.CreateDirectory(path.Parent);
-            await File.WriteAllBytesAsync(path, compressed);
+            await File.WriteAllBytesAsync(path, content);
             Console.WriteLine($"Updated {path}");
             updated = true;
         }
@@ -145,40 +142,16 @@ static async Task<string> GetLatestIcuVersionAsync()
     return tag["release-".Length..];
 }
 
-// The format of IcuWordDictionary.LoadCompressed: the length of the content, then the content compressed with Deflate,
-// the only compression that the browser (WebAssembly) decompresses
-static byte[] Compress(byte[] content)
+// The size of a list in a compressed package (NuGet, or an application downloaded by the browser)
+static long GetDeflatedLength(byte[] content)
 {
     using var output = new MemoryStream();
-    Span<byte> length = stackalloc byte[4];
-    BinaryPrimitives.WriteInt32LittleEndian(length, content.Length);
-    output.Write(length);
     using (var deflate = new DeflateStream(output, CompressionLevel.SmallestSize, leaveOpen: true))
     {
         deflate.Write(content);
     }
 
-    return output.ToArray();
-}
-
-static bool IsSameContent(FullPath path, byte[] content)
-{
-    if (!File.Exists(path))
-        return false;
-
-    try
-    {
-        using var stream = File.OpenRead(path);
-        return IcuWordDictionary.Decompress(stream).AsSpan().SequenceEqual(content);
-    }
-    catch (InvalidDataException)
-    {
-        return false;
-    }
-    catch (EndOfStreamException)
-    {
-        return false;
-    }
+    return output.Length;
 }
 
 static async Task<bool> WriteIfChangedAsync(FullPath path, string content)

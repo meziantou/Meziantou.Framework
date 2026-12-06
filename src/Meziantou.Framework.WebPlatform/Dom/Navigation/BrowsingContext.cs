@@ -4037,6 +4037,15 @@ public sealed partial class BrowsingContext : IDisposable
             activeWindow.DiscardedBrowsingContext = browsingContext.ActiveBrowsingContext;
         }
 
+        // The script engine no longer keeps the realm of the window alive (e.g. the window of a document replaced by a
+        // navigation, or evicted from the back/forward cache): it is collected once the scripts of the other realms no longer
+        // reference its objects. The realm of the active document is destroyed with its browsing context (DestroyDocuments).
+        if (document.BrowsingContext is { } context && !ReferenceEquals(context.Document, document)
+            && document.RelevantWindow is { } realmWindow && ReferenceEquals(realmWindow.Document, document))
+        {
+            context.Options.ScriptEngine?.DestroyRealm(realmWindow);
+        }
+
         document.BrowsingContext = null;
     }
 

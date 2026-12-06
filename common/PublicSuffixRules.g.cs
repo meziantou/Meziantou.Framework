@@ -5,7 +5,7 @@
 // </auto-generated>
 #nullable enable
 
-// The rules of this file come from the Public Suffix List (https://publicsuffix.org/list/public_suffix_list.dat), version 2026-12-04_14-00-15_UTC:
+// The rules of this file come from the Public Suffix List (https://publicsuffix.org/list/public_suffix_list.dat), version 2026-12-05_07-17-00_UTC:
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
@@ -15,14 +15,14 @@ namespace Meziantou.Framework;
 internal static class PublicSuffixRules
 {
     // Public Suffix List source: https://publicsuffix.org/list/public_suffix_list.dat
-    // Version: 2026-12-04T14:00:15.0000000+00:00
-    // Commit: https://github.com/publicsuffix/list/commit/ac5bc7fb4ad642a1911190bed1d4d059e7db1ed0
+    // Version: 2026-12-05T07:17:00.0000000+00:00
+    // Commit: https://github.com/publicsuffix/list/commit/6337af6d6145cc2cc6fb0c4b85bd51c56ce552fd
 
     /// <summary>The number of rules of the list.</summary>
-    public const int RuleCount = 10545;
+    public const int RuleCount = 10556;
 
     /// <summary>The date of the version of the list, in ticks (UTC).</summary>
-    public const long LastUpdatedTicks = 639319896150000000L;
+    public const long LastUpdatedTicks = 639320518200000000L;
 
     /// <summary>The rules of the ICANN section, in the syntax of the list (<c>*.suffix</c> for a wildcard rule, <c>!suffix</c> for an exception rule), in their ASCII form, separated by a space or a line break.</summary>
     public static ReadOnlySpan<byte> Icann => """
@@ -824,16 +824,16 @@ internal static class PublicSuffixRules
         *.gateway.dev *.hercules.cloud *.host.cloud *.hosted.app *.hosting.myjino.ru *.hosting.ovh.net *.icp.net
         *.id.pub *.il-central-1.airflow.amazonaws.com *.il-central-1.rds.amazonaws.com *.in.futurecms.at
         *.inbrowser.dev *.inbrowser.link *.kin.one *.kin.pub *.kunden.ortsinfo.at *.landing.myjino.ru *.lcl.dev
-        *.lclstage.dev *.linodeobjects.com *.localto.net *.loop32.app *.lutrausercontent.com *.magentosite.cloud
-        *.me-central-1.airflow.amazonaws.com *.me-central-1.rds.amazonaws.com *.me-south-1.airflow.amazonaws.com
-        *.me-south-1.rds.amazonaws.com *.metaaiusercontent.com *.migration.run *.moonscale.io *.mtls.run.app
-        *.mx-central-1.rds.amazonaws.com *.nodebalancer.linode.com *.northflank.app *.nxa.eu *.oaiusercontent.com
-        *.oci.customer-oci.com *.ocp.customer-oci.com *.ocs.customer-oci.com *.on-k3s.io *.on-rancher.cloud
-        *.on-rio.io *.oraclecloudapps.com *.oraclegovcloudapps.com *.oraclegovcloudapps.uk *.otap.co *.owo.codes
-        *.p.azurewebsites.net *.pa.crm.dev *.pages.grok.bot *.paywhirl.com *.pb.crm.dev *.pc.crm.dev *.pd.crm.dev
-        *.pe.crm.dev *.pf.crm.dev *.platformsh.site *.prairielearn-user-content.com *.private.repost.aws
-        *.privatelink.snowflake.app *.qualyhqpartner.com *.qualyhqportal.com *.quipelements.com *.r.appspot.com
-        *.r.cloud.int.apple *.raw.icp0.io *.raw.icp1.io *.rds.cn-north-1.amazonaws.com.cn
+        *.lclstage.dev *.linodeobjects.com *.litng.ai *.localto.net *.loop32.app *.lutrausercontent.com
+        *.magentosite.cloud *.me-central-1.airflow.amazonaws.com *.me-central-1.rds.amazonaws.com
+        *.me-south-1.airflow.amazonaws.com *.me-south-1.rds.amazonaws.com *.metaaiusercontent.com *.migration.run
+        *.moonscale.io *.mtls.run.app *.mx-central-1.rds.amazonaws.com *.nodebalancer.linode.com *.northflank.app
+        *.nxa.eu *.oaiusercontent.com *.oci.customer-oci.com *.ocp.customer-oci.com *.ocs.customer-oci.com *.on-k3s.io
+        *.on-rancher.cloud *.on-rio.io *.oraclecloudapps.com *.oraclegovcloudapps.com *.oraclegovcloudapps.uk
+        *.otap.co *.owo.codes *.p.azurewebsites.net *.pa.crm.dev *.pages.grok.bot *.paywhirl.com *.pb.crm.dev
+        *.pc.crm.dev *.pd.crm.dev *.pe.crm.dev *.pf.crm.dev *.platformsh.site *.prairielearn-user-content.com
+        *.private.repost.aws *.privatelink.snowflake.app *.qualyhqpartner.com *.qualyhqportal.com *.quipelements.com
+        *.r.appspot.com *.r.cloud.int.apple *.raw.icp0.io *.raw.icp1.io *.rds.cn-north-1.amazonaws.com.cn
         *.rds.cn-northwest-1.amazonaws.com.cn *.replit.dev *.run.app *.s.brave.app *.s.brave.dev *.s.brave.io
         *.sa-east-1.airflow.amazonaws.com *.sa-east-1.cs.amazonlightsail.com *.sa-east-1.rds.amazonaws.com
         *.services.clever-cloud.com *.shared.atlassian-3p-us-gov-mod.com *.shared.atlassian-3p.com
@@ -920,27 +920,28 @@ internal static class PublicSuffixRules
         buyshop.jp buyshouses.net byen.site c-om.kr c-om.us c.cdn77.org c01.kr c66.me
         ca-central-1.elasticbeanstalk.com ca-west-1.elasticbeanstalk.com ca.eu.org ca.reclaim.cloud cable-modem.org
         caffeine.site caffeine.xyz cafjs.com calculators.cx camdvr.org campaign.gov.uk can.re
-        canadacentral-01.azurewebsites.net canadaeast-01.azurewebsites.net candypop.jp canva-apps.cn canva-apps.com
-        canva-code.cn canva-hosted-embed.com canva.link canva.run canvacode.com capoo.jp caracal.mythic-beasts.com
-        carrd.co casacam.net catfood.jp cbg.ru cc.cd cc.ua ccwu.cc cd.eu.org cdn-edges.net cdn.amba.host cdn.bubble.io
-        cdn.cloudflare.net cdn.cloudflareanycast.net cdn.cloudflarecn.net cdn.cloudflareglobal.net
-        cdn.prod.atlassian-dev.net cdn77-ssl.net cdn77-storage.com ce.leg.br cechire.com ceero.site centralia.wa.us
-        centralindia-01.azurewebsites.net centralus-01.azurewebsites.net centralus.azurestaticapps.net
-        centraluseuap-01.azurewebsites.net cf-ipfs.com cfolks.pl ch.eu.org ch.trendhosting.cloud chambagri.fr
-        channelsdvr.net chatgpt.site cheap.jp chehalis.wa.us chicappa.jp chilecentral-01.azurewebsites.net chillout.jp
-        chimkent.su chips.jp chirurgiens-dentistes-en-france.fr chirurgiens-dentistes.fr chowder.jp chu.jp ciao.jp
-        ciscofreak.com cistron.nl clan.rip claude.app claudeusercontent.com clerk.app clerkstage.app cleverapps.cc
-        cleverapps.io cleverapps.tech clickrising.net client.scrypted.io cloud-ip.biz cloud-ip.cc
-        cloud.fedoraproject.org cloud.goog cloud.interhostsolutions.be cloud.modelence.app cloud.nospamproxy.com
-        cloud.run cloud66.ws cloudaccess.host cloudaccess.net cloudapp.net cloudbeesusercontent.io cloudflare-ipfs.com
-        cloudflare.app cloudflare.net cloudfront.net cloudfunctions.net cloudjiffy.net cloudns.asia cloudns.be
-        cloudns.biz cloudns.cc cloudns.ch cloudns.cl cloudns.club cloudns.cx cloudns.eu cloudns.in cloudns.info
-        cloudns.nz cloudns.org cloudns.ph cloudns.pro cloudns.pw cloudns.us cloudsite.builders cloudycluster.net
-        cloudzyro.app cn-north-1.eb.amazonaws.com.cn cn-northwest-1.eb.amazonaws.com.cn cn.com cn.eu.org cnpy.gdn
-        co.biz.ng co.bn co.business co.ca co.com co.cz co.de co.dk co.education co.events co.financial co.fo co.krd
-        co.network co.nl co.no co.pl co.place co.ro co.scot co.site co.technology co.ua cockpit.fr-par.scw.cloud
-        cockpit.nl-ams.scw.cloud cockpit.pl-waw.scw.cloud cocotte.jp codeberg.page codepen.app codepen.dev
-        codespot.com col.ng collegefan.org com.de com.fo com.ru com.se community-pro.de community-pro.net conn.uk
+        canadacentral-01.azurewebsites.net canadaeast-01.azurewebsites.net candypop.jp cans.page canva-apps.cn
+        canva-apps.com canva-code.cn canva-hosted-embed.com canva.link canva.run canvacode.com capoo.jp
+        caracal.mythic-beasts.com carrd.co casacam.net catfood.jp cbg.ru cc.cd cc.ua ccwu.cc cd.eu.org cdn-edges.net
+        cdn.amba.host cdn.bubble.io cdn.cloudflare.net cdn.cloudflareanycast.net cdn.cloudflarecn.net
+        cdn.cloudflareglobal.net cdn.prod.atlassian-dev.net cdn77-ssl.net cdn77-storage.com ce.leg.br cechire.com
+        ceero.site centralia.wa.us centralindia-01.azurewebsites.net centralus-01.azurewebsites.net
+        centralus.azurestaticapps.net centraluseuap-01.azurewebsites.net cf-ipfs.com cfolks.pl ch.eu.org
+        ch.trendhosting.cloud chambagri.fr channelsdvr.net chatgpt.site cheap.jp chehalis.wa.us chicappa.jp
+        chilecentral-01.azurewebsites.net chillout.jp chimkent.su chips.jp chirurgiens-dentistes-en-france.fr
+        chirurgiens-dentistes.fr chowder.jp chu.jp ciao.jp ciscofreak.com cistron.nl clan.rip claude.app
+        claudeusercontent.com clerk.app clerkstage.app cleverapps.cc cleverapps.io cleverapps.tech clickrising.net
+        client.scrypted.io cloud-ip.biz cloud-ip.cc cloud.fedoraproject.org cloud.goog cloud.interhostsolutions.be
+        cloud.modelence.app cloud.nospamproxy.com cloud.run cloud66.ws cloudaccess.host cloudaccess.net cloudapp.net
+        cloudbeesusercontent.io cloudflare-ipfs.com cloudflare.app cloudflare.net cloudfront.net cloudfunctions.net
+        cloudjiffy.net cloudns.asia cloudns.be cloudns.biz cloudns.cc cloudns.ch cloudns.cl cloudns.club cloudns.cx
+        cloudns.eu cloudns.in cloudns.info cloudns.nz cloudns.org cloudns.ph cloudns.pro cloudns.pw cloudns.us
+        cloudsite.builders cloudycluster.net cloudzyro.app cn-north-1.eb.amazonaws.com.cn
+        cn-northwest-1.eb.amazonaws.com.cn cn.com cn.eu.org cnpy.gdn co.biz.ng co.bn co.business co.ca co.com co.cz
+        co.de co.dk co.education co.events co.financial co.fo co.krd co.network co.nl co.no co.pl co.place co.ro
+        co.scot co.site co.technology co.ua cockpit.fr-par.scw.cloud cockpit.nl-ams.scw.cloud cockpit.pl-waw.scw.cloud
+        cocotte.jp codeberg.page codepen.app codepen.dev codespot.com col.ng collegefan.org com.de com.fo com.ru
+        com.se community-pro.de community-pro.net conn.uk
         consent-portal.bedrock-agentcore.ap-northeast-1.amazonaws.com
         consent-portal.bedrock-agentcore.ap-northeast-2.amazonaws.com
         consent-portal.bedrock-agentcore.ap-south-1.amazonaws.com
@@ -995,67 +996,67 @@ internal static class PublicSuffixRules
         eastasiastage-01.azurewebsites.net eastus-01.azurewebsites.net eastus2-01.azurewebsites.net
         eastus2.azurestaticapps.net eastus2euap-01.azurewebsites.net eastus3-01.azurewebsites.net easypanel.app
         easypanel.host eating-organic.net ec.cc ecommerce-shop.pl edgecompute.app edgekey-staging.net edgekey.net
-        edgestack.me edgesuite-staging.net edgesuite.net editorx.io edu.eu.org edu.krd edu.ru edugit.io ee.eu.org
-        eek.jp eero-stage.online eero.online egoism.jp elastic.k2.cloud elasticbeanstalk.com elementor.cloud
-        elementor.cool elf.site eliv-api.kr eliv-cdn.kr eliv-dns.kr emergent.cloud emergent.host
-        emrappui-prod.af-south-1.amazonaws.com emrappui-prod.ap-east-1.amazonaws.com
-        emrappui-prod.ap-northeast-1.amazonaws.com emrappui-prod.ap-northeast-2.amazonaws.com
-        emrappui-prod.ap-northeast-3.amazonaws.com emrappui-prod.ap-south-1.amazonaws.com
-        emrappui-prod.ap-south-2.amazonaws.com emrappui-prod.ap-southeast-1.amazonaws.com
-        emrappui-prod.ap-southeast-2.amazonaws.com emrappui-prod.ap-southeast-3.amazonaws.com
-        emrappui-prod.ap-southeast-4.amazonaws.com emrappui-prod.ca-central-1.amazonaws.com
-        emrappui-prod.ca-west-1.amazonaws.com emrappui-prod.cn-north-1.amazonaws.com.cn
-        emrappui-prod.cn-northwest-1.amazonaws.com.cn emrappui-prod.eu-central-1.amazonaws.com
-        emrappui-prod.eu-central-2.amazonaws.com emrappui-prod.eu-north-1.amazonaws.com
-        emrappui-prod.eu-south-1.amazonaws.com emrappui-prod.eu-south-2.amazonaws.com
-        emrappui-prod.eu-west-1.amazonaws.com emrappui-prod.eu-west-2.amazonaws.com
-        emrappui-prod.eu-west-3.amazonaws.com emrappui-prod.il-central-1.amazonaws.com
-        emrappui-prod.me-central-1.amazonaws.com emrappui-prod.me-south-1.amazonaws.com
-        emrappui-prod.sa-east-1.amazonaws.com emrappui-prod.us-east-1.amazonaws.com
-        emrappui-prod.us-east-2.amazonaws.com emrappui-prod.us-gov-east-1.amazonaws.com
-        emrappui-prod.us-gov-west-1.amazonaws.com emrappui-prod.us-west-1.amazonaws.com
-        emrappui-prod.us-west-2.amazonaws.com emrnotebooks-prod.af-south-1.amazonaws.com
-        emrnotebooks-prod.ap-east-1.amazonaws.com emrnotebooks-prod.ap-northeast-1.amazonaws.com
-        emrnotebooks-prod.ap-northeast-2.amazonaws.com emrnotebooks-prod.ap-northeast-3.amazonaws.com
-        emrnotebooks-prod.ap-south-1.amazonaws.com emrnotebooks-prod.ap-south-2.amazonaws.com
-        emrnotebooks-prod.ap-southeast-1.amazonaws.com emrnotebooks-prod.ap-southeast-2.amazonaws.com
-        emrnotebooks-prod.ap-southeast-3.amazonaws.com emrnotebooks-prod.ap-southeast-4.amazonaws.com
-        emrnotebooks-prod.ca-central-1.amazonaws.com emrnotebooks-prod.ca-west-1.amazonaws.com
-        emrnotebooks-prod.cn-north-1.amazonaws.com.cn emrnotebooks-prod.cn-northwest-1.amazonaws.com.cn
-        emrnotebooks-prod.eu-central-1.amazonaws.com emrnotebooks-prod.eu-central-2.amazonaws.com
-        emrnotebooks-prod.eu-north-1.amazonaws.com emrnotebooks-prod.eu-south-1.amazonaws.com
-        emrnotebooks-prod.eu-south-2.amazonaws.com emrnotebooks-prod.eu-west-1.amazonaws.com
-        emrnotebooks-prod.eu-west-2.amazonaws.com emrnotebooks-prod.eu-west-3.amazonaws.com
-        emrnotebooks-prod.il-central-1.amazonaws.com emrnotebooks-prod.me-central-1.amazonaws.com
-        emrnotebooks-prod.me-south-1.amazonaws.com emrnotebooks-prod.sa-east-1.amazonaws.com
-        emrnotebooks-prod.us-east-1.amazonaws.com emrnotebooks-prod.us-east-2.amazonaws.com
-        emrnotebooks-prod.us-gov-east-1.amazonaws.com emrnotebooks-prod.us-gov-west-1.amazonaws.com
-        emrnotebooks-prod.us-west-1.amazonaws.com emrnotebooks-prod.us-west-2.amazonaws.com
-        emrstudio-prod.af-south-1.amazonaws.com emrstudio-prod.ap-east-1.amazonaws.com
-        emrstudio-prod.ap-northeast-1.amazonaws.com emrstudio-prod.ap-northeast-2.amazonaws.com
-        emrstudio-prod.ap-northeast-3.amazonaws.com emrstudio-prod.ap-south-1.amazonaws.com
-        emrstudio-prod.ap-south-2.amazonaws.com emrstudio-prod.ap-southeast-1.amazonaws.com
-        emrstudio-prod.ap-southeast-2.amazonaws.com emrstudio-prod.ap-southeast-3.amazonaws.com
-        emrstudio-prod.ap-southeast-4.amazonaws.com emrstudio-prod.ca-central-1.amazonaws.com
-        emrstudio-prod.ca-west-1.amazonaws.com emrstudio-prod.cn-north-1.amazonaws.com.cn
-        emrstudio-prod.cn-northwest-1.amazonaws.com.cn emrstudio-prod.eu-central-1.amazonaws.com
-        emrstudio-prod.eu-central-2.amazonaws.com emrstudio-prod.eu-north-1.amazonaws.com
-        emrstudio-prod.eu-south-1.amazonaws.com emrstudio-prod.eu-south-2.amazonaws.com
-        emrstudio-prod.eu-west-1.amazonaws.com emrstudio-prod.eu-west-2.amazonaws.com
-        emrstudio-prod.eu-west-3.amazonaws.com emrstudio-prod.il-central-1.amazonaws.com
-        emrstudio-prod.me-central-1.amazonaws.com emrstudio-prod.me-south-1.amazonaws.com
-        emrstudio-prod.sa-east-1.amazonaws.com emrstudio-prod.us-east-1.amazonaws.com
-        emrstudio-prod.us-east-2.amazonaws.com emrstudio-prod.us-gov-east-1.amazonaws.com
-        emrstudio-prod.us-gov-west-1.amazonaws.com emrstudio-prod.us-west-1.amazonaws.com
-        emrstudio-prod.us-west-2.amazonaws.com encoreapi.com encr.app endofinternet.net endofinternet.org
-        endoftheinternet.org enscaled.sg ent.platform.sh enterprisecloud.nu entrypages.net erp.dev es-1.axarnet.cloud
-        es.eu.org es.leg.br est-a-la-maison.com est-a-la-masion.com est-le-patron.com est-mon-blogueur.com
-        eu-1.evennode.com eu-2.evennode.com eu-3.evennode.com eu-4.evennode.com eu-central-1.elasticbeanstalk.com
-        eu-central-2.elasticbeanstalk.com eu-north-1.elasticbeanstalk.com eu-south-1.elasticbeanstalk.com
-        eu-south-2.elasticbeanstalk.com eu-west-1.convex.cloud eu-west-1.convex.site eu-west-1.elasticbeanstalk.com
-        eu-west-2.elasticbeanstalk.com eu-west-3.elasticbeanstalk.com eu.cc eu.com eu.encoway.cloud eu.meteorapp.com
-        eu.ngrok.io eu.org eu.platform.sh eu.pythonanywhere.com eu1-plenit.com eureka.zone eurodir.ru exe.xyz
-        execute-api.af-south-1.amazonaws.com execute-api.ap-east-1.amazonaws.com
+        edgestack.me edgesuite-staging.net edgesuite.net editor-canvas-dev.weweb.app editor-canvas.weweb.app
+        editorx.io edu.eu.org edu.krd edu.ru edugit.io ee.eu.org eek.jp eero-stage.online eero.online egoism.jp
+        elastic.k2.cloud elasticbeanstalk.com elementor.cloud elementor.cool elf.site eliv-api.kr eliv-cdn.kr
+        eliv-dns.kr emergent.cloud emergent.host emrappui-prod.af-south-1.amazonaws.com
+        emrappui-prod.ap-east-1.amazonaws.com emrappui-prod.ap-northeast-1.amazonaws.com
+        emrappui-prod.ap-northeast-2.amazonaws.com emrappui-prod.ap-northeast-3.amazonaws.com
+        emrappui-prod.ap-south-1.amazonaws.com emrappui-prod.ap-south-2.amazonaws.com
+        emrappui-prod.ap-southeast-1.amazonaws.com emrappui-prod.ap-southeast-2.amazonaws.com
+        emrappui-prod.ap-southeast-3.amazonaws.com emrappui-prod.ap-southeast-4.amazonaws.com
+        emrappui-prod.ca-central-1.amazonaws.com emrappui-prod.ca-west-1.amazonaws.com
+        emrappui-prod.cn-north-1.amazonaws.com.cn emrappui-prod.cn-northwest-1.amazonaws.com.cn
+        emrappui-prod.eu-central-1.amazonaws.com emrappui-prod.eu-central-2.amazonaws.com
+        emrappui-prod.eu-north-1.amazonaws.com emrappui-prod.eu-south-1.amazonaws.com
+        emrappui-prod.eu-south-2.amazonaws.com emrappui-prod.eu-west-1.amazonaws.com
+        emrappui-prod.eu-west-2.amazonaws.com emrappui-prod.eu-west-3.amazonaws.com
+        emrappui-prod.il-central-1.amazonaws.com emrappui-prod.me-central-1.amazonaws.com
+        emrappui-prod.me-south-1.amazonaws.com emrappui-prod.sa-east-1.amazonaws.com
+        emrappui-prod.us-east-1.amazonaws.com emrappui-prod.us-east-2.amazonaws.com
+        emrappui-prod.us-gov-east-1.amazonaws.com emrappui-prod.us-gov-west-1.amazonaws.com
+        emrappui-prod.us-west-1.amazonaws.com emrappui-prod.us-west-2.amazonaws.com
+        emrnotebooks-prod.af-south-1.amazonaws.com emrnotebooks-prod.ap-east-1.amazonaws.com
+        emrnotebooks-prod.ap-northeast-1.amazonaws.com emrnotebooks-prod.ap-northeast-2.amazonaws.com
+        emrnotebooks-prod.ap-northeast-3.amazonaws.com emrnotebooks-prod.ap-south-1.amazonaws.com
+        emrnotebooks-prod.ap-south-2.amazonaws.com emrnotebooks-prod.ap-southeast-1.amazonaws.com
+        emrnotebooks-prod.ap-southeast-2.amazonaws.com emrnotebooks-prod.ap-southeast-3.amazonaws.com
+        emrnotebooks-prod.ap-southeast-4.amazonaws.com emrnotebooks-prod.ca-central-1.amazonaws.com
+        emrnotebooks-prod.ca-west-1.amazonaws.com emrnotebooks-prod.cn-north-1.amazonaws.com.cn
+        emrnotebooks-prod.cn-northwest-1.amazonaws.com.cn emrnotebooks-prod.eu-central-1.amazonaws.com
+        emrnotebooks-prod.eu-central-2.amazonaws.com emrnotebooks-prod.eu-north-1.amazonaws.com
+        emrnotebooks-prod.eu-south-1.amazonaws.com emrnotebooks-prod.eu-south-2.amazonaws.com
+        emrnotebooks-prod.eu-west-1.amazonaws.com emrnotebooks-prod.eu-west-2.amazonaws.com
+        emrnotebooks-prod.eu-west-3.amazonaws.com emrnotebooks-prod.il-central-1.amazonaws.com
+        emrnotebooks-prod.me-central-1.amazonaws.com emrnotebooks-prod.me-south-1.amazonaws.com
+        emrnotebooks-prod.sa-east-1.amazonaws.com emrnotebooks-prod.us-east-1.amazonaws.com
+        emrnotebooks-prod.us-east-2.amazonaws.com emrnotebooks-prod.us-gov-east-1.amazonaws.com
+        emrnotebooks-prod.us-gov-west-1.amazonaws.com emrnotebooks-prod.us-west-1.amazonaws.com
+        emrnotebooks-prod.us-west-2.amazonaws.com emrstudio-prod.af-south-1.amazonaws.com
+        emrstudio-prod.ap-east-1.amazonaws.com emrstudio-prod.ap-northeast-1.amazonaws.com
+        emrstudio-prod.ap-northeast-2.amazonaws.com emrstudio-prod.ap-northeast-3.amazonaws.com
+        emrstudio-prod.ap-south-1.amazonaws.com emrstudio-prod.ap-south-2.amazonaws.com
+        emrstudio-prod.ap-southeast-1.amazonaws.com emrstudio-prod.ap-southeast-2.amazonaws.com
+        emrstudio-prod.ap-southeast-3.amazonaws.com emrstudio-prod.ap-southeast-4.amazonaws.com
+        emrstudio-prod.ca-central-1.amazonaws.com emrstudio-prod.ca-west-1.amazonaws.com
+        emrstudio-prod.cn-north-1.amazonaws.com.cn emrstudio-prod.cn-northwest-1.amazonaws.com.cn
+        emrstudio-prod.eu-central-1.amazonaws.com emrstudio-prod.eu-central-2.amazonaws.com
+        emrstudio-prod.eu-north-1.amazonaws.com emrstudio-prod.eu-south-1.amazonaws.com
+        emrstudio-prod.eu-south-2.amazonaws.com emrstudio-prod.eu-west-1.amazonaws.com
+        emrstudio-prod.eu-west-2.amazonaws.com emrstudio-prod.eu-west-3.amazonaws.com
+        emrstudio-prod.il-central-1.amazonaws.com emrstudio-prod.me-central-1.amazonaws.com
+        emrstudio-prod.me-south-1.amazonaws.com emrstudio-prod.sa-east-1.amazonaws.com
+        emrstudio-prod.us-east-1.amazonaws.com emrstudio-prod.us-east-2.amazonaws.com
+        emrstudio-prod.us-gov-east-1.amazonaws.com emrstudio-prod.us-gov-west-1.amazonaws.com
+        emrstudio-prod.us-west-1.amazonaws.com emrstudio-prod.us-west-2.amazonaws.com encoreapi.com encr.app
+        endofinternet.net endofinternet.org endoftheinternet.org enscaled.sg ent.platform.sh enterprisecloud.nu
+        entrypages.net erp.dev es-1.axarnet.cloud es.eu.org es.leg.br est-a-la-maison.com est-a-la-masion.com
+        est-le-patron.com est-mon-blogueur.com eu-1.evennode.com eu-2.evennode.com eu-3.evennode.com eu-4.evennode.com
+        eu-central-1.elasticbeanstalk.com eu-central-2.elasticbeanstalk.com eu-north-1.elasticbeanstalk.com
+        eu-south-1.elasticbeanstalk.com eu-south-2.elasticbeanstalk.com eu-west-1.convex.cloud eu-west-1.convex.site
+        eu-west-1.elasticbeanstalk.com eu-west-2.elasticbeanstalk.com eu-west-3.elasticbeanstalk.com eu.cc eu.com
+        eu.encoway.cloud eu.meteorapp.com eu.ngrok.io eu.org eu.platform.sh eu.pythonanywhere.com eu1-plenit.com
+        eureka.zone eurodir.ru exe.xyz execute-api.af-south-1.amazonaws.com execute-api.ap-east-1.amazonaws.com
         execute-api.ap-northeast-1.amazonaws.com execute-api.ap-northeast-2.amazonaws.com
         execute-api.ap-northeast-3.amazonaws.com execute-api.ap-south-1.amazonaws.com
         execute-api.ap-south-2.amazonaws.com execute-api.ap-southeast-1.amazonaws.com
@@ -1079,7 +1080,7 @@ internal static class PublicSuffixRules
         firewall-gateway.com firewall-gateway.de firewall-gateway.net firewalledreplit.co firm.dk firm.ng fj.kg
         fldrv.com flier.jp flop.jp floppy.jp flt.cloud.muni.cz flutterflow.app fly.dev flypod.page fn.amba.host
         fnc.fr-par.scw.cloud fool.jp for-better.biz for-more.biz for-our.info for-some.biz for-the.biz forgeblocks.com
-        forgot.her.name forgot.his.name forks.wa.us forms.ac forumz.info fr-1.paas.massivegrid.net
+        forgot.her.name forgot.his.name forks.wa.us forms.ac forumz.info foundable.app fr-1.paas.massivegrid.net
         fr-par-1.baremetal.scw.cloud fr-par-2.baremetal.scw.cloud fr.eu.org fra1-de.cloudjiffy.net
         frame.claudeusercontent.com framer.ai framer.app framer.media framer.photos framer.website framer.wiki
         framercanvas.com framersandbox.com francecentral-01.azurewebsites.net francesouth-01.azurewebsites.net
@@ -1206,10 +1207,10 @@ internal static class PublicSuffixRules
         myspreadshop.dk myspreadshop.es myspreadshop.fi myspreadshop.fr myspreadshop.ie myspreadshop.it
         myspreadshop.net myspreadshop.nl myspreadshop.no myspreadshop.pl myspreadshop.se mysynology.net mytabit.co.il
         mytabit.com mythex.app mytis.ru mytuleap.com myvnc.com mywire.org myxclade.com na4u.ru nalchik.ru nalchik.su
-        namaste.jp name.pm navoi.su neat-url.com needle.run nerdpol.ovh net-freaks.com net.eu.org net.ru netgamers.jp
-        netlib.re netlify.app nett.to newzealandnorth-01.azurewebsites.net nflfan.org nfshost.com ng.eu.org ngo.ng
-        ngo.us ngrok-free.app ngrok-free.dev ngrok.app ngrok.dev ngrok.io ngrok.pizza ngrok.pro nh-serv.co.uk
-        nhlfan.net nikita.jp nimsite.uk ninjaneer-sites.com nippy.site njs.jelastic.vps-host.net
+        namaste.jp name.pm nanou.page navoi.su neat-url.com needle.run nerdpol.ovh net-freaks.com net.eu.org net.ru
+        netgamers.jp netlib.re netlify.app nett.to newzealandnorth-01.azurewebsites.net nflfan.org nfshost.com
+        ng.eu.org ngo.ng ngo.us ngrok-free.app ngrok-free.dev ngrok.app ngrok.dev ngrok.io ngrok.pizza ngrok.pro
+        nh-serv.co.uk nhlfan.net nikita.jp nimsite.uk ninjaneer-sites.com nippy.site njs.jelastic.vps-host.net
         nl-ams-1.baremetal.scw.cloud nl.eu.org no-ip.biz no-ip.ca no-ip.co.uk no-ip.info no-ip.net no-ip.org no.eu.org
         nobushi.jp nodes.k8s.fr-par.scw.cloud nodes.k8s.nl-ams.scw.cloud nodes.k8s.pl-waw.scw.cloud nog.community
         noho.st nohost.me noip.me noip.us noop.app noor.jp nordeste-idc.saveincloud.net north-kazakhstan.su
@@ -1251,27 +1252,27 @@ internal static class PublicSuffixRules
         podzone.org point2this.com pointto.us poivron.org pokrovsk.su polandcentral-01.azurewebsites.net polyspace.com
         poniatowa.pl port-angeles.wa.us port-ludlow.wa.us port-orchard.wa.us port-townsend.wa.us port.fr
         postman-echo.com potager.org poulsbo.wa.us poznan.pl pp.ru pp.ua pplx.app pr.leg.br prequalifyme.today
-        preview.csb.app preview.emergentagent.com preview.site prg1-zerops.zone primetel.cloud priv.at
-        priv.instances.scw.cloud privatizehealthinsurance.net pro.typeform.com prod.enter.pro prod.page project.space
-        prvcy.page prvw.eu pstmn.io pt.eu.org pub.atoms.world pub.instances.scw.cloud public-inquiry.uk pubtls.org
-        punyu.jp pupu.jp pussycat.jp puter.app puter.site puter.work pvf.cc pya.jp pyatigorsk.ru pymaia.app pymnt.uk
-        pythonanywhere.com qa2.com qatarcentral-01.azurewebsites.net qbuser.com qcx.io qoto.io qualifioapp.com
-        quicksytes.com quizzes.cx qzz.io r.cdn77.net r2.dev rackmaze.com rackmaze.net radio.am radio.fm
-        raffleentry.org.uk rag-cloud-ch.hosteur.com rag-cloud.hosteur.com raindrop.jp ras.ru ravendb.cloud
-        ravendb.community ravendb.run ravpage.co.il rdb.fr-par.scw.cloud rdb.nl-ams.scw.cloud rdb.pl-waw.scw.cloud
-        rdy.jp read-books.org readmyblog.org readthedocs-hosted.com readthedocs.io readymade.jp realm.cz
-        realtime.supabase.co redirectme.net redmond.wa.us reg.dk relay.evervault.app relay.evervault.dev
-        reliantlabs.dev reliantpreview.dev relumesite.ai remotewd.com renton.wa.us repl.co repl.run replit.app
-        researched.cx reservd.com reservd.dev.thingdust.io reservd.disrec.thingdust.io reservd.testing.thingdust.io
-        reserve-online.net resindevice.io resolve.bar retool.app rgr.jp rhcloud.com ric.jelastic.vps-host.net
-        rice-labs.com rj.leg.br rma.objectstorage.ch rn.leg.br ro.eu.org ro.leg.br rocketpreview.app rocky.page
-        routingthecloud.com routingthecloud.net routingthecloud.org roxa.org royal-commission.uk rr.leg.br rs.ba
-        rs.leg.br rs.webaccel.jp rsc.cdn77.org rsc.contentproxy9.cz rt.ht ru.com ru.eu.org ru.net rub.de
-        ruhr-uni-bochum.de rulez.jp runable.site runable.tech runcontainers.dev runs.onstackit.cloud rwx.run
-        ryd.wafaicloud.com s3-1.amazonaws.com s3-accesspoint-fips.ca-central-1.amazonaws.com
-        s3-accesspoint-fips.ca-west-1.amazonaws.com s3-accesspoint-fips.dualstack.ca-central-1.amazonaws.com
-        s3-accesspoint-fips.dualstack.ca-west-1.amazonaws.com s3-accesspoint-fips.dualstack.us-east-1.amazonaws.com
-        s3-accesspoint-fips.dualstack.us-east-2.amazonaws.com
+        preview.csb.app preview.emergentagent.com preview.site preview.vekrunapp.com prg1-zerops.zone primetel.cloud
+        priv.at priv.instances.scw.cloud privatizehealthinsurance.net pro.typeform.com prod.enter.pro prod.page
+        production.weweb.app project.space prvcy.page prvw.eu pstmn.io pt.eu.org pub.atoms.world
+        pub.instances.scw.cloud public-inquiry.uk pubtls.org punyu.jp pupu.jp pussycat.jp puter.app puter.site
+        puter.work pvf.cc pya.jp pyatigorsk.ru pymaia.app pymnt.uk pythonanywhere.com qa2.com
+        qatarcentral-01.azurewebsites.net qbuser.com qcx.io qoto.io qualifioapp.com quicksytes.com quizzes.cx qzz.io
+        r.cdn77.net r2.dev rackmaze.com rackmaze.net radio.am radio.fm raffleentry.org.uk rag-cloud-ch.hosteur.com
+        rag-cloud.hosteur.com raindrop.jp ras.ru ravendb.cloud ravendb.community ravendb.run ravpage.co.il
+        rdb.fr-par.scw.cloud rdb.nl-ams.scw.cloud rdb.pl-waw.scw.cloud rdy.jp read-books.org readmyblog.org
+        readthedocs-hosted.com readthedocs.io readymade.jp realm.cz realtime.supabase.co redirectme.net redmond.wa.us
+        reg.dk relay.evervault.app relay.evervault.dev reliantlabs.dev reliantpreview.dev relumesite.ai remotewd.com
+        renton.wa.us repl.co repl.run replit.app researched.cx reservd.com reservd.dev.thingdust.io
+        reservd.disrec.thingdust.io reservd.testing.thingdust.io reserve-online.net resindevice.io resolve.bar
+        retool.app rgr.jp rhcloud.com ric.jelastic.vps-host.net rice-labs.com rj.leg.br rma.objectstorage.ch rn.leg.br
+        ro.eu.org ro.leg.br rocketpreview.app rocky.page routingthecloud.com routingthecloud.net routingthecloud.org
+        roxa.org royal-commission.uk rr.leg.br rs.ba rs.leg.br rs.webaccel.jp rsc.cdn77.org rsc.contentproxy9.cz rt.ht
+        ru.com ru.eu.org ru.net rub.de ruhr-uni-bochum.de rulez.jp runable.site runable.tech runcontainers.dev
+        runs.onstackit.cloud rwx.run ryd.wafaicloud.com s3-1.amazonaws.com
+        s3-accesspoint-fips.ca-central-1.amazonaws.com s3-accesspoint-fips.ca-west-1.amazonaws.com
+        s3-accesspoint-fips.dualstack.ca-central-1.amazonaws.com s3-accesspoint-fips.dualstack.ca-west-1.amazonaws.com
+        s3-accesspoint-fips.dualstack.us-east-1.amazonaws.com s3-accesspoint-fips.dualstack.us-east-2.amazonaws.com
         s3-accesspoint-fips.dualstack.us-gov-east-1.amazonaws.com
         s3-accesspoint-fips.dualstack.us-gov-west-1.amazonaws.com
         s3-accesspoint-fips.dualstack.us-west-1.amazonaws.com s3-accesspoint-fips.dualstack.us-west-2.amazonaws.com
@@ -1428,7 +1429,7 @@ internal static class PublicSuffixRules
         shopware.store si.eu.org sieradz.pl siiites.com silverdale.wa.us simple-url.com simplesite.com
         simplesite.com.br simplesite.gr simplesite.pl sinaapp.com site.hosting-cluster.nl site.rb-hosting.io
         site.tb-hosting.com site.transip.me site.webhosting.be siteleaf.net sites.aspirethemes.com
-        sites.reliantlabs.dev sk.eu.org skierniewice.pl skr.jp sliplane.app sm.run small-web.org
+        sites.reliantlabs.dev sk.eu.org skierniewice.pl skr.jp skyscribe.site sliplane.app sm.run small-web.org
         smartlabeling.scw.cloud smushcdn.com sn.mynetname.net soc.srcf.net sochi.su softr.app sol.site solidres.page
         sopot.pl soundcast.me sourcecraft.site southafricanorth-01.azurewebsites.net
         southafricawest-01.azurewebsites.net southcentralus-01.azurewebsites.net southcentralus2-01.azurewebsites.net
@@ -1437,30 +1438,31 @@ internal static class PublicSuffixRules
         spdns.org spheron.live sphinx.mythic-beasts.com sprites.app spryt.net square.site square7.ch square7.de
         square7.net squares.net srht.site srv.us srvdns.de sryze.cc ssl.origin.cdn77-secure.org staba.jp
         stackhero-network.com stackit.gg stackit.rocks stackit.run stackit.zone stage.nodeart.io staging.expo.app
-        staging.wordsmithmcpcontent.com static-access.net static.hf.space static.observableusercontent.com
-        statichost.page staticrun.app storage.supabase.co storage.yandexcloud.net store.cv store.dk storebase.store
-        strapiapp.com streak-link.com streaklinks.com streakusercontent.com streamlit.app streamlitapp.com stripper.jp
-        studio-fips.us-gov-east-1.sagemaker.aws studio-fips.us-gov-west-1.sagemaker.aws
-        studio.af-south-1.sagemaker.aws studio.ap-east-1.sagemaker.aws studio.ap-northeast-1.sagemaker.aws
-        studio.ap-northeast-2.sagemaker.aws studio.ap-northeast-3.sagemaker.aws studio.ap-south-1.sagemaker.aws
-        studio.ap-southeast-1.sagemaker.aws studio.ap-southeast-2.sagemaker.aws studio.ap-southeast-3.sagemaker.aws
-        studio.ca-central-1.sagemaker.aws studio.cn-north-1.sagemaker.com.cn studio.cn-northwest-1.sagemaker.com.cn
-        studio.eu-central-1.sagemaker.aws studio.eu-central-2.sagemaker.aws studio.eu-north-1.sagemaker.aws
-        studio.eu-south-1.sagemaker.aws studio.eu-south-2.sagemaker.aws studio.eu-west-1.sagemaker.aws
-        studio.eu-west-2.sagemaker.aws studio.eu-west-3.sagemaker.aws studio.il-central-1.sagemaker.aws
-        studio.me-central-1.sagemaker.aws studio.me-south-1.sagemaker.aws studio.sa-east-1.sagemaker.aws
-        studio.us-east-1.sagemaker.aws studio.us-east-2.sagemaker.aws studio.us-gov-east-1.sagemaker.aws
-        studio.us-gov-west-1.sagemaker.aws studio.us-west-1.sagemaker.aws studio.us-west-2.sagemaker.aws
-        stuff-4-sale.org stuff-4-sale.us stufftoread.com sub.jp subsc-pay.com subsc-pay.net subscribepage.io
-        sumomo.ne.jp sunnyday.jp supabase.co supabase.in supabase.net supersale.jp support.site surge.sh surveys.so
-        svn-repos.de swedencentral-01.azurewebsites.net swedensouth-01.azurewebsites.net sweetpepper.org swidnik.pl
-        switzerlandnorth-01.azurewebsites.net switzerlandwest-01.azurewebsites.net syncloud.it synology.me sytes.net
-        t3.storage.dev t3.storageapi.dev tabitorder.co.il taifun-dns.de taiwannorth-01.azurewebsites.net
-        taiwannorthwest-01.azurewebsites.net tank.jp tashkent.su taveusercontent.com tche.br tcp4.me teaches-yoga.com
-        tech.orange telebit.app telebit.io teleport.sh temp-dns.com tempurl.host termez.su terramind.io test-iserv.de
-        tests.cx theshop.jp theworkpc.com thick.jp thingdustdata.com threadedstack.dev thruhere.net tickets.io
-        tlon.network tmp.now tn.oxa.cloud tnas.online to.leg.br togliatti.su tonkotsu.jp toolforge.org topaz.ne.jp
-        torproject.net torun.pl townnews-staging.com tr.eu.org traeumtgerade.de trafficmanager.net trafficplex.cloud
+        staging.weweb.app staging.wordsmithmcpcontent.com static-access.net static.hf.space
+        static.observableusercontent.com statichost.page staticrun.app storage.supabase.co storage.yandexcloud.net
+        store.cv store.dk storebase.store strapiapp.com streak-link.com streaklinks.com streakusercontent.com
+        streamlit.app streamlitapp.com stripper.jp studio-fips.us-gov-east-1.sagemaker.aws
+        studio-fips.us-gov-west-1.sagemaker.aws studio.af-south-1.sagemaker.aws studio.ap-east-1.sagemaker.aws
+        studio.ap-northeast-1.sagemaker.aws studio.ap-northeast-2.sagemaker.aws studio.ap-northeast-3.sagemaker.aws
+        studio.ap-south-1.sagemaker.aws studio.ap-southeast-1.sagemaker.aws studio.ap-southeast-2.sagemaker.aws
+        studio.ap-southeast-3.sagemaker.aws studio.ca-central-1.sagemaker.aws studio.cn-north-1.sagemaker.com.cn
+        studio.cn-northwest-1.sagemaker.com.cn studio.eu-central-1.sagemaker.aws studio.eu-central-2.sagemaker.aws
+        studio.eu-north-1.sagemaker.aws studio.eu-south-1.sagemaker.aws studio.eu-south-2.sagemaker.aws
+        studio.eu-west-1.sagemaker.aws studio.eu-west-2.sagemaker.aws studio.eu-west-3.sagemaker.aws
+        studio.il-central-1.sagemaker.aws studio.me-central-1.sagemaker.aws studio.me-south-1.sagemaker.aws
+        studio.sa-east-1.sagemaker.aws studio.us-east-1.sagemaker.aws studio.us-east-2.sagemaker.aws
+        studio.us-gov-east-1.sagemaker.aws studio.us-gov-west-1.sagemaker.aws studio.us-west-1.sagemaker.aws
+        studio.us-west-2.sagemaker.aws stuff-4-sale.org stuff-4-sale.us stufftoread.com sub.jp subsc-pay.com
+        subsc-pay.net subscribepage.io suddn.page sumomo.ne.jp sunnyday.jp supabase.co supabase.in supabase.net
+        supersale.jp support.site surge.sh surveys.so svn-repos.de swedencentral-01.azurewebsites.net
+        swedensouth-01.azurewebsites.net sweetpepper.org swidnik.pl switzerlandnorth-01.azurewebsites.net
+        switzerlandwest-01.azurewebsites.net syncloud.it synology.me sytes.net t3.storage.dev t3.storageapi.dev
+        tabitorder.co.il taifun-dns.de taiwannorth-01.azurewebsites.net taiwannorthwest-01.azurewebsites.net tank.jp
+        tashkent.su taveusercontent.com tche.br tcp4.me teaches-yoga.com tech.orange telebit.app telebit.io
+        teleport.sh temp-dns.com tempurl.host termez.su terramind.io test-iserv.de tests.cx theshop.jp theworkpc.com
+        thick.jp thingdustdata.com threadedstack.dev thruhere.net tickets.io tlon.network tmp.now tn.oxa.cloud
+        tnas.online to.leg.br togliatti.su tonkotsu.jp toolforge.org topaz.ne.jp torproject.net torun.pl
+        townnews-staging.com tr.eu.org traeumtgerade.de trafficmanager.net trafficplex.cloud
         transfer-webapp-fips.us-gov-east-1.on.aws transfer-webapp-fips.us-gov-west-1.on.aws
         transfer-webapp.af-south-1.on.aws transfer-webapp.ap-east-1.on.aws transfer-webapp.ap-east-2.on.aws
         transfer-webapp.ap-northeast-1.on.aws transfer-webapp.ap-northeast-2.on.aws

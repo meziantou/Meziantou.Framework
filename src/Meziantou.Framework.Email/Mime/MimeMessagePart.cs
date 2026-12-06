@@ -23,9 +23,26 @@ public sealed class MimeMessagePart : MimeEntity
 
     internal override void WriteTo(Stream stream)
     {
-        // The message is written as it is: a transfer encoding of the original part does not apply to it anymore
-        Headers.RemoveAll("Content-Transfer-Encoding");
+        var encoding = Headers["Content-Transfer-Encoding"]?.Trim().ToLowerInvariant();
+        if (encoding is not ("base64" or "quoted-printable"))
+        {
+            // The message is written as it is: another transfer encoding of the original part does not apply to it
+            Headers.RemoveAll("Content-Transfer-Encoding");
+            Internals.MimeWriter.WriteHeaders(stream, Headers);
+            Message.WriteTo(stream);
+            return;
+        }
+
+        // A message read encoded is written in base64: its decoded lines can be the delimiters of an enclosing multipart, which
+        // quoted-printable writes as they are. Base64 cannot contain a delimiter, and keeps the line breaks of the message.
+        if (encoding is not "base64")
+        {
+            Headers.Set("Content-Transfer-Encoding", MimeHeader.CreateRaw("Content-Transfer-Encoding", "base64"));
+        }
+
+        using var buffer = new MemoryStream();
+        Message.WriteTo(buffer);
         Internals.MimeWriter.WriteHeaders(stream, Headers);
-        Message.WriteTo(stream);
+        stream.Write(Internals.MimeEncoding.EncodeBase64(buffer.GetBuffer().AsSpan(0, (int)buffer.Length)));
     }
 }

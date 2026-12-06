@@ -128,6 +128,27 @@ public sealed class MimeMessageTests
     }
 
     [Theory]
+    [InlineData("base64", "\r\n")]
+    [InlineData("base64", "\n")]
+    [InlineData("quoted-printable", "\r\n")]
+    [InlineData("quoted-printable", "\n")]
+    public void WriteTo_EncodedEmbeddedMessage_KeepsTheEnclosingDelimiters(string encoding, string lineBreak)
+    {
+        // The decoded message contains a line that is the delimiter of the enclosing multipart
+        var embedded = string.Join(lineBreak, "Subject: inner", "", "--b", "Content-Type: text/plain", "", "hidden", "");
+        var encoded = encoding is "base64" ? Encoding.ASCII.GetString(MimeEncoding.EncodeBase64(Encoding.ASCII.GetBytes(embedded))) : embedded.Replace("--b", "=2D-b", StringComparison.Ordinal);
+        var bytes = Encoding.ASCII.GetBytes($"Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: {encoding}\r\n\r\n{encoded}\r\n--b--\r\n");
+
+        var read = MimeMessage.Load(MimeMessage.Load(bytes).ToByteArray());
+
+        Assert.Null(read.TextBody);
+        var part = Assert.IsType<MimeMessagePart>(Assert.Single(Assert.IsType<MimeMultipart>(read.Body).Parts));
+        Assert.Equal("base64", part.Headers["Content-Transfer-Encoding"]);
+        Assert.Equal("inner", part.Message.Subject);
+        Assert.Equal(Encoding.ASCII.GetBytes(string.Join(lineBreak, "--b", "Content-Type: text/plain", "", "hidden", "")), Assert.IsType<MimePart>(part.Message.Body).GetContent());
+    }
+
+    [Theory]
     [InlineData("=?UTF-8?B?w4lsb2RpZQ==?=", "Élodie")]
     [InlineData("=?iso-8859-1?q?Andr=E9?= =?utf-8?q?_J=C3=BCrgen?=", "André Jürgen")]
     [InlineData("a =?utf-8?q?b?= c", "a b c")]

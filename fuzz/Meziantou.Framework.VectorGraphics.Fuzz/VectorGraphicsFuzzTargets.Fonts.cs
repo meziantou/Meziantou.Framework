@@ -50,6 +50,39 @@ public static partial class VectorGraphicsFuzzTargets
     }
 
     /// <summary>
+    /// The SVG renderer compresses the tables of a WOFF2 file stored uncompressed before it embeds the file
+    /// (<see cref="Woff2Recompression"/>): the result is a smaller WOFF2 file, and when the input is a font, the result
+    /// is the same font. Any other input is left as it is.
+    /// </summary>
+    private static void Woff2RecompressionTarget(ReadOnlySpan<byte> data)
+    {
+        if (OperatingSystem.IsBrowser())
+            return;
+
+        var result = Woff2Recompression.TryCompress(data);
+        if (result is null)
+            return;
+
+        FuzzAssert.True(result.Length < data.Length, $"The compressed file has {result.Length} bytes, the input {data.Length}");
+        FuzzAssert.True(result.AsSpan(0, 4).SequenceEqual("wOF2"u8), "The compressed file is not a WOFF2 file");
+        FuzzAssert.Equal(result.Length, (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(result.AsSpan(8)), "The length of the header is not the length of the file");
+
+        byte[] expected;
+        try
+        {
+            expected = FontLoader.Load(data, Woff2Environment)[0].Data.Bytes.ToArray();
+        }
+        catch (FontException)
+        {
+            return;
+        }
+
+        FuzzAssert.True(expected.AsSpan().SequenceEqual(FontLoader.Load(result, Woff2Environment)[0].Data.Bytes.Span), "The compressed file is not the same font");
+    }
+
+    private static readonly PooledFontEnvironment Woff2Environment = new(FontResourceLimits.Default, 64 * 1024 * 1024);
+
+    /// <summary>
     /// The input is a byte of options (bold, italic, embedded fonts, size), the family of the text up to a NUL byte, and the
     /// text. The fonts resolve the family to a face of the collection, the faces of the other families follow it once each,
     /// and a family the collection does not have resolves to the default one. The width of a text is the sum of the widths

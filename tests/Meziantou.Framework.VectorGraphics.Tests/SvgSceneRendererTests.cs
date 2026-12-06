@@ -1558,6 +1558,30 @@ public sealed class SvgSceneRendererTests
     }
 
     [Fact]
+    public void EmbeddedWoff2FontsWithStoredTablesAreCompressed()
+    {
+        // The bundled fonts are WOFF2 files whose Brotli stream is stored uncompressed: the SVG embeds them compressed
+        var path = Path.Combine(AppContext.BaseDirectory, "TestData", "LiberationSans-Regular.woff2");
+        var file = File.ReadAllBytes(path);
+        var face = SceneFontFace.Load(file)[0];
+        var embedded = face.GetEmbeddedData();
+        Assert.True(embedded.Length < file.Length * 3 / 4, $"The embedded file has {embedded.Length} bytes, the file {file.Length}");
+
+        var environment = new Meziantou.Framework.Fonts.PooledFontEnvironment(Meziantou.Framework.Fonts.FontResourceLimits.Default, 64 * 1024 * 1024);
+        var expected = Meziantou.Framework.Fonts.FontLoader.Load(file, environment)[0].Data.Bytes.ToArray();
+        var actual = Meziantou.Framework.Fonts.FontLoader.Load(embedded.Span, environment)[0].Data.Bytes.ToArray();
+        Assert.Equal(expected, actual);
+
+        // A WOFF2 file that is compressed already, and a font of another format, are embedded as they are
+        var compressed = embedded.ToArray();
+        Assert.True(SceneFontFace.Load(compressed)[0].GetEmbeddedData().Span.SequenceEqual(compressed));
+        var ttf = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "NotoSansThai-Regular.ttf"));
+        Assert.True(SceneFontFace.Load(ttf)[0].GetEmbeddedData().Span.SequenceEqual(ttf));
+        Assert.Null(Woff2Recompression.TryCompress(ttf));
+        Assert.Null(Woff2Recompression.TryCompress(file.AsSpan(0, file.Length / 2)));
+    }
+
+    [Fact]
     public void SceneFonts()
     {
         #region VectorGraphics_SceneFonts

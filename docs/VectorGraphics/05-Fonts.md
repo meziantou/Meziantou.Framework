@@ -77,7 +77,9 @@ family does not have in the same fonts. It does not embed the fonts by default: 
 instance through the `@font-face` rules of the page. Set
 [SvgRenderOptions.EmbedFonts](cref:Meziantou.Framework.VectorGraphics.SvgRenderOptions.EmbedFonts) to embed the faces
 that draw a character of a text, whole, as `@font-face` rules. Prefer WOFF2 files: they are the smallest. The faces of
-font collections (`.ttc`, `.otc`) are not embedded.
+font collections (`.ttc`, `.otc`) are not embedded. The fonts the libraries bundle are WOFF2 files whose tables are
+stored uncompressed, so that they load on the browser: the SVG embeds them with their tables compressed with Brotli,
+except on the browser, which has no Brotli encoder.
 
 ## PDF
 

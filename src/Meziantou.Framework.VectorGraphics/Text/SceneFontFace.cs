@@ -62,6 +62,28 @@ public sealed class SceneFontFace
     /// <summary>Gets the face, read by the font engine of <c>Meziantou.Framework.Fonts</c>.</summary>
     internal FontFace Face { get; }
 
+    // The file the SVG renderer embeds, computed on first use: empty when it is the file itself
+    private byte[]? _embeddedData;
+
+    /// <summary>
+    /// Gets the bytes of the file to embed in a document: the file itself, except for a WOFF2 file whose tables are
+    /// stored uncompressed, such as the bundled fonts, whose tables are compressed with Brotli when the platform has it.
+    /// </summary>
+    internal ReadOnlyMemory<byte> GetEmbeddedData()
+    {
+        if (OperatingSystem.IsBrowser())
+            return Data;
+
+        var data = Volatile.Read(ref _embeddedData);
+        if (data is null)
+        {
+            data = Woff2Recompression.TryCompress(Data.Span) ?? [];
+            data = Interlocked.CompareExchange(ref _embeddedData, data, comparand: null) ?? data;
+        }
+
+        return data.Length == 0 ? Data : data;
+    }
+
     /// <summary>Loads every face of a font file.</summary>
     /// <param name="data">The bytes of the file. They are copied.</param>
     /// <returns>The faces of the file: one for a font, one per font of a collection.</returns>

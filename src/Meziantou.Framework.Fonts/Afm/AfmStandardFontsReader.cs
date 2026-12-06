@@ -4,7 +4,7 @@ using System.Text;
 namespace Meziantou.Framework.Fonts;
 
 /// <summary>
-/// Reads the metrics of a standard font from <c>Afm/StandardFonts.bin</c>, which
+/// Reads the metrics of a standard font from <see cref="Data"/>, a byte literal of <c>AfmStandardFontsReader.g.cs</c>, which
 /// <c>tools/Meziantou.Framework.Fonts.StandardFonts.Generator</c> writes from the AFM files of <c>Afm/StandardFonts</c>.
 /// </summary>
 /// <remarks>
@@ -14,7 +14,7 @@ namespace Meziantou.Framework.Fonts;
 /// none, 1 for an integer that follows (signed), 2 for an IEEE 754 double that follows (8 bytes, little endian).
 /// </para>
 /// <para>
-/// The file is a notice (string), the length of the block of names, the number of fonts and the length of the block of
+/// The data is a notice (string), the length of the block of names, the number of fonts and the length of the block of
 /// each font, then the blocks. The block of names has the number of names and the names (strings), sorted ordinally: the
 /// glyph names of every font are indexes in this list. The block of a font, in the order of
 /// <see cref="AfmFontMetrics.StandardFontNames"/>, has: the font name and the format version (strings); the full name,
@@ -34,22 +34,23 @@ namespace Meziantou.Framework.Fonts;
 /// reading it needs.
 /// </para>
 /// </remarks>
-internal static class AfmStandardFontsReader
+internal static partial class AfmStandardFontsReader
 {
-    public static AfmFontMetrics Read(Stream stream, int index)
+    public static AfmFontMetrics Read(int index)
     {
-        // The header is read from the stream, then the names and the block of the font only
-        SkipBytes(stream, ReadUInt(stream)); // The notice
-        var namesLength = ReadUInt(stream);
-        var fontCount = ReadUInt(stream);
+        // The header, then the names and the block of the font only
+        var reader = new SpanReader(Data);
+        reader.Skip(reader.ReadUInt()); // The notice
+        var namesLength = reader.ReadUInt();
+        var fontCount = reader.ReadUInt();
         if ((uint)index >= (uint)fontCount)
-            throw new InvalidOperationException("The resource of the standard fonts has no font " + index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            throw new InvalidOperationException("The standard fonts have no font " + index.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
         var fontOffset = namesLength;
         var fontLength = 0;
         for (var i = 0; i < fontCount; i++)
         {
-            var length = ReadUInt(stream);
+            var length = reader.ReadUInt();
             if (i < index)
             {
                 fontOffset += length;
@@ -60,35 +61,9 @@ internal static class AfmStandardFontsReader
             }
         }
 
-        var names = ReadBytes(stream, namesLength);
-        SkipBytes(stream, fontOffset - namesLength);
-        var font = ReadBytes(stream, fontLength);
-        return new FontReader(names, font).Read();
+        var blocks = Data[(Data.Length - reader.Remaining)..];
+        return new FontReader(blocks[..namesLength], blocks.Slice(fontOffset, fontLength)).Read();
     }
-
-    private static int ReadUInt(Stream stream)
-    {
-        var result = 0u;
-        for (var shift = 0; ; shift += 7)
-        {
-            var value = stream.ReadByte();
-            if (value < 0)
-                throw new EndOfStreamException();
-
-            result |= (uint)(value & 0x7F) << shift;
-            if (value < 0x80)
-                return checked((int)result);
-        }
-    }
-
-    private static byte[] ReadBytes(Stream stream, int length)
-    {
-        var result = new byte[length];
-        stream.ReadExactly(result);
-        return result;
-    }
-
-    private static void SkipBytes(Stream stream, int length) => stream.Seek(length, SeekOrigin.Current);
 
     private readonly ref struct FontReader
     {
@@ -97,7 +72,7 @@ internal static class AfmStandardFontsReader
         private readonly string?[] _nameCache;
         private readonly ReadOnlySpan<byte> _data;
 
-        public FontReader(byte[] names, byte[] font)
+        public FontReader(ReadOnlySpan<byte> names, ReadOnlySpan<byte> font)
         {
             // The offset of each name in the block of names; a name becomes a string the first time the font uses it,
             // and the characters, the ligatures and the kerning pairs of the font share that string.

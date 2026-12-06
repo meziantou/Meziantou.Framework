@@ -13,7 +13,7 @@ namespace Meziantou.Framework.Fonts.StandardFonts.Generator;
 internal static class StandardFontsEncoder
 {
     // The license of the AFM files requires their modifications to be noted in the modified files (see MustRead.html)
-    private const string Notice =
+    public const string Notice =
         "The metrics of the 14 AFM files of Core14_AFMs.zip (Adobe Systems), modified: converted from text into this binary " +
         "form by tools/Meziantou.Framework.Fonts.StandardFonts.Generator of Meziantou.Framework, with their values, comments " +
         "and copyright notices unchanged. The AFM files and MustRead.html, which states the terms of their use, are in " +

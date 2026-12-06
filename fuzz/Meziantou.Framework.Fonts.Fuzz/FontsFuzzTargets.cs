@@ -199,7 +199,7 @@ public static class FontsFuzzTargets
     {
         // The smallest resources of the library, as the build compresses them
         var assembly = typeof(AfmFontMetrics).Assembly;
-        foreach (var name in (string[])["Meziantou.Framework.Fonts.Afm.StandardFonts.bin", "Meziantou.Framework.Fonts.Type1.zapfdingbats.txt"])
+        foreach (var name in (string[])["Meziantou.Framework.Fonts.Type1.zapfdingbats.txt", "Meziantou.Framework.Fonts.Type1.glyphlist.txt"])
         {
             using var stream = assembly.GetManifestResourceStream(name) ?? throw new InvalidOperationException($"The resource '{name}' is missing.");
             using var memoryStream = new MemoryStream();

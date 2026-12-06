@@ -45,8 +45,7 @@ public sealed partial class AfmFontMetrics
         var metrics = Volatile.Read(ref StandardFonts[index]);
         if (metrics is null)
         {
-            using var stream = CompressedResource.Open(typeof(AfmFontMetrics).Assembly, "Meziantou.Framework.Fonts.Afm.StandardFonts.bin");
-            metrics = AfmStandardFontsReader.Read(stream, index);
+            metrics = AfmStandardFontsReader.Read(index);
             metrics = Interlocked.CompareExchange(ref StandardFonts[index], metrics, comparand: null) ?? metrics;
         }
 

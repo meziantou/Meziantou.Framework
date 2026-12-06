@@ -247,12 +247,15 @@ reads the text, `AfmFontMetrics` indexes the characters and the kerning pairs.
 - **Standard fonts.** `Afm/StandardFonts` holds the 14 AFM files of `Core14_AFMs.zip` as Adobe published them (CRLF line
   endings, see `THIRD-PARTY-NOTICES.md`) and `MustRead.html`, which their license requires next to them. It is the only
   copy of these files in the repository; never modify them. They are not embedded:
-  `tools/Meziantou.Framework.Fonts.StandardFonts.Generator` encodes their metrics into `Afm/StandardFonts.bin` (the
-  layout is in the remarks of `AfmStandardFontsReader`: a shared table of glyph names, the values of the characters in
-  columns, the kerning pairs in runs of the same first character; 109 KB, 29 KB deflated, instead of 642 KB of text and
-  125 KB deflated), which starts with a notice of the modification, as the license requires. `StandardFonts.bin`
-  (deflated by the build) and `MustRead.html` are the embedded resources (`Meziantou.Framework.Fonts.Afm.<file>`).
-  Run the generator after changing the format or the files; it fails on a font that uses what the layout cannot encode.
+  `tools/Meziantou.Framework.Fonts.StandardFonts.Generator` encodes their metrics into the byte literal of
+  `Afm/AfmStandardFontsReader.g.cs` (the layout is in the remarks of `AfmStandardFontsReader`: a shared table of glyph
+  names, the values of the characters in columns, the kerning pairs in runs of the same first character; 109 KB instead
+  of 642 KB of text), which starts with a notice of the modification, as the license requires. The literal is read in
+  place, with no decompression and no copy, and the trimmer removes it when nothing reads the standard fonts; the package
+  and the Blazor download compress it with the rest of the assembly. `MustRead.html` is an embedded resource
+  (`Meziantou.Framework.Fonts.Afm.MustRead.html`). Run the generator after changing the format or the files; it fails on
+  a font that uses what the layout cannot encode. The library must compile to run it: replace the generated file, never
+  delete it.
   `GetStandardFont` decodes a font once and shares the metrics.
 - Tests: `FontTests` (literals of the specification, and the standard fonts: the test project embeds the AFM files and
   `TheStandardFontsHaveTheMetricsOfTheirAfmFiles` compares every public property of the decoded metrics with the parsed

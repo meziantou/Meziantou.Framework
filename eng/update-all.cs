@@ -322,16 +322,16 @@ void RunDeleteStaleRefFilesStep(FullPath rootPath)
     }
 }
 
-// Checks that the rules embedded in Meziantou.Framework.Uri are generated from the public suffix list shared with
-// Meziantou.Framework.WebPlatform. Regenerating them needs the network and bumps the package version, so this step only checks.
+// Checks that the rules embedded in Meziantou.Framework.Uri and Meziantou.Framework.WebPlatform are generated from the public
+// suffix list they share. Regenerating them needs the network and bumps the package version, so this step only checks.
 async Task RunValidatePublicSuffixListStep(FullPath rootPath)
 {
     var generator = (await toolsTask).Commands[publicSuffixGeneratorProject];
     var exitCode = RunProcessAndReturnExitCode(rootPath, generator.FileName, [.. generator.Arguments, "--check"]);
     if (exitCode is not 0)
     {
-        Console.WriteLine("ERROR: The public suffix list of Meziantou.Framework.Uri is out of date. Run 'dotnet run --project tools/Meziantou.Framework.Uri.PublicSuffix.Generator'");
-        updatedFiles.Enqueue("src/Meziantou.Framework.Uri/PublicSuffix/PublicSuffixList.g.cs");
+        Console.WriteLine("ERROR: The public suffix list of Meziantou.Framework.Uri or Meziantou.Framework.WebPlatform is out of date. Run 'dotnet run --project tools/Meziantou.Framework.Uri.PublicSuffix.Generator'");
+        updatedFiles.Enqueue("common/PublicSuffixRules.g.cs");
     }
 }
 
@@ -529,6 +529,7 @@ void RunUpdateProjectSlnxStep(FullPath rootPath, string outputPath)
         ("Meziantou.Framework.JavaScriptEngine", "Meziantou.Framework.JavaScriptEngine.Data.Generator"),
         ("Meziantou.Framework.Unicode", "Meziantou.Framework.Unicode.Generator"),
         ("Meziantou.Framework.Uri", "Meziantou.Framework.Uri.PublicSuffix.Generator"),
+        ("Meziantou.Framework.WebPlatform", "Meziantou.Framework.Uri.PublicSuffix.Generator"),
         ("Meziantou.Framework.WebPlatform", "Meziantou.Framework.WebPlatform.Analyzers"),
         ("Meziantou.Framework.WebPlatform", "Meziantou.Framework.WebPlatform.ChromiumDiff"),
         ("Meziantou.Framework.WebPlatform", "Meziantou.Framework.WebPlatform.SpecGen"),

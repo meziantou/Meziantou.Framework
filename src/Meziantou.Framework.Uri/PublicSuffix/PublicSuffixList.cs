@@ -9,7 +9,7 @@ namespace Meziantou.Framework;
 /// <remarks>
 /// The list is compiled into the assembly, so no network access is performed. It is refreshed when a new version of the package is released.
 /// </remarks>
-public static partial class PublicSuffixList
+public static class PublicSuffixList
 {
     // A domain name can contain at most 127 labels
     private const int MaxLabelCount = 128;
@@ -21,14 +21,13 @@ public static partial class PublicSuffixList
     private const int MaxLabelLength = 63;
 
     private static readonly IdnMapping IdnMapping = new();
-    private static readonly FrozenDictionary<string, PublicSuffixRuleFlags> Rules = LoadRules();
-    private static readonly FrozenDictionary<string, PublicSuffixRuleFlags>.AlternateLookup<ReadOnlySpan<char>> RulesLookup = Rules.GetAlternateLookup<ReadOnlySpan<char>>();
+    private static readonly FrozenDictionary<string, RuleEntry>.AlternateLookup<ReadOnlySpan<char>> RulesLookup = LoadRules().GetAlternateLookup<ReadOnlySpan<char>>();
 
     /// <summary>The number of rules of the embedded list.</summary>
-    public static int RuleCount => RuleCountValue;
+    public static int RuleCount => PublicSuffixRules.RuleCount;
 
     /// <summary>The date of the version of the embedded list.</summary>
-    public static DateTimeOffset LastUpdated => new(LastUpdatedTicks, TimeSpan.Zero);
+    public static DateTimeOffset LastUpdated => new(PublicSuffixRules.LastUpdatedTicks, TimeSpan.Zero);
 
     /// <summary>
     /// Determines whether the domain is a public suffix, that is whether it matches a rule of the list.
@@ -175,8 +174,10 @@ public static partial class PublicSuffixList
 
         for (var i = 0; i < labelCount; i++)
         {
-            if (!RulesLookup.TryGetValue(ascii.AsSpan(asciiLabelStarts[i]), out var flags))
+            if (!RulesLookup.TryGetValue(ascii.AsSpan(asciiLabelStarts[i]), out var entry))
                 continue;
+
+            var flags = entry.Flags;
 
             var exceptionSource = GetSource(flags, PublicSuffixRuleFlags.IcannException, PublicSuffixRuleFlags.PrivateException, allowIcann, allowPrivate);
             if (exceptionSource is not PublicSuffixRuleSources.None)
@@ -282,13 +283,70 @@ public static partial class PublicSuffixList
     // Non-ASCII characters are validated by the punycode conversion
     private static bool IsValidLabelChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' || !Ascii.IsValid(c);
 
-    // LoadRules is generated: the flags of every suffix are computed by the tool, so each
-    // suffix belongs to exactly one group and can be inserted without merging.
-    private static void AddRules(Dictionary<string, PublicSuffixRuleFlags> entries, string[] suffixes, PublicSuffixRuleFlags flags)
+    private static FrozenDictionary<string, RuleEntry> LoadRules()
     {
-        foreach (var suffix in suffixes)
+        // A suffix can be the target of several rules ("foo" and "*.foo"), so the flags are merged before the entries are created
+        var flagsBySuffix = new Dictionary<string, RuleEntry>(PublicSuffixRules.RuleCount, StringComparer.Ordinal);
+        var entries = new RuleEntry?[(int)PublicSuffixRuleFlags.PrivateException << 1];
+        AddRules(flagsBySuffix, entries, PublicSuffixRules.Icann, PublicSuffixRuleFlags.IcannRule, PublicSuffixRuleFlags.IcannWildcard, PublicSuffixRuleFlags.IcannException);
+        AddRules(flagsBySuffix, entries, PublicSuffixRules.Private, PublicSuffixRuleFlags.PrivateRule, PublicSuffixRuleFlags.PrivateWildcard, PublicSuffixRuleFlags.PrivateException);
+        return flagsBySuffix.ToFrozenDictionary(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Adds the rules of a section of the list, generated in the syntax of the list (<c>*.suffix</c> for a wildcard rule,
+    /// <c>!suffix</c> for an exception rule) and separated by a space or a line break.
+    /// </summary>
+    private static void AddRules(Dictionary<string, RuleEntry> flagsBySuffix, RuleEntry?[] entries, ReadOnlySpan<byte> rules, PublicSuffixRuleFlags ruleFlag, PublicSuffixRuleFlags wildcardFlag, PublicSuffixRuleFlags exceptionFlag)
+    {
+        while (true)
         {
-            entries.Add(suffix, flags);
+            var start = rules.IndexOfAnyExcept((byte)' ', (byte)'\r', (byte)'\n');
+            if (start < 0)
+                return;
+
+            rules = rules[start..];
+            var length = rules.IndexOfAny((byte)' ', (byte)'\r', (byte)'\n');
+            if (length < 0)
+            {
+                length = rules.Length;
+            }
+
+            var rule = rules[..length];
+            rules = rules[length..];
+
+            PublicSuffixRuleFlags flag;
+            if (rule[0] is (byte)'!')
+            {
+                rule = rule[1..];
+                flag = exceptionFlag;
+            }
+            else if (rule.StartsWith("*."u8))
+            {
+                rule = rule[2..];
+                flag = wildcardFlag;
+            }
+            else
+            {
+                flag = ruleFlag;
+            }
+
+            var suffix = Encoding.ASCII.GetString(rule);
+            if (flagsBySuffix.TryGetValue(suffix, out var existing))
+            {
+                flag |= existing.Flags;
+            }
+
+            flagsBySuffix[suffix] = entries[(int)flag] ??= new RuleEntry(flag);
         }
+    }
+
+    /// <summary>
+    /// The flags of a suffix. They are wrapped in a class because the framework ships precompiled code for the dictionaries
+    /// of reference types only: a dictionary of an enum would be compiled at startup, which takes about 10 ms.
+    /// </summary>
+    private sealed class RuleEntry(PublicSuffixRuleFlags flags)
+    {
+        public PublicSuffixRuleFlags Flags { get; } = flags;
     }
 }

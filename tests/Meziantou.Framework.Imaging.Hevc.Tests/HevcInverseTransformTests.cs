@@ -23,6 +23,19 @@ public sealed class HevcInverseTransformTests
         Assert.All(block, value => Assert.Equal(3200, value));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(6)]
+    public void ASizeOutsideTheRangeIsRejected(int log2TrafoSize)
+    {
+        // The vector path has stack buffers for 32 samples: a block of 64x64 samples must not reach it
+        var nTbS = 1 << log2TrafoSize;
+        var block = new int[nTbS * nTbS];
+        block[0] = 100;
+        block[nTbS + 1] = 100;
+        Assert.Throws<ArgumentOutOfRangeException>(() => HevcInverseTransform.Transform(block, log2TrafoSize, trType: 0, new int[2 * nTbS * nTbS]));
+    }
+
     [Fact]
     public void TheSineTransformOfA4x4BlockIsTheOneOfItsMatrix()
     {

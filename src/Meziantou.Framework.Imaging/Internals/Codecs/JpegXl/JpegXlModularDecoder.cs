@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -657,8 +656,10 @@ internal static class JpegXlModularDecoder
         var previousErrors = errors.Previous;
         var currentErrors = errors.Current;
         var currentSubErrors = errors.CurrentSub;
-        Debug.Assert(width >= 3);
-        Debug.Assert(errors.PreviousSub.Length >= width * 4);
+        // The loads of the sub-errors below are not checked: they need the columns 0 to 2 and four values per column
+        if (width < 3 || errors.PreviousSub.Length < width * 4)
+            throw new InvalidOperationException("The row is too narrow for the weighted predictor.");
+
         ref var previousSubErrors = ref unsafe(System.Runtime.InteropServices.MemoryMarshal.GetReference(errors.PreviousSub));
         Vector128<uint> subN;
         Vector128<uint> subNE;

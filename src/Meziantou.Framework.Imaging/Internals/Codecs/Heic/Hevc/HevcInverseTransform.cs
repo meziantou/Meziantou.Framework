@@ -52,6 +52,10 @@ internal static class HevcInverseTransform
     /// <param name="residualShift"><c>bdShift</c> of Equation 8-299, or 0 for the residual samples before that rounding.</param>
     public static void Transform(Span<int> block, int log2TrafoSize, int trType, Span<int> scratch, int rows, int columns, int residualShift)
     {
+        // The vector path reads and writes its stack buffers without bounds checks, sized for 32 samples: the parsers
+        // enforce the range (MaxTbLog2SizeY <= 5), checked here so that a change of a caller cannot corrupt memory
+        ArgumentOutOfRangeException.ThrowIfLessThan(log2TrafoSize, 2);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(log2TrafoSize, 5);
         if (HevcSimd.IsSupported)
         {
             TransformVector(block, log2TrafoSize, trType, scratch, rows, columns, residualShift);
@@ -279,10 +283,8 @@ internal static class HevcInverseTransform
     /// <param name="pairs">A scratch of 16 vectors.</param>
     private static void ColumnTransform(ReadOnlySpan<short> source, int stride, int column, int log2Size, int last, Span<Vector128<int>> sums, Span<Vector128<short>> pairs)
     {
-        // The loops below read sums, pairs and OddWeights without bounds checks
-        Debug.Assert(log2Size is >= 3 and <= 5);
-        Debug.Assert(sums.Length >= 2 << log2Size);
-        Debug.Assert(pairs.Length >= 1 << (log2Size - 1));
+        // The loops below read and write sums, pairs and OddWeights without bounds checks
+        CheckColumnTransformBuffers(log2Size, sums.Length, pairs.Length);
         // The transform of 2 samples: the coefficients 0 and nTbS / 2 of the column (the rows 0 and 16 of transMatrix)
         var half = 1 << (log2Size - 1);
         var (first0, first1) = Vector128.Widen(Vector128.Create(source[column..]));
@@ -337,6 +339,13 @@ internal static class HevcInverseTransform
                 Combine(ref unsafe(Unsafe.Add(ref sum, 2 * (k + 1))), ref unsafe(Unsafe.Add(ref sum, 2 * (n - 2 - k))), low1, high1);
             }
         }
+    }
+
+    // The sizes the unchecked accesses of ColumnTransform and ColumnTransformWide need: 2 * nTbS sums and nTbS / 2 pairs
+    private static void CheckColumnTransformBuffers(int log2Size, int sumCount, int pairCount)
+    {
+        if (log2Size is < 3 or > 5 || sumCount < 2 << log2Size || pairCount < 1 << (log2Size - 1))
+            throw new ArgumentOutOfRangeException(nameof(log2Size), log2Size, "The transform size does not match the buffers of the vector path.");
     }
 
     // The outputs k and n - 1 - k of the transform of n samples: the sum and the difference of the output k of the transform
@@ -476,10 +485,8 @@ internal static class HevcInverseTransform
     /// </summary>
     private static void ColumnTransformWide(ReadOnlySpan<short> source, int stride, int column, int log2Size, int last, Span<Vector256<int>> sums, Span<Vector256<short>> pairs)
     {
-        // The loops below read sums, pairs and OddWeights without bounds checks
-        Debug.Assert(log2Size is >= 3 and <= 5);
-        Debug.Assert(sums.Length >= 2 << log2Size);
-        Debug.Assert(pairs.Length >= 1 << (log2Size - 1));
+        // The loops below read and write sums, pairs and OddWeights without bounds checks
+        CheckColumnTransformBuffers(log2Size, sums.Length, pairs.Length);
         // The transform of 2 samples: the pairs of the coefficients 0 and nTbS / 2 by ( 64, 64 ) and ( 64, -64 )
         var half = 1 << (log2Size - 1);
         var first = Vector256.Create(source[column..]);

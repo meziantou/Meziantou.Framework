@@ -148,7 +148,7 @@ public sealed class FontFuzzTests
     {
         // The AFM files of the 14 standard fonts, mutated byte by byte or line by line (lines removed, repeated, moved,
         // cut, and values replaced by edge cases), so that the mutations reach the sections and the values.
-        // The AFM files of the 14 standard fonts that Meziantou.Framework.Fonts embeds
+        // The AFM files of the 14 standard fonts, whose metrics Meziantou.Framework.Fonts embeds (the project embeds the files)
         var seeds = AfmFontMetrics.StandardFontNames.Select(name => new FuzzSeed("standard-fonts/" + name + ".afm", ReadStandardFontFile(name + ".afm"))).ToList();
         Assert.HasCount(14, seeds);
         var spliceSources = seeds.Select(seed => seed.Data).ToList();
@@ -216,7 +216,7 @@ public sealed class FontFuzzTests
     // Mutates the lines of an AFM file, which the byte mutations rarely keep readable up to the values.
     private static byte[] ReadStandardFontFile(string fileName)
     {
-        using var stream = AfmFontMetrics.OpenStandardFontFile(fileName)!;
+        using var stream = typeof(FontFuzzTests).Assembly.GetManifestResourceStream("StandardFonts/" + fileName) ?? throw new InvalidOperationException("The file " + fileName + " is not embedded");
         using var memory = new MemoryStream();
         stream.CopyTo(memory);
         return memory.ToArray();

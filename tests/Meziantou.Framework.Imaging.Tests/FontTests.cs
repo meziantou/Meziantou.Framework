@@ -3677,9 +3677,10 @@ public sealed class FontTests
     [Fact]
     public void TheAfmFilesOfTheStandardFontsAreRead()
     {
-        // The embedded files are the files of Core14_AFMs.zip, unmodified, with the notice their license requires
+        // The library embeds the metrics of the files of Core14_AFMs.zip in a binary form, with the notice their license
+        // requires; the test project embeds the files themselves (src/Meziantou.Framework.Fonts/Afm/StandardFonts).
         Assert.HasCount(14, AfmFontMetrics.StandardFontNames);
-        using (var notice = AfmFontMetrics.OpenStandardFontFile("MustRead.html"))
+        using (var notice = typeof(AfmFontMetrics).Assembly.GetManifestResourceStream("Meziantou.Framework.Fonts.Afm.MustRead.html"))
         {
             Assert.NotNull(notice);
         }
@@ -3687,13 +3688,7 @@ public sealed class FontTests
         var fonts = new Dictionary<string, AfmFontMetrics>(StringComparer.Ordinal);
         foreach (var name in AfmFontMetrics.StandardFontNames)
         {
-            string text;
-            using (var stream = AfmFontMetrics.OpenStandardFontFile(name + ".afm")!)
-            using (var reader = new StreamReader(stream, Encoding.Latin1))
-            {
-                text = reader.ReadToEnd();
-            }
-
+            var text = Encoding.Latin1.GetString(ReadStandardFontFile(name));
             var metrics = AfmFontMetrics.GetStandardFont(name)!;
             fonts.Add(name, metrics);
             Assert.Same(metrics, AfmFontMetrics.GetStandardFont(name));
@@ -3760,6 +3755,74 @@ public sealed class FontTests
             var line = text.Split("\r\n").SingleOrDefault(line => line.StartsWith(key + " ", StringComparison.Ordinal));
             return line is null ? 0 : int.Parse(line.AsSpan(key.Length + 1), CultureInfo.InvariantCulture);
         }
+    }
+
+    [Fact]
+    public void TheStandardFontsHaveTheMetricsOfTheirAfmFiles()
+    {
+        // The binary form of the library (tools/Meziantou.Framework.Fonts.StandardFonts.Generator) gives every value
+        // that reading the AFM files gives: every public property, compared member by member.
+        foreach (var name in AfmFontMetrics.StandardFontNames)
+        {
+            var expected = AfmFontMetrics.Load(ReadStandardFontFile(name));
+            var actual = AfmFontMetrics.GetStandardFont(name)!;
+            AssertSameValues(expected, actual, name);
+
+            foreach (var character in expected.CharacterMetrics)
+            {
+                Assert.Equal(character.Code, actual.GetCharacter(character.Name!)?.Code);
+                Assert.Equal(expected.GetCharacterByCode(character.Code)?.Name, actual.GetCharacterByCode(character.Code)?.Name);
+                Assert.Equal(expected.GetWidth(character.Name!), actual.GetWidth(character.Name!));
+            }
+
+            foreach (var pair in expected.KerningPairs)
+            {
+                Assert.Equal(expected.GetKerning(pair.First!, pair.Second!), actual.GetKerning(pair.First!, pair.Second!));
+                Assert.Equal(expected.GetKerning(pair.FirstCode ?? -1, pair.SecondCode ?? -1), actual.GetKerning(pair.FirstCode ?? -1, pair.SecondCode ?? -1));
+            }
+        }
+
+        static void AssertSameValues(object? expected, object? actual, string path)
+        {
+            if (expected is null || actual is null)
+            {
+                Assert.True(expected is null && actual is null, path);
+                return;
+            }
+
+            Assert.Equal(expected.GetType().IsValueType, actual.GetType().IsValueType, path);
+            if (expected is string || expected.GetType().IsValueType)
+            {
+                Assert.True(Equals(expected, actual), $"{path}: '{expected}' and '{actual}'");
+            }
+            else if (expected is System.Collections.IEnumerable expectedItems)
+            {
+                var expectedList = expectedItems.Cast<object?>().ToList();
+                var actualList = ((System.Collections.IEnumerable)actual).Cast<object?>().ToList();
+                Assert.HasCount(expectedList.Count, actualList, path);
+                for (var i = 0; i < expectedList.Count; i++)
+                {
+                    AssertSameValues(expectedList[i], actualList[i], path + "[" + i.ToString(CultureInfo.InvariantCulture) + "]");
+                }
+            }
+            else
+            {
+                Assert.Equal(expected.GetType(), actual.GetType(), path);
+                foreach (var property in expected.GetType().GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+                {
+                    AssertSameValues(property.GetValue(expected), property.GetValue(actual), path + "." + property.Name);
+                }
+            }
+        }
+    }
+
+    // The AFM files of the standard fonts, which the test project embeds (see the project file)
+    private static byte[] ReadStandardFontFile(string fontName)
+    {
+        using var stream = typeof(FontTests).Assembly.GetManifestResourceStream("StandardFonts/" + fontName + ".afm") ?? throw new InvalidOperationException("The AFM file of " + fontName + " is not embedded");
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
     }
 
     [Fact]
@@ -4517,6 +4580,41 @@ public sealed class FontTests
     }
 
     [Theory]
+    [InlineData("glyphlist.txt", false)]
+    [InlineData("zapfdingbats.txt", true)]
+    public void AdobeGlyphListHasEveryNameOfItsLists(string fileName, bool zapfDingbats)
+    {
+        // The lists are searched in place (sorted names, not a dictionary): every line of the vendored file, which the
+        // test project embeds, gives its characters
+        using var stream = typeof(FontTests).Assembly.GetManifestResourceStream("GlyphList/" + fileName) ?? throw new InvalidOperationException(fileName + " is not embedded");
+        using var reader = new StreamReader(stream, Encoding.ASCII);
+        var count = 0;
+        while (reader.ReadLine() is { } line)
+        {
+            if (line.Length == 0 || line[0] == '#')
+                continue;
+
+            var parts = line.Split(';');
+            var codePoints = parts[1].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(value => int.Parse(value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)).ToArray();
+            var expected = string.Concat(codePoints.Select(char.ConvertFromUtf32));
+            Assert.Equal(expected, AdobeGlyphList.ToUnicode(parts[0], zapfDingbats), parts[0]);
+            Assert.Same(AdobeGlyphList.ToUnicode(parts[0], zapfDingbats), AdobeGlyphList.ToUnicode(parts[0], zapfDingbats));
+            if (!zapfDingbats)
+            {
+                Assert.Equal(codePoints.Length is 1, AdobeGlyphList.TryGetCodePoint(parts[0], out var codePoint), parts[0]);
+                Assert.Equal(codePoints.Length is 1 ? codePoints[0] : 0, codePoint, parts[0]);
+            }
+
+            count++;
+        }
+
+        Assert.Equal(zapfDingbats ? 201 : 4281, count);
+        Assert.Null(AdobeGlyphList.ToUnicode("zzzzzz", zapfDingbats));
+        Assert.Null(AdobeGlyphList.ToUnicode("A\u00E9", zapfDingbats));
+        Assert.False(AdobeGlyphList.TryGetCodePoint("", out _));
+    }
+
+    [Theory]
     [InlineData("A", 0x41)]
     [InlineData("eacute", 0xE9)]
     [InlineData("uni20AC", 0x20AC)]
@@ -4808,8 +4906,8 @@ public sealed class FontTests
             count++;
         }
 
-        // The 14 standard fonts and the 2 glyph lists
-        Assert.Equal(16, count);
+        // The 2 glyph lists: the metrics of the standard fonts are a byte literal
+        Assert.Equal(2, count);
         Assert.Null(CompressedResource.TryOpen(assembly, "missing"));
         Assert.Throws<InvalidOperationException>(() => CompressedResource.Open(assembly, "missing"));
     }

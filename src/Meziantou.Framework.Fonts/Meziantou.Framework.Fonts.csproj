@@ -21,11 +21,12 @@
 
   <ItemGroup>
     <!--
-      The metrics of the 14 standard fonts of PDF, as Adobe published them in Core14_AFMs.zip (see THIRD-PARTY-NOTICES.md):
-      their license forbids distributing the AFM files without MustRead.html, which stays readable in the assembly. The build
-      compresses the AFM files (Compression="Deflate")
+      The metrics of the 14 standard fonts of PDF, from the AFM files Adobe published in Core14_AFMs.zip (see
+      THIRD-PARTY-NOTICES.md). tools/Meziantou.Framework.Fonts.StandardFonts.Generator encodes the AFM files of
+      Afm/StandardFonts into a byte literal of Afm/AfmStandardFontsReader.g.cs, which notes the modification as their
+      license requires; the AFM files are not embedded. The license forbids distributing the metrics without MustRead.html,
+      which stays readable in the assembly
     -->
-    <EmbeddedResource Include="Afm\StandardFonts\*.afm" LogicalName="Meziantou.Framework.Fonts.Afm.%(Filename)%(Extension)" Compression="Deflate" />
     <EmbeddedResource Include="Afm\StandardFonts\MustRead.html" LogicalName="Meziantou.Framework.Fonts.Afm.%(Filename)%(Extension)" />
     <!-- Reads the resources the build compresses -->
     <Compile Include="../../common/CompressedResource.cs" Link="Utils/CompressedResource.cs" />

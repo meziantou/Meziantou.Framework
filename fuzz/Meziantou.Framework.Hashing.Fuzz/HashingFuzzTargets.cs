@@ -647,6 +647,7 @@ public static partial class HashingFuzzTargets
         yield return Seed("empty", [0], [], []);
         yield return Seed("text", [0x80], [], "The quick brown fox jumps over the lazy dog"u8);
         yield return Seed("vector-blocks", [0x47], [], "0123456789abcdef"u8, 200);
+        yield return Seed("folded-blocks-and-tail", [0x5A], [], "0123456789abcdef"u8, 271);
         yield return Seed("wide-vector-blocks", [0x9B], [], "The quick brown fox jumps over the lazy dog"u8, 1000);
         yield return Seed("ones-adler-interval", [0x13], [], [0xFF], 5553);
         yield return Seed("ones-long", [0xFE], [], [0xFF], 65535);

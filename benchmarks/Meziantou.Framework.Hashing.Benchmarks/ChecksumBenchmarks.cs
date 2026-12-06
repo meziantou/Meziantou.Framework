@@ -6,7 +6,7 @@ public class ChecksumBenchmarks
 {
     private byte[] _data = [];
 
-    [Params(64, 1024, 1024 * 1024)]
+    [Params(16, 32, 64, 256, 1024, 1024 * 1024)]
     public int Length { get; set; }
 
     [GlobalSetup]

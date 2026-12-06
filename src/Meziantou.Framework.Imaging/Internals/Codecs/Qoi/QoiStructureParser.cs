@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging.Metadata;
@@ -420,10 +419,9 @@ internal sealed class QoiStructureParser : ImageParser<ImageInfo>
 
         // A chunk starts at most at "limit" and is at most MaxChunkLength bytes long; an index tag and a hash are below 64;
         // the pixels are written from "column" to the end of the row
-        Debug.Assert(index.Length == QoiFormat.IndexLength);
-        Debug.Assert(row.Length >= width * QoiFormat.BytesPerPixel);
-        Debug.Assert(column >= 0 && column <= width);
-        Debug.Assert(position >= 0);
+        if (index.Length != QoiFormat.IndexLength || row.Length < width * QoiFormat.BytesPerPixel || column < 0 || column > width || position < 0)
+            throw new InvalidOperationException("The buffers of the decoder do not hold the row.");
+
         ref var source = ref unsafe(MemoryMarshal.GetReference(buffer));
         ref var entries = ref unsafe(MemoryMarshal.GetReference(index));
         ref var destination = ref unsafe(MemoryMarshal.GetReference(row));

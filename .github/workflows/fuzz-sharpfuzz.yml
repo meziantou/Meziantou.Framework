@@ -75,6 +75,7 @@ on:
           - templating
           - text-diff
           - toml
+          - unicode-dictionaries
           - unicode
           - uri
           - vector-graphics
@@ -185,6 +186,7 @@ env:
       { "project": "Meziantou.Framework.Templating.Fuzz",          "component": "templating",            "day": 5 },
       { "project": "Meziantou.Framework.TextDiff.Fuzz",            "component": "text-diff",             "day": 0 },
       { "project": "Meziantou.Framework.Toml.Fuzz",                "component": "toml",                  "day": 4 },
+      { "project": "Meziantou.Framework.Unicode.Dictionaries.Fuzz", "component": "unicode-dictionaries", "day": 5 },
       { "project": "Meziantou.Framework.Unicode.Fuzz",             "component": "unicode",               "day": 6 },
       { "project": "Meziantou.Framework.Uri.Fuzz",                 "component": "uri",                   "day": 4 },
       { "project": "Meziantou.Framework.VectorGraphics.Fuzz",      "component": "vector-graphics",       "day": 3 },

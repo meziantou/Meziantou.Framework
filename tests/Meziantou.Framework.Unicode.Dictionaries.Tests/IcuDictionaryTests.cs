@@ -305,4 +305,86 @@ public sealed class IcuDictionaryTests
             Assert.Same(results[0], result);
         }
     }
+
+    [Theory]
+    [InlineData(IcuWordDictionaryKind.ChineseJapanese)]
+    [InlineData(IcuWordDictionaryKind.Thai)]
+    [InlineData(IcuWordDictionaryKind.Khmer)]
+    public void WordDictionary_LoadCopy(IcuWordDictionaryKind kind)
+    {
+        // A copy of the resource, as when the resource stream gives no address, has the words of the list read in place
+        var resource = typeof(IcuWordDictionary).Assembly.GetManifestResourceStream("Meziantou.Framework.Unicode.Dictionaries." + IcuWordDictionary.GetFileName(kind) + ".dict");
+        Assert.IsAssignableTo<UnmanagedMemoryStream>(resource);
+        using var stream = new MemoryStream();
+        resource.CopyTo(stream);
+
+        var copy = IcuWordDictionary.Load(kind, stream.ToArray());
+        var dictionary = IcuWordDictionary.Get(kind);
+        Assert.Equal(dictionary.WordCount, copy.WordCount);
+        Assert.Equal(dictionary.EnumerateWords(), copy.EnumerateWords());
+    }
+
+    [Theory]
+    [InlineData(IcuWordDictionaryKind.ChineseJapanese)]
+    [InlineData(IcuWordDictionaryKind.Thai)]
+    public void WordDictionary_Load_InvalidData(IcuWordDictionaryKind kind)
+    {
+        var resource = typeof(IcuWordDictionary).Assembly.GetManifestResourceStream("Meziantou.Framework.Unicode.Dictionaries." + IcuWordDictionary.GetFileName(kind) + ".dict");
+        using var stream = new MemoryStream();
+        resource!.CopyTo(stream);
+        var data = stream.ToArray();
+
+        Assert.Throws<InvalidDataException>(() => IcuWordDictionary.Load(kind, []));
+        Assert.Throws<InvalidDataException>(() => IcuWordDictionary.Load(kind, data.AsSpan(0, IcuWordDictionary.HeaderSize)));
+        Assert.Throws<InvalidDataException>(() => IcuWordDictionary.Load(kind, [(byte)(IcuWordDictionary.FormatVersion + 1), .. data.AsSpan(1)]));
+        Assert.Throws<InvalidDataException>(() => IcuWordDictionary.Load(kind, [data[0], 3, .. data.AsSpan(2)]));
+        if (kind is IcuWordDictionaryKind.ChineseJapanese)
+        {
+            // The sections of the trie do not fill the data
+            Assert.Throws<InvalidDataException>(() => IcuWordDictionary.Load(kind, data.AsSpan(0, data.Length - 1)));
+        }
+        else
+        {
+            // The final node without children is not where the header says
+            var invalid = data.ToArray();
+            invalid[IcuWordDictionary.DawgLeafPositionOffset]++;
+            Assert.Throws<InvalidDataException>(() => IcuWordDictionary.Load(kind, invalid));
+        }
+    }
+
+    [Theory]
+    [InlineData(IcuWordDictionaryKind.ChineseJapanese, "東京都に住んでいます。中华人民共和国𠮟る日本" + "\uD800語")]
+    [InlineData(IcuWordDictionaryKind.Thai, "ภาษาไทยง่ายนิดเดียว ก\u200Dรุงเทพ" + "\uDC00ไทย")]
+    [InlineData(IcuWordDictionaryKind.Lao, "ພາສາລາວງ່າຍ")]
+    [InlineData(IcuWordDictionaryKind.Khmer, "ភាសាខ្មែរ")]
+    [InlineData(IcuWordDictionaryKind.Burmese, "မြန်မာဘာသာ")]
+    public void WordDictionary_Matches(IcuWordDictionaryKind kind, string text)
+    {
+        // The words that start at each position are the prefixes that the list contains, with their value
+        var dictionary = IcuWordDictionary.Get(kind);
+        var codeUnitLengths = new int[20];
+        var codePointLengths = new int[20];
+        var values = new int[20];
+        var found = 0;
+        for (var start = 0; start < text.Length; start++)
+        {
+            var count = dictionary.Matches(text, start, int.MaxValue, codeUnitLengths, codePointLengths, values, out var prefix);
+            var expected = new List<(int Length, int Value)>();
+            var index = start;
+            for (var codePoints = 0; codePoints < prefix; codePoints++)
+            {
+                IcuWordDictionary.DecodeAt(text, index, out var length);
+                index += length;
+                if (dictionary.TryGetValue(text.AsSpan(start, index - start), out var value))
+                {
+                    expected.Add((index - start, value));
+                }
+            }
+
+            Assert.Equal(expected, Enumerable.Range(0, count).Select(i => (codeUnitLengths[i], values[i])));
+            found += count;
+        }
+
+        Assert.True(found > 0);
+    }
 }

@@ -70,6 +70,7 @@
     <ProjectReference Include="..\Meziantou.Framework.TextDiff.Fuzz\Meziantou.Framework.TextDiff.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Toml.Fuzz\Meziantou.Framework.Toml.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Unicode.Fuzz\Meziantou.Framework.Unicode.Fuzz.csproj" />
+    <ProjectReference Include="..\Meziantou.Framework.Unicode.Dictionaries.Fuzz\Meziantou.Framework.Unicode.Dictionaries.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Uri.Fuzz\Meziantou.Framework.Uri.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.VectorGraphics.Fuzz\Meziantou.Framework.VectorGraphics.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Versioning.Fuzz\Meziantou.Framework.Versioning.Fuzz.csproj" />

@@ -126,8 +126,8 @@ Assert.True(cost > 0);
 ```
 <!-- endref -->
 
-The lists take about 1.7 MB in the assembly, compressed. Once loaded, a list takes from about 0.5 MB of memory (Thai)
-to 3 MB (Chinese and Japanese).
+The lists take about 2.7 MB in the assembly, and about 1.9 MB once compressed, as in the package. A list is read where
+the assembly is loaded: it is not decompressed or copied, so it takes no memory of its own.
 
 ## Licenses
 

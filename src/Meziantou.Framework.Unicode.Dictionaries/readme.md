@@ -9,12 +9,13 @@ The types are in the `Meziantou.Framework` namespace.
 
 - `IcuDictionaryBreakEngine`: the engines of Chinese and Japanese, Thai, Lao, Khmer and Burmese. An engine finds the word
   boundaries inside a run of the characters it handles.
-- `IcuWordDictionary`: the word lists. A list is loaded on first use: an application that only segments Thai text only
-  loads the Thai list.
+- `IcuWordDictionary`: the word lists. A list is read on first use: an application that only segments Thai text only
+  reads the Thai list.
 
-The word lists take about 1.7 MB in the assembly (compressed with Deflate, which the browser supports): about 1 MB for
-Chinese and Japanese, 75 KB for Thai, 100 KB for Lao, 285 KB for Khmer and 160 KB for Burmese. Once loaded, a list takes from about 0.5 MB of memory
-(Thai) to 3 MB (Chinese and Japanese). The version of ICU of the lists is `IcuWordDictionary.IcuVersion`.
+The word lists take about 2.7 MB in the assembly: about 1.7 MB for Chinese and Japanese, 130 KB for Thai, 165 KB for
+Lao, 435 KB for Khmer and 235 KB for Burmese (about 1.9 MB in all once compressed, as in the package). They are not
+compressed in the assembly: a list is read where the assembly is loaded, so it takes no memory of its own and is ready
+to use without being decompressed. The version of ICU of the lists is `IcuWordDictionary.IcuVersion`.
 
 ## Finding the words of a run
 

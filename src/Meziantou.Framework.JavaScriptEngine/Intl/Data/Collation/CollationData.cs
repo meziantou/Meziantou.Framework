@@ -4,7 +4,7 @@ namespace Meziantou.Framework.JavaScriptEngine.Intl.Data.Collation;
 /// The collation data of CLDR (Intl/Data/collation.bin): the root collation (<see cref="CollationRootTable"/>) and the
 /// tailorings of the locales (the rules of common/collation/*.xml, with the imports inlined and the comments removed;
 /// they are parsed on demand by <see cref="CollationTailoring.Parse"/>, and applied to the root table by the collator).
-/// Chunk 0 is the index:
+/// The strings of the tailoring chunks are encoded as <see cref="CldrStringEncoding.CodePointDeltas"/>. Chunk 0 is the index:
 /// <code>
 /// keyCount key* ucaVersion rootChunk
 /// tailoringCount (locale chunk table)*      (a table per locale: collation type = rules, "_default" = default type)
@@ -26,7 +26,7 @@ internal sealed class CollationData
     {
         _file = file;
         _supplemental = supplemental;
-        var reader = new CldrBinaryReader(file.GetChunk(0), 0);
+        var reader = new CldrBinaryReader(file.GetChunkSpan(0), 0);
         _keys = CldrKeys.Read(ref reader);
         UcaVersion = reader.ReadString();
         _rootChunk = reader.ReadVarInt32();
@@ -54,8 +54,8 @@ internal sealed class CollationData
     /// <summary>Gets the version of UCA of the root collation (e.g. "17.0.0").</summary>
     public string UcaVersion { get; }
 
-    /// <summary>Gets the root collation, decoded on first use.</summary>
-    public CollationRootTable Root => Volatile.Read(ref _root) ?? CldrData.InitializeOnce(ref _root, new CollationRootTable(_file.GetChunk(_rootChunk)));
+    /// <summary>Gets the root collation, decoded on first use (the decompressed chunk is not kept).</summary>
+    public CollationRootTable Root => Volatile.Read(ref _root) ?? CldrData.InitializeOnce(ref _root, new CollationRootTable(_file.ReadChunk(_rootChunk)));
 
     /// <summary>Gets the locales that have tailorings ("und" is the root, whose tailorings are search, emoji, eor...), sorted by ordinal.</summary>
     public IReadOnlyList<string> TailoredLocales { get; }
@@ -69,7 +69,7 @@ internal sealed class CollationData
         var chunk = Volatile.Read(ref _chunks[location.Chunk]);
         if (chunk is null)
         {
-            chunk = new CldrTreeChunk(_keys, _file.GetChunk(location.Chunk));
+            chunk = new CldrTreeChunk(_keys, _file, location.Chunk, CldrStringEncoding.CodePointDeltas);
             chunk = Interlocked.CompareExchange(ref _chunks[location.Chunk], chunk, comparand: null) ?? chunk;
         }
 

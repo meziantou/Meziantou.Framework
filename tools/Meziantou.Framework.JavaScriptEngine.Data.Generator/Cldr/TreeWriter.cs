@@ -193,7 +193,7 @@ internal sealed class TreeKeys
 }
 
 /// <summary>Builds a data chunk (read by CldrTreeChunk): identical strings and identical tables are stored once.</summary>
-internal sealed class TreeChunkWriter(TreeKeys keys)
+internal sealed class TreeChunkWriter(TreeKeys keys, CldrStringEncoding stringEncoding = CldrStringEncoding.Utf8)
 {
     private readonly List<string> _strings = [];
     private readonly Dictionary<string, int> _stringIds = new(StringComparer.Ordinal);
@@ -257,7 +257,16 @@ internal sealed class TreeChunkWriter(TreeKeys keys)
         output.WriteVarUInt(_strings.Count);
         foreach (var value in _strings)
         {
-            output.WriteString(value);
+            if (stringEncoding is CldrStringEncoding.CodePointDeltas)
+            {
+                var bytes = CldrCodePointDeltas.Encode(value);
+                output.WriteVarUInt(bytes.Length);
+                output.WriteBytes(bytes);
+            }
+            else
+            {
+                output.WriteString(value);
+            }
         }
 
         output.WriteVarUInt(_tables.Count);
@@ -284,16 +293,23 @@ internal sealed class TreeChunkWriter(TreeKeys keys)
     }
 }
 
-/// <summary>Writes a file read by CldrChunkedFile: each chunk is compressed independently.</summary>
+/// <summary>
+/// Writes a file read by CldrChunkedFile: each chunk is compressed independently, or the chunks are stored, not
+/// compressed, so that the runtime reads them in place.
+/// </summary>
 internal static class ChunkedFileWriter
 {
-    public static byte[] Write(IReadOnlyList<byte[]> chunks)
+    /// <param name="chunks">The content of the chunks.</param>
+    /// <param name="stored">Whether the chunks are stored, not compressed.</param>
+    public static byte[] Write(IReadOnlyList<byte[]> chunks, bool stored = false)
     {
-        var compressed = chunks.Select(Compress).ToList();
+        var compressed = new byte[chunks.Count][];
+        Parallel.For(0, chunks.Count, index => compressed[index] = stored ? chunks[index] : Compress(chunks[index]));
+
         var output = new BinaryBuffer();
         output.WriteBytes("MFCD"u8);
         output.WriteByte(CldrChunkedFile.FormatVersion);
-        output.WriteBytes([0, 0, 0]);
+        output.WriteBytes([stored ? CldrChunkedFile.StoredFlag : (byte)0, 0, 0]);
         output.WriteUInt32((uint)chunks.Count);
         var offset = 12 + ((chunks.Count + 1) * 4);
         foreach (var chunk in compressed)
@@ -308,11 +324,20 @@ internal static class ChunkedFileWriter
             output.WriteBytes(chunk);
         }
 
-        return output.ToArray();
+        // The runtime must decompress the same chunks
+        var result = output.ToArray();
+        var file = CldrChunkedFile.FromBytes(result);
+        for (var i = 0; i < chunks.Count; i++)
+        {
+            if (!file.GetChunkSpan(i).SequenceEqual(chunks[i]))
+                throw new InvalidDataException("The compressed chunk " + i + " differs from its content");
+        }
+
+        return result;
     }
 
-    /// <summary>Gets whether a file contains the same chunks once decompressed (the compressed bytes depend on the version of zlib).</summary>
-    public static bool IsSameContent(string path, IReadOnlyList<byte[]> chunks)
+    /// <summary>Gets whether a file contains the same chunks once decompressed (the compressed bytes depend on the version of zlib), stored or compressed as <paramref name="content"/>.</summary>
+    public static bool IsSameContent(string path, IReadOnlyList<byte[]> chunks, byte[] content)
     {
         if (!File.Exists(path))
             return false;
@@ -320,12 +345,12 @@ internal static class ChunkedFileWriter
         try
         {
             var file = CldrChunkedFile.FromBytes(File.ReadAllBytes(path));
-            if (file.ChunkCount != chunks.Count)
+            if (file.ChunkCount != chunks.Count || file.IsStored != CldrChunkedFile.FromBytes(content).IsStored)
                 return false;
 
             for (var i = 0; i < chunks.Count; i++)
             {
-                if (!file.GetChunk(i).AsSpan().SequenceEqual(chunks[i]))
+                if (!file.GetChunkSpan(i).SequenceEqual(chunks[i]))
                     return false;
             }
 

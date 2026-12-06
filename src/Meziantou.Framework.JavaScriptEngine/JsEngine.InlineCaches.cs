@@ -10,6 +10,9 @@ public sealed partial class JsEngine
     // of the engine, so they cannot be stored in the template
     private Dictionary<FunctionTemplate, PropertyCacheEntry?[]>? _sharedTemplateCaches;
 
+    // The inline cache of the megamorphic sites (MegamorphicCache, created on first use)
+    private MegamorphicCache? _megamorphicCache;
+
     // The value of InlineCache.DetachedEpoch the epoch of the engine includes
     private int _seenDetachedEpoch = InlineCache.DetachedEpoch;
 
@@ -38,6 +41,18 @@ public sealed partial class JsEngine
         _sharedTemplateCaches ??= [];
         ref var engineCaches = ref CollectionsMarshal.GetValueRefOrAddDefault(_sharedTemplateCaches, template, out _);
         return engineCaches ??= new PropertyCacheEntry?[caches.Length];
+    }
+
+    /// <summary>
+    /// Clears the inline caches that belong to the engine rather than to a template: the caches of the shared templates and
+    /// the megamorphic cache. Their entries reference the objects of the realms that ran the code (holders, prototypes,
+    /// global bindings): a removed realm would stay alive as long as the engine (e.g. the realms of the closed windows of a
+    /// long-lived engine). The frames that are running keep the caches they use: they are only not shared anymore.
+    /// </summary>
+    private void ClearEngineInlineCaches()
+    {
+        _sharedTemplateCaches = null;
+        _megamorphicCache = null;
     }
 
     /// <summary>Invalidates the inline caches of the engine when an object was changed while no engine was current.</summary>

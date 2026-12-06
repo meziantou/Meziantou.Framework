@@ -767,6 +767,7 @@
     <Project Path="tests/Meziantou.Framework.StronglyTypedId.GeneratorTests/Meziantou.Framework.StronglyTypedId.GeneratorTests.csproj" />
   </Folder>
   <Folder Name="/tools/">
+    <Project Path="tools/Meziantou.Framework.Fonts.StandardFonts.Generator/Meziantou.Framework.Fonts.StandardFonts.Generator.csproj" />
     <Project Path="tools/Meziantou.Framework.Fonts.UncompressedWoff2/Meziantou.Framework.Fonts.UncompressedWoff2.csproj" />
     <Project Path="tools/Meziantou.Framework.Geo.Maps.Tool/Meziantou.Framework.Geo.Maps.Tool.csproj" />
     <Project Path="tools/Meziantou.Framework.GlobalizationSensitivity.Analyzer/Meziantou.Framework.GlobalizationSensitivity.Analyzer.csproj" />
@@ -852,6 +853,7 @@
     <Project Path="fuzz/Meziantou.Framework.Templating.Fuzz/Meziantou.Framework.Templating.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.TextDiff.Fuzz/Meziantou.Framework.TextDiff.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Toml.Fuzz/Meziantou.Framework.Toml.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.Unicode.Dictionaries.Fuzz/Meziantou.Framework.Unicode.Dictionaries.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Unicode.Fuzz/Meziantou.Framework.Unicode.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Uri.Fuzz/Meziantou.Framework.Uri.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.VectorGraphics.Fuzz/Meziantou.Framework.VectorGraphics.Fuzz.csproj" />

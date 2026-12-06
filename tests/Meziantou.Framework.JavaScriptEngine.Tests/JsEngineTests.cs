@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Meziantou.Framework.JavaScriptEngine.Samples;
 
@@ -299,6 +300,39 @@ public sealed class JsEngineTests
 
         using var otherEngine = new JsEngine();
         Assert.Throws<ArgumentException>(() => otherEngine.RemoveRealm(realm1));
+    }
+
+    [Fact]
+    public void RemoveRealm_TheInlineCachesOfTheEngineDoNotKeepTheRealmAlive()
+    {
+        // The caches of the prepared scripts and the megamorphic cache belong to the engine: their entries reference the
+        // objects of the realms that ran the code (global bindings, prototypes)
+        var script = JsPreparedScript.Parse("""
+            let n = 0;
+            function get(o) { return o.x + o.toString.length; }
+            for (var i = 0; i < 20; i++) { n += get({ x: i }) + get({ y: 1, x: i }) + get({ z: 1, x: i }) + get({ w: 1, x: i }) + get({ v: 1, x: i }); }
+            n
+            """);
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var removedRealm = RunInRemovedRealm(engine, script);
+        for (var i = 0; i < 10 && removedRealm.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(removedRealm.IsAlive);
+        Assert.Equal(950, realm.Execute(script).AsNumber());
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference RunInRemovedRealm(JsEngine engine, JsPreparedScript script)
+        {
+            var realm = engine.CreateRealm();
+            Assert.Equal(950, realm.Execute(script).AsNumber());
+            Assert.True(engine.RemoveRealm(realm));
+            return new WeakReference(realm);
+        }
     }
 
     [Fact]

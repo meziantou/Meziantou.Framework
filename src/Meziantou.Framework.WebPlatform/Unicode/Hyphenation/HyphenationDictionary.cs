@@ -1,8 +1,9 @@
-using System.Buffers.Binary;
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Collections.Frozen;
 using System.Globalization;
-using System.IO.Compression;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Infra;
 
@@ -24,11 +25,20 @@ namespace Meziantou.Framework.WebPlatform.Unicode;
 /// English. The lengths are in UTF-16 code units, and the words with a character that is not a letter of the patterns are not
 /// hyphenated.
 /// </para>
-/// <para>A dictionary is loaded on first use and is immutable: an instance is shared by the threads.</para>
+/// <para>
+/// A dictionary is loaded on first use and is immutable: an instance is shared by the threads. It is read in place, in the
+/// memory of the embedded resource (or in one pinned copy when the resource stream does not expose its memory), so that the
+/// trie takes no memory of the managed heap.
+/// </para>
 /// </remarks>
 internal sealed partial class HyphenationDictionary
 {
     private const string ResourcePrefix = "Meziantou.Framework.WebPlatform.Unicode.Hyphenation.";
+    private const byte FormatVersion = 3;
+    private const int HeaderLength = 16;
+
+    // The greatest node count of a dictionary: the first children of the nodes are 16-bit, and the largest dictionary has about 58,000 nodes
+    private const int MaxNodeCount = ushort.MaxValue;
 
     // The limits of the hyphenator of Android (hyphenator_aosp.h): MIN_PREFIX, MIN_SUFFIX, and MAX_HYPHENATED_SIZE minus the
     // two word boundaries
@@ -87,56 +97,91 @@ internal sealed partial class HyphenationDictionary
         ["sr-latn"] = ("sr-latn", null),
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
-    private readonly ushort[] _alphabet;
-    private readonly byte[] _letters;
-    private readonly byte[] _childCounts;
-    private readonly int[] _firstChildren;
-    private readonly byte[] _edgeLetters;
-    private readonly ushort[] _valueOffsets;
-    private readonly byte[] _values;
+    // The memory that holds the data: the resource stream or the pinned array, which keeps the data alive
+    private readonly object _owner;
+    private readonly ushort* _alphabet;
+    private readonly byte* _letters;
+    private readonly int _alphabetLength;
 
-    private HyphenationDictionary(string locale, ReadOnlySpan<byte> data)
+    // The trie in breadth-first order: the children of node i are the nodes _firstChildren[i] to _firstChildren[i + 1] - 1.
+    // Each node has the offset of its value in _values (0 for none) and the letter of the edge from its parent.
+    private readonly ushort* _firstChildren;
+    private readonly ushort* _valueOffsets;
+    private readonly byte* _edgeLetters;
+    private readonly byte* _values;
+
+    /// <summary>Reads a dictionary in place (see HyphenationGenerator for the format) with the value table of one of its variants.</summary>
+    /// <param name="owner">The object that keeps the memory of the data alive and in place.</param>
+    /// <exception cref="InvalidDataException">The data is not a valid dictionary.</exception>
+    private HyphenationDictionary(string locale, object owner, byte* pointer, int length, int variant)
     {
-        // See HyphenationGenerator for the format
         Locale = locale;
-        if (data.Length < 12 || data[0] != 1)
-            throw new InvalidDataException($"The hyphenation dictionary '{locale}' is invalid");
+        _owner = owner;
+        var data = unsafe(new ReadOnlySpan<byte>(pointer, length));
+        if (data.Length < HeaderLength)
+            throw CreateInvalidDataException();
 
-        var alphabetLength = BinaryPrimitives.ReadUInt16LittleEndian(data[2..]);
+        var variantCount = data[1];
+        _alphabetLength = BinaryPrimitives.ReadUInt16LittleEndian(data[2..]);
         var nodeCount = BinaryPrimitives.ReadInt32LittleEndian(data[4..]);
-        var poolLength = BinaryPrimitives.ReadUInt16LittleEndian(data[8..]);
-        var position = 12;
-        _alphabet = new ushort[alphabetLength];
-        for (var i = 0; i < alphabetLength; i++, position += 2)
+        int valuesLength = BinaryPrimitives.ReadUInt16LittleEndian(data[8..]);
+        if (data[0] != FormatVersion || (uint)variant >= variantCount || nodeCount is < 1 or > MaxNodeCount || valuesLength < 1)
+            throw CreateInvalidDataException();
+
+        // The sections, each aligned on 4 bytes
+        var lettersOffset = HeaderLength + (2 * _alphabetLength);
+        var firstChildrenOffset = Align(lettersOffset + _alphabetLength);
+        var valueOffsetsOffset = Align(firstChildrenOffset + (2 * (nodeCount + 1)));
+        var edgeLettersOffset = Align(valueOffsetsOffset + (2 * nodeCount));
+        var valuesOffset = Align(edgeLettersOffset + nodeCount);
+        if (data.Length != valuesOffset + (variantCount * valuesLength))
+            throw CreateInvalidDataException();
+
+        var firstChildren = unsafe(MemoryMarshal.Cast<byte, ushort>(data.Slice(firstChildrenOffset, 2 * (nodeCount + 1))));
+        var valueOffsets = unsafe(MemoryMarshal.Cast<byte, ushort>(data.Slice(valueOffsetsOffset, 2 * nodeCount)));
+        var values = data.Slice(valuesOffset + (variant * valuesLength), valuesLength);
+
+        // Each node is a child of a node before it, and the root is not a child: the lookups read only the nodes of the trie
+        if (firstChildren[0] != 1 || firstChildren[nodeCount] != nodeCount)
+            throw CreateInvalidDataException();
+
+        for (var i = 1; i <= nodeCount; i++)
         {
-            _alphabet[i] = BinaryPrimitives.ReadUInt16LittleEndian(data[position..]);
+            if (firstChildren[i] < firstChildren[i - 1] || (firstChildren[i] <= i && i < nodeCount))
+                throw CreateInvalidDataException();
         }
 
-        _letters = data.Slice(position, alphabetLength).ToArray();
-        position += alphabetLength;
-        _childCounts = data.Slice(position, nodeCount).ToArray();
-        position += nodeCount;
-        _edgeLetters = data.Slice(position, nodeCount).ToArray();
-        position += nodeCount;
-        _valueOffsets = new ushort[nodeCount];
-        for (var i = 0; i < nodeCount; i++, position += 2)
+        // The digits of the value of a node at depth d (a pattern of d letters) are before or after its letters: Hyphenate
+        // writes them between the start of the pattern and its end. The nodes of a depth are the children of the nodes of
+        // the depth before.
+        if (valueOffsets[0] != 0)
+            throw CreateInvalidDataException();
+
+        var depth = 0;
+        for (int start = 0, end = 1; start < nodeCount; start = firstChildren[start], end = firstChildren[end], depth++)
         {
-            _valueOffsets[i] = BinaryPrimitives.ReadUInt16LittleEndian(data[position..]);
+            for (var i = start; i < end; i++)
+            {
+                int offset = valueOffsets[i];
+                if (offset != 0 && (offset + 2 > values.Length || offset + 2 + values[offset + 1] > values.Length || values[offset] + values[offset + 1] > depth + 1))
+                    throw CreateInvalidDataException();
+            }
         }
 
-        _values = data.Slice(position, poolLength).ToArray();
-
-        // The nodes are in breadth-first order: the children of each node follow the children of the nodes before it
-        _firstChildren = new int[nodeCount];
-        var next = 1;
-        for (var i = 0; i < nodeCount; i++)
+        unsafe
         {
-            _firstChildren[i] = next;
-            next += _childCounts[i];
+            _alphabet = (ushort*)(pointer + HeaderLength);
+            _letters = pointer + lettersOffset;
+            _firstChildren = (ushort*)(pointer + firstChildrenOffset);
+            _valueOffsets = (ushort*)(pointer + valueOffsetsOffset);
+            _edgeLetters = pointer + edgeLettersOffset;
+            _values = pointer + valuesOffset + (variant * valuesLength);
         }
 
         // https://github.com/w3c/csswg-drafts/issues/5157: Chrome does not hyphenate the capitalized words in English
         HyphenatesCapitalizedWords = !locale.StartsWith("en", StringComparison.OrdinalIgnoreCase);
+
+        static int Align(int offset) => (offset + 3) & ~3;
     }
 
     /// <summary>The locale of the dictionary (e.g. <c>en-us</c>).</summary>
@@ -165,10 +210,6 @@ internal sealed partial class HyphenationDictionary
 
             locale = mapped;
         }
-
-        // The dictionaries are compressed with Brotli, which a browser application cannot decompress: there is no hyphenation
-        if (OperatingSystem.IsBrowser())
-            return null;
 
         return Registry.Indexes.TryGetValue(locale, out var index) ? Registry.Dictionaries[index].Value : null;
     }
@@ -269,13 +310,14 @@ internal sealed partial class HyphenationDictionary
         letters = letters[..(word.Length + 2)];
         letters[0] = 0;
         letters[^1] = 0;
+        var alphabet = unsafe(new ReadOnlySpan<ushort>(_alphabet, _alphabetLength));
         for (var i = 0; i < word.Length; i++)
         {
-            var index = _alphabet.AsSpan().BinarySearch((ushort)word[i]);
+            var index = alphabet.BinarySearch((ushort)word[i]);
             if (index < 0)
                 return false;
 
-            letters[i + 1] = _letters[index];
+            letters[i + 1] = unsafe(_letters[index]);
         }
 
         // Hyphenator::hyphenateFromCodes: the values of the patterns that match at each position of the word, combined with
@@ -283,26 +325,31 @@ internal sealed partial class HyphenationDictionary
         Span<byte> points = stackalloc byte[MaxWordLength + 3];
         points = points[..(letters.Length + 1)];
         points.Clear();
-        for (var i = 0; i < letters.Length - 1; i++)
+        unsafe
         {
-            var node = 0;
-            for (var j = i; j < letters.Length; j++)
+            // The data was validated when the dictionary was read: the children of a node and the values are in the data, and
+            // the digits of a value are in points
+            for (var i = 0; i < letters.Length - 1; i++)
             {
-                node = FindChild(node, letters[j]);
-                if (node < 0)
-                    break;
-
-                int offset = _valueOffsets[node];
-                if (offset == 0)
-                    continue;
-
-                var position = i + _values[offset];
-                var digits = _values.AsSpan(offset + 2, _values[offset + 1]);
-                for (var k = 0; k < digits.Length; k++)
+                var node = 0;
+                for (var j = i; j < letters.Length; j++)
                 {
-                    if (digits[k] > points[position + k])
+                    node = FindChild(node, letters[j]);
+                    if (node < 0)
+                        break;
+
+                    int offset = _valueOffsets[node];
+                    if (offset == 0)
+                        continue;
+
+                    var position = i + _values[offset];
+                    var digits = new ReadOnlySpan<byte>(_values + offset + 2, _values[offset + 1]);
+                    for (var k = 0; k < digits.Length; k++)
                     {
-                        points[position + k] = digits[k];
+                        if (digits[k] > points[position + k])
+                        {
+                            points[position + k] = digits[k];
+                        }
                     }
                 }
             }
@@ -318,45 +365,102 @@ internal sealed partial class HyphenationDictionary
     }
 
     /// <summary>Returns the child of a node of the trie for a letter, or -1.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private int FindChild(int node, byte letter)
     {
-        var first = _firstChildren[node];
-        var end = first + _childCounts[node];
-        for (var child = first; child < end; child++)
+        unsafe
         {
-            var edge = _edgeLetters[child];
-            if (edge == letter)
-                return child;
+            int end = _firstChildren[node + 1];
+            for (int child = _firstChildren[node]; child < end; child++)
+            {
+                var edge = _edgeLetters[child];
+                if (edge == letter)
+                    return child;
 
-            if (edge > letter)
-                break;
+                if (edge > letter)
+                    break;
+            }
         }
 
         return -1;
     }
 
-    private static HyphenationDictionary Load(string locale, string resource)
+    /// <summary>Reads a copy of a dictionary: the variant is the index of the value table of the dictionary.</summary>
+    /// <exception cref="InvalidDataException">The data is not a valid dictionary.</exception>
+    internal static HyphenationDictionary Read(string locale, Stream data, int variant)
     {
-        if (OperatingSystem.IsBrowser())
-            throw BrowserPlatform.NotSupported("Brotli");
-
-        using var stream = typeof(HyphenationDictionary).Assembly.GetManifestResourceStream(ResourcePrefix + resource + ".hyph") ?? throw new InvalidOperationException($"The hyphenation dictionary '{resource}' is missing");
-        var compressed = new byte[stream.Length];
-        stream.ReadExactly(compressed);
-
-        // A 32-bit length, then the Brotli stream (GeneratorContext.WriteCompressedFile of tools/Meziantou.Framework.WebPlatform.SpecGen)
-        var data = new byte[BinaryPrimitives.ReadInt32LittleEndian(compressed)];
-        if (!BrotliDecoder.TryDecompress(compressed.AsSpan(4), data, out var written) || written != data.Length)
-            throw new InvalidDataException($"The hyphenation dictionary '{resource}' is invalid");
-
-        return new HyphenationDictionary(locale, data);
+        var copy = GC.AllocateArray<byte>(checked((int)(data.Length - data.Position)), pinned: true);
+        data.ReadExactly(copy);
+        return FromPinnedArray(locale, copy, variant);
     }
+
+    // The resource is mapped with the assembly, so the stream gives the address of its bytes and the dictionary is read there,
+    // for as long as the assembly is loaded: the stream is kept only to tie its lifetime to the dictionary. A stream that does
+    // not give an address, or a big-endian process, reads a copy, in memory that the GC does not move.
+    private static HyphenationDictionary Load(string locale, string resource, int variant)
+    {
+        var stream = typeof(HyphenationDictionary).Assembly.GetManifestResourceStream(ResourcePrefix + resource + ".hyph") ?? throw new InvalidOperationException($"The hyphenation dictionary '{resource}' is missing");
+        if (stream is UnmanagedMemoryStream unmanaged && BitConverter.IsLittleEndian)
+        {
+            unsafe
+            {
+                return new HyphenationDictionary(locale, unmanaged, unmanaged.PositionPointer, checked((int)(unmanaged.Length - unmanaged.Position)), variant);
+            }
+        }
+
+        using (stream)
+        {
+            return Read(locale, stream, variant);
+        }
+    }
+
+    // The array is allocated on the pinned object heap and kept alive by the dictionary, so its address stays valid for as long
+    // as the dictionary reads it
+    private static HyphenationDictionary FromPinnedArray(string locale, byte[] data, int variant)
+    {
+        if (!BitConverter.IsLittleEndian)
+        {
+            ReverseEndianness(data);
+        }
+
+        return new HyphenationDictionary(locale, data, unsafe((byte*)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(data))), data.Length, variant);
+    }
+
+    // The 16-bit fields of the data, in the byte order of the process: the alphabet, the first children and the value offsets
+    private static void ReverseEndianness(Span<byte> data)
+    {
+        if (data.Length < HeaderLength)
+            return;
+
+        var alphabetLength = BinaryPrimitives.ReadUInt16LittleEndian(data[2..]);
+        var nodeCount = BinaryPrimitives.ReadInt32LittleEndian(data[4..]);
+        if (nodeCount is < 1 or > MaxNodeCount)
+            return;
+
+        var firstChildrenOffset = (HeaderLength + (3 * alphabetLength) + 3) & ~3;
+        var valueOffsetsOffset = (firstChildrenOffset + (2 * (nodeCount + 1)) + 3) & ~3;
+        var end = valueOffsetsOffset + (2 * nodeCount);
+        if (data.Length < end)
+            return;
+
+        // The header is read with BinaryPrimitives: only the arrays are reversed
+        Reverse(data.Slice(HeaderLength, 2 * alphabetLength));
+        Reverse(data[firstChildrenOffset..end]);
+
+        static void Reverse(Span<byte> span)
+        {
+            var values = unsafe(MemoryMarshal.Cast<byte, ushort>(span));
+            BinaryPrimitives.ReverseEndianness(values, values);
+        }
+    }
+
+    private static InvalidDataException CreateInvalidDataException() => new("The hyphenation dictionary is invalid");
 
     /// <summary>The dictionaries, loaded on first use (in a nested class: the tables of the generated part are initialized first).</summary>
     private static class Registry
     {
         public static readonly FrozenDictionary<string, int> Indexes = DictionaryNames.Index().ToFrozenDictionary(entry => entry.Item, entry => entry.Index, StringComparer.OrdinalIgnoreCase);
 
-        public static readonly Lazy<HyphenationDictionary>[] Dictionaries = [.. DictionaryNames.Select((name, index) => new Lazy<HyphenationDictionary>(() => Load(name, DictionaryResources[index]), LazyThreadSafetyMode.ExecutionAndPublication))];
+        public static readonly Lazy<HyphenationDictionary>[] Dictionaries = [.. DictionaryNames.Select((name, index) => new Lazy<HyphenationDictionary>(() => Load(name, DictionaryResources[index], DictionaryVariants[index]), LazyThreadSafetyMode.ExecutionAndPublication))];
     }
 }

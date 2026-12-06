@@ -40,7 +40,7 @@ internal sealed partial class TimeZoneDatabase
             throw new InvalidDataException("The time zone database is invalid");
 
         var formatVersion = reader.ReadByte();
-        if (formatVersion != 1)
+        if (formatVersion != 2)
             throw new InvalidDataException("The format of the time zone database is not supported: " + formatVersion);
 
         Version = reader.ReadString();
@@ -187,8 +187,15 @@ internal sealed partial class TimeZoneDatabase
         var previous = 0L;
         for (var i = 0; i < transitionCount; i++)
         {
-            previous += reader.ReadVarInt64();
+            // Most transitions are at whole minutes: zigzag(delta / 60) << 1, else zigzag(delta) << 1 | 1
+            var delta = reader.ReadVarUInt64();
+            var value = (long)(delta >> 2) ^ -(long)((delta >> 1) & 1);
+            previous += (delta & 1) == 0 ? value * 60 : value;
             times[i] = previous;
+        }
+
+        for (var i = 0; i < transitionCount; i++)
+        {
             transitionTypes[i] = reader.ReadByte();
         }
 

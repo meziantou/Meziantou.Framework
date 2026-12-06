@@ -10,7 +10,8 @@ PDF, which PDF readers provide.
 ## Measure text with a standard font
 
 The metrics of the 14 standard fonts are embedded: [AfmFontMetrics.GetStandardFont](cref:Meziantou.Framework.Fonts.AfmFontMetrics.GetStandardFont) gives them by name, and
-[StandardFontNames](cref:Meziantou.Framework.Fonts.AfmFontMetrics.StandardFontNames) lists the names.
+[StandardFontNames](cref:Meziantou.Framework.Fonts.AfmFontMetrics.StandardFontNames) lists the names. They are the metrics of the AFM files Adobe published
+(`Core14_AFMs.zip`), stored in a compact binary form: a font is decoded the first time it is asked for, then shared.
 
 <!-- ref:../../tests/Meziantou.Framework.Imaging.Tests/FontTests.cs;region=AfmFontMetrics_StandardFont;format=md-fenced-code-block;dedent=true -->
 ```csharp

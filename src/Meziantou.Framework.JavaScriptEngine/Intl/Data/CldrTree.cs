@@ -41,25 +41,30 @@ internal sealed class CldrKeys
 }
 
 /// <summary>
-/// A decompressed data chunk: a string table and a table of tables, decoded on first use.
+/// A data chunk: a string table and a table of tables, decoded on first use. The chunk is read from the file each time
+/// (in place when the file is stored, see <see cref="CldrChunkedFile.GetChunkSpan"/>).
 /// <code>
-/// stringCount (utf8Length utf8)*
+/// stringCount (byteLength bytes)*                                  (UTF-8, or <see cref="CldrStringEncoding"/>)
 /// tableCount (entryCount (keyIdDelta value)*)*      value = index &lt;&lt; 1 | isTable
 /// </code>
 /// </summary>
 internal sealed class CldrTreeChunk
 {
-    private readonly byte[] _data;
+    private readonly CldrChunkedFile _file;
+    private readonly int _chunkIndex;
+    private readonly CldrStringEncoding _stringEncoding;
     private readonly int[] _stringOffsets;
     private readonly int[] _tableOffsets;
     private readonly string?[] _strings;
     private readonly CldrTable?[] _tables;
 
-    public CldrTreeChunk(CldrKeys keys, byte[] data)
+    public CldrTreeChunk(CldrKeys keys, CldrChunkedFile file, int chunkIndex, CldrStringEncoding stringEncoding = CldrStringEncoding.Utf8)
     {
         Keys = keys;
-        _data = data;
-        var reader = new CldrBinaryReader(data, 0);
+        _file = file;
+        _chunkIndex = chunkIndex;
+        _stringEncoding = stringEncoding;
+        var reader = new CldrBinaryReader(file.GetChunkSpan(chunkIndex), 0);
         _stringOffsets = new int[reader.ReadVarInt32()];
         for (var i = 0; i < _stringOffsets.Length; i++)
         {
@@ -93,8 +98,8 @@ internal sealed class CldrTreeChunk
         var value = Volatile.Read(ref _strings[index]);
         if (value is null)
         {
-            var reader = new CldrBinaryReader(_data, _stringOffsets[index]);
-            value = reader.ReadString();
+            var reader = new CldrBinaryReader(_file.GetChunkSpan(_chunkIndex), _stringOffsets[index]);
+            value = _stringEncoding is CldrStringEncoding.CodePointDeltas ? CldrCodePointDeltas.Decode(reader.ReadBytes(reader.ReadVarInt32())) : reader.ReadString();
             value = Interlocked.CompareExchange(ref _strings[index], value, comparand: null) ?? value;
         }
 
@@ -106,7 +111,7 @@ internal sealed class CldrTreeChunk
         var table = Volatile.Read(ref _tables[index]);
         if (table is null)
         {
-            var reader = new CldrBinaryReader(_data, _tableOffsets[index]);
+            var reader = new CldrBinaryReader(_file.GetChunkSpan(_chunkIndex), _tableOffsets[index]);
             var count = reader.ReadVarInt32();
             var keys = new int[count];
             var values = new int[count];

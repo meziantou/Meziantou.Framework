@@ -49,19 +49,19 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,488 | 30,265 | 78 | 94% |
+| [Stable](#stable-tests) | 28,493 | 30,265 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,787 | 3,084 | 172 | 61% |
-| [Reftests](#reftests) | 28,970 | 29,798 | 70 | 97% |
+| [Reftests](#reftests) | 28,971 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,401** | **65,315** | **322** | **94%** |
+| **All** | **61,407** | **65,315** | **322** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 105
-- **TEST BUG**: 1,153
-- **NOT IMPLEMENTED**: 2,463
+- **TEST BUG**: 1,157
+- **NOT IMPLEMENTED**: 2,453
 - **REQUIRES**: 177
   - `layout`: 17
   - `media`: 16
@@ -131,7 +131,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/css-display`](css/css-display.md) | 38 | 38 | 0 | 100% |
 | [`css/css-easing`](css/css-easing.md) | 12 | 13 | 0 | 92% |
 | [`css/css-env`](css/css-env.md) | 3 | 4 | 0 | 75% |
-| [`css/css-exclusions`](css/css-exclusions.md) | 2 | 8 | 0 | 25% |
+| [`css/css-exclusions`](css/css-exclusions.md) | 7 | 8 | 0 | 88% |
 | [`css/css-flexbox`](css/css-flexbox.md) | 384 | 385 | 0 | 99.7% |
 | [`css/css-font-loading`](css/css-font-loading.md) | 25 | 26 | 0 | 96% |
 | [`css/css-fonts`](css/css-fonts.md) | 165 | 173 | 0 | 95% |
@@ -415,7 +415,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (341 sections)** | **28,488** | **30,265** | **78** | **94%** |
+| **Total (341 sections)** | **28,493** | **30,265** | **78** | **94%** |
 
 ## Tentative tests
 
@@ -617,7 +617,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/css-content`](css/css-content.md#reftests) | 66 | 66 | 0 | 100% |
 | [`css/css-counter-styles`](css/css-counter-styles.md#reftests) | 254 | 260 | 0 | 98% |
 | [`css/css-display`](css/css-display.md#reftests) | 172 | 225 | 0 | 76% |
-| [`css/css-exclusions`](css/css-exclusions.md#reftests) | 0 | 4 | 0 | 0% |
+| [`css/css-exclusions`](css/css-exclusions.md#reftests) | 1 | 4 | 0 | 25% |
 | [`css/css-flexbox`](css/css-flexbox.md#reftests) | 1,024 | 1,028 | 0 | 99.6% |
 | [`css/css-font-loading`](css/css-font-loading.md#reftests) | 7 | 7 | 0 | 100% |
 | [`css/css-fonts`](css/css-fonts.md#reftests) | 363 | 388 | 0 | 94% |
@@ -723,7 +723,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webgl`](webgl.md#reftests) | 2 | 2 | 0 | 100% |
 | [`webvtt`](webvtt.md#reftests) | 193 | 253 | 0 | 76% |
 | [`xml`](xml.md#reftests) | 3 | 3 | 0 | 100% |
-| **Total (130 sections)** | **28,970** | **29,798** | **70** | **97%** |
+| **Total (130 sections)** | **28,971** | **29,798** | **70** | **97%** |
 
 ## Crash tests
 

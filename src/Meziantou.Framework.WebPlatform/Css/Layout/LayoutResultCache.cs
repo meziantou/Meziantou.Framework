@@ -221,7 +221,7 @@ internal static class LayoutResultCache
         }
 
         return space.BlockFormattingContext is not { } blockFormattingContext
-            || (blockFormattingContext.Exclusions.IsEmpty && blockFormattingContext.SeparationCount == 0 && blockFormattingContext.LineClamp is null
+            || (blockFormattingContext.Exclusions.IsEmpty && blockFormattingContext.WrapExclusions is null && blockFormattingContext.SeparationCount == 0 && blockFormattingContext.LineClamp is null
                 && blockFormattingContext.MultiColumnFlow is null && blockFormattingContext.TextGroupAlignment is null);
     }
 

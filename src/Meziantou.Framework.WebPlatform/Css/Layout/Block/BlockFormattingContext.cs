@@ -381,6 +381,10 @@ internal sealed class BlockFormattingContext : FormattingContext
         // parent continue it
         var isNewFormattingContext = content.BlockFormattingContext is null;
         var blockFormattingContext = content.BlockFormattingContext ?? new BlockFormattingContextState { MultiColumnFlow = content.MultiColumnFlow, LineClamp = content.LineClamp, TextGroupAlignment = content.TextGroupAlignment };
+        if (isNewFormattingContext)
+        {
+            WrappingContext.AddToContext(blockFormattingContext, box, LogicalOffset.Zero);
+        }
 
         // The fallback layout of the formatting contexts that are not implemented yet (math, ruby...): the margins of
         // their children do not collapse

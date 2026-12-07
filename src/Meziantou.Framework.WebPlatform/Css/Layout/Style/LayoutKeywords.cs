@@ -23,6 +23,34 @@ internal enum FloatKind : byte
     InlineEnd,
 }
 
+/// <summary>
+/// https://drafts.csswg.org/css-exclusions/#wrap-flow-property: whether an absolutely positioned box is an exclusion box, and the
+/// sides of its exclusion area the inline content of its wrapping context flows on.
+/// </summary>
+internal enum WrapFlow : byte
+{
+    /// <summary>The box is not an exclusion box.</summary>
+    Auto,
+
+    /// <summary>The inline content flows on both sides of the exclusion area.</summary>
+    Both,
+
+    /// <summary>The inline content flows on the inline-start side of the exclusion area only.</summary>
+    Start,
+
+    /// <summary>The inline content flows on the inline-end side of the exclusion area only.</summary>
+    End,
+
+    /// <summary>The inline content flows on the side of the exclusion area with the least available space only.</summary>
+    Minimum,
+
+    /// <summary>The inline content flows on the side of the exclusion area with the most available space only.</summary>
+    Maximum,
+
+    /// <summary>The inline content flows above and below the exclusion area only.</summary>
+    Clear,
+}
+
 /// <summary>https://drafts.csswg.org/css2/#flow-control, with the logical values of https://drafts.csswg.org/css-logical/#float-clear.</summary>
 internal enum ClearKind : byte
 {
@@ -774,6 +802,18 @@ internal static class LayoutKeywords
         "inline-start" => FloatKind.InlineStart,
         "inline-end" => FloatKind.InlineEnd,
         _ => FloatKind.None,
+    };
+
+    /// <summary>Parses a computed value of <c>wrap-flow</c> (https://drafts.csswg.org/css-exclusions/#wrap-flow-property).</summary>
+    public static WrapFlow ParseWrapFlow(string value) => value switch
+    {
+        "both" => WrapFlow.Both,
+        "start" => WrapFlow.Start,
+        "end" => WrapFlow.End,
+        "minimum" => WrapFlow.Minimum,
+        "maximum" => WrapFlow.Maximum,
+        "clear" => WrapFlow.Clear,
+        _ => WrapFlow.Auto,
     };
 
     public static ClearKind ParseClear(string value) => value switch

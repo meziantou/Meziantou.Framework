@@ -1535,7 +1535,9 @@ an atomic inline laid out while its parent collects its items rents another inst
   discards the white space (and the preserved segment breaks) at the start and the end of a box, `discard-before`/`discard-after`
   the collapsible spaces before/after it, also for an atomic inline that is a block container (an `inline-block`, not a
   replaced element nor an `inline-flex`) (no browser implements it).
-- **Text transformation**: `text-transform` (`TextTransformer`, shared with `innerText`) is applied to the collapsed text,
+- **Text transformation**: `text-transform` (`TextTransformer`, shared with `innerText`, which applies the `text-transform`
+  of `::first-line` to the characters before the end of the first line of the layout: the text fragments with the
+  first-line style) is applied to the collapsed text,
   before the line breaking and the shaping, character by character with the characters around it in its text node (a
   character may be transformed with the ones that follow it: a surrogate pair, a Greek letter with its combining accents):
   - the full case mappings (`CaseMapping`, over `UnicodeProperties.GetUppercaseMapping` of Meziantou.Framework.Unicode:

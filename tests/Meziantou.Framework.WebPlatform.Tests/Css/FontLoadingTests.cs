@@ -289,6 +289,17 @@ public sealed class FontLoadingTests : IDisposable
     }
 
     [Fact]
+    public void LocalFont_IsUsedWhileItsLoadIsPending()
+    {
+        // The text is rendered with the local() font of the next family at once while the first web font loads (WPT
+        // css/css-fonts/fallback-url-to-local.html): the glyphs of Ahem are 1em wide
+        var context = _contexts.Create(new BrowsingContextOptions { DocumentLoader = new FontLoader(this) });
+        var document = context.Navigate("https://example.com/", _ => "<style>@font-face { font-family: A; src: url(slow.woff) } @font-face { font-family: L; src: local(Ahem) } span { font: 20px/1 A, L, monospace }</style><span id=target>00</span>");
+        Assert.Equal(40, document.GetElementById("target")!.GetBoundingClientRect().Width);
+        Assert.Equal(FontFaceLoadStatus.Loading, document.Fonts.Single(face => face.Family == "L").Status);
+    }
+
+    [Fact]
     public void FontFaces_UsedByTheText_DelayTheLoadEvent()
     {
         // As in the browsers, the font faces used by the text are loaded before the load event, which they delay: the load event

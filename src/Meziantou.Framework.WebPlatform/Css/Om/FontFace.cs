@@ -655,6 +655,7 @@ public sealed class FontFace
         FontFile = file;
         Variations.SetAxes(file);
         Status = FontFaceLoadStatus.Loaded;
+        PendingLocalFont = null;
         InvalidateFontSelectors();
         _fontStatusPromise.TrySetResult(this);
         foreach (var set in Sets.ToList())
@@ -669,6 +670,7 @@ public sealed class FontFace
     {
         EndLoadTelemetry(format: null, exception.Name);
         Status = FontFaceLoadStatus.Error;
+        PendingLocalFont = null;
         InvalidateFontSelectors();
         _fontStatusPromise.TrySetException(exception);
         foreach (var set in Sets.ToList())
@@ -688,6 +690,12 @@ public sealed class FontFace
         _loadTelemetry = default;
         WebPlatformTelemetry.StopFontLoad(measure, format, errorType);
     }
+
+    /// <summary>
+    /// The local() font of the source being loaded, while the task that completes the load is pending: the text is rendered
+    /// with it at once, as in the browsers (https://crbug.com/1101483).
+    /// </summary>
+    internal FontFile? PendingLocalFont { get; private set; }
 
     /// <summary>A source of the src descriptor: a URL and its request URL modifiers, or the name of a local() font.</summary>
     private readonly record struct FontSource(string? Url, CssRequestModifiers? Modifiers, string? LocalName);
@@ -762,6 +770,7 @@ public sealed class FontFace
         {
             if (FindLocalFont(localName) is { } localFont)
             {
+                PendingLocalFont = localFont;
                 QueueTask(() => CompleteInLoadActivity(localFont));
             }
             else

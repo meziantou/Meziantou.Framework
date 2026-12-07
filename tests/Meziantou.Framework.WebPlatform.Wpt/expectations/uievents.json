@@ -90,10 +90,7 @@
     "crashtest": "PASS"
   },
   "uievents/mouse/layer-coords-transform.html": {
-    "total": 2,
-    "failures": {
-      "layer-coords-transform": "FAIL"
-    }
+    "total": 2
   },
   "uievents/mouse/layout_change_should_fire_mouseover.html": {
     "total": 1

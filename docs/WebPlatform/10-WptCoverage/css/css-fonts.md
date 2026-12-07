@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of css/css-fonts, and why th
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 164 | 173 | 0 | 95% |
+| [Stable](#stable-tests) | 165 | 173 | 0 | 95% |
 | [Tentative](#tentative-tests) | 6 | 6 | 0 | 100% |
 | [Reftests](#reftests) | 363 | 388 | 0 | 94% |
 | [Crash tests](#crash-tests) | 11 | 11 | 0 | 100% |
-| **All** | **544** | **578** | **0** | **94%** |
+| **All** | **545** | **578** | **0** | **94%** |
 
 ## Failure reasons
 
@@ -22,8 +22,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 - **BUG**: 1
 - **TEST BUG**: 21
 - **NOT IMPLEMENTED**: 5
-- **REQUIRES**: 1
-  - `layout`: 1
 - **TEST RUNNER**: 6
 
 ## Stable tests
@@ -51,7 +49,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`crash-large-grapheme-cluster.html`](https://wpt.fyi/results/css/css-fonts/crash-large-grapheme-cluster.html) | Pass | 1 / 1 |  |  |
 | [`discrete-no-interpolation.html`](https://wpt.fyi/results/css/css-fonts/discrete-no-interpolation.html) | Pass | 546 / 546 |  |  |
 | [`fallback-remote-to-data-url.html`](https://wpt.fyi/results/css/css-fonts/fallback-remote-to-data-url.html) | Pass | 1 / 1 |  |  |
-| [`fallback-url-to-local.html`](https://wpt.fyi/results/css/css-fonts/fallback-url-to-local.html) | Fail | 0 / 1 | REQUIRES(layout) | the width of the text shaped with the font is measured (fallback to a `local()` font while the remote one loads) |
+| [`fallback-url-to-local.html`](https://wpt.fyi/results/css/css-fonts/fallback-url-to-local.html) | Pass | 1 / 1 |  |  |
 | [`font-display/font-display-failure-fallback.html`](https://wpt.fyi/results/css/css-fonts/font-display/font-display-failure-fallback.html) | Pass | 1 / 1 |  |  |
 | [`font-display/font-display-optional-stylesheet-change.html`](https://wpt.fyi/results/css/css-fonts/font-display/font-display-optional-stylesheet-change.html) | Fail | 0 / 1 | NOT IMPLEMENTED | `font-display` (the block, swap and failure periods of the font display timeline): a font face is used whenever it is loaded, so the `font-display: optional` face that arrives after the first paint would replace the fallback font |
 | [`font-face-range-order.html`](https://wpt.fyi/results/css/css-fonts/font-face-range-order.html) | Pass | 1 / 1 |  |  |

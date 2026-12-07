@@ -234,11 +234,19 @@ internal sealed class FontFallbackList
 
                     // https://drafts.csswg.org/css-fonts-4/#font-style-matching: the font is loaded when its unicode-range includes the
                     // character; while it loads, the text is rendered with the substituted font
-                    case FontFaceLoadStatus.Unloaded:
+                    case FontFaceLoadStatus.Unloaded or FontFaceLoadStatus.Loading:
                         selector.RequestLoad(face.Face);
-                        pending = true;
-                        break;
-                    case FontFaceLoadStatus.Loading:
+
+                        // A local() font is available at once: it is used while the task that completes the load is pending
+                        if (face.Face.PendingLocalFont is { Faces: [var local, ..] })
+                        {
+                            var localMatched = _fonts[i] ??= new MatchedFont(local, face.Face, description, selected, face.Descriptors, face.Capabilities);
+                            if (firstAvailable || localMatched.HasGlyph(codePoint))
+                                return localMatched;
+
+                            break;
+                        }
+
                         pending = true;
                         break;
                 }

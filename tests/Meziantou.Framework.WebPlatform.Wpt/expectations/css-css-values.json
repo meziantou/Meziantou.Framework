@@ -928,11 +928,7 @@
     "total": 1
   },
   "css/css-values/lh-rlh-on-root-001.html": {
-    "total": 8,
-    "failures": {
-      "2rlh in font-size on root": "FAIL",
-      "rlh in font-size on root": "FAIL"
-    }
+    "total": 8
   },
   "css/css-values/lh-rlh-percentage-line-height-with-zoom.html": {
     "total": 6

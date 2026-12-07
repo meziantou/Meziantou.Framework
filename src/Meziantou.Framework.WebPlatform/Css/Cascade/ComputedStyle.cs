@@ -916,9 +916,16 @@ internal sealed partial class ComputedStyle
     /// <summary>Returns whether the element may generate a box: neither it nor one of its ancestors has display: none (see <see cref="BoxGeneration"/>).</summary>
     private bool GeneratesBox() => !BoxGeneration.Get(this).IsDisplayNone;
 
-    /// <summary>Returns whether the element is a flex or grid item: the parent box (the nearest ancestor that is not <c>display: contents</c>) is a flex or grid container.</summary>
+    /// <summary>
+    /// Returns whether the element is a flex or grid item: it generates an in-flow box (it is neither <c>display: contents</c>
+    /// nor absolutely positioned), and the parent box (the nearest ancestor that is not <c>display: contents</c>) is a flex or
+    /// grid container.
+    /// </summary>
     private bool IsFlexOrGridItem()
     {
+        if (Layout.Display.IsContents || Layout.IsAbsolutelyPositioned)
+            return false;
+
         var parent = Parent;
         while (parent is not null && parent.Layout.Display.IsContents)
         {

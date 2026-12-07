@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of html/browsers, and why th
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 721 | 765 | 0 | 94% |
+| [Stable](#stable-tests) | 723 | 765 | 0 | 95% |
 | [Tentative](#tentative-tests) | 13 | 17 | 0 | 76% |
 | [Reftests](#reftests) | 4 | 4 | 0 | 100% |
 | [Crash tests](#crash-tests) | 5 | 5 | 0 | 100% |
-| **All** | **743** | **791** | **0** | **94%** |
+| **All** | **745** | **791** | **0** | **94%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 4
 - **TEST BUG**: 32
-- **NOT IMPLEMENTED**: 9
+- **NOT IMPLEMENTED**: 7
 - **TEST RUNNER**: 2
 - **OUT OF SCOPE**: 1
 
@@ -97,7 +97,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`browsing-the-web/history-traversal/pageswap/pageswap-traverse-navigation-no-bfcache.https.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/pageswap/pageswap-traverse-navigation-no-bfcache.https.html) | Pass | 1 / 1 |  |  |
 | [`browsing-the-web/history-traversal/persisted-user-state-restoration/resume-timer-on-history-back.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/persisted-user-state-restoration/resume-timer-on-history-back.html) | Pass | 2 / 2 |  |  |
 | [`browsing-the-web/history-traversal/persisted-user-state-restoration/scroll-restoration-basic.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/persisted-user-state-restoration/scroll-restoration-basic.html) | Pass | 3 / 3 |  |  |
-| [`browsing-the-web/history-traversal/persisted-user-state-restoration/scroll-restoration-fragment-scrolling-cross-origin.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/persisted-user-state-restoration/scroll-restoration-fragment-scrolling-cross-origin.html) | Fail | 0 / 1 | NOT IMPLEMENTED | `history.scrollRestoration = 'manual'` does not prevent the scroll to the fragment when the traversal back loads the document again (after a navigation to another origin): the document is scrolled to its fragment (800px) where the test expects 0 (the same-document and same-origin variants pass) |
+| [`browsing-the-web/history-traversal/persisted-user-state-restoration/scroll-restoration-fragment-scrolling-cross-origin.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/persisted-user-state-restoration/scroll-restoration-fragment-scrolling-cross-origin.html) | Pass | 1 / 1 |  |  |
 | [`browsing-the-web/history-traversal/persisted-user-state-restoration/scroll-restoration-fragment-scrolling-samedoc.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/persisted-user-state-restoration/scroll-restoration-fragment-scrolling-samedoc.html) | Pass | 1 / 1 |  |  |
 | [`browsing-the-web/history-traversal/persisted-user-state-restoration/scroll-restoration-navigation-cross-origin.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/persisted-user-state-restoration/scroll-restoration-navigation-cross-origin.html) | Pass | 1 / 1 |  |  |
 | [`browsing-the-web/history-traversal/persisted-user-state-restoration/scroll-restoration-navigation-samedoc.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/persisted-user-state-restoration/scroll-restoration-navigation-samedoc.html) | Pass | 1 / 1 |  |  |
@@ -331,7 +331,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`browsing-the-web/scroll-to-fragid/scroll-position-vertical-lr.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/scroll-position-vertical-lr.html) | Pass | 1 / 1 |  |  |
 | [`browsing-the-web/scroll-to-fragid/scroll-position-vertical-rl.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/scroll-position-vertical-rl.html) | Pass | 1 / 1 |  |  |
 | [`browsing-the-web/scroll-to-fragid/scroll-position.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/scroll-position.html) | Pass | 1 / 1 |  |  |
-| [`browsing-the-web/scroll-to-fragid/scroll-restore-on-reload-non-ascii-fragment.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/scroll-restore-on-reload-non-ascii-fragment.html) | Fail | 0 / 2 | NOT IMPLEMENTED | the scroll position of the history entry is not restored on reload: the reloaded document scrolls to its fragment again (608px and 1226px) where the test expects the position before the reload (0) |
+| [`browsing-the-web/scroll-to-fragid/scroll-restore-on-reload-non-ascii-fragment.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/scroll-restore-on-reload-non-ascii-fragment.html) | Pass | 2 / 2 |  |  |
 | [`browsing-the-web/scroll-to-fragid/scroll-to-anchor-name-quirks-case.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/scroll-to-anchor-name-quirks-case.html) | Pass | 6 / 6 |  |  |
 | [`browsing-the-web/scroll-to-fragid/scroll-to-anchor-name.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/scroll-to-anchor-name.html) | Pass | 1 / 1 |  |  |
 | [`browsing-the-web/scroll-to-fragid/scroll-to-fragid-from-link-is-synchronous.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/scroll-to-fragid-from-link-is-synchronous.html) | Pass | 2 / 2 |  |  |

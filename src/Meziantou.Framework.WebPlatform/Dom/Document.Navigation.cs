@@ -102,6 +102,12 @@ public partial class Document
     /// <summary>The state of the form controls that a traversal restores once the document is parsed (the persisted user state of its entry), or null.</summary>
     internal FormControlState? FormControlStateToRestore { get; set; }
 
+    /// <summary>
+    /// The entry whose scroll position a reload or a traversal restores once the document is parsed, instead of scrolling to
+    /// the fragment, or null.
+    /// </summary>
+    internal SessionHistoryEntry? ScrollPositionEntryToRestore { get; set; }
+
     /// <summary>https://html.spec.whatwg.org/multipage/nav-history-apis.html#doc-history (created on first use by <see cref="Window.History"/>).</summary>
     internal History? HistoryObject { get; set; }
 
@@ -645,10 +651,19 @@ public partial class Document
             // https://wicg.github.io/scroll-to-text-fragment/#restricting-scroll-on-load: a document whose force-load-at-top
             // policy is set does not scroll to its fragment when it is loaded. The pending text directives are searched for
             // the last time.
-            if (BrowsingContext is not null && ReferenceEquals(BrowsingContext.Document, this) && !ForceLoadAtTop)
+            if (BrowsingContext is { } navigable && ReferenceEquals(navigable.Document, this))
             {
-                Dom.BrowsingContext.ScrollToTheFragment(this, AllowTextDirectiveScroll);
+                if (ScrollPositionEntryToRestore is { } restoredEntry)
+                {
+                    navigable.RestoreLoadedDocumentScrollPosition(this, restoredEntry);
+                }
+                else if (!ForceLoadAtTop)
+                {
+                    Dom.BrowsingContext.ScrollToTheFragment(this, AllowTextDirectiveScroll);
+                }
             }
+
+            ScrollPositionEntryToRestore = null;
 
             PendingTextDirectives = null;
 

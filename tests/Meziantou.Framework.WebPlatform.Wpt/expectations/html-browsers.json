@@ -237,10 +237,7 @@
     "total": 3
   },
   "html/browsers/browsing-the-web/history-traversal/persisted-user-state-restoration/scroll-restoration-fragment-scrolling-cross-origin.html": {
-    "total": 1,
-    "failures": {
-      "Manual scroll restoration should take precedent over scrolling to fragment in cross origin navigation": "FAIL"
-    }
+    "total": 1
   },
   "html/browsers/browsing-the-web/history-traversal/persisted-user-state-restoration/scroll-restoration-fragment-scrolling-samedoc.html": {
     "total": 1
@@ -1017,11 +1014,7 @@
     "total": 1
   },
   "html/browsers/browsing-the-web/scroll-to-fragid/scroll-restore-on-reload-non-ascii-fragment.html": {
-    "total": 2,
-    "failures": {
-      "Reload preserves scroll position for ASCII fragment": "FAIL",
-      "Reload preserves scroll position for non-ASCII fragment": "FAIL"
-    }
+    "total": 2
   },
   "html/browsers/browsing-the-web/scroll-to-fragid/scroll-to-anchor-name-quirks-case.html": {
     "total": 6

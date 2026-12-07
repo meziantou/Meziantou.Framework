@@ -1107,7 +1107,7 @@ internal sealed class Utf8YamlTokenSource
             }
             catch (DecoderFallbackException ex)
             {
-                throw new SyntaxErrorException("The input contains an invalid UTF-16 or UTF-32 sequence.", ex);
+                throw new SyntaxErrorException(SourceName, "The input contains an invalid UTF-16 or UTF-32 sequence.", ex);
             }
         }
         else
@@ -1133,7 +1133,7 @@ internal sealed class Utf8YamlTokenSource
         }
         catch (EncoderFallbackException ex)
         {
-            throw new SyntaxErrorException("The input contains an invalid UTF-16 sequence.", ex);
+            throw new SyntaxErrorException(SourceName, "The input contains an invalid UTF-16 sequence.", ex);
         }
     }
 

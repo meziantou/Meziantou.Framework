@@ -94,6 +94,32 @@ public sealed class YamlExceptionFormattingTests
         Assert.Equal($"service.yaml: ({exception.Start}) - ({exception.End}): Found incompatible YAML document.", exception.Message);
     }
 
+    [Theory]
+    [InlineData("String")]
+    [InlineData("TextReader")]
+    [InlineData("YamlStream")]
+    public void UnpairedSurrogate_WithSourceName_ReportsSourceName(string entryPoint)
+    {
+        var withoutSourceName = Assert.Throws<SyntaxErrorException>(() => Load(entryPoint, "\uDCA8", sourceName: null));
+        Assert.Equal("The input contains an invalid UTF-16 sequence.", withoutSourceName.Message);
+        Assert.Null(withoutSourceName.SourceName);
+
+        var withSourceName = Assert.Throws<SyntaxErrorException>(() => Load(entryPoint, "\uDCA8", "service.yaml"));
+        Assert.Equal("service.yaml: The input contains an invalid UTF-16 sequence.", withSourceName.Message);
+        Assert.Equal("service.yaml", withSourceName.SourceName);
+        Assert.Equal(withoutSourceName.Start, withSourceName.Start);
+        Assert.Equal(withoutSourceName.End, withSourceName.End);
+    }
+
+    [Fact]
+    public void InvalidUtf16Stream_WithSourceName_ReportsSourceName()
+    {
+        using var stream = new MemoryStream([0xFF, 0xFE, (byte)'a', 0, 0x00, 0xDC]);
+        var exception = Assert.Throws<SyntaxErrorException>(() => YamlSerializer.Deserialize<object>(stream, new YamlSerializerOptions { SourceName = "service.yaml" }));
+        Assert.Equal("service.yaml: The input contains an invalid UTF-16 or UTF-32 sequence.", exception.Message);
+        Assert.Equal("service.yaml", exception.SourceName);
+    }
+
     private static void Load(string entryPoint, string yaml, string? sourceName)
     {
         var options = new YamlSerializerOptions { SourceName = sourceName };

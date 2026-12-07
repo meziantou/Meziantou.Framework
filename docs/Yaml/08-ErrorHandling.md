@@ -56,7 +56,8 @@ Assert.Equal("config.yaml: (Lin: 0, Col: 4, Chr: 4) - (Lin: 0, Col: 5, Chr: 5): 
 
 The message gives the start and end positions as `(Lin, Col, Chr)`, from `0`. [YamlException.SourceName](cref:Meziantou.Framework.Yaml.YamlException.SourceName) returns the
 name. The name changes nothing else: invalid YAML still throws a [SyntaxErrorException](cref:Meziantou.Framework.Yaml.SyntaxErrorException) or a
-[SemanticErrorException](cref:Meziantou.Framework.Yaml.SemanticErrorException), at the same position.
+[SemanticErrorException](cref:Meziantou.Framework.Yaml.SemanticErrorException), at the same position. An input that cannot be decoded, such as a string with an unpaired surrogate,
+has no position: its message is the name followed by the description of the error.
 
 ## Read without exceptions
 

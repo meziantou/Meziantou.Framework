@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/cssom-view, and why t
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 220 | 235 | 0 | 94% |
+| [Stable](#stable-tests) | 221 | 235 | 0 | 94% |
 | [Tentative](#tentative-tests) | 4 | 5 | 0 | 80% |
 | [Reftests](#reftests) | 11 | 11 | 0 | 100% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **239** | **255** | **0** | **94%** |
+| **All** | **240** | **255** | **0** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 10
+- **TEST BUG**: 9
 - **NOT IMPLEMENTED**: 6
 
 ## Stable tests
@@ -214,7 +214,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`scrollIntoView-smooth.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-smooth.html) | Pass | 4 / 4 |  |  |
 | [`scrollIntoView-svg-container.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-svg-container.html) | Pass | 8 / 8 |  |  |
 | [`scrollIntoView-svg-shape.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-svg-shape.html) | Pass | 3 / 3 |  |  |
-| [`scrollIntoView-then-scrollBy.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-then-scrollBy.html) | Fail | 0 / 1 | TEST BUG | the test expects `scrollIntoView()` to scroll to the fractional position of the `h1` (229.44px: its margin is 0.67em): as in Chromium (Edge fails the test on wpt.fyi), the scroll position of a scroll into view is rounded to the device pixels (229px), which `html/browsers/browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-parent.tentative.html` requires (its `scrollY` equals the rounded `offsetTop` of a frame at a fractional position), so the target rests 80.44px below the top after the `scrollBy()` |
+| [`scrollIntoView-then-scrollBy.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-then-scrollBy.html) | Pass | 1 / 1 |  |  |
 | [`scrollIntoView-vertical-lr-writing-mode-and-rtl-direction.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-vertical-lr-writing-mode-and-rtl-direction.html) | Pass | 9 / 9 |  |  |
 | [`scrollIntoView-vertical-lr-writing-mode.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-vertical-lr-writing-mode.html) | Pass | 9 / 9 |  |  |
 | [`scrollIntoView-vertical-rl-writing-mode.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-vertical-rl-writing-mode.html) | Pass | 9 / 9 |  |  |

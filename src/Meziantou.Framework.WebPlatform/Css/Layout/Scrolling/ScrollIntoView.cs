@@ -175,7 +175,7 @@ internal static class ScrollIntoView
                 // scroll, https://drafts.csswg.org/css-scroll-snap-1/#choosing), as in the browsers (WPT nested-scrollIntoView-snaps.html,
                 // focus-element-no-snap.html)
                 // (the nearest scroll container of the target snaps to one of the snap positions of the target, when it has some)
-                var strategy = SnapSelectionStrategy.ForEndPosition(state.Clamp(RoundToDevicePixels(document, current + delta)), scrolledX: true, scrolledY: true);
+                var strategy = SnapSelectionStrategy.ForEndPosition(state.Clamp(RoundRoundingErrors(current + delta)), scrolledX: true, scrolledY: true);
                 var position = isNearestScrollContainer ? engine.GetSnapPosition(state, strategy, target) : engine.GetSnapPosition(state, strategy);
                 isNearestScrollContainer = false;
                 if (position != current || state.SmoothScroll is not null)
@@ -228,10 +228,15 @@ internal static class ScrollIntoView
             // document, mapped through the transforms of the frame and of its ancestors (e.g. a frame in a foreignObject: WPT
             // html/browsers/browsing-the-web/scroll-to-fragid/html-fragment-in-svg-foreign-object-scrolls-ancestors.html). The
             // target rectangle is in the coordinates of the document after the scrolls: the scroll position of the viewport before
-            // them gives its position in the viewport.
+            // them gives its position in the viewport. As in Blink, the frame is placed at a position snapped to the device pixels:
+            // a frame at a fractional position (e.g. after an SVG document sized by its aspect ratio) scrolls its parent to the
+            // rounded offsetTop of the frame (WPT
+            // html/browsers/browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-parent.tentative.html),
+            // while an element of the document is scrolled to its exact position (WPT css/cssom-view/scrollIntoView-then-scrollBy.html).
             var contentBox = LayoutEngine.MapToRoot(frameFragments[0], LayoutEngine.GetNestedViewportRect(frameFragments[0])).Bounds;
-            rect = rect.Translate(contentBox.Offset - viewportOffset);
-            borderRect = borderRect.Translate(contentBox.Offset - viewportOffset);
+            var contentOffset = RoundToDevicePixels(frame.NodeDocument, contentBox.Offset);
+            rect = rect.Translate(contentOffset - viewportOffset);
+            borderRect = borderRect.Translate(contentOffset - viewportOffset);
             engine = parentEngine;
             document = frame.NodeDocument;
             child = frameFragments[0];
@@ -288,10 +293,8 @@ internal static class ScrollIntoView
     internal static PhysicalOffset RoundRoundingErrors(PhysicalOffset position) => new(Math.Round(position.X, 6, MidpointRounding.AwayFromZero), Math.Round(position.Y, 6, MidpointRounding.AwayFromZero));
 
     /// <summary>
-    /// Rounds the scroll position of a scroll into view to the device pixels: as in the browsers (the integer scroll offsets
-    /// of Blink, the device pixel snapping of Gecko), a target at a fractional position is aligned with the nearest pixel, so
-    /// the scroll position equals the rounded <c>offsetTop</c> of the target (WPT
-    /// html/browsers/browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-parent.tentative.html).
+    /// Rounds a position to the device pixels, as the position of a frame in its parent document (the pixel-snapped frame
+    /// rectangle of Blink).
     /// </summary>
     internal static PhysicalOffset RoundToDevicePixels(Document document, PhysicalOffset position)
     {

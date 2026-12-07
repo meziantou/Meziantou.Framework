@@ -48,18 +48,18 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,574 | 30,391 | 78 | 94% |
+| [Stable](#stable-tests) | 28,575 | 30,391 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,820 | 3,153 | 173 | 61% |
 | [Reftests](#reftests) | 29,128 | 29,987 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,189 | 2,201 | 2 | 99.5% |
-| **All** | **61,711** | **65,732** | **323** | **94%** |
+| **All** | **61,712** | **65,732** | **323** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 163
-- **TEST BUG**: 1,167
+- **TEST BUG**: 1,166
 - **NOT IMPLEMENTED**: 2,507
 - **REQUIRES**: 160
   - `media`: 16
@@ -182,7 +182,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/css-writing-modes`](css/css-writing-modes.md) | 83 | 86 | 0 | 97% |
 | [`css/CSS2`](css/CSS2.md) | 74 | 74 | 0 | 100% |
 | [`css/cssom`](css/cssom.md) | 264 | 267 | 0 | 99% |
-| [`css/cssom-view`](css/cssom-view.md) | 220 | 235 | 0 | 94% |
+| [`css/cssom-view`](css/cssom-view.md) | 221 | 235 | 0 | 94% |
 | [`css/fetching`](css/fetching.md) | 1 | 1 | 0 | 100% |
 | [`css/fill-stroke`](css/fill-stroke.md) | 5 | 8 | 0 | 63% |
 | [`css/filter-effects`](css/filter-effects.md) | 38 | 38 | 0 | 100% |
@@ -413,7 +413,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 328 | 332 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 13 | 0 | 92% |
-| **Total (341 sections)** | **28,574** | **30,391** | **78** | **94%** |
+| **Total (341 sections)** | **28,575** | **30,391** | **78** | **94%** |
 
 ## Tentative tests
 

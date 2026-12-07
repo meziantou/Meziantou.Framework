@@ -108,6 +108,13 @@ public sealed class OfflineAudioContext : BaseAudioContext
     {
         NumberOfChannels = options.NumberOfChannels;
         Length = options.Length;
+        Window?.Document.RegisterAudioContext(this);
+    }
+
+    internal override void OnDocumentDestroyed()
+    {
+        _controlClosed = true;
+        base.OnDocumentDestroyed();
     }
 
     private static OfflineAudioContextOptions Validate(OfflineAudioContextOptions options)

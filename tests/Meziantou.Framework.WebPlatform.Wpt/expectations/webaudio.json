@@ -1089,10 +1089,7 @@
     "total": 5
   },
   "webaudio/the-audio-api/the-offlineaudiocontext-interface/offlineaudiocontext-closed-on-unload.html": {
-    "total": 1,
-    "failures": {
-      "OfflineAudioContext is closed when iframe is removed": "FAIL"
-    }
+    "total": 1
   },
   "webaudio/the-audio-api/the-offlineaudiocontext-interface/offlineaudiocontext-detached-execution-context.html": {
     "total": 7

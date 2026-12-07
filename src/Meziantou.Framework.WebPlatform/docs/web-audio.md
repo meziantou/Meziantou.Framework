@@ -19,7 +19,9 @@ const buffer = await context.startRendering();
 - **Where the graph is rendered**: on the thread of the event loop of the window of the context, never concurrently with
   its scripts. An `OfflineAudioContext` renders from tasks of the event loop, by slices of 16384 frames, so that the other
   tasks (e.g. a call of `close()`, or the events of the nodes) run during a long rendering. A context created by .NET code
-  without window renders synchronously: the task returned by `StartRendering()` is completed when it returns.
+  without window renders synchronously: the task returned by `StartRendering()` is completed when it returns. When the
+  document of its window is destroyed (e.g. its iframe is removed), an `OfflineAudioContext` is closed at once, without
+  event, as an `AudioContext` (https://webaudio.github.io/web-audio-api/#unloading-a-document).
 - **The realtime context**: an `AudioContext` renders from timer tasks of the event loop, at the pace of its clock
   (`DomEventLoop.TimeProvider`, a fake clock in tests): each task renders the render quanta whose time has elapsed, every
   half `baseLatency` (from 5 ms to 50 ms). The audio is discarded: there is no audio device. See

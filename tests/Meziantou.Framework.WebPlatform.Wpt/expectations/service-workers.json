@@ -514,10 +514,7 @@
     }
   },
   "service-workers/service-worker/fetch-request-css-base-url.https.html": {
-    "total": 5,
-    "failures": {
-      "referrer of a subresource of an opaque redirected stylesheet.": "FAIL"
-    }
+    "total": 5
   },
   "service-workers/service-worker/fetch-request-css-cross-origin.https.html": {
     "total": 4

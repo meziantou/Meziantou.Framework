@@ -682,14 +682,21 @@ public static partial class Css
 /// (https://drafts.csswg.org/css-values-4/#fetch-a-style-resource), and the referrer policy is the one of the
 /// <c>Referrer-Policy</c> header of its response.
 /// </summary>
-/// <param name="Url">The URL of the response of the style sheet (its base URL), or the URL of its request when the response has none (a response created by a service worker).</param>
+/// <param name="Url">
+/// The URL of the response of the style sheet (its base URL), or the URL of its request when the response has none (a response
+/// created by a service worker) or when the response is not CORS-same-origin: the URL of the cross-origin redirect target of a
+/// no-cors style sheet is hidden from the page.
+/// </param>
 /// <param name="ReferrerPolicy">The referrer policy of the response of the style sheet, or the empty string.</param>
 /// <param name="OriginClean">Whether the style sheet and the style sheets that import it are origin-clean.</param>
 internal sealed record CssResourceReferrer(string Url, string ReferrerPolicy, bool OriginClean = true)
 {
-    /// <summary>Returns the referrer of the resources of the style sheet whose base URL is <paramref name="url"/>.</summary>
-    public static CssResourceReferrer Create(string url, DocumentResource? response)
-        => new(url, response is null ? "" : ReferrerPolicies.ParseHeader(response.Headers));
+    /// <summary>
+    /// Returns the referrer of the resources of the style sheet fetched from <paramref name="requestUrl"/>, whose base URL is
+    /// <paramref name="responseUrl"/>: the URL of the request when the response is not CORS-same-origin.
+    /// </summary>
+    public static CssResourceReferrer Create(string requestUrl, string responseUrl, DocumentResource? response)
+        => new(response is { IsCorsSameOrigin: false } ? requestUrl : responseUrl, response is null ? "" : ReferrerPolicies.ParseHeader(response.Headers));
 
     /// <summary>
     /// Sets the referrer of a request of a resource of the style sheet, and its referrer policy unless the request has its

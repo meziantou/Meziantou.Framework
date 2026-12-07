@@ -58,14 +58,36 @@ public sealed class ScrollingTests : IDisposable
     }
 
     [Theory]
-    [InlineData(1000.4, 1000)]
-    [InlineData(1000.5, 1001)]
-    [InlineData(1000.71875, 1001)]
-    public void ScrollIntoView_RoundsTheScrollPositionToTheDevicePixels(double top, double expectedScrollY)
+    [InlineData(1000.4)]
+    [InlineData(1000.5)]
+    [InlineData(1000.71875)]
+    public void ScrollIntoView_ScrollsToTheFractionalPositionOfTheElement(double top)
     {
         var document = Parse(string.Create(CultureInfo.InvariantCulture, $"<div style='height: {top}px'></div><div id=t style='height: 10px'></div><div style='height: 3000px'></div>"));
+        var target = Get(document, "t");
 
-        _ = Get(document, "t").ScrollIntoView();
+        _ = target.ScrollIntoView();
+
+        Assert.Equal(top, document.DefaultView!.ScrollY);
+        Assert.Equal(0, target.GetBoundingClientRect().Top);
+
+        _ = document.DefaultView.ScrollBy(0, -80);
+
+        Assert.Equal(80, target.GetBoundingClientRect().Top);
+    }
+
+    [Theory]
+    [InlineData(3000.4, 3000)]
+    [InlineData(3000.5, 3001)]
+    [InlineData(3000.71875, 3001)]
+    public void FragmentOfAFrameAtAFractionalPosition_ScrollsTheParentDocumentToTheDevicePixels(double top, double expectedScrollY)
+    {
+        var loader = new RecordingLoader();
+        loader.Resources["https://example.com/frame.html#t"] = new DocumentResource("<!DOCTYPE html><body style='margin: 0'><div id=t style='height: 10px'></div>");
+        var context = _contexts.Create(new BrowsingContextOptions { TimeProvider = _clock, DocumentLoader = loader, Viewport = new ViewportOptions { Width = 800, Height = 600 } });
+        var document = context.Navigate("https://example.com/", _ => string.Create(CultureInfo.InvariantCulture, $"<!DOCTYPE html><body style='margin: 0'><div style='height: {top}px'></div><iframe src='frame.html#t' style='display: block; border: 0'></iframe><div style='height: 3000px'></div>"));
+        _contexts.EventLoop.RunUntilIdle();
+        RunFrames();
 
         Assert.Equal(expectedScrollY, document.DefaultView!.ScrollY);
     }
@@ -503,11 +525,10 @@ public sealed class ScrollingTests : IDisposable
         _ = t.ScrollIntoView(new ScrollIntoViewOptions { Block = ScrollLogicalPosition.End });
         Assert.Equal(320 - 85, s.ScrollTop);
 
-        // 308.5 - 45, rounded to the device pixels
         _ = t.ScrollIntoView(new ScrollIntoViewOptions { Block = ScrollLogicalPosition.Center });
-        Assert.Equal(264, s.ScrollTop);
+        Assert.Equal(308.5 - 45, s.ScrollTop);
         _ = t.ScrollIntoView(new ScrollIntoViewOptions { Block = ScrollLogicalPosition.Nearest });
-        Assert.Equal(264, s.ScrollTop);
+        Assert.Equal(308.5 - 45, s.ScrollTop);
         Assert.Equal(0, document.DefaultView!.ScrollY);
     }
 

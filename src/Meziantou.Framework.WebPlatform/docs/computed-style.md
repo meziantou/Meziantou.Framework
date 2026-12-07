@@ -1469,9 +1469,10 @@ contents of a replaced element or a form control, and it is not a never-rendered
   (`history.scrollRestoration`). A reload, or a traversal that loads the document again, does not scroll to the fragment once
   the document is parsed: as in the browsers, the viewport is restored to the scroll position the document had before
   (`auto`), or stays at the top (`manual`); `:target` still matches the target. As in the browsers, the fragment of an SVG
-  document does not scroll it (it selects a view of the document; `:target` still matches the element). The scroll positions
-  of `scrollIntoView()`, of the focus and of the fragment navigations are rounded to the device pixels, so they equal the
-  rounded `offsetTop` of a target at a fractional position.
+  document does not scroll it (it selects a view of the document; `:target` still matches the element). `scrollIntoView()`,
+  the focus and the fragment navigations scroll to the exact position of a target at a fractional position, so a later
+  `scrollBy()` keeps the target at a whole offset; as in Blink, a frame is placed at a position rounded to the device pixels,
+  so the target of a frame scrolls the parent document to the rounded `offsetTop` of the frame.
 - The scroll snap containers (`scroll-snap-type`, see [Scroll snapping](layout.md#scroll-snapping-csslayoutscrollingsnapcontainercs-snapselectionstrategycs-layoutenginescrollsnapcs))
   snap the programmatic scrolls: `scrollTo()`, `scroll()`, `scrollLeft`/`scrollTop` and `scrollIntoView()` (with the focus and
   the fragment navigations) to the closest snap position, `scrollBy()` to the snap position ahead in its direction

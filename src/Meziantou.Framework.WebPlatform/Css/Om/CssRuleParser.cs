@@ -1431,12 +1431,14 @@ internal sealed partial class CssRuleParser
             string? defaultValue = null;
             if (colon >= 0)
             {
-                // The default value is a <declaration-value> that matches the type (unless it contains arbitrary substitution functions)
+                // The default value is a <declaration-value>? that matches the type (unless it contains arbitrary substitution
+                // functions): an empty default value only matches the universal syntax
                 var defaultValues = parameter[(colon + 1)..];
-                if (ValueMatcher.IsEmptyOrWhitespace(defaultValues) || !CssShorthands.IsValidDeclarationValue(defaultValues, topLevel: true))
+                var isEmpty = ValueMatcher.IsEmptyOrWhitespace(defaultValues);
+                if (!isEmpty && !CssShorthands.IsValidDeclarationValue(defaultValues, topLevel: true))
                     return null;
 
-                if (ValueMatcher.ContainsSubstitutionFunction(defaultValues))
+                if (!isEmpty && ValueMatcher.ContainsSubstitutionFunction(defaultValues))
                 {
                     if (!ValueMatcher.AreSubstitutionFunctionsValid(defaultValues))
                         return null;
@@ -1446,7 +1448,7 @@ internal sealed partial class CssRuleParser
                     return null;
                 }
 
-                defaultValue = GetOriginalText(defaultValues);
+                defaultValue = isEmpty ? "" : GetOriginalText(defaultValues);
             }
 
             result.Add(new CssFunctionParameterDefinition(name, type, defaultValue));

@@ -647,6 +647,8 @@ public sealed class CssomTests
     [InlineData("@mixin --m { @private { --a: 1; } @media (width) { > div { @apply --n; } } }", "@mixin --m {\n  @private { --a: 1; }\n  @media (width) {\n  & > div {\n  @apply --n;\n}\n}\n}")]
     [InlineData("#a { color: red; @apply --m; @apply --n(1, { 2, 3 }) { color: green; } }", "#a {\n  color: red;\n  @apply --m;\n  @apply --n(1, { 2, 3 }) { color: green; }\n}")]
     [InlineData("#a { @apply --m { } }", "#a {\n  @apply --m { }\n}")]
+    [InlineData("@mixin --m(--empty: ) { }", "@mixin --m(--empty: ) {\n}")]
+    [InlineData("#a { @apply --m(url(red\\)", "#a {\n  @apply --m(url(red\\)));\n}")]
     [InlineData("#a { @private { --a: 1px; --b <color>: red; --c type(<length>): 2px; --d; color: red; --e: 1 !important; } }", "#a {\n  @private { --a: 1px; --b <color>: red; --c <length>: 2px; }\n}")]
     public void MixinRules(string text, string expected)
     {
@@ -659,6 +661,7 @@ public sealed class CssomTests
     [InlineData("@mixin m() { }")]
     [InlineData("@mixin --m(x) { }")]
     [InlineData("@mixin --m(--x: red !important) { }")]
+    [InlineData("@mixin --m(--x <length>: ) { }")]
     [InlineData("@apply --m;")]
     [InlineData("@private { --x: 1; }")]
     [InlineData("@media all { @apply --m; }")]

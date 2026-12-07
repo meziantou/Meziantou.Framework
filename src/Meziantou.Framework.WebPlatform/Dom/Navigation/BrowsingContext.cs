@@ -4431,8 +4431,10 @@ public sealed partial class BrowsingContext : IDisposable
         if (!target.IsConnected || !ReferenceEquals(target.NodeDocument, document))
             return;
 
-        // "Scroll target into view, with behavior "auto", block "start", and inline "nearest""
-        if (Css.Cascade.ComputedStyleDeclarations.IsBeingRendered(target))
+        // "Scroll target into view, with behavior "auto", block "start", and inline "nearest"". The fragment of an SVG document
+        // selects a view of the document (https://svgwg.org/svg2-draft/linking.html#SVGFragmentIdentifiers): as in the browsers,
+        // it does not scroll the document, nor its parent documents (https://github.com/w3c/svgwg/issues/1219)
+        if (document.DocumentElement is not SvgSvgElement && Css.Cascade.ComputedStyleDeclarations.IsBeingRendered(target))
         {
             document.GetLayoutEngine().ScrollIntoViewWhenLaidOut(target, ScrollLogicalPosition.Start, ScrollLogicalPosition.Nearest, snapsToTarget: true);
         }

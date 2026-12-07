@@ -49,17 +49,17 @@ The features of `REQUIRES`:
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 28,495 | 30,265 | 78 | 94% |
-| [Tentative](#tentative-tests) | 1,793 | 3,084 | 172 | 62% |
+| [Tentative](#tentative-tests) | 1,794 | 3,084 | 172 | 62% |
 | [Reftests](#reftests) | 28,971 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,415** | **65,315** | **322** | **94%** |
+| **All** | **61,416** | **65,315** | **322** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 105
-- **TEST BUG**: 1,161
+- **TEST BUG**: 1,160
 - **NOT IMPLEMENTED**: 2,451
 - **REQUIRES**: 160
   - `media`: 16
@@ -427,7 +427,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`compression`](compression.md#tentative-tests) | 0 | 1 | 0 | 0% |
 | [`connection-allowlist`](connection-allowlist.md#tentative-tests) | 75 | 90 | 0 | 83% |
 | [`console`](console.md#tentative-tests) | 1 | 1 | 0 | 100% |
-| [`container-timing`](container-timing.md#tentative-tests) | 50 | 51 | 0 | 98% |
+| [`container-timing`](container-timing.md#tentative-tests) | 51 | 51 | 0 | 100% |
 | [`content-security-policy`](content-security-policy.md#tentative-tests) | 8 | 15 | 0 | 53% |
 | [`cookies`](cookies.md#tentative-tests) | 12 | 13 | 0 | 92% |
 | [`cookiestore`](cookiestore.md#tentative-tests) | 1 | 1 | 0 | 100% |
@@ -585,7 +585,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 3 | 8 | 0 | 38% |
 | [`xhr`](xhr.md#tentative-tests) | 2 | 2 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 2 | 2 | 0 | 100% |
-| **Total (166 sections)** | **1,793** | **3,084** | **172** | **62%** |
+| **Total (166 sections)** | **1,794** | **3,084** | **172** | **62%** |
 
 ## Reftests
 

@@ -124,7 +124,7 @@ internal static partial class CssSerializer
         var percentages = colors.ConvertAll(c => c.Percentage is null ? null : SerializeSequence([c.Percentage], keywords));
         if (colors.TrueForAll(c => c.Percentage is null or CssPreservedToken { Type: CssTokenType.Percentage }))
         {
-            percentages = NormalizeMixPercentages(colors.ConvertAll(c => (c.Percentage as CssPreservedToken)?.NumericValue));
+            percentages = NormalizeMixPercentages(colors.ConvertAll(c => (c.Percentage as CssPreservedToken)?.NumericValue), omitEqualAboveHundred: true);
         }
 
         builder.Append("color-mix(");
@@ -175,10 +175,12 @@ internal static partial class CssSerializer
 
     /// <summary>
     /// Normalizes the percentages of color-mix() and palette-mix() when they are numbers: the missing ones share what the
-    /// specified ones leave of 100%, and they are all omitted when they are equal and sum to 100% or more (or when the only
-    /// one is 100%): https://drafts.csswg.org/css-color-5/#serial-color-mix, e.g. <c>red 75%, blue 75%</c>.
+    /// specified ones leave of 100%, and they are all omitted when they are equal and sum to 100% (or when the only one is
+    /// 100%). color-mix() also omits equal percentages that sum to more than 100%
+    /// (<paramref name="omitEqualAboveHundred"/>, https://drafts.csswg.org/css-color-5/#serial-color-mix, e.g.
+    /// <c>red 75%, blue 75%</c>); palette-mix() keeps them (css/css-fonts/parsing/palette-mix-computed.html).
     /// </summary>
-    private static List<string?> NormalizeMixPercentages(List<double?> values)
+    private static List<string?> NormalizeMixPercentages(List<double?> values, bool omitEqualAboveHundred)
     {
         var missing = values.Count(v => v is null);
         if (missing > 0 && missing < values.Count)
@@ -191,7 +193,8 @@ internal static partial class CssSerializer
             return values.ConvertAll(_ => (string?)null);
 
         var equal = values.TrueForAll(v => v == values[0]);
-        var omit = values.Count == 1 ? values[0] == 100 : equal && values.Sum(v => v!.Value) > 100 - 1e-9;
+        var sum = values.Sum(v => v!.Value);
+        var omit = values.Count == 1 ? values[0] == 100 : equal && (omitEqualAboveHundred ? sum > 100 - 1e-9 : Math.Abs(sum - 100) < 1e-9);
         return omit ? values.ConvertAll(_ => (string?)null) : values.ConvertAll(v => (string?)(SerializeNumber(v!.Value) + "%"));
     }
 
@@ -259,7 +262,7 @@ internal static partial class CssSerializer
         var values = percentages.ConvertAll(p => p is not null && p.EndsWith('%', StringComparison.Ordinal) && double.TryParse(p.AsSpan(0, p.Length - 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var number) ? number : (double?)null);
         if (percentages.Select((p, i) => p is null || values[i] is not null).All(b => b))
         {
-            percentages = NormalizeMixPercentages(values);
+            percentages = NormalizeMixPercentages(values, omitEqualAboveHundred: false);
         }
 
         builder.Append("palette-mix(");

@@ -98,6 +98,8 @@ public sealed class CssomTests
     [InlineData("color", "color-mix(in hsl, red 50%, blue)", "color-mix(in hsl, red, blue)")]
     [InlineData("color", "color-mix(in srgb, red 75%, blue 75%)", "color-mix(in srgb, red, blue)")]
     [InlineData("color", "color-mix(in srgb, red 30%, blue 30%)", "color-mix(in srgb, red 30%, blue 30%)")]
+    [InlineData("font-palette", "palette-mix(in srgb, dark 75%, light 75%)", "palette-mix(in srgb, dark 75%, light 75%)")]
+    [InlineData("font-palette", "palette-mix(in srgb, dark 50%, light 50%)", "palette-mix(in srgb, dark, light)")]
     [InlineData("color", "color-mix(in srgb, red 150%, blue)", "")]
     [InlineData("color", "rgba(from rebeccapurple r calc(g * 2) 10)", "rgb(from rebeccapurple r calc(2 * g) 10)")]
     [InlineData("color", "hsl(from rebeccapurple calc(h + 1deg) s l)", "")]

@@ -1,5 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Csv.Internals;
 
@@ -7,7 +9,9 @@ namespace Meziantou.Framework.Csv.Internals;
 /// <remarks>
 /// <para>
 /// This is the fast path of Clinger (1990), also the first step of fast_float: when the digits form an integer that the type represents exactly and
-/// the power of ten is also exact, one IEEE multiplication or division gives the correctly rounded value, which is what the BCL returns.
+/// the power of ten is also exact, one IEEE multiplication or division gives the correctly rounded value, which is what the BCL returns. A
+/// <see cref="float"/> uses the fast path of the <see cref="double"/>, then rounds the result: the 8 or 9 digits of most floats do not
+/// fit in its own mantissa.
 /// </para>
 /// <para>
 /// A <see cref="double"/> or a <see cref="float"/> with more digits, such as the round-trip format of most values, goes through the algorithm of
@@ -29,8 +33,9 @@ internal static class InvariantFloatingPoint
         1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22,
     ];
 
-    // 10^10 is the largest power of ten that a float represents exactly (5^10 < 2^24)
-    private static readonly float[] SinglePowersOf10 = [1e0f, 1e1f, 1e2f, 1e3f, 1e4f, 1e5f, 1e6f, 1e7f, 1e8f, 1e9f, 1e10f];
+    // The 29 bits of the mantissa of a double that a float does not have, and their value when the double is exactly between two floats
+    private const ulong SingleRoundingBitsMask = (1UL << 29) - 1;
+    private const ulong SingleMidpointBits = 1UL << 28;
 
     // More digits may not fit in a ulong
     private const int MaxDigits = 19;
@@ -238,6 +243,7 @@ internal static class InvariantFloatingPoint
     /// The accepted values are an optional sign, digits with an optional dot, at least one digit, and an optional exponent: <c>-123.45</c>,
     /// <c>.5</c>, <c>1e-3</c>.
     /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryParse<TChar, T>(ReadOnlySpan<TChar> value, out T result)
         where TChar : unmanaged, IBinaryInteger<TChar>
     {
@@ -268,21 +274,25 @@ internal static class InvariantFloatingPoint
 
         if (typeof(T) == typeof(float))
         {
+            // The fast path of the double, rounded to a float: rounding twice gives the correctly rounded value, except when the double is exactly
+            // between two floats, where the exact value can be on either side. The values from 10^-22 to 2^53 × 10^22 are normal floats.
             float number;
-            if (mantissa <= (1UL << 24) && exponent is >= -10 and <= 10)
+            if (mantissa <= (1UL << 53) && exponent is >= -22 and <= 22)
             {
-                number = (float)mantissa;
-                number = exponent < 0 ? number / SinglePowersOf10[-exponent] : number * SinglePowersOf10[exponent];
-            }
-            else if (TryCompute(mantissa, exponent, mantissaBits: 23, bias: 127, minRoundToEven: -17, maxRoundToEven: 10, out var bits))
-            {
-                number = BitConverter.UInt32BitsToSingle((uint)bits);
-            }
-            else
-            {
-                return false;
+                var rounded = (double)mantissa;
+                rounded = exponent < 0 ? rounded / DoublePowersOf10[-exponent] : rounded * DoublePowersOf10[exponent];
+                if ((BitConverter.DoubleToUInt64Bits(rounded) & SingleRoundingBitsMask) != SingleMidpointBits)
+                {
+                    number = (float)rounded;
+                    result = (T)(object)(negative ? -number : number);
+                    return true;
+                }
             }
 
+            if (!TryCompute(mantissa, exponent, mantissaBits: 23, bias: 127, minRoundToEven: -17, maxRoundToEven: 10, out var bits))
+                return false;
+
+            number = BitConverter.UInt32BitsToSingle((uint)bits);
             result = (T)(object)(negative ? -number : number);
             return true;
         }
@@ -825,6 +835,7 @@ internal static class InvariantFloatingPoint
     }
 
     /// <summary>Splits <c>[+-]digits[.digits][(e|E)[+-]digits]</c> into a sign, the digits as an integer, and the power of ten to apply to it.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool TryParseParts<TChar>(ReadOnlySpan<TChar> value, out bool negative, out ulong mantissa, out int exponent)
         where TChar : unmanaged, IBinaryInteger<TChar>
     {
@@ -839,8 +850,7 @@ internal static class InvariantFloatingPoint
             index++;
         }
 
-        // A value with more digits is left to the BCL as soon as it is found, so that a long value is not read twice. With more digits, the
-        // mantissa could overflow.
+        // The integer part of most values is short: a loop per digit costs less than reading 8 digits, which would delay the fractional part
         var digits = 0;
         while (index < value.Length && uint.CreateTruncating(value[index]) - '0' <= 9)
         {
@@ -855,15 +865,11 @@ internal static class InvariantFloatingPoint
         if (index < value.Length && value[index] == TChar.CreateTruncating('.'))
         {
             index++;
-            while (index < value.Length && uint.CreateTruncating(value[index]) - '0' <= 9)
-            {
-                if (++digits > MaxDigits)
-                    return false;
+            var fractionStart = index;
+            if (!TryReadDigits(value, ref index, ref digits, ref mantissa))
+                return false;
 
-                mantissa = (mantissa * 10) + (uint.CreateTruncating(value[index]) - '0');
-                index++;
-                fractionDigits++;
-            }
+            fractionDigits = index - fractionStart;
         }
 
         if (digits == 0)
@@ -900,5 +906,120 @@ internal static class InvariantFloatingPoint
 
         exponent -= fractionDigits;
         return index == value.Length;
+    }
+
+    /// <summary>Reads the digits at <paramref name="index"/> into <paramref name="mantissa"/>, 8 at a time.</summary>
+    /// <returns><see langword="false"/> when the value has more than <see cref="MaxDigits"/> digits: the mantissa could overflow.</returns>
+    /// <remarks>
+    /// <para>
+    /// A value with more digits is left to the BCL as soon as it is found, so that a long value is not read twice.
+    /// </para>
+    /// <para>
+    /// The digits are read 8 at a time, as fast_float does: the number of digits of the values of a column varies, so a loop per digit ends
+    /// at a mispredicted branch for most values. When fewer than 8 elements are left, the last 8 elements of the value are read, and the ones that
+    /// were already read are shifted out.
+    /// </para>
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool TryReadDigits<TChar>(ReadOnlySpan<TChar> value, ref int index, ref int digits, ref ulong mantissa)
+        where TChar : unmanaged, IBinaryInteger<TChar>
+    {
+        ref var start = ref unsafe(MemoryMarshal.GetReference(value));
+        var length = value.Length;
+        var i = index;
+        var count = digits;
+        var result = mantissa;
+        if (BitConverter.IsLittleEndian && length >= 8 && (typeof(TChar) == typeof(byte) || Vector128.IsHardwareAccelerated))
+        {
+            while (true)
+            {
+                var remaining = length - i;
+                ulong elements;
+                if (remaining >= 8)
+                {
+                    elements = ReadEightElements(ref unsafe(Unsafe.Add(ref start, i)));
+                }
+                else if (remaining > 0)
+                {
+                    // The elements past the end become zeros, which are not digits
+                    elements = ReadEightElements(ref unsafe(Unsafe.Add(ref start, length - 8))) >> (64 - (8 * remaining));
+                }
+                else
+                {
+                    break;
+                }
+
+                // A byte is a digit when its value is at most 9 once '0' is subtracted. The subtraction can borrow from the next byte, and the addition
+                // carry into it, but only above the first byte that is not a digit, which is all that is needed.
+                var values = elements - 0x3030_3030_3030_3030;
+                var nonDigits = ((values + 0x7676_7676_7676_7676) | values) & 0x8080_8080_8080_8080;
+                if (nonDigits == 0)
+                {
+                    count += 8;
+                    if (count > MaxDigits)
+                        return false;
+
+                    result = (result * 100_000_000) + ConvertEightDigits(values);
+                    i += 8;
+                    continue;
+                }
+
+                // The digits before the first other byte are moved to the high bytes: the zeros below them are leading zeros
+                var digitCount = BitOperations.TrailingZeroCount(nonDigits) >> 3;
+                if (digitCount != 0)
+                {
+                    count += digitCount;
+                    if (count > MaxDigits)
+                        return false;
+
+                    result = (result * UInt64PowersOf10[digitCount]) + ConvertEightDigits(values << (64 - (8 * digitCount)));
+                    i += digitCount;
+                }
+
+                break;
+            }
+        }
+        else
+        {
+            while (i < length)
+            {
+                var digit = uint.CreateTruncating(unsafe(Unsafe.Add(ref start, i))) - '0';
+                if (digit > 9)
+                    break;
+
+                if (++count > MaxDigits)
+                    return false;
+
+                result = (result * 10) + digit;
+                i++;
+            }
+        }
+
+        index = i;
+        digits = count;
+        mantissa = result;
+        return true;
+    }
+
+    /// <summary>Reads 8 elements as 8 bytes, the first one in the lowest byte. The UTF-16 code units from U+0100 become 0xFF.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong ReadEightElements<TChar>(ref TChar start)
+        where TChar : unmanaged, IBinaryInteger<TChar>
+    {
+        if (typeof(TChar) == typeof(byte))
+            return unsafe(Unsafe.ReadUnaligned<ulong>(ref Unsafe.As<TChar, byte>(ref start)));
+
+        var chars = Vector128.Min(unsafe(Vector128.LoadUnsafe(ref Unsafe.As<TChar, ushort>(ref start))), Vector128.Create((ushort)0xFF));
+        return Vector128.Narrow(chars, chars).AsUInt64().ToScalar();
+    }
+
+    /// <summary>Converts 8 digits, from 0 to 9, the first one in the lowest byte, to their value (Lemire, "Number Parsing at a Gigabyte per Second").</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint ConvertEightDigits(ulong digits)
+    {
+        // Each pair of digits, then each group of 4, then the 8 digits
+        digits = (digits * 10) + (digits >> 8);
+        digits = (((digits & 0x0000_00FF_0000_00FF) * (100 + (1_000_000UL << 32))) + (((digits >> 16) & 0x0000_00FF_0000_00FF) * (1 + (10_000UL << 32)))) >> 32;
+        return (uint)digits;
     }
 }

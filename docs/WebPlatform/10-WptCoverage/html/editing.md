@@ -21,8 +21,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **TEST BUG**: 1
 - **NOT IMPLEMENTED**: 3
-- **REQUIRES**: 2
-  - `layout`: 2
 - **TEST RUNNER**: 2
 
 ## Stable tests
@@ -85,10 +83,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`dnd/images/024.html`](https://wpt.fyi/results/html/editing/dnd/images/024.html) | Pass | 1 / 1 |  |  |
 | [`dnd/interactiveelements/button_inside_draggable_element.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/button_inside_draggable_element.html) | Pass | 2 / 2 |  |  |
 | [`dnd/interactiveelements/contenteditable_inside_draggable_element.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/contenteditable_inside_draggable_element.html) | Pass | 2 / 2 |  |  |
-| [`dnd/interactiveelements/disabled_input_text_inside_draggable_element.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/disabled_input_text_inside_draggable_element.html) | Timeout | 0 / 2 | REQUIRES(layout), TEST RUNNER | dragging from the input's border; no mouse event is dispatched to a disabled form control (only `click` should be suppressed), so the test never gets the `mouseup` it waits for |
+| [`dnd/interactiveelements/disabled_input_text_inside_draggable_element.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/disabled_input_text_inside_draggable_element.html) | Timeout | 0 / 2 | TEST RUNNER | no mouse event is dispatched to a disabled form control (only `click` should be suppressed), so the test never gets the `mouseup` it waits for |
 | [`dnd/interactiveelements/draggable_button.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/draggable_button.html) | Pass | 2 / 2 |  |  |
 | [`dnd/interactiveelements/draggable_contenteditable.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/draggable_contenteditable.html) | Pass | 2 / 2 |  |  |
-| [`dnd/interactiveelements/draggable_disabled_input_text.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/draggable_disabled_input_text.html) | Timeout | 0 / 2 | REQUIRES(layout), TEST RUNNER | dragging from the input's border; no mouse event is dispatched to a disabled form control (only `click` should be suppressed), so the test never gets the `mouseup` it waits for |
+| [`dnd/interactiveelements/draggable_disabled_input_text.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/draggable_disabled_input_text.html) | Timeout | 0 / 2 | TEST RUNNER | no mouse event is dispatched to a disabled form control (only `click` should be suppressed), so the test never gets the `mouseup` it waits for |
 | [`dnd/interactiveelements/draggable_input_button.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/draggable_input_button.html) | Pass | 2 / 2 |  |  |
 | [`dnd/interactiveelements/draggable_input_image.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/draggable_input_image.html) | Pass | 3 / 3 |  |  |
 | [`dnd/interactiveelements/draggable_input_reset.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/draggable_input_reset.html) | Pass | 2 / 2 |  |  |

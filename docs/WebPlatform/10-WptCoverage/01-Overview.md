@@ -61,9 +61,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 105
 - **TEST BUG**: 1,157
-- **NOT IMPLEMENTED**: 2,453
-- **REQUIRES**: 177
-  - `layout`: 17
+- **NOT IMPLEMENTED**: 2,458
+- **REQUIRES**: 170
+  - `layout`: 10
   - `media`: 16
   - `user-input`: 144
 - **TEST RUNNER**: 86

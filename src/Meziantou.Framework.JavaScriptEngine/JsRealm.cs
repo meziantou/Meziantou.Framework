@@ -202,6 +202,19 @@ public sealed partial class JsRealm
         }
     }
 
+    /// <summary>
+    /// Creates a module record from a module parsed by <see cref="JsPreparedModule.Parse(string, string?, int, int)"/>. The
+    /// module is then loaded, linked and evaluated with the methods of <see cref="JsModule"/>. The module records created
+    /// from the same prepared module share its compiled code; each one has its own bindings and is evaluated on its own.
+    /// </summary>
+    /// <param name="module">The parsed module.</param>
+    /// <param name="hostDefined">The data of the host associated with the module record.</param>
+    public JsSourceTextModule CreateModule(JsPreparedModule module, object? hostDefined = null)
+    {
+        ArgumentNullException.ThrowIfNull(module);
+        return JsSourceTextModule.Create(this, module, hostDefined);
+    }
+
     /// <summary>Creates a JSON module (ParseJSONModule): a module whose default export is the parsed JSON value.</summary>
     /// <exception cref="JsException">The text is not valid JSON (a SyntaxError).</exception>
     public JsSyntheticModule CreateJsonModule(string json, string? url = null, object? hostDefined = null)

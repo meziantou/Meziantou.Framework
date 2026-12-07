@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.JavaScriptEngine.Compiler;
 
@@ -6,9 +7,16 @@ namespace Meziantou.Framework.JavaScriptEngine;
 // The state of the inline caches that belongs to the engine.
 public sealed partial class JsEngine
 {
+    // The number of bits of the index of the recently used shared templates
+    private const int RecentSharedTemplateBits = 8;
+
     // The inline caches of the templates shared by several engines (a JsPreparedScript): the entries reference the objects
     // of the engine, so they cannot be stored in the template
     private Dictionary<FunctionTemplate, PropertyCacheEntry?[]>? _sharedTemplateCaches;
+
+    // The inline caches of the recently used shared templates, by the low bits of their identifier: a call does not look up
+    // the dictionary
+    private SharedTemplateCaches[]? _recentSharedTemplateCaches;
 
     // The value of InlineCache.DetachedEpoch the epoch of the engine includes
     private int _seenDetachedEpoch = InlineCache.DetachedEpoch;
@@ -35,10 +43,28 @@ public sealed partial class JsEngine
         if (!template.Source.IsShared || caches.Length == 0)
             return caches;
 
+        if (_recentSharedTemplateCaches is { } recent)
+        {
+            ref readonly var entry = ref recent[template.Id & ((1 << RecentSharedTemplateBits) - 1)];
+            if (ReferenceEquals(entry.Template, template))
+                return entry.Caches;
+        }
+
+        return GetSharedInlineCaches(template, caches.Length);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private PropertyCacheEntry?[] GetSharedInlineCaches(FunctionTemplate template, int length)
+    {
         _sharedTemplateCaches ??= [];
         ref var engineCaches = ref CollectionsMarshal.GetValueRefOrAddDefault(_sharedTemplateCaches, template, out _);
-        return engineCaches ??= new PropertyCacheEntry?[caches.Length];
+        engineCaches ??= new PropertyCacheEntry?[length];
+        var recent = _recentSharedTemplateCaches ??= new SharedTemplateCaches[1 << RecentSharedTemplateBits];
+        recent[template.Id & ((1 << RecentSharedTemplateBits) - 1)] = new SharedTemplateCaches(template, engineCaches);
+        return engineCaches;
     }
+
+    private readonly record struct SharedTemplateCaches(FunctionTemplate? Template, PropertyCacheEntry?[] Caches);
 
     /// <summary>Invalidates the inline caches of the engine when an object was changed while no engine was current.</summary>
     private void SyncDetachedInlineCacheInvalidations()

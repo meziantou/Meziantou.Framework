@@ -322,11 +322,14 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   (`JsObject.CopyPackedDenseElements`).
 - Inline caches (`Runtime/InlineCache.cs`, `Interpreter/JsInterpreter.InlineCaches.cs`): GetProperty, GetMethod,
   SetProperty, DefineField, LoadGlobal and LoadGlobalOrUndefined have the index of their cache as last operand
-  (`FunctionTemplate.Caches`, shared by the engines that run the code: an entry is immutable, and the entries that apply
-  to the static empty shapes check their engine). The entries that depend on other objects check the epoch of
-  `InlineCache`: the objects are flagged `InlineCacheHolder` (the positions of their properties are remembered: a
-  removal, a reconfiguration or a compaction increments the epoch) or `InlineCachePrototype` (the absence of a property
-  is remembered: any change does). The global lexical declarations increment `GlobalEnvironment.LexicalVersion`. A site
+  (`FunctionTemplate.Caches`; the templates of a `JsPreparedScript` or a `JsPreparedModule`, which several engines run,
+  have caches per engine: `JsEngine.GetInlineCaches`, with a small direct-mapped cache of the recent templates in front of
+  its dictionary. An entry is immutable, and the entries that apply to the static empty shapes check their engine). The
+  entries that depend on other objects check the epoch of `InlineCache`: the objects are flagged `InlineCacheHolder` (the
+  positions of their properties are remembered: a removal, a reconfiguration or a compaction increments the epoch) or
+  `InlineCachePrototype` (the absence of a property is remembered: any change does). A Get of a property that neither
+  the receiver nor its prototypes have is cached too (`PropertyCacheKind.Absent`: undefined), such as an optional member
+  of an options object. The global lexical declarations increment `GlobalEnvironment.LexicalVersion`. A site
   keeps up to 4 entries (`PropertyCacheEntry.Next`, the most recent first: the dispatch loop checks the first one, the
   miss path the others); with more receivers, or after 16 misses, it becomes megamorphic: Get and Set then use the cache
   of the engine (`MegamorphicCache`, found by the map, the prototype and the key), the other instructions are not cached.

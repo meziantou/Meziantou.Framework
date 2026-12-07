@@ -5396,6 +5396,9 @@
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,textureSampleLevel:depth_2d_coords:*": {
     "total": 90
   },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,textureSampleLevel:sampled_1d_coords:*": {
+    "total": 3969
+  },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,textureStore:bgra8unorm_swizzle:*": {
     "total": 1
   },

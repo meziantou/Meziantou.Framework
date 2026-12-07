@@ -65,8 +65,8 @@ When a limit is exceeded, the script stops and its error is reported: see
 
 ## Load the same pages many times
 
-The engines keep the classic scripts they parse in a cache: the inline scripts, the external scripts and the event
-handler attributes such as `onclick`. When a document runs a script that an engine already parsed, with the same source
+The engines keep the scripts they parse in a cache: the inline scripts, the external scripts, the JavaScript modules and
+the event handler attributes such as `onclick`. When a document runs a script that an engine already parsed, with the same source
 text, at the same URL and the same position in its document, it reuses it: the script is not parsed again, and the
 functions that ran often enough to be compiled to .NET code run compiled from the start. A page loaded again and again,
 or a script shared by the pages of a site, runs much faster after the first load, even with a new engine for each page.
@@ -104,7 +104,8 @@ Assert.Equal(1, cache.Count);
   again, so its tagged templates are new objects.
 - The cache is thread-safe: the engines of the workers and of other threads share it.
   [Clear](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptCache.Clear) empties it.
-- The modules are not cached.
+- A module created from the cache is a new module record, with its own bindings: the module loader of the document
+  still loads each URL once, and a module script inserted again is evaluated again.
 
 ## Console messages and errors
 

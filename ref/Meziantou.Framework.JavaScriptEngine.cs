@@ -543,6 +543,13 @@ namespace Meziantou.Framework.JavaScriptEngine
         PauseRequested = 3,
     }
 
+    public sealed class JsPreparedModule
+    {
+        public string? Url { get => throw null; }
+        public static Meziantou.Framework.JavaScriptEngine.JsPreparedModule Parse(string code, string? url = null, int lineOffset = 0, int columnOffset = 0) => throw null;
+        public static bool TryParse(string code, string? url, int lineOffset, int columnOffset, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.JavaScriptEngine.JsPreparedModule? module, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out Meziantou.Framework.JavaScriptEngine.JsSyntaxErrorException? error) => throw null;
+    }
+
     public sealed class JsPreparedScript
     {
         public string? Url { get => throw null; }
@@ -660,6 +667,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public Meziantou.Framework.JavaScriptEngine.JsObject CreateGrowableSharedArrayBuffer(Meziantou.Framework.JavaScriptEngine.JsSharedDataBlock block, System.Action<Meziantou.Framework.JavaScriptEngine.JsObject, int> grow) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsHostDefinedModule CreateHostDefinedModule(System.Collections.Generic.IEnumerable<string> requestedModules, System.Collections.Generic.IEnumerable<string> exportNames, System.Action<Meziantou.Framework.JavaScriptEngine.JsHostDefinedModule> evaluate, string? url = null, object? hostDefined = null, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>>? importedNames = null) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsSyntheticModule CreateJsonModule(string json, string? url = null, object? hostDefined = null) => throw null;
+        public Meziantou.Framework.JavaScriptEngine.JsSourceTextModule CreateModule(Meziantou.Framework.JavaScriptEngine.JsPreparedModule module, object? hostDefined = null) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsObject CreateObject() => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsObject CreateObject(Meziantou.Framework.JavaScriptEngine.JsObject? prototype) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsObject CreatePromise(System.Threading.Tasks.Task task) => throw null;

@@ -48,8 +48,8 @@ public sealed class JavaScriptScriptEngineOptions
 
     /// <summary>
     /// Gets the cache of the parsed classic scripts (the inline scripts, the external scripts and the event handler content
-    /// attributes): a document loaded again, or a script shared by several documents, is not parsed again, and its hot
-    /// functions are not compiled again. The default is <see cref="JavaScriptScriptCache.Shared"/>, the cache of the process.
+    /// attributes) and JavaScript module scripts: a document loaded again, or a script or a module shared by several
+    /// documents, is not parsed again, and its hot functions are not compiled again. The default is <see cref="JavaScriptScriptCache.Shared"/>, the cache of the process.
     /// Null disables the cache: each script is parsed for each document.
     /// </summary>
     public JavaScriptScriptCache? ScriptCache { get; init; } = JavaScriptScriptCache.Shared;

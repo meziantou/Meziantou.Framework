@@ -71,6 +71,8 @@ internal static partial class JsInterpreter
                                 return obj.GetValueForCache(entry.Position, inTable: true);
                             case PropertyCacheKind.Prototype when ReferenceEquals(obj.PrototypeSlot, entry.Prototype):
                                 return entry.Holder!.GetValueForCache(entry.Position, entry.InTable);
+                            case PropertyCacheKind.Absent when ReferenceEquals(obj.PrototypeSlot, entry.Prototype):
+                                return JsValue.Undefined;
                             case PropertyCacheKind.Accessor when entry.Prototype is null || ReferenceEquals(obj.PrototypeSlot, entry.Prototype):
                                 return CallGetter((entry.Holder ?? obj).GetValueForCache(entry.Position, entry.InTable), target);
                         }
@@ -107,6 +109,9 @@ internal static partial class JsInterpreter
                     return true;
                 case PropertyCacheKind.Prototype when entry.Epoch == epoch && ReferenceEquals(obj.PrototypeSlot, entry.Prototype):
                     value = entry.Holder!.GetValueForCache(entry.Position, entry.InTable);
+                    return true;
+                case PropertyCacheKind.Absent when entry.Epoch == epoch && ReferenceEquals(obj.PrototypeSlot, entry.Prototype):
+                    value = JsValue.Undefined;
                     return true;
                 case PropertyCacheKind.Accessor when entry.Epoch == epoch && (entry.Prototype is null || ReferenceEquals(obj.PrototypeSlot, entry.Prototype)):
                     value = CallGetter((entry.Holder ?? obj).GetValueForCache(entry.Position, entry.InTable), target);
@@ -322,7 +327,9 @@ internal static partial class JsInterpreter
             }
         }
 
-        return null;
+        // The property is not in the receiver nor in its prototypes (e.g. an optional member of an options object)
+        MarkPrototypes(obj, map, last: null);
+        return new PropertyCacheEntry { Map = map, Kind = PropertyCacheKind.Absent, Prototype = prototype, Epoch = epoch };
     }
 
     /// <summary>Marks the objects an entry depends on: the prototypes of the receiver up to the holder (included), and the receiver when it is in dictionary mode.</summary>

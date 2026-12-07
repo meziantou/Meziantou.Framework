@@ -29,7 +29,22 @@ internal sealed class Frame
         Realm = realm;
         Environment = environment;
         ArgumentCount = arguments.Length;
-        arguments.CopyTo(Values.AsSpan(code.RegisterCount));
+
+        // A few arguments are copied one by one: the bulk copy of references has a fixed cost
+        if (arguments.Length <= 4)
+        {
+            var values = Values;
+            var start = code.RegisterCount;
+            for (var i = 0; i < arguments.Length; i++)
+            {
+                values[start + i] = arguments[i];
+            }
+        }
+        else
+        {
+            arguments.CopyTo(Values.AsSpan(code.RegisterCount));
+        }
+
         Sp = code.RegisterCount + arguments.Length;
     }
 

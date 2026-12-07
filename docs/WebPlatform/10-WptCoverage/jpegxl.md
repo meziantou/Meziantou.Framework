@@ -9,24 +9,24 @@ description: "The results of the web-platform-tests of jpegxl, and why the tests
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 12 | 12 | 0 | 100% |
+| [Stable](#stable-tests) | 11 | 12 | 0 | 92% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 47 | 51 | 0 | 92% |
 | [Crash tests](#crash-tests) | 2 | 2 | 0 | 100% |
-| **All** | **61** | **65** | **0** | **94%** |
+| **All** | **60** | **65** | **0** | **92%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 4
+- **TEST BUG**: 5
 
 ## Stable tests
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
 | [`alpha-vardct.html`](https://wpt.fyi/results/jpegxl/alpha-vardct.html) | Pass | 1 / 1 |  |  |
-| [`canvas-decode-paths-webgpu.https.html`](https://wpt.fyi/results/jpegxl/canvas-decode-paths-webgpu.https.html) | Pass | 1 / 1 |  |  |
+| [`canvas-decode-paths-webgpu.https.html`](https://wpt.fyi/results/jpegxl/canvas-decode-paths-webgpu.https.html) | Fail | 0 / 1 | TEST BUG | the destination texture of `copyExternalImageToTexture()` is created with the `COPY_DST` and `COPY_SRC` usages: the copy requires `RENDER_ATTACHMENT` too (https://gpuweb.github.io/gpuweb/#abstract-opdef-validating-gpucopyexternalimagedestinfo), so it generates a validation error and the texture stays zero |
 | [`css-image-usage.html`](https://wpt.fyi/results/jpegxl/css-image-usage.html) | Pass | 1 / 1 |  |  |
 | [`hdr-pq-intensity-target.html`](https://wpt.fyi/results/jpegxl/hdr-pq-intensity-target.html) | Pass | 2 / 2 |  |  |
 | [`html-img.html`](https://wpt.fyi/results/jpegxl/html-img.html) | Pass | 2 / 2 |  |  |

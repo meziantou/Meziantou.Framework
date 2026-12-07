@@ -164,7 +164,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`validation_tests/constant.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/constant.https.any.js) | Fail | 0 / 132 | NOT IMPLEMENTED | Web Neural Network API |
 | [`validation_tests/conv2d.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/conv2d.https.any.js) | Fail | 0 / 189 | NOT IMPLEMENTED | Web Neural Network API |
 | [`validation_tests/convTranspose2d.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/convTranspose2d.https.any.js) | Fail | 0 / 180 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/createContext.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/createContext.https.any.js) | Fail | 3 / 30 | NOT IMPLEMENTED | Web Neural Network API |
+| [`validation_tests/createContext.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/createContext.https.any.js) | Fail | 0 / 30 | NOT IMPLEMENTED | Web Neural Network API |
 | [`validation_tests/cumulativeSum.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/cumulativeSum.https.any.js) | Fail | 0 / 36 | NOT IMPLEMENTED | Web Neural Network API |
 | [`validation_tests/dequantizeLinear.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/dequantizeLinear.https.any.js) | Fail | 0 / 48 | NOT IMPLEMENTED | Web Neural Network API |
 | [`validation_tests/destroyContext.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/destroyContext.https.any.js) | Fail | 0 / 33 | NOT IMPLEMENTED | Web Neural Network API |

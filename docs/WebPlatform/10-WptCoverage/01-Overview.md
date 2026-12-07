@@ -49,18 +49,18 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,496 | 30,266 | 78 | 94% |
+| [Stable](#stable-tests) | 28,495 | 30,266 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,789 | 3,084 | 172 | 61% |
 | [Reftests](#reftests) | 28,971 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,412** | **65,316** | **322** | **94%** |
+| **All** | **61,411** | **65,316** | **322** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 105
-- **TEST BUG**: 1,159
+- **TEST BUG**: 1,160
 - **NOT IMPLEMENTED**: 2,453
 - **REQUIRES**: 170
   - `layout`: 10
@@ -266,7 +266,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`intersection-observer`](intersection-observer.md) | 159 | 162 | 0 | 98% |
 | [`intervention-reporting`](intervention-reporting.md) | 1 | 1 | 0 | 100% |
 | [`is-input-pending`](is-input-pending.md) | 10 | 10 | 0 | 100% |
-| [`jpegxl`](jpegxl.md) | 12 | 12 | 0 | 100% |
+| [`jpegxl`](jpegxl.md) | 11 | 12 | 0 | 92% |
 | [`js`](js.md) | 17 | 26 | 0 | 65% |
 | [`js-self-profiling`](js-self-profiling.md) | 0 | 28 | 0 | 0% |
 | [`keyboard-lock`](keyboard-lock.md) | 7 | 7 | 0 | 100% |
@@ -416,7 +416,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (342 sections)** | **28,496** | **30,266** | **78** | **94%** |
+| **Total (342 sections)** | **28,495** | **30,266** | **78** | **94%** |
 
 ## Tentative tests
 

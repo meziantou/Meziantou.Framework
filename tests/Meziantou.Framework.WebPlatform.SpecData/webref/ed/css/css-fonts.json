@@ -494,7 +494,7 @@
     {
       "name": "font-synthesis",
       "href": "https://drafts.csswg.org/css-fonts-4/#propdef-font-synthesis",
-      "value": "none | [ weight || style || small-caps || position]",
+      "value": "none | [ weight || [ style | oblique-only ] || small-caps || position ]",
       "initial": "weight style small-caps position",
       "appliesTo": "all elements and text",
       "inherited": "yes",
@@ -565,7 +565,7 @@
       "values": [
         {
           "name": "normal",
-          "prose": "A value of normal specifies that common default features are enabled, as described in detail in the next section. For OpenType fonts, common ligatures and contextual forms are on by default, discretionary and historical ligatures are not.",
+          "prose": "A value of normal means that no features are enabled or disabled by this property; settings from earlier steps of § 7.2 Feature and variation precedence are left unchanged. If no earlier step changes them, the default features apply: for OpenType fonts, common ligatures and contextual forms are on by default, discretionary and historical ligatures are not.",
           "href": "https://drafts.csswg.org/css-fonts-4/#font-variant-ligatures-normal-value",
           "type": "value",
           "value": "normal"
@@ -653,7 +653,7 @@
       "values": [
         {
           "name": "normal",
-          "prose": "None of the features listed below are enabled.",
+          "prose": "None of the features listed below are enabled or disabled by this property; settings from earlier steps of § 7.2 Feature and variation precedence are left unchanged.",
           "href": "https://drafts.csswg.org/css-fonts-4/#font-variant-position-normal-value",
           "type": "value",
           "value": "normal"
@@ -692,7 +692,7 @@
       "values": [
         {
           "name": "normal",
-          "prose": "None of the features listed below are enabled.",
+          "prose": "None of the features listed below are enabled or disabled by this property; settings from earlier steps of § 7.2 Feature and variation precedence are left unchanged.",
           "href": "https://drafts.csswg.org/css-fonts-4/#font-variant-caps-normal-value",
           "type": "value",
           "value": "normal"
@@ -759,7 +759,7 @@
       "values": [
         {
           "name": "normal",
-          "prose": "None of the features listed below are enabled.",
+          "prose": "None of the features listed below are enabled or disabled by this property; settings from earlier steps of § 7.2 Feature and variation precedence are left unchanged.",
           "href": "https://drafts.csswg.org/css-fonts-4/#font-variant-numeric-normal-value",
           "type": "value",
           "value": "normal"
@@ -840,7 +840,7 @@
       "values": [
         {
           "name": "normal",
-          "prose": "None of the features listed below are enabled.",
+          "prose": "None of the features listed below are enabled or disabled by this property; settings from earlier steps of § 7.2 Feature and variation precedence are left unchanged.",
           "href": "https://drafts.csswg.org/css-fonts-4/#font-variant-alternates-normal-value",
           "type": "value",
           "value": "normal"
@@ -908,7 +908,7 @@
       "values": [
         {
           "name": "normal",
-          "prose": "None of the features listed below are enabled.",
+          "prose": "None of the features listed below are enabled or disabled by this property; settings from earlier steps of § 7.2 Feature and variation precedence are left unchanged.",
           "href": "https://drafts.csswg.org/css-fonts-4/#font-variant-east-asian-normal-value",
           "type": "value",
           "value": "normal"
@@ -1082,6 +1082,13 @@
       "canonicalOrder": "per grammar",
       "animationType": "discrete",
       "values": [
+        {
+          "name": "normal",
+          "prose": "specifies that when rendering with OpenType fonts, the content language of the element is used to infer the OpenType language system",
+          "href": "https://drafts.csswg.org/css-fonts-4/#font-language-override-normal-value",
+          "type": "value",
+          "value": "normal"
+        },
         {
           "name": "<string>",
           "prose": "single four-character case-sensitive OpenType language system tag, specifies the OpenType language system to be used instead of the language system implied by the language of the element. If the string is shorter than four characters, it is padded at the end with space (U+0020) characters such that the length is 4, before being matched.",
@@ -1426,13 +1433,6 @@
           "type": "at-rule",
           "for": "@font-feature-values",
           "value": "@stylistic { <declaration-list> }"
-        },
-        {
-          "name": "@historical-forms",
-          "href": "https://drafts.csswg.org/css-fonts-4/#at-ruledef-font-feature-values-historical-forms",
-          "type": "at-rule",
-          "for": "@font-feature-values",
-          "value": "@historical-forms { <declaration-list> }"
         },
         {
           "name": "@styleset",
@@ -1895,17 +1895,6 @@
       "href": "https://drafts.csswg.org/css-fonts-4/#funcdef-palette-mix",
       "type": "function",
       "value": "palette-mix( <color-interpolation-method>? , [ <'font-palette'> && <percentage [0,100]>? ]# )"
-    }
-  ],
-  "warnings": [
-    {
-      "msg": "Dangling value",
-      "name": "normal",
-      "prose": "specifies that when rendering with OpenType fonts, the content language of the element is used to infer the OpenType language system",
-      "href": "https://drafts.csswg.org/css-fonts-4/#font-language-override-normal-value",
-      "type": "value",
-      "value": "normal",
-      "for": "font-language override"
     }
   ]
 }

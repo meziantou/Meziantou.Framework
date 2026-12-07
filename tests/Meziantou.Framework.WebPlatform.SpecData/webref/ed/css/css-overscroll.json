@@ -299,21 +299,15 @@
   "selectors": [
     {
       "name": ":overscroll-open",
-      "prose": "The :overscroll-open pseudo-class matches an overscroll area whose overscroll area parent is in the overscrolling state (see § 6.1 Event Dispatch).",
+      "prose": "The :overscroll-open pseudo-class matches an overscroll area whose overscrolling state is true (see § 6.1 Event Dispatch).",
       "href": "https://drafts.csswg.org/css-overscroll-2/#selectordef-overscroll-open",
       "value": ":overscroll-open"
     },
     {
       "name": ":overscroll-closed",
-      "prose": "The :overscroll-closed pseudo-class matches an overscroll area whose overscroll area parent is not in the overscrolling state.",
+      "prose": "The :overscroll-closed pseudo-class matches an overscroll area whose overscrolling state is false.",
       "href": "https://drafts.csswg.org/css-overscroll-2/#selectordef-overscroll-closed",
       "value": ":overscroll-closed"
-    },
-    {
-      "name": "::overscroll-backdrop",
-      "prose": "Each overscroll area originates a ::overscroll-backdrop fully styleable pseudo-element.",
-      "href": "https://drafts.csswg.org/css-overscroll-2/#selectordef-overscroll-backdrop",
-      "value": "::overscroll-backdrop"
     }
   ],
   "values": []

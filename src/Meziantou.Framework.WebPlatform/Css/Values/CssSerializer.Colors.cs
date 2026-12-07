@@ -175,7 +175,8 @@ internal static partial class CssSerializer
 
     /// <summary>
     /// Normalizes the percentages of color-mix() and palette-mix() when they are numbers: the missing ones share what the
-    /// specified ones leave of 100%, and they are all omitted when they are equal and sum to 100% (or when the only one is 100%).
+    /// specified ones leave of 100%, and they are all omitted when they are equal and sum to 100% or more (or when the only
+    /// one is 100%): https://drafts.csswg.org/css-color-5/#serial-color-mix, e.g. <c>red 75%, blue 75%</c>.
     /// </summary>
     private static List<string?> NormalizeMixPercentages(List<double?> values)
     {
@@ -190,7 +191,7 @@ internal static partial class CssSerializer
             return values.ConvertAll(_ => (string?)null);
 
         var equal = values.TrueForAll(v => v == values[0]);
-        var omit = values.Count == 1 ? values[0] == 100 : equal && Math.Abs(values.Sum(v => v!.Value) - 100) < 1e-9;
+        var omit = values.Count == 1 ? values[0] == 100 : equal && values.Sum(v => v!.Value) > 100 - 1e-9;
         return omit ? values.ConvertAll(_ => (string?)null) : values.ConvertAll(v => (string?)(SerializeNumber(v!.Value) + "%"));
     }
 

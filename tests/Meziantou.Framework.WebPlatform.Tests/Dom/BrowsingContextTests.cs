@@ -2442,6 +2442,29 @@ public sealed class BrowsingContextTests
         Assert.Equal("https://example.com/", context.Document.Url);
     }
 
+    [Theory]
+    [InlineData(ScrollRestoration.Auto, 100)]
+    [InlineData(ScrollRestoration.Manual, 0)]
+    public void Reload_RestoresTheScrollPositionInsteadOfScrollingToTheFragment(ScrollRestoration scrollRestoration, double expectedScrollY)
+    {
+        var loader = new DelegateDocumentLoader((_, _) => ValueTask.FromResult<DocumentResource?>(new DocumentResource("<body style='margin:0'><div style='height:2000px'></div><div id=a style='height:10px'></div><div style='height:2000px'></div>")));
+        using var context = new BrowsingContext(new BrowsingContextOptions { DocumentLoader = loader });
+        context.Navigate("https://example.com/#a");
+        context.EventLoop.RunUntilIdle();
+        var window = context.Document.DefaultView!;
+        Assert.Equal(2000, window.ScrollY);
+
+        _ = window.ScrollTo(0, 100);
+        window.History.ScrollRestoration = scrollRestoration;
+        context.Reload();
+        context.EventLoop.RunUntilIdle();
+
+        var reloadedWindow = context.Document.DefaultView!;
+        Assert.Equal(expectedScrollY, reloadedWindow.ScrollY);
+        Assert.Equal(scrollRestoration, reloadedWindow.History.ScrollRestoration);
+        Assert.Same(context.Document.GetElementById("a"), context.Document.QuerySelector(":target"));
+    }
+
     [Fact]
     public void IsNavigating_IsTrueUntilTheNavigationEnds()
     {

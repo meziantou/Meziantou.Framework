@@ -49,11 +49,11 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,493 | 30,265 | 78 | 94% |
+| [Stable](#stable-tests) | 28,495 | 30,265 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,787 | 3,084 | 172 | 61% |
 | [Reftests](#reftests) | 28,971 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,407** | **65,315** | **322** | **94%** |
+| **All** | **61,409** | **65,315** | **322** | **94%** |
 
 ## Failure reasons
 
@@ -61,7 +61,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 105
 - **TEST BUG**: 1,157
-- **NOT IMPLEMENTED**: 2,458
+- **NOT IMPLEMENTED**: 2,456
 - **REQUIRES**: 170
   - `layout`: 10
   - `media`: 16
@@ -237,7 +237,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`hr-time`](hr-time.md) | 15 | 17 | 0 | 88% |
 | [`html-aam`](html-aam.md) | 24 | 27 | 0 | 89% |
 | [`html-media-capture`](html-media-capture.md) | 2 | 2 | 0 | 100% |
-| [`html/browsers`](html/browsers.md) | 720 | 765 | 0 | 94% |
+| [`html/browsers`](html/browsers.md) | 722 | 765 | 0 | 94% |
 | [`html/canvas`](html/canvas.md) | 3,161 | 3,182 | 0 | 99% |
 | [`html/cross-origin-embedder-policy`](html/cross-origin-embedder-policy.md) | 69 | 75 | 0 | 92% |
 | [`html/cross-origin-opener-policy`](html/cross-origin-opener-policy.md) | 115 | 115 | 0 | 100% |
@@ -415,7 +415,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (341 sections)** | **28,493** | **30,265** | **78** | **94%** |
+| **Total (341 sections)** | **28,495** | **30,265** | **78** | **94%** |
 
 ## Tentative tests
 

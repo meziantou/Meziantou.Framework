@@ -3441,8 +3441,11 @@ public sealed partial class BrowsingContext : IDisposable
         }
         else if (reusedTraversalEntry is not null)
         {
-            // A traversal (or a reload) to an entry whose document was not kept: the entry gets the new document
+            // A traversal (or a reload) to an entry whose document was not kept: the entry gets the new document. The scroll
+            // position of the document of a reloaded entry is saved first: the new document restores it once it is parsed.
             entry = reusedTraversalEntry;
+            SavePersistedState(ActiveEntry);
+            document.ScrollPositionEntryToRestore = entry;
 
             // The key, the id and the state of an entry whose document is now of another origin (e.g. a reload that is
             // redirected) are not exposed to this origin

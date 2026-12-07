@@ -79,6 +79,14 @@ public class YamlException : Exception
     {
     }
 
+    // An error without a position, such as an invalid sequence of the input encoding: the message starts with the source name only
+    internal YamlException(string? sourceName, string message, Exception? innerException)
+        : base(string.IsNullOrEmpty(sourceName) ? message : $"{sourceName}: {message}", innerException)
+    {
+        SourceName = sourceName;
+        _rawMessage = message;
+    }
+
     private static string FormatMessage(string? sourceName, Mark start, Mark end, string message)
     {
         if (string.IsNullOrEmpty(sourceName))

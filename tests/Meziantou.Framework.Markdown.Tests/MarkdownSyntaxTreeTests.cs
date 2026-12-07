@@ -2865,6 +2865,23 @@ public sealed class MarkdownSyntaxTreeTests
     }
 
     [Theory]
+    [InlineData(":::\n[^]:\n +\ta\no", ":::\n[^]:\n+\ta\n    o\n")]
+    [InlineData("> :::\n> [^]:\n>  +\ta\n> o", "> :::\n> [^]:\n> +\ta\n>   o\n")]
+    [InlineData("- :::\n  [^]:\n   +\ta\n  o", "- :::\n  [^]:\n  +\ta\n    o\n")]
+    public void FormatterIndentsTheItemsWithATabAfterTheMarkerFromTheColumnOfTheMarker(string text, string expected)
+    {
+        // No marker followed by a space keeps the item a list item after the paragraph: the tab is kept, and the content of the item
+        // starts at the next tab stop from the column the marker is written at, not the one of the text (fuzz regression)
+        var extensions = Enum.GetValues<MarkdownExtensions>().Aggregate(MarkdownExtensions.None, (all, extension) => all | extension);
+        var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = extensions });
+        var formatted = MarkdownFormatter.Format(tree);
+
+        Assert.Equal(expected, formatted.GetRoot().ToFullString());
+        Assert.Equal(expected, MarkdownFormatter.FormatText(formatted, MarkdownFormattingOptions.Default));
+        Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree), MarkdownHtmlRenderer.ToHtml(formatted));
+    }
+
+    [Theory]
     [InlineData("- intro\n- Title\n  ===\n  | a |\n  | --- |\n", "- intro\n- # Title\n  | a   |\n  | --- |\n")]
     [InlineData("- x\n-     code\n  | a |\n  | --- |\n", "- x\n- ```\n  code\n  ```\n  | a   |\n  | --- |\n")]
     [InlineData("    code\n| a |\n| --- |\n", "```\ncode\n```\n| a   |\n| --- |\n")]

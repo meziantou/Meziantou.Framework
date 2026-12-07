@@ -363,7 +363,9 @@ public static partial class WebPlatformFuzzTargets
         // clones contain a button, select or input element (e.g. an option that contains a button, cloned into a
         // selectedcontent in a button): the start tag of the clone closes the button or the select that contains the
         // selectedcontent, so the rest of the clones are parsed as options and selectedcontent elements of the select, each of
-        // them cloned again by the next round trip. The markup grows exponentially (fuzz regression).
+        // them cloned again by the next round trip. The markup grows exponentially (fuzz regression). This holds in the contents
+        // of a template too: the children parsed steps of a multiple select clone its options whether it is connected or not
+        // (fuzz regression).
         var markup = document.ToHtml();
         if (!markup.Contains("<plaintext", StringComparison.OrdinalIgnoreCase) && PrepareHtmlRoundTrips(document))
         {
@@ -468,8 +470,8 @@ public static partial class WebPlatformFuzzTargets
 
         // Removes the leading line feeds of the pre, listing and textarea elements, and returns false when a script
         // element has a text that its end tag does not end, or when an enabled selectedcontent element of a select without the
-        // multiple attribute follows an option of the select, or when the clones of an enabled selectedcontent element contain
-        // an element whose start tag closes it. The tree is walked without recursion: it can be deep.
+        // multiple attribute follows an option of the select, or when the clones of an enabled selectedcontent element (in the
+        // document or in the contents of a template) contain an element whose start tag closes it. The tree is walked without recursion: it can be deep.
         static bool PrepareHtmlRoundTrips(Document document)
         {
             var nodes = new Stack<Node>();
@@ -492,7 +494,7 @@ public static partial class WebPlatformFuzzTargets
 
                             break;
 
-                        case "selectedcontent" when element is HtmlSelectedContentElement { Disabled: false, IsConnected: true } && element.Closest("select") is not null && ContainsTagClosingSelectedContent(element):
+                        case "selectedcontent" when element is HtmlSelectedContentElement { Disabled: false } && element.Closest("select") is not null && ContainsTagClosingSelectedContent(element):
                             return false;
 
                         case "selectedcontent" when element is HtmlSelectedContentElement { Disabled: false, IsConnected: true } && element.Closest("select") is HtmlSelectElement { IsMultiple: false } select:

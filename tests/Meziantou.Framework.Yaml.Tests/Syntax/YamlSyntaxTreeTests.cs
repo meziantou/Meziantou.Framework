@@ -4,6 +4,13 @@ namespace Meziantou.Framework.Yaml.Tests.Syntax;
 public class YamlSyntaxTreeTests
 {
     [Fact]
+    public void Parse_UnpairedSurrogate_ReportsCharacterIndex()
+    {
+        var exception = Assert.Throws<SyntaxErrorException>(() => YamlSyntaxTree.Parse("a: b\nc: \uDCA8"));
+        Assert.Equal("The input contains an invalid UTF-16 sequence at character index 8.", exception.Message);
+    }
+
+    [Fact]
     public void ReadmeExample_Parse()
     {
         #region YamlSyntaxTree_Parse

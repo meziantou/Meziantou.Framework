@@ -217,7 +217,33 @@ public static class MarkdownFormatter
         // The results of the parses that check a bullet marker, as the items of a list often have the same content
         private readonly Dictionary<(string Text, SyntaxKind Kind, bool Shallow), bool> _bulletMarkerChecks = [];
 
+        // The columns of the formatted text where the first line and the other lines of the blocks being written start: a tab
+        // after the marker of a list item reaches the next tab stop from the column the marker is written at, not the one of the
+        // text (fuzz regression)
+        private int _firstLineColumn;
+        private int _column;
+
         public List<string> WriteBlocks(ImmutableArray<MarkdownBlockSyntax> blocks, BlankLines blankLines) => WriteBlocks(blocks, blankLines, out _);
+
+        // The lines of the blocks of a container, whose content starts at these columns
+        private List<string> WriteBlocks(ImmutableArray<MarkdownBlockSyntax> blocks, BlankLines blankLines, int firstLineColumn, int column) => WriteBlocks(blocks, blankLines, firstLineColumn, column, out _);
+
+        private List<string> WriteBlocks(ImmutableArray<MarkdownBlockSyntax> blocks, BlankLines blankLines, int firstLineColumn, int column, out int firstBlockLineCount)
+        {
+            var (previousFirstLineColumn, previousColumn) = (_firstLineColumn, _column);
+            (_firstLineColumn, _column) = (firstLineColumn, column);
+            try
+            {
+                return WriteBlocks(blocks, blankLines, out firstBlockLineCount);
+            }
+            finally
+            {
+                (_firstLineColumn, _column) = (previousFirstLineColumn, previousColumn);
+            }
+        }
+
+        // The column of the next line added to the lines of the blocks being written
+        private int GetLineColumn(List<string> lines) => lines.Count == 0 ? _firstLineColumn : _column;
 
         // The lines of the blocks, and the number of lines of the first block, which start them
         private List<string> WriteBlocks(ImmutableArray<MarkdownBlockSyntax> blocks, BlankLines blankLines, out int firstBlockLineCount)
@@ -447,11 +473,11 @@ public static class MarkdownFormatter
                     break;
 
                 case MarkdownBlockQuoteSyntax quote:
-                    AddPrefixed(lines, WithMarkerLineText(quote.MarkerToken, WriteBlocks(quote.Blocks, BlankLines.Always)), "> ", "> ");
+                    AddPrefixed(lines, WithMarkerLineText(quote.MarkerToken, WriteBlocks(quote.Blocks, BlankLines.Always, GetLineColumn(lines) + 2, _column + 2)), "> ", "> ");
                     break;
 
                 case MarkdownAlertSyntax alert:
-                    AddPrefixed(lines, WriteBlocks(alert.Blocks, BlankLines.Always), "> ", "> ");
+                    AddPrefixed(lines, WriteBlocks(alert.Blocks, BlankLines.Always, GetLineColumn(lines) + 2, _column + 2), "> ", "> ");
                     break;
 
                 case MarkdownFootnoteDefinitionSyntax footnote:
@@ -460,12 +486,12 @@ public static class MarkdownFormatter
                     // than a paragraph start on the next line
                     if (footnote.Blocks is [MarkdownParagraphSyntax, ..] or [])
                     {
-                        AddPrefixed(lines, WriteBlocks(footnote.Blocks, BlankLines.Preserve), label + ": ", "    ");
+                        AddPrefixed(lines, WriteBlocks(footnote.Blocks, BlankLines.Preserve, GetLineColumn(lines) + label.Length + 2, _column + 4), label + ": ", "    ");
                     }
                     else
                     {
                         lines.Add(label + ":");
-                        AddPrefixed(lines, WriteBlocks(footnote.Blocks, BlankLines.Preserve), "    ", "    ");
+                        AddPrefixed(lines, WriteBlocks(footnote.Blocks, BlankLines.Preserve, _column + 4, _column + 4), "    ", "    ");
                     }
                     break;
 
@@ -478,7 +504,7 @@ public static class MarkdownFormatter
                     break;
 
                 case MarkdownFooterSyntax footer:
-                    AddPrefixed(lines, WriteBlocks(footer.Blocks, BlankLines.Preserve), "^^ ", "^^ ");
+                    AddPrefixed(lines, WriteBlocks(footer.Blocks, BlankLines.Preserve, GetLineColumn(lines) + 3, _column + 3), "^^ ", "^^ ");
                     break;
 
                 case MarkdownDefinitionListSyntax definitionList:
@@ -866,13 +892,22 @@ public static class MarkdownFormatter
         private char? WriteList(List<string> lines, MarkdownListSyntax list, char? previousBulletMarker, int indentationOfNextBlock, string? context)
         {
             var items = list.Items;
+            var renumber = options.RenumberOrderedLists && list.OrderedStyle is MarkdownOrderedListStyle.Numbers && list.StartNumber is { } start && (long)start + items.Length - 1 <= 999_999_999;
+            string GetOrderedMarker(int i) => renumber ? (list.StartNumber!.Value + i).ToString(System.Globalization.CultureInfo.InvariantCulture) + list.MarkerCharacter : items[i].MarkerToken.Text;
+            int GetWidth(int i) => Math.Max((list.IsOrdered ? GetOrderedMarker(i).Length : 1) + 1, indentationOfNextBlock + 1);
+
+            // The first item starts on the next line of the lines, and the other items on lines after it. The content of an item is
+            // written for the width of the item after its marker.
+            var firstMarkerColumn = GetLineColumn(lines);
+            int GetMarkerColumn(int i) => i == 0 ? firstMarkerColumn : _column;
+            var blankLines = list.IsTight ? BlankLines.Never : BlankLines.Always;
             var contents = new List<string>[items.Length];
             var firstBlockLineCounts = new int[items.Length];
             var taskMarkers = new string[items.Length];
             for (var i = 0; i < items.Length; i++)
             {
-                contents[i] = WriteBlocks(items[i].Blocks, list.IsTight ? BlankLines.Never : BlankLines.Always, out firstBlockLineCounts[i]);
                 taskMarkers[i] = items[i].IsTask ? items[i].TaskListItemMarkerToken.Text + " " : "";
+                contents[i] = WriteBlocks(items[i].Blocks, blankLines, GetMarkerColumn(i) + GetWidth(i) + taskMarkers[i].Length, _column + GetWidth(i), out firstBlockLineCounts[i]);
             }
 
             char? bulletMarker = null;
@@ -888,7 +923,6 @@ public static class MarkdownFormatter
                 }
             }
 
-            var renumber = options.RenumberOrderedLists && list.OrderedStyle is MarkdownOrderedListStyle.Numbers && list.StartNumber is { } start && (long)start + items.Length - 1 <= 999_999_999;
             for (var i = 0; i < items.Length; i++)
             {
                 // The end of a list item closes an HTML block that ends on a marker, such as ?>, which would contain the blank line,
@@ -898,15 +932,19 @@ public static class MarkdownFormatter
                     lines.Add("");
                 }
 
-                var marker = bulletMarker is { } bullet ? bullet.ToString()
-                    : renumber ? (list.StartNumber!.Value + i).ToString(System.Globalization.CultureInfo.InvariantCulture) + list.MarkerCharacter
-                    : items[i].MarkerToken.Text;
-
-                var width = Math.Max(marker.Length + 1, indentationOfNextBlock + 1);
+                var marker = bulletMarker is { } bullet ? bullet.ToString() : GetOrderedMarker(i);
+                var width = GetWidth(i);
                 var content = contents[i];
-                if (keepSpacing && GetSpacingAfterMarker(items[i]) is ({ } spacing, var contentWidth))
+                if (keepSpacing && GetSpacingAfterMarker(items[i], GetMarkerColumn(i), marker.Length) is ({ } spacing, var contentWidth))
                 {
-                    AddPrefixed(lines, content, marker + spacing + taskMarkers[i], new string(' ', Math.Max(contentWidth, width)));
+                    // The content was written for the width of the item: it is written again when the spacing makes it start elsewhere
+                    var itemWidth = Math.Max(contentWidth, width);
+                    if (contentWidth != width)
+                    {
+                        content = WriteBlocks(items[i].Blocks, blankLines, GetMarkerColumn(i) + contentWidth + taskMarkers[i].Length, _column + itemWidth);
+                    }
+
+                    AddPrefixed(lines, content, marker + spacing + taskMarkers[i], new string(' ', itemWidth));
                     continue;
                 }
 
@@ -1025,28 +1063,23 @@ public static class MarkdownFormatter
             return null;
         }
 
-        // The whitespace after the marker of an item, and the column of its content from the marker
-        private (string? Spacing, int Width) GetSpacingAfterMarker(MarkdownListItemSyntax item)
+        // The whitespace after the marker of an item, and the column of its content from the marker, when the marker is written
+        // at this column: a tab reaches the next tab stop of the formatted text
+        private static (string? Spacing, int Width) GetSpacingAfterMarker(MarkdownListItemSyntax item, int markerColumn, int markerLength)
         {
-            var marker = item.MarkerToken;
-            if (marker.TrailingTrivia is not [{ RawKind: (int)SyntaxKind.WhitespaceTrivia } spacing])
+            if (item.MarkerToken.TrailingTrivia is not [{ RawKind: (int)SyntaxKind.WhitespaceTrivia } trivia])
             {
                 return (null, 0);
             }
 
-            var lineStart = source.AsSpan(0, marker.SpanStart).LastIndexOfAny('\r', '\n') + 1;
-            return (spacing.ToString(), GetColumn(lineStart, marker.FullSpan.End) - GetColumn(lineStart, marker.SpanStart));
-        }
-
-        private int GetColumn(int lineStart, int position)
-        {
-            var column = 0;
-            for (var i = lineStart; i < position; i++)
+            var spacing = trivia.ToString();
+            var column = markerColumn + markerLength;
+            foreach (var c in spacing)
             {
-                column = source[i] == '\t' ? column + 4 - (column % 4) : column + 1;
+                column = c == '\t' ? column + 4 - (column % 4) : column + 1;
             }
 
-            return column;
+            return (spacing, column - markerColumn);
         }
 
         // The blocks of a figure, without its caption
@@ -1062,7 +1095,7 @@ public static class MarkdownFormatter
         private void WriteFencedContainer(List<string> lines, MarkdownBlockSyntax container, ImmutableArray<MarkdownBlockSyntax> blocks, SyntaxToken closingFence, MarkdownFigureCaptionSyntax? caption)
         {
             lines.AddRange(GetFencedContainerOpening(container, blocks, closingFence));
-            lines.AddRange(WriteBlocks(blocks, BlankLines.Preserve));
+            lines.AddRange(WriteBlocks(blocks, BlankLines.Preserve, _column, _column));
             if (closingFence.RawKind != 0)
             {
                 var closing = closingFence.Text;
@@ -1103,7 +1136,7 @@ public static class MarkdownFormatter
                     }
                     else
                     {
-                        AddPrefixed(lines, WriteBlocks(item.Blocks, BlankLines.Preserve), item.MarkerToken.Text + "   ", "    ");
+                        AddPrefixed(lines, WriteBlocks(item.Blocks, BlankLines.Preserve, GetLineColumn(lines) + item.MarkerToken.Text.Length + 3, _column + 4), item.MarkerToken.Text + "   ", "    ");
                     }
 
                     // Markdig renders the paragraph of a definition that has a blank line, even one at its end, in <p>: it is

@@ -287,6 +287,67 @@ internal static class CsvSimd
         return AdvSimd.Arm64.AddPairwise(sum01, sum23);
     }
 
+    /// <summary>Gets a value indicating whether <see cref="StorePositions(ref int, ulong, int)"/> is supported.</summary>
+    public static bool IsStorePositionsSupported => Avx512Vbmi2.IsSupported;
+
+    /// <summary>Writes <paramref name="offset"/> plus the position of each bit of <paramref name="mask"/> that is set, from the lowest one.</summary>
+    /// <remarks>
+    /// <para>
+    /// This is the decoding of a bit set with the compression of AVX-512 VBMI2 (Lemire, "Faster bitset decoding using Intel AVX-512", 2022): the
+    /// positions of a block of separators are written at once, instead of one at a time in a loop that ends at a mispredicted branch.
+    /// </para>
+    /// <para>
+    /// The positions are written by 16: <paramref name="destination"/> must have room for 64 values, and the values after the positions are undefined.
+    /// </para>
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void StorePositions(ref int destination, ulong mask, int offset)
+    {
+        // Byte i of the vector is set when bit i of the mask is: each byte of the mask is copied to 8 bytes, which keep one of its bits
+        var maskBytes = Avx512BW.Shuffle(Vector512.Create(mask).AsByte(), Vector512.Create(0x0000_0000_0000_0000UL, 0x0101_0101_0101_0101UL, 0x0202_0202_0202_0202UL, 0x0303_0303_0303_0303UL, 0x0404_0404_0404_0404UL, 0x0505_0505_0505_0505UL, 0x0606_0606_0606_0606UL, 0x0707_0707_0707_0707UL).AsByte());
+        var selected = ~Vector512.Equals(maskBytes & Vector512.Create(0x8040_2010_0804_0201UL).AsByte(), Vector512<byte>.Zero);
+        StorePositions(ref destination, selected, BitOperations.PopCount(mask), offset);
+    }
+
+    /// <summary>Writes <paramref name="offset"/> plus the index of each element of <paramref name="selected"/> that is set, from the lowest one.</summary>
+    /// <param name="destination">Where to write the positions: it must have room for 64 values.</param>
+    /// <param name="selected">The elements to write the index of, all bits set or all bits clear, such as the result of a comparison.</param>
+    /// <param name="count">The number of elements of <paramref name="selected"/> that are set.</param>
+    /// <param name="offset">The value to add to the indexes.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void StorePositions(ref int destination, Vector512<byte> selected, int count, int offset)
+    {
+        var positions = Avx512Vbmi2.Compress(Vector512<byte>.Zero, selected, Vector512<byte>.Indices);
+        var origin = Vector512.Create(offset);
+        unsafe { (Avx512F.ConvertToVector512Int32(positions.GetLower().GetLower()) + origin).StoreUnsafe(ref destination); }
+        if (count > 16)
+        {
+            unsafe { (Avx512F.ConvertToVector512Int32(Avx512F.ExtractVector128(positions, 1)) + origin).StoreUnsafe(ref destination, 16); }
+            if (count > 32)
+            {
+                unsafe { (Avx512F.ConvertToVector512Int32(Avx512F.ExtractVector128(positions, 2)) + origin).StoreUnsafe(ref destination, 32); }
+                if (count > 48)
+                {
+                    unsafe { (Avx512F.ConvertToVector512Int32(Avx512F.ExtractVector128(positions, 3)) + origin).StoreUnsafe(ref destination, 48); }
+                }
+            }
+        }
+    }
+
+    /// <summary>Loads 64 elements as bytes, with AVX-512: the UTF-16 code units from U+0100 become 0xFF.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector512<byte> LoadBlock512<T>(ref T start)
+        where T : unmanaged
+    {
+        if (typeof(T) == typeof(byte))
+            return unsafe(Vector512.LoadUnsafe(ref Unsafe.As<T, byte>(ref start)));
+
+        // The pack orders the 128-bit lanes of the two vectors alternately: the permutation restores the order of the elements
+        ref var chars = ref unsafe(Unsafe.As<T, ushort>(ref start));
+        var packed = Avx512BW.PackUnsignedSaturate(unsafe(Vector512.LoadUnsafe(ref chars)).AsInt16(), unsafe(Vector512.LoadUnsafe(ref chars, 32)).AsInt16());
+        return Avx512F.PermuteVar8x64(packed.AsInt64(), Vector512.Create(0L, 2, 4, 6, 1, 3, 5, 7)).AsByte();
+    }
+
     /// <summary>Gets a value indicating whether the bytes of a block are ASCII.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool IsAscii(ref byte start, int vectorSize)

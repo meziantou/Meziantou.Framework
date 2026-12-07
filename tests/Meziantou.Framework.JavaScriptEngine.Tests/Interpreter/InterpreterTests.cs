@@ -255,6 +255,24 @@ public sealed class InterpreterTests
         Assert.Equal(expected, Run(code));
     }
 
+    // The compiled code of the functions with a loop without calls keeps the registers and the stack in a buffer: the frame
+    // gets them back before the interpreter reads it (an exception handled in the function, an instruction of the
+    // interpreter, a yield, a call that pushes a frame)
+    [Theory]
+    [InlineData("function f(o) { var a = 1, b = 'x'; for (var j = 0; j < 2; j++) b += j; try { a = 2; b = 'y'; return o.p; } catch (e) { return a + b + e.message; } } var o = { get p() { throw new Error('g'); } }; var r = []; for (var i = 0; i < 3; i++) r.push(f(o)); r.join()", "2yg,2yg,2yg")]
+    [InlineData("function g(items, o) { var s = ''; for (var x of items) { try { s += x; o.p; } catch (e) { s += '!'; } } return s; } var o = { get p() { throw 0; } }; g(['a', 'b', 'c'], o) + g(['d'], o)", "a!b!c!d!")]
+    [InlineData("function h(it) { var n = 0; try { for (var x of it) n += x; } catch (e) { return n + ':' + e; } } var it = { [Symbol.iterator]() { var i = 0; return { next() { if (++i > 3) throw 'stop'; return { value: i, done: false }; } }; } }; h(it) + ',' + h(it)", "6:stop,6:stop")]
+    [InlineData("function k(n) { let a = n; for (let j = 0; j < 2; j++) a += 0; try { let b = a + 1; var f = () => b; a = f() * 10; throw 'e'; } catch (e) { return a + e; } } k(1) + k(2)", "20e30e")]
+    [InlineData("function* gen() { var a = 0; for (var j = 0; j < 2; j++) a += 0; for (var i = 0; i < 3; i++) { a += i; yield a; } } [...gen(), ...gen()].join()", "0,1,3,0,1,3")]
+    [InlineData("function d(list) { var r = ''; for (const { k, [k]: v } of list) r += k + v; return r; } function d2(x) { for (var j = 0; j < 2; j++) x = x; try { const { a } = x; return a; } catch (e) { return e.constructor.name; } } [d([{ k: 'a', a: 1 }, { k: 'b', b: 2 }]), d([]), d2({ a: 1 }), d2(null), d2(undefined)].join()", "a1b2,,1,TypeError,TypeError")]
+    [InlineData("function c(a, b, ...r) { return a + b + r.length; } function call(x) { for (var j = 0; j < 2; j++) x = x; return c(...x) + Math.max(...x) + Math.max(1, x[1], 3) + new Array(x[0], x[1]).length; } [call([1, 2, 3, 4]), call([5, 6])].join()", "14,25")]
+    [InlineData("var f = new Function(Array.from({ length: 300 }, (_, i) => 'var v' + i + ' = ' + i + ';').join('') + 'var s = 0; for (var j = 0; j < 3; j++) { try { s += v299 + v0; if (j === 1) throw j; } catch (e) { s += 1000; } } return s;'); f() + f()", "3794")]
+    [InlineData("class Base { constructor(...a) { this.base = a; } } class Child extends Base { constructor(...b) { for (var j = 0; j < 2; j++) b = b; super(1, 2, 3); this.child = b; } } var c = new Child(4, 5); c.child.join() + '|' + c.base.join()", "4,5|1,2,3")]
+    public void Evaluate_CompiledCodeBuffer(string code, string expected)
+    {
+        Assert.Equal(expected, Run(code));
+    }
+
     // The iteration of the arrays without an iterator object: the observable changes disable it
     [Theory]
     [InlineData("var a = [1, 2]; var r = []; for (var x of a) r.push(x); Array.prototype[Symbol.iterator] = function* () { yield 9; }; for (var x of a) r.push(x); r.join()", "1,2,9")]

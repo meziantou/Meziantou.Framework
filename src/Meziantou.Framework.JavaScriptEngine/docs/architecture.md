@@ -271,9 +271,23 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   iterations reach `JsEngineOptions.CompilationThreshold` (`FunctionTemplate.HotCount`, counted when the interpreter
   enters the frame and at the backward jumps) is compiled once to a `DynamicMethod` (`FunctionTemplate.JitCode`, shared
   by the engines), when `RuntimeFeature.IsDynamicCodeSupported`. It is an accelerator of the interpreter, not a separate
-  model: the state stays in the `Frame`, the depth of the operand stack is known at each instruction (so the slots are
-  constant offsets of `ref values[stackBase]`), and each instruction is a call of a small `Jit*` helper that the .NET JIT
-  inlines, with the same semantics as the dispatch loop, or of `ExecuteCold`. The compiled code returns to the
+  model: the depth of the operand stack is known at each instruction, and each instruction is a call of a small `Jit*`
+  helper that the .NET JIT inlines, with the same semantics as the dispatch loop, or of `ExecuteCold`. In a function
+  with a loop that stays in the compiled code (no call that pushes a frame), the registers and the operand stack are in
+  a local buffer of the compiled method while it runs (`JitFrameBuffers`, an inline array: the slots are constant offsets
+  of the local), not in `Frame.Values`: the .NET JIT knows the stores are not in the heap, so they have no write barrier.
+  The other functions write each slot about once between two copies of the buffer, so they keep the values in the
+  `Frame`. The buffer is copied from the frame at the entry points, and copied back before the
+  interpreter reads the frame: before the instructions of `ExecuteCold` (the stack, and the registers for the few that
+  use them; the stack is copied again after them), when the compiled code returns to the interpreter, and in an
+  exception filter (a filter runs in the first pass of the exception dispatch, before the filter of `JsInterpreter.Run`
+  that finds the handler in the frame). An analysis of the bytecode gives the registers and slots that may have changed
+  since the buffer was loaded: only these are copied back, with `JsValue.Store` (inline code for a few values). The calls
+  that do not push a frame read their arguments in the buffer. The copies between registers and stack slots use
+  `JsValue.Store` in the buffer too: it reads the two fields of the value separately, while a copy of the whole value
+  is a single 16-byte load that the CPU cannot forward from the store of the number alone that the arithmetic just did
+  (a stall in each iteration of the loops). A function with more registers and stack slots than the largest buffer
+  keeps them in the `Frame` (constant offsets of `ref values[stackBase]`). The compiled code returns to the
   interpreter (`frame.Pc` is the instruction, `frame.Sp` its stack) at the instructions that change the running frame
   (calls that push a frame, return, throw, yield, await) and on the paths the interpreter handles without a .NET
   exception (the TypeError of a property of null...): the calls of closures still push their frames in the loop of the

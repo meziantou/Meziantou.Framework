@@ -1194,10 +1194,7 @@
     "total": 2
   },
   "webaudio/the-audio-api/the-periodicwave-interface/periodicWave.html": {
-    "total": 7,
-    "failures": {
-      "output test": "FAIL"
-    }
+    "total": 7
   },
   "webaudio/the-audio-api/the-scriptprocessornode-interface/scriptprocessor-rendersizehint.https.html": {
     "total": 5

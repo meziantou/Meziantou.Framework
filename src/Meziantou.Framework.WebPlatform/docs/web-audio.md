@@ -50,7 +50,7 @@ const buffer = await context.startRendering();
 |---|---|
 | `AudioBufferSourceNode` | Loops with sub-sample loop points, playback rate and detune (k-rate), negative rates, `duration` |
 | `ConstantSourceNode`, `GainNode` | |
-| `OscillatorNode`, `PeriodicWave` | The waveforms are band-limited to the Nyquist frequency: summed directly up to 64 partials, else interpolated from wavetables of 4096 points (one per third of an octave); the normalization of the specification |
+| `OscillatorNode`, `PeriodicWave` | The waveforms are band-limited to the Nyquist frequency: summed directly up to 64 partials, else interpolated from wavetables of 4096 points (one per third of an octave, rounded down, or of all the partials when they are all below the Nyquist frequency); the normalization of the specification |
 | `DelayNode` | Linear interpolation; the output has the channels of the delayed input |
 | `BiquadFilterNode` | The coefficients of the Audio EQ Cookbook with the edge cases of the browsers, computed per frame when a parameter is automated; `getFrequencyResponse()` |
 | `IIRFilterNode` | Up to 20 coefficients; `getFrequencyResponse()` |

@@ -1,5 +1,7 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
@@ -44,6 +46,9 @@ internal sealed class Utf8YamlTokenSource
     private readonly TextReader? _textReader;
     private readonly Encoder? _encoder;
     private readonly char[]? _chars;
+
+    // The number of characters of the text reader that the encoder converted, to report where an invalid sequence is
+    private long _encodedCharCount;
     private readonly Stream? _stream;
     private bool _isPooledBuffer;
 
@@ -789,7 +794,7 @@ internal sealed class Utf8YamlTokenSource
         if (parts[0] == "%YAML")
         {
             var dot = parts[1].IndexOf('.', StringComparison.Ordinal);
-            _pendingVersion = new VersionDirective(new Version(int.Parse(parts[1].AsSpan(0, dot), System.Globalization.CultureInfo.InvariantCulture), int.Parse(parts[1].AsSpan(dot + 1), System.Globalization.CultureInfo.InvariantCulture)));
+            _pendingVersion = new VersionDirective(new Version(int.Parse(parts[1].AsSpan(0, dot), CultureInfo.InvariantCulture), int.Parse(parts[1].AsSpan(dot + 1), CultureInfo.InvariantCulture)));
         }
         else if (parts[0] == "%TAG")
         {
@@ -1107,7 +1112,11 @@ internal sealed class Utf8YamlTokenSource
             }
             catch (DecoderFallbackException ex)
             {
-                throw new SyntaxErrorException(SourceName, "The input contains an invalid UTF-16 or UTF-32 sequence.", ex);
+                // A stream reader does not tell how many bytes it read: only the decoder of a stream knows the position
+                var message = _textReader is StrictStreamDecoder decoder && decoder.FindInvalidByteOffset() is { } offset
+                    ? string.Create(CultureInfo.InvariantCulture, $"The input contains an invalid UTF-16 or UTF-32 sequence at byte offset {offset}.")
+                    : "The input contains an invalid UTF-16 or UTF-32 sequence.";
+                throw new SyntaxErrorException(SourceName, message, ex);
             }
         }
         else
@@ -1130,10 +1139,14 @@ internal sealed class Utf8YamlTokenSource
         try
         {
             _length += _encoder!.GetBytes(_chars.AsSpan(0, charCount), _buffer.AsSpan(_length), flush: _isFinalBlock);
+            _encodedCharCount += charCount;
         }
         catch (EncoderFallbackException ex)
         {
-            throw new SyntaxErrorException(SourceName, "The input contains an invalid UTF-16 sequence.", ex);
+            // The index is relative to the characters of this call, and is negative for a high surrogate that the previous
+            // call kept to pair it with the next character
+            var index = _encodedCharCount + ex.Index;
+            throw new SyntaxErrorException(SourceName, string.Create(CultureInfo.InvariantCulture, $"The input contains an invalid UTF-16 sequence at character index {index}."), ex);
         }
     }
 
@@ -1174,6 +1187,104 @@ internal sealed class Utf8YamlTokenSource
         private int _prefixPosition;
         private bool _isEndOfStream;
 
+        // The position of the block given to the decoder, after the byte order mark, and the last bytes before it, which
+        // hold the start of a sequence that the block cuts. The index of a DecoderFallbackException is not reliable when
+        // the invalid sequence starts in a previous block, so the bytes are checked again to find it.
+        private long _blockOffset;
+        private int _blockLength;
+        private readonly byte[] _tail = new byte[3];
+        private int _tailLength;
+
+        /// <summary>Gets the offset, in the stream from the byte order mark, of the first byte of the invalid sequence that the decoder reported.</summary>
+        public long? FindInvalidByteOffset()
+        {
+            var unitSize = encoding is UTF32Encoding ? 4 : 2;
+            var bigEndian = encoding.CodePage is 1201 or 12001;
+
+            // The bytes before the block that the decoder kept: an incomplete code unit, and for UTF-16 a high surrogate
+            var carry = (int)(_blockOffset % unitSize);
+            if (unitSize == 2 && _blockOffset - carry >= 2)
+            {
+                var unit = _tail.AsSpan(_tailLength - carry - 2, 2);
+                if (ReadUtf16CodeUnit(unit, bigEndian) is >= 0xD800 and <= 0xDBFF)
+                {
+                    carry += 2;
+                }
+            }
+
+            var data = new byte[carry + _blockLength];
+            _tail.AsSpan(_tailLength - carry, carry).CopyTo(data);
+            _bytes.AsSpan(0, _blockLength).CopyTo(data.AsSpan(carry));
+            if (FindInvalidCodeUnit(data, unitSize, bigEndian, _isEndOfStream) is not { } index)
+                return null;
+
+            return encoding.Preamble.Length + _blockOffset - carry + index;
+        }
+
+        private static int ReadUtf16CodeUnit(ReadOnlySpan<byte> bytes, bool bigEndian) => bigEndian ? BinaryPrimitives.ReadUInt16BigEndian(bytes) : BinaryPrimitives.ReadUInt16LittleEndian(bytes);
+
+        private static int? FindInvalidCodeUnit(ReadOnlySpan<byte> data, int unitSize, bool bigEndian, bool isFinal)
+        {
+            var index = 0;
+            while (index < data.Length)
+            {
+                var remaining = data.Length - index;
+                if (remaining < unitSize)
+                    return isFinal ? index : null;
+
+                if (unitSize == 4)
+                {
+                    var value = bigEndian ? BinaryPrimitives.ReadUInt32BigEndian(data[index..]) : BinaryPrimitives.ReadUInt32LittleEndian(data[index..]);
+                    if (value is > 0x10FFFF or (>= 0xD800 and <= 0xDFFF))
+                        return index;
+
+                    index += 4;
+                    continue;
+                }
+
+                var unit = ReadUtf16CodeUnit(data[index..], bigEndian);
+                if (unit is >= 0xDC00 and <= 0xDFFF)
+                    return index;
+
+                if (unit is >= 0xD800 and <= 0xDBFF)
+                {
+                    // A high surrogate must be followed by a low one
+                    if (remaining < 4)
+                        return isFinal ? index : null;
+
+                    if (ReadUtf16CodeUnit(data[(index + 2)..], bigEndian) is not (>= 0xDC00 and <= 0xDFFF))
+                        return index;
+
+                    index += 4;
+                    continue;
+                }
+
+                index += 2;
+            }
+
+            return null;
+        }
+
+        private void AdvanceBlock(ReadOnlySpan<byte> block)
+        {
+            // Keeps the last three bytes of the stream, which hold the bytes that the decoder can keep for the next block
+            if (block.Length >= _tail.Length)
+            {
+                block[^_tail.Length..].CopyTo(_tail);
+                _tailLength = _tail.Length;
+            }
+            else
+            {
+                var kept = Math.Min(_tailLength, _tail.Length - block.Length);
+                _tail.AsSpan(_tailLength - kept, kept).CopyTo(_tail);
+                block.CopyTo(_tail.AsSpan(kept));
+                _tailLength = kept + block.Length;
+            }
+
+            _blockOffset += block.Length;
+            _blockLength = 0;
+        }
+
         public override int Read() => throw new NotSupportedException();
 
         public override int Read(char[] buffer, int index, int count) => Read(buffer.AsSpan(index, count));
@@ -1203,7 +1314,9 @@ internal sealed class Utf8YamlTokenSource
                 }
 
                 _isEndOfStream = read == 0;
+                _blockLength = read;
                 var charCount = _decoder.GetChars(_bytes.AsSpan(0, read), buffer, flush: _isEndOfStream);
+                AdvanceBlock(_bytes.AsSpan(0, read));
                 if (charCount > 0)
                     return charCount;
             }

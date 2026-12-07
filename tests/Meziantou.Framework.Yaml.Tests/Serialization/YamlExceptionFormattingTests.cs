@@ -94,29 +94,60 @@ public sealed class YamlExceptionFormattingTests
         Assert.Equal($"service.yaml: ({exception.Start}) - ({exception.End}): Found incompatible YAML document.", exception.Message);
     }
 
+    public static TheoryData<string, string> UnpairedSurrogateCases => new(
+        from entryPoint in new[] { "String", "TextReader", "YamlStream" }
+        from inputCase in new[] { "AtStart", "OnSecondLine", "AfterFirstBlock", "HighSurrogateAtEndOfBlock" }
+        select (entryPoint, inputCase));
+
     [Theory]
-    [InlineData("String")]
-    [InlineData("TextReader")]
-    [InlineData("YamlStream")]
-    public void UnpairedSurrogate_WithSourceName_ReportsSourceName(string entryPoint)
+    [MemberData(nameof(UnpairedSurrogateCases))]
+    public void UnpairedSurrogate_WithSourceName_ReportsSourceNameAndCharacterIndex(string entryPoint, string inputCase)
     {
-        var withoutSourceName = Assert.Throws<SyntaxErrorException>(() => Load(entryPoint, "\uDCA8", sourceName: null));
-        Assert.Equal("The input contains an invalid UTF-16 sequence.", withoutSourceName.Message);
+        // The text reader is read by blocks of 16384 characters
+        var (yaml, index) = inputCase switch
+        {
+            "AtStart" => ("\uDCA8", 0),
+            "OnSecondLine" => ("a: b\nc: \uDCA8", 8),
+            "AfterFirstBlock" => ("k: " + new string('a', 19_997) + "\uDCA8", 20_000),
+            "HighSurrogateAtEndOfBlock" => ("k: " + new string('a', 16_380) + "\uD800x", 16_383),
+            _ => throw new ArgumentOutOfRangeException(nameof(inputCase)),
+        };
+
+        var withoutSourceName = Assert.Throws<SyntaxErrorException>(() => Load(entryPoint, yaml, sourceName: null));
+        Assert.Equal($"The input contains an invalid UTF-16 sequence at character index {index}.", withoutSourceName.Message);
         Assert.Null(withoutSourceName.SourceName);
 
-        var withSourceName = Assert.Throws<SyntaxErrorException>(() => Load(entryPoint, "\uDCA8", "service.yaml"));
-        Assert.Equal("service.yaml: The input contains an invalid UTF-16 sequence.", withSourceName.Message);
+        var withSourceName = Assert.Throws<SyntaxErrorException>(() => Load(entryPoint, yaml, "service.yaml"));
+        Assert.Equal($"service.yaml: The input contains an invalid UTF-16 sequence at character index {index}.", withSourceName.Message);
         Assert.Equal("service.yaml", withSourceName.SourceName);
         Assert.Equal(withoutSourceName.Start, withSourceName.Start);
         Assert.Equal(withoutSourceName.End, withSourceName.End);
     }
 
-    [Fact]
-    public void InvalidUtf16Stream_WithSourceName_ReportsSourceName()
+    [Theory]
+    [InlineData("Utf16LittleEndianLowSurrogate", 10)]
+    [InlineData("Utf16LittleEndianAfterFirstBlock", 20_002)]
+    [InlineData("Utf16LittleEndianHighSurrogateAtEndOfBlock", 8_192)]
+    [InlineData("Utf16LittleEndianTruncated", 4)]
+    [InlineData("Utf16BigEndianLowSurrogate", 4)]
+    [InlineData("Utf32LittleEndianOutOfRange", 8)]
+    public void InvalidUnicodeStream_WithSourceName_ReportsSourceNameAndByteOffset(string inputCase, int offset)
     {
-        using var stream = new MemoryStream([0xFF, 0xFE, (byte)'a', 0, 0x00, 0xDC]);
+        // The offset counts the byte order mark. The stream is decoded by blocks of 8190 bytes, after the first 4 bytes.
+        byte[] bytes = inputCase switch
+        {
+            "Utf16LittleEndianLowSurrogate" => [0xFF, 0xFE, .. Encoding.Unicode.GetBytes("a: b"), 0x00, 0xDC],
+            "Utf16LittleEndianAfterFirstBlock" => [0xFF, 0xFE, .. Encoding.Unicode.GetBytes("k: " + new string('a', 9_997)), 0x00, 0xDC],
+            "Utf16LittleEndianHighSurrogateAtEndOfBlock" => [0xFF, 0xFE, .. Encoding.Unicode.GetBytes("k: " + new string('a', 4_092)), 0x00, 0xD8, (byte)'x', 0],
+            "Utf16LittleEndianTruncated" => [0xFF, 0xFE, (byte)'a', 0, (byte)'b'],
+            "Utf16BigEndianLowSurrogate" => [0xFE, 0xFF, 0, (byte)'a', 0xDC, 0x00],
+            "Utf32LittleEndianOutOfRange" => [0xFF, 0xFE, 0, 0, (byte)'a', 0, 0, 0, 0x00, 0x00, 0x11, 0x00],
+            _ => throw new ArgumentOutOfRangeException(nameof(inputCase)),
+        };
+
+        using var stream = new MemoryStream(bytes);
         var exception = Assert.Throws<SyntaxErrorException>(() => YamlSerializer.Deserialize<object>(stream, new YamlSerializerOptions { SourceName = "service.yaml" }));
-        Assert.Equal("service.yaml: The input contains an invalid UTF-16 or UTF-32 sequence.", exception.Message);
+        Assert.Equal($"service.yaml: The input contains an invalid UTF-16 or UTF-32 sequence at byte offset {offset}.", exception.Message);
         Assert.Equal("service.yaml", exception.SourceName);
     }
 

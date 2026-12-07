@@ -8,6 +8,9 @@
   "css/css-ruby/abs-in-ruby-container.html": {
     "reftest": "PASS"
   },
+  "css/css-ruby/animated-position-in-ruby.html": {
+    "total": 4
+  },
   "css/css-ruby/block-ruby-001.html": {
     "reftest": "FAIL"
   },
@@ -60,6 +63,9 @@
   "css/css-ruby/crashtests/bidi.html": {
     "crashtest": "PASS"
   },
+  "css/css-ruby/crashtests/fragmented-float-in-ruby.html": {
+    "crashtest": "PASS"
+  },
   "css/css-ruby/crashtests/huge-base.html": {
     "crashtest": "PASS"
   },
@@ -79,6 +85,12 @@
     "crashtest": "PASS"
   },
   "css/css-ruby/crashtests/rt-margin.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-ruby/crashtests/ruby-overflow-rewind-duplicate-annotation.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-ruby/crashtests/unpositioned-float-in-ruby-text.html": {
     "crashtest": "PASS"
   },
   "css/css-ruby/crashtests/whitespace-reframe.html": {

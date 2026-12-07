@@ -210,6 +210,12 @@
   "custom-elements/form-associated/label-delegatesFocus.html": {
     "total": 2
   },
+  "custom-elements/form-associated/upgrade-pseudo-class-invalidation.html": {
+    "total": 5
+  },
+  "custom-elements/form-associated/upgrade-validity-position-try-crash.html": {
+    "crashtest": "PASS"
+  },
   "custom-elements/historical.html": {
     "total": 3
   },
@@ -261,6 +267,13 @@
       "Live document.anchors reflects a empty name attribute appended by the parser after the constructor inserted the element": "FAIL"
     }
   },
+  "custom-elements/parser/parser-sets-attributes-after-built-in-html-script-constructor.html": {
+    "total": 3,
+    "failures": {
+      "<html is=...> overwrites constructor-set attribute observably": "FAIL",
+      "<html is=...> sets attributes observably after synchronous custom element constructor": "FAIL"
+    }
+  },
   "custom-elements/parser/parser-sets-attributes-and-children.html": {
     "total": 5
   },
@@ -305,6 +318,12 @@
   },
   "custom-elements/range-and-constructors.html": {
     "total": 2
+  },
+  "custom-elements/reaction-enqueued-after-nested-reactions-customized-builtins.html": {
+    "total": 1
+  },
+  "custom-elements/reaction-order-with-nested-reactions.html": {
+    "total": 1
   },
   "custom-elements/reaction-timing.html": {
     "total": 3
@@ -676,6 +695,19 @@
   },
   "custom-elements/throw-on-dynamic-markup-insertion-counter-construct.html": {
     "total": 11
+  },
+  "custom-elements/throw-on-dynamic-markup-insertion-counter-cross-document.html": {
+    "total": 24,
+    "failures": {
+      "document.close() on parser's Document throws InvalidStateError in attributeChangedCallback when parent moved to another document": "FAIL",
+      "document.close() on parser's Document throws InvalidStateError in constructor when parent moved to another document": "FAIL",
+      "document.open() on parser's Document throws InvalidStateError in attributeChangedCallback when parent moved to another document": "FAIL",
+      "document.open() on parser's Document throws InvalidStateError in constructor when parent moved to another document": "FAIL",
+      "document.write() on parser's Document throws InvalidStateError in attributeChangedCallback when parent moved to another document": "FAIL",
+      "document.write() on parser's Document throws InvalidStateError in constructor when parent moved to another document": "FAIL",
+      "document.writeln() on parser's Document throws InvalidStateError in attributeChangedCallback when parent moved to another document": "FAIL",
+      "document.writeln() on parser's Document throws InvalidStateError in constructor when parent moved to another document": "FAIL"
+    }
   },
   "custom-elements/throw-on-dynamic-markup-insertion-counter-reactions-xml-parser.xhtml": {
     "total": 11

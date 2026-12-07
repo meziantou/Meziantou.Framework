@@ -887,6 +887,9 @@
   "css/css-borders/corner-shape/corner-shape-overflow-clip-margin.html": {
     "reftest": "PASS"
   },
+  "css/css-borders/corner-shape/corner-shape-overflow-clip-one-axis-composited.html": {
+    "reftest": "PASS"
+  },
   "css/css-borders/corner-shape/corner-shape-scoop.html": {
     "reftest": "PASS"
   },

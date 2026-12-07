@@ -3,10 +3,10 @@
     "total": 42
   },
   "mimesniff/mime-types/charset-parameter.window.js": {
-    "total": 41
+    "total": 42
   },
   "mimesniff/mime-types/parsing.any.js": {
-    "total": 1898,
+    "total": 1904,
     "failures": {
       "\n\r\t x/x;x=x\n\r\t  (Blob/File)": "FAIL",
       " /x (Blob/File)": "FAIL",
@@ -64,6 +64,7 @@
       "text/html;charset=();charset=GBK (Blob/File)": "FAIL",
       "text/html;charset=gbk\" (Blob/File)": "FAIL",
       "text/html;charset=gbk( (Blob/File)": "FAIL",
+      "text/html;charset=gbk;CHARSET=windows-1255 (Blob/File)": "FAIL",
       "text/html;charset=gbk;charset=windows-1255 (Blob/File)": "FAIL",
       "text/html;charset={gbk} (Blob/File)": "FAIL",
       "text/html;in]valid=\";asd=foo\";foo=bar (Blob/File)": "FAIL",
@@ -148,6 +149,7 @@
       "x/x;x=\u0007;bonus=x (Blob/File)": "FAIL",
       "x/x;x=\b;bonus=x (Blob/File)": "FAIL",
       "x/x;x=\t (Blob/File)": "FAIL",
+      "x/x;x=\t;x=x (Blob/File)": "FAIL",
       "x/x;x=\n;bonus=x (Blob/File)": "FAIL",
       "x/x;x=\u000B;bonus=x (Blob/File)": "FAIL",
       "x/x;x=\f;bonus=x (Blob/File)": "FAIL",
@@ -171,6 +173,7 @@
       "x/x;x=\u001E;bonus=x (Blob/File)": "FAIL",
       "x/x;x=\u001F;bonus=x (Blob/File)": "FAIL",
       "x/x;x=  (Blob/File)": "FAIL",
+      "x/x;x= ;x=x (Blob/File)": "FAIL",
       "x/x;x=\"\u0000\";bonus=x (Blob/File)": "FAIL",
       "x/x;x=\"\u0001\";bonus=x (Blob/File)": "FAIL",
       "x/x;x=\"\u0002\";bonus=x (Blob/File)": "FAIL",
@@ -615,7 +618,7 @@
     }
   },
   "mimesniff/mime-types/parsing.any.js#dedicatedworker": {
-    "total": 1898,
+    "total": 1904,
     "failures": {
       "\n\r\t x/x;x=x\n\r\t  (Blob/File)": "FAIL",
       " /x (Blob/File)": "FAIL",
@@ -673,6 +676,7 @@
       "text/html;charset=();charset=GBK (Blob/File)": "FAIL",
       "text/html;charset=gbk\" (Blob/File)": "FAIL",
       "text/html;charset=gbk( (Blob/File)": "FAIL",
+      "text/html;charset=gbk;CHARSET=windows-1255 (Blob/File)": "FAIL",
       "text/html;charset=gbk;charset=windows-1255 (Blob/File)": "FAIL",
       "text/html;charset={gbk} (Blob/File)": "FAIL",
       "text/html;in]valid=\";asd=foo\";foo=bar (Blob/File)": "FAIL",
@@ -757,6 +761,7 @@
       "x/x;x=\u0007;bonus=x (Blob/File)": "FAIL",
       "x/x;x=\b;bonus=x (Blob/File)": "FAIL",
       "x/x;x=\t (Blob/File)": "FAIL",
+      "x/x;x=\t;x=x (Blob/File)": "FAIL",
       "x/x;x=\n;bonus=x (Blob/File)": "FAIL",
       "x/x;x=\u000B;bonus=x (Blob/File)": "FAIL",
       "x/x;x=\f;bonus=x (Blob/File)": "FAIL",
@@ -780,6 +785,7 @@
       "x/x;x=\u001E;bonus=x (Blob/File)": "FAIL",
       "x/x;x=\u001F;bonus=x (Blob/File)": "FAIL",
       "x/x;x=  (Blob/File)": "FAIL",
+      "x/x;x= ;x=x (Blob/File)": "FAIL",
       "x/x;x=\"\u0000\";bonus=x (Blob/File)": "FAIL",
       "x/x;x=\"\u0001\";bonus=x (Blob/File)": "FAIL",
       "x/x;x=\"\u0002\";bonus=x (Blob/File)": "FAIL",

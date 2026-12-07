@@ -332,6 +332,24 @@
   "xhr/cors-expose-star.sub.any.js#dedicatedworker": {
     "total": 3
   },
+  "xhr/cors-upload-listener-preflight.any.js": {
+    "total": 6,
+    "failures": {
+      "Asynchronous GET with an ignored body and upload listeners does not force a CORS-preflight request": "FAIL",
+      "Asynchronous GET with upload listeners does not force a CORS-preflight request": "FAIL",
+      "Asynchronous POST without a body and upload listeners does not force a CORS-preflight request": "FAIL",
+      "Synchronous POST with a body and upload listeners does not force a CORS-preflight request": "FAIL"
+    }
+  },
+  "xhr/cors-upload-listener-preflight.any.js#dedicatedworker": {
+    "total": 6,
+    "failures": {
+      "Asynchronous GET with an ignored body and upload listeners does not force a CORS-preflight request": "FAIL",
+      "Asynchronous GET with upload listeners does not force a CORS-preflight request": "FAIL",
+      "Asynchronous POST without a body and upload listeners does not force a CORS-preflight request": "FAIL",
+      "Synchronous POST with a body and upload listeners does not force a CORS-preflight request": "FAIL"
+    }
+  },
   "xhr/cors-upload-listener-timing.any.js": {
     "total": 6
   },
@@ -606,7 +624,7 @@
     "total": 1
   },
   "xhr/open-method-bogus.htm": {
-    "total": 8
+    "total": 27
   },
   "xhr/open-method-case-insensitive.htm": {
     "total": 6
@@ -634,6 +652,12 @@
   },
   "xhr/open-send-during-abort.htm": {
     "total": 1
+  },
+  "xhr/open-send-during-error.any.js": {
+    "total": 2
+  },
+  "xhr/open-send-during-error.any.js#dedicatedworker": {
+    "total": 2
   },
   "xhr/open-send-open.htm": {
     "total": 1
@@ -712,7 +736,7 @@
     "total": 1
   },
   "xhr/overridemimetype-blob.html": {
-    "total": 77
+    "total": 80
   },
   "xhr/overridemimetype-chunked-response.window.js": {
     "total": 4

@@ -24,7 +24,7 @@
     "total": 16
   },
   "uievents/constructors/inputevent-constructor.html": {
-    "total": 5
+    "total": 7
   },
   "uievents/focusevents/blur-relatedTarget.html": {
     "total": 2
@@ -134,6 +134,13 @@
   },
   "uievents/mouse/mouseevent-constructor-button-range.html": {
     "total": 59
+  },
+  "uievents/mouse/mouseevent-pagexy-with-crossorigin-view.tentative.html": {
+    "total": 6,
+    "failures": {
+      "Cross-origin child cannot leak parent scroll offset using window.parent as view": "FAIL",
+      "Same-origin iframe view still adjusts pageX/pageY by scroll offset": "FAIL"
+    }
   },
   "uievents/mouse/mouseevent_move_button.html": {
     "total": 1

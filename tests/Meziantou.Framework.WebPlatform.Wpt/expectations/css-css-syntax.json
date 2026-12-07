@@ -89,6 +89,9 @@
   "css/css-syntax/custom-property-rule-ambiguity.html": {
     "total": 4
   },
+  "css/css-syntax/decimal-point-before-exponent.html": {
+    "total": 36
+  },
   "css/css-syntax/decimal-points-in-numbers.html": {
     "total": 6
   },
@@ -105,7 +108,7 @@
     "total": 38
   },
   "css/css-syntax/input-preprocessing.html": {
-    "total": 10
+    "total": 12
   },
   "css/css-syntax/invalid-margin-trim-block-balancing.html": {
     "total": 1
@@ -152,6 +155,9 @@
   },
   "css/css-syntax/var-with-blocks.html": {
     "total": 14
+  },
+  "css/css-syntax/vertical-tab-is-not-whitespace.html": {
+    "total": 49
   },
   "css/css-syntax/whitespace.html": {
     "total": 31

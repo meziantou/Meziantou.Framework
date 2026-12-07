@@ -78,6 +78,13 @@
   "html-aam/names.html": {
     "total": 128
   },
+  "html-aam/optgroup-name.tentative.html": {
+    "total": 4,
+    "failures": {
+      "first element child legend": "FAIL",
+      "first element child legend takes precedence over the label attribute": "FAIL"
+    }
+  },
   "html-aam/optgroup-role.tentative.html": {
     "total": 1
   },

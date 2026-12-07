@@ -2100,7 +2100,7 @@
     "crashtest": "PASS"
   },
   "css/css-grid/firefox-bug-1881495.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-grid/firefox-bug-1958131-crash.html": {
     "crashtest": "PASS"
@@ -2127,6 +2127,18 @@
     "reftest": "PASS"
   },
   "css/css-grid/grid-container-as-flex-item-003.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-container-auto-fill-max-width-percentage-orthogonal-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-container-auto-fill-max-width-stretch-orthogonal-002.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-grid/grid-container-auto-fill-max-width-stretch-orthogonal-003.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-grid/grid-container-auto-fill-min-width-stretch-orthogonal-002.html": {
     "reftest": "PASS"
   },
   "css/css-grid/grid-container-baseline-synthesized-001.html": {
@@ -2823,6 +2835,15 @@
   "css/css-grid/grid-items/grid-item-percentage-height-auto-height-grid-001.html": {
     "total": 8
   },
+  "css/css-grid/grid-items/grid-item-percentage-margins-computed-style-001.html": {
+    "total": 2
+  },
+  "css/css-grid/grid-items/grid-item-percentage-margins-intrinsic-tracks-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-items/grid-item-percentage-margins-intrinsic-tracks-002.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/grid-items/grid-item-percentage-padding-auto-row-001.html": {
     "reftest": "PASS"
   },
@@ -3351,6 +3372,12 @@
   "css/css-grid/grid-lanes/abspos/column-grid-lanes-positioned-item-dynamic-change.html": {
     "reftest": "PASS"
   },
+  "css/css-grid/grid-lanes/abspos/grid-lanes-stretch-oof-container-query-dynamic.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/abspos/grid-lanes-stretch-oof-container-query.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/grid-lanes/abspos/row-grid-lanes-alignment.html": {
     "reftest": "PASS"
   },
@@ -3460,6 +3487,9 @@
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/alignment/column-align-self-004.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/alignment/column-align-self-vertical-rl-001.html": {
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/alignment/column-dense-packing-align-items-001.html": {
@@ -3801,6 +3831,9 @@
   "css/css-grid/grid-lanes/alignment/row-justify-self-004.html": {
     "reftest": "PASS"
   },
+  "css/css-grid/grid-lanes/alignment/row-justify-self-rtl-001.html": {
+    "reftest": "FAIL"
+  },
   "css/css-grid/grid-lanes/alignment/row-overflow-alignment-001.html": {
     "reftest": "PASS"
   },
@@ -3913,6 +3946,9 @@
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/baseline/column-grid-lanes-item-baseline-synthesized-002.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/baseline/grid-lanes-baseline-min-max-container-query.html": {
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/baseline/grid-lanes-grid-item-content-baseline-001.html": {
@@ -4746,6 +4782,9 @@
   "css/css-grid/grid-lanes/overflow/grid-lanes-overflowing-container-014.html": {
     "reftest": "PASS"
   },
+  "css/css-grid/grid-lanes/overflow/grid-lanes-scrollable-overflow-001.html": {
+    "total": 6
+  },
   "css/css-grid/grid-lanes/row-empty-grid-lanes-container-001.html": {
     "reftest": "PASS"
   },
@@ -4803,6 +4842,24 @@
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/column-line-names-006.html": {
     "reftest": "PASS"
   },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/column-line-names-010.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/column-line-names-011.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/column-line-names-012.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/column-line-names-013.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/column-line-names-014.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/column-line-names-015.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/row-line-names-001.html": {
     "reftest": "PASS"
   },
@@ -4819,6 +4876,24 @@
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/row-line-names-006.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/row-line-names-010.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/row-line-names-011.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/row-line-names-012.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/row-line-names-013.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/row-line-names-014.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/row-line-names-015.html": {
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/row/grid-lanes-subgrid-001a.html": {
@@ -4885,10 +4960,10 @@
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/grid-lanes-subgrid-flex.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/grid-lanes-subgrid-intrinsic-sizing.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/grid-lanes-subgrid.html": {
     "reftest": "PASS"
@@ -4945,11 +5020,23 @@
       "Percentage gutter follows the inherited size as scrollbars appear and disappear": "FAIL"
     }
   },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/alignment/alignment-left-right-writing-modes.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-001a.html": {
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-002a.html": {
     "reftest": "FAIL"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-003.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-004.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-005.html": {
+    "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/independent-formatting-context.html": {
     "reftest": "FAIL"
@@ -4960,17 +5047,23 @@
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/row/grid-lanes-subgrid-002a.html": {
     "reftest": "FAIL"
   },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/row/grid-lanes-subgrid-003.html": {
+    "reftest": "FAIL"
+  },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/row/independent-formatting-context.html": {
     "reftest": "FAIL"
   },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/track-sizing/grid-lanes-subgrid-001.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/track-sizing/grid-lanes-subgrid-flex.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/track-sizing/grid-lanes-subgrid-intrinsic-sizing.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/track-sizing/grid-lanes-subgrid.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/alignment/column-subgrid-alignment-in-subgridded-axis-001.html": {
     "reftest": "PASS"
@@ -6565,6 +6658,12 @@
   "css/css-grid/grid-model/grid-container-padding-border-size-001.html": {
     "total": 6
   },
+  "css/css-grid/grid-model/grid-container-percentage-padding-in-grid-area-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-model/grid-container-percentage-padding-orthogonal-parent-001.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/grid-model/grid-container-rows-or-columns-only-001.html": {
     "total": 2
   },
@@ -7719,6 +7818,9 @@
     "reftest": "PASS"
   },
   "css/css-grid/subgrid/line-names-parent-auto-repeat-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/subgrid/line-names-parent-auto-repeat-002.html": {
     "reftest": "PASS"
   },
   "css/css-grid/subgrid/nested-grid-subgrid-resize.html": {

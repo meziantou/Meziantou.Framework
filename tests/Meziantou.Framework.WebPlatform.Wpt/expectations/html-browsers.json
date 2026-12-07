@@ -533,6 +533,9 @@
   "html/browsers/browsing-the-web/navigating-across-documents/navigate-iframe-to-same-url-with-document-domain.html": {
     "total": 4
   },
+  "html/browsers/browsing-the-web/navigating-across-documents/navigate-in-blur-during-commit.html": {
+    "total": 1
+  },
   "html/browsers/browsing-the-web/navigating-across-documents/navigate-to-unparseable-url.html": {
     "total": 2
   },
@@ -2081,7 +2084,10 @@
     "total": 1
   },
   "html/browsers/sandboxing/sandbox-disallow-forms.html": {
-    "total": 3
+    "total": 11,
+    "failures": {
+      "A form adopted during formdata into a live sandboxed document without allow-forms cannot submit": "FAIL"
+    }
   },
   "html/browsers/sandboxing/sandbox-disallow-popups.html": {
     "total": 1
@@ -2292,10 +2298,7 @@
     "total": 1
   },
   "html/browsers/the-window-object/open-close/close_script_defer.html": {
-    "total": 1,
-    "failures": {
-      "Running defer script in window.close()": "FAIL"
-    }
+    "total": 1
   },
   "html/browsers/the-window-object/open-close/close_unload.html": {
     "total": 1

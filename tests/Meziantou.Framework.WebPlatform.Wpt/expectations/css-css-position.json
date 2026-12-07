@@ -203,6 +203,9 @@
   "css/css-position/overlay/animation/overlay-interpolation.html": {
     "total": 88
   },
+  "css/css-position/overlay/author-overlay-top-layer-removal-in-svg-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-position/overlay/author-overlay-top-layer-removal.html": {
     "reftest": "PASS"
   },
@@ -753,6 +756,9 @@
   "css/css-position/replaced-object-backdrop.html": {
     "reftest": "PASS"
   },
+  "css/css-position/static-position/block-level-absolute-after-static-position-change.html": {
+    "reftest": "PASS"
+  },
   "css/css-position/static-position/htb-ltr-ltr.html": {
     "reftest": "PASS"
   },
@@ -808,6 +814,15 @@
     "reftest": "PASS"
   },
   "css/css-position/static-position/inline-level-absolute-in-block-level-context-014.html": {
+    "reftest": "PASS"
+  },
+  "css/css-position/static-position/inline-level-absolute-left-after-static-position-change.html": {
+    "reftest": "PASS"
+  },
+  "css/css-position/static-position/inline-level-absolute-top-after-static-position-change-vertical-rl.html": {
+    "reftest": "PASS"
+  },
+  "css/css-position/static-position/inline-level-absolute-top-after-static-position-change.html": {
     "reftest": "PASS"
   },
   "css/css-position/static-position/static-position-through-absolute-in-inline-containing-block.html": {
@@ -949,9 +964,6 @@
     "reftest": "PASS"
   },
   "css/css-position/sticky/position-sticky-flexbox.html": {
-    "reftest": "PASS"
-  },
-  "css/css-position/sticky/position-sticky-fractional-offset-snapping.html": {
     "reftest": "PASS"
   },
   "css/css-position/sticky/position-sticky-fractional-offset.html": {

@@ -1390,6 +1390,12 @@
   "content-security-policy/img-src/report-blocked-data-uri.sub.html": {
     "total": 1
   },
+  "content-security-policy/img-src/revalidated_image_reports_once.html": {
+    "total": 1,
+    "failures": {
+      "Revalidating a cached image from another document reports the violation once": "FAIL"
+    }
+  },
   "content-security-policy/img-src/shared-stylesheet-image-cache-bypass-strict-first.html": {
     "reftest": "PASS"
   },
@@ -1431,6 +1437,9 @@
   },
   "content-security-policy/inheritance/document-write-iframe.html": {
     "total": 3
+  },
+  "content-security-policy/inheritance/encoded-path-inheritance.sub.html": {
+    "total": 1
   },
   "content-security-policy/inheritance/frame-src-javascript-url.html": {
     "total": 1

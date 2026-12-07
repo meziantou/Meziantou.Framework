@@ -377,6 +377,9 @@
   "service-workers/service-worker/dedicated-worker-service-worker-interception.https.html": {
     "total": 3
   },
+  "service-workers/service-worker/detach-iframe-during-postmessage-serialization.https.window.js": {
+    "total": 1
+  },
   "service-workers/service-worker/detached-context.https.html": {
     "total": 4
   },
@@ -511,7 +514,10 @@
     }
   },
   "service-workers/service-worker/fetch-request-css-base-url.https.html": {
-    "total": 4
+    "total": 5,
+    "failures": {
+      "referrer of a subresource of an opaque redirected stylesheet.": "FAIL"
+    }
   },
   "service-workers/service-worker/fetch-request-css-cross-origin.https.html": {
     "total": 4

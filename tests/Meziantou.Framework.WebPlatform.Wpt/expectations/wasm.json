@@ -6,7 +6,7 @@
     "total": 336
   },
   "wasm/core/annotations.wast.js.html": {
-    "total": 160
+    "total": 162
   },
   "wasm/core/binary-leb128.wast.js.html": {
     "total": 217
@@ -18,7 +18,7 @@
     "total": 397
   },
   "wasm/core/br.wast.js.html": {
-    "total": 136
+    "total": 138
   },
   "wasm/core/br_if.wast.js.html": {
     "total": 162
@@ -30,7 +30,7 @@
     "total": 19
   },
   "wasm/core/br_table.wast.js.html": {
-    "total": 226
+    "total": 230
   },
   "wasm/core/bulk-memory/bulk.wast.js.html": {
     "total": 145
@@ -57,7 +57,7 @@
     "total": 942
   },
   "wasm/core/call.wast.js.html": {
-    "total": 143
+    "total": 149
   },
   "wasm/core/call_indirect.wast.js.html": {
     "total": 350
@@ -66,7 +66,7 @@
     "total": 49
   },
   "wasm/core/comments.wast.js.html": {
-    "total": 20
+    "total": 38
   },
   "wasm/core/const.wast.js.html": {
     "total": 2560
@@ -78,10 +78,10 @@
     "total": 27
   },
   "wasm/core/data.wast.js.html": {
-    "total": 196
+    "total": 198
   },
   "wasm/core/elem.wast.js.html": {
-    "total": 369
+    "total": 379
   },
   "wasm/core/endianness.wast.js.html": {
     "total": 121
@@ -102,7 +102,7 @@
     "total": 115
   },
   "wasm/core/exports.wast.js.html": {
-    "total": 243
+    "total": 245
   },
   "wasm/core/f32.wast.js.html": {
     "total": 10031
@@ -141,13 +141,13 @@
     "total": 9
   },
   "wasm/core/func.wast.js.html": {
-    "total": 344
+    "total": 368
   },
   "wasm/core/func_ptrs.wast.js.html": {
     "total": 51
   },
   "wasm/core/gc/array.wast.js.html": {
-    "total": 100
+    "total": 102
   },
   "wasm/core/gc/array_copy.wast.js.html": {
     "total": 54
@@ -192,7 +192,7 @@
     "total": 77
   },
   "wasm/core/gc/struct.wast.js.html": {
-    "total": 67
+    "total": 69
   },
   "wasm/core/gc/type-subtyping.wast.js.html": {
     "total": 293
@@ -210,10 +210,10 @@
     "total": 17
   },
   "wasm/core/if.wast.js.html": {
-    "total": 361
+    "total": 369
   },
   "wasm/core/imports.wast.js.html": {
-    "total": 652
+    "total": 658
   },
   "wasm/core/inline-module.wast.js.html": {
     "total": 4
@@ -476,7 +476,7 @@
     "total": 19
   },
   "wasm/core/names.wast.js.html": {
-    "total": 496
+    "total": 502
   },
   "wasm/core/nop.wast.js.html": {
     "total": 96
@@ -701,16 +701,16 @@
     "total": 67
   },
   "wasm/core/simd/simd_store16_lane.wast.js.html": {
-    "total": 139
+    "total": 143
   },
   "wasm/core/simd/simd_store32_lane.wast.js.html": {
-    "total": 91
+    "total": 95
   },
   "wasm/core/simd/simd_store64_lane.wast.js.html": {
-    "total": 59
+    "total": 63
   },
   "wasm/core/simd/simd_store8_lane.wast.js.html": {
-    "total": 203
+    "total": 207
   },
   "wasm/core/skip-stack-guard-page.wast.js.html": {
     "total": 15
@@ -743,7 +743,7 @@
     "total": 45
   },
   "wasm/core/token.wast.js.html": {
-    "total": 159
+    "total": 161
   },
   "wasm/core/traps.wast.js.html": {
     "total": 70
@@ -782,7 +782,7 @@
     "total": 354
   },
   "wasm/core/utf8-invalid-encoding.wast.js.html": {
-    "total": 371
+    "total": 377
   },
   "wasm/create_multiple_memory.worker.js": {
     "total": 1
@@ -1480,6 +1480,12 @@
   },
   "wasm/webapi/esm-integration/exported-names.tentative.html": {
     "total": 1
+  },
+  "wasm/webapi/esm-integration/importscripts-wasm-mime.tentative.any.js#dedicatedworker": {
+    "total": 2
+  },
+  "wasm/webapi/esm-integration/importscripts-wasm-mime.tentative.any.js#sharedworker": {
+    "total": 2
   },
   "wasm/webapi/esm-integration/invalid-bytecode.tentative.html": {
     "total": 1

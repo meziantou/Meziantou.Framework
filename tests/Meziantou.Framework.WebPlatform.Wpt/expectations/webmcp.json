@@ -205,6 +205,28 @@
   "webmcp/imperative/same-origin-iframe-registerTool-regression.https.html": {
     "total": 1
   },
+  "webmcp/imperative/tool-manager-detached-window.tentative.https.html": {
+    "total": 2,
+    "failures": {
+      "A ToolManager can be first accessed after the window is detached.": "FAIL",
+      "A detached window keeps returning its document's ToolManager.": "FAIL"
+    }
+  },
+  "webmcp/imperative/tool-manager-events.tentative.https.html": {
+    "total": 1,
+    "failures": {
+      "toolactivated and toolcancel fire on window.toolManager": "FAIL"
+    }
+  },
+  "webmcp/imperative/tool-manager-register-tool.tentative.https.html": {
+    "total": 4,
+    "failures": {
+      "A tool can be registered without naturalLanguageProperties": "FAIL",
+      "A tool registered with naturalLanguageProperties exposes them": "FAIL",
+      "A tool registered without optional naturalLanguageProperties members": "FAIL",
+      "registerTool() throws a TypeError when a required member is missing": "FAIL"
+    }
+  },
   "webmcp/imperative/tool-re-registration-race.https.html": {
     "total": 1
   },

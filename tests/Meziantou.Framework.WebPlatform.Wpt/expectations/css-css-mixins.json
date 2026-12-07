@@ -1,16 +1,4 @@
 {
-  "css/css-mixins/function-definition-scope.html": {
-    "total": 3
-  },
-  "css/css-mixins/function-parameter-scoping.html": {
-    "total": 4
-  },
-  "css/css-mixins/function-property-context.html": {
-    "total": 4
-  },
-  "css/css-mixins/function-relative-units.html": {
-    "total": 11
-  },
   "css/css-mixins/functions/at-function-cssom.html": {
     "total": 37
   },
@@ -47,6 +35,10 @@
   "css/css-mixins/functions/function-container-style.html": {
     "total": 2
   },
+  "css/css-mixins/functions/function-definition-scope.html": {
+    "harness": "ERROR",
+    "total": 0
+  },
   "css/css-mixins/functions/function-in-media.html": {
     "total": 1
   },
@@ -59,8 +51,19 @@
   "css/css-mixins/functions/function-media-dynamic.html": {
     "total": 1
   },
+  "css/css-mixins/functions/function-parameter-scoping.html": {
+    "harness": "ERROR",
+    "total": 0
+  },
   "css/css-mixins/functions/function-parameter-types.tentative.html": {
     "total": 8
+  },
+  "css/css-mixins/functions/function-property-context.html": {
+    "total": 4
+  },
+  "css/css-mixins/functions/function-relative-units.html": {
+    "harness": "ERROR",
+    "total": 0
   },
   "css/css-mixins/functions/function-shadow-animations.html": {
     "total": 3
@@ -120,7 +123,15 @@
     "total": 1
   },
   "css/css-mixins/mixins/mixin-cssom.tentative.html": {
-    "total": 8
+    "total": 37,
+    "failures": {
+      "@function and @mixin serialize parameters consistently: --empty: ": "FAIL",
+      "serialization of @apply round-trips argument \"'red\"": "FAIL",
+      "serialization of @apply round-trips argument \"'red\\\\\"": "FAIL",
+      "serialization of @apply round-trips argument \"url(https://example.test/red\"": "FAIL",
+      "serialization of @apply round-trips argument \"url(red\\\\)\"": "FAIL",
+      "serialization of @apply round-trips argument \"{--custom: red}\"": "FAIL"
+    }
   },
   "css/css-mixins/mixins/mixin-cycle.tentative.html": {
     "total": 1

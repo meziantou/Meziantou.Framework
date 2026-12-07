@@ -24,5 +24,12 @@
     "failures": {
       "UDPSocket sends messages to a multicast group that has 2 subscribers": "FAIL"
     }
+  },
+  "direct-sockets/window-open-brand-check.https.html": {
+    "total": 3,
+    "failures": {
+      "Initial about:blank popup inherits Direct Sockets and preserves Window brand checks": "FAIL",
+      "Same-origin navigated popup preserves Direct Sockets and Window brand checks": "FAIL"
+    }
   }
 }

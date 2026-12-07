@@ -1324,6 +1324,9 @@
   "mathml/relations/css-styling/anchor-mathsize-001.html": {
     "reftest": "PASS"
   },
+  "mathml/relations/css-styling/animated-display-mtd.html": {
+    "total": 6
+  },
   "mathml/relations/css-styling/attribute-mapping-001.html": {
     "total": 165
   },
@@ -1526,6 +1529,41 @@
   "mathml/relations/css-styling/out-of-flow/absolutely-positioned-002.html": {
     "total": 26
   },
+  "mathml/relations/css-styling/out-of-flow/absolutely-positioned-003.html": {
+    "total": 40
+  },
+  "mathml/relations/css-styling/out-of-flow/absolutely-positioned-004.html": {
+    "total": 296,
+    "failures": {
+      "absolutely positioned child of mroot, inset: 0, dir=ltr": "FAIL",
+      "absolutely positioned child of mroot, inset: 0, dir=rtl": "FAIL",
+      "absolutely positioned child of mroot, percentage size, dir=ltr": "FAIL",
+      "absolutely positioned child of mroot, percentage size, dir=rtl": "FAIL",
+      "absolutely positioned child of msqrt, inset: 0, dir=ltr": "FAIL",
+      "absolutely positioned child of msqrt, inset: 0, dir=rtl": "FAIL",
+      "absolutely positioned child of msqrt, percentage size, dir=ltr": "FAIL",
+      "absolutely positioned child of msqrt, percentage size, dir=rtl": "FAIL",
+      "absolutely positioned mroot with content, inset: 0, dir=ltr": "FAIL",
+      "absolutely positioned mroot with content, inset: 0, dir=rtl": "FAIL",
+      "absolutely positioned mroot with content, percentage size, dir=ltr": "FAIL",
+      "absolutely positioned mroot with content, percentage size, dir=rtl": "FAIL",
+      "absolutely positioned mroot, inset: 0, dir=ltr": "FAIL",
+      "absolutely positioned mroot, inset: 0, dir=rtl": "FAIL",
+      "absolutely positioned mroot, percentage size, dir=ltr": "FAIL",
+      "absolutely positioned mroot, percentage size, dir=rtl": "FAIL",
+      "absolutely positioned msqrt with content, inset: 0, dir=ltr": "FAIL",
+      "absolutely positioned msqrt with content, inset: 0, dir=rtl": "FAIL",
+      "absolutely positioned msqrt with content, percentage size, dir=ltr": "FAIL",
+      "absolutely positioned msqrt with content, percentage size, dir=rtl": "FAIL",
+      "absolutely positioned msqrt, inset: 0, dir=ltr": "FAIL",
+      "absolutely positioned msqrt, inset: 0, dir=rtl": "FAIL",
+      "absolutely positioned msqrt, percentage size, dir=ltr": "FAIL",
+      "absolutely positioned msqrt, percentage size, dir=rtl": "FAIL"
+    }
+  },
+  "mathml/relations/css-styling/out-of-flow/absolutely-positioned-005.html": {
+    "reftest": "PASS"
+  },
   "mathml/relations/css-styling/out-of-flow/all-mathml-containers.html": {
     "total": 50
   },
@@ -1614,6 +1652,9 @@
     "reftest": "PASS"
   },
   "mathml/relations/css-styling/presentational-hints-002.html": {
+    "reftest": "PASS"
+  },
+  "mathml/relations/css-styling/radical-overbar-translucent-color.html": {
     "reftest": "PASS"
   },
   "mathml/relations/css-styling/scriptlevel-001.html": {

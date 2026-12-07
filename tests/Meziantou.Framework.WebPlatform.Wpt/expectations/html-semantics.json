@@ -2,11 +2,8 @@
   "html/semantics/disabled-elements/disabled-checkbox-click.html": {
     "total": 1
   },
-  "html/semantics/disabled-elements/disabled-event-dispatch-additional.tentative.html": {
-    "total": 8
-  },
   "html/semantics/disabled-elements/disabled-event-dispatch.tentative.html": {
-    "total": 20
+    "total": 40
   },
   "html/semantics/disabled-elements/disabledElement.html": {
     "total": 10
@@ -343,6 +340,20 @@
       "Late import maps can satisfy previously-unresolved bare specifiers.": "NOTRUN"
     }
   },
+  "html/semantics/document-metadata/the-link-element/tentative/module-stylesheet-media.html": {
+    "harness": "ERROR",
+    "total": 8,
+    "failures": {
+      "Frame navigate discards a media-gated link during a pending module fetch": "NOTRUN",
+      "Frame remove discards a media-gated link during a pending module fetch": "NOTRUN",
+      "Media mutations gate rules without hiding shared sheets in a document": "FAIL",
+      "Media mutations gate rules without hiding shared sheets in a shadow root": "NOTRUN",
+      "Non-matching media does not suppress module errors or activate a failed sheet": "NOTRUN",
+      "Resizing activates the only stylesheet in a shadow root": "NOTRUN",
+      "Viewport changes update per-link media for loaded modules": "NOTRUN",
+      "Viewport changes update per-link media for pending modules": "NOTRUN"
+    }
+  },
   "html/semantics/document-metadata/the-link-element/tentative/module-stylesheet-module-map-reuse.html": {
     "harness": "TIMEOUT",
     "total": 3,
@@ -386,6 +397,19 @@
       "Removing import while a connected module link's successful fetch is pending ignores its completion.": "FAIL"
     }
   },
+  "html/semantics/document-metadata/the-link-element/tentative/module-stylesheet-queued-events.html": {
+    "harness": "TIMEOUT",
+    "total": 7,
+    "failures": {
+      "A queued classic stylesheet error survives conversion to a module link.": "NOTRUN",
+      "A queued classic stylesheet load survives conversion to a module link.": "NOTRUN",
+      "Disabling and re-enabling a second module link preserves its successful load.": "NOTRUN",
+      "Removing a module link in its load handler disconnects its sheet without another event.": "NOTRUN",
+      "Removing a module link preserves its already-queued error event.": "NOTRUN",
+      "Reprocessing a module link after error reports the replacement's load.": "TIMEOUT",
+      "Reprocessing a module link after load reports the replacement's error.": "NOTRUN"
+    }
+  },
   "html/semantics/document-metadata/the-link-element/tentative/module-stylesheet-reference-lifetime.html": {
     "harness": "TIMEOUT",
     "total": 1,
@@ -418,6 +442,15 @@
     "failures": {
       "Distinct specifiers resolving to a data URL share sheet identity.": "TIMEOUT",
       "Distinct specifiers resolving to a static CSS file share sheet identity.": "NOTRUN"
+    }
+  },
+  "html/semantics/document-metadata/the-link-element/tentative/module-stylesheet-title.html": {
+    "harness": "TIMEOUT",
+    "total": 3,
+    "failures": {
+      "classic link with non-matching title applies after switching from href to import": "NOTRUN",
+      "module links neither set nor follow the document's preferred stylesheet set": "NOTRUN",
+      "title does not select stylesheet sets or mutate sheet.title on module links": "TIMEOUT"
     }
   },
   "html/semantics/document-metadata/the-meta-element/color-scheme/meta-color-scheme-attribute-changes.html": {
@@ -566,6 +599,9 @@
   },
   "html/semantics/document-metadata/the-style-element/style-error-01.html": {
     "total": 1
+  },
+  "html/semantics/document-metadata/the-style-element/style-hash-collision.html": {
+    "total": 3
   },
   "html/semantics/document-metadata/the-style-element/style-load-after-mutate.html": {
     "harness": "TIMEOUT",
@@ -1879,6 +1915,9 @@
   "html/semantics/embedded-content/media-elements/track/track-element/track-addtrack-kind.html": {
     "total": 1
   },
+  "html/semantics/embedded-content/media-elements/track/track-element/track-adopt-media-query.html": {
+    "total": 3
+  },
   "html/semantics/embedded-content/media-elements/track/track-element/track-api-texttracks.html": {
     "total": 3
   },
@@ -1938,6 +1977,13 @@
   },
   "html/semantics/embedded-content/media-elements/track/track-element/track-cues-cuechange.html": {
     "total": 1
+  },
+  "html/semantics/embedded-content/media-elements/track/track-element/track-cues-end-time.html": {
+    "harness": "TIMEOUT",
+    "total": 2,
+    "failures": {
+      "Playback reaching a cue end time: enter and exit are dispatched once and no cue is active": "TIMEOUT"
+    }
   },
   "html/semantics/embedded-content/media-elements/track/track-element/track-cues-enter-exit.html": {
     "total": 1
@@ -3113,6 +3159,19 @@
   "html/semantics/embedded-content/the-img-element/current-pixel-density/error.html": {
     "total": 7
   },
+  "html/semantics/embedded-content/the-img-element/current-pixel-density/pixel-density-lifecycle.html": {
+    "harness": "TIMEOUT",
+    "total": 15,
+    "failures": {
+      "A relevant mutation that keeps the selected source during an environment-change fetch doesn't discard that fetch": "NOTRUN",
+      "An environment-change fetch aborted by a mutation of an img whose current request is broken doesn't stay pending": "NOTRUN",
+      "Environment change does not re-fetch a broken 2x srcset candidate": "TIMEOUT",
+      "Re-selecting a partially available current request drops the pending request": "FAIL",
+      "Updating selected pixel density for an in-flight pending request with the same URL updates natural dimensions on swap": "FAIL",
+      "Updating selected pixel density via sizes while same-URL w-descriptor current request is partially available updates natural dimensions": "FAIL",
+      "Updating selected pixel density via source x-descriptor while same-URL current request is partially available updates natural dimensions": "FAIL"
+    }
+  },
   "html/semantics/embedded-content/the-img-element/currentSrc-blob-cache.html": {
     "total": 1
   },
@@ -3387,6 +3446,9 @@
   },
   "html/semantics/embedded-content/the-img-element/list-of-available-images-matching.https.html": {
     "total": 3
+  },
+  "html/semantics/embedded-content/the-img-element/many-same-src.html": {
+    "total": 1
   },
   "html/semantics/embedded-content/the-img-element/move-element-and-scroll.html": {
     "total": 1
@@ -3973,7 +4035,7 @@
     "total": 19
   },
   "html/semantics/forms/constraints/form-validation-validity-valueMissing.html": {
-    "total": 78
+    "total": 80
   },
   "html/semantics/forms/constraints/form-validation-willValidate-datalist.html": {
     "total": 17
@@ -4377,10 +4439,7 @@
     "total": 2
   },
   "html/semantics/forms/the-button-element/button-type.html": {
-    "total": 5,
-    "failures": {
-      "a button in auto state with a command or commandfor attribute should return button type": "FAIL"
-    }
+    "total": 5
   },
   "html/semantics/forms/the-button-element/button-untrusted-key-event.html": {
     "total": 6
@@ -4490,6 +4549,9 @@
   },
   "html/semantics/forms/the-fieldset-element/fieldset-willvalidate.html": {
     "total": 1
+  },
+  "html/semantics/forms/the-fieldset-element/remove-child-with-focused-disabled-legend-control-crash.html": {
+    "crashtest": "PASS"
   },
   "html/semantics/forms/the-form-element/form-action-in-inactive-document-crash.html": {
     "crashtest": "PASS"
@@ -4953,6 +5015,9 @@
   "html/semantics/forms/the-input-element/number-disabled.html": {
     "total": 1
   },
+  "html/semantics/forms/the-input-element/number-does-not-render-if-invalid-value.html": {
+    "reftest": "PASS"
+  },
   "html/semantics/forms/the-input-element/number-invalid-scientific-key-events.html": {
     "total": 4,
     "failures": {
@@ -4962,6 +5027,9 @@
   },
   "html/semantics/forms/the-input-element/number-lang-change.html": {
     "total": 2
+  },
+  "html/semantics/forms/the-input-element/number-renders-even-if-invalid-typed.html": {
+    "reftest": "PASS"
   },
   "html/semantics/forms/the-input-element/number.html": {
     "total": 34
@@ -5248,6 +5316,9 @@
   "html/semantics/forms/the-meter-element/meter.html": {
     "total": 50
   },
+  "html/semantics/forms/the-optgroup-element/optgroup-label-legend.html": {
+    "total": 1
+  },
   "html/semantics/forms/the-optgroup-element/optgroup-removal.window.js": {
     "total": 1
   },
@@ -5274,6 +5345,9 @@
   },
   "html/semantics/forms/the-option-element/option-text-backslash.html": {
     "total": 1
+  },
+  "html/semantics/forms/the-option-element/option-text-image.html": {
+    "total": 13
   },
   "html/semantics/forms/the-option-element/option-text-label.html": {
     "total": 2
@@ -5319,6 +5393,90 @@
   },
   "html/semantics/forms/the-progress-element/serialization-regression-test.html": {
     "total": 1
+  },
+  "html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html": {
+    "total": 12,
+    "failures": {
+      "All disabled participants disable and unfocus the group": "FAIL",
+      "Appending the only disabled participant eventually unfocuses the group": "FAIL",
+      "Atomic moves expose final participant disabledness synchronously": "FAIL",
+      "Detached participant mutations update aggregate group disabledness": "FAIL",
+      "Disabling a dragged range updates aggregate disabledness before dispatching change": "FAIL",
+      "Explicit disabledness crosses nested groups while their own attributes remain independent": "FAIL",
+      "Inherited fieldset disabledness remains independent of rangegroup state": "FAIL",
+      "Input type changes preserve group-inherited disabledness and dependent styles": "FAIL",
+      "Input type changes update aggregate group disabledness": "FAIL",
+      "Moving a dragged range into a disabled rangegroup does not fire change": "FAIL",
+      "Ordinary and atomic moves update inherited rangegroup disabled state": "FAIL",
+      "Same-owner atomic moves update aggregate disabled state across a fieldset boundary": "FAIL"
+    }
+  },
+  "html/semantics/forms/the-rangegroup-element/rangegroup-element.tentative.html": {
+    "total": 5,
+    "failures": {
+      "Rangegroup IDL attributes reflect their content attributes": "FAIL",
+      "Rangegroup does not replace child form-control ownership": "FAIL",
+      "Rangegroup exposes its element interface and form-control type": "FAIL",
+      "Rangegroup form retargets through a shadow reference target": "FAIL",
+      "Rangegroup is listed but not submittable": "FAIL"
+    }
+  },
+  "html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html": {
+    "total": 22,
+    "failures": {
+      "A prepended first legend does not queue spurious custom-element disabled callbacks": "FAIL",
+      "Adopting a detached group activates disabledness checks in a fresh document": "FAIL",
+      "Adopting a detached group preserves inherited disabledness for input": "FAIL",
+      "Adopting a detached group preserves inherited disabledness for textarea": "FAIL",
+      "An atomic legend move reports final disabledness in both groups": "FAIL",
+      "Atomic control and legend moves update inherited disabledness": "FAIL",
+      "Atomic legend reordering reports only final custom-element disabledness": "FAIL",
+      "Atomic moves between rangegroup elements report only final disabledness for a direct custom element": "FAIL",
+      "Atomic moves between rangegroup elements report only final disabledness for a wrapped custom element": "FAIL",
+      "Custom-element insertion and atomic moves report inherited disabledness": "FAIL",
+      "Explicit group disabledness affects form controls but not links or tabindex elements": "FAIL",
+      "Form-associated custom elements inherit group disabledness and receive callbacks": "FAIL",
+      "Moving a focused date input's legend atomically does not fire focus events": "FAIL",
+      "Moving a focused date input's wrapper atomically does not fire focus events": "FAIL",
+      "Moving a whole group between enabled containers preserves native and aggregate state": "FAIL",
+      "Nested groups inherit explicit ancestor disabledness with independent legend exceptions": "FAIL",
+      "Nested-group participants do not affect the outer aggregate or inherit its aggregate state": "FAIL",
+      "Only range participants determine aggregate disabledness, which does not propagate": "FAIL",
+      "Ordinary control and legend moves update inherited disabledness": "FAIL"
+    }
+  },
+  "html/semantics/forms/the-rangegroup-element/rangegroup-form-semantics.tentative.html": {
+    "total": 3,
+    "failures": {
+      "A direct legend exposes its parent rangegroup form": "FAIL",
+      "Form reset and submission remain owned by child inputs": "FAIL",
+      "Group form association does not override child form ownership": "FAIL"
+    }
+  },
+  "html/semantics/forms/the-rangegroup-element/rangegroup-insertion-script.tentative.html": {
+    "total": 1,
+    "failures": {
+      "An inserted script observes a later range input as disabled by its rangegroup": "FAIL"
+    }
+  },
+  "html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative.html": {
+    "total": 17,
+    "failures": {
+      "An outer first legend does not exempt participants from their own nested group": "FAIL",
+      "Atomic input moves across the first legend update disabledness": "FAIL",
+      "Atomic legend reordering updates the exception": "FAIL",
+      "Batched fragment insertion updates the first-legend exception before subsequent queries": "FAIL",
+      "Later legend changes initialize their controls without changing the existing exemption": "FAIL",
+      "Legend changes while the group is enabled determine the exemption when disabled": "FAIL",
+      "Moving a legend into a wrapper removes its direct-child exception": "FAIL",
+      "Only descendants of the first direct legend escape group disabledness": "FAIL",
+      "Ordinary input moves across the first legend update disabledness": "FAIL",
+      "Ordinary legend reordering updates the exception": "FAIL",
+      "Range inputs in the first legend still participate in aggregate disabledness": "FAIL",
+      "Removing all children and adding a first legend update the exception": "FAIL",
+      "Removing and inserting a first legend updates the exception": "FAIL",
+      "Replacing group contents establishes the first-legend exception": "FAIL"
+    }
   },
   "html/semantics/forms/the-select-element/combobox-selected-option-text-removal.html": {
     "reftest": "PASS"
@@ -5914,6 +6072,14 @@
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent-custom-element-reactions.html": {
     "total": 6
   },
+  "html/semantics/forms/the-select-element/customizable-select/selectedcontent-does-not-clone-omitted-subtrees.html": {
+    "total": 3,
+    "failures": {
+      "Cloning an option into selectedcontent does not clone the contents of omitted elements": "FAIL",
+      "Cloning an option into selectedcontent does not clone the contents of omitted elements in a shadow tree": "FAIL",
+      "Selecting an option does not clone the contents of its omitted elements into selectedcontent": "FAIL"
+    }
+  },
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent-in-option-crash.html": {
     "crashtest": "PASS"
   },
@@ -6017,8 +6183,9 @@
     }
   },
   "html/semantics/forms/the-select-element/filterable-select/filterable-select-keyboard-behavior.tentative.html": {
-    "total": 5,
+    "total": 6,
     "failures": {
+      "Enter submits the form only when no option matches :active-option.": "FAIL",
       "No active option, removal of active option, and re-focusing.": "FAIL",
       "appearance:auto sibling input and select: Keyboard behavior for filterable select.": "FAIL",
       "appearance:base-select sibling input and select: Keyboard behavior for filterable select.": "FAIL",
@@ -7725,41 +7892,41 @@
   "html/semantics/menu/tentative/menu-content-model-violation.html": {
     "total": 36,
     "failures": {
-      "A single violation forces list role on the entire menu tree (ancestors, siblings, descendants)": "FAIL",
-      "Adding and immediately removing an invalid text node does not force list role": "FAIL",
-      "Adding and immediately removing text inside a menuitem does not force list role": "FAIL",
-      "Attribute mutation double-counting incorrectly fails to remove list role": "FAIL",
-      "Detaching an invalid subtree restores the outer menu, but the detached subtree remains a list": "FAIL",
-      "Dynamic mutation correctly adds and removes list role": "FAIL",
+      "A single violation forces group role on the entire menu tree (ancestors, siblings, descendants)": "FAIL",
+      "Adding and immediately removing an invalid text node does not force group role": "FAIL",
+      "Adding and immediately removing text inside a menuitem does not force group role": "FAIL",
+      "Attribute mutation double-counting incorrectly fails to remove group role": "FAIL",
+      "Detaching an invalid subtree restores the outer menu, but the detached subtree remains a group": "FAIL",
+      "Dynamic mutation correctly adds and removes group role": "FAIL",
       "Dynamic removal of the only violation restores the entire tree": "FAIL",
-      "Dynamic structural violation (div in submenu) does not force list role": "FAIL",
-      "Dynamic text mutation correctly adds and removes list role": "FAIL",
-      "Fieldset containing wayward text forces list": "FAIL",
+      "Dynamic structural violation (div in submenu) does not force group role": "FAIL",
+      "Dynamic text mutation correctly adds and removes group role": "FAIL",
+      "Fieldset containing wayward text forces group": "FAIL",
       "Inserting and immediately removing a violating subtree correctly maintains the outer menu state": "FAIL",
-      "Invalid outer menubar forces list on itself and on valid inner menubar": "FAIL",
-      "Invalid outer menubar forces list on itself and on valid inner menulist": "FAIL",
-      "Invalid submenu missing item intentionally does not force list role": "FAIL",
-      "Invalid submenu multiple items intentionally does not force list role": "FAIL",
-      "Invalid submenu sequence intentionally does not force list role": "FAIL",
-      "Menubar containing an anchor tag forces list": "FAIL",
-      "Menubar with wayward button forces list": "FAIL",
-      "Menubar without content model violations does not force list role": "FAIL",
-      "Menuitem roles track the owner's list role across dynamic mutations": "FAIL",
-      "Menuitems fall back to listitem, radio, and checkbox roles when the content model is violated": "FAIL",
-      "Menulist containing a menubar does not force list role": "FAIL",
-      "Menulist containing an anchor tag forces list": "FAIL",
-      "Menulist with wayward pseudo-element text incorrectly fails to force list": "FAIL",
-      "Menulist with wayward text content forces list": "FAIL",
-      "Menulist without content model violations does not force list role": "FAIL",
+      "Invalid outer menubar forces group on itself and on valid inner menubar": "FAIL",
+      "Invalid outer menubar forces group on itself and on valid inner menulist": "FAIL",
+      "Invalid submenu missing item intentionally does not force group role": "FAIL",
+      "Invalid submenu multiple items intentionally does not force group role": "FAIL",
+      "Invalid submenu sequence intentionally does not force group role": "FAIL",
+      "Menubar containing an anchor tag forces group": "FAIL",
+      "Menubar with wayward button forces group": "FAIL",
+      "Menubar without content model violations does not force group role": "FAIL",
+      "Menuitem roles track the owner's group role across dynamic mutations": "FAIL",
+      "Menuitems fall back to button, radio, and checkbox roles when the content model is violated": "FAIL",
+      "Menulist containing a menubar does not force group role": "FAIL",
+      "Menulist containing an anchor tag forces group": "FAIL",
+      "Menulist with wayward pseudo-element text incorrectly fails to force group": "FAIL",
+      "Menulist with wayward text content forces group": "FAIL",
+      "Menulist without content model violations does not force group role": "FAIL",
       "Multiple violations across different branches require all to be removed before restoring": "FAIL",
       "Outer menu ignores mutations inside detached nested menus": "FAIL",
-      "React/lit teardown: Mutating a detached subtree does not incorrectly force list role": "FAIL",
+      "React/lit teardown: Mutating a detached subtree does not incorrectly force group role": "FAIL",
       "Removing a node from a detached valid subtree should not crash": "FAIL",
       "Removing a wrapper element containing an invalid menu correctly restores the outer menu": "FAIL",
-      "Removing valid text content does not incorrectly remove list role": "FAIL",
+      "Removing valid text content does not incorrectly remove group role": "FAIL",
       "Reparenting a standalone violating menulist into a menubar correctly transfers violations to the top-level observer": "FAIL",
-      "Submenu containing <div>text</div> forces list": "FAIL",
-      "Submenu containing wayward text content forces list": "FAIL",
+      "Submenu containing <div>text</div> forces group": "FAIL",
+      "Submenu containing wayward text content forces group": "FAIL",
       "Vue/Angular teardown: Removing invalid nodes in reverse tree order restores menu role": "FAIL"
     }
   },
@@ -7878,7 +8045,7 @@
   "html/semantics/menu/tentative/reparent-with-pending-violation-microtask.html": {
     "total": 1,
     "failures": {
-      "Synchronous reparenting correctly distributes the list role to the new root": "FAIL"
+      "Synchronous reparenting correctly distributes the group role to the new root": "FAIL"
     }
   },
   "html/semantics/menu/tentative/uncheck-menuitem-dismiss-popover.html": {
@@ -7891,7 +8058,7 @@
   "html/semantics/menu/tentative/valid-submenu-invalid-root.html": {
     "total": 1,
     "failures": {
-      "Attaching a valid submenu to an invalid root correctly propagates list state": "FAIL"
+      "Attaching a valid submenu to an invalid root correctly propagates group state": "FAIL"
     }
   },
   "html/semantics/obsolete/crashtests/marquee-inside-template-tag.html": {
@@ -10000,6 +10167,38 @@
   "html/semantics/scripting-1/the-template-element/template-for/template-for-complexity.html": {
     "total": 3
   },
+  "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html": {
+    "total": 17,
+    "failures": {
+      "Moving scope to a third document during the removal loop keeps guarding scope's original node document": "FAIL",
+      "document.close() on scope's node document throws InvalidStateError in pagehide when patch target moved to another document": "FAIL",
+      "document.close() throws InvalidStateError on both parser and target Documents in attributeChangedCallback inside cross-document <template for>": "FAIL",
+      "document.close() throws InvalidStateError on both parser and target Documents in constructor inside cross-document <template for>": "FAIL",
+      "document.close() throws InvalidStateError on scope's node document (and not the initial document) during streamAppendHTMLUnsafe() after cross-document move": "FAIL",
+      "document.open() on scope's node document throws InvalidStateError in pagehide when patch target moved to another document": "FAIL",
+      "document.open() throws InvalidStateError on both parser and target Documents in attributeChangedCallback inside cross-document <template for>": "FAIL",
+      "document.open() throws InvalidStateError on both parser and target Documents in constructor inside cross-document <template for>": "FAIL",
+      "document.open() throws InvalidStateError on scope's node document (and not the initial document) during streamAppendHTMLUnsafe() after cross-document move": "FAIL",
+      "document.write() on scope's node document throws InvalidStateError in pagehide when patch target moved to another document": "FAIL",
+      "document.write() throws InvalidStateError on both parser and target Documents in attributeChangedCallback inside cross-document <template for>": "FAIL",
+      "document.write() throws InvalidStateError on both parser and target Documents in constructor inside cross-document <template for>": "FAIL",
+      "document.write() throws InvalidStateError on scope's node document (and not the initial document) during streamAppendHTMLUnsafe() after cross-document move": "FAIL",
+      "document.writeln() on scope's node document throws InvalidStateError in pagehide when patch target moved to another document": "FAIL",
+      "document.writeln() throws InvalidStateError on both parser and target Documents in attributeChangedCallback inside cross-document <template for>": "FAIL",
+      "document.writeln() throws InvalidStateError on both parser and target Documents in constructor inside cross-document <template for>": "FAIL",
+      "document.writeln() throws InvalidStateError on scope's node document (and not the initial document) during streamAppendHTMLUnsafe() after cross-document move": "FAIL"
+    }
+  },
+  "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-pagehide-parser-document.html": {
+    "total": 5,
+    "failures": {
+      "Moving scope to a third document during the removal loop keeps guarding the parser's Document and scope's original node document": "FAIL",
+      "document.close() on parser's Document throws InvalidStateError in pagehide when patch target moved to another document": "FAIL",
+      "document.open() on parser's Document throws InvalidStateError in pagehide when patch target moved to another document": "FAIL",
+      "document.write() on parser's Document throws InvalidStateError in pagehide when patch target moved to another document": "FAIL",
+      "document.writeln() on parser's Document throws InvalidStateError in pagehide when patch target moved to another document": "FAIL"
+    }
+  },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-duplicate-scope-and-mutations.html": {
     "total": 3
   },
@@ -10041,6 +10240,9 @@
     "failures": {
       "Patching only removes elements that were present when patching is prepared": "FAIL"
     }
+  },
+  "html/semantics/scripting-1/the-template-element/template-for/template-for-marker-malformed-attributes.html": {
+    "total": 1
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-move-cross-document.html": {
     "total": 1
@@ -10086,8 +10288,73 @@
   "html/semantics/scripting-1/the-template-element/template-for/template-for-mutation-records.html": {
     "total": 1
   },
+  "html/semantics/scripting-1/the-template-element/template-for/template-for-navigateerror-dynamic-markup-insertion.html": {
+    "total": 9,
+    "failures": {
+      "document.close() in navigateerror throws InvalidStateError during prepare content patching": "FAIL",
+      "document.close() in navigateerror throws InvalidStateError on the parser's Document and scope's node document when the patch target moved to another document": "FAIL",
+      "document.open() in navigateerror throws InvalidStateError during prepare content patching": "FAIL",
+      "document.open() in navigateerror throws InvalidStateError on the parser's Document and scope's node document when the patch target moved to another document": "FAIL",
+      "document.write() in navigateerror throws InvalidStateError during prepare content patching": "FAIL",
+      "document.write() in navigateerror throws InvalidStateError on the parser's Document and scope's node document when the patch target moved to another document": "FAIL",
+      "document.writeln() in navigateerror throws InvalidStateError during prepare content patching": "FAIL",
+      "document.writeln() in navigateerror throws InvalidStateError on the parser's Document and scope's node document when the patch target moved to another document": "FAIL"
+    }
+  },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-nested-patch.html": {
     "total": 3
+  },
+  "html/semantics/scripting-1/the-template-element/template-for/template-for-non-html-target.tentative.html": {
+    "total": 52,
+    "failures": {
+      "<?marker?> inside <math> is not patched and remains intact": "FAIL",
+      "<?marker?> inside <math><mrow> is not patched and remains intact": "FAIL",
+      "<?marker?> inside <svg> is not patched and remains intact": "FAIL",
+      "<?marker?> inside <svg><g> is not patched and remains intact": "FAIL",
+      "Bounded <?start?>...<?end?> inside <math> preserves existing children and markers": "FAIL",
+      "Bounded <?start?>...<?end?> inside <math><mrow> preserves existing children and markers": "FAIL",
+      "Bounded <?start?>...<?end?> inside <svg> preserves existing children and markers": "FAIL",
+      "Bounded <?start?>...<?end?> inside <svg><g> preserves existing children and markers": "FAIL",
+      "Direct target <math><annotation-xml encoding=\"text/html\"> with child <template for> fails to patch": "FAIL",
+      "Direct target <math><annotation-xml encoding=\"text/html\"> with external <template for> fails to patch": "FAIL",
+      "Direct target <math><annotation-xml> with external <template for> fails to patch": "FAIL",
+      "Direct target <math><mi> with child <template for> fails to patch": "FAIL",
+      "Direct target <math><mi> with external <template for> fails to patch": "FAIL",
+      "Direct target <math><mtext> with child <template for> fails to patch": "FAIL",
+      "Direct target <math><mtext> with external <template for> fails to patch": "FAIL",
+      "Direct target <svg><desc> with child <template for> fails to patch": "FAIL",
+      "Direct target <svg><desc> with external <template for> fails to patch": "FAIL",
+      "Direct target <svg><foreignObject> with child <template for> fails to patch": "FAIL",
+      "Direct target <svg><foreignObject> with external <template for> fails to patch": "FAIL",
+      "Direct target <svg><title> with child <template for> fails to patch": "FAIL",
+      "Direct target <svg><title> with external <template for> fails to patch": "FAIL",
+      "Entry point DOMParser rejects non-HTML patch targets": "FAIL",
+      "Entry point createContextualFragment rejects non-HTML patch targets": "FAIL",
+      "Entry point document.write rejects non-HTML patch targets": "FAIL",
+      "Entry point innerHTML rejects non-HTML patch targets": "FAIL",
+      "Entry point setHTMLUnsafe rejects non-HTML patch targets": "FAIL",
+      "Entry point streamAppendHTMLUnsafe rejects non-HTML patch targets": "FAIL",
+      "First matching marker in <svg> fails without falling through to a later HTML marker": "FAIL",
+      "Main document parser (top-level markup) rejects non-HTML patch targets": "FAIL",
+      "Nested <template for>: outer HTML target succeeds while inner <svg> target fails": "FAIL",
+      "Range.createContextualFragment with SVG context elements rejects patching": "FAIL",
+      "Streaming <template for> into host with marker inside createElementNS(\"http://example.com/ns\", \"foo\")": "FAIL",
+      "Streaming <template for> into host with marker inside createElementNS(null, \"div\")": "FAIL",
+      "Streaming <template for> into host with marker inside createElementNS(null, \"svg\")": "FAIL",
+      "Unclosed <?start?> inside <math> preserves existing children and marker": "FAIL",
+      "Unclosed <?start?> inside <math><mrow> preserves existing children and marker": "FAIL",
+      "Unclosed <?start?> inside <svg> preserves existing children and marker": "FAIL",
+      "Unclosed <?start?> inside <svg><g> preserves existing children and marker": "FAIL",
+      "foreignObject.innerHTML rejects patching top-level fragment when context element is SVG": "FAIL",
+      "foreignObject.streamAppendHTMLUnsafe rejects patching into SVG foreignObject": "FAIL",
+      "mXSS regression: <style> patched into <math> via <?marker?> must be rejected": "FAIL",
+      "mXSS regression: <style> patched into <svg> via <?marker?> must be rejected": "FAIL",
+      "mXSS regression: <xmp> patched into <math> via <?marker?> must be rejected": "FAIL",
+      "mXSS regression: <xmp> patched into <svg> via <?marker?> must be rejected": "FAIL",
+      "mXSS regression: mi.innerHTML with <?marker?> and <mglyph><style> must not patch fragment root": "FAIL",
+      "mi.innerHTML rejects patching top-level fragment when context element is MathML": "FAIL",
+      "mi.streamAppendHTMLUnsafe rejects patching into MathML mi": "FAIL"
+    }
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-only-html-001.html": {
     "total": 1,

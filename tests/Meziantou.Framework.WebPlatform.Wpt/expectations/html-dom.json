@@ -2120,6 +2120,12 @@
       "Template src accepts text/fragment and rejects text/html or text/plain": "FAIL"
     }
   },
+  "html/dom/partial-updates/tentative/fragment/src-non-html-target.html": {
+    "total": 1,
+    "failures": {
+      "<template for src> rejects <svg> and <math> targets, preserving markers and original content": "FAIL"
+    }
+  },
   "html/dom/partial-updates/tentative/fragment/src-nonce.sub.html": {
     "total": 2
   },

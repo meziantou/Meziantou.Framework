@@ -202,12 +202,12 @@ public sealed record InlineSnapshotSettings
     private static string GetResolutionGuidanceMessage() =>
         """
         Resolution guidance:
-          - Compare the expected snapshot and received value shown above.
-          - If the new behavior is correct, update the inline snapshot in source code:
-            - remove lines starting with '-' from the snapshot
-            - add lines starting with '+' to the snapshot
-          - To update snapshots automatically, re-run the test with INLINESNAPSHOTTESTING_STRATEGY=Overwrite (or OverwriteWithoutFailure).
-          - If the old behavior is correct, fix the test or production code so the output matches the snapshot.
+          - In the difference above, lines starting with '-' are only in the snapshot, and lines starting with '+' are only in the received value.
+          - If the received value is correct, update the snapshot in the source code:
+            - remove the lines starting with '-' from the snapshot
+            - add the lines starting with '+' to the snapshot
+          - To update the snapshot automatically, re-run the test with the environment variable INLINESNAPSHOTTESTING_STRATEGY=Overwrite (the test still fails), or OverwriteWithoutFailure (the test passes). Review the change in the source code (for example with 'git diff').
+          - If the snapshot is correct, fix the code under test so that it produces the snapshot.
           - Re-run the test.
         """;
 }

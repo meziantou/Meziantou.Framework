@@ -262,7 +262,8 @@ An EAN-13 symbol whose first digit is 0 has the same bars as a UPC-A symbol: the
 that scan lines cross. A scan line is the widths of its light and dark runs, starting with a light run, in any unit,
 such as the pixels of a row of an image. The decoder reads each line in both directions, measures the widths relative to
 each other, corrects bars that are uniformly too wide or too narrow, and requires the quiet zones around a symbol. The
-rows of a stacked GS1 DataBar symbol are put together from the lines that cross them.
+rows of a stacked GS1 DataBar symbol are put together from the lines that cross them. Barcodes do not overlap: a symbol
+read inside the bars of a symbol that has a check character, on the same lines, is not a result.
 
 <!-- ref:../../tests/Meziantou.Framework.Barcodes.Tests/BarCode128Tests.cs;region=BarcodeDecoder_DecodeScanLines;format=md-fenced-code-block;dedent=true -->
 ```csharp

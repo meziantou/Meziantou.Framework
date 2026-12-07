@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Markdown.Parsing;
@@ -145,6 +144,25 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal(["http://www.example.com", "https://example.com/docs", "mailto:contact@example.com"], links.Select(link => link.Destination));
         Assert.Equal("<p>See <a href=\"http://www.example.com\">www.example.com</a>, <a href=\"https://example.com/docs\">https://example.com/docs</a> or <a href=\"mailto:contact@example.com\">contact@example.com</a>.</p>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+    }
+
+    // A backslash escape or hard line break ends an extended autolink as whitespace does, and stays an escape: cmark-gfm takes
+    // the backslash into the link, so the escaped < would start raw HTML
+    [Theory]
+    [InlineData("https://a\\<b>", "<p><a href=\"https://a\">https://a</a>&lt;b&gt;</p>\n")]
+    [InlineData("https://foo.bar.baz/test?q=hel\\<img src=x onerror=x\\>", "<p><a href=\"https://foo.bar.baz/test?q=hel\">https://foo.bar.baz/test?q=hel</a>&lt;img src=x onerror=x&gt;</p>\n")]
+    [InlineData("www.example.com/a\\<b>", "<p><a href=\"http://www.example.com/a\">www.example.com/a</a>&lt;b&gt;</p>\n")]
+    [InlineData("https://example.com/a.\\*b\\*", "<p><a href=\"https://example.com/a\">https://example.com/a</a>.*b*</p>\n")]
+    [InlineData("https://example.com/a\\\\b", "<p><a href=\"https://example.com/a\">https://example.com/a</a>\\b</p>\n")]
+    [InlineData("https://example.com/a\\\nb", "<p><a href=\"https://example.com/a\">https://example.com/a</a><br />\nb</p>\n")]
+    [InlineData("https://example.com/a\\b", "<p><a href=\"https://example.com/a%5Cb\">https://example.com/a\\b</a></p>\n")]
+    [InlineData("https://example.com/a\\", "<p><a href=\"https://example.com/a%5C\">https://example.com/a\\</a></p>\n")]
+    public void ExtendedAutolink_EndsAtBackslashEscape(string markdown, string expectedHtml)
+    {
+        var tree = MarkdownSyntaxTree.ParseText(markdown, MarkdownParseOptions.GitHubFlavored);
+
+        Assert.Equal(expectedHtml, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Empty(tree.GetRoot().DescendantNodes().OfType<MarkdownRawHtmlSyntax>());
     }
 
     [Fact]
@@ -2378,8 +2396,10 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText(new string('[', 200_000) + "مرحبا", new MarkdownParseOptions { Extensions = MarkdownExtensions.Globalization });
 
-        var stopwatch = Stopwatch.StartNew();
+        // The CPU time of the thread does not include the time spent waiting for a core on a busy CI runner
+        var stopwatch = ThreadCpuStopwatch.StartNew();
         var html = MarkdownHtmlRenderer.ToHtml(tree);
+        stopwatch.Stop();
 
         Assert.StartsWith("<p dir=\"rtl\">[[", html, StringComparison.Ordinal);
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"Rendering took {stopwatch.Elapsed}");
@@ -2394,8 +2414,8 @@ public sealed class MarkdownSyntaxTreeTests
     {
         // Compare two sizes instead of using a fixed time limit, which depends on the speed of the machine.
         // Four times the input is about four times slower when linear, and sixteen times when quadratic.
-        // The fastest of two runs of each size reduces the noise of a busy machine, and a large size that runs fast enough
-        // passes anyway.
+        // The CPU time of the thread does not include the time spent waiting for a core on a busy CI runner, the fastest of
+        // two runs of each size reduces the remaining noise, and a large size that runs fast enough passes anyway.
         Measure(10_000);
         var small = Min(Measure(50_000), Measure(50_000));
         var large = Min(Measure(200_000), Measure(200_000));
@@ -2408,8 +2428,8 @@ public sealed class MarkdownSyntaxTreeTests
             var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.Advanced };
             var text = prefix + string.Concat(Enumerable.Repeat(repeated, count)) + suffix;
 
-            var stopwatch = Stopwatch.StartNew();
-            var tree = MarkdownSyntaxTree.ParseText(text, options);
+            var stopwatch = ThreadCpuStopwatch.StartNew();
+            var tree =MarkdownSyntaxTree.ParseText(text, options);
             var html = MarkdownHtmlRenderer.ToHtml(tree);
             var elapsed = stopwatch.Elapsed;
 

@@ -64,7 +64,7 @@ internal static class EmojiSequencesWriter
         }
 
         var tables = new StringBuilder();
-        var resource = new TableResource("UnicodeEmojiSequences.bin");
+        var resource = new TableResource();
         var sizes = resource.Sizes;
         var arms = new StringBuilder();
         var statistics = new StringBuilder();
@@ -120,15 +120,14 @@ internal static class EmojiSequencesWriter
                     };
                 }
 
-            {{resource.GetDeclaration()}}
+            {{TableResource.GetDeclaration()}}
             {{tables.ToString().TrimEnd()}}
             }
 
             """).ReplaceLineEndings("\n");
 
         Console.WriteLine($"  Emoji sequences: {sequences.Values.Sum(list => list.Count)} sequences");
-        var updated = await resource.WriteAsync(outputPath / "Data");
-        updated |= await GeneratorFiles.WriteTextIfChanged(outputPath / "UnicodeEmojiSequences.g.cs", content2);
+        var updated = await GeneratorFiles.WriteTextIfChanged(outputPath / "UnicodeEmojiSequences.g.cs", content2);
         return updated;
     }
 }

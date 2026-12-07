@@ -183,7 +183,7 @@ internal sealed class Jpeg2000Tier1Decoder : IDisposable
         var width = _width;
         var height = _height;
         var stripeStride = _stripeStride;
-        Jpeg2000Tier1Tables.AssertPassBuffers(flags.Length, samples.Length, width, height, _contexts.Length, zeroCoding.Length);
+        Jpeg2000Tier1Tables.CheckPassBuffers(flags.Length, samples.Length, width, height, _contexts.Length, zeroCoding.Length);
         ref var flagStart = ref unsafe(MemoryMarshal.GetReference(flags));
         ref var sampleStart = ref unsafe(MemoryMarshal.GetReference(samples));
         ref var contexts = ref unsafe(MemoryMarshal.GetArrayDataReference(_contexts));
@@ -229,7 +229,7 @@ internal sealed class Jpeg2000Tier1Decoder : IDisposable
         var width = _width;
         var height = _height;
         var stripeStride = _stripeStride;
-        Jpeg2000Tier1Tables.AssertPassBuffers(flags.Length, samples.Length, width, height, _contexts.Length, 256);
+        Jpeg2000Tier1Tables.CheckPassBuffers(flags.Length, samples.Length, width, height, _contexts.Length, 256);
         ref var flagStart = ref unsafe(MemoryMarshal.GetReference(flags));
         ref var sampleStart = ref unsafe(MemoryMarshal.GetReference(samples));
         for (int stripe = 0, first = stripeStride + 4; stripe < height; stripe += 4, first += stripeStride)
@@ -265,7 +265,7 @@ internal sealed class Jpeg2000Tier1Decoder : IDisposable
         var height = _height;
         var stripeStride = _stripeStride;
         var step = 1 << plane;
-        Jpeg2000Tier1Tables.AssertPassBuffers(flags.Length, samples.Length, width, height, _contexts.Length, 256);
+        Jpeg2000Tier1Tables.CheckPassBuffers(flags.Length, samples.Length, width, height, _contexts.Length, 256);
         ref var flagStart = ref unsafe(MemoryMarshal.GetReference(flags));
         ref var sampleStart = ref unsafe(MemoryMarshal.GetReference(samples));
         ref var contexts = ref unsafe(MemoryMarshal.GetArrayDataReference(_contexts));
@@ -307,7 +307,7 @@ internal sealed class Jpeg2000Tier1Decoder : IDisposable
         var height = _height;
         var stripeStride = _stripeStride;
         var step = 1 << plane;
-        Jpeg2000Tier1Tables.AssertPassBuffers(flags.Length, samples.Length, width, height, _contexts.Length, 256);
+        Jpeg2000Tier1Tables.CheckPassBuffers(flags.Length, samples.Length, width, height, _contexts.Length, 256);
         ref var flagStart = ref unsafe(MemoryMarshal.GetReference(flags));
         ref var sampleStart = ref unsafe(MemoryMarshal.GetReference(samples));
         for (int stripe = 0, first = stripeStride + 4; stripe < height; stripe += 4, first += stripeStride)
@@ -339,7 +339,7 @@ internal sealed class Jpeg2000Tier1Decoder : IDisposable
         var width = _width;
         var height = _height;
         var stripeStride = _stripeStride;
-        Jpeg2000Tier1Tables.AssertPassBuffers(flags.Length, samples.Length, width, height, _contexts.Length, zeroCoding.Length);
+        Jpeg2000Tier1Tables.CheckPassBuffers(flags.Length, samples.Length, width, height, _contexts.Length, zeroCoding.Length);
         ref var flagStart = ref unsafe(MemoryMarshal.GetReference(flags));
         ref var sampleStart = ref unsafe(MemoryMarshal.GetReference(samples));
         ref var contexts = ref unsafe(MemoryMarshal.GetArrayDataReference(_contexts));

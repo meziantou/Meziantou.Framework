@@ -1469,6 +1469,35 @@ formatting context (`ExclusionSpace`, owned by `BlockFormattingContextState`).
   whose margins are not yet resolved because its containing block collapses through (it is placed at the position before the
   following margins), a float placed on a line (not below it) that is then broken before it (it stays at the top of that line).
 
+### Exclusions (`Css/Layout/Block/WrappingContext.cs`)
+
+The [CSS Exclusions](https://drafts.csswg.org/css-exclusions/) (`wrap-flow`, `wrap-through`): an absolutely positioned box
+whose `wrap-flow` is not `auto` is an exclusion box, and the inline content of the descendants of its containing block (its
+[wrapping context](https://drafts.csswg.org/css-exclusions/#wrapping-context)) flows around its margin box.
+
+- **Two layouts.** "Exclusion boxes are laid out first", but an absolutely positioned box is laid out once its containing
+  block is. `PositionedLayout.LayoutOutOfFlowDescendants` gives the fragments of the boxes it laid out to
+  `WrappingContext.Update`, which stores the exclusion areas in the containing block (`ContainerBox.WrapExclusions`, in the
+  line-relative coordinates of its content box; the ones of the initial containing block in the viewport box, relative to
+  the content box of the root element). When they changed, `LayoutContext.LayoutBox` restores the block formatting context
+  and lays the containing block out again (`LayoutEngine.LayoutViewport` the viewport), at most `MaxRelayouts` times. The
+  next layout passes start with the stored areas, so a document whose exclusions do not move is laid out once per pass.
+- **Block formatting context.** `WrappingContext.AddToContext` adds the areas to the block formatting context of the
+  content of the containing block (`BlockFormattingContextState.WrapExclusions`, part of its `Save`/`Restore` snapshot):
+  when the box is its root (with the ones of the initial containing block for the root element), or when it participates
+  in it (`FormattingContext`, at the position of its content box). A block formatting context that keeps areas is not cached
+  by `LayoutResultCache`. The independent formatting contexts inside the containing block do not see them.
+- **Wrapping context.** `InlineLayoutAlgorithm` keeps the areas whose owner is the block container or one of its ancestors,
+  without a box whose `wrap-through` is `none` between them (`WrappingContext.GetApplicable`).
+- **Segments.** `WrappingContext.GetSegment` removes from the space next to the floats the parts of the band of the line
+  that the content does not flow on: the area for `both`, the area and the space after (before) it in the inline direction
+  for `start` (`end`), the side with the least (most) space for `minimum` (`maximum`, the inline-start side when they are
+  equal), the whole line for `clear`. The line box is placed in the first segment after the end of the previous segment of
+  its row; the line after a line broken in a segment continues the row in the next segment (`_lineIsRowContinuation`: same
+  block offset, the position advances past the tallest segment only), and a line whose content does not fit in a segment
+  is laid out in the next one, or in the next row. As next to the floats, a line that does not fit is moved down to the
+  block-end edge of the first area that ends.
+
 ### Inline formatting context (`Css/Layout/Inline/`)
 
 `InlineFormattingContext` lays out the block containers whose children are inline-level
@@ -1506,7 +1535,9 @@ an atomic inline laid out while its parent collects its items rents another inst
   discards the white space (and the preserved segment breaks) at the start and the end of a box, `discard-before`/`discard-after`
   the collapsible spaces before/after it, also for an atomic inline that is a block container (an `inline-block`, not a
   replaced element nor an `inline-flex`) (no browser implements it).
-- **Text transformation**: `text-transform` (`TextTransformer`, shared with `innerText`) is applied to the collapsed text,
+- **Text transformation**: `text-transform` (`TextTransformer`, shared with `innerText`, which applies the `text-transform`
+  of `::first-line` to the characters before the end of the first line of the layout: the text fragments with the
+  first-line style) is applied to the collapsed text,
   before the line breaking and the shaping, character by character with the characters around it in its text node (a
   character may be transformed with the ones that follow it: a surrogate pair, a Greek letter with its combining accents):
   - the full case mappings (`CaseMapping`, over `UnicodeProperties.GetUppercaseMapping` of Meziantou.Framework.Unicode:

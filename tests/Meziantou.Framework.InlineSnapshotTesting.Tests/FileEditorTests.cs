@@ -196,6 +196,50 @@ public sealed class FileEditorTests
     }
 
     [Fact]
+    public void UpdateFile_SnapshotChangedSinceTheBuild_ReportsBothSnapshots()
+    {
+        using var directory = TemporaryDirectory.Create();
+        const string Source = "InlineSnapshot.Validate(1, \"edited\");\n";
+        var path = directory.CreateTextFile("Sample.cs", Source);
+        var strategy = new RecordingStrategy();
+
+        var exception = Assert.Throws<InlineSnapshotException>(() => FileEditor.UpdateFile(CreateContext(path), CreateSettings(strategy), existingValue: "built", newValue: "1"));
+
+        Assert.Contains($"Cannot update the snapshot of the call to 'Validate' at {path}:line 1", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("  - Snapshot the test ran with: <built>", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("  - Snapshot in the source file: <edited>", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Rebuild the project and run the test again.", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(Source, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void UpdateFile_NoCallInTheFile_ReportsTheLocation()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var path = directory.CreateTextFile("Sample.cs", "var value = 1;\n");
+        var strategy = new RecordingStrategy();
+
+        var exception = Assert.Throws<InlineSnapshotException>(() => FileEditor.UpdateFile(CreateContext(path), CreateSettings(strategy), existingValue: "", newValue: "1"));
+
+        Assert.Contains($"Cannot find the call to 'Validate' at {path}:line 1 whose snapshot is <>.", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Rebuild the project and run the test again.", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UpdateFile_SeveralCallsOnTheLineWithTheSameSnapshot_AsksForOneCallPerLine()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var path = directory.CreateTextFile("Sample.cs", "InlineSnapshot.Validate(1, \"\"); InlineSnapshot.Validate(2, \"\");\n");
+        var strategy = new RecordingStrategy();
+
+        var exception = Assert.Throws<InlineSnapshotException>(() => FileEditor.UpdateFile(CreateContext(path), CreateSettings(strategy), existingValue: "", newValue: "1"));
+
+        Assert.Contains($"Cannot tell which call to 'Validate' to update in {path}: several calls near line 1 have the snapshot <>.", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Write each call on its own line.", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(0, strategy.UpdateCount);
+    }
+
+    [Fact]
     public void UpdateFile_OverloadsWithDifferentSnapshots_UpdatesTheCallOnTheLine()
     {
         using var directory = TemporaryDirectory.Create();

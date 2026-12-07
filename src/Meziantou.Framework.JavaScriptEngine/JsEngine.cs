@@ -69,7 +69,7 @@ public sealed partial class JsEngine : IDisposable
     internal ShapeRoots ShapeRoots { get; }
 
     /// <summary>Gets the inline cache shared by the megamorphic property accesses (created on first use).</summary>
-    internal MegamorphicCache MegamorphicCache => field ??= new();
+    internal MegamorphicCache MegamorphicCache => _megamorphicCache ??= new();
 
     /// <summary>[[ModuleAsyncEvaluationCount]] of the agent.</summary>
     internal long ModuleAsyncEvaluationCount { get; set; }
@@ -84,6 +84,30 @@ public sealed partial class JsEngine : IDisposable
         var realm = new JsRealm(this);
         _realms.Add(realm);
         return realm;
+    }
+
+    /// <summary>
+    /// Removes a realm from <see cref="Realms"/>, so that the engine no longer keeps it alive: the realm is collected when no
+    /// object references it. Its code still runs when it is called (e.g. a function of the realm stored by another realm).
+    /// The inline caches of the engine that can reference the objects of the realm are cleared.
+    /// </summary>
+    /// <param name="realm">The realm to remove.</param>
+    /// <returns><see langword="true"/> if the realm was in <see cref="Realms"/>; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentException">The realm belongs to another engine.</exception>
+    public bool RemoveRealm(JsRealm realm)
+    {
+        ArgumentNullException.ThrowIfNull(realm);
+        if (!ReferenceEquals(realm.Engine, this))
+            throw new ArgumentException("The realm belongs to another engine", nameof(realm));
+
+        if (!_realms.Remove(realm))
+            return false;
+
+        ClearEngineInlineCaches();
+
+        // The free frames keep the realm, the environment and the function of their last call
+        FramePool.Clear();
+        return true;
     }
 
     /// <summary>

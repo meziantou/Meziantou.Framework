@@ -58,7 +58,8 @@ the `CancellationToken` of these methods or a number of iterations.
 ## Control the clock
 
 [BrowsingContextOptions.TimeProvider](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.TimeProvider) is the clock of the event loop: the timers, the animation frames, the CSS animations
-and transitions and `performance.now()` follow it. The clock of `Date` is the `TimeProvider` of the
+and transitions and `performance.now()` follow it. As in Chromium, `performance.now()` and `performance.timeOrigin` are
+coarsened to 100 µs, or to 5 µs in a cross-origin isolated page (`crossOriginIsolated`). The clock of `Date` is the `TimeProvider` of the
 [script engine options](../06-Scripting/02-RunningJavaScript.md). With a fake clock, such as the `FakeTimeProvider` of
 Microsoft.Extensions.TimeProvider.Testing, tests run without waiting and give the same results every time:
 

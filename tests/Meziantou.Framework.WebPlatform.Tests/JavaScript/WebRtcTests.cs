@@ -64,6 +64,19 @@ public sealed class WebRtcTests : IDisposable
         Assert.Equal((8, "audio/PCMA"), ((int)codec.PayloadType, codec.MimeType));
     }
 
+    [Fact]
+    public void Sdp_IgnoresTheNumbersWithTrailingNulCharacters()
+    {
+        var description = SdpDescription.Parse("v=0\no=- 0 3 IN IP4 127.0.0.1\ns=-\nt=0 0\nm=audio 9 UDP/TLS/RTP/SAVPF 9\0\0 8 96\na=rtpmap:96 opus/48000\0\na=extmap:1\0 urn:ietf:params:rtp-hdrext:sdes:mid\n", out _);
+
+        Assert.NotNull(description);
+        var media = Assert.Single(description.Media);
+        Assert.Equal(["9\0\0", "8", "96"], media.Formats);
+        var codec = Assert.Single(RtcPeerConnection.ParseCodecs(media));
+        Assert.Equal((8, "audio/PCMA"), ((int)codec.PayloadType, codec.MimeType));
+        Assert.Empty(RtcPeerConnection.ParseHeaderExtensions(media));
+    }
+
     [Theory]
     [InlineData("", 1)]
     [InlineData("Invalid SDP", 1)]

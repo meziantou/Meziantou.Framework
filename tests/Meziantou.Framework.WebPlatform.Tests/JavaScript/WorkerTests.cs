@@ -1,3 +1,7 @@
+extern alias MeziantouFramework;
+
+using System.Diagnostics;
+using MeziantouFramework::Meziantou.Framework.Diagnostics;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
@@ -64,6 +68,46 @@ public sealed class WorkerTests : IDisposable
         }
 
         return document.Title;
+    }
+
+    [Fact]
+    public async Task Telemetry_TracesTheStartOfTheWorkers()
+    {
+        using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions
+        {
+            SourceNames = ["Meziantou.Framework.WebPlatform"],
+            SamplingResult = ActivitySamplingResult.AllDataAndRecorded,
+        });
+
+        AddScript("https://example.com/dir/traced-worker.js", "postMessage('ready');");
+        var document = Load("""
+            <script>
+              const worker = new Worker('traced-worker.js');
+              worker.onmessage = e => document.title = e.data;
+            </script>
+            """);
+        Assert.Equal("ready", await WaitForTitleAsync(document));
+
+        // The start ends on the thread of the worker after its script ran: the message may arrive first
+        using var cancellation = new CancellationTokenSource(Timeout);
+        Activity? start = null;
+        await foreach (var activity in listener.GetActivitiesAsync(cancellation.Token))
+        {
+            if (activity.OperationName == "webplatform.worker.start")
+            {
+                start = activity;
+                break;
+            }
+        }
+
+        Assert.NotNull(start);
+        Assert.Equal("dedicated", start.GetTagItem("webplatform.worker.kind"));
+        Assert.Equal("https://example.com/dir/traced-worker.js", start.GetTagItem("url.full"));
+        Assert.Equal("started", start.GetTagItem("webplatform.worker.outcome"));
+
+        // The fetch of the script of the worker and its first run are children of the start
+        Assert.Contains(listener.Activities, activity => activity.OperationName == "webplatform.fetch" && activity.ParentSpanId == start.SpanId && Equals(activity.GetTagItem("url.full"), "https://example.com/dir/traced-worker.js"));
+        Assert.Contains(listener.Activities, activity => activity.OperationName == "webplatform.script" && activity.ParentSpanId == start.SpanId && Equals(activity.GetTagItem("url.full"), "https://example.com/dir/traced-worker.js"));
     }
 
     [Fact]

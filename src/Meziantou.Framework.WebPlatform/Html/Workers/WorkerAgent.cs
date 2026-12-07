@@ -21,6 +21,8 @@ internal sealed class WorkerAgent
     private readonly List<Action> _pendingConnections = [];
     private volatile bool _closing;
     private volatile bool _terminated;
+    private WebPlatformTelemetry.Measure _startTelemetry;
+    private int _startTelemetryEnded;
 
     public WorkerAgent(GlobalScope owner, UrlRecord url, string name, WorkerType type, bool isShared)
     {
@@ -149,6 +151,7 @@ internal sealed class WorkerAgent
         if (OperatingSystem.IsBrowser())
             throw BrowserPlatform.NotSupported("The workers");
 
+        _startTelemetry = WebPlatformTelemetry.StartWorkerStart(KindName, Url);
         var thread = new Thread(Run, StackSize)
         {
             IsBackground = true,
@@ -159,6 +162,9 @@ internal sealed class WorkerAgent
 
     private void Run()
     {
+        // The thread inherits the current activity of the code that created the worker: the activities of the worker are not
+        // its children
+        System.Diagnostics.Activity.Current = null;
         EventLoop.OnWorkerThreadStarted();
         try
         {
@@ -183,6 +189,7 @@ internal sealed class WorkerAgent
     private void Cleanup()
     {
         _closing = true;
+        EndStartTelemetry(WebPlatformTelemetry.WorkerOutcomeTerminated);
         if (Global is { } global)
         {
             // https://w3c.github.io/FileAPI/#lifeTime: the blob URLs created by the worker are revoked
@@ -253,6 +260,8 @@ internal sealed class WorkerAgent
         if (_closing)
             return;
 
+        using var activityScope = EnterStartActivity();
+
         WorkerGlobalScope global = IsShared
             ? new SharedWorkerGlobalScope(this, script.Url, Name)
             : new DedicatedWorkerGlobalScope(this, script.Url, Name);
@@ -319,6 +328,7 @@ internal sealed class WorkerAgent
         global.IsFetchingModuleScriptGraph = true;
         engine.LoadModuleScriptGraph(moduleScript, loaded =>
         {
+            using var activityScope = EnterStartActivity();
             global.IsFetchingModuleScriptGraph = false;
 
             // A module of the graph that cannot be fetched or parsed fires an error event at the worker object (an Event)
@@ -344,6 +354,19 @@ internal sealed class WorkerAgent
             onStarted(ServiceWorkerStartStatus.Failure);
             return;
         }
+
+        using var activityScope = EnterStartActivity();
+        var notifyStarted = onStarted;
+        onStarted = status =>
+        {
+            EndStartTelemetry(status switch
+            {
+                ServiceWorkerStartStatus.Normal => WebPlatformTelemetry.WorkerOutcomeStarted,
+                ServiceWorkerStartStatus.Abrupt => WebPlatformTelemetry.WorkerOutcomeAbrupt,
+                _ => WebPlatformTelemetry.WorkerOutcomeFailed,
+            });
+            notifyStarted(status);
+        };
 
         var global = new ServiceWorkerGlobalScope(this, ServiceWorker!.ScriptUrl);
         Global = global;
@@ -392,6 +415,7 @@ internal sealed class WorkerAgent
         global.IsFetchingModuleScriptGraph = true;
         engine.LoadModuleScriptGraph(moduleScript, loaded =>
         {
+            using var activityScope = EnterStartActivity();
             global.IsFetchingModuleScriptGraph = false;
             if (!loaded || moduleScript.ErrorToRethrow is not null)
             {
@@ -420,6 +444,7 @@ internal sealed class WorkerAgent
     /// <summary>The script ran: the inside port of a dedicated worker is enabled, and the connections of a shared worker are processed.</summary>
     private void OnScriptRun()
     {
+        EndStartTelemetry(WebPlatformTelemetry.WorkerOutcomeStarted);
         ScriptStarted = true;
         InsidePort?.Start();
         List<Action> connections;
@@ -438,6 +463,7 @@ internal sealed class WorkerAgent
     /// <summary>The script of the worker cannot be fetched or parsed: an error event is fired at the worker object, and the worker ends.</summary>
     public void OnScriptLoadFailed()
     {
+        EndStartTelemetry(WebPlatformTelemetry.WorkerOutcomeFailed);
         _closing = true;
         if (IsShared)
         {
@@ -449,6 +475,25 @@ internal sealed class WorkerAgent
         }
 
         EventLoop.SignalWork();
+    }
+
+    private string KindName => Kind switch
+    {
+        WorkerKind.Shared => WebPlatformTelemetry.WorkerKindShared,
+        WorkerKind.Service => WebPlatformTelemetry.WorkerKindService,
+        _ => WebPlatformTelemetry.WorkerKindDedicated,
+    };
+
+    /// <summary>Makes the activity of the start of the worker the current activity (its script, the fetch of its script and of its modules).</summary>
+    public WebPlatformTelemetry.ActivityScope EnterStartActivity() => WebPlatformTelemetry.EnterActivity(Volatile.Read(ref _startTelemetryEnded) == 0 ? _startTelemetry.Activity : null);
+
+    /// <summary>Ends the measure of the start of the worker once: its script ran, it failed, or the worker ended (from any thread).</summary>
+    private void EndStartTelemetry(string outcome)
+    {
+        if (!_startTelemetry.IsActive || Interlocked.Exchange(ref _startTelemetryEnded, 1) != 0)
+            return;
+
+        WebPlatformTelemetry.StopWorkerStart(_startTelemetry, KindName, outcome);
     }
 
     /// <summary>Runs a connection of a shared worker on its thread, after its script ran (https://html.spec.whatwg.org/multipage/workers.html#dom-sharedworker).</summary>

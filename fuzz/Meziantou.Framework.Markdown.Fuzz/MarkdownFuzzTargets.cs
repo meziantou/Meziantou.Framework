@@ -295,6 +295,14 @@ public static class MarkdownFuzzTargets
             var paragraph = MarkdownSyntaxTree.ParseText(escaped).GetRoot().Blocks.Single();
             FuzzAssert.True(paragraph is MarkdownParagraphSyntax && paragraph.GetPlainText() == line, $"The escaped text {FuzzAssert.Format(escaped)} is not the text {FuzzAssert.Format(line)}");
 
+            // After a URL, the extended autolink of GFM ends at the first escape of the text, which stays text and never becomes
+            // raw HTML. The entities of the whitespace at the ends of the lines would be read as part of the URL.
+            if (!escaped.Contains("&#", StringComparison.Ordinal))
+            {
+                var afterUrl = MarkdownSyntaxTree.ParseText("https://example.com/" + escaped, MarkdownParseOptions.GitHubFlavored).GetRoot();
+                FuzzAssert.True(afterUrl.Blocks is [MarkdownParagraphSyntax urlParagraph] && urlParagraph.GetPlainText() == "https://example.com/" + line && !afterUrl.DescendantNodes().OfType<MarkdownRawHtmlSyntax>().Any(), $"The escaped text {FuzzAssert.Format(escaped)} after a URL is not the text {FuzzAssert.Format(line)}");
+            }
+
             var escapedWithOptions = MarkdownEscaper.Escape(line, EscaperOptions);
             var blocks = MarkdownSyntaxTree.ParseText(escapedWithOptions, EscaperOptions).GetRoot().Blocks;
             FuzzAssert.True(blocks is [MarkdownParagraphSyntax paragraphWithOptions] && paragraphWithOptions.GetPlainText() == line, $"The text escaped with the options {FuzzAssert.Format(escapedWithOptions)} is not the text {FuzzAssert.Format(line)}");

@@ -269,6 +269,13 @@ internal sealed class ContainerBox : LayoutBox
     public InitialLetterBox? InitialLetter { get => _rareData?.InitialLetter; internal set => GetRareData().InitialLetter = value; }
 
     /// <summary>
+    /// The exclusion areas (https://drafts.csswg.org/css-exclusions/#exclusion-area) added to the wrapping context of the inline
+    /// content of the box by its last layout (see <see cref="WrappingContext"/>), in the line-relative coordinates of its content
+    /// box, or null.
+    /// </summary>
+    internal WrapExclusion[]? WrapExclusions { get => _rareData?.WrapExclusions; set => GetRareData().WrapExclusions = value; }
+
+    /// <summary>
     /// The state of a layout API container (https://drafts.css-houdini.org/css-layout-api-1/#layout-api-container): a box whose
     /// display is <c>layout(name)</c> and whose layout is registered in the layout worklet of the document. It is laid out by
     /// <see cref="LayoutApiFormattingContext"/>, and its in-flow children establish independent formatting contexts. Null for
@@ -499,6 +506,7 @@ internal sealed class ContainerBox : LayoutBox
         public InitialLetterBox? InitialLetter;
         public Dom.LayoutApiContainer? LayoutApi;
         public int MathTableColumn;
+        public WrapExclusion[]? WrapExclusions;
     }
 
     /// <summary>Enumerates the children of a box without allocation.</summary>

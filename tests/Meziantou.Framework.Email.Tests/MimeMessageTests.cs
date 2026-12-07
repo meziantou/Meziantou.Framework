@@ -124,7 +124,75 @@ public sealed class MimeMessageTests
         // The multiparts write CRLF before their delimiters: compare the messages with the same line endings
         Assert.Equal(Normalize(bytes), Normalize(written));
 
-        static string Normalize(byte[] value) => Encoding.Latin1.GetString(value).ReplaceLineEndings("\n").TrimEnd('\n');
+        static string Normalize(byte[] value) => Encoding.Latin1.GetString(value).ReplaceLineEndings("\n");
+    }
+
+    [Theory]
+    [InlineData("--mixed\r\nContent-Type: text/plain\r\n\r\nHello\r\n--mixed--")]
+    [InlineData("--mixed\r\nContent-Type: text/plain\r\n\r\nHello\r\n--mixed--\r\n")]
+    [InlineData("--mixed\r\nContent-Type: text/plain\r\n\r\nHello\r\n--mixed-- \t\r\n")]
+    [InlineData("--mixed\r\nContent-Type: text/plain\r\n\r\nHello\r\n--mixed-- \t")]
+    [InlineData("--mixed\r\nContent-Type: text/plain\r\n\r\nHello\r\n--mixed--\r\nepilogue\r\n")]
+    [InlineData("--mixed\r\nContent-Type: text/plain\r\n\r\nHello\r\n--mixed--\r\n\r\n")]
+    [InlineData("--mixed\r\nContent-Type: multipart/alternative; boundary=\"alt\"\r\n\r\n--alt\r\nContent-Type: text/plain\r\n\r\nHello\r\n--alt\r\nContent-Type: text/html\r\n\r\n<p>Hello</p>\r\n--alt--\r\n\r\n--mixed\r\nContent-Type: text/plain\r\n\r\nAttachment\r\n--mixed--")]
+    [InlineData("--mixed\r\nContent-Type: multipart/alternative; boundary=\"alt\"\r\n\r\n--alt\r\nContent-Type: text/plain\r\n\r\nHello\r\n--alt--\r\n\r\n--mixed\r\nContent-Type: text/plain\r\n\r\nAttachment\r\n--mixed--\r\n")]
+    [InlineData("--mixed\r\nContent-Type: multipart/alternative; boundary=\"alt\"\r\n\r\n--alt\r\nContent-Type: text/plain\r\n\r\nHello\r\n--alt--\r\n--mixed--\r\n")]
+    public void WriteTo_UnchangedMultipartWithCrLf_IsByteIdentical(string body)
+    {
+        var bytes = Encoding.ASCII.GetBytes("From: a@example.com\r\nTo: b@example.com\r\nSubject: test\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"mixed\"\r\n\r\n" + body);
+
+        var written = MimeMessage.Load(bytes).ToByteArray();
+
+        Assert.Equal(Encoding.ASCII.GetString(bytes), Encoding.ASCII.GetString(written));
+    }
+
+    [Theory]
+    [InlineData("--mixed--\n", "--mixed--\r\n")]
+    [InlineData("--mixed-- \n", "--mixed-- \r\n")]
+    [InlineData("--mixed--\nepilogue\n", "--mixed--\r\nepilogue\n")]
+    public void WriteTo_CloseDelimiterWithLf_WritesCrLf(string closeDelimiter, string expected)
+    {
+        var bytes = Encoding.ASCII.GetBytes("Content-Type: multipart/mixed; boundary=mixed\n\n--mixed\nContent-Type: text/plain\n\nHello\n" + closeDelimiter);
+
+        var written = Encoding.ASCII.GetString(MimeMessage.Load(bytes).ToByteArray());
+
+        Assert.EndsWith("Hello\r\n" + expected, written, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WriteTo_NewMultipartWithEpilogue_WritesLineBreakAfterCloseDelimiter()
+    {
+        var multipart = new MimeMultipart { Epilogue = "epilogue"u8.ToArray() };
+        multipart.ContentType = new MimeContentType("multipart", "mixed") { Boundary = "b" };
+        var text = new MimePart();
+        text.SetText("Hello");
+        multipart.Parts.Add(text);
+        var message = new MimeMessage { Body = multipart };
+
+        var written = Encoding.ASCII.GetString(message.ToByteArray());
+
+        Assert.EndsWith("\r\n--b--\r\nepilogue", written, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("base64", "\r\n")]
+    [InlineData("base64", "\n")]
+    [InlineData("quoted-printable", "\r\n")]
+    [InlineData("quoted-printable", "\n")]
+    public void WriteTo_EncodedEmbeddedMessage_KeepsTheEnclosingDelimiters(string encoding, string lineBreak)
+    {
+        // The decoded message contains a line that is the delimiter of the enclosing multipart
+        var embedded = string.Join(lineBreak, "Subject: inner", "", "--b", "Content-Type: text/plain", "", "hidden", "");
+        var encoded = encoding is "base64" ? Encoding.ASCII.GetString(MimeEncoding.EncodeBase64(Encoding.ASCII.GetBytes(embedded))) : embedded.Replace("--b", "=2D-b", StringComparison.Ordinal);
+        var bytes = Encoding.ASCII.GetBytes($"Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: {encoding}\r\n\r\n{encoded}\r\n--b--\r\n");
+
+        var read = MimeMessage.Load(MimeMessage.Load(bytes).ToByteArray());
+
+        Assert.Null(read.TextBody);
+        var part = Assert.IsType<MimeMessagePart>(Assert.Single(Assert.IsType<MimeMultipart>(read.Body).Parts));
+        Assert.Equal("base64", part.Headers["Content-Transfer-Encoding"]);
+        Assert.Equal("inner", part.Message.Subject);
+        Assert.Equal(Encoding.ASCII.GetBytes(string.Join(lineBreak, "--b", "Content-Type: text/plain", "", "hidden", "")), Assert.IsType<MimePart>(part.Message.Body).GetContent());
     }
 
     [Theory]

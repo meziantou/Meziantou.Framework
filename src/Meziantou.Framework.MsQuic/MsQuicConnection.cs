@@ -19,6 +19,11 @@ namespace Meziantou.Framework.MsQuic;
 /// </remarks>
 public sealed class MsQuicConnection : IAsyncDisposable
 {
+    // The datagram size MsQuic allows before it knows the path (QuicDatagramOnSendStateChanged in datagram.c): the
+    // 1,200-byte UDP payload of a 1,280-byte IPv6 MTU, minus a short header with an 8-byte connection ID (5 + 8 bytes),
+    // the datagram frame header (3 bytes) and the AEAD tag (16 bytes)
+    private const int InitialMaxDatagramSendSize = 1200 - (5 + 8) - 3 - 16;
+
     private readonly MsQuicApi _api;
     private GCHandle _context;
     private int _contextFreed;
@@ -38,6 +43,7 @@ public sealed class MsQuicConnection : IAsyncDisposable
     private volatile MsQuicException? _closeException;
     private volatile bool _datagramSendEnabled;
     private volatile int _maxDatagramSendSize;
+    private bool _datagramStateChanged;
     private bool _started;
     private int _closeRequested;
     private int _disposed;
@@ -499,6 +505,11 @@ public sealed class MsQuicConnection : IAsyncDisposable
                 case QuicConnectionEvent.Connected:
                     NegotiatedApplicationProtocol = new SslApplicationProtocol(new ReadOnlySpan<byte>(connectionEvent->ConnectedNegotiatedAlpn, connectionEvent->ConnectedNegotiatedAlpnLength).ToArray());
                     LocalEndPoint ??= GetAddress(QuicParameters.ConnectionLocalAddress);
+                    if (!_datagramStateChanged)
+                    {
+                        InitializeDatagramState();
+                    }
+
                     _connected.TrySetResult();
                     break;
 
@@ -554,6 +565,7 @@ public sealed class MsQuicConnection : IAsyncDisposable
                     }
 
                 case QuicConnectionEvent.DatagramStateChanged:
+                    _datagramStateChanged = true;
                     _maxDatagramSendSize = connectionEvent->DatagramStateChangedMaxSendLength;
                     _datagramSendEnabled = connectionEvent->DatagramStateChangedSendEnabled != 0;
                     break;
@@ -586,6 +598,24 @@ public sealed class MsQuicConnection : IAsyncDisposable
         _connected.TrySetException(result);
         _ = _connected.Task.Exception;
         return result;
+    }
+
+    // MsQuic indicates DATAGRAM_STATE_CHANGED when it reads the transport parameters of the peer. A server connection reads
+    // them before the listener accepts it, so the event is not indicated, and the next one comes when the path MTU changes,
+    // maybe after the connection is established. The state is read when the connection is established instead, with the
+    // size MsQuic allows until the MTU changes.
+    private void InitializeDatagramState()
+    {
+        byte sendEnabled = 0;
+        uint length = sizeof(byte);
+        unsafe
+        {
+            if (MsQuicStatus.IsFailure(_api.Table->GetParam(_handle.DangerousGetHandle(), QuicParameters.ConnectionDatagramSendEnabled, &length, &sendEnabled)) || sendEnabled == 0)
+                return;
+        }
+
+        _maxDatagramSendSize = InitialMaxDatagramSendSize;
+        _datagramSendEnabled = true;
     }
 
     private IPEndPoint? GetAddress(uint parameter)

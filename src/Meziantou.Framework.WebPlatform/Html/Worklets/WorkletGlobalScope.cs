@@ -29,7 +29,7 @@ public abstract class WorkletGlobalScope : GlobalScope
         if (worklet.Document.RelevantWindow is { } window)
         {
             TimeOriginTimestamp = window.TimeOriginTimestamp;
-            TimeOrigin = window.TimeOrigin;
+            UnixTimeOrigin = window.UnixTimeOrigin;
         }
     }
 

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
@@ -15,7 +16,7 @@ namespace Meziantou.Framework.Imaging.Tests;
 /// that does it. A setting that changes nothing on this machine is skipped. They only run on x64: on Arm64 the default run
 /// already uses the <c>Vector128</c> paths, and the scalar fallbacks are the same code on both architectures.
 /// </summary>
-public sealed class VectorizedKernelFallbackTests
+public sealed partial class VectorizedKernelFallbackTests
 {
     public static TheoryData<string> Settings => ["DOTNET_EnableAVX512", "DOTNET_EnableAVX2", "DOTNET_EnableHWIntrinsic"];
 
@@ -88,11 +89,27 @@ public sealed class VectorizedKernelFallbackTests
         }
 
         var output = await outputTask + await errorTask;
-        Assert.True(process.ExitCode is 0, $"The tests of {nameof(VectorizedKernelTests)} failed with {setting}=0 (exit code {process.ExitCode}):{Environment.NewLine}{output}");
 
         // The run must not be an empty one that a filter or a handshake failure ended early
-        var total = Regex.Match(output, @"^\s*total:\s*(?<count>[0-9]+)", RegexOptions.Multiline, TimeSpan.FromSeconds(1));
-        Assert.True(total.Success, $"The test run printed no total:{Environment.NewLine}{output}");
-        Assert.True(int.Parse(total.Groups["count"].Value, CultureInfo.InvariantCulture) > 100, $"Too few tests ran with {setting}=0:{Environment.NewLine}{output}");
+        var total = ReadSummaryCount(TotalRegex().Match(output));
+        var failed = ReadSummaryCount(FailedRegex().Match(output));
+        Assert.True(total is not null && failed is not null, $"The test run printed no summary with {setting}=0 (exit code {process.ExitCode}):{Environment.NewLine}{output}");
+        Assert.True(failed is 0, $"The tests of {nameof(VectorizedKernelTests)} failed with {setting}=0 (exit code {process.ExitCode}):{Environment.NewLine}{output}");
+        Assert.True(total > 100, $"Too few tests ran with {setting}=0:{Environment.NewLine}{output}");
+
+        // After the run, xunit calls Environment.Exit(1) when the process has not exited within 11 seconds. On a busy CI
+        // machine, a child whose tests all passed can hit it although it has no foreground thread: that exit is not a failure.
+        var exitedByShutdownTimer = process.ExitCode is 1 && output.Contains("Foreground threads were left running", StringComparison.Ordinal);
+        Assert.True(process.ExitCode is 0 || exitedByShutdownTimer, $"The tests of {nameof(VectorizedKernelTests)} failed with {setting}=0 (exit code {process.ExitCode}):{Environment.NewLine}{output}");
     }
+
+    private static int? ReadSummaryCount(Match match) => match.Success ? int.Parse(match.Groups["count"].Value, CultureInfo.InvariantCulture) : null;
+
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The pattern only reads the output of the test process that this test starts")]
+    [GeneratedRegex(@"^\s*total:\s*(?<count>[0-9]+)", RegexOptions.Multiline | RegexOptions.ExplicitCapture)]
+    private static partial Regex TotalRegex();
+
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The pattern only reads the output of the test process that this test starts")]
+    [GeneratedRegex(@"^\s*failed:\s*(?<count>[0-9]+)", RegexOptions.Multiline | RegexOptions.ExplicitCapture)]
+    private static partial Regex FailedRegex();
 }

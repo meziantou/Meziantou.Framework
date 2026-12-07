@@ -61,9 +61,17 @@ attachments in a `multipart/mixed`.
 ## Writing a message that was read
 
 A message read and written without changes keeps its bytes: the headers as they were (folding and encoding included), the
-content of the parts in their transfer encoding, the preamble and the epilogue of the multiparts. Only the line breaks
-before the delimiters of the multiparts are written as CRLF. A part whose content is set again is encoded again.
+content of the parts in their transfer encoding, the preamble and the epilogue of the multiparts, and what follows the
+close delimiter of a multipart on its line (white space and line break). Only the line breaks around the delimiters of
+the multiparts are written as CRLF, and the white space after a delimiter other than a close delimiter is removed. A
+message that uses CRLF line breaks and has no white space after its delimiters is written back byte for byte. A part
+whose content is set again is encoded again.
 
+An embedded message (`message/rfc822`) is written without a transfer encoding, as [RFC 2046] requires. One that was read
+in base64 or in quoted-printable is written in base64 instead: its decoded lines could be the delimiters of an enclosing
+multipart, and change the structure of the message.
+
+[RFC 2046]: https://www.rfc-editor.org/rfc/rfc2046
 [RFC 2047]: https://www.rfc-editor.org/rfc/rfc2047
 [RFC 2231]: https://www.rfc-editor.org/rfc/rfc2231
 [RFC 5322]: https://www.rfc-editor.org/rfc/rfc5322

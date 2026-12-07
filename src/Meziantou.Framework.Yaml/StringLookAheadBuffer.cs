@@ -15,9 +15,6 @@ internal sealed class StringLookAheadBuffer : ILookAheadBuffer
 
     public bool EndOfInput { get { return IsOutside(Position); } }
 
-    /// <summary>Gets the characters that are not consumed yet.</summary>
-    public ReadOnlySpan<char> Remaining => IsOutside(Position) ? default : _value.AsSpan(Position);
-
     public StringLookAheadBuffer(string value)
     {
         this._value = value;
@@ -37,6 +34,4 @@ internal sealed class StringLookAheadBuffer : ILookAheadBuffer
         }
         Position += length;
     }
-
-    public void Cache(int length) { }
 }

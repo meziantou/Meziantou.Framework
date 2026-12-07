@@ -44,7 +44,9 @@ Assert.Equal("Example", title.AsString());
   the document is parsed, the timers and the event listeners when their tasks run.
 - The external scripts and the modules are fetched by the [DocumentLoader](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader): without a loader, only the inline scripts run.
 - The engine is disposable. Several browsing contexts can share it: each window is a realm of its own, with its own
-  global object.
+  global object. The engine releases the realm of a window when its browsing context is discarded (the context is
+  disposed, or its `iframe` is removed), and when its document is replaced by a navigation or evicted from the
+  back/forward cache, so a long-lived engine can run any number of browsing contexts.
 - A worker gets its own engine, with the same options, on its own thread.
 
 ## Options

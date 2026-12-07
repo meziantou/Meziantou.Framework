@@ -948,4 +948,27 @@ public sealed class ToneAdjustmentTests
         Assert.Equal(1.3f, results[LutInterpolation.Tetrahedral].Inside.B, 1e-6f);
         Assert.Equal(1.2f, results[LutInterpolation.Trilinear].Inside.B, 1e-6f);
     }
+
+    [Theory]
+    [InlineData(LutInterpolation.Tetrahedral)]
+    [InlineData(LutInterpolation.Trilinear)]
+    public void CubeLut_PointOfLattice_GivesTinyStoredValueExactly(LutInterpolation interpolation)
+    {
+        // The corner (1, 1, 1) stores a red of 11E-45 next to corners of 1, and 1 + (11E-45 - 1) is 0
+        var lut = CubeLut.Parse("LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 0.5 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n11E-45 1 1\n");
+        using var image = new Image<RgbaFloat>(1, 1, new RgbaFloat(1, 1, 1, 1));
+        image.ApplyLut(lut, interpolation, Ct);
+
+        Assert.Equal(new RgbaFloat(11E-45f, 1, 1, 1), image.Frames[0][0, 0]);
+    }
+
+    [Fact]
+    public void CubeLut_OneDimensional_EndOfDomainGivesTinyStoredValueExactly()
+    {
+        var lut = CubeLut.Parse("LUT_1D_SIZE 2\n1 1 1\n11E-45 0 1E-30\n");
+        using var image = new Image<RgbaFloat>(1, 1, new RgbaFloat(1, 1, 1, 1));
+        image.ApplyLut(lut, LutInterpolation.Trilinear, Ct);
+
+        Assert.Equal(new RgbaFloat(11E-45f, 0, 1E-30f, 1), image.Frames[0][0, 0]);
+    }
 }

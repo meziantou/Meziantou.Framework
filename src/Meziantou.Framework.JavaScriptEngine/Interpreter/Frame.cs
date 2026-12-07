@@ -226,6 +226,13 @@ internal sealed class FramePool
         _free[_freeCount++] = frame;
     }
 
+    /// <summary>Drops the free frames: they keep the code, the realm, the environment and the function of their last call.</summary>
+    public void Clear()
+    {
+        Array.Clear(_free, 0, _freeCount);
+        _freeCount = 0;
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private bool TryGrow()
     {

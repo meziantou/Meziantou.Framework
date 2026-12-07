@@ -305,7 +305,8 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   and the script of its last call: the next call writes them only when they change (the frames of the pool are old
   objects, each write of a reference runs the write barrier of the GC, and the calls of a loop reuse the same frame for
   the same function). For the same reason, the execution context stack (`FrameStack`) does not clear the slot of a
-  popped frame: it clears its slots when it becomes empty.
+  popped frame: it clears its slots when it becomes empty. `JsEngine.RemoveRealm` empties the pool (`FramePool.Clear`),
+  so that its frames do not keep the removed realm alive.
 - Bytecode: comparisons and logical nots followed by a conditional jump are fused (`JumpIfLessThan`...), loops test their
   condition at the end, updates whose value is not used are prefix updates (`IncrementLocal` on a register), method calls
   use `GetMethod`. A backward jump counts an interrupt point.

@@ -134,7 +134,7 @@ internal static class JpegAuxiliaryScanner
             }
         }
 
-        if (imageCount < 2 || entryLength != imageCount * MpEntryLength || entryOffset > index.Length || entryLength > index.Length - entryOffset)
+        if (imageCount < 2 || entryLength != (ulong)imageCount * MpEntryLength || entryOffset > index.Length || entryLength > index.Length - entryOffset)
             return result;
 
         for (var i = 1; i < imageCount; i++)

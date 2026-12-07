@@ -875,6 +875,29 @@ public sealed class ExrCompressionTests
         Assert.Equal(data, decoded);
     }
 
+    [Theory]
+    [InlineData(8, 0x4000_0000L, "AC symbols")]
+    [InlineData(8, 0L, "AC symbols")]
+    [InlineData(8, 64L, "AC symbols")]
+    [InlineData(9, 0x4000_0000L, "DC values")]
+    [InlineData(9, 2L, "DC values")]
+    public void TheDwaSymbolCountsMustMatchTheBlocks(int field, long value, string expected)
+    {
+        // A count that the blocks of the chunk cannot use is rejected before its buffer is rented: twice or four times a
+        // count above 2^29 is not an int
+        var channels = new[] { new ExrChannel("Y", ExrPixelType.Half, false, 1, 1) };
+        var layout = new ExrChunkLayout(channels, 8, 0, 8);
+        var data = new byte[128];
+        var scope = AllocationScope.Create(ImageConfiguration.Default, "exr dwa");
+        using var encoder = new ExrDwaEncoder(scope, 45, data.Length, 8, 8, 1, huffman: true);
+        var stored = new byte[1024];
+        var length = encoder.Compress(data, stored, layout, huffman: true);
+        BinaryPrimitives.WriteInt64LittleEndian(stored.AsSpan(8 * field), value);
+        using var decoder = new ExrDwa(scope);
+        var exception = Assert.Throws<InvalidImageContentException>(() => decoder.Decompress(stored.AsSpan(0, length), new byte[data.Length], layout));
+        Assert.Contains(expected, exception.Message, StringComparison.Ordinal);
+    }
+
     private static byte[] GetDwaRules(string[] names)
     {
         var channels = names.Select(name => new ExrChannel(name, ExrPixelType.Half, false, 1, 1)).ToArray();

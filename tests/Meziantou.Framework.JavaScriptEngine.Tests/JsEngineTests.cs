@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Meziantou.Framework.JavaScriptEngine.Samples;
 
@@ -274,6 +275,64 @@ public sealed class JsEngineTests
         using var scope = engine.Enter();
         Assert.Equal("3", JsOperations.ToString(result));
         Assert.Single(engine.Realms);
+    }
+
+    [Fact]
+    public void RemoveRealm_TheCodeOfTheRemovedRealmStillRuns()
+    {
+        using var engine = new JsEngine();
+        var realm1 = engine.CreateRealm();
+        var realm2 = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm1.GlobalObject.SetProperty("add", realm2.Execute("(a, b) => a + b"));
+        }
+
+        Assert.True(engine.RemoveRealm(realm2));
+        Assert.False(engine.RemoveRealm(realm2));
+        Assert.Equal([realm1], engine.Realms);
+
+        var result = realm1.Execute("add(1, 2)");
+        using (engine.Enter())
+        {
+            Assert.Equal("3", JsOperations.ToString(result));
+        }
+
+        using var otherEngine = new JsEngine();
+        Assert.Throws<ArgumentException>(() => otherEngine.RemoveRealm(realm1));
+    }
+
+    [Fact]
+    public void RemoveRealm_TheInlineCachesOfTheEngineDoNotKeepTheRealmAlive()
+    {
+        // The caches of the prepared scripts and the megamorphic cache belong to the engine: their entries reference the
+        // objects of the realms that ran the code (global bindings, prototypes)
+        var script = JsPreparedScript.Parse("""
+            let n = 0;
+            function get(o) { return o.x + o.toString.length; }
+            for (var i = 0; i < 20; i++) { n += get({ x: i }) + get({ y: 1, x: i }) + get({ z: 1, x: i }) + get({ w: 1, x: i }) + get({ v: 1, x: i }); }
+            n
+            """);
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var removedRealm = RunInRemovedRealm(engine, script);
+        for (var i = 0; i < 10 && removedRealm.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(removedRealm.IsAlive);
+        Assert.Equal(950, realm.Execute(script).AsNumber());
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference RunInRemovedRealm(JsEngine engine, JsPreparedScript script)
+        {
+            var realm = engine.CreateRealm();
+            Assert.Equal(950, realm.Execute(script).AsNumber());
+            Assert.True(engine.RemoveRealm(realm));
+            return new WeakReference(realm);
+        }
     }
 
     [Fact]
@@ -2696,6 +2755,31 @@ public sealed class JsEngineTests
         engine.RunJobs();
         Assert.Equal("The execution was terminated: The script exceeded its statement limit", realm.Execute("importError").AsString());
         Assert.Equal("undefined", realm.Execute("typeof mainRan").AsString());
+    }
+
+    [Fact]
+    public void Module_TopLevelAwaitInEndlessLoopIsBoundedByExecutionScope()
+    {
+        // Each iteration resumes the module in a new job, and each job is an entry with its own limits: only an execution
+        // scope bounds the drain of the jobs (fuzz regression: the drain ran forever). The timeout is a safety net
+        using var engine = new JsEngine(new JsEngineOptions { MaxStatements = 10_000 });
+        var realm = engine.CreateRealm();
+        var module = realm.ParseModule("[]\n0\ndo\n-await\n-`0`/`0`\n-[]\v\nwhile (1 )i\nn", "main.js");
+        module.LoadRequestedModules();
+        engine.RunJobs();
+        module.Link();
+        var evaluation = module.Evaluate().AsObject();
+        Assert.Equal(JsModuleStatus.EvaluatingAsync, module.Status);
+
+        var exception = Assert.Throws<JsTerminationException>(() =>
+        {
+            using var scope = engine.EnterExecutionScope(new JsExecutionLimits { Timeout = TimeSpan.FromSeconds(10) });
+            engine.RunJobs();
+        });
+        Assert.Equal(JsTerminationReason.StatementLimit, exception.Reason);
+        Assert.True(module.HasEvaluationError);
+        Assert.True(evaluation.TryGetPromiseState(out var state, out _, out _));
+        Assert.Equal(JsPromiseState.Rejected, state);
     }
 
     [Fact]

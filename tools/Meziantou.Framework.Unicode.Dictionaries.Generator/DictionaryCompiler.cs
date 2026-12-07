@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Globalization;
 using Meziantou.Framework;
 
@@ -73,9 +72,12 @@ internal static class DictionaryCompiler
         return words;
     }
 
-    /// <summary>Compiles a word list into the format of <see cref="IcuWordDictionary"/>.</summary>
+    /// <summary>Compiles a word list into the format of <see cref="IcuWordDictionary"/>: a DAWG for the lists of byte letters, a trie for the lists of UTF-16 code units.</summary>
     public static byte[] Compile(string file, SortedDictionary<string, int> words, int? codePointBase, bool hasValues)
     {
+        if (codePointBase is not null && hasValues)
+            throw new InvalidDataException($"{file}: the format of the lists of byte letters has no values");
+
         // The letters of each word: the UTF-16 code units, or the bytes of gendict --transform (BytesDictionaryMatcher::transform)
         var entries = new List<(string Letters, int Value)>(words.Count);
         foreach (var (word, value) in words)
@@ -103,107 +105,406 @@ internal static class DictionaryCompiler
         }
 
         entries.Sort((a, b) => string.CompareOrdinal(a.Letters, b.Letters));
+        var trie = Trie.Build(entries);
+        return codePointBase is { } codePointOffset ? WriteDawg(trie, codePointOffset) : WriteTrie(file, trie, hasValues);
+    }
 
-        // The trie in breadth-first order: a node is the words that share a prefix, a range of the sorted list
-        var childCounts = new List<int>();
-        var letterList = new List<char> { '\0' };
-        var wordValues = new List<int?>();
-        var nodes = new Queue<(int Start, int End, int Depth)>();
-        nodes.Enqueue((0, entries.Count, 0));
-        while (nodes.TryDequeue(out var node))
+    // The trie format: the nodes in breadth-first order, a block of bits and ranks per 64 nodes, the first child of each
+    // internal node, the letters, and the values of the words
+    private static byte[] WriteTrie(string file, Trie trie, bool hasValues)
+    {
+        var nodeCount = trie.Letters.Count;
+        var firstChildren = new List<int>();
+        for (var node = 0; node < nodeCount; node++)
         {
-            var start = node.Start;
-            if (start < node.End && entries[start].Letters.Length == node.Depth)
+            if (trie.ChildCounts[node] > 0)
             {
-                wordValues.Add(entries[start].Value);
-                start++;
+                firstChildren.Add(trie.FirstChild[node]);
             }
-            else
-            {
-                wordValues.Add(null);
-            }
-
-            var childCount = 0;
-            while (start < node.End)
-            {
-                var letter = entries[start].Letters[node.Depth];
-                var end = start + 1;
-                while (end < node.End && entries[end].Letters[node.Depth] == letter)
-                {
-                    end++;
-                }
-
-                letterList.Add(letter);
-                nodes.Enqueue((start, end, node.Depth + 1));
-                childCount++;
-                start = end;
-            }
-
-            childCounts.Add(childCount);
         }
+
+        var internalNodeCount = firstChildren.Count;
+        firstChildren.Add(nodeCount);
 
         using var output = new MemoryStream();
-        Span<byte> buffer = stackalloc byte[4];
-        output.WriteByte(IcuWordDictionary.FormatVersion);
-        output.WriteByte((byte)((codePointBase is null ? 0 : IcuWordDictionary.ByteLettersFlag) | (hasValues ? IcuWordDictionary.HasValuesFlag : 0)));
-        output.WriteByte(0);
-        output.WriteByte(0);
-        BinaryPrimitives.WriteInt32LittleEndian(buffer, codePointBase ?? 0);
-        output.Write(buffer);
-        BinaryPrimitives.WriteInt32LittleEndian(buffer, childCounts.Count);
-        output.Write(buffer);
-        foreach (var count in childCounts)
+        using var writer = new BinaryWriter(output, Encoding.UTF8, leaveOpen: true);
+        WriteHeader(writer, IcuWordDictionary.TrieFormat, hasValues, codePointBase: 0, trie.WordCount, nodeCount, internalNodeCount, leafPosition: 0);
+
+        var internalRank = 0;
+        var wordRank = 0;
+        for (var blockStart = 0; blockStart < nodeCount; blockStart += 64)
         {
-            WriteVarUInt(output, count);
+            ulong hasChildren = 0;
+            ulong isWord = 0;
+            var blockInternalRank = internalRank;
+            var blockWordRank = wordRank;
+            for (var node = blockStart; node < Math.Min(blockStart + 64, nodeCount); node++)
+            {
+                if (trie.ChildCounts[node] > 0)
+                {
+                    hasChildren |= 1UL << node;
+                    internalRank++;
+                }
+
+                if (trie.Values[node] is not null)
+                {
+                    isWord |= 1UL << node;
+                    wordRank++;
+                }
+            }
+
+            writer.Write(hasChildren);
+            writer.Write(isWord);
+            writer.Write((uint)blockInternalRank);
+            writer.Write((uint)blockWordRank);
         }
 
-        foreach (var letter in letterList)
+        for (var rank = 0; rank < firstChildren.Count; rank += 64)
         {
-            if (codePointBase is null)
-            {
-                BinaryPrimitives.WriteUInt16LittleEndian(buffer, letter);
-                output.Write(buffer[..2]);
-            }
-            else
-            {
-                output.WriteByte((byte)letter);
-            }
+            writer.Write((uint)firstChildren[rank]);
         }
 
-        var isWord = new byte[(wordValues.Count + 7) / 8];
-        for (var i = 0; i < wordValues.Count; i++)
+        for (var rank = 0; rank < firstChildren.Count; rank++)
         {
-            if (wordValues[i] is not null)
-            {
-                isWord[i / 8] |= (byte)(1 << (i % 8));
-            }
+            var offset = firstChildren[rank] - firstChildren[rank & ~63];
+            if (offset > ushort.MaxValue)
+                throw new InvalidDataException($"{file}: the children of 64 consecutive internal nodes do not fit in the 16-bit offsets of the format");
+
+            writer.Write((ushort)offset);
         }
 
-        output.Write(isWord);
+        foreach (var letter in trie.Letters)
+        {
+            writer.Write((ushort)letter);
+        }
+
         if (hasValues)
         {
-            foreach (var value in wordValues)
+            foreach (var value in trie.Values)
             {
                 if (value is { } wordValue)
                 {
-                    output.WriteByte((byte)wordValue);
+                    writer.Write((byte)wordValue);
                 }
             }
         }
 
+        writer.Flush();
         return output.ToArray();
     }
 
-    private static void WriteVarUInt(Stream output, int value)
+    // The DAWG format: the trie is minimized (the nodes that end the same words are merged), and its nodes are written as
+    // records in depth-first order, so that the first child of a node is often the record that follows it
+    private static byte[] WriteDawg(Trie trie, int codePointBase)
     {
-        var remaining = checked((uint)value);
-        while (remaining >= 0x80)
+        // Minimize bottom-up: in breadth-first order the children of a node come after it
+        var nodeCount = trie.Letters.Count;
+        var stateOfNode = new int[nodeCount];
+        var stateIds = new Dictionary<string, int>(StringComparer.Ordinal);
+        var states = new List<DawgState>();
+        var key = new StringBuilder();
+        for (var node = nodeCount - 1; node >= 0; node--)
         {
-            output.WriteByte((byte)(remaining | 0x80));
-            remaining >>= 7;
+            var isFinal = trie.Values[node] is not null;
+            key.Clear().Append(isFinal ? '1' : '0');
+            var edges = new (byte Letter, int State)[trie.ChildCounts[node]];
+            for (var i = 0; i < edges.Length; i++)
+            {
+                var child = trie.FirstChild[node] + i;
+                edges[i] = ((byte)trie.Letters[child], stateOfNode[child]);
+                key.Append((char)edges[i].Letter).Append((char)(edges[i].State >> 16)).Append((char)(edges[i].State & 0xFFFF));
+            }
+
+            if (!stateIds.TryGetValue(key.ToString(), out var state))
+            {
+                state = states.Count;
+                stateIds.Add(key.ToString(), state);
+                states.Add(new DawgState(isFinal, edges));
+            }
+
+            stateOfNode[node] = state;
         }
 
-        output.WriteByte((byte)remaining);
+        var root = stateOfNode[0];
+        var inDegrees = new int[states.Count];
+        foreach (var state in states)
+        {
+            foreach (var (_, child) in state.Edges)
+            {
+                inDegrees[child]++;
+            }
+        }
+
+        // Depth-first order: the first child that is not written yet follows its parent
+        var order = new List<int>(states.Count);
+        var visited = new bool[states.Count];
+        var stack = new Stack<int>();
+        stack.Push(root);
+        while (stack.TryPop(out var state))
+        {
+            if (visited[state])
+                continue;
+
+            visited[state] = true;
+            order.Add(state);
+            for (var i = states[state].Edges.Length - 1; i >= 0; i--)
+            {
+                if (!visited[states[state].Edges[i].State])
+                {
+                    stack.Push(states[state].Edges[i].State);
+                }
+            }
+        }
+
+        var indexInOrder = new int[states.Count];
+        for (var i = 0; i < order.Count; i++)
+        {
+            indexInOrder[order[i]] = i;
+        }
+
+        // A node is in a chain when it is not final, has one child, and that child follows it and has no other parent
+        bool IsChainable(int index)
+        {
+            var state = states[order[index]];
+            return !state.IsFinal && state.Edges.Length == 1 && index + 1 < order.Count && order[index + 1] == state.Edges[0].State && inDegrees[state.Edges[0].State] == 1;
+        }
+
+        bool IsImplicit(int index)
+        {
+            var state = states[order[index]];
+            return state.Edges.Length == 1 && index + 1 < order.Count && order[index + 1] == state.Edges[0].State;
+        }
+
+        // The records: a chain covers the nodes from Start to End (excluded)
+        var records = new List<(int Start, int End)>();
+        for (var index = 0; index < order.Count;)
+        {
+            var end = index;
+            while (end < order.Count && end - index < 128 && IsChainable(end))
+            {
+                end++;
+            }
+
+            if (end > index)
+            {
+                records.Add((index, end));
+                index = end;
+            }
+            else
+            {
+                records.Add((index, index + 1));
+                index++;
+            }
+        }
+
+        // The final node without children (the end of most words) has the offset code 0. The other offsets are the zigzag
+        // codes of the distance between the records: in groups of 7 bits for the nodes with few children, in 16 or 24 bits
+        // for the others, which a lookup reads without reading the offsets before it. Their sizes grow until every offset fits.
+        var leaf = states.FindIndex(state => state.IsFinal && state.Edges.Length == 0);
+        int GetOffsetCode(int start, int child, int[] positions) => child == leaf ? 0 : ZigZag(positions[indexInOrder[child]] - positions[start]);
+
+        var offsetSizes = new int[order.Count][];
+        var positions = new int[order.Count];
+        while (true)
+        {
+            var position = IcuWordDictionary.HeaderSize;
+            foreach (var (start, end) in records)
+            {
+                positions[start] = position;
+                if (end - start > 1 || IsChainable(start))
+                {
+                    position += 1 + (end - start);
+                    continue;
+                }
+
+                var count = states[order[start]].Edges.Length;
+                position += 1 + (count >= IcuWordDictionary.DawgExtendedCount ? 1 : 0) + count;
+                if (!IsImplicit(start))
+                {
+                    offsetSizes[start] ??= Enumerable.Repeat(count > IcuWordDictionary.DawgSmallCount ? 2 : 1, count).ToArray();
+                    position += offsetSizes[start].Sum();
+                }
+            }
+
+            var changed = false;
+            foreach (var (start, end) in records)
+            {
+                if (end - start > 1 || IsChainable(start) || IsImplicit(start))
+                    continue;
+
+                var edges = states[order[start]].Edges;
+                var isWide = edges.Length > IcuWordDictionary.DawgSmallCount;
+                var width = 0;
+                for (var i = 0; i < edges.Length; i++)
+                {
+                    var code = GetOffsetCode(start, edges[i].State, positions);
+                    width = Math.Max(width, code < 0x10000 ? 2 : code < 0x1000000 ? 3 : throw new InvalidOperationException("An offset does not fit in 24 bits"));
+                    var size = isWide ? width : GetVarUIntLength(code);
+                    if (size > offsetSizes[start][i])
+                    {
+                        offsetSizes[start][i] = size;
+                        changed = true;
+                    }
+                }
+
+                // The offsets of a node with many children have the same size
+                if (isWide && offsetSizes[start].Any(size => size != width))
+                {
+                    Array.Fill(offsetSizes[start], Math.Max(width, offsetSizes[start].Max()));
+                    changed = true;
+                }
+            }
+
+            if (!changed)
+                break;
+        }
+
+        using var output = new MemoryStream();
+        using var writer = new BinaryWriter(output, Encoding.UTF8, leaveOpen: true);
+        var internalStateCount = states.Count(state => state.Edges.Length > 0);
+        WriteHeader(writer, IcuWordDictionary.DawgFormat, hasValues: false, codePointBase, trie.WordCount, states.Count, internalStateCount, positions[indexInOrder[leaf]]);
+        foreach (var (start, end) in records)
+        {
+            writer.Flush();
+            if (output.Position != positions[start])
+                throw new InvalidOperationException("The layout of the records is inconsistent");
+
+            if (end - start > 1 || IsChainable(start))
+            {
+                writer.Write((byte)(IcuWordDictionary.DawgChainFlag | (end - start - 1)));
+                for (var index = start; index < end; index++)
+                {
+                    writer.Write(states[order[index]].Edges[0].Letter);
+                }
+
+                continue;
+            }
+
+            var state = states[order[start]];
+            var count = state.Edges.Length;
+            if (count - IcuWordDictionary.DawgExtendedCount > byte.MaxValue)
+                throw new InvalidOperationException("A node has too many children");
+
+            var isWide = count > IcuWordDictionary.DawgSmallCount;
+            var offsets = IsImplicit(start) || count == 0 ? IcuWordDictionary.DawgNextChildOffsets
+                : !isWide ? IcuWordDictionary.DawgVariableOffsets
+                : offsetSizes[start][0] == 2 ? IcuWordDictionary.Dawg16BitOffsets
+                : IcuWordDictionary.Dawg24BitOffsets;
+            var header = (state.IsFinal ? IcuWordDictionary.DawgFinalFlag : 0) | (offsets << IcuWordDictionary.DawgOffsetsShift) | (Math.Min(count, IcuWordDictionary.DawgExtendedCount) << IcuWordDictionary.DawgCountShift);
+            writer.Write((byte)header);
+            if (count >= IcuWordDictionary.DawgExtendedCount)
+            {
+                writer.Write((byte)(count - IcuWordDictionary.DawgExtendedCount));
+            }
+
+            foreach (var (letter, _) in state.Edges)
+            {
+                writer.Write(letter);
+            }
+
+            if (!IsImplicit(start))
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    // An offset keeps the size of the layout, with groups of 7 bits that are 0 when it needs fewer
+                    var code = GetOffsetCode(start, state.Edges[i].State, positions);
+                    for (var group = 0; group < offsetSizes[start][i]; group++)
+                    {
+                        if (isWide)
+                        {
+                            writer.Write((byte)(code >> (8 * group)));
+                        }
+                        else
+                        {
+                            var last = group == offsetSizes[start][i] - 1;
+                            writer.Write((byte)(((code >> (7 * group)) & 0x7F) | (last ? 0 : 0x80)));
+                        }
+                    }
+                }
+            }
+        }
+
+        writer.Flush();
+        return output.ToArray();
+    }
+
+    private static int ZigZag(int value) => (value << 1) ^ (value >> 31);
+
+    private static int GetVarUIntLength(int value) => value < 0x80 ? 1 : value < 0x4000 ? 2 : value < 0x200000 ? 3 : 4;
+
+    private static void WriteHeader(BinaryWriter writer, byte format, bool hasValues, int codePointBase, int wordCount, int nodeCount, int internalNodeCount, int leafPosition)
+    {
+        writer.Write(IcuWordDictionary.FormatVersion);
+        writer.Write(format);
+        writer.Write(hasValues ? IcuWordDictionary.HasValuesFlag : (byte)0);
+        writer.Write((byte)0);
+        writer.Write(codePointBase);
+        writer.Write(wordCount);
+        writer.Write(nodeCount);
+        writer.Write(internalNodeCount);
+        writer.Write(leafPosition);
+    }
+
+    private sealed record DawgState(bool IsFinal, (byte Letter, int State)[] Edges);
+
+    /// <summary>The trie of the words, in breadth-first order: the children of a node are consecutive and sorted by letter.</summary>
+    private sealed class Trie
+    {
+        public List<int> ChildCounts { get; } = [];
+
+        public List<int> FirstChild { get; } = [];
+
+        public List<char> Letters { get; } = ['\0'];
+
+        // The value of each node that ends a word, null for the other nodes
+        public List<int?> Values { get; } = [];
+
+        public int WordCount { get; private set; }
+
+        public static Trie Build(List<(string Letters, int Value)> entries)
+        {
+            // A node is the words that share a prefix, a range of the sorted list
+            var trie = new Trie();
+            var nodes = new Queue<(int Start, int End, int Depth)>();
+            nodes.Enqueue((0, entries.Count, 0));
+            var next = 1;
+            while (nodes.TryDequeue(out var node))
+            {
+                var start = node.Start;
+                if (start < node.End && entries[start].Letters.Length == node.Depth)
+                {
+                    trie.Values.Add(entries[start].Value);
+                    trie.WordCount++;
+                    start++;
+                }
+                else
+                {
+                    trie.Values.Add(null);
+                }
+
+                var childCount = 0;
+                while (start < node.End)
+                {
+                    var letter = entries[start].Letters[node.Depth];
+                    var end = start + 1;
+                    while (end < node.End && entries[end].Letters[node.Depth] == letter)
+                    {
+                        end++;
+                    }
+
+                    trie.Letters.Add(letter);
+                    nodes.Enqueue((start, end, node.Depth + 1));
+                    childCount++;
+                    start = end;
+                }
+
+                trie.ChildCounts.Add(childCount);
+                trie.FirstChild.Add(next);
+                next += childCount;
+            }
+
+            return trie;
+        }
     }
 
     // u_isspace

@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Dom.FileApi;
 using Meziantou.Framework.WebPlatform.Html;
@@ -13,6 +15,40 @@ public sealed class ScreenshotTests : IDisposable
     private readonly TestPages _pages = new();
 
     public void Dispose() => _pages.Dispose();
+
+    [Fact]
+    public void Screenshot_IsTraced()
+    {
+        var context = _pages.Load("<div style='width: 40px; height: 30px; background: red'></div>");
+
+        // Only the activities of this test: the ones of the trace of its parent activity
+        using var parent = new Activity("test");
+        parent.Start();
+        var activities = new ConcurrentQueue<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Meziantou.Framework.WebPlatform",
+            Sample = (ref ActivityCreationOptions<ActivityContext> options) => options.TraceId == parent.TraceId ? ActivitySamplingResult.AllDataAndRecorded : ActivitySamplingResult.None,
+            ActivityStopped = activities.Enqueue,
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        using var screenshot = context.TakeScreenshot();
+
+        var raster = Assert.Single(activities, activity => activity.OperationName == "webplatform.raster");
+        Assert.Equal("screenshot", raster.GetTagItem("webplatform.raster.target"));
+        Assert.Equal((long)screenshot.Width * screenshot.Height, raster.GetTagItem("webplatform.raster.pixels"));
+        Assert.Contains(activities, activity => activity.OperationName == "webplatform.paint");
+        Assert.DoesNotContain(activities, activity => activity.OperationName == "webplatform.image.encode");
+
+        // The screenshots encoded as files are traced
+        context.TakeScreenshotAsPng();
+        context.TakeScreenshotAsJpeg();
+        var encodings = activities.Where(activity => activity.OperationName == "webplatform.image.encode").ToArray();
+        Assert.Equal(["image/png", "image/jpeg"], encodings.Select(activity => activity.GetTagItem("webplatform.image.format")));
+        Assert.All(encodings, activity => Assert.Equal("screenshot", activity.GetTagItem("webplatform.image.purpose")));
+        Assert.All(encodings, activity => Assert.Equal((long)screenshot.Width * screenshot.Height, activity.GetTagItem("webplatform.image.pixels")));
+    }
 
     [Fact]
     public void Boxes()

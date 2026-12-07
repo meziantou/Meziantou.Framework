@@ -629,6 +629,38 @@ public sealed class PdfContentBuilderTests
         Assert.Equal(Enumerable.Range(0, lines.Count - 1).Select(line => Length - (line * 12)), hyphenator.WordLengths);
     }
 
+    [Fact]
+    public void LongWordsAreBrokenBetweenTheirClustersBeforeACharacterWithoutGlyph()
+    {
+        // No hyphenated start of a word fits: each grapheme cluster is a line. The character without glyph at the end of
+        // the paragraph does not prevent the starts of the words that are wider than two lines from being skipped
+        var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        var word = new string('x', 300) + string.Concat(Enumerable.Repeat("AVTo\u0301", 60));
+        var hyphenator = new EveryLetterHyphenator();
+        var lines = PdfTextWrapper.Wrap(word, font, 10, 0, hyphenator);
+
+        var clusters = new List<string>();
+        var enumerator = StringInfo.GetTextElementEnumerator(word);
+        while (enumerator.MoveNext())
+        {
+            clusters.Add((string)enumerator.Current);
+        }
+
+        Assert.Equal(clusters, lines.Select(line => line.Text));
+        var error = Assert.Throws<ArgumentException>(() => PdfTextWrapper.Wrap(word + " " + word + " \u65E5", font, 10, 0, hyphenator));
+        Assert.Contains("U+65E5", error.Message, StringComparison.Ordinal);
+
+        // The same lines, hyphenated words and errors as when the whole texts are measured
+        var shortWord = "xxxxxxxxxxAVTo\u0301AVTo\u0301xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+        foreach (var shortText in (string[])[shortWord + " " + shortWord, shortWord + " " + shortWord + " \u65E5", shortWord + "\u65E5"])
+        {
+            foreach (var width in (double[])[0, 12, 80])
+            {
+                Assert.Equal(Wrap(shortText, font, 10, width, hyphenate: true, useCharacterWidths: true, usePrefixes: false), Wrap(shortText, font, 10, width, hyphenate: true, useCharacterWidths: true));
+            }
+        }
+    }
+
     [Theory]
     [InlineData("noto-sans/NotoSans-Regular.subset.ttf")]
     [InlineData("noto-naskh-arabic/NotoNaskhArabic-Regular.subset.ttf")]
@@ -1019,6 +1051,20 @@ public sealed class PdfContentBuilderTests
         #endregion
 
         Assert.Contains("hy", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText(), StringComparison.Ordinal);
+    }
+
+    private sealed class EveryLetterHyphenator : IPdfHyphenator
+    {
+        public int Hyphenate(ReadOnlySpan<char> word, Span<int> breakPositions)
+        {
+            var count = 0;
+            for (var i = 1; i < word.Length; i++)
+            {
+                breakPositions[count++] = i;
+            }
+
+            return count;
+        }
     }
 
     private sealed class EveryFourLettersHyphenator : IPdfHyphenator

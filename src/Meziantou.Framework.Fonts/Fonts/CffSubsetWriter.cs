@@ -8,7 +8,9 @@ namespace Meziantou.Framework.Fonts;
 /// "The Compact Font Format Specification". A font whose glyphs have names becomes a CID-keyed font with one font DICT;
 /// the charset maps each glyph to the CID of the same value, so that a PDF content stream can show the glyphs by their
 /// identifiers (ISO 32000-2, 9.7.4.2). The charstrings of the glyphs that are not kept are <c>endchar</c>; the global
-/// and local subroutines are copied whole.
+/// and local subroutines are copied whole. A glyph the deprecated form of <c>endchar</c> makes of a base character and
+/// an accent, found by their codes in the standard encoding that a CID-keyed font does not have, is written with the
+/// outlines of both.
 /// </summary>
 internal static class CffSubsetWriter
 {
@@ -34,7 +36,7 @@ internal static class CffSubsetWriter
         Escape + 0, Escape + 20, Escape + 21, Escape + 22, RosOperator, CidCountOperator, Escape + 35, FdArrayOperator, FdSelectOperator, Escape + 38,
     ];
 
-    public static byte[] Write(ReadOnlySpan<byte> table, SortedSet<int> glyphs, string fontName)
+    public static byte[] Write(ReadOnlySpan<byte> table, SortedSet<int> glyphs, string fontName, FontEnvironment environment)
     {
         var headerSize = FontBinary.UInt8(table, 2);
         var names = CffIndex.Read(table, headerSize);
@@ -92,10 +94,20 @@ internal static class CffSubsetWriter
             BinaryPrimitives.WriteUInt16BigEndian(charset.AsSpan(3), (ushort)(glyphCount - 2));
         }
 
+        // A font with glyph names can make a glyph of a base character and an accent found by their codes in the standard
+        // encoding, which the CID-keyed subset does not have: these glyphs are written with the outlines of both
+        var font = isCidKeyed ? null : TryLoadFont(table);
+        using var charStringWriter = new FontByteWriter(environment.CreateAllocator("FontSubsetter"));
         var charStringItems = new byte[glyphCount][];
         for (var glyph = 0; glyph < glyphCount; glyph++)
         {
-            charStringItems[glyph] = glyph == 0 || glyphs.Contains(glyph) ? charStrings.Get(table, glyph).ToArray() : [14];
+            if (glyph != 0 && !glyphs.Contains(glyph))
+            {
+                charStringItems[glyph] = [14];
+                continue;
+            }
+
+            charStringItems[glyph] = (font is null ? null : WriteAccentedGlyph(font, glyph, environment.Limits, charStringWriter)) ?? charStrings.Get(table, glyph).ToArray();
         }
 
         var nameIndex = WriteIndex([System.Text.Encoding.ASCII.GetBytes(fontName)]);
@@ -185,6 +197,51 @@ internal static class CffSubsetWriter
         }
 
         return [.. output];
+    }
+
+    /// <summary>Reads the glyph names of a font, or returns <see langword="null"/> when they are malformed: the charstrings are then copied.</summary>
+    private static CffFont? TryLoadFont(ReadOnlySpan<byte> table)
+    {
+        try
+        {
+            return CffFont.Load(table);
+        }
+        catch (FontException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Writes the charstring of a glyph that the deprecated form of <c>endchar</c> makes of a base character and an accent
+    /// (Adobe Technical Note #5177, appendix C) as the outlines of both, with the width of the original charstring.
+    /// </summary>
+    /// <returns>
+    /// The charstring, or <see langword="null"/> when the glyph is not made of two others or cannot be decoded: its
+    /// charstring is then copied.
+    /// </returns>
+    private static byte[]? WriteAccentedGlyph(CffFont font, int glyph, FontResourceLimits limits, FontByteWriter output)
+    {
+        try
+        {
+            var budget = new GlyphBudget(limits);
+            if (font.GetAccentedGlyph(glyph, ref budget) is not { } accented)
+                return null;
+
+            output.Truncate(0);
+            var writer = new Type2CharstringWriter(output);
+            writer.Begin();
+            writer.Width = accented.Width ?? 0;
+            writer.WritesZeroWidth = accented.Width is not null;
+            budget = new GlyphBudget(limits);
+            font.DecodeOutline(glyph, new Cff2InstanceWriter.CharstringSink(writer), ref budget);
+            writer.Finish();
+            return output.Written.ToArray();
+        }
+        catch (FontException)
+        {
+            return null;
+        }
     }
 
     private static (List<(int Operator, double[] Operands)> FontEntries, List<(int Operator, double[] Operands)> PrivateEntries, byte[] Subroutines) ReadPrivate(ReadOnlySpan<byte> table, List<(int Operator, double[] Operands)> fontEntries, ref long budget)

@@ -72,6 +72,16 @@ internal static class FileEditor
 
     public static void UpdateFile(CallerContext context, InlineSnapshotSettings settings, string? existingValue, string? newValue, CancellationToken cancellationToken = default)
     {
+        // Without this check, the update fails with a FileNotFoundException that doesn't explain why the file is missing
+        if (!File.Exists(context.FilePath))
+        {
+            throw new InlineSnapshotException($"""
+                Cannot find the source file to update: '{context.FilePath}'.
+                Inline snapshots are written in the source code, so the tests must run on the machine where the project was built, from the same location.
+                If the build maps the source paths (deterministic build, such as '/_/'), register the actual location of the sources with '{nameof(InlineSnapshot)}.{nameof(InlineSnapshot.RegisterSourceRootMapping)}'.
+                """);
+        }
+
         var lockObject = FileLocks.GetOrAdd(context.FilePath, _ => new());
         lock (lockObject)
         {
@@ -370,9 +380,19 @@ internal static class FileEditor
             return (match.Invocation, match.Argument, IsUpToDate: true);
 
         if (candidates.Count > 0)
-            throw new InlineSnapshotException($"Cannot find the argument to update. The current value doesn't match the expected value.\nExpected: <{existingValue}>\nActual: <{firstActualValue}>");
+        {
+            throw new InlineSnapshotException($"""
+                Cannot update the snapshot of the call to '{context.MethodName}' at {context.FilePath}:line {context.LineNumber}: the snapshot in the source file is not the one the test ran with.
+                  - Snapshot the test ran with: <{existingValue}>
+                  - Snapshot in the source file: <{firstActualValue}>
+                The source file was probably modified after the project was built. Rebuild the project and run the test again.
+                """);
+        }
 
-        throw new InlineSnapshotException("Cannot find the SyntaxNode to update");
+        throw new InlineSnapshotException($"""
+            Cannot find the call to '{context.MethodName}' at {context.FilePath}:line {context.LineNumber} whose snapshot is <{existingValue}>.
+            The source file was probably modified after the project was built. Rebuild the project and run the test again.
+            """);
     }
 
     /// <summary>
@@ -429,7 +449,7 @@ internal static class FileEditor
             if (member is not null && member != matchMember && TryMatchArgument(context, invocation, value, out _, out _))
             {
                 throw new InlineSnapshotException($"""
-                    Cannot tell which call to update: several members named '{context.CallerMemberName}' contain a call whose snapshot is <{value}>, and the file may have changed since the build.
+                    Cannot tell which call to '{context.MethodName}' to update in {context.FilePath}: several members named '{context.CallerMemberName}' contain a call whose snapshot is <{value}>, and the file may have changed since the build.
                     Rebuild the project and run the test again, or rename one of the members.
                     """);
             }
@@ -447,7 +467,12 @@ internal static class FileEditor
             if (TryMatchArgument(context, invocation, value, out var argument, out var actualValue))
             {
                 if (found)
-                    throw new InlineSnapshotException("The SyntaxNode to update is ambiguous");
+                {
+                    throw new InlineSnapshotException($"""
+                        Cannot tell which call to '{context.MethodName}' to update in {context.FilePath}: several calls near line {context.LineNumber} have the snapshot <{value}>.
+                        Write each call on its own line. If the source file was modified after the project was built, rebuild the project and run the test again.
+                        """);
+                }
 
                 match = (invocation, argument);
                 found = true;

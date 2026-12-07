@@ -61,6 +61,7 @@ internal ref struct CffCharstringInterpreter
     private int _count;
     private int _hintCount;
     private bool _hasWidth;
+    private double? _width;
     private bool _isPathOpen;
     private double _x;
     private double _y;
@@ -360,7 +361,7 @@ internal ref struct CffCharstringInterpreter
                     SkipWidth(stack, _count is 1 or 5);
                     if (_count >= 4 && AllowsAccentedGlyphs)
                     {
-                        AccentedGlyph = new CffAccentedGlyph(stack[_count - 4], stack[_count - 3], (int)stack[_count - 2], (int)stack[_count - 1]);
+                        AccentedGlyph = new CffAccentedGlyph(stack[_count - 4], stack[_count - 3], (int)stack[_count - 2], (int)stack[_count - 1], _width);
                         _count = 0;
                         ClosePath();
                         return true;
@@ -701,6 +702,7 @@ internal ref struct CffCharstringInterpreter
         _hasWidth = true;
         if (hasExtraArgument)
         {
+            _width = stack[0];
             stack[1.._count].CopyTo(stack);
             _count--;
         }

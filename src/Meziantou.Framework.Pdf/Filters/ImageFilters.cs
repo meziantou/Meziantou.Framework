@@ -17,6 +17,7 @@ internal static class ImageFilters
     private const byte MarkerPrefix = 0xFF;
     private const byte StartOfImage = 0xD8;
     private const byte StartOfScan = 0xDA;
+    private const byte App0 = 0xE0;
     private const byte App14 = 0xEE;
 
     private static readonly PdfName ColorTransform = PdfName.Create("ColorTransform");
@@ -32,7 +33,9 @@ internal static class ImageFilters
     /// <summary>
     /// Gives the JPEG decoder the color transform the parameters of <c>DCTDecode</c> declare (7.4.8, table 13): an Adobe
     /// APP14 segment (Adobe Technical Note #5116, section 18) inserted after the start of the image. The segment of the data
-    /// wins over the parameter, so the data is kept as it is when it has one, or when the parameter is not set.
+    /// wins over the parameter, so the data is kept as it is when it has one, or when the parameter is not set. A JFIF APP0
+    /// segment does not win over the parameter, but the JPEG decoder reads JFIF data as YCbCr whatever its Adobe segment says:
+    /// the JFIF segment is removed when the parameter keeps the components as they are.
     /// </summary>
     /// <returns>The data with the segment, or <see langword="null"/> when the data is kept as it is.</returns>
     public static byte[]? ApplyColorTransform(ReadOnlySpan<byte> data, PdfDictionary? parameters)
@@ -45,6 +48,8 @@ internal static class ImageFilters
 
         // The segments before the first scan: an Adobe segment, and the number of components of the frame header
         var components = 0;
+        var jfifStart = -1;
+        var jfifEnd = -1;
         var position = 2;
         while (position + 4 <= data.Length && data[position] == MarkerPrefix)
         {
@@ -63,6 +68,12 @@ internal static class ImageFilters
             if (marker == App14 && length >= 7 && data[(position + 4)..].StartsWith("Adobe"u8))
                 return null;
 
+            if (marker == App0 && length >= 7 && jfifStart < 0 && data[(position + 4)..].StartsWith("JFIF\0"u8))
+            {
+                jfifStart = position;
+                jfifEnd = Math.Min(data.Length, position + 2 + length);
+            }
+
             // The frame headers (SOF0 to SOF15, without DHT, JPG and DAC): the number of components after the precision and the size
             if (marker is >= 0xC0 and <= 0xCF and not 0xC4 and not 0xC8 and not 0xCC && position + 9 < data.Length)
             {
@@ -80,10 +91,20 @@ internal static class ImageFilters
 
         // "Adobe", the version (100), two flags of 0 and the transform
         ReadOnlySpan<byte> segment = [MarkerPrefix, App14, 0, 14, (byte)'A', (byte)'d', (byte)'o', (byte)'b', (byte)'e', 0, 100, 0, 0, 0, 0, transform];
-        var result = new byte[data.Length + segment.Length];
+        var removed = transform == 0 && jfifStart >= 0 ? jfifEnd - jfifStart : 0;
+        var result = new byte[data.Length + segment.Length - removed];
         data[..2].CopyTo(result);
         segment.CopyTo(result.AsSpan(2));
-        data[2..].CopyTo(result.AsSpan(2 + segment.Length));
+        if (removed == 0)
+        {
+            data[2..].CopyTo(result.AsSpan(2 + segment.Length));
+        }
+        else
+        {
+            data[2..jfifStart].CopyTo(result.AsSpan(2 + segment.Length));
+            data[jfifEnd..].CopyTo(result.AsSpan(segment.Length + jfifStart));
+        }
+
         return result;
     }
 

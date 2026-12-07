@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Meziantou.Framework.JavaScriptEngine.Intl.Data;
 using Meziantou.Framework.JavaScriptEngine.Intl.Data.Collation;
 
 namespace Meziantou.Framework.JavaScriptEngine.Data.Generator.Cldr;
@@ -26,7 +28,7 @@ internal static partial class CollationGenerator
     public static List<byte[]> Build(ZipArchive common, string propList, LocaleSet locales, IReadOnlyDictionary<string, string> collationParents, out string ucaVersion)
     {
         var allKeys = ReadEntry(common, "common/uca/allkeys_CLDR.txt");
-        var root = BuildRootTable(allKeys, ReadEntry(common, "common/uca/FractionalUCA.txt"), propList, out ucaVersion);
+        var root = BuildRootTable(allKeys, ReadEntry(common, "common/uca/FractionalUCA.txt"), propList, out ucaVersion, out var rootEntries);
 
         // The tailorings of every XML file, by locale and type
         var tailorings = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
@@ -111,7 +113,7 @@ internal static partial class CollationGenerator
         var locations = new List<(string Locale, int Chunk, int Table)>();
         foreach (var group in trees.GroupBy(item => LocaleSet.GetGroup(item.Key), StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal))
         {
-            var writer = new TreeChunkWriter(treeKeys);
+            var writer = new TreeChunkWriter(treeKeys, CldrStringEncoding.CodePointDeltas);
             foreach (var (locale, tree) in group)
             {
                 locations.Add((locale, chunks.Count, writer.AddTable(tree)));
@@ -141,6 +143,7 @@ internal static partial class CollationGenerator
         }
 
         chunks[0] = header.ToArray();
+        Verify(chunks, rootEntries, trees);
         return chunks;
     }
 
@@ -218,10 +221,38 @@ internal static partial class CollationGenerator
         return line;
     }
 
-    private static byte[] BuildRootTable(string allKeys, string fractionalUca, string propList, out string ucaVersion)
+    // The runtime must read the same mappings and rules
+    private static void Verify(List<byte[]> chunks, List<(int[] Key, List<CollationElement> Elements)> rootEntries, SortedDictionary<string, TreeTable> trees)
+    {
+        var data = new CollationData(CldrChunkedFile.FromBytes(ChunkedFileWriter.Write(chunks)), () => throw new InvalidOperationException("The supplemental data is not needed"));
+        var root = data.Root;
+        if (root.Count != rootEntries.Count)
+            throw new InvalidDataException("The root collation table does not have the expected number of mappings");
+
+        for (var i = 0; i < rootEntries.Count; i++)
+        {
+            if (!root.GetCodePoints(i).SequenceEqual(rootEntries[i].Key) || !root.GetElements(i).SequenceEqual(CollectionsMarshal.AsSpan(rootEntries[i].Elements)))
+                throw new InvalidDataException("The root collation table differs from allkeys_CLDR.txt at mapping " + i);
+        }
+
+        foreach (var (locale, tree) in trees)
+        {
+            var table = data.GetOwnTailorings(locale) ?? throw new InvalidDataException("Missing tailorings: " + locale);
+            if (table.Count != tree.Count)
+                throw new InvalidDataException("The tailorings differ: " + locale);
+
+            foreach (var (type, rules) in tree.Entries)
+            {
+                if (!table.TryGetString(type, out var actual) || !string.Equals(actual, (string)rules, StringComparison.Ordinal))
+                    throw new InvalidDataException($"The tailorings differ: {locale} {type}");
+            }
+        }
+    }
+
+    private static byte[] BuildRootTable(string allKeys, string fractionalUca, string propList, out string ucaVersion, out List<(int[] Key, List<CollationElement> Elements)> entries)
     {
         ucaVersion = GetUcaVersion(allKeys);
-        var entries = new List<(int[] Key, List<CollationElement> Elements)>();
+        entries = [];
         foreach (var rawLine in allKeys.Split('\n'))
         {
             var line = rawLine;
@@ -254,22 +285,57 @@ internal static partial class CollationGenerator
         }
 
         entries.Sort((a, b) => a.Key.AsSpan().SequenceCompareTo(b.Key));
+
+        // One stream per field (see CollationRootTable): the consecutive values of a field are similar, which Deflate
+        // compresses much better than the interleaved fields
+        var keys = new BinaryBuffer();
+        var counts = new BinaryBuffer();
+        var primaries = new BinaryBuffer();
+        var secondaries = new BinaryBuffer();
+        var tertiaries = new BinaryBuffer();
+        var previousCodePoint = -1;
+        var previousPrimary = 0;
+        foreach (var (key, elements) in entries)
+        {
+            if (key.Length == 1)
+            {
+                keys.WriteVarUInt((ulong)ZigZag(key[0] - previousCodePoint - 1) << 1);
+                previousCodePoint = key[0];
+            }
+            else
+            {
+                keys.WriteVarUInt((key.Length << 1) | 1);
+                foreach (var codePoint in key)
+                {
+                    keys.WriteVarUInt(codePoint);
+                }
+            }
+
+            if (elements.Count > byte.MaxValue)
+                throw new InvalidDataException("Too many collation elements: " + elements.Count);
+
+            counts.WriteByte((byte)elements.Count);
+            foreach (var element in elements)
+            {
+                primaries.WriteVarUInt((ulong)ZigZag(element.Primary - previousPrimary));
+                previousPrimary = element.Primary;
+                secondaries.WriteVarUInt(element.Secondary);
+                tertiaries.WriteByte((byte)((element.Tertiary << 1) | (element.IsVariable ? 1 : 0)));
+            }
+        }
+
         var output = new BinaryBuffer();
         output.WriteString(ucaVersion);
         output.WriteVarUInt(entries.Count);
-        foreach (var (key, elements) in entries)
+        output.WriteVarUInt(entries.Sum(entry => entry.Elements.Count));
+        foreach (var stream in (BinaryBuffer[])[keys, counts, primaries, secondaries, tertiaries])
         {
-            output.WriteVarUInt(key.Length);
-            foreach (var codePoint in key)
-            {
-                output.WriteVarUInt(codePoint);
-            }
+            output.WriteVarUInt(stream.Length);
+        }
 
-            output.WriteVarUInt(elements.Count);
-            foreach (var element in elements)
-            {
-                output.WriteVarUInt(element.Value);
-            }
+        foreach (var stream in (BinaryBuffer[])[keys, counts, primaries, secondaries, tertiaries])
+        {
+            output.WriteBytes(stream.ToArray());
         }
 
         // The implicit weights of the siniform scripts: FractionalUCA.txt gives the DUCET weights in a comment
@@ -322,6 +388,8 @@ internal static partial class CollationGenerator
 
         return output.ToArray();
     }
+
+    private static long ZigZag(long value) => (value << 1) ^ (value >> 63);
 
     public static string GetUcaVersion(string allKeys)
     {

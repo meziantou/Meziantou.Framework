@@ -31,6 +31,7 @@ namespace Meziantou.Framework.WebPlatform.JavaScript
         protected internal override Meziantou.Framework.WebPlatform.Scripting.EventHandlerCallback CompileEventHandler(Meziantou.Framework.WebPlatform.Scripting.EventHandlerSource source) => throw null;
         protected internal override void CreateRealm(Meziantou.Framework.WebPlatform.Dom.GlobalScope global) { }
         protected internal override Meziantou.Framework.WebPlatform.Scripting.ScriptEngine? CreateWorkerScriptEngine(System.Threading.CancellationToken terminationToken) => throw null;
+        protected internal override void DestroyRealm(Meziantou.Framework.WebPlatform.Dom.GlobalScope global) { }
         public void Dispose() { }
         protected virtual void Dispose(bool disposing) { }
         protected internal override System.IDisposable EnterNestedMicrotaskQueue() => throw null;

@@ -1,10 +1,14 @@
 using System.Text.Json;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.DevTools.Protocol;
 
 /// <summary>A command of a client: <c>{ "id": 1, "method": "Domain.command", "params": { ... }, "sessionId": "..." }</c>.</summary>
 internal readonly record struct CdpMessage(long Id, string Method, JsonElement Parameters, string? SessionId)
 {
+    /// <summary>Gets the measure of the command, which ends with its response (see <see cref="CdpConnection.Complete"/>).</summary>
+    internal WebPlatformTelemetry.Measure Telemetry { get; init; }
+
     /// <summary>The code of the messages that are not valid JSON.</summary>
     public const int ParseError = -32700;
 

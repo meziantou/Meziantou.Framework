@@ -100,7 +100,7 @@ public static partial class JavaScriptEngineFuzzTargets
         Exception? jobsException = null;
         try
         {
-            engine.RunJobs();
+            RunJobs(engine);
         }
         catch (JsException exception)
         {
@@ -117,7 +117,7 @@ public static partial class JavaScriptEngineFuzzTargets
             FuzzAssert.True(ReferenceEquals(thrownInJobs, jobsException), $"RunJobs does not throw the {thrownInJobs.GetType().Name} of the debugger: {jobsException?.Message ?? "it returns"}");
 
             // A later RunJobs runs the remaining jobs
-            Run(engine.RunJobs);
+            Run(() => RunJobs(engine));
         }
         else
         {

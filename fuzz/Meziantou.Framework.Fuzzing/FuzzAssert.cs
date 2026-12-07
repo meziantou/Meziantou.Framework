@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.Fuzzing;
 
@@ -15,6 +16,20 @@ public static class FuzzAssert
     {
         if (condition)
             throw new FuzzAssertionException(message);
+    }
+
+    /// <summary>Checks a condition; the interpolated message is only built when the condition is <see langword="false"/>.</summary>
+    public static void True([DoesNotReturnIf(false)] bool condition, [InterpolatedStringHandlerArgument(nameof(condition))] ref FuzzAssertTrueMessageHandler message)
+    {
+        if (!condition)
+            throw new FuzzAssertionException(message.ToStringAndClear());
+    }
+
+    /// <summary>Checks a condition; the interpolated message is only built when the condition is <see langword="true"/>.</summary>
+    public static void False([DoesNotReturnIf(true)] bool condition, [InterpolatedStringHandlerArgument(nameof(condition))] ref FuzzAssertFalseMessageHandler message)
+    {
+        if (condition)
+            throw new FuzzAssertionException(message.ToStringAndClear());
     }
 
     public static void Equal<T>(T expected, T actual, string message)

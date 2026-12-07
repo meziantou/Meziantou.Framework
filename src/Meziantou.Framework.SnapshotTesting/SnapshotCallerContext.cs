@@ -59,7 +59,7 @@ internal sealed partial class SnapshotCallerContext
         var stackWalk = WalkStack(needFileInfo: true);
         _stackWalk = stackWalk;
         if (stackWalk.SourceFilePath is null)
-            throw new SnapshotException("Cannot find the file to update from the call stack. The PDB may be missing.");
+            throw new SnapshotException("Cannot find the source file of the test from the call stack, which is needed to locate its snapshot files. The call stack has no file information: build the test project with debug symbols (DebugType 'portable' or 'embedded') and keep the PDB next to the assembly.");
 
         SourceFilePath = ResolveSourceFilePath(stackWalk.SourceFilePath);
     }
@@ -261,7 +261,7 @@ internal sealed partial class SnapshotCallerContext
             return resolvedSourceFilePath;
         }
 
-        throw new SnapshotException($"Cannot find source file path '{sourceFilePath}'.");
+        throw new SnapshotException($"Cannot find the source file '{sourceFilePath}' on disk, which is needed to locate the snapshot files of the test. The snapshot files are stored next to the source files, so run the tests on a machine where the sources are available. When the build maps the source paths (deterministic build, PathMap), register the mapping with 'Snapshot.RegisterSourceRootMapping'.");
     }
 
     internal static void ClearResolvedSourceFilePaths() => ResolvedSourceFilePaths.Clear();

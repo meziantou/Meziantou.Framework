@@ -496,7 +496,7 @@ like the imported style sheets (`DocumentRequest.Initiator` is null), when the d
   does not define them), `ch` and `ic` the advances of "0" and "水" in the fonts that render them (in the inline axis: the
   advance height in vertical text when the glyph is upright; 0.5em and 1em when no font has the glyph), and `lh` the
   used line height: `line-height: normal` is the ascent plus the descent plus the line gap of the first available font
-  (with the overrides of its `@font-face` rule), each rounded to whole pixels as in Blink (except for the tiny fonts). The `r*` units use the fonts of the root element, the media queries and
+  (with the overrides of its `@font-face` rule), each rounded to whole pixels as in Blink (except for the tiny fonts). The `r*` units use the fonts of the root element (in the font properties and `line-height` of the root element, `rlh` uses the initial values, as `lh` does), the media queries and
   the `sizes` attribute the default font (Tinos, see [Bundled fonts](layout.md#bundled-fonts)). The computed values are
   computed again when a web font is loaded. The container query length units (`cqw`, `cqh`, `cqi`, `cqb`, `cqmin`,
   `cqmax`) use the size of the nearest eligible size container when it is known (see [Container queries](#container-queries)),
@@ -987,7 +987,9 @@ rejected, even when it starts with a font signature. The request URL modifiers o
 [Request URL modifiers](#request-url-modifiers)). The `local()` sources are the bundled fonts (see
 [Bundled fonts](layout.md#bundled-fonts)), matched by their full name or PostScript name (e.g. `local(Ahem)`,
 `local("Tinos Bold")`), else the fonts installed by the host, and the fonts installed on the machine when
-`BrowsingContextOptions.UseSystemFonts` is set (see [System fonts](layout.md#system-fonts)). A font face created from binary data is
+`BrowsingContextOptions.UseSystemFonts` is set (see [System fonts](layout.md#system-fonts)). A `local()` font is used by
+the text at once, while the task that completes the load of its font face is pending (as in the browsers: the text of a family
+whose web font loads falls back to it). A font face created from binary data is
 loaded when its data is a valid font file. The `sizeAdjust` member of the descriptors of the constructor sets the
 `size-adjust` descriptor (the IDL of webref omits it, see `AddFontFaceDescriptorsSizeAdjust` of SpecGen). `FontFace.Variations`
 is the set of the variation axes of the `fvar` table of the font once it is loaded (empty before); `Features` has no member
@@ -1365,7 +1367,7 @@ contents of a replaced element or a form control, and it is not a never-rendered
 - `MouseEvent.pageX`/`pageY` add the scroll position of the window of the event; `offsetX`/`offsetY` are relative to the
   padding edge of the target (the outermost `svg` element for an SVG element), computed while the event is dispatched and kept
   afterwards, rounded except for the pointer events other than `click`, `auxclick` and `contextmenu`; `layerX`/`layerY` are
-  relative to the nearest positioned ancestor. The clicks fired by the user agent (`click()`, the keyboard activation) have
+  relative to the corner of the nearest positioned or transformed ancestor, mapped through the transforms (as in Gecko). The clicks fired by the user agent (`click()`, the keyboard activation) have
   no position (0).
 - `checkVisibility({ contentVisibilityAuto: true })` returns false when an ancestor with `content-visibility: auto` skips its
   contents: it is not relevant to the user (see [content-visibility](layout.md#containment-and-content-visibility): it was
@@ -1463,7 +1465,9 @@ contents of a replaced element or a form control, and it is not a never-rendered
   not when the element is entirely visible in it, to the nearest edge when it is partially visible, centered when it is
   hidden), the fragment navigations scroll the target into view (the target of a same-origin frame also scrolls its parent
   document to the frame: the frame document is laid out by the next rendering update), and the history traversals restore
-  the scroll position of the viewport (`history.scrollRestoration`).
+  the scroll position of the viewport (`history.scrollRestoration`). A reload, or a traversal that loads the document again,
+  does not scroll to the fragment once the document is parsed: as in the browsers, the viewport is restored to the scroll
+  position the document had before (`auto`), or stays at the top (`manual`); `:target` still matches the target.
 - The scroll snap containers (`scroll-snap-type`, see [Scroll snapping](layout.md#scroll-snapping-csslayoutscrollingsnapcontainercs-snapselectionstrategycs-layoutenginescrollsnapcs))
   snap the programmatic scrolls: `scrollTo()`, `scroll()`, `scrollLeft`/`scrollTop` and `scrollIntoView()` (with the focus and
   the fragment navigations) to the closest snap position, `scrollBy()` to the snap position ahead in its direction

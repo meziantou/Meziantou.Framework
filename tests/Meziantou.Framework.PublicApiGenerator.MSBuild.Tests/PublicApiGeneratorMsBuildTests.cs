@@ -89,6 +89,78 @@ public sealed class PublicApiGeneratorMsBuildTests(PublicApiGeneratorMsBuildPack
             """, content.ReplaceLineEndings("\n"), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("LF", "\n")]
+    [InlineData("crlf", "\r\n")]
+    public async Task GenerateOnBuild_MultiTarget_NewLine(string value, string expectedNewLine)
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        var projectDirectory = temporaryDirectory.CreateDirectory("new-line");
+        CreateGlobalJson(projectDirectory, fixture.DotnetSdkVersion);
+        CreateNuGetConfig(projectDirectory, fixture.PackagesDirectory);
+
+        temporaryDirectory.CreateTextFile("new-line/Sample.csproj", $$"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+                <PublicApiGeneratorOutputPath>PublicApi/PublicApi.g.cs</PublicApiGeneratorOutputPath>
+                <PublicApiGeneratorNewLine>{{value}}</PublicApiGeneratorNewLine>
+              </PropertyGroup>
+
+              <ItemGroup>
+                <PackageReference Include="Meziantou.Framework.PublicApiGenerator.MSBuild" Version="{{fixture.PackageVersion}}" PrivateAssets="all" />
+              </ItemGroup>
+            </Project>
+            """);
+        temporaryDirectory.CreateTextFile("new-line/Sample.cs", """
+            public class Sample
+            {
+            #if NET10_0
+                public void A() { }
+            #endif
+            }
+            """);
+
+        await RunDotNetCommand(projectDirectory, ["restore", "--disable-build-servers"], expectedExitCode: 0);
+        await RunDotNetCommand(projectDirectory, ["build", "--no-restore", "--disable-build-servers", "-nologo"], expectedExitCode: 0);
+
+        var content = await File.ReadAllTextAsync(projectDirectory / "PublicApi" / "PublicApi.g.cs", XunitCancellationToken);
+        Assert.Equal(content.ReplaceLineEndings(expectedNewLine), content);
+        Assert.Contains("public class Sample" + expectedNewLine, content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GenerateOnBuild_InvalidNewLine()
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        var projectDirectory = temporaryDirectory.CreateDirectory("invalid-new-line");
+        CreateGlobalJson(projectDirectory, fixture.DotnetSdkVersion);
+        CreateNuGetConfig(projectDirectory, fixture.PackagesDirectory);
+
+        temporaryDirectory.CreateTextFile("invalid-new-line/Sample.csproj", $$"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <PublicApiGeneratorOutputPath>PublicApi/PublicApi.g.cs</PublicApiGeneratorOutputPath>
+                <PublicApiGeneratorNewLine>LS</PublicApiGeneratorNewLine>
+              </PropertyGroup>
+
+              <ItemGroup>
+                <PackageReference Include="Meziantou.Framework.PublicApiGenerator.MSBuild" Version="{{fixture.PackageVersion}}" PrivateAssets="all" />
+              </ItemGroup>
+            </Project>
+            """);
+        temporaryDirectory.CreateTextFile("invalid-new-line/Sample.cs", """
+            public class Sample
+            {
+            }
+            """);
+
+        await RunDotNetCommand(projectDirectory, ["restore", "--disable-build-servers"], expectedExitCode: 0);
+        var buildResult = await RunDotNetCommand(projectDirectory, ["build", "--no-restore", "--disable-build-servers", "-nologo"], expectedExitCode: 1);
+        Assert.Contains("Invalid new line 'LS'", string.Join('\n', buildResult.Output), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task GenerateOnBuild_SingleTarget_IncludeAllAttributes()
     {

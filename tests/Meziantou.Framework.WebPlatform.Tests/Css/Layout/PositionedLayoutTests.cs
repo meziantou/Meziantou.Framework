@@ -689,4 +689,163 @@ public sealed class PositionedLayoutTests : IDisposable
         Assert.Equal(new PhysicalRect(30, 0, 20, 20), GetRect(document, "a"));
         Assert.Equal(new PhysicalRect(0, 110, 20, 20), GetRect(document, "b"));
     }
+
+    [Fact]
+    public void WrapFlow_Both_SplitsTheLinesAroundTheExclusion()
+    {
+        // https://drafts.csswg.org/css-exclusions/#wrap-flow-property: the lines next to the exclusion area have a segment on
+        // each side of it; the content that does not fit in the first segment continues in the second one
+        var document = Parse("""
+            <div style='position: relative; width: 200px'>
+            <div style='position: absolute; wrap-flow: both; left: 60px; top: 0; width: 40px; height: 20px'></div>
+            <span id=a>XXX</span> <span id=b>XXX</span> <span id=c>XXXXXX</span> <span id=d>XXXXXXX</span> <span id=e>XX</span>
+            </div>
+            """);
+        Assert.Equal(new PhysicalRect(0, 0, 30, 10), GetRect(document, "a"));
+        Assert.Equal(new PhysicalRect(100, 0, 30, 10), GetRect(document, "b"));
+        Assert.Equal(new PhysicalRect(140, 0, 60, 10), GetRect(document, "c"));
+
+        // (a word wider than the first segment is laid out in the next one)
+        Assert.Equal(new PhysicalRect(100, 10, 70, 10), GetRect(document, "d"));
+        Assert.Equal(new PhysicalRect(180, 10, 20, 10), GetRect(document, "e"));
+    }
+
+    [Theory]
+    [InlineData("start", "ltr", 0)]
+    [InlineData("end", "ltr", 100)]
+    [InlineData("start", "rtl", 160)]
+    [InlineData("end", "rtl", 20)]
+    [InlineData("minimum", "ltr", 0)]
+    [InlineData("maximum", "ltr", 100)]
+    [InlineData("minimum", "rtl", 20)]
+    [InlineData("maximum", "rtl", 160)]
+    public void WrapFlow_ContentFlowsOnOneSide(string wrapFlow, string direction, double expected)
+    {
+        // The exclusion area leaves 60px before it and 100px after it: minimum and maximum choose the side with the least and
+        // the most space
+        var document = Parse($"""
+            <div dir={direction} style='position: relative; width: 200px'>
+            <div style='position: absolute; wrap-flow: {wrapFlow}; left: 60px; top: 0; width: 40px; height: 10px'></div>
+            <span id=a>XXXX</span>
+            </div>
+            """);
+        Assert.Equal(new PhysicalRect(expected, 0, 40, 10), GetRect(document, "a"));
+    }
+
+    [Fact]
+    public void WrapFlow_Clear_MovesTheLinesBelowTheExclusion()
+    {
+        var document = Parse("""
+            <div style='position: relative; width: 200px'>
+            <div style='position: absolute; wrap-flow: clear; left: 60px; top: 10px; width: 40px; height: 25px'></div>
+            <span id=a>XX</span><br><span id=b>XX</span>
+            </div>
+            """);
+        Assert.Equal(0, GetRect(document, "a").Y);
+        Assert.Equal(new PhysicalRect(0, 35, 20, 10), GetRect(document, "b"));
+    }
+
+    [Fact]
+    public void WrapFlow_Auto_IsNotAnExclusion()
+    {
+        var document = Parse("""
+            <div style='position: relative; width: 200px'>
+            <div style='position: absolute; left: 0; top: 0; width: 40px; height: 20px'></div>
+            <span id=a>XX</span>
+            </div>
+            """);
+        Assert.Equal(new PhysicalRect(0, 0, 20, 10), GetRect(document, "a"));
+    }
+
+    [Fact]
+    public void WrapFlow_InitialContainingBlock_AppliesToTheDocument()
+    {
+        // The exclusion box is not in the containing block of the content: its containing block is the initial containing block,
+        // whose wrapping context the content inherits
+        var document = Parse("""
+            <div style='margin-top: 5px; width: 200px'><span id=a>XX</span></div>
+            <div><div style='position: absolute; wrap-flow: end; left: 0; top: 0; width: 50px; height: 20px'></div></div>
+            """);
+        Assert.Equal(new PhysicalRect(50, 5, 20, 10), GetRect(document, "a"));
+    }
+
+    [Fact]
+    public void WrapFlow_OnlyAppliesToTheDescendantsOfTheContainingBlock()
+    {
+        // The exclusion area overflows its containing block: the content after the containing block does not wrap around it
+        var document = Parse("""
+            <div style='position: relative; height: 10px'><div style='position: absolute; wrap-flow: end; left: 0; top: 0; width: 50px; height: 100px'></div></div>
+            <span id=a>XX</span>
+            """);
+        Assert.Equal(new PhysicalRect(0, 10, 20, 10), GetRect(document, "a"));
+    }
+
+    [Fact]
+    public void WrapThrough_None_DoesNotInheritTheWrappingContext()
+    {
+        var document = Parse("""
+            <div style='position: relative; width: 200px'>
+            <div style='position: absolute; wrap-flow: end; left: 0; top: 0; width: 50px; height: 100px'></div>
+            <div><span id=a>XX</span></div>
+            <div style='wrap-through: none'><div><span id=b>XX</span></div></div>
+            </div>
+            """);
+        Assert.Equal(new PhysicalRect(50, 0, 20, 10), GetRect(document, "a"));
+        Assert.Equal(new PhysicalRect(0, 10, 20, 10), GetRect(document, "b"));
+    }
+
+    [Fact]
+    public void WrapFlow_ChangeOfTheExclusionBox_LaysTheContentOutAgain()
+    {
+        var document = Parse("""
+            <div style='position: relative; width: 200px'>
+            <div id=e style='position: absolute; wrap-flow: end; left: 0; top: 0; width: 50px; height: 10px'></div>
+            <span id=a>XX</span>
+            </div>
+            """);
+        Assert.Equal(50, GetRect(document, "a").X);
+
+        var exclusion = document.GetElementById("e")!;
+        exclusion.SetAttribute("style", "position: absolute; wrap-flow: end; left: 0; top: 0; width: 80px; height: 10px");
+        Assert.Equal(80, GetRect(document, "a").X);
+
+        exclusion.SetAttribute("style", "position: absolute; left: 0; top: 0; width: 80px; height: 10px");
+        Assert.Equal(0, GetRect(document, "a").X);
+
+        exclusion.SetAttribute("style", "position: absolute; wrap-flow: end; left: 0; top: 0; width: 30px; height: 10px");
+        Assert.Equal(30, GetRect(document, "a").X);
+
+        exclusion.SetAttribute("style", "wrap-flow: end; width: 30px; height: 10px");
+        Assert.Equal(new PhysicalRect(0, 10, 20, 10), GetRect(document, "a"));
+    }
+
+    [Fact]
+    public void Documentation_WrapFlow()
+    {
+        #region WebPlatform_WrapFlow
+        using var context = new BrowsingContext(new BrowsingContextOptions
+        {
+            Viewport = new ViewportOptions { Width = 800, Height = 600 },
+        });
+
+        // The text of the article wraps around the absolutely positioned figure, on both of its sides
+        var document = context.Navigate("https://example.com/", _ => """
+            <!DOCTYPE html>
+            <style>
+              body { margin: 0; font: 10px/1 Ahem }
+              article { position: relative; width: 300px }
+              figure { position: absolute; wrap-flow: both; left: 100px; top: 0; width: 100px; height: 30px; margin: 0 }
+            </style>
+            <article>
+              <figure></figure>
+              <span id="before">XXXXXXX</span> <span id="after">XXXXX</span>
+            </article>
+            """);
+
+        var before = document.GetElementById("before")!.GetBoundingClientRect();
+        var after = document.GetElementById("after")!.GetBoundingClientRect();
+        Assert.Equal((0, 0), (before.X, before.Y));
+        Assert.Equal((200, 0), (after.X, after.Y));
+        #endregion
+    }
 }

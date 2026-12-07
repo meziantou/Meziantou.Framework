@@ -292,7 +292,14 @@ internal static class PositionedLayout
     {
         var own = builder.TakeOutOfFlowCandidates();
         if (own is null && !fragment.HasPendingOutOfFlowDescendants)
+        {
+            if (box.WrapExclusions is not null)
+            {
+                WrappingContext.Update(context, box, fragment, candidates: null, fragments: null);
+            }
+
             return;
+        }
 
         // The candidates in tree order: the ones of the formatting context precede the child they were added before
         var candidates = new List<OutOfFlowCandidate>();
@@ -410,6 +417,9 @@ internal static class PositionedLayout
         }
 
         fragment.PendingOutOfFlow = pending;
+
+        // https://drafts.csswg.org/css-exclusions/#wrapping-context: the exclusion areas of the boxes whose containing block is the box
+        WrappingContext.Update(context, box, fragment, candidates, fragments);
     }
 
     /// <summary>

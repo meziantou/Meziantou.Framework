@@ -629,6 +629,10 @@ internal static class PngFilters
         return Vector128.Shuffle(value, Vector128<byte>.Indices - Vector128.Create(count));
     }
 
+    // The scanline loops below read the row and the previous row without bounds checks
+    [DoesNotReturn]
+    private static void ThrowRowMismatch() => throw new InvalidOperationException("The previous row does not match the row.");
+
     /// <summary>
     /// Reconstructs a Paeth scanline of 1- or 2-byte pixels: each byte depends on the byte just reconstructed, so the loop is
     /// scalar, without bounds checks, and the predictor is chosen without branches (random data defeats the predictor of
@@ -637,7 +641,9 @@ internal static class PngFilters
     /// <returns>The number of bytes reconstructed (the whole row).</returns>
     private static int UnfilterPaethBytes(Span<byte> row, ReadOnlySpan<byte> previous, int bytesPerPixel)
     {
-        Debug.Assert(bytesPerPixel is 1 or 2 && row.Length >= bytesPerPixel && previous.Length == row.Length);
+        if (bytesPerPixel is not (1 or 2) || row.Length < bytesPerPixel || previous.Length != row.Length)
+            ThrowRowMismatch();
+
         ref var current = ref unsafe(MemoryMarshal.GetReference(row));
         ref var above = ref unsafe(MemoryMarshal.GetReference(previous));
         var length = (nint)row.Length;
@@ -687,8 +693,9 @@ internal static class PngFilters
         where TSize : struct, IPixelSize
     {
         // Unfilter only calls this method for rows of at least one vector: "last" would wrap for a shorter row
-        Debug.Assert(row.Length >= Vector128<byte>.Count);
-        Debug.Assert(previous.Length >= row.Length);
+        if (row.Length < Vector128<byte>.Count || previous.Length < row.Length)
+            ThrowRowMismatch();
+
         ref var current = ref unsafe(MemoryMarshal.GetReference(row));
         ref var above = ref unsafe(MemoryMarshal.GetReference(previous));
         var step = (nuint)TSize.Value;
@@ -748,7 +755,8 @@ internal static class PngFilters
     private static int UnfilterPaethPixels<TSize>(Span<byte> row, ReadOnlySpan<byte> previous)
         where TSize : struct, IPixelSize
     {
-        Debug.Assert(previous.Length >= row.Length);
+        if (previous.Length < row.Length)
+            ThrowRowMismatch();
 
         // Two vectors at least: the last block of a piece, aligned on its end, never starts before the first pixel
         if (row.Length < 2 * Vector128<byte>.Count)

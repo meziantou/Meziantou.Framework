@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using Meziantou.Framework.WebPlatform.DevTools.Browser;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.DevTools.Protocol;
 
@@ -156,7 +157,13 @@ internal sealed class CdpConnection : IDisposable
             return;
         }
 
-        var task = DispatchAsync(session, message);
+        message = message with { Telemetry = WebPlatformTelemetry.StartDevToolsCommand(message.Method, isSessionCommand: message.SessionId is not null) };
+        Task task;
+        using (WebPlatformTelemetry.EnterActivity(message.Telemetry.Activity))
+        {
+            task = DispatchAsync(session, message);
+        }
+
         lock (_pendingCommands)
         {
             _pendingCommands.RemoveAll(t => t.IsCompleted);
@@ -171,10 +178,15 @@ internal sealed class CdpConnection : IDisposable
     }
 
     /// <summary>Sends the response of a command: its result, or the error of its exception.</summary>
-    public void Complete(CdpMessage message, JsonObject? result) => SendResponse(message.Id, message.SessionId, result);
+    public void Complete(CdpMessage message, JsonObject? result)
+    {
+        WebPlatformTelemetry.StopDevToolsCommand(message.Telemetry, message.Method, methodExists: true, exception: null);
+        SendResponse(message.Id, message.SessionId, result);
+    }
 
     public void Fail(CdpMessage message, Exception exception)
     {
+        WebPlatformTelemetry.StopDevToolsCommand(message.Telemetry, message.Method, methodExists: exception is not ProtocolException { Code: ProtocolException.MethodNotFound }, exception);
         switch (exception)
         {
             case ProtocolException protocolException:

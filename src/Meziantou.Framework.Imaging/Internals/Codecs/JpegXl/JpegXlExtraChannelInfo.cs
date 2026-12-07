@@ -59,7 +59,13 @@ internal sealed class JpegXlExtraChannelInfo
         }
 
         var cfaChannel = type == TypeCfa ? reader.ReadU32(1, 0, 0, 2, 3, 4, 19, 8) : 1;
-        if (type is (> TypeThermal and < TypeNonOptional) or TypeNonOptional or > TypeOptional)
+
+        // The type 15 (kUnknown in libjxl) is a channel that a decoder must understand to show the image, and whose meaning
+        // the file does not say: it is valid, but no decoder can use it
+        if (type == TypeNonOptional)
+            throw JpegXlFormat.Unsupported("The JPEG XL image has an extra channel of an unknown kind that must be understood to show it (type 15).", "JPEG XL non-optional extra channel");
+
+        if (type is (> TypeThermal and < TypeNonOptional) or > TypeOptional)
             throw JpegXlFormat.Invalid("an extra channel has a type that this version of the format does not define.");
 
         return new JpegXlExtraChannelInfo

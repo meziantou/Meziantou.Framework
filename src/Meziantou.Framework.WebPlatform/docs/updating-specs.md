@@ -46,9 +46,9 @@ Sources:
   Asian scripts and their break engines are in Meziantou.Framework.Unicode.Dictionaries, which has its own pin of ICU
   (`tools/Meziantou.Framework.Unicode.Dictionaries.Generator/data-versions.json`)
 - `publicsuffix`: the [Public Suffix List](https://publicsuffix.org/list/) (`public_suffix_list.dat`, Mozilla Public
-  License 2.0), for the public suffixes and the registrable domains of the hosts (`Urls/PublicSuffixList.g.cs`). It is
-  also the source of the list of `Meziantou.Framework.Uri` (`tools/Meziantou.Framework.Uri.PublicSuffix.Generator`, whose
-  `--check` CI verifies), so both libraries embed the same version of the list. The `Update public suffix list` workflow
+  License 2.0), for the public suffixes and the registrable domains of the hosts. `tools/Meziantou.Framework.Uri.PublicSuffix.Generator`
+  (whose `--check` CI verifies) generates its rules in `common/PublicSuffixRules.g.cs`, which `Meziantou.Framework.Uri`
+  and `Meziantou.Framework.WebPlatform` both compile, so both libraries embed the same version of the list. The `Update public suffix list` workflow
   updates it weekly and regenerates both libraries; `update-specs.sh` also runs the generator of `Meziantou.Framework.Uri`
 - `fonts`: fallback fonts of the WPT runner for the scripts that have no font in the web-platform-tests (Noto fonts
   of [google/fonts](https://github.com/google/fonts), SIL Open Font License 1.1; see
@@ -99,7 +99,7 @@ Sources:
   - `QuotesGenerator` lists the quotation marks of the locales of the CLDR that differ from the ones of the locale without
     its last subtag (`Css/Layout/BoxTree/LanguageQuotes.g.cs`), for `quotes: auto`.
   - `HyphenationGenerator` compiles the hyphenation patterns of each language into a packed trie, the embedded resources
-    `Unicode/Hyphenation/*.hyph` (Brotli-compressed binary files, compared after decompression by `--check`), with the table of
+    `Unicode/Hyphenation/*.hyph` (binary files, read in place by the library), with the table of
     the dictionaries (`HyphenationDictionary.Dictionaries.g.cs`) and the license notices of the sources (`LICENSES.txt`). See
     [layout.md](layout.md#hyphenation). To add a language, add its files to `sources.json` and to the `Dictionaries` of the
     generator after checking its license, then run `update hyphenation`.

@@ -34,6 +34,16 @@
     <Compile Include="..\..\tools\Meziantou.Framework.Imaging.CorpusGenerator\GlobalUsings.cs" LinkBase="Shared\CorpusGenerator" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!--
+      The AFM files of the 14 standard fonts, which Meziantou.Framework.Fonts embeds in a binary form: FontTests compares the
+      metrics of the library with the metrics of the files
+    -->
+    <EmbeddedResource Include="..\..\src\Meziantou.Framework.Fonts\Afm\StandardFonts\*.afm" LogicalName="StandardFonts/%(Filename)%(Extension)" Link="StandardFonts\%(Filename)%(Extension)" />
+    <!-- The lists of AdobeGlyphList, which FontTests compares with the names the library finds -->
+    <EmbeddedResource Include="..\..\src\Meziantou.Framework.Fonts\Type1\GlyphList\*.txt" LogicalName="GlyphList/%(Filename)%(Extension)" Link="GlyphList\%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- Shared helpers -->
   <Import Project="..\Meziantou.Framework.Imaging.Tests.Shared\Imaging.Tests.Shared.props" />
   <ItemGroup>

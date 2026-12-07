@@ -69,6 +69,9 @@ public static Point WriteAndReadIcon(string inputPath, string iconPath, string c
   than that is read at its own size, and a DIB payload is limited to 256 pixels per side. The encoder rejects a
   representation larger than 256 pixels per side with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException): resize it first.
 - A DIB stores 8-bit samples: [Auto](cref:Meziantou.Framework.Imaging.Formats.IconPayloadFormat.Auto) writes 16-bit pixels as PNG, and [Dib](cref:Meziantou.Framework.Imaging.Formats.IconPayloadFormat.Dib) rejects them instead of reducing them.
+- The reserved byte of a directory entry is ignored, as Windows and browsers do: some writers store 255 there. A file
+  whose first entry has another value than 0 or 255 is not recognized as an icon, because the four bytes that start
+  an icon are too common to identify it alone.
 - Animated images are rejected: an animated cursor is an [ANI](12-Ani.md) file.
 - The file stores no metadata: an ICC profile, EXIF, XMP, a resolution, an orientation or text entries follow
   [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling). PNG payloads are written without metadata.

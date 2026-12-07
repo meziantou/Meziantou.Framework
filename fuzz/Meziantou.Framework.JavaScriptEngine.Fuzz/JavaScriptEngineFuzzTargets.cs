@@ -84,6 +84,7 @@ public static partial class JavaScriptEngineFuzzTargets
         new("javascript-compiled-code", CompiledCode) { Seeds = GetCompiledCodeSeeds, Dictionary = Tokens },
         new("javascript-atomics-waiters", AtomicsWaiters) { Seeds = GetAtomicsWaitersSeeds, Dictionary = [.. Tokens, .. AtomicsWaitersTokens] },
         new("javascript-lazy-intrinsics", LazyIntrinsics) { Seeds = GetLazyIntrinsicsSeeds, Dictionary = [.. Tokens, .. LazyIntrinsicsTokens] },
+        new("javascript-cldr-strings", CldrStrings) { Seeds = GetCldrStringSeeds, Dictionary = CldrStringTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
     private static void Parse(ReadOnlySpan<byte> data)
@@ -214,7 +215,7 @@ public static partial class JavaScriptEngineFuzzTargets
             outcome = new ScriptOutcome(ScriptOutcomeKind.Terminated, exception.Reason.ToString(), Location: null);
         }
 
-        Run(engine.RunJobs);
+        Run(() => RunJobs(engine));
         return outcome;
     }
 
@@ -251,7 +252,7 @@ public static partial class JavaScriptEngineFuzzTargets
         {
             var module = realm.ParseModule(code, "main.js");
             module.LoadRequestedModules();
-            engine.RunJobs();
+            RunJobs(engine);
 
             // A module whose graph failed to load stays New: linking it is a misuse of the API
             if (module.Status is not JsModuleStatus.Unlinked)
@@ -259,10 +260,10 @@ public static partial class JavaScriptEngineFuzzTargets
 
             module.Link();
             module.Evaluate();
-            engine.RunJobs();
+            RunJobs(engine);
             CheckNamespaceKeys(engine, module.GetNamespace());
         });
-        Run(engine.RunJobs);
+        Run(() => RunJobs(engine));
     }
 
     // The string keys of a namespace object are its export names, in code unit order and without duplicates. A new realm
@@ -534,6 +535,15 @@ public static partial class JavaScriptEngineFuzzTargets
         options.TimeProvider = timeProvider ?? TimeProvider.System;
         options.Debugger = debugger;
         return new JsEngine(options);
+    }
+
+    // The limits of the options apply to each job, not to the drain: jobs that enqueue jobs, such as an await in an endless
+    // loop (do -await 0; while (1) in a module), keep RunJobs running forever. The execution scope makes the drain one
+    // entry, which the limits of the options bound as a whole (fuzz regression)
+    private static void RunJobs(JsEngine engine)
+    {
+        using var scope = engine.EnterExecutionScope();
+        engine.RunJobs();
     }
 
     private static void Run(Action action)

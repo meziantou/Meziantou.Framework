@@ -302,9 +302,9 @@ internal static class MouseEventGeometry
     }
 
     /// <summary>
-    /// Returns the coordinate of the pointer relative to the border box of the nearest positioned inclusive ancestor of the
-    /// target of an event (https://w3c.github.io/uievents/#dom-mouseevent-layerx), in the coordinates of the page, or null when
-    /// there is no such ancestor.
+    /// Returns the coordinate of the pointer relative to the border box of the nearest positioned or transformed inclusive
+    /// ancestor of the target of an event (https://w3c.github.io/uievents/#dom-mouseevent-layerx): the distance from the corner
+    /// of the transformed box in the viewport, or null when there is no such ancestor.
     /// </summary>
     public static (double X, double Y)? GetLayerPosition(MouseEvent @event, Node target)
     {
@@ -313,11 +313,15 @@ internal static class MouseEventGeometry
             if (node is not Element element || CssomViewGeometry.GetLayoutEngine(element) is not { } engine)
                 continue;
 
-            if (!CssomViewHelpers.GetStyle(element).Layout.IsPositioned || CssomViewGeometry.GetFirstBox(engine, element) is not { } fragment)
+            var layout = CssomViewHelpers.GetStyle(element).Layout;
+            if (!(layout.IsPositioned || layout.HasTransform) || CssomViewGeometry.GetFirstBox(engine, element) is null)
                 continue;
 
-            var position = fragment.GetOffsetInRoot();
-            return (@event.PageX - position.X, @event.PageY - position.Y);
+            // The corner of the border box, mapped through the transforms of the element and of its ancestors (as in Gecko)
+            if (CssomViewGeometry.GetClientQuads(element) is not [var quad, ..])
+                continue;
+
+            return (@event.ClientX - quad.P1.X, @event.ClientY - quad.P1.Y);
         }
 
         return null;

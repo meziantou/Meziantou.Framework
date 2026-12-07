@@ -33,6 +33,12 @@ public sealed class InnerTextTests : IDisposable
     [InlineData("<div id=target><details open>b</details></div>", "b")]
     public void InnerText_RenderedText(string html, string expected) => Assert.Equal(expected, GetInnerText(html));
 
+    [Theory]
+    [InlineData("<div id=target style='width:0'>abc def</div>", "ABC def")]
+    [InlineData("<div id=target style='width:0'>abc <b>def</b></div>", "ABC def")]
+    [InlineData("<div id=target>abc <b>def</b> ghi</div>", "ABC DEF GHI")]
+    public void InnerText_FirstLine_UsesTheLineBreaksOfTheLayout(string html, string expected) => Assert.Equal(expected, GetInnerText("<style>#target::first-line { text-transform: uppercase }</style>" + html));
+
     [Fact]
     public void InnerText_NotRendered_ReturnsTextContent()
     {

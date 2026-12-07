@@ -214,7 +214,10 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-container-timing-region", ContainerTimingRegions) { Seeds = GetContainerTimingRegionSeeds },
         new("webplatform-token-list", data => TokenListMutations(FuzzText.Decode(data.Length > TokenListMaxLength ? data[..TokenListMaxLength] : data))) { Seeds = GetTokenListSeeds, Dictionary = TokenListTokens },
         new("webplatform-math-layout", MathLayout) { Seeds = GetMathLayoutSeeds, Dictionary = MathLayoutTokens },
+        new("webplatform-exclusions", Exclusions) { Seeds = GetExclusionsSeeds, Dictionary = ExclusionsTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("webplatform-first-line-inner-text", FirstLineInnerText) { Seeds = GetFirstLineInnerTextSeeds, Dictionary = FirstLineInnerTextTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("webplatform-hyphenation", Hyphenation) { Seeds = GetHyphenationSeeds, Dictionary = HyphenationTokens },
+        new("webplatform-hyphenation-dictionary", HyphenationDictionaryData) { Seeds = GetHyphenationDictionarySeeds, Dictionary = HyphenationDictionaryTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("webplatform-paged-inline-size", PagedInlineSize) { Seeds = GetPagedInlineSizeSeeds, Dictionary = PagedInlineSizeTokens },
         new("webplatform-paged-inline-size-rows", PagedInlineSizeRows) { Seeds = GetPagedInlineSizeRowSeeds, Dictionary = PagedInlineSizeTokens },
         new("webplatform-paged-inline-size-sliced", PagedInlineSizeSliced) { Seeds = GetPagedInlineSizeSlicedSeeds, Dictionary = PagedInlineSizeTokens },
@@ -356,7 +359,11 @@ public static partial class WebPlatformFuzzTargets
         // insertion steps and post-connection steps clone the option selected at that time into it, and the parser then
         // appends its serialized children (the previous clone) after the new clone, so each round trip adds a copy
         // (https://html.spec.whatwg.org/multipage/form-elements.html#the-selectedcontent-element; the content model of
-        // selectedcontent is nothing, so such a document is not conforming).
+        // selectedcontent is nothing, so such a document is not conforming). And the selectedcontent element of a select whose
+        // clones contain a button, select or input element (e.g. an option that contains a button, cloned into a
+        // selectedcontent in a button): the start tag of the clone closes the button or the select that contains the
+        // selectedcontent, so the rest of the clones are parsed as options and selectedcontent elements of the select, each of
+        // them cloned again by the next round trip. The markup grows exponentially (fuzz regression).
         var markup = document.ToHtml();
         if (!markup.Contains("<plaintext", StringComparison.OrdinalIgnoreCase) && PrepareHtmlRoundTrips(document))
         {
@@ -461,7 +468,8 @@ public static partial class WebPlatformFuzzTargets
 
         // Removes the leading line feeds of the pre, listing and textarea elements, and returns false when a script
         // element has a text that its end tag does not end, or when an enabled selectedcontent element of a select without the
-        // multiple attribute follows an option of the select. The tree is walked without recursion: it can be deep.
+        // multiple attribute follows an option of the select, or when the clones of an enabled selectedcontent element contain
+        // an element whose start tag closes it. The tree is walked without recursion: it can be deep.
         static bool PrepareHtmlRoundTrips(Document document)
         {
             var nodes = new Stack<Node>();
@@ -483,6 +491,9 @@ public static partial class WebPlatformFuzzTargets
                                 return false;
 
                             break;
+
+                        case "selectedcontent" when element is HtmlSelectedContentElement { Disabled: false, IsConnected: true } && element.Closest("select") is not null && ContainsTagClosingSelectedContent(element):
+                            return false;
 
                         case "selectedcontent" when element is HtmlSelectedContentElement { Disabled: false, IsConnected: true } && element.Closest("select") is HtmlSelectElement { IsMultiple: false } select:
                             foreach (var option in select.GetListOfOptions())
@@ -508,6 +519,10 @@ public static partial class WebPlatformFuzzTargets
 
             return true;
         }
+
+        // The start tag of a button closes the button that contains the selectedcontent element, and the start tags of a select
+        // and of an input close the select (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody)
+        static bool ContainsTagClosingSelectedContent(Element selectedContent) => selectedContent.QuerySelector("button, select, input") is not null;
     }
 
     // The document into which the HTML streaming target streams its input: markers in the head and in the body (for the

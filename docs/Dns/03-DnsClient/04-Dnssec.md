@@ -108,6 +108,9 @@ A [Secure](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Se
 - The CNAME a server synthesizes from a DNAME has no signature (RFC 6672). It is accepted when it points to the name the
   validated DNAME gives, and validated with its own signature otherwise. When the server omits it, the chain goes on to
   the name the DNAME gives.
+- The chain follows at most 16 CNAME and DNAME redirections: a longer chain is [Bogus](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationStatus.Bogus), with the issue
+  [InvalidData](cref:Meziantou.Framework.DnsClient.Response.DnssecValidationIssueCode.InvalidData). A DNAME is not followed when the name it gives is longer than 255 bytes (RFC 6672
+  section 2.2).
 - An answer synthesized from a wildcard comes with the proof that the queried name does not exist, and that no name
   exists between it and the wildcard of the signature: the signature of `*.example.com` does not answer
   `x.a.example.com` when `a.example.com` exists (RFC 4035 section 5.3.4, RFC 5155 section 8.8).

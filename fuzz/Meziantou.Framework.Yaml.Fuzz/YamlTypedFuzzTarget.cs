@@ -117,6 +117,21 @@ internal static class YamlTypedFuzzTarget
             reloaded.Bag = new ConcurrentBag<int>(bag);
         }
 
+        // The enumeration order of a frozen collection of strings depends on the order of their addition, so a round
+        // trip can reorder its items: compare the contents, then write both values in the same order
+        if (reloaded is not null)
+        {
+            if (reloaded.FrozenSet is { } frozenSet && reflection.Value.FrozenSet is { } originalSet && frozenSet.SetEquals(originalSet))
+            {
+                reloaded.FrozenSet = originalSet;
+            }
+
+            if (reloaded.FrozenDictionary is { } frozenDictionary && reflection.Value.FrozenDictionary is { } originalDictionary && HasSameEntries(frozenDictionary, originalDictionary))
+            {
+                reloaded.FrozenDictionary = originalDictionary;
+            }
+        }
+
         FuzzAssert.Equal(written, Write(reloaded, options), "The written values do not read back to the same values");
     }
 
@@ -181,6 +196,24 @@ internal static class YamlTypedFuzzTarget
     }
 
     private static string FormatPosition(YamlException exception) => FormattableString.Invariant($"{exception.Start.Index}:{exception.Start.Line}:{exception.Start.Column}-{exception.End.Index}:{exception.End.Line}:{exception.End.Column}");
+
+    private static bool HasSameEntries(FrozenDictionary<string, int> left, FrozenDictionary<string, int> right)
+    {
+        if (left.Count != right.Count)
+        {
+            return false;
+        }
+
+        foreach (var (key, value) in left)
+        {
+            if (!right.TryGetValue(key, out var otherValue) || otherValue != value)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     private static string? Write(TypedPayload? value, YamlSerializerOptions options) => value is null ? null : YamlSerializer.Serialize(value, options);
 

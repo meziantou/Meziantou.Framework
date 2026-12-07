@@ -1,6 +1,6 @@
 ---
 title: Redaction
-description: Remove text, graphics, image pixels, annotations and form values from areas of a page, so that they cannot be read back from the saved file.
+description: Remove text, graphics, image pixels, annotations and form values from areas of a page, or every occurrence of a text in a document, so that they cannot be read back from the saved file.
 ---
 
 Drawing a black rectangle over a text hides it on the screen, but the text is still in the file: it can be selected,
@@ -27,6 +27,46 @@ Assert.Equal("Name:", redacted.Pages[0].ExtractText().Trim());
 
 The areas are rectangles in the default user space of the page: points (1/72 inch) from the lower-left corner of the
 media box, the coordinates of [ExtractTextLayout](cref:Meziantou.Framework.Pdf.PdfPage.ExtractTextLayout) and of [GetImages](cref:Meziantou.Framework.Pdf.PdfPage.GetImages).
+
+## Redact text
+
+[PdfDocument.RedactText](cref:Meziantou.Framework.Pdf.PdfDocument.RedactText) and [PdfPage.RedactText](cref:Meziantou.Framework.Pdf.PdfPage.RedactText) find a string or a regular expression in the text
+([Search a document](../05-ReadingAndModifying/03-ExtractingText.md#search-a-document)) and redact the glyphs of each match:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfPageTests.cs;region=Pdf_RedactText;format=md-fenced-code-block;dedent=true -->
+```csharp
+// Removes every occurrence of the name from the pages, whatever its case
+var result = document.RedactText("John Smith", new PdfTextSearchOptions { IgnoreCase = true });
+var redacted = PdfDocument.Open(document.ToByteArray());
+
+Assert.Equal(2, result.MatchCount);
+Assert.Equal("Contact: , project lead", redacted.Pages[0].ExtractText());
+```
+<!-- endref -->
+
+To redact a part of the matches, such as a group of a regular expression, give the matches to redact to
+[RedactText](cref:Meziantou.Framework.Pdf.PdfDocument.RedactText):
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfPageTests.cs;region=Pdf_RedactTextGroup;format=md-fenced-code-block;dedent=true -->
+```csharp
+// Removes the numbers and keeps the labels: the redaction takes the groups of the matches
+var pattern = new Regex(@"(?:Phone|Fax): (?<number>[0-9-]+)", RegexOptions.None, TimeSpan.FromSeconds(1));
+var numbers = document.FindText(pattern).Select(match => match.GetGroup("number")!).ToList();
+document.RedactText(numbers);
+```
+<!-- endref -->
+
+- The areas are the boxes of the parts of the matches on each line, made smaller where they touch the box of another
+  glyph, so that the glyphs around a match stay, the lines above and below included. The areas of text that is neither
+  horizontal nor vertical are the boxes of its glyphs: they are rectangles, so they can reach the glyphs next to the
+  match, which are removed too.
+- A glyph whose outline reaches into an area, such as the overhang of an italic letter, is removed, as is a glyph whose
+  text cannot be extracted. Everything else in the areas is redacted as by [Redact](cref:Meziantou.Framework.Pdf.PdfPage.Redact): paths, image pixels and
+  annotations.
+- The pages of the document are searched and redacted one after the other. When a page throws, the pages before it
+  stay redacted.
+- [PdfTextRedactionResult](cref:Meziantou.Framework.Pdf.PdfTextRedactionResult) gives the matches, and what was removed from each page in
+  [PageResults](cref:Meziantou.Framework.Pdf.PdfTextRedactionResult.PageResults).
 
 ## Redact words found in the text
 
@@ -61,7 +101,8 @@ var applied = document.ApplyRedactions();
   redaction annotations are removed.
 - Each region is painted with the [InteriorColor](cref:Meziantou.Framework.Pdf.PdfRedactAnnotation.InteriorColor) of its annotation, or [FillColor](cref:Meziantou.Framework.Pdf.PdfRedactionOptions.FillColor) when it has none,
   and its [OverlayText](cref:Meziantou.Framework.Pdf.PdfRedactAnnotation.OverlayText) is drawn in it, in Helvetica, black or white on a dark color. The overlay text is content
-  of the page: the text extraction reads it.
+  of the page: the text extraction reads it. A region whose width or height is too large to be a finite number is not
+  painted.
 - The redaction annotations of a file, added by a viewer, are applied the same way.
 
 ## What is removed

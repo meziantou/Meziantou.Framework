@@ -2,7 +2,9 @@
   <!--
     Compresses the EmbeddedResource items that set Compression="Deflate", so that the assembly carries the compressed
     content: a zip archive whose only entry, named "content", is the file compressed with Deflate. The sources stay
-    readable in the repository; common/CompressedResource.cs reads the resources. Deflate, not Brotli or Zstandard,
+    readable in the repository; common/CompressedResource.cs reads the resources, from the local header of the entry
+    without ZipArchive: ZipDirectory writes the sizes of the entry there, not in a data descriptor, because it writes a
+    file it can seek in. Deflate, not Brotli or Zstandard,
     because WebAssembly (browser) only decompresses Deflate. An item must set LogicalName: the compressed file lives in
     the intermediate directory, and the name of the resource must not depend on it.
 

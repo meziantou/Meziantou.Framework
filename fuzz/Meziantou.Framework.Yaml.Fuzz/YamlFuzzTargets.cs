@@ -80,8 +80,7 @@ public static class YamlFuzzTargets
     ];
 
     /// <summary>
-    /// <see cref="Utf8YamlReader"/> reads the same nodes as the scanner-based parser (<see cref="Parser{TBuffer}"/>) from
-    /// every document that parser accepts. Its tokens, indicators and properties cover every byte that is not
+    /// The tokens, indicators and properties of <see cref="Utf8YamlReader"/> cover every byte that is not
     /// whitespace, a line break or a comment. Reading the input in parts gives the same tokens at the same positions,
     /// and <see cref="YamlDocument"/> holds the same nodes. A clone of a node holds the same nodes at the same positions.
     /// The fast paths of the common nodes read the same tokens, and report the same errors, as the general path.
@@ -119,20 +118,11 @@ public static class YamlFuzzTargets
             CheckPositions(document, utf8);
             CheckAliases(document);
         }
-
-        // The parser reads repeated byte order marks differently, see HasRepeatedByteOrderMark
-        var expected = ReadParserNodes(yaml);
-        if (expected.Error is null && !HasRepeatedByteOrderMark(yaml))
-        {
-            FuzzAssert.True(actual.Error is null, $"The reader rejects YAML that the parser accepts: {actual.Error}");
-            FuzzAssert.Equal(expected.Events, actual.Events, "The reader and the parser read different nodes");
-        }
     }
 
     /// <summary>
     /// The writer writes YAML that reads back as the same nodes: the read-only document of the input, written with its
-    /// styles, anchors and tags, gives the same values with the same types, and the scanner-based parser reads the
-    /// output the same way. Every scalar written as a string with the default style reads back as that string.
+    /// styles, anchors and tags, gives the same values with the same types. Every scalar written as a string with the default style reads back as that string.
     /// </summary>
     private static void Utf8Writer(ReadOnlySpan<byte> data)
     {
@@ -153,16 +143,6 @@ public static class YamlFuzzTargets
             using (var written = ParseWriterOutput(output))
             {
                 FuzzAssert.Equal(ReadTypedNodes(source), ReadTypedNodes(written), "The written YAML reads as other nodes");
-            }
-
-            // NEL, LS and PS are line breaks for the parser, like in YAML 1.1: the writer only writes them in the names of
-            // anchors, like the input
-            var text = Encoding.UTF8.GetString(output);
-            if (text.AsSpan().IndexOfAny('\u0085', '\u2028', '\u2029') < 0)
-            {
-                var parserNodes = ReadParserNodes(text);
-                FuzzAssert.True(parserNodes.Error is null, $"The parser rejects the written YAML: {parserNodes.Error}\n{text}");
-                FuzzAssert.Equal(parserNodes.Events, ReadUtf8ReaderNodes(output).Events, "The parser and the reader read the written YAML differently");
             }
 
             // Every scalar as a string, with the style the writer chooses, and comments wherever they can be written
@@ -1038,54 +1018,6 @@ public static class YamlFuzzTargets
         Next,
     }
 
-    // The nodes of the scanner-based parser, in the format of ReadUtf8ReaderNodes
-    private static ParserResult ReadParserNodes(string yaml)
-    {
-        var events = new List<string>();
-        try
-        {
-            var parser = new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml));
-            while (parser.MoveNext())
-            {
-                var current = parser.Current;
-                var properties = current is NodeEvent node ? (node.Anchor is null ? "" : " &" + node.Anchor) + (node.Tag is null ? "" : " !" + node.Tag) : "";
-                switch (current)
-                {
-                    case DocumentStart start:
-                        events.Add(start.IsImplicit ? "+DOC" : "+DOC ---");
-                        break;
-                    case DocumentEnd end:
-                        events.Add(end.IsImplicit ? "-DOC" : "-DOC ...");
-                        break;
-                    case MappingStart mapping:
-                        events.Add("+MAP" + (mapping.Style is YamlStyle.Flow ? " {}" : "") + properties);
-                        break;
-                    case MappingEnd:
-                        events.Add("-MAP");
-                        break;
-                    case SequenceStart sequence:
-                        events.Add("+SEQ" + (sequence.Style is YamlStyle.Flow ? " []" : "") + properties);
-                        break;
-                    case SequenceEnd:
-                        events.Add("-SEQ");
-                        break;
-                    case AnchorAlias alias:
-                        events.Add("=ALI *" + alias.Value);
-                        break;
-                    case Scalar scalar:
-                        events.Add("=VAL" + properties + " " + scalar.Style.ToString() + " " + EscapeValue(scalar.Value));
-                        break;
-                }
-            }
-        }
-        catch (YamlException ex)
-        {
-            return new ParserResult(string.Join('\n', events), ex.Message);
-        }
-
-        return new ParserResult(string.Join('\n', events), Error: null);
-    }
-
     private static ParserResult ReadUtf8ReaderNodes(byte[] utf8)
     {
         var events = new List<string>();
@@ -1203,11 +1135,6 @@ public static class YamlFuzzTargets
     {
         var yaml = FuzzText.Decode(data);
 
-        // The scanner-based parser: a capacity smaller than most tokens exercises the refills of the streaming buffer
-        var scanner = ReadEvents(new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml)));
-        var actual = ReadEvents(new Parser<LookAheadBuffer>(new LookAheadBuffer(new StringReader(yaml), capacity: 12)));
-        FuzzAssert.Equal(scanner, actual, "The string and streaming buffers produce different events");
-
         // Parser.CreateParser reads a StreamReader by blocks, with Utf8YamlReader. A stream that returns a few bytes per
         // read makes it continue in a new buffer at every position. The byte order mark is kept as a character, like the
         // string parser sees it.
@@ -1307,8 +1234,7 @@ public static class YamlFuzzTargets
 
     /// <summary>
     /// A byte order mark is a document prefix, which can repeat (YAML 1.2 §9.2). Utf8YamlReader reads the byte order marks
-    /// that follow each other at the start of a line as prefixes. The scanner-based parser reads an empty document for the
-    /// second one, or rejects it, which the grammar does not do.
+    /// that follow each other at the start of a line as prefixes.
     /// </summary>
     private static bool HasRepeatedByteOrderMark(string yaml)
     {
@@ -1543,6 +1469,41 @@ public static class YamlFuzzTargets
         }
     }
 
+    /// <summary>
+    /// <see cref="YamlSerializerOptions.SourceName"/> only adds the name in front of the message of an error: the type of
+    /// the exception and its position are the same, and the position appears once in the message.
+    /// </summary>
+    private static void CheckSourceName(string yaml, YamlSerializerOptions options)
+    {
+        const string SourceName = "fuzz.yaml";
+        var expected = CaptureException(() => YamlSerializer.Deserialize<object>(yaml, options));
+        var actual = CaptureException(() => YamlSerializer.Deserialize<object>(yaml, options with { SourceName = SourceName }));
+        if (expected is null || actual is null)
+            throw new FuzzAssertionException($"Setting SourceName changes whether the input is valid: {expected?.Message} / {actual?.Message}");
+
+        FuzzAssert.Equal(expected.GetType().FullName, actual.GetType().FullName, "Setting SourceName changes the type of the exception");
+        FuzzAssert.Equal(SourceName, actual.SourceName, "The exception does not report the source name");
+        FuzzAssert.Equal(expected.Start.ToString(), actual.Start.ToString(), "Setting SourceName changes the start of the error");
+        FuzzAssert.Equal(expected.End.ToString(), actual.End.ToString(), "Setting SourceName changes the end of the error");
+        if (expected.Message.StartsWith($"({expected.Start}) - ({expected.End}): ", StringComparison.Ordinal))
+        {
+            FuzzAssert.Equal($"{SourceName}: {expected.Message}", actual.Message, "Setting SourceName changes the message of the error");
+        }
+
+        static YamlException? CaptureException(Action action)
+        {
+            try
+            {
+                action();
+                return null;
+            }
+            catch (YamlException ex)
+            {
+                return ex;
+            }
+        }
+    }
+
     private static void Deserialize(ReadOnlySpan<byte> data)
     {
         var options = CreateSerializerOptions(FuzzInput.ReadByte(ref data), FuzzInput.ReadByte(ref data));
@@ -1592,7 +1553,10 @@ public static class YamlFuzzTargets
         _ = YamlSerializer.TryDeserialize<Dictionary<string, object?>>(yaml, out _, options);
 
         if (fromString.Error is not null)
+        {
+            CheckSourceName(yaml, options);
             return;
+        }
 
         // ReferenceHandling.Preserve writes an anchor on every collection, which AllowAnchors would reject
         string serialized;
@@ -2454,6 +2418,9 @@ public static class YamlFuzzTargets
     [
         ("plain-scalars", "- 0\n- -5\n- +7\n- 007\n- 1234567890123456789\n- 18446744073709551615\n- 1_000\n- _12\n- +_1\n- _x\n- 0x1F\n- .5\n- -.inf\n- true\n- FALSE\n- tru\n- nullx\n- +foo\n- ~x\n- ~\n- Null\n- Infinity\n- 12 monkeys\n- café\n"),
         ("plain-keys", "0: a\n_12: b\ntrue: c\nnullx: d\n+foo: e\n1_000: f\n"),
+        ("syntax-error-unterminated-flow", "name: api\nports: [80, 443"),
+        ("syntax-error-escape-after-batch", string.Concat(Enumerable.Range(0, 200).Select(i => $"key{i}: value{i}\n")) + "a: \"\\q\""),
+        ("semantic-error-version", "%YAML 2.0\n---\na: 1"),
         ("big-integers", "- 18446744073709551616\n- -9223372036854775809\n- 0x10000000000000001\n- -0x10000000000000000\n- 0o2000000000000000000001\n- 0b10000000000000000000000000000000000000000000000000000000000000001\n- 1_8446_7440_7370_9551_617\n- {18446744073709551616: a, 18446744073709551617: b}\n"),
         ("aliases", "base: &x 1\nlist: [*x, *x]\nother: &x 2\nlast: *x\n---\n[&x 3, *x]\n"),
         ("merge-and-duplicate-keys", "a: 1\n<<: {a: 2, b: 3}\nb: 4\n"),

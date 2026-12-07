@@ -59,7 +59,7 @@ internal static class CSharpStringLiteral
         if (formats.HasFlag(CSharpStringFormats.LeftAlignedRaw) || formats.HasFlag(CSharpStringFormats.Raw) || formats.HasFlag(CSharpStringFormats.Verbatim))
             throw new InlineSnapshotException($"The allowed string formats cannot represent the snapshot in a way the snapshot comparer considers equal to the actual value, for instance because of its line endings or whitespace-only lines. Add '{nameof(CSharpStringFormats.Quoted)}' to the allowed string formats.");
 
-        throw new InlineSnapshotException("Allowed C# string format doesn't allow any value. Update the configuration to allow at least one format.");
+        throw new InlineSnapshotException($"'{nameof(InlineSnapshotSettings)}.{nameof(InlineSnapshotSettings.AllowedStringFormats)}' allows no string format, so the snapshot cannot be written in the source code. Allow at least one format, such as '{nameof(CSharpStringFormats)}.{nameof(CSharpStringFormats.Quoted)}'.");
     }
 
     /// <summary>

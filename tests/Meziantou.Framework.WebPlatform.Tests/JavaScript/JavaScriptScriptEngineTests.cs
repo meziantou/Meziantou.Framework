@@ -1397,6 +1397,40 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void Iframes_TheEngineReleasesTheRealmOfARemovedIframe()
+    {
+        var document = Load("""
+            <iframe></iframe>
+            <script>
+              const iframe = document.querySelector('iframe');
+              const createElement = iframe.contentWindow.eval('() => document.createElement("p").localName');
+              iframe.remove();
+              document.title = createElement();
+            </script>
+            """);
+
+        // The functions of the realm still run, but the engine keeps only the realm of the window
+        Assert.Equal("p", document.Title);
+        Assert.Empty(_errors);
+        Assert.Single(_engine.Engine.Realms);
+    }
+
+    [Fact]
+    public void BrowsingContext_TheEngineReleasesTheRealmOfADisposedBrowsingContext()
+    {
+        using var engine = new JavaScriptScriptEngine();
+        for (var i = 0; i < 3; i++)
+        {
+            using var context = new BrowsingContext(new BrowsingContextOptions { ScriptEngine = engine, TimeProvider = _clock });
+            var document = context.Navigate("https://example.com/", _ => "<script>document.title = 'a'</script>");
+            Assert.Equal("a", document.Title);
+            Assert.Single(engine.Engine.Realms);
+        }
+
+        Assert.Empty(engine.Engine.Realms);
+    }
+
+    [Fact]
     public void CallbackInterface_TypeErrorIsCreatedAndReportedInTheRealmOfTheCallback()
     {
         // https://webidl.spec.whatwg.org/#call-a-user-objects-operation: the steps run in the associated realm of the

@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
-using System.IO.Compression;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework;
 
@@ -10,9 +12,9 @@ namespace Meziantou.Framework;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A list is decompressed and loaded on the first call of <see cref="Get"/> for it, so an application only pays for the
-/// lists of the scripts of its texts. In memory, a list takes from about 0.5 MB (Thai) to 3 MB (Chinese and Japanese). An
-/// instance is immutable and can be used by several threads at the same time.
+/// A list is read in place, in the memory where the assembly is loaded: it is not decompressed or copied, so it takes no
+/// memory of its own, and <see cref="Get"/> returns it almost immediately. An instance is immutable and can be used by
+/// several threads at the same time.
 /// </para>
 /// <para>
 /// The lists are the ones of the release of ICU given by <see cref="IcuVersion"/>. They are distributed under the
@@ -23,126 +25,161 @@ namespace Meziantou.Framework;
 public sealed partial class IcuWordDictionary
 {
     /// <summary>The version of the format of the data.</summary>
-    internal const byte FormatVersion = 1;
+    internal const byte FormatVersion = 2;
 
-    /// <summary>The letters are bytes: the offset of the characters from the code point base.</summary>
-    internal const byte ByteLettersFlag = 1;
+    /// <summary>The format of the lists of byte letters: a minimized trie (a DAWG) of variable-size node records.</summary>
+    internal const byte DawgFormat = 1;
+
+    /// <summary>The format of the lists of UTF-16 code units: a trie in breadth-first order, with fixed-size arrays and rank directories.</summary>
+    internal const byte TrieFormat = 2;
 
     /// <summary>The words have a value (the cost of the words of the Chinese and Japanese list).</summary>
-    internal const byte HasValuesFlag = 2;
+    internal const byte HasValuesFlag = 1;
+
+    /// <summary>The size of the header of the data.</summary>
+    internal const int HeaderSize = 24;
+
+    /// <summary>The size of the block of the trie format that describes 64 nodes.</summary>
+    internal const int TrieBlockSize = 24;
+
+    /// <summary>The flag of the header of a branch record of the DAWG format whose node ends a word.</summary>
+    internal const int DawgFinalFlag = 1;
+
+    /// <summary>The position of the encoding of the child offsets in the header of a branch record of the DAWG format.</summary>
+    internal const int DawgOffsetsShift = 1;
+
+    /// <summary>The encoding of the child offsets of a branch record of the DAWG format whose only child is the record that follows it: no offsets.</summary>
+    internal const int DawgNextChildOffsets = 0;
+
+    /// <summary>The encoding of the child offsets of a branch record of the DAWG format in groups of 7 bits.</summary>
+    internal const int DawgVariableOffsets = 1;
+
+    /// <summary>The encoding of the child offsets of a branch record of the DAWG format in 16 bits.</summary>
+    internal const int Dawg16BitOffsets = 2;
+
+    /// <summary>The encoding of the child offsets of a branch record of the DAWG format in 24 bits.</summary>
+    internal const int Dawg24BitOffsets = 3;
+
+    /// <summary>The position of the letter count in the header of a branch record of the DAWG format.</summary>
+    internal const int DawgCountShift = 3;
+
+    /// <summary>The letter count of the header of a branch record of the DAWG format that is followed by a byte with the rest of the count.</summary>
+    internal const int DawgExtendedCount = 15;
+
+    /// <summary>The largest letter count of a branch record of the DAWG format whose letters are searched one by one, and whose offsets may be in groups of 7 bits.</summary>
+    internal const int DawgSmallCount = 8;
+
+    /// <summary>The flag of the header of a node record of the DAWG format that starts a chain.</summary>
+    internal const int DawgChainFlag = 0x80;
+
+    /// <summary>The offset of the field of the header of the DAWG format that gives the position of the final node without children.</summary>
+    internal const int DawgLeafPositionOffset = 20;
 
     private const string ResourcePrefix = "Meziantou.Framework.Unicode.Dictionaries.";
-    private const int HeaderSize = 12;
 
     private static readonly Lazy<IcuWordDictionary>[] Dictionaries = CreateDictionaries();
 
-    private readonly bool _byteLetters;
+    // Keeps alive the memory _data points into: the resource stream, or a pinned copy of the data
+    [SuppressMessage("CodeQuality", "IDE0052:Remove unread private members", Justification = "Keeps alive the memory _data points into")]
+    private readonly object _owner;
+    private readonly byte* _data;
+    private readonly int _length;
+
+    private readonly bool _isDawg;
+    private readonly bool _hasValues;
     private readonly int _codePointBase;
 
-    // The index of the first child of each node, and of the node after the last one: the children of a node are the
-    // nodes from _firstChild[node] to _firstChild[node + 1], excluded
-    private readonly int[] _firstChild;
-    private readonly char[] _letters;
-    private readonly ulong[] _isWord;
-    private readonly byte[]? _values;
+    // The sections of the trie format
+    private readonly int _nodeCount;
+    private readonly int _internalNodeCount;
+    private readonly int _firstChildBasesOffset;
+    private readonly int _firstChildOffsetsOffset;
+    private readonly int _lettersOffset;
+    private readonly int _valuesOffset;
 
     /// <summary>
-    /// Reads a word list from its uncompressed content.
+    /// Reads a word list from its content, in place: <paramref name="data"/> must stay valid, and its content unchanged, for
+    /// as long as <paramref name="owner"/> is reachable.
     /// </summary>
     /// <remarks>
-    /// <para>The format, little endian, is:</para>
+    /// <para>The header, little endian, is:</para>
     /// <code>
-    /// version:u8 flags:u8 reserved:u16 codePointBase:i32 nodeCount:i32
-    /// childCount:varuint[nodeCount]              (the nodes in breadth-first order: the children of a node are consecutive and sorted by letter)
-    /// letter:u8[nodeCount] or u16[nodeCount]     (the letter of the edge to each node, 0 for the root)
-    /// isWord:u8[(nodeCount + 7) / 8]             (a bit per node, set when the node ends a word)
-    /// value:u8[wordCount]                        (with HasValues: the value of each word, in the order of the nodes)
+    /// version:u8 format:u8 flags:u8 reserved:u8 codePointBase:i32 wordCount:i32 nodeCount:i32 internalNodeCount:i32 leafPosition:i32
     /// </code>
+    /// <para><c>leafPosition</c> is the position of the record of the final node without children of the DAWG format, 0 for the trie format.</para>
     /// <para>
-    /// As in the byte tries of ICU (<c>BytesDictionaryMatcher</c>, <c>gendict --bytes --transform offset-0x....</c>), a letter
-    /// of a list with <see cref="ByteLettersFlag"/> is the offset of the character from <c>codePointBase</c> (0 to 0xFD), U+200C
-    /// is 0xFE and U+200D is 0xFF. The other lists (<c>gendict --uchars</c>) have the UTF-16 code units of the words.
+    /// As in the byte tries of ICU (<c>BytesDictionaryMatcher</c>, <c>gendict --bytes --transform offset-0x....</c>), the
+    /// letters of a list of the DAWG format are the offsets of the characters from <c>codePointBase</c> (0 to 0xFD), U+200C
+    /// is 0xFE and U+200D is 0xFF. The lists of the trie format (<c>gendict --uchars</c>) have the UTF-16 code units of the
+    /// words. Then, for <see cref="DawgFormat"/>, the node records, the first one being the root:
     /// </para>
+    /// <code>
+    /// branch: header:u8 [extraCount:u8] letter:u8[count] childOffset[count]
+    ///   header: final (bit 0), offset encoding (bits 1-2), count (bits 3-6, 15 when extraCount follows: count = 15 + extraCount)
+    ///   The letters are sorted. A child offset is the zigzag code of the position of the record of the child minus the
+    ///   position of this record, or 0 for the final node without children. It is written in groups of 7 bits, low group
+    ///   first, with the high bit set on every group but the last (encoding 1, for at most 8 letters), or in 16 bits (2)
+    ///   or 24 bits (3). With the encoding 0, the record has one child, the record that follows it, and no offsets.
+    /// chain: header:u8 letter:u8[(header &amp; 0x7F) + 1]
+    ///   header: 0x80 | (count - 1). The nodes of the letters are not final, have one child, and the child of the last
+    ///   letter is the record that follows the chain. Only the first node of a chain is the child of another record.
+    /// </code>
+    /// <para>For <see cref="TrieFormat"/>, the nodes in breadth-first order (the root is 0, the children of a node are consecutive and sorted by letter):</para>
+    /// <code>
+    /// block[(nodeCount + 63) / 64]: hasChildren:u64 isWord:u64 internalRank:u32 wordRank:u32   (a bit per node, and the number of set bits in the blocks before)
+    /// firstChildBase:u32[(internalNodeCount + 64) / 64]                                        (the first child of the internal nodes 0, 64, 128, ...)
+    /// firstChildOffset:u16[internalNodeCount + 1]                                              (the first child of each internal node, then nodeCount, minus its base)
+    /// letter:u16[nodeCount]                                                                    (the letter of the edge to each node, 0 for the root)
+    /// value:u8[wordCount]                                                                      (with HasValues: the value of each word, in the order of the nodes)
+    /// </code>
+    /// <para>The children of the internal node (a node with children) of rank <c>k</c> are the nodes from <c>firstChild(k)</c> to <c>firstChild(k + 1)</c>, excluded.</para>
     /// </remarks>
-    private IcuWordDictionary(IcuWordDictionaryKind kind, ReadOnlySpan<byte> data)
+    private IcuWordDictionary(IcuWordDictionaryKind kind, object owner, byte* data, int length)
     {
-        if (data.Length < HeaderSize || data[0] != FormatVersion)
+        _owner = owner;
+        _data = data;
+        _length = length;
+
+        var bytes = Data;
+        if (bytes.Length < HeaderSize || bytes[0] != FormatVersion)
             throw new InvalidDataException("The word list has an unsupported format");
 
         Kind = kind;
-        var flags = data[1];
-        _byteLetters = (flags & ByteLettersFlag) != 0;
-        _codePointBase = BinaryPrimitives.ReadInt32LittleEndian(data[4..]);
-        var nodeCount = BinaryPrimitives.ReadInt32LittleEndian(data[8..]);
-        if (nodeCount <= 0 || nodeCount > data.Length)
+        var format = bytes[1];
+        _hasValues = (bytes[2] & HasValuesFlag) != 0;
+        _codePointBase = BinaryPrimitives.ReadInt32LittleEndian(bytes[4..]);
+        WordCount = BinaryPrimitives.ReadInt32LittleEndian(bytes[8..]);
+        var nodeCount = BinaryPrimitives.ReadInt32LittleEndian(bytes[12..]);
+        var internalNodeCount = BinaryPrimitives.ReadInt32LittleEndian(bytes[16..]);
+        if (WordCount <= 0 || nodeCount <= 0 || internalNodeCount <= 0 || internalNodeCount > nodeCount || nodeCount > bytes.Length)
             throw new InvalidDataException("The word list is invalid");
 
-        var offset = HeaderSize;
-        _firstChild = new int[nodeCount + 1];
-        var next = 1;
-        for (var node = 0; node < nodeCount; node++)
+        switch (format)
         {
-            _firstChild[node] = next;
-            next += ReadVarUInt(data, ref offset);
-            if (next > nodeCount)
-                throw new InvalidDataException("The word list is invalid");
+            case DawgFormat:
+                // The records are checked by the generator, which reads every word back; a lookup never reads outside of the data
+                _isDawg = true;
+                var leafPosition = BinaryPrimitives.ReadInt32LittleEndian(bytes[DawgLeafPositionOffset..]);
+                if (_hasValues || bytes.Length <= HeaderSize || leafPosition < HeaderSize || leafPosition >= bytes.Length || bytes[leafPosition] != DawgFinalFlag)
+                    throw new InvalidDataException("The word list is invalid");
+
+                break;
+
+            case TrieFormat:
+                _nodeCount = nodeCount;
+                _internalNodeCount = internalNodeCount;
+                _firstChildBasesOffset = HeaderSize + ((nodeCount + 63) / 64 * TrieBlockSize);
+                _firstChildOffsetsOffset = _firstChildBasesOffset + ((internalNodeCount + 64) / 64 * sizeof(uint));
+                _lettersOffset = _firstChildOffsetsOffset + ((internalNodeCount + 1) * sizeof(ushort));
+                _valuesOffset = _lettersOffset + (nodeCount * sizeof(ushort));
+                if ((long)_valuesOffset + (_hasValues ? WordCount : 0) != bytes.Length || GetTrie().GetFirstChild(internalNodeCount) != nodeCount)
+                    throw new InvalidDataException("The word list is invalid");
+
+                break;
+
+            default:
+                throw new InvalidDataException("The word list has an unsupported format");
         }
-
-        _firstChild[nodeCount] = next;
-        if (next != nodeCount)
-            throw new InvalidDataException("The word list is invalid");
-
-        var letterSize = _byteLetters ? 1 : 2;
-        if (data.Length - offset < (nodeCount * letterSize) + ((nodeCount + 7) / 8))
-            throw new InvalidDataException("The word list is invalid");
-
-        _letters = new char[nodeCount];
-        for (var node = 0; node < nodeCount; node++)
-        {
-            if (_byteLetters)
-            {
-                _letters[node] = (char)data[offset];
-                offset++;
-            }
-            else
-            {
-                _letters[node] = (char)BinaryPrimitives.ReadUInt16LittleEndian(data[offset..]);
-                offset += 2;
-            }
-        }
-
-        _isWord = new ulong[(nodeCount + 63) / 64];
-        var wordCount = 0;
-        for (var node = 0; node < nodeCount; node++)
-        {
-            if ((data[offset + (node >> 3)] & (1 << (node & 7))) != 0)
-            {
-                _isWord[node >> 6] |= 1UL << (node & 63);
-                wordCount++;
-            }
-        }
-
-        offset += (nodeCount + 7) / 8;
-        WordCount = wordCount;
-        if ((flags & HasValuesFlag) != 0)
-        {
-            if (data.Length - offset < wordCount)
-                throw new InvalidDataException("The word list is invalid");
-
-            // The values are stored by word; they are kept by node so that a match reads its value directly
-            _values = new byte[nodeCount];
-            for (var node = 0; node < nodeCount; node++)
-            {
-                if (IsWord(node))
-                {
-                    _values[node] = data[offset];
-                    offset++;
-                }
-            }
-        }
-
-        if (offset != data.Length)
-            throw new InvalidDataException("The word list is invalid");
     }
 
     /// <summary>Gets the version of ICU whose word lists are embedded in this package.</summary>
@@ -153,6 +190,8 @@ public sealed partial class IcuWordDictionary
 
     /// <summary>Gets the number of words.</summary>
     public int WordCount { get; }
+
+    private ReadOnlySpan<byte> Data => unsafe(new ReadOnlySpan<byte>(_data, _length));
 
     /// <summary>Gets a word list, loading it on first use.</summary>
     /// <param name="kind">The word list.</param>
@@ -208,37 +247,11 @@ public sealed partial class IcuWordDictionary
     /// <returns><see langword="true"/> when the word is in the list.</returns>
     public bool TryGetValue(ReadOnlySpan<char> word, out int value)
     {
-        var node = 0;
-        var index = 0;
-        while (index < word.Length)
-        {
-            var codePoint = DecodeAt(word, index, out var length);
-            index += length;
-            if (_byteLetters && (codePoint - _codePointBase is < 0 or > 0xFD) && codePoint is not (0x200C or 0x200D))
-            {
-                // A character outside of the block of the script is in no word
-                node = -1;
-            }
-            else
-            {
-                node = Next(node, codePoint);
-            }
-
-            if (node < 0)
-            {
-                value = 0;
-                return false;
-            }
-        }
-
-        if (node > 0 && IsWord(node))
-        {
-            value = _values is null ? 0 : _values[node];
-            return true;
-        }
-
         value = 0;
-        return false;
+        if (word.IsEmpty)
+            return false;
+
+        return _isDawg ? DawgContains(word) : TrieTryGetValue(word, out value);
     }
 
     /// <summary>
@@ -257,64 +270,13 @@ public sealed partial class IcuWordDictionary
     internal int Matches(ReadOnlySpan<char> text, int start, int maxLength, Span<int> codeUnitLengths, Span<int> codePointLengths, Span<int> values, out int prefix)
     {
         var limit = Math.Min(codeUnitLengths.Length, Math.Min(codePointLengths.Length, values.Length));
-        var node = 0;
-        var count = 0;
-        var codePoints = 0;
-        var index = start;
-        while (index < text.Length)
-        {
-            var codePoint = DecodeAt(text, index, out var length);
-            index += length;
-            codePoints++;
-            node = Next(node, codePoint);
-            if (node < 0)
-                break;
-
-            if (IsWord(node))
-            {
-                if (count < limit)
-                {
-                    codeUnitLengths[count] = index - start;
-                    codePointLengths[count] = codePoints;
-                    values[count] = _values is null ? 0 : _values[node];
-                    count++;
-                }
-
-                // No longer word continues it (USTRINGTRIE_FINAL_VALUE)
-                if (_firstChild[node] == _firstChild[node + 1])
-                    break;
-            }
-
-            if (index - start >= maxLength)
-                break;
-        }
-
-        prefix = codePoints;
-        return count;
+        return _isDawg
+            ? DawgMatches(text, start, maxLength, codeUnitLengths[..limit], codePointLengths[..limit], values[..limit], out prefix)
+            : TrieMatches(text, start, maxLength, codeUnitLengths[..limit], codePointLengths[..limit], values[..limit], out prefix);
     }
 
     /// <summary>Enumerates the words of the list, in the ordinal order of their letters.</summary>
-    internal IEnumerable<string> EnumerateWords()
-    {
-        var word = new StringBuilder();
-        var stack = new Stack<(int Node, int Depth)>();
-        stack.Push((0, 0));
-        while (stack.TryPop(out var item))
-        {
-            word.Length = item.Depth;
-            if (item.Node != 0)
-            {
-                AppendLetter(word, _letters[item.Node]);
-                if (IsWord(item.Node))
-                    yield return word.ToString();
-            }
-
-            for (var child = _firstChild[item.Node + 1] - 1; child >= _firstChild[item.Node]; child--)
-            {
-                stack.Push((child, word.Length));
-            }
-        }
-    }
+    internal IEnumerable<string> EnumerateWords() => _isDawg ? EnumerateDawgWords() : EnumerateTrieWords();
 
     /// <summary>Decodes the code point at an index: an unpaired surrogate is returned as is, as UText does.</summary>
     internal static int DecodeAt(ReadOnlySpan<char> text, int index, out int length)
@@ -330,38 +292,12 @@ public sealed partial class IcuWordDictionary
         return value;
     }
 
-    /// <summary>Reads a word list from its uncompressed content (see the format in the constructor).</summary>
-    internal static IcuWordDictionary Load(IcuWordDictionaryKind kind, ReadOnlySpan<byte> data) => new(kind, data);
-
-    /// <summary>Reads a word list from the content of its resource: the length of the uncompressed content (u32, little endian), then the content compressed with Deflate.</summary>
-    internal static IcuWordDictionary LoadCompressed(IcuWordDictionaryKind kind, Stream stream) => new(kind, Decompress(stream));
-
-    /// <summary>Decompresses the content of the resource of a word list.</summary>
-    internal static byte[] Decompress(Stream stream)
+    /// <summary>Reads a word list from a copy of its content (see the format in the constructor).</summary>
+    internal static IcuWordDictionary Load(IcuWordDictionaryKind kind, ReadOnlySpan<byte> data)
     {
-        Span<byte> header = stackalloc byte[4];
-        stream.ReadExactly(header);
-        var length = BinaryPrimitives.ReadInt32LittleEndian(header);
-        if (length < HeaderSize)
-            throw new InvalidDataException("The word list is invalid");
-
-        var data = new byte[length];
-        using (var deflate = new DeflateStream(stream, CompressionMode.Decompress, leaveOpen: true))
-        {
-            try
-            {
-                deflate.ReadExactly(data);
-            }
-            catch (EndOfStreamException ex)
-            {
-                throw new InvalidDataException("The word list is invalid", ex);
-            }
-
-            if (deflate.ReadByte() >= 0)
-                throw new InvalidDataException("The word list is invalid");
-        }
-
-        return data;
+        var copy = GC.AllocateArray<byte>(data.Length, pinned: true);
+        data.CopyTo(copy);
+        return FromPinnedArray(kind, copy);
     }
 
     /// <summary>Gets the name of the embedded resource of a word list (the name of the source file of ICU).</summary>
@@ -387,97 +323,531 @@ public sealed partial class IcuWordDictionary
         return result;
     }
 
+    // The resource is mapped with the assembly, so the stream gives the address of its bytes and the list is read there,
+    // for as long as the assembly is loaded: the stream is kept only to tie its lifetime to the instance. A stream that
+    // does not give an address is copied once, to memory the GC does not move.
     private static IcuWordDictionary LoadResource(IcuWordDictionaryKind kind)
     {
         var name = ResourcePrefix + GetFileName(kind) + ".dict";
-        using var stream = typeof(IcuWordDictionary).Assembly.GetManifestResourceStream(name) ?? throw new InvalidOperationException($"The word list '{name}' is missing");
-        return LoadCompressed(kind, stream);
-    }
-
-    private void AppendLetter(StringBuilder builder, char letter)
-    {
-        if (!_byteLetters)
+        var stream = typeof(IcuWordDictionary).Assembly.GetManifestResourceStream(name) ?? throw new InvalidOperationException($"The word list '{name}' is missing");
+        if (stream is UnmanagedMemoryStream unmanaged)
         {
-            builder.Append(letter);
-            return;
+            unsafe
+            {
+                return new IcuWordDictionary(kind, unmanaged, unmanaged.PositionPointer, checked((int)(unmanaged.Length - unmanaged.Position)));
+            }
         }
 
-        builder.Append(letter switch
+        using (stream)
         {
-            (char)0xFE => (char)0x200C,
-            (char)0xFF => (char)0x200D,
-            _ => (char)(_codePointBase + letter),
-        });
+            var copy = GC.AllocateArray<byte>(checked((int)stream.Length), pinned: true);
+            stream.ReadExactly(copy);
+            return FromPinnedArray(kind, copy);
+        }
     }
 
-    private bool IsWord(int node) => (_isWord[node >> 6] & (1UL << (node & 63))) != 0;
+    // The array is allocated on the pinned object heap and kept alive by the instance, so its address stays valid for as
+    // long as the instance reads it
+    private static IcuWordDictionary FromPinnedArray(IcuWordDictionaryKind kind, byte[] data)
+        => unsafe(new IcuWordDictionary(kind, data, (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(data)), data.Length));
 
-    /// <summary>Gets the node after a code point, or -1 when no word continues with it.</summary>
-    private int Next(int node, int codePoint)
+    // BytesDictionaryMatcher::transform: a character outside of the block is U_SENTINEL, which BytesTrie::next reads as
+    // the byte 0xFF, the letter of U+200D
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int ToByteLetter(int codePoint) => codePoint switch
     {
-        if (_byteLetters)
+        0x200C => 0xFE,
+        0x200D => 0xFF,
+        _ => codePoint - _codePointBase is >= 0 and <= 0xFD and var delta ? delta : 0xFF,
+    };
+
+    private char ToCharacter(int letter)
+    {
+        if (!_isDawg)
+            return (char)letter;
+
+        return letter switch
         {
+            0xFE => (char)0x200C,
+            0xFF => (char)0x200D,
+            _ => (char)(_codePointBase + letter),
+        };
+    }
+
+    private bool DawgContains(ReadOnlySpan<char> word)
+    {
+        var data = Data;
+        var state = DawgState.Root(data);
+        var index = 0;
+        while (index < word.Length)
+        {
+            var codePoint = DecodeAt(word, index, out var length);
+            index += length;
+
+            // A character outside of the block of the script is in no word
+            var letter = codePoint - _codePointBase;
+            if ((uint)letter > 0xFD)
+            {
+                letter = codePoint switch
+                {
+                    0x200C => 0xFE,
+                    0x200D => 0xFF,
+                    _ => -1,
+                };
+
+                if (letter < 0)
+                    return false;
+            }
+
+            if (!state.Next(data, letter))
+                return false;
+        }
+
+        return state.IsFinal(data);
+    }
+
+    private bool TrieTryGetValue(ReadOnlySpan<char> word, out int value)
+    {
+        var trie = GetTrie();
+        var node = 0;
+        var index = 0;
+        while (index < word.Length)
+        {
+            var codePoint = DecodeAt(word, index, out var length);
+            index += length;
+            node = trie.Next(node, codePoint);
+            if (node < 0)
+            {
+                value = 0;
+                return false;
+            }
+        }
+
+        if (!trie.IsWord(node))
+        {
+            value = 0;
+            return false;
+        }
+
+        value = trie.GetValue(node);
+        return true;
+    }
+
+    private int DawgMatches(ReadOnlySpan<char> text, int start, int maxLength, Span<int> codeUnitLengths, Span<int> codePointLengths, Span<int> values, out int prefix)
+    {
+        var data = Data;
+        var state = DawgState.Root(data);
+        var count = 0;
+        var codePoints = 0;
+        var index = start;
+        while (index < text.Length)
+        {
+            var codePoint = DecodeAt(text, index, out var length);
+            index += length;
+            codePoints++;
+
             // BytesDictionaryMatcher::transform: a character outside of the block is U_SENTINEL, which BytesTrie::next
             // reads as the byte 0xFF, the letter of U+200D
-            var letter = codePoint switch
-            {
-                0x200C => 0xFE,
-                0x200D => 0xFF,
-                _ => codePoint - _codePointBase is >= 0 and <= 0xFD and var delta ? delta : 0xFF,
-            };
+            if (!state.Next(data, ToByteLetter(codePoint)))
+                break;
 
-            return FindChild(node, (char)letter);
+            if (state.IsFinal(data))
+            {
+                if (count < codeUnitLengths.Length)
+                {
+                    codeUnitLengths[count] = index - start;
+                    codePointLengths[count] = codePoints;
+                    values[count] = 0;
+                    count++;
+                }
+
+                // No longer word continues it (USTRINGTRIE_FINAL_VALUE)
+                if (!state.HasChildren(data))
+                    break;
+            }
+
+            if (index - start >= maxLength)
+                break;
         }
 
-        if (codePoint <= 0xFFFF)
-            return FindChild(node, (char)codePoint);
-
-        // UCharsTrie::nextForCodePoint: the two code units of a supplementary code point
-        node = FindChild(node, (char)(((codePoint - 0x10000) >> 10) + 0xD800));
-        return node < 0 ? -1 : FindChild(node, (char)(((codePoint - 0x10000) & 0x3FF) + 0xDC00));
+        prefix = codePoints;
+        return count;
     }
 
-    private int FindChild(int node, char letter)
+    private int TrieMatches(ReadOnlySpan<char> text, int start, int maxLength, Span<int> codeUnitLengths, Span<int> codePointLengths, Span<int> values, out int prefix)
     {
-        var low = _firstChild[node];
-        var high = _firstChild[node + 1] - 1;
-        while (low <= high)
+        var trie = GetTrie();
+        var node = 0;
+        var count = 0;
+        var codePoints = 0;
+        var index = start;
+        while (index < text.Length)
         {
-            var middle = (low + high) >>> 1;
-            var value = _letters[middle];
-            if (value == letter)
-                return middle;
+            var codePoint = DecodeAt(text, index, out var length);
+            index += length;
+            codePoints++;
+            node = trie.Next(node, codePoint);
+            if (node < 0)
+                break;
 
-            if (value < letter)
+            if (trie.IsWord(node))
             {
-                low = middle + 1;
+                if (count < codeUnitLengths.Length)
+                {
+                    codeUnitLengths[count] = index - start;
+                    codePointLengths[count] = codePoints;
+                    values[count] = trie.GetValue(node);
+                    count++;
+                }
+
+                // No longer word continues it (USTRINGTRIE_FINAL_VALUE)
+                if (!trie.HasChildren(node))
+                    break;
+            }
+
+            if (index - start >= maxLength)
+                break;
+        }
+
+        prefix = codePoints;
+        return count;
+    }
+
+    private IEnumerable<string> EnumerateDawgWords()
+    {
+        var word = new StringBuilder();
+        var stack = new Stack<(DawgState State, int Depth, int Letter)>();
+        stack.Push((DawgState.Root(Data), 0, -1));
+        while (stack.TryPop(out var item))
+        {
+            word.Length = item.Depth;
+            if (item.Letter >= 0)
+            {
+                word.Append(ToCharacter(item.Letter));
+                if (item.State.IsFinal(Data))
+                    yield return word.ToString();
+            }
+
+            for (var index = item.State.GetChildCount(Data) - 1; index >= 0; index--)
+            {
+                var child = item.State;
+                var letter = child.MoveToChild(Data, index);
+                stack.Push((child, word.Length, letter));
+            }
+        }
+    }
+
+    private IEnumerable<string> EnumerateTrieWords()
+    {
+        var word = new StringBuilder();
+        var stack = new Stack<(int Node, int Depth)>();
+        stack.Push((0, 0));
+        while (stack.TryPop(out var item))
+        {
+            word.Length = item.Depth;
+            if (item.Node != 0)
+            {
+                word.Append(ToCharacter(GetTrie().GetLetter(item.Node)));
+                if (GetTrie().IsWord(item.Node))
+                    yield return word.ToString();
+            }
+
+            if (GetTrie().TryGetChildren(item.Node, out var first, out var end))
+            {
+                for (var child = end - 1; child >= first; child--)
+                {
+                    stack.Push((child, word.Length));
+                }
+            }
+        }
+    }
+
+    // The constructor checked that the sections fill the data
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private TrieView GetTrie() => unsafe(new TrieView(
+        new ReadOnlySpan<ulong>(_data + HeaderSize, (_nodeCount + 63) / 64 * TrieBlockSize / sizeof(ulong)),
+        new ReadOnlySpan<uint>(_data + _firstChildBasesOffset, (_internalNodeCount + 64) / 64),
+        new ReadOnlySpan<ushort>(_data + _firstChildOffsetsOffset, _internalNodeCount + 1),
+        new ReadOnlySpan<ushort>(_data + _lettersOffset, _nodeCount),
+        new ReadOnlySpan<byte>(_data + _valuesOffset, _hasValues ? WordCount : 0)));
+
+    /// <summary>The sections of a list of the trie format, read as arrays of their types.</summary>
+    private readonly ref struct TrieView
+    {
+        // hasChildren, isWord, then internalRank | (wordRank << 32), for each block of 64 nodes
+        private readonly ReadOnlySpan<ulong> _blocks;
+        private readonly ReadOnlySpan<uint> _firstChildBases;
+        private readonly ReadOnlySpan<ushort> _firstChildOffsets;
+        private readonly ReadOnlySpan<ushort> _letters;
+        private readonly ReadOnlySpan<byte> _values;
+
+        public TrieView(ReadOnlySpan<ulong> blocks, ReadOnlySpan<uint> firstChildBases, ReadOnlySpan<ushort> firstChildOffsets, ReadOnlySpan<ushort> letters, ReadOnlySpan<byte> values)
+        {
+            _blocks = blocks;
+            _firstChildBases = firstChildBases;
+            _firstChildOffsets = firstChildOffsets;
+            _letters = letters;
+            _values = values;
+        }
+
+        /// <summary>Gets the value of a node that ends a word: the value of the words before it are in the order of the nodes.</summary>
+        public int GetValue(int node)
+        {
+            if (_values.IsEmpty)
+                return 0;
+
+            var isWord = ToLittleEndian(_blocks[((node >> 6) * 3) + 1]);
+            var wordRank = (int)(ToLittleEndian(_blocks[((node >> 6) * 3) + 2]) >> 32) + BitOperations.PopCount(isWord & ((1UL << node) - 1));
+            return _values[wordRank];
+        }
+
+        public int GetLetter(int node) => ToLittleEndian(_letters[node]);
+
+        /// <summary>Gets the node after a code point, or -1 when no word continues with it.</summary>
+        public int Next(int node, int codePoint) => codePoint <= 0xFFFF ? FindChild(node, codePoint) : NextSupplementary(node, codePoint);
+
+        public bool TryGetChildren(int node, out int first, out int end)
+        {
+            var hasChildren = ToLittleEndian(_blocks[(node >> 6) * 3]);
+            var bit = 1UL << node;
+            if ((hasChildren & bit) == 0)
+            {
+                first = 0;
+                end = 0;
+                return false;
+            }
+
+            var rank = (int)(uint)ToLittleEndian(_blocks[((node >> 6) * 3) + 2]) + BitOperations.PopCount(hasChildren & (bit - 1));
+            first = GetFirstChild(rank);
+            end = GetFirstChild(rank + 1);
+            return true;
+        }
+
+        public bool HasChildren(int node) => (ToLittleEndian(_blocks[(node >> 6) * 3]) & (1UL << node)) != 0;
+
+        public bool IsWord(int node) => (ToLittleEndian(_blocks[((node >> 6) * 3) + 1]) & (1UL << node)) != 0;
+
+        public int GetFirstChild(int internalRank) => (int)ToLittleEndian(_firstChildBases[internalRank >> 6]) + ToLittleEndian(_firstChildOffsets[internalRank]);
+
+        private static ulong ToLittleEndian(ulong value) => BitConverter.IsLittleEndian ? value : BinaryPrimitives.ReverseEndianness(value);
+
+        private static uint ToLittleEndian(uint value) => BitConverter.IsLittleEndian ? value : BinaryPrimitives.ReverseEndianness(value);
+
+        private static ushort ToLittleEndian(ushort value) => BitConverter.IsLittleEndian ? value : BinaryPrimitives.ReverseEndianness(value);
+
+        // UCharsTrie::nextForCodePoint: the two code units of a supplementary code point
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private int NextSupplementary(int node, int codePoint)
+        {
+            node = FindChild(node, ((codePoint - 0x10000) >> 10) + 0xD800);
+            return node < 0 ? -1 : FindChild(node, ((codePoint - 0x10000) & 0x3FF) + 0xDC00);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private int FindChild(int node, int letter)
+        {
+            if (!TryGetChildren(node, out var low, out var end))
+                return -1;
+
+            var high = end - 1;
+            while (low <= high)
+            {
+                var middle = (low + high) >>> 1;
+                var value = ToLittleEndian(_letters[middle]);
+                if (value == letter)
+                    return middle;
+
+                if (value < letter)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle - 1;
+                }
+            }
+
+            return -1;
+        }
+    }
+
+    /// <summary>A node of a list of the DAWG format: a branch record, or a letter of a chain.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct DawgState
+    {
+        // The position of the record, or of the letter of the chain
+        private int _position;
+
+        // The end of the letters of the chain when _position is in a chain, else a value not greater than _position
+        private int _chainEnd;
+
+        public static DawgState Root(ReadOnlySpan<byte> data)
+        {
+            var state = default(DawgState);
+            state.Enter(data, HeaderSize);
+            return state;
+        }
+
+        public readonly bool IsFinal(ReadOnlySpan<byte> data) => _position >= _chainEnd && (data[_position] & (DawgChainFlag | DawgFinalFlag)) == DawgFinalFlag;
+
+        public readonly bool HasChildren(ReadOnlySpan<byte> data) => _position < _chainEnd || (data[_position] >> DawgCountShift) != 0;
+
+        public readonly int GetChildCount(ReadOnlySpan<byte> data)
+        {
+            if (_position < _chainEnd)
+                return 1;
+
+            var count = data[_position] >> DawgCountShift;
+            return count == DawgExtendedCount ? count + data[_position + 1] : count;
+        }
+
+        /// <summary>Moves to the child of a letter, and returns <see langword="false"/> when the node has no such child.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool Next(ReadOnlySpan<byte> data, int letter)
+        {
+            if (_position < _chainEnd)
+            {
+                if (data[_position] != letter)
+                    return false;
+
+                _position++;
+                if (_position == _chainEnd)
+                {
+                    Enter(data, _position);
+                }
+
+                return true;
+            }
+
+            var header = data[_position];
+            var count = header >> DawgCountShift;
+            var letters = _position + 1;
+            if (count == DawgExtendedCount)
+            {
+                count += data[letters];
+                letters++;
+            }
+
+            // The letters are sorted, and most nodes have few children
+            var candidates = data.Slice(letters, count);
+            int index;
+            if (count <= DawgSmallCount)
+            {
+                index = 0;
+                while (true)
+                {
+                    if ((uint)index >= (uint)candidates.Length || candidates[index] > letter)
+                        return false;
+
+                    if (candidates[index] == letter)
+                        break;
+
+                    index++;
+                }
             }
             else
             {
-                high = middle - 1;
+                index = candidates.BinarySearch((byte)letter);
+                if (index < 0)
+                    return false;
             }
+
+            Enter(data, GetChild(data, header, letters + count, index));
+            return true;
         }
 
-        return -1;
-    }
-
-    private static int ReadVarUInt(ReadOnlySpan<byte> data, ref int offset)
-    {
-        var result = 0;
-        var shift = 0;
-        while (true)
+        /// <summary>Moves to a child, and returns its letter.</summary>
+        public int MoveToChild(ReadOnlySpan<byte> data, int index)
         {
-            if (offset >= data.Length)
-                throw new InvalidDataException("The word list is invalid");
+            if (_position < _chainEnd)
+            {
+                int letter = data[_position];
+                _position++;
+                if (_position == _chainEnd)
+                {
+                    Enter(data, _position);
+                }
 
-            var value = data[offset++];
-            result |= (value & 0x7F) << shift;
-            if (value < 0x80)
-                return result;
+                return letter;
+            }
 
-            shift += 7;
-            if (shift > 28)
-                throw new InvalidDataException("The word list is invalid");
+            var header = data[_position];
+            var count = header >> DawgCountShift;
+            var letters = _position + 1;
+            if (count == DawgExtendedCount)
+            {
+                count += data[letters];
+                letters++;
+            }
+
+            int result = data[letters + index];
+            Enter(data, GetChild(data, header, letters + count, index));
+            return result;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private readonly int GetChild(ReadOnlySpan<byte> data, int header, int offsets, int index)
+        {
+            int code;
+            switch ((header >> DawgOffsetsShift) & 3)
+            {
+                case DawgNextChildOffsets:
+                    return offsets;
+
+                case DawgVariableOffsets:
+                    // Skip the offsets of the children before it
+                    for (var i = 0; i < index; i++)
+                    {
+                        while (data[offsets] >= 0x80)
+                        {
+                            offsets++;
+                        }
+
+                        offsets++;
+                    }
+
+                    code = data[offsets];
+                    if (code >= 0x80)
+                    {
+                        code &= 0x7F;
+                        for (var shift = 7; ; shift += 7)
+                        {
+                            var value = data[++offsets];
+                            code |= (value & 0x7F) << shift;
+                            if (value < 0x80)
+                                break;
+                        }
+                    }
+
+                    break;
+
+                case Dawg16BitOffsets:
+                    code = BinaryPrimitives.ReadUInt16LittleEndian(data[(offsets + (index * 2))..]);
+                    break;
+
+                default:
+                    offsets += index * 3;
+                    code = data[offsets] | (data[offsets + 1] << 8) | (data[offsets + 2] << 16);
+                    break;
+            }
+
+            // The zigzag code of the offset from the record, 0 for the final node without children
+            return code == 0 ? BinaryPrimitives.ReadInt32LittleEndian(data[DawgLeafPositionOffset..]) : _position + ((code >>> 1) ^ -(code & 1));
+        }
+
+        private void Enter(ReadOnlySpan<byte> data, int position)
+        {
+            int header = data[position];
+            if ((header & DawgChainFlag) != 0)
+            {
+                _position = position + 1;
+                _chainEnd = position + 2 + (header & ~DawgChainFlag);
+            }
+            else
+            {
+                _position = position;
+                _chainEnd = 0;
+            }
         }
     }
 }

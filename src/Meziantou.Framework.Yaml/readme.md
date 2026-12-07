@@ -47,7 +47,7 @@ Four API layers are available, from the lowest level to the highest:
 
 | Layer | Entry points | Use it for |
 | --- | --- | --- |
-| Tokens and events | `Scanner<TBuffer>`, `Parser<TBuffer>`, `EventReader`, `Emitter` | Streaming over parsing events without materializing a tree |
+| Events | `Parser.CreateParser`, `Utf8YamlReader`, `EventReader`, `Emitter` | Streaming over parsing events without materializing a tree |
 | Syntax tree | `YamlSyntaxTree` | Lossless representation, including comments and whitespace, with source spans |
 | Document Object Model | `YamlStream`, `YamlStreamDocument`, `YamlMapping`, `YamlSequence`, `YamlValue` | Inspecting or transforming a document without binding to a CLR type |
 | Serializer | `YamlSerializer`, `YamlReader`, `YamlWriter` | Binding YAML to CLR types |

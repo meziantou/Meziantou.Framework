@@ -199,12 +199,16 @@ internal sealed class PdfModificationAnalyzer
     /// <summary>
     /// Gets a value indicating whether the signed revision has the object of an entry at the offset of the entry, and the
     /// bytes of the object do not depend on the end of the revision: the same entry in the current document locates the
-    /// same object. An object of an object stream is the same when the object stream is (<see cref="IsChangedContainer"/>).
+    /// same object. An object of an object stream is the same when the object stream is (<see cref="IsChangedContainer"/>)
+    /// and has the object: otherwise the object is looked for in the file, and the last object of this number is read.
     /// </summary>
     private bool IsAtItsEntry(IndirectObjectEntry entry)
     {
         if (entry.ContainerNumber > 0)
-            return true;
+        {
+            _signed.Objects.Resolve(entry.Reference);
+            return _signed.Reader is not { } signedReader || !signedReader.IsAffectedByAppendedBytes(entry.Reference.ObjectNumber);
+        }
 
         // The objects of a repaired file end at the next object, which an update can add
         if (_signed.Reader is not { IsRepaired: false } reader || _current.Reader is not { IsRepaired: false })
@@ -388,30 +392,31 @@ internal sealed class PdfModificationAnalyzer
     {
         current ??= [];
         old ??= [];
-        var oldNumbers = new HashSet<int>();
+        var oldReferences = new HashSet<(int Number, int Generation)>();
         foreach (var item in old)
         {
             if (item is not PdfReference reference)
                 return PdfModificationKind.Other;
 
-            oldNumbers.Add(reference.ObjectNumber);
+            oldReferences.Add((reference.ObjectNumber, reference.Generation));
         }
 
         PdfModificationKind? result = null;
-        var currentNumbers = new HashSet<int>();
+        var currentReferences = new HashSet<(int Number, int Generation)>();
         foreach (var item in current)
         {
             if (item is not PdfReference reference)
                 return PdfModificationKind.Other;
 
-            currentNumbers.Add(reference.ObjectNumber);
-            if (!oldNumbers.Contains(reference.ObjectNumber))
+            // A reference to another generation of an object is another object (or the null object): it is an item added
+            currentReferences.Add((reference.ObjectNumber, reference.Generation));
+            if (!oldReferences.Contains((reference.ObjectNumber, reference.Generation)))
             {
                 result = Max(result, GetAddedKind(reference));
             }
         }
 
-        if (!oldNumbers.IsSubsetOf(currentNumbers))
+        if (!oldReferences.IsSubsetOf(currentReferences))
         {
             result = Max(result, removed);
         }

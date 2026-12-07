@@ -16,7 +16,9 @@ and the Pdf fuzz tests. Several campaigns run each night at 3:00 (Toronto time):
 with the fewest, and an option of the `component` input (`Meziantou.Framework.Fuzzing.Tests` checks both). A project with
 more than 30 targets sets `shards` in its row, so that each job fits in its time limit (a test checks it too). `eng/run-fuzz.ps1` (SharpFuzz) and `eng/run-fuzz-tests.ps1`
 (fuzz test projects) write a `result.json` and a `failure.md` file for each target under `artifacts/fuzz/results`, and
-`eng/report-fuzz-failures.ps1` opens an issue for each failed target, labeled with the component of the project.
+`eng/report-fuzz-failures.ps1` opens an issue for each failed target, labeled with the component of the project. A
+failed target is a finding, not an error: the run succeeds once its issues are open. It fails only on an error of the
+campaign itself (a build error, an error of the tools, a job timeout) or of the report.
 
 ## SharpFuzz projects
 
@@ -38,7 +40,10 @@ private static void Parser(ReadOnlySpan<byte> data)
 
 - A target receives the bytes libFuzzer generates. Any exception that escapes it is a failure: catch the exceptions the
   library documents for invalid input, and check the properties of the results with `FuzzAssert` (round trips, agreement
-  between two implementations, bounds of the reported positions, ...).
+  between two implementations, bounds of the reported positions, ...). `FuzzAssert.True` and `FuzzAssert.False` only
+  format an interpolated message when the assertion fails, so a message can hold the input and the output even in a
+  loop over the elements of the output. A message built before the call (a `string` variable, `Equal`) costs its length
+  on every call: in a loop, that makes the target quadratic.
 - `FuzzText.Decode` turns the bytes into a string that can hold unpaired surrogates; `FuzzInput` reads option bytes
   (a dialect, a set of options) before the text.
 - The seeds are the inputs the corpus starts from, usually the conformance suites of the unit tests, embedded in the fuzz
@@ -63,9 +68,32 @@ dotnet run --project fuzz/Meziantou.Framework.Yaml.Fuzz --framework net10.0 -- y
 dotnet run --project fuzz/Meziantou.Framework.Yaml.Fuzz --framework net10.0 -- yaml-parser --seeds seeds/
 ```
 
+### Checked builds
+
+The SharpFuzz projects and `Meziantou.Framework.Fuzzing.Tests` build the libraries they fuzz as checked builds: an
+optimized `Release` build that defines `DEBUG`, so `Debug.Assert` and the `[Conditional("DEBUG")]` methods are compiled
+in. An internal invariant that only an assertion checks then fails the fuzz run instead of passing silently, as it would
+in the `Release` build of the package.
+
+- `fuzz/Directory.Build.props` sets `CheckedBuild=true` in the projects of `fuzz/` (not in the `*.FuzzTests` projects),
+  and `fuzz/Directory.Build.targets` passes it to the projects they reference outside `fuzz/` (except the analyzers and
+  source generators, which run in the compiler). The root `Directory.Build.props` defines `DEBUG` and writes the output
+  to its own directory, `artifacts/bin/<project>/release-checked_<framework>`, so the build of a library without the
+  property is not overwritten. `/p:CheckedBuild=false` builds the fuzz projects without the assertions. The checked
+  builds of the libraries do not run the analyzers: the build without the property analyzes the same sources, and running
+  them twice would double the duration of the CI job that builds every project.
+- A failed assertion calls `Environment.FailFast`: the process ends, libfuzzer-dotnet exits from the fuzz callback, and
+  libFuzzer reports it as a crash (`fuzz target exited`) and saves the input as `crash-*`. The library cannot catch it.
+  The assertion message and its stack trace are in the log. Running the target on the input (`dotnet run ... -- <target>
+  <file>`) ends the same way, with a non-zero exit code.
+- `Meziantou.Framework.Fuzzing.Tests` replaces the trace listeners (`DebugAssertListener`), so that a failed assertion
+  fails the test of its target instead of ending the test run: it throws a `FuzzAssertionException`, and the test reports
+  it even when the library catches the exception. `LibrariesAreCheckedBuilds` checks that every `Meziantou.*` assembly the
+  targets reference is a checked build (`[assembly: AssemblyMetadata("CheckedBuild", "true")]`).
+
 ### Running a campaign
 
-libfuzzer-dotnet runs on Linux. `eng/run-fuzz.ps1` publishes the project, instruments the `Meziantou.Framework.*`
+libfuzzer-dotnet runs on Linux. `eng/run-fuzz.ps1` publishes the project (a checked build, see above), instruments the `Meziantou.Framework.*`
 assemblies with `sharpfuzz`, and fuzzes each target for a fixed time:
 
 ```bash

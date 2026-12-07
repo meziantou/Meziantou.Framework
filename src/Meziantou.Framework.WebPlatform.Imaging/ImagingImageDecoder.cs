@@ -4,6 +4,7 @@ using System.IO.Hashing;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Internals;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Rendering;
 using CicpColorDescription = Meziantou.Framework.Imaging.Metadata.CicpColorDescription;
 using ColorTransferFunction = Meziantou.Framework.Imaging.Metadata.ColorTransferFunction;
@@ -183,6 +184,20 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
     public override double GetFrameDuration(int index) => _durations is { } durations && (uint)index < (uint)durations.Length ? durations[index] : 0;
 
     /// <summary>Opens an image, or returns null when it is not an image the codecs can decode.</summary>
+    /// <summary>Returns the MIME type of a format, for the telemetry.</summary>
+    private static string GetMimeType(ImageFormat format) => format switch
+    {
+        ImageFormat.Png => "image/png",
+        ImageFormat.Jpeg => "image/jpeg",
+        ImageFormat.Gif => "image/gif",
+        ImageFormat.WebP => "image/webp",
+        ImageFormat.Avif => "image/avif",
+        ImageFormat.JpegXl => "image/jxl",
+        ImageFormat.Bmp => "image/bmp",
+        ImageFormat.Ico or ImageFormat.Cur => "image/x-icon",
+        _ => "application/octet-stream",
+    };
+
     public static ImagingImageDecoder? Create(ReadOnlyMemory<byte> data)
     {
         // The format is sniffed (the SVG images, which are rendered by the painting of their document, are not decoded)
@@ -280,7 +295,23 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
     public override RenderingImage? DecodeFrame(int index, ExifOrientation orientation, bool convertToSrgb)
     {
         IsLastFrameIncomplete = false;
-        var image = DecodeFrameCore(index, orientation, convertToSrgb);
+        var format = GetMimeType(_format);
+        var measure = WebPlatformTelemetry.StartImageDecode(format, _width, _height);
+        ImagingRenderingImage? image = null;
+        Exception? exception = null;
+        try
+        {
+            image = DecodeFrameCore(index, orientation, convertToSrgb);
+        }
+        catch (Exception ex)
+        {
+            exception = ex;
+            throw;
+        }
+        finally
+        {
+            WebPlatformTelemetry.StopImageDecode(measure, format, decoded: image is not null, exception);
+        }
 
         // The colors of a still image outside of the gamut of sRGB are decoded again, without clipping, when a bitmap of a
         // wider gamut or of half floats draws the image

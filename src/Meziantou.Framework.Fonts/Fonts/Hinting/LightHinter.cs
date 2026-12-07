@@ -338,7 +338,7 @@ internal sealed class LightHinter
 
         // In increasing order; of two constraints at one height, the one of a zone. A constraint that would make the
         // mapping decrease is dropped.
-        _constraints.Sort(static (a, b) => a.Original != b.Original ? a.Original.CompareTo(b.Original) : b.Priority.CompareTo(a.Priority));
+        _constraints.Sort((a, b) => a.Original != b.Original ? a.Original.CompareTo(b.Original) : b.Priority.CompareTo(a.Priority));
 
         // A gap of three quarters of a pixel or more between two edges keeps a pixel: the dot of an i does not touch
         // its stem. The edges of stems above the gap move up with it, up to the next edge of an alignment zone.

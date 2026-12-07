@@ -98,7 +98,7 @@ internal static class BinaryPropertiesWriter
         }
 
         var tables = new StringBuilder();
-        var resource = new TableResource("UnicodeBinaryProperties.bin");
+        var resource = new TableResource();
         var sizes = resource.Sizes;
         PropertyTablesWriter.AppendBytes(tables, resource, "RangeOffsets", PropertyTablesWriter.EncodeUInt24(offsets), "The index of the first range of each property in Ranges, then the number of ranges: 3 bytes each, little-endian.");
         PropertyTablesWriter.AppendBytes(tables, resource, "Ranges", [.. records], "6-byte records: the first and the last code point of a range, 3 bytes each, little-endian. The ranges of a property are sorted and neither overlap nor touch.");
@@ -140,15 +140,14 @@ internal static class BinaryPropertiesWriter
                 /// <summary>One more than the greatest numeric value of <see cref="UnicodeBinaryProperty"/>.</summary>
                 internal const int PropertyCount = {{count}};
 
-            {{resource.GetDeclaration()}}
+            {{TableResource.GetDeclaration()}}
             {{tables.ToString().TrimEnd()}}
             }
 
             """).ReplaceLineEndings("\n");
 
         Console.WriteLine($"  Binary properties: {ranges.Count} properties, {totalRanges} ranges");
-        var updated = await resource.WriteAsync(outputPath / "Data");
-        updated |= await GeneratorFiles.WriteTextIfChanged(filePath, content);
+        var updated = await GeneratorFiles.WriteTextIfChanged(filePath, content);
         return updated;
     }
 

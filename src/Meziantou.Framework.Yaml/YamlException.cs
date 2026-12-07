@@ -3,6 +3,8 @@ namespace Meziantou.Framework.Yaml;
 /// <summary>Base exception that is thrown when the a problem occurs in the Meziantou.Framework.Yaml library.</summary>
 public class YamlException : Exception
 {
+    private readonly string? _rawMessage;
+
     /// <summary>Gets the optional source name associated with the YAML payload (for example, a file path).</summary>
     public string? SourceName { get; }
 
@@ -11,6 +13,9 @@ public class YamlException : Exception
 
     /// <summary>Gets the position in the input stream where the event that originated the exception ends.</summary>
     public Mark End { get; }
+
+    /// <summary>Gets the message without the source name and the position.</summary>
+    internal string RawMessage => _rawMessage ?? Message;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="YamlException"/> class.
@@ -61,6 +66,7 @@ public class YamlException : Exception
         SourceName = sourceName;
         Start = start;
         End = end;
+        _rawMessage = message;
     }
 
     /// <summary>

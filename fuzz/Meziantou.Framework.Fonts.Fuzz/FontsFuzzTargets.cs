@@ -147,6 +147,12 @@ public static class FontsFuzzTargets
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>", "<metadata version=\"1.0\">", "</metadata>", "<vendor name=\"", "<text xml:lang=\"", "\"/>",
     ];
 
+    // The records of a zip archive, the methods Stored and Deflate, the flags of the data descriptor and encryption, and the name of the entry the build writes
+    private static readonly string[] CompressedResourceTokens =
+    [
+        "PK\x03\x04", "PK\x01\x02", "PK\x05\x06", "\x14\0", "\0\0", "\x08\0", "\x02\0", "\x08\x08", "\x01\0", "\xFF\xFF\xFF\xFF", "content",
+    ];
+
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
         new("fonts-hinting", Hinting) { Seeds = GetHintingSeeds },
@@ -160,8 +166,64 @@ public static class FontsFuzzTargets
         new("fonts-svg-table", ReadSvgTable) { Seeds = GetSvgTableSeeds, Dictionary = SvgTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("fonts-svg-document", ExpandSvgDocument) { Seeds = GetSvgDocumentSeeds, Dictionary = SvgTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("fonts-woff-blocks", WoffBlocks) { Seeds = GetWoffBlocksSeeds, Dictionary = WoffBlocksTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("fonts-compressed-resource", ReadCompressedResource) { Seeds = GetCompressedResourceSeeds, Dictionary = CompressedResourceTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         .. Type1FuzzTargets.All,
     ];
+
+    /// <summary>
+    /// Reads a compressed resource (<c>common/CompressedResource.cs</c>, which the library compiles): the input is the
+    /// resource, a zip archive whose only entry the build compresses. Invalid input must only throw
+    /// <see cref="InvalidDataException"/>. The content has the uncompressed size of the local header, and the archive
+    /// <see cref="ZipArchive"/> writes for it, as the build does, reads back to it.
+    /// </summary>
+    private static void ReadCompressedResource(ReadOnlySpan<byte> data)
+    {
+        byte[] content;
+        try
+        {
+            content = CompressedResource.ReadContent(new MemoryStream(data.ToArray(), writable: false), "fuzz");
+        }
+        catch (InvalidDataException)
+        {
+            return;
+        }
+
+        FuzzAssert.Equal(BinaryPrimitives.ReadUInt32LittleEndian(data[22..]), (uint)content.Length, "The content does not have the uncompressed size of the local header");
+
+        var archive = CreateCompressedResource(content);
+        var roundTrip = CompressedResource.ReadContent(new MemoryStream(archive, writable: false), "fuzz");
+        FuzzAssert.True(roundTrip.AsSpan().SequenceEqual(content), "The archive ZipArchive writes for the content reads back to other bytes");
+    }
+
+    private static IEnumerable<FuzzSeed> GetCompressedResourceSeeds()
+    {
+        // The smallest resources of the library, as the build compresses them
+        var assembly = typeof(AfmFontMetrics).Assembly;
+        foreach (var name in (string[])["Meziantou.Framework.Fonts.Type1.zapfdingbats.txt", "Meziantou.Framework.Fonts.Type1.glyphlist.txt"])
+        {
+            using var stream = assembly.GetManifestResourceStream(name) ?? throw new InvalidOperationException($"The resource '{name}' is missing.");
+            using var memoryStream = new MemoryStream();
+            stream.CopyTo(memoryStream);
+            yield return new FuzzSeed(name, memoryStream.ToArray());
+        }
+
+        // An empty entry, which is stored, and a short entry
+        yield return new FuzzSeed("empty", CreateCompressedResource([]));
+        yield return new FuzzSeed("short", CreateCompressedResource("StartFontMetrics 4.1\nFontName Helvetica\nEndFontMetrics\n"u8.ToArray()));
+    }
+
+    /// <summary>Writes a compressed resource as the build does (<c>eng/CompressedEmbeddedResources.targets</c>): a zip archive whose only entry is named "content".</summary>
+    private static byte[] CreateCompressedResource(byte[] content)
+    {
+        using var stream = new MemoryStream();
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var entryStream = zip.CreateEntry("content", CompressionLevel.SmallestSize).Open();
+            entryStream.Write(content);
+        }
+
+        return stream.ToArray();
+    }
 
     /// <summary>
     /// Reads the bitmap glyphs of a font file: option bytes give the size and whether the font uses its bitmaps
@@ -1410,6 +1472,80 @@ public static class FontsFuzzTargets
         tables[FontTags.Cff] = cff;
         var subset = LoadSingle(FontSubsetter.WriteSfnt(FontTags.OpenTypeCff, tables), "The CFF subset");
         CompareGlyphs(face, subset, closure);
+        CompareAccentedGlyphs(face, cff, closure);
+    }
+
+    /// <summary>
+    /// Checks that the glyphs a CFF font makes of a base character and an accent by the deprecated form of endchar have
+    /// the outlines of both in the subset, which is CID-keyed: the reader of CFF programs draws the two.
+    /// </summary>
+    private static void CompareAccentedGlyphs(FontFace face, byte[] subset, SortedSet<int> closure)
+    {
+        if (face.Outlines is not FontOutlineKind.Cff || !face.TryGetTable(FontTags.Cff, out var table))
+            return;
+
+        CffFont original;
+        CffFont actual;
+        try
+        {
+            original = CffFont.Load(table.Span);
+            actual = CffFont.Load(subset);
+        }
+        catch (FontException)
+        {
+            return;
+        }
+
+        if (original.IsCidKeyed)
+            return;
+
+        var count = 0;
+        foreach (var glyph in closure)
+        {
+            if (++count > MaxComparedGlyphs)
+                break;
+
+            var budget = new GlyphBudget(face.Data.Limits);
+            try
+            {
+                if (original.GetAccentedGlyph(glyph, ref budget) is null)
+                    continue;
+            }
+            catch (FontException)
+            {
+                continue;
+            }
+
+            var expected = GetCffBounds(original, glyph, face.Data.Limits);
+            if (expected is null)
+                continue;
+
+            var bounds = GetCffBounds(actual, glyph, face.Data.Limits);
+            FuzzAssert.True(bounds is not null, $"The subset cannot draw the accented glyph {glyph}");
+
+            // The points of the subset are rounded to the 16.16 numbers of the format
+            const double Tolerance = 1.0 / 65536;
+            FuzzAssert.True(
+                Math.Abs(expected.Value.MinX - bounds.Value.MinX) <= Tolerance && Math.Abs(expected.Value.MinY - bounds.Value.MinY) <= Tolerance
+                && Math.Abs(expected.Value.MaxX - bounds.Value.MaxX) <= Tolerance && Math.Abs(expected.Value.MaxY - bounds.Value.MaxY) <= Tolerance,
+                $"The subset changes the outline of the accented glyph {glyph}");
+        }
+    }
+
+    private static (double MinX, double MinY, double MaxX, double MaxY)? GetCffBounds(CffFont font, int glyph, FontResourceLimits limits)
+    {
+        var sink = new GlyphBoundsSink();
+        var budget = new GlyphBudget(limits);
+        try
+        {
+            font.DecodeOutline(glyph, sink, ref budget);
+        }
+        catch (FontException)
+        {
+            return null;
+        }
+
+        return sink.IsEmpty ? (0, 0, 0, 0) : (sink.MinX, sink.MinY, sink.MaxX, sink.MaxY);
     }
 
     private static void CompareGlyphs(FontFace face, FontFace subset, SortedSet<int> closure)
@@ -1423,6 +1559,12 @@ public static class FontsFuzzTargets
             FuzzAssert.Equal(face.GetAdvanceWidth(glyph), subset.GetAdvanceWidth(glyph), $"The subset changes the advance of the glyph {glyph}");
             var original = GetBounds(face, glyph, scratch);
             var actual = GetBounds(subset, glyph, scratch);
+
+            // The font code does not draw a glyph a CFF font makes of two others by the deprecated form of endchar; the
+            // subset draws both (SubsetCff checks them)
+            if (face.Outlines is FontOutlineKind.Cff && original == "error " + nameof(UnsupportedFontFeatureException))
+                continue;
+
             if (closure.Contains(glyph))
             {
                 FuzzAssert.Equal(original, actual, $"The subset changes the bounds of the glyph {glyph}");

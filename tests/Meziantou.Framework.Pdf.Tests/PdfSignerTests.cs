@@ -398,6 +398,34 @@ public sealed class PdfSignerTests
     }
 
     [Fact]
+    public void AFieldOfTheSignedRevisionListedByTheFormWithAnotherGenerationIsANewField()
+    {
+        // The form lists "4 0 R", but the object 4 of the signed revision has the generation 1: the reference resolves to
+        // the null object, and the field is not in the form. An update that adds "4 1 R" to the form adds a new field,
+        // although the form already lists the object number 4: it is not the filling of a form
+        using var certificate = CreateCertificate("rsa");
+        var original = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .ToArray();
+        var withHiddenField = HandWrittenPdf.AppendUpdate(original, [(4, "<< /FT /Tx /T (Hidden) /V (Shown after the signature) >>")], "<< /Size 5 /Root 1 0 R /Prev {prev} >>", generation: 1);
+        var certified = PdfSigner.Sign(PdfDocument.Open(withHiddenField), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.FormFilling });
+        Assert.DoesNotContain(PdfSignatureFields.GetFields(PdfDocument.Open(certified)), field => field.Name == "Hidden");
+
+        var changed = PdfDocument.Open(certified);
+        changed.Catalog.Get<PdfDictionary>(PdfNames.AcroForm)!.Get<PdfArray>(PdfName.Create("Fields"))!.Add(changed.Objects.GetEntry(4)!.Reference);
+        var attacked = SaveIncremental(changed);
+        Assert.Contains(PdfSignatureFields.GetFields(PdfDocument.Open(attacked)), field => field.Name == "Hidden");
+
+        var info = PdfSignatureVerifier.Verify(attacked).Single();
+        Assert.True(info.IsDocumentIntact);
+        Assert.Contains(PdfModificationKind.Other, info.Modifications.Select(modification => modification.Kind));
+        Assert.False(info.AreModificationsPermitted);
+        Assert.False(info.IsValid);
+    }
+
+    [Fact]
     public void LockedFieldsCannotChange()
     {
         using var certificate = CreateCertificate("rsa");
@@ -1058,6 +1086,493 @@ public sealed class PdfSignerTests
         Assert.Throws<ArgumentException>(() => PdfSigner.AddValidationData(PdfDocument.Open(signedFile), new PdfValidationDataOptions { DownloadMissingData = true }));
     }
 
+    [Fact]
+    public async Task Example_ExternalSigner()
+    {
+        using var key = RSA.Create(2048);
+        var now = DateTimeOffset.UtcNow;
+        using var certificateWithKey = new CertificateRequest("CN=Remote signer", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSelfSigned(now.AddDays(-1), now.AddYears(1));
+        using var certificate = X509CertificateLoader.LoadCertificate(certificateWithKey.RawData);
+        var document = CreateDocument();
+
+        #region PdfSigning_ExternalSigner
+        // The private key stays in a key management service: the library gives the digest to sign, the service returns the signature value
+        var externalSigner = PdfExternalSigner.Create((request, cancellationToken) =>
+        {
+            // Such as the Sign operation of a cloud key management service, with request.Hash and request.SignatureAlgorithm
+            var signatureValue = key.SignHash(request.Hash.ToArray(), request.HashAlgorithm, request.RsaSignaturePadding!);
+            return ValueTask.FromResult(signatureValue);
+        });
+
+        // The certificate has no private key
+        var options = new PdfSignatureOptions(certificate, externalSigner) { Reason = "I approve this contract" };
+        var signed = await PdfSigner.SignAsync(document, options, XunitCancellationToken);
+        #endregion
+
+        Assert.False(certificate.HasPrivateKey);
+        var signature = PdfSignatureVerifier.Verify(signed).Single();
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.Equal(certificate.Thumbprint, signature.Certificate!.Thumbprint);
+        Assert.Equal(PdfSignatureLevel.BaselineB, signature.Level);
+    }
+
+    [Theory]
+    [InlineData("rsa", "SHA256")]
+    [InlineData("rsa-pss", "SHA384")]
+    [InlineData("ecdsa-p1363", "SHA256")]
+    [InlineData("ecdsa-der", "SHA512")]
+    public async Task ExternalSignersSignWithRsaRsaPssAndEcdsa(string kind, string hashAlgorithm)
+    {
+        using var certificateWithKey = CreateCertificate(kind.StartsWith("ecdsa", StringComparison.Ordinal) ? "ecdsa" : "rsa");
+        using var certificate = X509CertificateLoader.LoadCertificate(certificateWithKey.RawData);
+        PdfSignatureRequest? received = null;
+        var externalSigner = PdfExternalSigner.Create((request, _) =>
+        {
+            received = request;
+            if (kind.StartsWith("ecdsa", StringComparison.Ordinal))
+            {
+                using var ecdsa = certificateWithKey.GetECDsaPrivateKey()!;
+                var format = kind == "ecdsa-der" ? DSASignatureFormat.Rfc3279DerSequence : DSASignatureFormat.IeeeP1363FixedFieldConcatenation;
+                return ValueTask.FromResult(ecdsa.SignHash(request.Hash.Span, format));
+            }
+
+            using var rsa = certificateWithKey.GetRSAPrivateKey()!;
+            return ValueTask.FromResult(rsa.SignHash(request.Hash.ToArray(), request.HashAlgorithm, request.RsaSignaturePadding!));
+        });
+        var options = new PdfSignatureOptions(certificate, externalSigner)
+        {
+            HashAlgorithm = new HashAlgorithmName(hashAlgorithm),
+            RsaSignaturePadding = kind == "rsa-pss" ? RSASignaturePadding.Pss : null,
+        };
+
+        var signed = await PdfSigner.SignAsync(CreateDocument(), options, XunitCancellationToken);
+
+        var expectedAlgorithm = kind switch
+        {
+            "rsa" => PdfSignatureAlgorithm.RsaPkcs1,
+            "rsa-pss" => PdfSignatureAlgorithm.RsaPss,
+            _ => PdfSignatureAlgorithm.Ecdsa,
+        };
+        Assert.NotNull(received);
+        Assert.Equal(expectedAlgorithm, received.SignatureAlgorithm);
+        Assert.Equal(new HashAlgorithmName(hashAlgorithm), received.HashAlgorithm);
+        Assert.Equal(CryptographicOperations.HashData(received.HashAlgorithm, received.Data.Span), received.Hash.ToArray());
+
+        var signature = PdfSignatureVerifier.Verify(signed).Single();
+        Assert.True(signature.IsValid, signature.Error);
+
+        // The signature is checked by SignedCms too: an ECDSA signature value is DER encoded in CMS
+        var cms = DecodeWithContent(signed, signature);
+        cms.CheckSignature(verifySignatureOnly: true);
+        if (expectedAlgorithm == PdfSignatureAlgorithm.Ecdsa)
+        {
+            Assert.Equal(0x30, cms.SignerInfos[0].GetSignature()[0]);
+        }
+    }
+
+    [Fact]
+    public async Task TheSignatureValueOfAnExternalSignerIsChecked()
+    {
+        using var certificate = CreateCertificate("rsa");
+        using var other = CreateCertificate("rsa");
+        using var publicOnly = X509CertificateLoader.LoadCertificate(certificate.RawData);
+        var wrongKey = PdfExternalSigner.Create((request, _) =>
+        {
+            using var rsa = other.GetRSAPrivateKey()!;
+            return ValueTask.FromResult(rsa.SignHash(request.Hash.ToArray(), request.HashAlgorithm, RSASignaturePadding.Pkcs1));
+        });
+        await Assert.ThrowsAsync<CryptographicException>(() => PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(publicOnly, wrongKey), XunitCancellationToken));
+
+        var wrongPadding = PdfExternalSigner.Create((request, _) =>
+        {
+            using var rsa = certificate.GetRSAPrivateKey()!;
+            return ValueTask.FromResult(rsa.SignHash(request.Hash.ToArray(), request.HashAlgorithm, RSASignaturePadding.Pss));
+        });
+        await Assert.ThrowsAsync<CryptographicException>(() => PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(publicOnly, wrongPadding), XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task Example_PrepareAndComplete()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var now = DateTimeOffset.UtcNow;
+        using var certificateWithKey = new CertificateRequest("CN=Remote signer", key, HashAlgorithmName.SHA256).CreateSelfSigned(now.AddDays(-1), now.AddYears(1));
+        using var certificate = X509CertificateLoader.LoadCertificate(certificateWithKey.RawData);
+        using var authority = new TestTimestampAuthority(now);
+        using var httpClient = new HttpClient(authority);
+        var document = CreateDocument();
+
+        #region PdfSigning_PrepareAndComplete
+        // 1. Prepare the file and the data to sign, and keep the state until the signature value comes back
+        var prepared = PdfSigner.PrepareSignature(document, new PdfSignatureOptions(certificate)
+        {
+            TimestampAuthority = new Uri("http://timestamp.example.com/"),
+        });
+        var hashToSign = prepared.Request.Hash.ToArray();
+        var state = prepared.Export();
+
+        // 2. The signing service signs the digest, possibly after the approval of the signer
+        var signatureValue = key.SignHash(hashToSign);
+
+        // 3. Complete the signature, later or in another process: the time stamp is requested now
+        var restored = PdfPreparedSignature.Import(state);
+        var result = await PdfSigner.CompleteSignatureAsync(restored, signatureValue, httpClient, XunitCancellationToken);
+        var signed = result.File;
+        #endregion
+
+        Assert.True(result.IsTimestamped);
+        Assert.Equal(1, authority.RequestCount);
+        var signature = PdfSignatureVerifier.Verify(signed).Single();
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.Equal(PdfSignatureLevel.BaselineT, signature.Level);
+        Assert.Equal(PdfSignatureAlgorithm.Ecdsa, restored.Request.SignatureAlgorithm);
+        Assert.Equal(state, restored.Export());
+        Assert.Equal([new Uri("http://timestamp.example.com/")], restored.TimestampAuthorities);
+
+        // A prepared signature can be completed again; the completion without client needs no time stamp
+        var again = await PdfSigner.CompleteSignatureAsync(prepared, signatureValue, httpClient, XunitCancellationToken);
+        Assert.True(PdfSignatureVerifier.Verify(again.File).Single().IsValid);
+        Assert.Throws<ArgumentException>(() => PdfSigner.CompleteSignature(restored, signatureValue));
+    }
+
+    [Fact]
+    public void PreparedSignaturesAreCheckedWhenImported()
+    {
+        using var certificate = CreateCertificate("rsa");
+        var prepared = PdfSigner.PrepareSignature(CreateDocument(), new PdfSignatureOptions(certificate) { RsaSignaturePadding = RSASignaturePadding.Pss, HashAlgorithm = HashAlgorithmName.SHA384 });
+        Assert.Equal(PdfSignatureAlgorithm.RsaPss, prepared.Request.SignatureAlgorithm);
+        Assert.Equal(RSASignaturePadding.Pss, prepared.Request.RsaSignaturePadding);
+        Assert.Equal(SHA384.HashData(prepared.Request.Data.Span), prepared.Request.Hash.ToArray());
+        Assert.Empty(prepared.TimestampAuthorities);
+
+        var state = prepared.Export();
+        Assert.Throws<ArgumentException>(() => PdfPreparedSignature.Import([]));
+        Assert.Throws<ArgumentException>(() => PdfPreparedSignature.Import(state.AsSpan(0, state.Length - 1)));
+
+        // The placeholder of the signature must be in the file
+        var corrupted = (byte[])state.Clone();
+        corrupted[Encoding.Latin1.GetString(state).IndexOf("<0000", StringComparison.Ordinal) + 1] = (byte)'1';
+        Assert.Throws<ArgumentException>(() => PdfPreparedSignature.Import(corrupted));
+
+        using var rsa = certificate.GetRSAPrivateKey()!;
+        var signatureValue = rsa.SignData(prepared.Request.Data.ToArray(), HashAlgorithmName.SHA384, RSASignaturePadding.Pss);
+        Assert.Throws<CryptographicException>(() => PdfSigner.CompleteSignature(prepared, new byte[signatureValue.Length]));
+
+        var signed = PdfSigner.CompleteSignature(PdfPreparedSignature.Import(state), signatureValue);
+        var signature = PdfSignatureVerifier.Verify(signed).Single();
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.Equal("2.16.840.1.101.3.4.2.2", DecodeWithContent(signed, signature).SignerInfos[0].DigestAlgorithm.Value);
+    }
+
+    [Fact]
+    public async Task Example_TimestampFailover()
+    {
+        using var certificate = CreateCertificate("rsa");
+        using var authority = new TestTimestampAuthority(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero));
+        var first = new Uri("http://timestamp1.example.com/");
+        var second = new Uri("http://timestamp2.example.com/");
+        authority.FailingAuthorities.Add(first);
+        using var httpClient = new HttpClient(authority);
+        var document = CreateDocument();
+
+        #region PdfSigning_TimestampFailover
+        // The authorities are asked in order; when none answers, the signature is made without time stamp (PAdES B-B)
+        var options = new PdfSignatureOptions(certificate)
+        {
+            TimestampAuthority = new Uri("http://timestamp1.example.com/"),
+            FallbackTimestampAuthorities = { new Uri("http://timestamp2.example.com/") },
+            ContinueWithoutTimestamp = true,
+            HttpClient = httpClient,
+        };
+        var result = await PdfSigner.SignWithResultAsync(document, options, XunitCancellationToken);
+
+        // TimestampAuthority is the authority that stamped the signature, TimestampFailures the errors of the others
+        var isTimestamped = result.IsTimestamped;
+        var signed = result.File;
+        #endregion
+
+        Assert.True(isTimestamped);
+        Assert.Equal(second, result.TimestampAuthority);
+        Assert.Equal(first, Assert.Single(result.TimestampFailures).Authority);
+        Assert.IsType<HttpRequestException>(result.TimestampFailures[0].Exception);
+        var signature = PdfSignatureVerifier.Verify(signed).Single();
+        Assert.True(signature.IsTimestampValid);
+        Assert.Equal(PdfSignatureLevel.BaselineT, signature.Level);
+
+        // No authority answers: the signature has no time stamp
+        authority.FailingAuthorities.Add(second);
+        var withoutTimestamp = await PdfSigner.SignWithResultAsync(CreateDocument(), options, XunitCancellationToken);
+        Assert.False(withoutTimestamp.IsTimestamped);
+        Assert.Null(withoutTimestamp.TimestampAuthority);
+        Assert.Equal([first, second], withoutTimestamp.TimestampFailures.Select(failure => failure.Authority));
+        signature = PdfSignatureVerifier.Verify(withoutTimestamp.File).Single();
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.Null(signature.IsTimestampValid);
+        Assert.Equal(PdfSignatureLevel.BaselineB, signature.Level);
+
+        // Without ContinueWithoutTimestamp: the error of the authority, or the errors of all of them
+        var exception = await Assert.ThrowsAsync<AggregateException>(() => PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(certificate) { TimestampAuthority = first, FallbackTimestampAuthorities = { second }, HttpClient = httpClient }, XunitCancellationToken));
+        Assert.HasCount(2, exception.InnerExceptions);
+        await Assert.ThrowsAsync<HttpRequestException>(() => PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(certificate) { TimestampAuthority = first, HttpClient = httpClient }, XunitCancellationToken));
+        Assert.Throws<ArgumentException>(() => PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(certificate) { FallbackTimestampAuthorities = { second } }));
+    }
+
+    [Fact]
+    public async Task DocumentTimestampsTryTheAuthoritiesInOrder()
+    {
+        using var certificate = CreateCertificate("rsa");
+        using var authority = new TestTimestampAuthority(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero));
+        var first = new Uri("http://timestamp1.example.com/");
+        var second = new Uri("http://timestamp2.example.com/");
+        authority.FailingAuthorities.Add(first);
+        using var httpClient = new HttpClient(authority);
+        var signedFile = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(certificate));
+
+        var result = await PdfSigner.TimestampWithResultAsync(PdfDocument.Open(signedFile), new PdfTimestampOptions(first) { FallbackTimestampAuthorities = { second }, HttpClient = httpClient }, XunitCancellationToken);
+        Assert.Equal(second, result.TimestampAuthority);
+        Assert.Single(result.TimestampFailures);
+        var signatures = PdfSignatureVerifier.Verify(result.File);
+        Assert.HasCount(2, signatures);
+        Assert.All(signatures, signature => Assert.True(signature.IsValid, signature.Error));
+        Assert.Equal(PdfSignatureLevel.BaselineT, signatures[0].Level);
+        Assert.Equal(PdfSignatureLevel.None, signatures[1].Level);
+
+        // No authority answers: the file is returned without document time stamp
+        authority.FailingAuthorities.Add(second);
+        var options = new PdfTimestampOptions(first) { FallbackTimestampAuthorities = { second }, ContinueWithoutTimestamp = true, HttpClient = httpClient };
+        var withoutTimestamp = await PdfSigner.TimestampWithResultAsync(PdfDocument.Open(signedFile), options, XunitCancellationToken);
+        Assert.False(withoutTimestamp.IsTimestamped);
+        Assert.HasCount(2, withoutTimestamp.TimestampFailures);
+        Assert.Equal(signedFile, withoutTimestamp.File);
+
+        await Assert.ThrowsAsync<AggregateException>(() => PdfSigner.TimestampAsync(PdfDocument.Open(signedFile), new PdfTimestampOptions(first) { FallbackTimestampAuthorities = { second }, HttpClient = httpClient }, XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task Example_VerifyTrust()
+    {
+        using var pki = new TestCertificateAuthority();
+        using var authority = new TestTimestampAuthority(DateTimeOffset.UtcNow);
+        using var timestampClient = new HttpClient(authority);
+        using var pkiClient = new HttpClient(pki, disposeHandler: false);
+        var signedFile = await PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(pki.Signer) { TimestampAuthority = new Uri("http://timestamp.example.com/"), HttpClient = timestampClient }, XunitCancellationToken);
+        var validationDataOptions = new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = pkiClient };
+        validationDataOptions.Certificates.Add(pki.Root);
+        var file = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(signedFile), validationDataOptions, XunitCancellationToken);
+        var requestCount = pki.Requests.Count;
+        var trustedRoot = pki.Root;
+        var timestampRoot = authority.Certificate;
+
+        #region PdfSigning_VerifyTrust
+        // The chains are built to the trusted roots at the time of the time stamp, and the revocation of their
+        // certificates is checked offline with the OCSP responses and the revocation lists of the document
+        var verificationOptions = new PdfSignatureVerificationOptions();
+        verificationOptions.TrustedRoots.Add(trustedRoot);
+        verificationOptions.TrustedRoots.Add(timestampRoot);
+        var signature = PdfSignatureVerifier.Verify(file, options: null, verificationOptions).Single();
+        var isTrusted = signature.IsValid && signature.IsTrusted == true && signature.RevocationStatus == PdfRevocationStatus.Good;
+        #endregion
+
+        Assert.True(isTrusted, signature.ChainStatus.ToString());
+        Assert.Equal(X509ChainStatusFlags.NoError, signature.ChainStatus);
+        Assert.True(signature.IsTimestampTrusted);
+        Assert.NotNull(signature.TimestampTime);
+        Assert.Equal(signature.TimestampTime, signature.ValidationTime);
+        Assert.Equal(PdfSignatureLevel.BaselineLT, signature.Level);
+        Assert.False(signature.HasWeakAlgorithms);
+        Assert.HasCount(requestCount, pki.Requests);
+
+        // Without verification options, the trust is not checked
+        var notChecked = PdfSignatureVerifier.Verify(file).Single();
+        Assert.Null(notChecked.IsTrusted);
+        Assert.Null(notChecked.ChainStatus);
+        Assert.Null(notChecked.ValidationTime);
+        Assert.Equal(PdfRevocationStatus.NotChecked, notChecked.RevocationStatus);
+        Assert.Equal(PdfSignatureLevel.BaselineLT, notChecked.Level);
+
+        // Another root: neither the signer nor the time stamp authority is trusted, and the signature is checked at the given time
+        using var other = CreateCertificate("rsa");
+        var otherOptions = new PdfSignatureVerificationOptions { VerificationTime = DateTimeOffset.UtcNow.AddMinutes(1) };
+        otherOptions.TrustedRoots.Add(other);
+        var untrusted = PdfSignatureVerifier.Verify(file, options: null, otherOptions).Single();
+        Assert.True(untrusted.IsValid);
+        Assert.False(untrusted.IsTrusted);
+        Assert.False(untrusted.IsTimestampTrusted);
+        Assert.NotEqual(X509ChainStatusFlags.NoError, untrusted.ChainStatus);
+        Assert.Equal(otherOptions.VerificationTime, untrusted.ValidationTime);
+    }
+
+    [Fact]
+    public void ASignerWithoutRevocationDataHasAnUnknownRevocationStatus()
+    {
+        using var pki = new TestCertificateAuthority();
+        var options = new PdfSignatureOptions(pki.Signer);
+        options.Certificates.Add(pki.Intermediate);
+        var signed = PdfSigner.Sign(CreateDocument(), options);
+        var verificationOptions = new PdfSignatureVerificationOptions();
+        verificationOptions.TrustedRoots.Add(pki.Root);
+
+        var signature = PdfSignatureVerifier.Verify(signed, options: null, verificationOptions).Single();
+        Assert.Equal(X509ChainStatusFlags.NoError, signature.ChainStatus);
+        Assert.True(signature.IsTrusted);
+        Assert.Equal(PdfRevocationStatus.Unknown, signature.RevocationStatus);
+        Assert.Null(signature.IsTimestampTrusted);
+        Assert.Equal(PdfSignatureLevel.BaselineB, signature.Level);
+        Assert.Empty(pki.Requests);
+
+        // Without the intermediate authority, the chain is partial unless the options give it
+        var withoutIntermediate = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(pki.Signer));
+        Assert.False(PdfSignatureVerifier.Verify(withoutIntermediate, options: null, verificationOptions).Single().IsTrusted);
+        verificationOptions.ExtraCertificates.Add(pki.Intermediate);
+        Assert.True(PdfSignatureVerifier.Verify(withoutIntermediate, options: null, verificationOptions).Single().IsTrusted);
+    }
+
+    [Theory]
+    [InlineData("ocsp")]
+    [InlineData("crl")]
+    [InlineData("signed-attribute")]
+    public async Task RevokedSignersAreNotTrusted(string evidence)
+    {
+        using var pki = new TestCertificateAuthority { SignerRevoked = true, FailOcsp = evidence == "crl" };
+        using var authority = new TestTimestampAuthority(DateTimeOffset.UtcNow);
+        using var timestampClient = new HttpClient(authority);
+        using var pkiClient = new HttpClient(pki, disposeHandler: false);
+        byte[] file;
+        if (evidence == "signed-attribute")
+        {
+            // adbe-revocationInfoArchival: the revocation lists are a signed attribute of the signature
+            var signed = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(pki.Signer) { ReservedSize = 16384 });
+            file = ReplaceSignature(signed, content =>
+            {
+                var cms = new SignedCms(new ContentInfo(content), detached: true);
+                var signer = new CmsSigner(pki.Signer) { DigestAlgorithm = new Oid("2.16.840.1.101.3.4.2.1"), IncludeOption = X509IncludeOption.EndCertOnly };
+                signer.Certificates.Add(pki.Intermediate);
+                signer.SignedAttributes.Add(new AsnEncodedData("1.2.840.113549.1.9.16.2.47", EncodeSigningCertificateV2(pki.Signer)));
+                signer.SignedAttributes.Add(new AsnEncodedData("1.2.840.113583.1.1.8", EncodeRevocationInfoArchival(pki.IntermediateCrlWithRevokedSigner, pki.RootCrl)));
+                cms.ComputeSignature(signer, silent: true);
+                return cms.Encode();
+            });
+        }
+        else
+        {
+            var signed = await PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(pki.Signer) { TimestampAuthority = new Uri("http://timestamp.example.com/"), HttpClient = timestampClient }, XunitCancellationToken);
+            var validationDataOptions = new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = pkiClient };
+            validationDataOptions.Certificates.Add(pki.Root);
+            file = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(signed), validationDataOptions, XunitCancellationToken);
+            Assert.HasCount(evidence == "ocsp" ? 1 : 0, PdfSignatureVerifier.GetValidationData(file).OcspResponses);
+        }
+
+        var verificationOptions = new PdfSignatureVerificationOptions();
+        verificationOptions.TrustedRoots.Add(pki.Root);
+        verificationOptions.TrustedRoots.Add(authority.Certificate);
+        var signature = PdfSignatureVerifier.Verify(file, options: null, verificationOptions).Single();
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.Equal(X509ChainStatusFlags.NoError, signature.ChainStatus);
+        Assert.Equal(PdfRevocationStatus.Revoked, signature.RevocationStatus);
+        Assert.False(signature.IsTrusted);
+
+        if (evidence == "signed-attribute")
+        {
+            // Checked before its revocation, the signer is trusted
+            var before = new PdfSignatureVerificationOptions { VerificationTime = pki.RevocationTime.AddMinutes(-1) };
+            before.TrustedRoots.Add(pki.Root);
+            signature = PdfSignatureVerifier.Verify(file, options: null, before).Single();
+            Assert.Equal(PdfRevocationStatus.Good, signature.RevocationStatus);
+            Assert.True(signature.IsTrusted);
+        }
+    }
+
+    [Fact]
+    public async Task PadesLevelsAreDetected()
+    {
+        using var pki = new TestCertificateAuthority();
+        using var authority = new TestTimestampAuthority(DateTimeOffset.UtcNow);
+        using var timestampClient = new HttpClient(authority);
+        using var pkiClient = new HttpClient(pki, disposeHandler: false);
+        var timestampUri = new Uri("http://timestamp.example.com/");
+
+        var baselineB = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(pki.Signer));
+        Assert.Equal(PdfSignatureLevel.BaselineB, PdfSignatureVerifier.Verify(baselineB).Single().Level);
+
+        var baselineT = await PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(pki.Signer) { TimestampAuthority = timestampUri, HttpClient = timestampClient }, XunitCancellationToken);
+        Assert.Equal(PdfSignatureLevel.BaselineT, PdfSignatureVerifier.Verify(baselineT).Single().Level);
+
+        // The validation data of a store without the revocation evidence of the chain is not B-LT
+        var incomplete = new PdfValidationData();
+        incomplete.Certificates.Add(pki.Intermediate);
+        incomplete.Certificates.Add(pki.Root);
+        Assert.Equal(PdfSignatureLevel.BaselineT, PdfSignatureVerifier.Verify(PdfSigner.AddValidationData(PdfDocument.Open(baselineT), incomplete)).Single().Level);
+
+        var validationDataOptions = new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = pkiClient };
+        validationDataOptions.Certificates.Add(pki.Root);
+        var baselineLT = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(baselineT), validationDataOptions, XunitCancellationToken);
+        Assert.Equal(PdfSignatureLevel.BaselineLT, PdfSignatureVerifier.Verify(baselineLT).Single().Level);
+
+        var baselineLTA = await PdfSigner.TimestampAsync(PdfDocument.Open(baselineLT), new PdfTimestampOptions(timestampUri) { HttpClient = timestampClient }, XunitCancellationToken);
+        Assert.Equal([PdfSignatureLevel.BaselineLTA, PdfSignatureLevel.None], PdfSignatureVerifier.Verify(baselineLTA).Select(signature => signature.Level));
+
+        // A document time stamp after a B-B signature makes it B-T
+        var stamped = await PdfSigner.TimestampAsync(PdfDocument.Open(baselineB), new PdfTimestampOptions(timestampUri) { HttpClient = timestampClient }, XunitCancellationToken);
+        Assert.Equal([PdfSignatureLevel.BaselineT, PdfSignatureLevel.None], PdfSignatureVerifier.Verify(stamped).Select(signature => signature.Level));
+
+        // Another format, or a signature that is not valid, is not PAdES
+        var pkcs7 = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(baselineB).Replace("/ETSI.CAdES.detached", "/adbe.pkcs7.detached", StringComparison.Ordinal));
+        pkcs7 = ReplaceSignature(pkcs7, content => SignWithAttributes(content, pki.Signer, includeSigningTime: true));
+        var signature = PdfSignatureVerifier.Verify(pkcs7).Single();
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.Equal(PdfSignatureLevel.None, signature.Level);
+        var tampered = (byte[])baselineB.Clone();
+        tampered[Encoding.Latin1.GetString(tampered).IndexOf("%%EOF", StringComparison.Ordinal) + 1] = (byte)'X';
+        Assert.Equal(PdfSignatureLevel.None, PdfSignatureVerifier.Verify(tampered).Single().Level);
+    }
+
+    [Fact]
+    public void WeakAlgorithmsAreReported()
+    {
+        using var weakKey = RSA.Create(1024);
+        var now = DateTimeOffset.UtcNow;
+        using var weakCertificate = new CertificateRequest("CN=Weak signer", weakKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSelfSigned(now.AddDays(-1), now.AddYears(1));
+        var signature = PdfSignatureVerifier.Verify(PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(weakCertificate))).Single();
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.True(signature.HasWeakAlgorithms);
+        Assert.Equal(["RSA key of 1024 bits"], signature.WeakAlgorithms);
+
+        using var certificate = CreateCertificate("rsa");
+        using var ecdsa = CreateCertificate("ecdsa");
+        var signed = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(certificate));
+        Assert.False(PdfSignatureVerifier.Verify(signed).Single().HasWeakAlgorithms);
+        Assert.Empty(PdfSignatureVerifier.Verify(PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(ecdsa))).Single().WeakAlgorithms);
+
+        // A SHA-1 digest of the signed bytes
+        var pkcs7 = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(signed).Replace("/ETSI.CAdES.detached", "/adbe.pkcs7.detached", StringComparison.Ordinal));
+        var sha1 = ReplaceSignature(pkcs7, content =>
+        {
+            var cms = new SignedCms(new ContentInfo(content), detached: true);
+            cms.ComputeSignature(new CmsSigner(certificate) { DigestAlgorithm = new Oid("1.3.14.3.2.26") }, silent: true);
+            return cms.Encode();
+        });
+        signature = PdfSignatureVerifier.Verify(sha1).Single();
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.Contains("SHA-1 digest", signature.WeakAlgorithms);
+    }
+
+    /// <summary>The <c>adbe-revocationInfoArchival</c> attribute: a SEQUENCE of <c>crl [0] EXPLICIT SEQUENCE OF CertificateList</c>.</summary>
+    private static byte[] EncodeRevocationInfoArchival(params byte[][] crls)
+    {
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true)))
+        using (writer.PushSequence())
+        {
+            foreach (var crl in crls)
+            {
+                writer.WriteEncodedValue(crl);
+            }
+        }
+
+        return writer.Encode();
+    }
+
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5350:Do Not Use Weak Cryptographic Algorithms", Justification = "OCSP certificate identifiers and VRI keys use SHA-1")]
     private static byte[] Sha1(byte[] data) => SHA1.HashData(data);
 
@@ -1350,6 +1865,7 @@ public sealed class PdfSignerTests
     [InlineData("StreamLengthPastTheEnd")]
     [InlineData("StreamLengthToTheEndOfTheRevision")]
     [InlineData("WrongObjectStreamEntry")]
+    [InlineData("ObjectMissingFromItsObjectStream")]
     public void AnObjectThatAnUpdateShadowsIsAModification(string attack)
     {
         // A signed revision whose object is not where its cross-reference entry says (another signer kept the entry): the
@@ -1375,6 +1891,7 @@ public sealed class PdfSignerTests
     [InlineData("StreamLengthPastTheEnd")]
     [InlineData("StreamLengthToTheEndOfTheRevision")]
     [InlineData("WrongObjectStreamEntry")]
+    [InlineData("ObjectMissingFromItsObjectStream")]
     public void TheSignerRewritesAFileWhoseObjectsAppendedBytesCanChange(string attack)
     {
         using var certificate = CreateCertificate("rsa");
@@ -1573,6 +2090,15 @@ public sealed class PdfSignerTests
                 shadowed.EntryOffsets[6] = "%PDF-1.7\n".Length;
                 const string Data = "4 0 5 11 (replaced) (same)";
                 return (original.ToArray(), shadowed.ToArray(), 4, file => HandWrittenPdf.AppendUpdate(file, [], Trailer(file), unlisted: [(6, HandWrittenPdf.Stream(Data, " /Type /ObjStm /N 2 /First 9"))]));
+            }
+            case "ObjectMissingFromItsObjectStream":
+            {
+                // The object stream of the entry of object 4 does not have it (its first object is numbered 9): the object
+                // is looked for in the file, where the update appends it without an entry (fuzz regression)
+                var original = CreateObjectStreamFile().ToArray();
+                var shadowed = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(original).Replace("stream\n4 0 5 11 ", "stream\n9 0 5 11 ", StringComparison.Ordinal));
+                Assert.NotEqual(original, shadowed);
+                return (original, shadowed, 4, file => HandWrittenPdf.AppendUpdate(file, [], Trailer(file), unlisted: [(4, "(replaced)")]));
             }
 
             default:

@@ -949,9 +949,9 @@
     "urls": {
       "public_suffix_list.dat": "https://publicsuffix.org/list/public_suffix_list.dat"
     },
-    "downloaded": "2026-11-29",
+    "downloaded": "2026-12-06",
     "files": {
-      "public_suffix_list.dat": "725151b31a994fb678da4739a47c2cf67241e0fa4430fefa4495e7db6775a4a9"
+      "public_suffix_list.dat": "52f427def95a38769d6ecae0e3c5f3fd096b2d64a980b4fce03504150b24ca38"
     }
   },
   "hyphenation": {

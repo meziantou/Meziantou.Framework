@@ -105,18 +105,4 @@ public class ReaderBenchmarks
 
         return count;
     }
-
-    // The scanner and parser that Parser.CreateParser used before Utf8YamlParser
-    [Benchmark]
-    public int OldParser_Events()
-    {
-        var parser = new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(_text));
-        var count = 0;
-        while (parser.MoveNext())
-        {
-            count++;
-        }
-
-        return count;
-    }
 }

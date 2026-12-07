@@ -3,6 +3,7 @@ using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Filters;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Text;
+using Meziantou.Framework.Pdf.Writing;
 
 namespace Meziantou.Framework.Pdf;
 
@@ -44,20 +45,20 @@ public sealed partial class PdfPage
     /// <summary>Gets the page dictionary.</summary>
     public PdfDictionary Dictionary { get; }
 
-    /// <summary>Gets or sets the media box: the boundaries of the medium the page is printed on. It is inherited from the page tree; the default is US Letter, also for a box without width or height.</summary>
+    /// <summary>Gets or sets the media box: the boundaries of the medium the page is printed on. It is inherited from the page tree; the default is US Letter, also for a box without width or height once its coordinates are rounded to the six decimals the writer keeps.</summary>
     /// <exception cref="ArgumentException">A coordinate of the value is not a finite number.</exception>
     public PdfRectangle MediaBox
     {
         // (as in pdf.js, an empty box is not valid)
-        get => PdfRectangle.TryRead(GetInherited(PdfNames.MediaBox) as PdfArray, out var box) && box.Width > 0 && box.Height > 0 ? box : DefaultMediaBox;
+        get => PdfRectangle.TryRead(GetInherited(PdfNames.MediaBox) as PdfArray, out var box) && !IsEmptyBox(box) ? box : DefaultMediaBox;
         set => SetBox(PdfNames.MediaBox, value);
     }
 
-    /// <summary>Gets or sets the crop box: the region of the page that is displayed or printed. It is inherited from the page tree; the default is the media box, also for a box without width or height.</summary>
+    /// <summary>Gets or sets the crop box: the region of the page that is displayed or printed. It is inherited from the page tree; the default is the media box, also for a box without width or height once its coordinates are rounded to the six decimals the writer keeps.</summary>
     /// <exception cref="ArgumentException">A coordinate of the value is not a finite number.</exception>
     public PdfRectangle CropBox
     {
-        get => PdfRectangle.TryRead(GetInherited(PdfNames.CropBox) as PdfArray, out var box) && box.Width > 0 && box.Height > 0 ? box : MediaBox;
+        get => PdfRectangle.TryRead(GetInherited(PdfNames.CropBox) as PdfArray, out var box) && !IsEmptyBox(box) ? box : MediaBox;
         set => SetBox(PdfNames.CropBox, value);
     }
 
@@ -444,6 +445,14 @@ public sealed partial class PdfPage
             var top = Math.Min(crop.Top, media.Top);
             return right > left && top > bottom ? new PdfRectangle(left, bottom, right, top) : media;
         }
+    }
+
+    // A box that is empty once written (a height of 1e-71 is written 0) would read back as another box
+    private static bool IsEmptyBox(PdfRectangle box)
+    {
+        return Round(box.Right) <= Round(box.Left) || Round(box.Top) <= Round(box.Bottom);
+
+        static double Round(double value) => Math.Round(value, PdfNumberFormatter.MaxDecimals, MidpointRounding.AwayFromZero);
     }
 
     private void SetBox(PdfName key, PdfRectangle value)

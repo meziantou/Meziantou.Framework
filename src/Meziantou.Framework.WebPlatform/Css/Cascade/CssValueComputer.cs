@@ -1150,7 +1150,8 @@ internal static partial class CssValueComputer
             "rch" => value * RootFontUnit(FontRelativeUnit.Ch),
             "ric" => value * RootFontUnit(FontRelativeUnit.Ic),
             "lh" => value * (context.FontSizeContext || context.LineHeightContext ? style.ParentLineHeight : style.LineHeight),
-            "rlh" => value * style.RootLineHeight,
+            // In the font properties and line-height of the root element, rlh uses the initial values (as lh does)
+            "rlh" => value * (style.IsRoot && (context.FontSizeContext || context.LineHeightContext) ? style.ParentLineHeight : style.RootLineHeight),
 
             // The viewport units
             "vw" or "svw" or "lvw" or "dvw" => value * ViewportWidth() / 100,

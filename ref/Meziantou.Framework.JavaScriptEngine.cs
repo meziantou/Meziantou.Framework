@@ -207,6 +207,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public Meziantou.Framework.JavaScriptEngine.JsSymbol GetRegisteredSymbol(string key) => throw null;
         public bool IsArray(Meziantou.Framework.JavaScriptEngine.JsValue value) => throw null;
         public bool Post(System.Action action, Meziantou.Framework.JavaScriptEngine.JsRealm? realm = null) => throw null;
+        public bool RemoveRealm(Meziantou.Framework.JavaScriptEngine.JsRealm realm) => throw null;
         public T RunInRealm<T>(Meziantou.Framework.JavaScriptEngine.JsRealm realm, System.Func<T> action) => throw null;
         public void RunJobs() { }
         public System.Threading.Tasks.Task<Meziantou.Framework.JavaScriptEngine.JsValue> RunUntilSettledAsync(Meziantou.Framework.JavaScriptEngine.JsValue promise, System.Threading.CancellationToken cancellationToken = default) => throw null;

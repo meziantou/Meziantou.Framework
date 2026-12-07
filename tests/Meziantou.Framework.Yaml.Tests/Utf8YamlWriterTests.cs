@@ -790,10 +790,6 @@ public sealed class Utf8YamlWriterTests
 
         using var written = YamlDocument.Parse(buffer.WrittenMemory);
         Assert.Equal(ReadNodes(source), ReadNodes(written));
-
-        // The output only uses the constructs that the scanner-based parser reads the same way
-        var parserEvents = YamlTestSuite.ReadEvents(new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml)));
-        Assert.Equal(parserEvents, Utf8YamlReaderTests.ReadEvents(buffer.WrittenSpan.ToArray()));
     }
 
     private static List<string> ReadNodes(YamlDocument document)

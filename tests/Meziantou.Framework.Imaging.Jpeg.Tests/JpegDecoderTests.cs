@@ -177,6 +177,29 @@ public sealed class JpegDecoderTests
         }
     }
 
+    [Theory]
+    [InlineData(8, false)]
+    [InlineData(12, false)]
+    [InlineData(8, true)]
+    [InlineData(12, true)]
+    public void TheUncheckedReadsOfAnMcuStayInTheBufferedBytes(int precision, bool lossless)
+    {
+        // The Huffman decoders read the bytes of an MCU without bounds checks once the scan buffered GetRequiredBufferCapacity
+        // bytes: the largest MCU, and 24 more for the look-ahead of the bit accumulator. The largest block is a DC difference
+        // and 63 AC coefficients of the largest categories the decoder accepts (11 and 10 bits for 8-bit samples, 15 and 14
+        // for 12-bit samples), each after a 16-bit code, and 4 ZRL codes; the largest lossless difference is a 16-bit code
+        // and 15 bits (T.81 table H.2)
+        const int MaxCodeBits = 16;
+        var maxDcCategory = precision > 8 ? 15 : 11;
+        var maxAcCategory = precision > 8 ? 14 : 10;
+        var maxUnitBits = lossless ? MaxCodeBits + 15 : MaxCodeBits + maxDcCategory + (63 * (MaxCodeBits + maxAcCategory)) + (4 * MaxCodeBits);
+        var maxUnitBytes = (maxUnitBits + 7) / 8;
+        for (var unitsPerMcu = 1; unitsPerMcu <= 10; unitsPerMcu++)
+        {
+            Assert.True(JpegScanDecoder.GetRequiredBufferCapacity(unitsPerMcu, precision, arithmetic: false, lossless) >= (unitsPerMcu * maxUnitBytes) + 24, $"{unitsPerMcu} units of {maxUnitBytes} bytes");
+        }
+    }
+
     [Fact]
     public void TwelveBitSamplesAreScaledToTheWholeSixteenBitRange()
     {
@@ -585,6 +608,38 @@ public sealed class JpegDecoderTests
         {
             AssertPixels(expected, decoded, "arithmetic coding");
         }
+    }
+
+    [Fact]
+    public void AJfifSegmentMakesThreeComponentsYCbCrWhateverTheAdobeTransform()
+    {
+        // libjpeg-turbo (default_decompress_parms) reads the Adobe transform only without a JFIF segment
+        var image = JpegTestImage.CreateRandom(16, 16, Layouts["4:2:0"], seed: 21);
+        var data = image.Encode(new JpegTestEncodeOptions { SegmentsBeforeFrame = [JpegTestImage.Segment(0xEE, [.. "Adobe"u8, 0, 100, 0, 0, 0, 0, 0])] });
+
+        Assert.Equal(ImageColorModel.YCbCr, Image.Identify(data).ColorModel);
+        using var decoded = Image.Load(data);
+        AssertPixels(image.GetExpectedPixels(), decoded, "JFIF and Adobe transform 0");
+    }
+
+    [Fact]
+    public void LenientDecodingSkipsBytesBetweenSegments()
+    {
+        // libjpeg-turbo skips them up to the next marker (next_marker, "extraneous bytes before marker")
+        var image = JpegTestImage.CreateRandom(16, 16, Layouts["4:2:0"], seed: 22);
+        var data = image.Encode(new JpegTestEncodeOptions { SegmentsBeforeFrame = [[0x00, 0x12, 0x34]] });
+        var lenient = new ImageDecodeOptions { Configuration = Lenient };
+
+        Assert.Equal("A JPEG marker was expected, found 0x00.", Assert.Throws<InvalidImageContentException>(() => Image.Load(data)).Message);
+        using (var decoded = Image.Load(data, lenient))
+        {
+            AssertPixels(image.GetExpectedPixels(), decoded, "lenient");
+        }
+
+        using var reader = Image.OpenReader<Rgb24>(new TestInputStream(data) { Seekable = false, MaxBytesPerRead = 1 }, new ImageReaderOptions { Configuration = Lenient });
+        using var frame = reader.ReadFrame();
+        Assert.NotNull(frame);
+        AssertPixels(image.GetExpectedPixels(), frame, "reader");
     }
 
     [Fact]
@@ -2122,6 +2177,27 @@ public sealed class JpegDecoderTests
     }
 
     [Fact]
+    public void TheOrientationOfAnExifBlockWithADamagedThumbnailPointerIsRead()
+    {
+        // IFD0 holds the orientation 6; its link to IFD1 (the thumbnail) points past the block. The block is not kept,
+        // but its orientation is, as browsers read it
+        byte[] tiff = [(byte)'I', (byte)'I', 0x2A, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0xFF, 0xFF, 0, 0];
+        var image = JpegTestImage.CreateRandom(16, 16, Layouts["4:2:0"], seed: 23);
+        var data = image.Encode(new JpegTestEncodeOptions { SegmentsBeforeFrame = [JpegTestImage.Segment(0xE1, [.. "Exif\0\0"u8, .. tiff])] });
+
+        var info = Image.Identify(data);
+        Assert.Equal(ExifOrientation.RightTop, info.Metadata.Orientation);
+        Assert.Null(info.Metadata.ExifProfile);
+        using var decoded = Image.Load(data);
+        Assert.Equal(ExifOrientation.RightTop, decoded.Metadata.Orientation);
+
+        // IFD0 itself is damaged (its value of 6 bytes is past the block): the orientation is unknown
+        byte[] broken = [.. tiff[..10], 0x0F, 0x01, 2, 0, 6, 0, 0, 0, 0xF0, 0, 0, 0, 0, 0, 0, 0];
+        var damaged = image.Encode(new JpegTestEncodeOptions { SegmentsBeforeFrame = [JpegTestImage.Segment(0xE1, [.. "Exif\0\0"u8, .. broken])] });
+        Assert.Equal(ExifOrientation.TopLeft, Image.Identify(damaged).Metadata.Orientation);
+    }
+
+    [Fact]
     public void ScaledDecodingKeepsTheMetadataOfTheFile()
     {
         // Like a resize: the orientation, the resolution and the profile are those of the file, and a save writes the
@@ -2708,6 +2784,31 @@ public sealed class JpegDecoderTests
         Assert.Throws<ArgumentOutOfRangeException>("hdrHeadroom", () => images.DecodeHdr(-1));
         Assert.Throws<ArgumentOutOfRangeException>("hdrHeadroom", () => images.DecodeHdr(double.NaN));
         Assert.Throws<UnknownImageFormatException>(() => AuxiliaryImageCollection.Load([1, 2, 3, 4, 5, 6, 7, 8]));
+    }
+
+    [Fact]
+    public void AJpegFileWhoseIndexHasAnOverflowingNumberOfImagesHasNoAuxiliaryImage()
+    {
+        // 0x10000002 entries of 16 bytes wrap around to the 32 bytes of the two entries of the index
+        var data = GainMapTestFiles.Read(GainMapDirectory + "ultrahdr-downscaled.jpg");
+        var header = data.AsSpan().IndexOf("MPF\0"u8) + 4;
+        var directory = header + ((data[header + 4] << 24) | (data[header + 5] << 16) | (data[header + 6] << 8) | data[header + 7]);
+        var count = (data[directory] << 8) | data[directory + 1];
+        var patched = false;
+        for (var i = 0; i < count; i++)
+        {
+            var field = directory + 2 + (i * 12);
+            if (((data[field] << 8) | data[field + 1]) is 0xB001)
+            {
+                ((byte[])[0x10, 0x00, 0x00, 0x02]).CopyTo(data, field + 8);
+                patched = true;
+            }
+        }
+
+        Assert.True(patched);
+        var images = AuxiliaryImageCollection.Load(data);
+        Assert.Equal(ImageFormat.Jpeg, images.Format);
+        Assert.Empty(images);
     }
 
     // The entries of the Multi-Picture Format index of a file: offsets from the start of the file

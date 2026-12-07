@@ -127,6 +127,27 @@ internal sealed partial class CssRuleParser
     /// <summary>Parses the rules of a style sheet (https://drafts.csswg.org/cssom/#parse-a-css-stylesheet).</summary>
     public List<CssRule> ParseStylesheet(string text, bool allowImport = true)
     {
+        var measure = WebPlatformTelemetry.StartStyleSheetParse(text.Length);
+        List<CssRule>? rules = null;
+        Exception? exception = null;
+        try
+        {
+            rules = ParseStylesheetCore(text, allowImport);
+            return rules;
+        }
+        catch (Exception ex)
+        {
+            exception = ex;
+            throw;
+        }
+        finally
+        {
+            WebPlatformTelemetry.StopStyleSheetParse(measure, rules?.Count ?? 0, exception);
+        }
+    }
+
+    private List<CssRule> ParseStylesheetCore(string text, bool allowImport)
+    {
         // The component values and the rules of the syntax are only used to create the rules: their lists are reused
         var values = ListPool<CssComponentValue>.Rent();
         var nodes = ListPool<CssSyntaxNode>.Rent();

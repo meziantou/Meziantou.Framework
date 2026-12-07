@@ -1,5 +1,9 @@
+extern alias MeziantouFramework;
+
+using System.Diagnostics;
 using System.Text;
 using System.Threading.Channels;
+using MeziantouFramework::Meziantou.Framework.Diagnostics;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
@@ -116,6 +120,36 @@ public sealed class FetchTests : IDisposable
         Assert.Equal(RequestDestination.Empty, request.Destination);
         Assert.False(request.FollowRedirects);
         Assert.Contains(new KeyValuePair<string, string>("Accept", "*/*"), request.Headers);
+    }
+
+    [Fact]
+    public void Fetch_IsTraced()
+    {
+        using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions
+        {
+            SourceNames = ["Meziantou.Framework.WebPlatform"],
+            SamplingResult = ActivitySamplingResult.AllDataAndRecorded,
+        });
+
+        _loader.Responses["https://example.com/data.json"] = new DocumentResource("{}");
+        var document = Load("""
+            <script>
+              Promise.all([fetch('data.json'), fetch('missing.json').catch(e => e)]).then(() => document.title = 'done');
+            </script>
+            """);
+        Assert.Equal("done", document.Title);
+
+        var fetches = listener.Activities.Where(activity => activity.OperationName == "webplatform.fetch").ToArray();
+        var data = Assert.Single(fetches, activity => Equals(activity.GetTagItem("url.full"), "https://example.com/data.json"));
+        Assert.Equal("GET", data.GetTagItem("http.request.method"));
+        Assert.Equal("https", data.GetTagItem("url.scheme"));
+        Assert.Equal("empty", data.GetTagItem("webplatform.fetch.destination"));
+        Assert.Equal(200, data.GetTagItem("http.response.status_code"));
+        Assert.Equal(ActivityStatusCode.Unset, data.Status);
+
+        var missing = Assert.Single(fetches, activity => Equals(activity.GetTagItem("url.full"), "https://example.com/missing.json"));
+        Assert.Equal(ActivityStatusCode.Error, missing.Status);
+        Assert.Equal("network_error", missing.GetTagItem("error.type"));
     }
 
     [Fact]

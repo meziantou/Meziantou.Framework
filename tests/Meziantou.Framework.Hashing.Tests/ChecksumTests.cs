@@ -138,6 +138,15 @@ public sealed class ChecksumTests
         var expected = Crc32.UpdateScalar(crc, data);
         Assert.Equal(expected, Crc32.Update(crc, data));
         Assert.Equal(expected, Crc32.UpdateTables(crc, data));
+        if (System.Runtime.Intrinsics.Arm.Crc32.Arm64.IsSupported)
+        {
+            Assert.Equal(expected, Crc32.UpdateCrcInstructions(crc, data));
+            if (System.Runtime.Intrinsics.Arm.Aes.IsSupported)
+            {
+                Assert.Equal(expected, Crc32.UpdatePolynomialMultiply(crc, data));
+            }
+        }
+
         if (Pclmulqdq.IsSupported)
         {
             Assert.Equal(expected, Crc32.UpdateCarrylessMultiply(crc, data));

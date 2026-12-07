@@ -52,7 +52,7 @@ internal sealed class PnmStructureParser : ImageParser<ImageInfo>
     private int _height;
     private int _maxValue = -1;
     private int _depth = -1;
-    private PnmTupleType? _tupleType;
+    private byte[]? _tupleType;
     private int _rowIndex;
     private int _storedFilled;
     private int _sampleIndex;
@@ -376,10 +376,9 @@ internal sealed class PnmStructureParser : ImageParser<ImageInfo>
 
         if (keyword.SequenceEqual("TUPLTYPE"u8))
         {
-            if (_tupleType is not null)
-                throw PnmFormat.Invalid("The PAM header declares TUPLTYPE more than once.");
-
-            _tupleType = ParseTupleType(value);
+            // The tuple type of several TUPLTYPE lines is their values separated by one space (PAM specification, "The
+            // Header"); the length of the header bounds it
+            _tupleType = _tupleType is null ? value.ToArray() : [.. _tupleType, (byte)' ', .. value];
             return false;
         }
 
@@ -466,8 +465,10 @@ internal sealed class PnmStructureParser : ImageParser<ImageInfo>
             throw PnmFormat.Invalid("The PAM header must declare WIDTH, HEIGHT, DEPTH and MAXVAL before ENDHDR.");
 
         // The tuple type gives their meaning to the samples, whatever the depth: none is guessed
-        if (_tupleType is not { } tupleType)
+        if (_tupleType is null)
             throw PnmFormat.Unsupported("The PAM header has no TUPLTYPE, so its samples have no meaning; this version decodes the standard grayscale, RGB and alpha tuples.", "PAM tuple type");
+
+        var tupleType = ParseTupleType(_tupleType);
 
         var expectedDepth = tupleType switch
         {

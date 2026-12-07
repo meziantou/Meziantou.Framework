@@ -73,7 +73,11 @@ internal readonly record struct CallerContext(
         }
 
         if (attributedMethod is null || attribute is null || callerFrame is null)
-            throw new InlineSnapshotException($"Cannot find the method to update in the call stack. Be sure at least one method from the stack is decorated with '{nameof(InlineSnapshotAssertionAttribute)}'.");
+            throw new InlineSnapshotException($"""
+                Cannot find the call to update: no method of the call stack is decorated with [{nameof(InlineSnapshotAssertionAttribute)}].
+                The attribute marks the method that receives the snapshot, so that the call to this method can be found and updated in the source code.
+                The JIT may have inlined the method. Build the project in Debug configuration, or mark the method with [MethodImpl(MethodImplOptions.NoInlining)].
+                """);
 
         var methodName = attributedMethod.Name;
         if (CallerContextUtilities.TryParseLocalFunctionName(methodName, out var localFunctionName))
@@ -87,7 +91,10 @@ internal readonly record struct CallerContext(
 
         // Falling through with an unknown index would let the file editor pick an unrelated argument.
         if (parameterIndex < 0)
-            throw new InlineSnapshotException($"'{attributedMethod.DeclaringType?.FullName}.{attributedMethod.Name}' is decorated with '{nameof(InlineSnapshotAssertionAttribute)}' referencing the parameter '{parameterName}', but the method has no such parameter.");
+            throw new InlineSnapshotException($"""
+                '{attributedMethod.DeclaringType?.FullName}.{attributedMethod.Name}' is decorated with [{nameof(InlineSnapshotAssertionAttribute)}("{parameterName}")], but the method has no parameter named '{parameterName}'.
+                Pass the name of the parameter that receives the snapshot to the attribute. The parameters of the method are: {string.Join(", ", parameters.Select(parameter => parameter.Name))}.
+                """);
 
         var parameterDefaultValue = parameters[parameterIndex].HasDefaultValue ? parameters[parameterIndex].DefaultValue as string : null;
 
@@ -112,24 +119,31 @@ internal readonly record struct CallerContext(
         if (settings.ValidateSourceFilePathUsingPdbInfoWhenAvailable && stackTraceFilePath is not null && callerFilePath is not null && stackTraceFilePath != callerFilePath)
         {
             throw new InlineSnapshotException($"""
-                The call stack doesn't match the file to update. This may happen when you build the project in Release configuration.
-                You can disable the validation using {nameof(InlineSnapshotSettings)}.{nameof(InlineSnapshotSettings.ValidateSourceFilePathUsingPdbInfoWhenAvailable)} = false.
-                From call stack: {pdbFileName}; From CallerFilePath: {filePath}
+                Cannot tell which file to update: the file of the call reported by [CallerFilePath] differs from the one of the call stack (read from the PDB).
+                  - From [CallerFilePath]: {filePath}
+                  - From the call stack:   {pdbFileName}
+                This may happen when the project is built in Release configuration, where the compiler and the JIT optimize the code.
+                Build the project in Debug configuration, or, if the file from [CallerFilePath] is the one to update, disable this check with {nameof(InlineSnapshotSettings)}.{nameof(InlineSnapshotSettings.ValidateSourceFilePathUsingPdbInfoWhenAvailable)} = false.
                 """);
         }
 
         if (settings.ValidateLineNumberUsingPdbInfoWhenAvailable && pdbLine != 0 && pdbLine != lineNumber)
         {
             throw new InlineSnapshotException($""""
-                The call stack does not match the line to update. This may happen when you build the project in Release configuration.
-                You can disable the validation using {nameof(InlineSnapshotSettings)}.{nameof(InlineSnapshotSettings.ValidateLineNumberUsingPdbInfoWhenAvailable)} = false.
-                From call stack: {pdbLine}; From CallerLineNumber: {lineNumber}.
+                Cannot tell which line to update in '{filePath}': the line of the call reported by [CallerLineNumber] differs from the one of the call stack (read from the PDB).
+                  - From [CallerLineNumber]: {lineNumber}
+                  - From the call stack:     {pdbLine}
+                This may happen when the call spans several lines, as the call stack gives the line where the statement starts, or when the project is built in Release configuration, where the compiler and the JIT optimize the code.
+                Build the project in Debug configuration, or, if the line from [CallerLineNumber] is the one to update, disable this check with {nameof(InlineSnapshotSettings)}.{nameof(InlineSnapshotSettings.ValidateLineNumberUsingPdbInfoWhenAvailable)} = false.
                 """");
         }
 
         var resolvedFilePath = callerFilePath ?? stackTraceFilePath;
         if (resolvedFilePath is null)
-            throw new InlineSnapshotException("Cannot find the file to update from the call stack. The PDB may be missing.");
+            throw new InlineSnapshotException("""
+                Cannot find the source file to update: the call has no [CallerFilePath] value, and the call stack has no file information.
+                The call stack has file information only when the PDB of the test assembly is available, either next to the assembly or embedded in it (<DebugType>portable</DebugType> or <DebugType>embedded</DebugType>).
+                """);
 
         // The PDB backs both the language-version filtering and the preprocessor symbols used to parse the file,
         // so the location must be captured whatever the allowed string formats are.

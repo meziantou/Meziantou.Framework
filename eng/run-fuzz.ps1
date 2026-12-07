@@ -3,16 +3,18 @@
 Runs a libFuzzer campaign on the targets of a SharpFuzz fuzz project (fuzz/*.Fuzz).
 
 .DESCRIPTION
-Publishes the project, writes the seeds and the dictionary of each target, instruments the Meziantou.Framework
+Publishes the project (a checked build: the libraries keep their Debug.Assert, see fuzz/README.md), writes the seeds and the dictionary of each target, instruments the Meziantou.Framework
 assemblies of the publish output with sharpfuzz, then runs libfuzzer-dotnet on each target for a fixed time. Linux
 only (libfuzzer-dotnet uses System V shared memory).
 
 Every target gets a directory under OutputDirectory/results/<target>: the libFuzzer log, the failing input libFuzzer
 wrote (crash-*, timeout-*, oom-*), result.json, and failure.md, the body of the issue that
-eng/report-fuzz-crashes.ps1 opens. The corpus each target reaches is kept under CorpusDirectory/<target>, minimized,
+eng/report-fuzz-failures.ps1 opens. The corpus each target reaches is kept under CorpusDirectory/<target>, minimized,
 so that the next campaign starts from it (the weekly workflow uploads it as an artifact).
 
-Exits with code 1 when a target fails.
+A failed target is a finding, not an error of the script: it is reported by its result, and the script still exits
+with code 0, so that the campaign succeeds once eng/report-fuzz-failures.ps1 opened its issues. The script fails only
+when it cannot run the campaign (build, instrumentation, tools).
 #>
 param(
     # The fuzz project, for instance fuzz/Meziantou.Framework.Yaml.Fuzz
@@ -131,7 +133,6 @@ foreach ($assembly in $instrumented) {
 # own memory, not the memory of the .NET process)
 $env:DOTNET_GCHeapHardLimit = '0x80000000'
 
-$failed = $false
 foreach ($target in $Targets) {
     $targetDirectory = (Resolve-Path (Join-Path $resultsDirectory $target)).Path
     $corpus = Join-Path $CorpusDirectory $target
@@ -172,8 +173,7 @@ foreach ($target in $Targets) {
     }
 
     if ($result.failed) {
-        $failed = $true
-        Write-Host "::error::$target failed (libFuzzer exit code $exitCode)"
+        Write-Host "::warning::$target failed (libFuzzer exit code $exitCode)"
         # The .NET exception that SharpFuzz printed, or the libFuzzer report of a timeout or a crash of the process,
         # without the progress lines
         $lines = @(Get-Content $log | Where-Object { $_ -notmatch '^#\d+\s+(NEW|REDUCE|pulse|INITED|RELOAD)\b' })
@@ -238,10 +238,10 @@ foreach ($target in $Targets) {
     $result | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $targetDirectory 'result.json')
     if ($env:GITHUB_STEP_SUMMARY) {
         $status = if ($result.failed) { 'failed' } else { 'passed' }
-        "- ``$target``: $status in $elapsed s, $((Get-ChildItem $corpus -File).Count) corpus inputs" >> $env:GITHUB_STEP_SUMMARY
+        "- ``$target``: $status in $elapsed s, $(@(Get-ChildItem $corpus -File).Count) corpus inputs" >> $env:GITHUB_STEP_SUMMARY
     }
 }
 
-if ($failed) {
-    exit 1
-}
+# libFuzzer's exit code of a failed target would otherwise be the exit code of the step (GitHub Actions ends a pwsh
+# step with exit $LASTEXITCODE)
+exit 0

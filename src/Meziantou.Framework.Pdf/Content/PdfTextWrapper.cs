@@ -301,9 +301,9 @@ internal static class PdfTextWrapper
         private int _wideEnd;
         private int _nextPrefixLength;
 
-        // Whether the font has the characters of the current paragraph, once a candidate line needs it, and the end of the
-        // text measured
-        private bool? _canEncode;
+        // The end of the start of the current paragraph whose characters the font has, once a candidate line needs it (-1
+        // before), and the end of the text measured
+        private int _glyphsEnd;
         private int _paragraphStart;
         private int _paragraphEnd;
         private int _measuredEnd;
@@ -323,7 +323,7 @@ internal static class PdfTextWrapper
 
         public void WrapParagraph(int start, int end, List<int> opportunities)
         {
-            (_paragraphStart, _paragraphEnd, _canEncode) = (start, end, null);
+            (_paragraphStart, _paragraphEnd, _glyphsEnd) = (start, end, -1);
             var first = Lines.Count;
             var lineStart = start;
             while (lineStart < end && IsSpace(text[lineStart]))
@@ -459,8 +459,35 @@ internal static class PdfTextWrapper
             if (end <= _measuredEnd)
                 return true;
 
-            _canEncode ??= font.CanEncode(text[_paragraphStart.._paragraphEnd]);
-            return _canEncode.Value;
+            return end <= GetGlyphsEnd();
+        }
+
+        // The end of the start of the paragraph whose characters the font has: the end of the paragraph, or the position of
+        // the first character without glyph. The rest of a long paragraph may have one, while its first lines do not
+        private int GetGlyphsEnd()
+        {
+            if (_glyphsEnd >= 0)
+                return _glyphsEnd;
+
+            _glyphsEnd = _paragraphEnd;
+            if (!font.CanEncode(text[_paragraphStart.._paragraphEnd]))
+            {
+                var position = _paragraphStart;
+                while (position < _paragraphEnd)
+                {
+                    // The runes of the paragraph, a lone surrogate being U+FFFD, as CanEncode reads them
+                    Rune.DecodeFromUtf16(text.AsSpan(position, _paragraphEnd - position), out var rune, out var length);
+                    if (!font.CanEncode(rune.ToString()))
+                    {
+                        _glyphsEnd = position;
+                        break;
+                    }
+
+                    position += length;
+                }
+            }
+
+            return _glyphsEnd;
         }
 
         // The end of the first grapheme cluster of a text after the length of the prefix, or -1 when the prefix would be the whole text
@@ -578,7 +605,7 @@ internal static class PdfTextWrapper
                     continue;
 
                 // A part of a word the font cannot show is an error
-                if (_canEncode is true && !char.IsLowSurrogate(text[candidate]) && IsWiderThanTwoLines(lineStart, candidate))
+                if (_usePrefixes && !char.IsLowSurrogate(text[candidate]) && candidate <= GetGlyphsEnd() && IsWiderThanTwoLines(lineStart, candidate))
                     continue;
 
                 if (GetHyphenatedWidth(lineStart, candidate) <= width)

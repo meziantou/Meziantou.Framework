@@ -127,7 +127,7 @@ internal static class NameTable
     /// <summary>Decodes a name of the Macintosh platform in the Roman script.</summary>
     internal static string DecodeMacintoshRoman(ReadOnlySpan<byte> data)
     {
-        return string.Create(data.Length, data, static (characters, bytes) =>
+        return string.Create(data.Length, data, (characters, bytes) =>
         {
             for (var i = 0; i < bytes.Length; i++)
             {

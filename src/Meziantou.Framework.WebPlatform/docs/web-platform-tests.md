@@ -263,7 +263,7 @@
   members decorated with `[CEReactions]`.
 - The timers of the library (`setTimeout()`, `requestAnimationFrame()`, `performance.now()`...) use a virtual clock
   (`FakeTimeProvider`), which the runner advances to the next timer when the event loop is idle, so the tests run as fast
-  as possible. Each read of the clock advances it by 100 µs (the resolution of `performance.now()`), so time passes while a
+  as possible. Each read of the clock advances it by 100 µs (the resolution of `performance.now()` when the page is not cross-origin isolated), so time passes while a
   script runs, and the times of the performance timeline (the steps of a navigation or of a fetch, see
   [Performance timeline](browsing-context.md#performance-timeline)) differ. `Date` uses the same clock (`JavaScriptScriptEngineOptions.TimeProvider`: each read of `Date.now()` advances it by 1 ms), in UTC. Microtasks of the DOM and promise jobs share the job queue of the engine.
   While the event loop waits for the workers or for the operations that run in parallel (e.g. a service worker job that
@@ -447,7 +447,7 @@ The `css/*/parsing` directories are fetched for every CSS specification (the `Cs
 most specifications is fetched too (`tests/Meziantou.Framework.WebPlatform.SpecData/sources.json`): its testharness.js tests are run by its own group (e.g.
 `CssImages` runs `css/css-images` without its `parsing` directory) and its reftests by `WptReftests`. The tests that
 need what the library does not have stay in the expectations as failures, with their reasons, including the ones of the
-specifications that are not implemented (e.g. `css-exclusions`, `css-navigation`).
+specifications that are not implemented (e.g. `css-navigation`).
 
 ## Forced colors mode
 

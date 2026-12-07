@@ -6,11 +6,18 @@ namespace Meziantou.Framework.JavaScriptEngine.Intl.Data.Collation;
 /// The CLDR root collation (allkeys_CLDR.txt of the CLDR release, the DUCET with the CLDR changes), with the implicit
 /// weights of UCA (section 10.1). Decoded from the root chunk of collation.bin:
 /// <code>
-/// ucaVersion entryCount (keyLength codePoint* elementCount element*)*     (sorted by key; elements as CollationElement.Value)
+/// ucaVersion entryCount elementCount keysLength countsLength primariesLength secondariesLength tertiariesLength
+/// keys         per mapping, sorted by key: zigzag(codePoint - previousCodePoint - 1) &lt;&lt; 1   (a single code point)
+///                                      or (keyLength &lt;&lt; 1 | 1) codePoint*                  (a contraction)
+/// counts       per mapping: elementCount:u8
+/// primaries    per element: zigzag(primary - previousPrimary)
+/// secondaries  per element: secondary
+/// tertiaries   per element: (tertiary &lt;&lt; 1 | isVariable):u8
 /// siniformRangeCount (start end base firstSecondWeight)*                (Tangut, Nushu, Khitan: from FractionalUCA.txt)
 /// unifiedIdeographRangeCount (start end)*                               (Unified_Ideograph of PropList.txt)
 /// </code>
-/// The instances are immutable and thread-safe.
+/// The fields are in separate streams (varints, unless noted), which Deflate compresses much better than the interleaved
+/// fields. The instances are immutable and thread-safe.
 /// </summary>
 internal sealed class CollationRootTable
 {
@@ -38,31 +45,61 @@ internal sealed class CollationRootTable
         var reader = new CldrBinaryReader(data, 0);
         UcaVersion = reader.ReadString();
         var entryCount = reader.ReadVarInt32();
-        var elements = new List<CollationElement>(entryCount * 2);
+        var elementCount = reader.ReadVarInt32();
+        var keysLength = reader.ReadVarInt32();
+        var countsLength = reader.ReadVarInt32();
+        var primariesLength = reader.ReadVarInt32();
+        var secondariesLength = reader.ReadVarInt32();
+        var tertiariesLength = reader.ReadVarInt32();
+        var keyReader = new CldrBinaryReader(data, reader.Position);
+        var countReader = new CldrBinaryReader(data, keyReader.Position + keysLength);
+        var primaryReader = new CldrBinaryReader(data, countReader.Position + countsLength);
+        var secondaryReader = new CldrBinaryReader(data, primaryReader.Position + primariesLength);
+        var tertiaryReader = new CldrBinaryReader(data, secondaryReader.Position + secondariesLength);
+        reader.Position = tertiaryReader.Position + tertiariesLength;
+
+        _elements = new CollationElement[elementCount];
         var singles = new Dictionary<int, int>(entryCount);
         var contractionStarts = new HashSet<int>();
         _contractions = new Dictionary<string, (int, int)>(StringComparer.Ordinal);
         var keys = new List<int>(entryCount + (entryCount / 8));
         _keyStarts = new int[entryCount + 1];
         _elementStarts = new int[entryCount + 1];
+        var previousCodePoint = -1;
+        var previousPrimary = 0;
+        var elementIndex = 0;
         for (var i = 0; i < entryCount; i++)
         {
             var keyStart = keys.Count;
-            var keyLength = reader.ReadVarInt32();
-            for (var j = 0; j < keyLength; j++)
+            var keyHeader = keyReader.ReadVarUInt64();
+            int keyLength;
+            if ((keyHeader & 1) == 0)
             {
-                keys.Add(reader.ReadVarInt32());
+                previousCodePoint += (int)ZigZagDecode(keyHeader >> 1) + 1;
+                keys.Add(previousCodePoint);
+                keyLength = 1;
+            }
+            else
+            {
+                keyLength = checked((int)(keyHeader >> 1));
+                for (var j = 0; j < keyLength; j++)
+                {
+                    keys.Add(keyReader.ReadVarInt32());
+                }
             }
 
-            var count = reader.ReadVarInt32();
-            var offset = elements.Count;
+            var count = countReader.ReadByte();
+            if (count is 0 or > CountMask || elementIndex + count > _elements.Length)
+                throw new InvalidDataException("Invalid collation element count");
+
+            var offset = elementIndex;
             for (var j = 0; j < count; j++)
             {
-                elements.Add(new CollationElement((uint)reader.ReadVarUInt64()));
+                previousPrimary += (int)primaryReader.ReadVarInt64();
+                var secondary = secondaryReader.ReadVarInt32();
+                var tertiary = tertiaryReader.ReadByte();
+                _elements[elementIndex++] = CollationElement.Create(previousPrimary, secondary, tertiary >> 1, (tertiary & 1) != 0);
             }
-
-            if (count is 0 or > CountMask)
-                throw new InvalidDataException("Invalid collation element count");
 
             _keyStarts[i] = keyStart;
             _elementStarts[i] = offset;
@@ -79,10 +116,12 @@ internal sealed class CollationRootTable
             }
         }
 
+        if (elementIndex != _elements.Length)
+            throw new InvalidDataException("Invalid collation element count");
+
         _keyStarts[entryCount] = keys.Count;
-        _elementStarts[entryCount] = elements.Count;
+        _elementStarts[entryCount] = elementIndex;
         _keys = [.. keys];
-        _elements = [.. elements];
         _contractionLookup = _contractions.GetAlternateLookup<ReadOnlySpan<char>>();
 
         // Two-level table of the single code points: entry = offset << 6 | hasContraction << 5 | count
@@ -363,6 +402,8 @@ internal sealed class CollationRootTable
         var page = _pageIndexes[codePoint >> PageShift];
         return page < 0 ? 0 : _pages[(page * PageSize) + (codePoint & (PageSize - 1))];
     }
+
+    private static long ZigZagDecode(ulong value) => (long)(value >> 1) ^ -(long)(value & 1);
 
     private static string ToString(ReadOnlySpan<int> codePoints)
     {

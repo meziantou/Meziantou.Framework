@@ -10,6 +10,7 @@
     <ProjectReference Include="../../src/Meziantou.Framework.Markdown/Meziantou.Framework.Markdown.csproj" />
     <!-- The syntax tree the Markdown nodes are built on -->
     <Using Include="Meziantou.Framework.Language" />
+    <Compile Include="../../common/ThreadCpuStopwatch.cs" Link="ThreadCpuStopwatch.cs" />
   </ItemGroup>
 
   <ItemGroup>

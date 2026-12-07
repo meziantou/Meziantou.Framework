@@ -49,7 +49,7 @@ public static partial class JavaScriptEngineFuzzTargets
         }
 
         Run(() => realm.Execute(code, "atomics.js"));
-        Run(engine.RunJobs);
+        Run(() => RunJobs(engine));
     }
 
     /// <summary>The waiters of another runtime: they check the calls of the engine, and complete every wait at once.</summary>

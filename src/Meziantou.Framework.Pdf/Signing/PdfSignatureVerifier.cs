@@ -28,6 +28,29 @@ public static class PdfSignatureVerifier
     public static IReadOnlyList<PdfSignatureInfo> Verify(byte[] file, PdfReadOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(file);
+        return VerifyCore(file, options, verificationOptions: null);
+    }
+
+    /// <summary>
+    /// Checks the signatures of a file, and whether their signers are trusted: the chain of the certificate of each signer
+    /// is built to the trust anchors of the options, and the revocation of its certificates is checked with the OCSP
+    /// responses and the revocation lists the document embeds.
+    /// </summary>
+    /// <param name="file">The file.</param>
+    /// <param name="options">The options to read the file with, such as the password of an encrypted file.</param>
+    /// <param name="verificationOptions">The trust anchors and the revocation checks.</param>
+    /// <returns>The signatures, in the order of the fields of the interactive form, with <see cref="PdfSignatureInfo.IsTrusted"/>, <see cref="PdfSignatureInfo.ChainStatus"/> and <see cref="PdfSignatureInfo.RevocationStatus"/>.</returns>
+    /// <exception cref="InvalidPdfContentException">The data is not a PDF document.</exception>
+    /// <exception cref="PdfPasswordException">The document is encrypted, and the password of the options does not open it.</exception>
+    public static IReadOnlyList<PdfSignatureInfo> Verify(byte[] file, PdfReadOptions? options, PdfSignatureVerificationOptions verificationOptions)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(verificationOptions);
+        return VerifyCore(file, options, verificationOptions);
+    }
+
+    private static List<PdfSignatureInfo> VerifyCore(byte[] file, PdfReadOptions? options, PdfSignatureVerificationOptions? verificationOptions)
+    {
         var context = new VerificationContext(file, options, PdfDocument.Open(file, options));
         var result = new List<PdfSignatureInfo>();
         foreach (var field in PdfSignatureFields.GetFields(context.Document))
@@ -38,7 +61,71 @@ public static class PdfSignatureVerifier
             }
         }
 
+        SetLevels(context, result);
+        if (verificationOptions is not null)
+        {
+            using var evaluator = new SignatureTrustEvaluator(verificationOptions, ReadValidationData(context.Document));
+            foreach (var info in result)
+            {
+                evaluator.Evaluate(info);
+            }
+        }
+
         return result;
+    }
+
+    /// <summary>
+    /// The PAdES baseline level of each signature (ETSI EN 319 142-1, 6): B-T with a time stamp of the signature or a
+    /// document time stamp after it (5.3), B-LT with the validation data of its chains in the document security store
+    /// (5.4), B-LTA when a document time stamp covers that store (5.5).
+    /// </summary>
+    private static void SetLevels(VerificationContext context, List<PdfSignatureInfo> signatures)
+    {
+        foreach (var info in signatures)
+        {
+            if (info.IsDocumentTimestamp || !info.IsValid || info.SubFilter != "ETSI.CAdES.detached" || info.Contents is null)
+                continue;
+
+            var documentTimestamps = signatures.FindAll(item => item.IsDocumentTimestamp && item.IsValid && item.RevisionLength > info.RevisionLength);
+            if (info.IsTimestampValid != true && documentTimestamps.Count == 0)
+            {
+                info.Level = PdfSignatureLevel.BaselineB;
+            }
+            else if (!HasValidationData(context.Document, info.Contents))
+            {
+                info.Level = PdfSignatureLevel.BaselineT;
+            }
+            else
+            {
+                var isArchived = documentTimestamps.Exists(timestamp => HasValidationData(timestamp.CoversWholeDocument ? context.Document : context.GetRevision(timestamp.RevisionLength), info.Contents));
+                info.Level = isArchived ? PdfSignatureLevel.BaselineLTA : PdfSignatureLevel.BaselineLT;
+            }
+        }
+    }
+
+    /// <summary>Whether the document security store of a revision has the chains of the signers of a signature and of its time stamps, and the revocation evidence of their certificates.</summary>
+    private static bool HasValidationData(PdfDocument? document, byte[] contents)
+    {
+        if (document?.Catalog.GetResolved(PdfSignatureFields.DssName) is not PdfDictionary store)
+            return false;
+
+        using var collector = new ValidationDataCollector(download: false, client: null);
+        foreach (var data in ReadStreams(store, "Certs"))
+        {
+            collector.AddCertificate(data);
+        }
+
+        foreach (var data in ReadStreams(store, "CRLs"))
+        {
+            collector.AddCertificateRevocationList(data);
+        }
+
+        foreach (var data in ReadStreams(store, "OCSPs"))
+        {
+            collector.AddOcspResponse(data);
+        }
+
+        return collector.HasValidationData(collector.AddSignature(contents));
     }
 
     /// <summary>Reads the validation data of the document security store of a file (ISO 32000-2, 12.8.4.3).</summary>
@@ -50,7 +137,11 @@ public static class PdfSignatureVerifier
     public static PdfValidationData GetValidationData(byte[] file, PdfReadOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(file);
-        var document = PdfDocument.Open(file, options);
+        return ReadValidationData(PdfDocument.Open(file, options));
+    }
+
+    private static PdfValidationData ReadValidationData(PdfDocument document)
+    {
         var result = new PdfValidationData();
         if (document.Catalog.GetResolved(PdfSignatureFields.DssName) is not PdfDictionary store)
             return result;
@@ -120,6 +211,7 @@ public static class PdfSignatureVerifier
 
             // The ranges cover the revision from its first byte; the whole file when the last one ends at its end
             var revisionLength = ranges[1].Offset + ranges[1].Length;
+            info.RevisionLength = revisionLength;
             info.CoversWholeDocument = revisionLength == file.Length;
 
             // The signature dictionary as it was signed: a later revision can change the one of the current document
@@ -155,6 +247,7 @@ public static class PdfSignatureVerifier
                 throw new InvalidPdfContentException("The bytes the /ByteRange leaves out are not the /Contents of the signature");
 
             var encoded = TrimPadding(contents.Span);
+            info.Contents = encoded;
             var signedBytes = new SignedBytes(file, (int)ranges[0].Length, (int)ranges[1].Offset, (int)ranges[1].Length);
             switch (info.SubFilter)
             {
@@ -310,6 +403,13 @@ public static class PdfSignatureVerifier
         var signer = cms.SignerInfos[0];
         info.Certificate = signer.Certificate;
         info.Certificates.AddRange(cms.Certificates);
+        AddWeakAlgorithms(info, signer.DigestAlgorithm.Value, signer.SignatureAlgorithm.Value, signer.Certificate);
+        if (!detached)
+        {
+            info.AddWeakAlgorithm("SHA-1 digest of the signed bytes (adbe.pkcs7.sha1)");
+        }
+
+        ReadRevocationInfoArchival(info, signer);
 
         if (!detached)
         {
@@ -367,7 +467,19 @@ public static class PdfSignatureVerifier
             {
                 if (Rfc3161TimestampToken.TryDecode(value.RawData, out var token, out _))
                 {
-                    timestamps.Add((token.TokenInfo.Timestamp, token.VerifySignatureForSignerInfo(signer, out _)));
+#pragma warning disable CA2000 // Like the certificate of the signer, the certificate of the authority belongs to the information of the signature
+                    var isValid = token.VerifySignatureForSignerInfo(signer, out var timestampCertificate);
+#pragma warning restore CA2000
+                    timestamps.Add((token.TokenInfo.Timestamp, isValid));
+                    AddTimestampWeakAlgorithms(info, token, timestampCertificate);
+                    if (isValid && timestampCertificate is not null && (info.TimestampCertificate is null || token.TokenInfo.Timestamp < info.TimestampTime))
+                    {
+                        // The authority of the earliest valid time stamp, whose time is the time of the signature
+                        info.TimestampCertificate = timestampCertificate;
+                        info.TimestampTime = token.TokenInfo.Timestamp;
+                        info.TimestampCertificates.Clear();
+                        info.TimestampCertificates.AddRange(token.AsSignedCms().Certificates);
+                    }
                 }
                 else
                 {
@@ -412,6 +524,129 @@ public static class PdfSignatureVerifier
         info.IsSignatureValid = token.VerifySignatureForHash(hash, algorithmId, out var signer);
         info.Certificate = signer ?? (cms.SignerInfos.Count > 0 ? cms.SignerInfos[0].Certificate : null);
         info.IsTimestampValid = info.IsSignatureValid;
+        AddTimestampWeakAlgorithms(info, token, info.Certificate);
+    }
+
+    private const string Md5Oid = "1.2.840.113549.2.5";
+    private const string Sha1Oid = "1.3.14.3.2.26";
+    private const string RevocationInfoArchivalOid = "1.2.840.113583.1.1.8";
+
+    /// <summary>The weak digest and signature algorithms of a signer, and the weak key of its certificate.</summary>
+    private static void AddWeakAlgorithms(PdfSignatureInfo info, string? digestAlgorithm, string? signatureAlgorithm, X509Certificate2? certificate)
+    {
+        switch (digestAlgorithm)
+        {
+            case Md5Oid:
+                info.AddWeakAlgorithm("MD5 digest");
+                break;
+            case Sha1Oid:
+                info.AddWeakAlgorithm("SHA-1 digest");
+                break;
+        }
+
+        switch (signatureAlgorithm)
+        {
+            // md2WithRSAEncryption, md5WithRSAEncryption
+            case "1.2.840.113549.1.1.2" or "1.2.840.113549.1.1.4":
+                info.AddWeakAlgorithm("MD5 signature algorithm");
+                break;
+
+            // sha1WithRSAEncryption, ecdsa-with-SHA1, dsa-with-sha1
+            case "1.2.840.113549.1.1.5" or "1.2.840.10045.4.1" or "1.2.840.10040.4.3":
+                info.AddWeakAlgorithm("SHA-1 signature algorithm");
+                break;
+        }
+
+        AddWeakKey(info, certificate);
+    }
+
+    private static void AddTimestampWeakAlgorithms(PdfSignatureInfo info, Rfc3161TimestampToken token, X509Certificate2? certificate)
+    {
+        switch (token.TokenInfo.HashAlgorithmId.Value)
+        {
+            case Md5Oid:
+                info.AddWeakAlgorithm("MD5 digest of a time stamp");
+                break;
+            case Sha1Oid:
+                info.AddWeakAlgorithm("SHA-1 digest of a time stamp");
+                break;
+        }
+
+        AddWeakKey(info, certificate);
+    }
+
+    /// <summary>The RSA keys of fewer than 2048 bits, and the elliptic curve keys of fewer than 256 bits.</summary>
+    private static void AddWeakKey(PdfSignatureInfo info, X509Certificate2? certificate)
+    {
+        if (certificate is null)
+            return;
+
+        try
+        {
+            using (var rsa = certificate.GetRSAPublicKey())
+            {
+                if (rsa is not null && rsa.KeySize < 2048)
+                {
+                    info.AddWeakAlgorithm(string.Create(CultureInfo.InvariantCulture, $"RSA key of {rsa.KeySize} bits"));
+                }
+            }
+
+            using (var ecdsa = certificate.GetECDsaPublicKey())
+            {
+                if (ecdsa is not null && ecdsa.KeySize < 256)
+                {
+                    info.AddWeakAlgorithm(string.Create(CultureInfo.InvariantCulture, $"Elliptic curve key of {ecdsa.KeySize} bits"));
+                }
+            }
+        }
+        catch (CryptographicException)
+        {
+            // A key that cannot be read is not reported
+        }
+    }
+
+    /// <summary>
+    /// The revocation lists and the OCSP responses of the <c>adbe-revocationInfoArchival</c> signed attribute: a SEQUENCE of
+    /// <c>crl [0] EXPLICIT SEQUENCE OF CertificateList</c>, <c>ocsp [1] EXPLICIT SEQUENCE OF OCSPResponse</c> and
+    /// <c>otherRevInfo [2]</c>, all optional.
+    /// </summary>
+    private static void ReadRevocationInfoArchival(PdfSignatureInfo info, SignerInfo signer)
+    {
+        foreach (var attribute in signer.SignedAttributes)
+        {
+            if (attribute.Oid.Value != RevocationInfoArchivalOid)
+                continue;
+
+            foreach (var value in attribute.Values)
+            {
+                try
+                {
+                    var archival = new AsnReader(value.RawData, AsnEncodingRules.BER).ReadSequence();
+                    while (archival.HasData)
+                    {
+                        var tag = archival.PeekTag();
+                        var target = tag.HasSameClassAndValue(new Asn1Tag(TagClass.ContextSpecific, 0)) ? info.EmbeddedCertificateRevocationLists
+                            : tag.HasSameClassAndValue(new Asn1Tag(TagClass.ContextSpecific, 1)) ? info.EmbeddedOcspResponses
+                            : null;
+                        if (target is null)
+                        {
+                            archival.ReadEncodedValue();
+                            continue;
+                        }
+
+                        var items = archival.ReadSequence(tag).ReadSequence();
+                        while (items.HasData)
+                        {
+                            target.Add(items.ReadEncodedValue().ToArray());
+                        }
+                    }
+                }
+                catch (AsnContentException)
+                {
+                    // An attribute that cannot be read has no revocation data
+                }
+            }
+        }
     }
 
     /// <summary>The content of an OCTET STRING, for the encapsulated content of <c>adbe.pkcs7.sha1</c> that some writers wrap again.</summary>

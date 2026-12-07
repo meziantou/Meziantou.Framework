@@ -86,3 +86,5 @@ pixels is always flat.
 - The encoder writes no exposure: [RadianceHeader](cref:Meziantou.Framework.Imaging.Metadata.RadianceHeader) is ignored when saving, so the pixels written are
   the values of the image.
 - A truncated file is rejected: there is no lenient decoding for Radiance HDR.
+- The lines of the header may end with a carriage return and a line feed, as in a file whose line ends were converted
+  for Windows: the carriage return is ignored.

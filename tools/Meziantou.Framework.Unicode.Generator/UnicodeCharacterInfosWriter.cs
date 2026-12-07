@@ -9,20 +9,23 @@ using static Meziantou.Framework.UnicodeDataFormat;
 /// <remarks>See <see cref="UnicodeDataFormat"/> for the layout of the tables.</remarks>
 internal static partial class UnicodeCharacterInfosWriter
 {
-    /// <summary>The embedded resources of the tables: the ones every lookup reads are read in place, the others are compressed.</summary>
-    private static readonly (string FileName, string MemberName, string[] Tables)[] Resources =
+    /// <summary>
+    /// The tables, in the order of the generated file: the tables that every lookup reads, the names, then the text
+    /// properties. Each table is a byte literal, which the trimmer removes from the applications that do not read it.
+    /// </summary>
+    private static readonly string[][] TableGroups =
     [
-        ("UnicodeCharacterInfos.bin", "Data", ["PropertyIndexStage1", "PropertyIndexStage2", "PropertyIndexStage3", "Properties"]),
-        ("UnicodeCharacterInfos.Names.deflate", "NameData", ["NameRanges", "NameRangeText", "NameBuckets", "NameEntries", "NameWordOffsets", "NameWordText"]),
-        ("UnicodeCharacterInfos.Values.deflate", "ValueData", ["Decompositions", "DecompositionMappings", "NumericValues", "Unicode1Names", "IsoComments", "StringOffsets", "Strings"]),
+        ["PropertyIndexStage1", "PropertyIndexStage2", "PropertyIndexStage3", "Properties"],
+        ["NameRanges", "NameRangeText", "NameBuckets", "NameEntries", "NameWordOffsets", "NameWordText"],
+        ["Decompositions", "DecompositionMappings", "NumericValues", "Unicode1Names", "IsoComments", "StringOffsets", "Strings"],
     ];
 
-    private static IEnumerable<string> TableNames => Resources.SelectMany(resource => resource.Tables);
+    private static IEnumerable<string> TableNames => TableGroups.SelectMany(group => group);
 
-    /// <summary>Generates the content of <c>UnicodeCharacterInfos.g.cs</c> and of its resources.</summary>
+    /// <summary>Generates the content of <c>UnicodeCharacterInfos.g.cs</c>.</summary>
     /// <param name="entries">The characters, in any order.</param>
     /// <param name="dataSource">The URL of <c>UnicodeData.txt</c>, for the header.</param>
-    public static (string Content, IReadOnlyList<TableResource> Resources) Generate(IReadOnlyList<UnicodeDataEntry> entries, string dataSource)
+    public static string Generate(IReadOnlyList<UnicodeDataEntry> entries, string dataSource)
     {
         var ordered = entries.OrderBy(entry => entry.Rune.Value).ToList();
         var tables = new Dictionary<string, byte[]>(StringComparer.Ordinal);
@@ -115,23 +118,20 @@ internal static partial class UnicodeCharacterInfosWriter
 
             """));
 
-        var resources = new List<TableResource>();
-        foreach (var (fileName, memberName, tableNames) in Resources)
+        var resource = new TableResource();
+        sb.Append('\n').Append(TableResource.GetDeclaration()).Append('\n');
+        foreach (var tableNames in TableGroups)
         {
-            var resource = new TableResource(fileName, memberName);
-            var accessors = new StringBuilder();
+            sb.Append('\n');
             foreach (var name in tableNames)
             {
-                accessors.Append('\n').Append(resource.AddProperty($"private static ReadOnlySpan<byte> {name}", tables[name])).Append('\n');
+                sb.Append(resource.AddProperty($"private static ReadOnlySpan<byte> {name}", tables[name])).Append('\n');
             }
-
-            sb.Append('\n').Append(resource.GetDeclaration()).Append('\n').Append(accessors);
-            resources.Add(resource);
         }
 
         sb.Append("}\n");
         Console.WriteLine($"  {ordered.Count} characters in {totalSize} bytes of tables");
-        return (sb.ToString(), resources);
+        return sb.ToString();
     }
 
     private static WideTrie WriteProperties(Dictionary<string, byte[]> tables, List<UnicodeDataEntry> entries)
@@ -546,11 +546,10 @@ internal static partial class UnicodeCharacterInfosWriter
         destination.Add((byte)(value >> 16));
     }
 
-    /// <summary>Reads back the tables of a file written by <see cref="Generate"/>, and of its resources.</summary>
+    /// <summary>Reads back the tables of a file written by <see cref="Generate"/>.</summary>
     /// <param name="source">The content of <c>UnicodeCharacterInfos.g.cs</c>.</param>
-    /// <param name="dataDirectory">The directory of the resources.</param>
     /// <returns>The characters, or <see langword="null"/> when the file is not in the current layout.</returns>
-    public static async Task<Dictionary<Rune, UnicodeDataEntry>?> ReadAsync(string source, FullPath dataDirectory)
+    public static Dictionary<Rune, UnicodeDataEntry>? Read(string source)
     {
         var constants = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (Match match in ConstantRegex().Matches(source))
@@ -558,30 +557,7 @@ internal static partial class UnicodeCharacterInfosWriter
             constants[match.Groups["name"].Value] = int.Parse(match.Groups["value"].Value, NumberStyles.None, CultureInfo.InvariantCulture);
         }
 
-        var resources = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        foreach (Match match in ResourceRegex().Matches(source))
-        {
-            var content = await TableResource.ReadAsync(dataDirectory / match.Groups["file"].Value);
-            if (content is null)
-                return null;
-
-            resources[match.Groups["member"].Value] = content;
-        }
-
-        var tables = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        foreach (Match match in TableRegex().Matches(source))
-        {
-            if (!resources.TryGetValue(match.Groups["member"].Value, out var content))
-                return null;
-
-            var offset = match.Groups["offset"].Success ? int.Parse(match.Groups["offset"].Value, NumberStyles.None, CultureInfo.InvariantCulture) : 0;
-            var length = int.Parse(match.Groups["length"].Value, NumberStyles.None, CultureInfo.InvariantCulture);
-            if (offset + length > content.Length)
-                return null;
-
-            tables[match.Groups["name"].Value] = content.AsSpan(offset, length).ToArray();
-        }
-
+        var tables = TableResource.ReadTables(source);
         if (!TableNames.All(tables.ContainsKey) || !constants.TryGetValue("PropertyIndexShift1", out var shift1) || !constants.TryGetValue("PropertyIndexShift2", out var shift2))
             return null;
 
@@ -674,12 +650,6 @@ internal static partial class UnicodeCharacterInfosWriter
 
     [GeneratedRegex(@"const int (?<name>\w+) = (?<value>\d+);", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex ConstantRegex();
-
-    [GeneratedRegex(@"(?:nint (?<member>\w+) = UnicodeResources\.Map|ReadOnlySpan<byte> (?<member>\w+) => \w+ \?\? UnicodeResources\.Decompress)\((?:ref \w+, )?""(?<file>[^""]+)""", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
-    private static partial Regex ResourceRegex();
-
-    [GeneratedRegex(@"ReadOnlySpan<byte> (?<name>\w+)(?:\s*\{\s*\[[^\]]*\]\s*get)? => (?:UnicodeResources\.GetSpan\((?<member>\w+)(?: \+ (?<offset>\d+))?|(?<member>\w+)\.Slice\((?<offset>\d+)), (?<length>\d+)\);", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
-    private static partial Regex TableRegex();
 
     /// <summary>The strings of the tables, each stored once.</summary>
     private sealed class StringPool

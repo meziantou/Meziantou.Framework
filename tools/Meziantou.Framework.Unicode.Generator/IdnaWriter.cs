@@ -87,7 +87,7 @@ internal static class IdnaWriter
             records.Add((byte)mapping.Length);
         }
 
-        var resource = new TableResource("UnicodeIdnaTables.bin");
+        var resource = new TableResource();
         var sizes = resource.Sizes;
         var tables = new StringBuilder();
         PropertyTablesWriter.AppendTrie(tables, resource, "Idna", statuses, """
@@ -129,15 +129,14 @@ internal static class IdnaWriter
 
             {{PropertyTablesWriter.ReadUInt16Method}}
 
-            {{resource.GetDeclaration()}}
+            {{TableResource.GetDeclaration()}}
             {{tables.ToString().TrimEnd()}}
             }
 
             """).ReplaceLineEndings("\n");
 
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  IDNA tables: {sizes.Sum(size => size.Bytes):N0} bytes ({mappings.Count:N0} mappings)"));
-        var updated = await resource.WriteAsync(outputPath / "Data");
-        updated |= await GeneratorFiles.WriteTextIfChanged(outputPath / "UnicodeIdnaTables.g.cs", content);
+        var updated = await GeneratorFiles.WriteTextIfChanged(outputPath / "UnicodeIdnaTables.g.cs", content);
         return updated;
     }
 }

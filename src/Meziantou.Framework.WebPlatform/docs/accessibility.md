@@ -54,7 +54,8 @@ result is collapsed and trimmed.
 
 The hidden nodes (`display: none`, `visibility: hidden`, `aria-hidden="true"`) are not part of the names, except when they
 are referenced by `aria-labelledby`. An element owned with `aria-owns` is not hidden by the `aria-hidden` of its DOM
-ancestors; `aria-owns` is ignored on a hidden element and when it references an element that is not rendered. Without a
+ancestors; `aria-owns` is ignored on a hidden element, when it references an element that is not rendered, and when it
+references an ancestor of the owner in the accessibility tree (a cycle: the first owner in tree order wins). Without a
 browsing context, there is no computed style: only the `hidden` and `aria-hidden` attributes hide the nodes, and there are
 no markers nor generated content.
 

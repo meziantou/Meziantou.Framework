@@ -37,6 +37,7 @@ public sealed class ScriptEngineTests : IDisposable
         _loader.Resources["https://example.com/frame.html"] = new DocumentResource("<p>");
         Load("<script>a()</script><iframe src=frame.html></iframe>", context);
         Assert.Equal([
+            "DestroyRealm about:blank",
             "CreateRealm https://example.com/page.html",
             "DocumentActivated https://example.com/page.html",
             "Checkpoint",
@@ -45,7 +46,7 @@ public sealed class ScriptEngineTests : IDisposable
             "CreateRealm about:blank",
             "DocumentActivated about:blank",
             "ChildNavigablesChanged 1",
-        ], _engine.Calls.Take(8));
+        ], _engine.Calls.Take(9));
 
         // The window of the initial about:blank document of the iframe is not reused by the cross-origin document
         Assert.Contains("DocumentActivated https://example.com/frame.html", _engine.Calls);
@@ -53,6 +54,26 @@ public sealed class ScriptEngineTests : IDisposable
         _engine.Calls.Clear();
         context.Document.QuerySelector("iframe")!.Remove();
         Assert.Equal(["DestroyRealm https://example.com/frame.html", "ChildNavigablesChanged 0"], _engine.Calls);
+    }
+
+    [Fact]
+    public void Realms_AreDestroyedWhenTheirDocumentIsReplaced()
+    {
+        // The engine must not keep the realms of the windows of the previous documents alive
+        var context = CreateContext();
+        var document = Load("<p>", context);
+        Assert.Contains("DestroyRealm about:blank", _engine.Calls);
+
+        // A document of the back/forward cache keeps its realm until it is evicted
+        _engine.Calls.Clear();
+        context.Navigate("https://example.com/other.html", _ => "<p>");
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.True(document.IsInBackForwardCache);
+        Assert.DoesNotContain(_engine.Calls, call => call.StartsWith("DestroyRealm", StringComparison.Ordinal));
+
+        _engine.Calls.Clear();
+        context.Dispose();
+        Assert.Equal(["DestroyRealm https://example.com/page.html", "DestroyRealm https://example.com/other.html"], _engine.Calls.Where(call => call.StartsWith("DestroyRealm", StringComparison.Ordinal)));
     }
 
     [Fact]

@@ -621,7 +621,7 @@ internal sealed class Utf8YamlTokenSource
             }
             catch (YamlException ex)
             {
-                var error = SourceName is not null && ex.SourceName is null ? new YamlException(SourceName, ex.Start, ex.End, ex.Message, ex) : ex;
+                var error = SourceName is not null && ex.SourceName is null ? AddSourceName(ex, SourceName) : ex;
                 if (_batchCount == 0)
                 {
                     if (ReferenceEquals(error, ex))
@@ -943,6 +943,17 @@ internal sealed class Utf8YamlTokenSource
     }
 
     // The input is valid UTF-8. Most of the text between two locations is a few ASCII characters, whose count is their length.
+    // The reader does not know the source name: the exception is created again, with the same type and message, to add it
+    private static YamlException AddSourceName(YamlException exception, string sourceName)
+    {
+        return exception switch
+        {
+            SyntaxErrorException => new SyntaxErrorException(sourceName, exception.Start, exception.End, exception.RawMessage, exception),
+            SemanticErrorException => new SemanticErrorException(sourceName, exception.Start, exception.End, exception.RawMessage, exception),
+            _ => new YamlException(sourceName, exception.Start, exception.End, exception.RawMessage, exception),
+        };
+    }
+
     private static int GetCharCount(ReadOnlySpan<byte> utf8) => Ascii.IsValid(utf8) ? utf8.Length : Encoding.UTF8.GetCharCount(utf8);
 
     // Most of the text between two locations is a few ASCII characters on one or two lines: a loop over its bytes replaces

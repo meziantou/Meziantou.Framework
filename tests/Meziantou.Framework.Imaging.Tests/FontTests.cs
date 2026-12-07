@@ -357,6 +357,34 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void AGlyphOfTheFullRepertoirePastTheLastGlyphIdIsMissing()
+    {
+        var builder = FontSamples.Boxes();
+        builder.CmapFormats = FontCmapFormats.Format12;
+        var codePoint = 0;
+        var data = FontTestSupport.PatchTable(builder.Build(), "cmap", table =>
+        {
+            // The last group starts at the last glyph ID of 32 bits: its third character would wrap around to glyph 1.
+            for (var i = 0; i < BinaryPrimitives.ReadUInt16BigEndian(table[2..]); i++)
+            {
+                var subtable = table[(int)BinaryPrimitives.ReadUInt32BigEndian(table[(8 + (i * 8))..])..];
+                if (BinaryPrimitives.ReadUInt16BigEndian(subtable) is 12)
+                {
+                    var group = subtable[(16 + ((int)(BinaryPrimitives.ReadUInt32BigEndian(subtable[12..]) - 1) * 12))..];
+                    codePoint = (int)BinaryPrimitives.ReadUInt32BigEndian(group) + 2;
+                    BinaryPrimitives.WriteUInt32BigEndian(group[4..], (uint)codePoint);
+                    BinaryPrimitives.WriteUInt32BigEndian(group[8..], uint.MaxValue);
+                }
+            }
+        });
+        var font = Font.Load(data);
+
+        Assert.NotEqual(0, codePoint);
+        Assert.Equal(0, font.Face.MapCodePoint(codePoint));
+        Assert.Equal(FontSamples.BoxA, font.Face.MapCodePoint('A'));
+    }
+
+    [Fact]
     public void AManyToOneCharacterMapGivesARangeOneGlyph()
     {
         // Format 13: a "last resort" map, where every character of a range has the same glyph.
@@ -895,7 +923,7 @@ public sealed class FontTests
         var sink = new FontTestSupport.SvgPathSink();
         var budget = new GlyphBudget(FontResourceLimits.Default);
         var accented = table.DecodeWithAccentedGlyphs(data, 0, sink, ref budget);
-        Assert.Equal(new CffAccentedGlyph(120, 180, 65, 194), accented);
+        Assert.Equal(new CffAccentedGlyph(120, 180, 65, 194, Width: null), accented);
         Assert.Equal("M0,0L10,0L10,10L0,0Z", sink.ToString());
 
         sink = new FontTestSupport.SvgPathSink();
@@ -3388,6 +3416,97 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void ASubsetWritesTheAccentedCffGlyphsWithTheOutlinesOfTheirComponents()
+    {
+        // The charset gives each glyph the standard string of its index: glyph 34 is A, glyph 124 is grave. Glyph 2 is
+        // made of A (code 65) and grave (code 193) by the deprecated form of endchar, with a width of 250.
+        var cff = new FontCffWriter();
+        for (var i = 0; i < 125; i++)
+        {
+            cff.CharStrings.Add(i switch
+            {
+                2 => new FontCharstring().Op(FontCharstring.EndChar, 250, 100, 200, 65, 193).ToArray(),
+                34 => new FontCharstring().Op(FontCharstring.RMoveTo, 10, 0).Op(FontCharstring.RLineTo, 500, 0, 0, 600, -500, 0).Op(FontCharstring.EndChar).ToArray(),
+                124 => new FontCharstring().Op(FontCharstring.RMoveTo, 20, 700).Op(FontCharstring.RLineTo, 100, 0, 0, 100).Op(FontCharstring.EndChar).ToArray(),
+                _ => new FontCharstring().Op(FontCharstring.EndChar).ToArray(),
+            });
+        }
+
+        var builder = new FontBuilder { CmapFormats = FontCmapFormats.Format4, UnitsPerEm = 1000 };
+        for (var i = 0; i < cff.CharStrings.Count; i++)
+        {
+            builder.AddGlyph(FontGlyph.Empty(500));
+        }
+
+        cff.Apply(builder);
+        var face = Font.Load(builder.Build()).Face;
+        Assert.True(face.TryGetTable(FontTags.Cff, out var original));
+
+        // The subset is CID-keyed: it has no standard encoding, and its glyphs that are not kept are empty
+        var table = FontSubsetter.SubsetCff(face, [2], "Subset");
+        Assert.True(CffFont.Load(table).IsCidKeyed);
+        // The font closes the base character again before the accent: an empty contour, which draws nothing
+        Assert.Equal(GetCffOutline(CffFont.Load(original.Span), 2).Replace("ZZ", "Z", StringComparison.Ordinal), GetCffOutline(CffFont.Load(table), 2));
+        Assert.Equal("M10,0L510,0L510,600L10,600L10,0ZM120,900L220,900L220,1000L120,900Z", GetCffOutline(CffFont.Load(table), 2));
+        Assert.Equal(string.Empty, GetCffOutline(CffFont.Load(table), 34));
+
+        // The charstring has the outlines without the deprecated form of endchar (which the font code rejects), and
+        // starts with the width: 250 (247 142), then rmoveto 10 0 (149 139 21)
+        var budget = new GlyphBudget(FontResourceLimits.Default);
+        CffTable.Read(table).Decode(table, 2, new GlyphBoundsSink(), ref budget);
+        Assert.True(table.AsSpan().IndexOf((byte[])[247, 142, 149, 139, 21]) >= 0);
+
+        static string GetCffOutline(CffFont font, int glyph)
+        {
+            var sink = new FontTestSupport.SvgPathSink();
+            var budget = new GlyphBudget(FontResourceLimits.Default);
+            font.DecodeOutline(glyph, sink, ref budget);
+            return sink.ToString();
+        }
+    }
+
+    [Fact]
+    public void ASubsetWithoutHintingRemovesTheInstructionsOfTheCompositeGlyphs()
+    {
+        // Glyph 3 of the sample is a composite glyph with instructions: its two components, then 3 bytes of instructions
+        var face = Font.Load(FontSamples.Deltas().Build()).Face;
+        var hinted = GetGlyph(FontSubsetter.SubsetTrueType(face, [3], keepHinting: true), 3);
+        var unhinted = GetGlyph(FontSubsetter.SubsetTrueType(face, [3], keepHinting: false), 3);
+        Assert.Equal(0x0100, GetFlags(hinted, 10 + 6) & 0x0100);
+
+        // Flags, glyph and two bytes of arguments; flags, glyph and two words of arguments: 24 bytes, a multiple of 4
+        Assert.HasCount(24, unhinted);
+        Assert.Equal(0, GetFlags(unhinted, 10) & 0x0100);
+        Assert.Equal(0, GetFlags(unhinted, 10 + 6) & 0x0100);
+        Assert.Equal(hinted.AsSpan(0, 16).ToArray(), unhinted.AsSpan(0, 16).ToArray());
+
+        static int GetFlags(byte[] glyph, int position) => BinaryPrimitives.ReadUInt16BigEndian(glyph.AsSpan(position));
+
+        // The subset has no character map, which the font code requires: its tables are read from its directory
+        static byte[] GetGlyph(byte[] font, int glyph)
+        {
+            var glyf = GetTable(font, "glyf");
+            var loca = GetTable(font, "loca");
+            var start = BinaryPrimitives.ReadUInt32BigEndian(loca[(glyph * 4)..]);
+            var end = BinaryPrimitives.ReadUInt32BigEndian(loca[((glyph + 1) * 4)..]);
+            return glyf[(int)start..(int)end].ToArray();
+        }
+
+        static ReadOnlySpan<byte> GetTable(byte[] font, string tag)
+        {
+            var tableCount = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4));
+            for (var i = 0; i < tableCount; i++)
+            {
+                var record = font.AsSpan(12 + (i * 16), 16);
+                if (record[..4].SequenceEqual(Encoding.ASCII.GetBytes(tag)))
+                    return font.AsSpan((int)BinaryPrimitives.ReadUInt32BigEndian(record[8..]), (int)BinaryPrimitives.ReadUInt32BigEndian(record[12..]));
+            }
+
+            throw new InvalidOperationException($"The font has no '{tag}' table.");
+        }
+    }
+
+    [Fact]
     public void TheHintsOfACffFontFitItsStemsToThePixels()
     {
         // Glyph 3: a ghost edge at 0 (the baseline zone), and the stems 224 to 297 and 658 to 733 (the top of the
@@ -3558,9 +3677,10 @@ public sealed class FontTests
     [Fact]
     public void TheAfmFilesOfTheStandardFontsAreRead()
     {
-        // The embedded files are the files of Core14_AFMs.zip, unmodified, with the notice their license requires
+        // The library embeds the metrics of the files of Core14_AFMs.zip in a binary form, with the notice their license
+        // requires; the test project embeds the files themselves (src/Meziantou.Framework.Fonts/Afm/StandardFonts).
         Assert.HasCount(14, AfmFontMetrics.StandardFontNames);
-        using (var notice = AfmFontMetrics.OpenStandardFontFile("MustRead.html"))
+        using (var notice = typeof(AfmFontMetrics).Assembly.GetManifestResourceStream("Meziantou.Framework.Fonts.Afm.MustRead.html"))
         {
             Assert.NotNull(notice);
         }
@@ -3568,13 +3688,7 @@ public sealed class FontTests
         var fonts = new Dictionary<string, AfmFontMetrics>(StringComparer.Ordinal);
         foreach (var name in AfmFontMetrics.StandardFontNames)
         {
-            string text;
-            using (var stream = AfmFontMetrics.OpenStandardFontFile(name + ".afm")!)
-            using (var reader = new StreamReader(stream, Encoding.Latin1))
-            {
-                text = reader.ReadToEnd();
-            }
-
+            var text = Encoding.Latin1.GetString(ReadStandardFontFile(name));
             var metrics = AfmFontMetrics.GetStandardFont(name)!;
             fonts.Add(name, metrics);
             Assert.Same(metrics, AfmFontMetrics.GetStandardFont(name));
@@ -3641,6 +3755,74 @@ public sealed class FontTests
             var line = text.Split("\r\n").SingleOrDefault(line => line.StartsWith(key + " ", StringComparison.Ordinal));
             return line is null ? 0 : int.Parse(line.AsSpan(key.Length + 1), CultureInfo.InvariantCulture);
         }
+    }
+
+    [Fact]
+    public void TheStandardFontsHaveTheMetricsOfTheirAfmFiles()
+    {
+        // The binary form of the library (tools/Meziantou.Framework.Fonts.StandardFonts.Generator) gives every value
+        // that reading the AFM files gives: every public property, compared member by member.
+        foreach (var name in AfmFontMetrics.StandardFontNames)
+        {
+            var expected = AfmFontMetrics.Load(ReadStandardFontFile(name));
+            var actual = AfmFontMetrics.GetStandardFont(name)!;
+            AssertSameValues(expected, actual, name);
+
+            foreach (var character in expected.CharacterMetrics)
+            {
+                Assert.Equal(character.Code, actual.GetCharacter(character.Name!)?.Code);
+                Assert.Equal(expected.GetCharacterByCode(character.Code)?.Name, actual.GetCharacterByCode(character.Code)?.Name);
+                Assert.Equal(expected.GetWidth(character.Name!), actual.GetWidth(character.Name!));
+            }
+
+            foreach (var pair in expected.KerningPairs)
+            {
+                Assert.Equal(expected.GetKerning(pair.First!, pair.Second!), actual.GetKerning(pair.First!, pair.Second!));
+                Assert.Equal(expected.GetKerning(pair.FirstCode ?? -1, pair.SecondCode ?? -1), actual.GetKerning(pair.FirstCode ?? -1, pair.SecondCode ?? -1));
+            }
+        }
+
+        static void AssertSameValues(object? expected, object? actual, string path)
+        {
+            if (expected is null || actual is null)
+            {
+                Assert.True(expected is null && actual is null, path);
+                return;
+            }
+
+            Assert.Equal(expected.GetType().IsValueType, actual.GetType().IsValueType, path);
+            if (expected is string || expected.GetType().IsValueType)
+            {
+                Assert.True(Equals(expected, actual), $"{path}: '{expected}' and '{actual}'");
+            }
+            else if (expected is System.Collections.IEnumerable expectedItems)
+            {
+                var expectedList = expectedItems.Cast<object?>().ToList();
+                var actualList = ((System.Collections.IEnumerable)actual).Cast<object?>().ToList();
+                Assert.HasCount(expectedList.Count, actualList, path);
+                for (var i = 0; i < expectedList.Count; i++)
+                {
+                    AssertSameValues(expectedList[i], actualList[i], path + "[" + i.ToString(CultureInfo.InvariantCulture) + "]");
+                }
+            }
+            else
+            {
+                Assert.Equal(expected.GetType(), actual.GetType(), path);
+                foreach (var property in expected.GetType().GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+                {
+                    AssertSameValues(property.GetValue(expected), property.GetValue(actual), path + "." + property.Name);
+                }
+            }
+        }
+    }
+
+    // The AFM files of the standard fonts, which the test project embeds (see the project file)
+    private static byte[] ReadStandardFontFile(string fontName)
+    {
+        using var stream = typeof(FontTests).Assembly.GetManifestResourceStream("StandardFonts/" + fontName + ".afm") ?? throw new InvalidOperationException("The AFM file of " + fontName + " is not embedded");
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
     }
 
     [Fact]
@@ -4398,6 +4580,41 @@ public sealed class FontTests
     }
 
     [Theory]
+    [InlineData("glyphlist.txt", false)]
+    [InlineData("zapfdingbats.txt", true)]
+    public void AdobeGlyphListHasEveryNameOfItsLists(string fileName, bool zapfDingbats)
+    {
+        // The lists are searched in place (sorted names, not a dictionary): every line of the vendored file, which the
+        // test project embeds, gives its characters
+        using var stream = typeof(FontTests).Assembly.GetManifestResourceStream("GlyphList/" + fileName) ?? throw new InvalidOperationException(fileName + " is not embedded");
+        using var reader = new StreamReader(stream, Encoding.ASCII);
+        var count = 0;
+        while (reader.ReadLine() is { } line)
+        {
+            if (line.Length == 0 || line[0] == '#')
+                continue;
+
+            var parts = line.Split(';');
+            var codePoints = parts[1].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(value => int.Parse(value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)).ToArray();
+            var expected = string.Concat(codePoints.Select(char.ConvertFromUtf32));
+            Assert.Equal(expected, AdobeGlyphList.ToUnicode(parts[0], zapfDingbats), parts[0]);
+            Assert.Same(AdobeGlyphList.ToUnicode(parts[0], zapfDingbats), AdobeGlyphList.ToUnicode(parts[0], zapfDingbats));
+            if (!zapfDingbats)
+            {
+                Assert.Equal(codePoints.Length is 1, AdobeGlyphList.TryGetCodePoint(parts[0], out var codePoint), parts[0]);
+                Assert.Equal(codePoints.Length is 1 ? codePoints[0] : 0, codePoint, parts[0]);
+            }
+
+            count++;
+        }
+
+        Assert.Equal(zapfDingbats ? 201 : 4281, count);
+        Assert.Null(AdobeGlyphList.ToUnicode("zzzzzz", zapfDingbats));
+        Assert.Null(AdobeGlyphList.ToUnicode("A\u00E9", zapfDingbats));
+        Assert.False(AdobeGlyphList.TryGetCodePoint("", out _));
+    }
+
+    [Theory]
     [InlineData("A", 0x41)]
     [InlineData("eacute", 0xE9)]
     [InlineData("uni20AC", 0x20AC)]
@@ -4671,5 +4888,178 @@ public sealed class FontTests
 
             base.Dispose(disposing);
         }
+    }
+
+    [Fact]
+    public void CompressedResource_ReadsEveryResourceOfTheBuild()
+    {
+        var assembly = typeof(Meziantou.Framework.Fonts.AfmFontMetrics).Assembly;
+        var count = 0;
+        foreach (var name in assembly.GetManifestResourceNames())
+        {
+            var expected = ReadContentWithZipArchive(assembly, name);
+            if (expected is null)
+                continue;
+
+            using var stream = CompressedResource.Open(assembly, name);
+            Assert.Equal(expected, ReadAllBytes(stream));
+            count++;
+        }
+
+        // The 2 glyph lists: the metrics of the standard fonts are a byte literal
+        Assert.Equal(2, count);
+        Assert.Null(CompressedResource.TryOpen(assembly, "missing"));
+        Assert.Throws<InvalidOperationException>(() => CompressedResource.Open(assembly, "missing"));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(100_000)]
+    public void CompressedResource_ReadsTheArchivesOfZipArchive(int length)
+    {
+        var content = new byte[length];
+        // Half noise, half zeros: Deflate compresses the zeros only
+        for (var i = 0; i < length / 2; i++)
+        {
+            content[i] = (byte)(((uint)i * 2654435761u) >> 24);
+        }
+
+        var archive = CreateCompressedResource(content);
+
+        // An empty entry is stored, the others are compressed with Deflate
+        Assert.Equal(length is 0 ? 0 : 8, BinaryPrimitives.ReadUInt16LittleEndian(archive.AsSpan(8)));
+        Assert.Equal(content, CompressedResource.ReadContent(new MemoryStream(archive), "resource"));
+    }
+
+    [Theory]
+    [InlineData("empty")]
+    [InlineData("truncated header")]
+    [InlineData("signature")]
+    [InlineData("encrypted")]
+    [InlineData("data descriptor")]
+    [InlineData("zip64")]
+    [InlineData("method")]
+    [InlineData("stored sizes")]
+    [InlineData("name past the end")]
+    [InlineData("truncated data")]
+    [InlineData("invalid Deflate data")]
+    [InlineData("uncompressed size too small")]
+    [InlineData("uncompressed size too large")]
+    [InlineData("uncompressed size beyond the ratio of Deflate")]
+    [InlineData("compressed size too large")]
+    [InlineData("two entries")]
+    public void CompressedResource_RejectsInvalidArchives(string mutation)
+    {
+        var archive = CreateCompressedResource(Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("StartFontMetrics 4.1\n", 100))));
+        var header = archive.AsSpan();
+        var compressedSize = BinaryPrimitives.ReadUInt32LittleEndian(header[18..]);
+        var uncompressedSize = BinaryPrimitives.ReadUInt32LittleEndian(header[22..]);
+        switch (mutation)
+        {
+            case "empty":
+                archive = [];
+                break;
+            case "truncated header":
+                archive = archive[..20];
+                break;
+            case "signature":
+                header[0] = (byte)'X';
+                break;
+            case "encrypted":
+                header[6] |= 0x01;
+                break;
+            case "data descriptor":
+                header[6] |= 0x08;
+                break;
+            case "zip64":
+                BinaryPrimitives.WriteUInt32LittleEndian(header[18..], uint.MaxValue);
+                break;
+            case "method":
+                BinaryPrimitives.WriteUInt16LittleEndian(header[8..], 14); // LZMA
+                break;
+            case "stored sizes":
+                BinaryPrimitives.WriteUInt16LittleEndian(header[8..], 0);
+                break;
+            case "name past the end":
+                BinaryPrimitives.WriteUInt16LittleEndian(header[26..], ushort.MaxValue);
+                break;
+            case "truncated data":
+                archive = archive[..(30 + 7 + 10)];
+                break;
+            case "invalid Deflate data":
+                header[30 + 7] = 0xFF; // A block of the reserved type 3
+                break;
+            case "uncompressed size too small":
+                BinaryPrimitives.WriteUInt32LittleEndian(header[22..], uncompressedSize - 1);
+                break;
+            case "uncompressed size too large":
+                BinaryPrimitives.WriteUInt32LittleEndian(header[22..], uncompressedSize + 1);
+                break;
+            case "uncompressed size beyond the ratio of Deflate":
+                BinaryPrimitives.WriteUInt32LittleEndian(header[22..], (compressedSize * 1032) + 1);
+                break;
+            case "compressed size too large":
+                BinaryPrimitives.WriteUInt32LittleEndian(header[18..], compressedSize + (uint)archive.Length);
+                break;
+            case "two entries":
+                using (var stream = new MemoryStream())
+                {
+                    using (var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+                    {
+                        WriteEntry(zip, "content", [1, 2, 3]);
+                        WriteEntry(zip, "other", [4, 5, 6]);
+                    }
+
+                    archive = stream.ToArray();
+                }
+
+                break;
+        }
+
+        var exception = Assert.Throws<InvalidDataException>(() => CompressedResource.ReadContent(new MemoryStream(archive), "My.Resource"));
+        Assert.StartsWith("The resource 'My.Resource' is not a compressed resource: ", exception.Message);
+    }
+
+    /// <summary>Writes a compressed resource as the build does (eng/CompressedEmbeddedResources.targets): a zip archive whose only entry is named "content".</summary>
+    private static byte[] CreateCompressedResource(byte[] content)
+    {
+        using var stream = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            WriteEntry(zip, "content", content);
+        }
+
+        return stream.ToArray();
+    }
+
+    private static void WriteEntry(System.IO.Compression.ZipArchive zip, string name, byte[] content)
+    {
+        using var entryStream = zip.CreateEntry(name, System.IO.Compression.CompressionLevel.SmallestSize).Open();
+        entryStream.Write(content);
+    }
+
+    /// <summary>Reads a resource of the build with <see cref="System.IO.Compression.ZipArchive"/>, or returns <see langword="null"/> when the build did not compress it.</summary>
+    private static byte[]? ReadContentWithZipArchive(System.Reflection.Assembly assembly, string name)
+    {
+        using var stream = assembly.GetManifestResourceStream(name)!;
+        Span<byte> signature = stackalloc byte[4];
+        if (stream.ReadAtLeast(signature, signature.Length, throwOnEndOfStream: false) != signature.Length || !signature.SequenceEqual("PK\u0003\u0004"u8))
+            return null;
+
+        stream.Position = 0;
+        using var archive = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read);
+        if (archive.Entries is not [{ FullName: "content" } entry])
+            return null;
+
+        using var entryStream = entry.Open();
+        return ReadAllBytes(entryStream);
+    }
+
+    private static byte[] ReadAllBytes(Stream stream)
+    {
+        using var memoryStream = new MemoryStream();
+        stream.CopyTo(memoryStream);
+        return memoryStream.ToArray();
     }
 }

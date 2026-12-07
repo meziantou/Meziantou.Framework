@@ -44,6 +44,37 @@ public sealed class ScaleTests
         Assert.Equal(expectedStop, niceStop, 1e-12);
     }
 
+    [Theory]
+    [InlineData(-4e-322, 4e-322, 10)]
+    [InlineData(-4e-322, 0, 10)]
+    [InlineData(0, 5e-324, 10)]
+    [InlineData(-5e-324, 5e-324, 3)]
+    [InlineData(1e-310, 2e-310, 5)]
+    public void Ticks_OfASubnormalDomainAreFewAndInside(double start, double stop, double count)
+    {
+        // The inverse of a subnormal step overflows to infinity
+        foreach (var (from, to) in new[] { (start, stop), (stop, start) })
+        {
+            var ticks = TickGenerator.Ticks(from, to, count);
+            Assert.InRange(ticks.Length, 0, (2 * (int)count) + 1);
+            Assert.All(ticks, tick => Assert.InRange(tick, Math.Min(from, to), Math.Max(from, to)));
+
+            var (niceStart, niceStop) = TickGenerator.Nice(from, to, count);
+            Assert.True(double.IsFinite(niceStart) && double.IsFinite(niceStop), $"Nice({from}, {to}) = ({niceStart}, {niceStop})");
+            Assert.InRange(Math.Min(from, to), Math.Min(niceStart, niceStop), Math.Max(niceStart, niceStop));
+            Assert.InRange(Math.Max(from, to), Math.Min(niceStart, niceStop), Math.Max(niceStart, niceStop));
+        }
+    }
+
+    [Fact]
+    public void Ticks_OfASubnormalDomainAreTheMultiplesOfTheStep()
+    {
+        var ticks = TickGenerator.Ticks(-4e-322, 4e-322, 10);
+        Assert.Contains(0, ticks);
+        Assert.InRange(ticks.Length, 5, 11);
+        Assert.Equal(ticks.Order(), ticks);
+    }
+
     [Fact]
     public void Nice_OfAnEmptyDomainDoesNotChangeIt()
     {

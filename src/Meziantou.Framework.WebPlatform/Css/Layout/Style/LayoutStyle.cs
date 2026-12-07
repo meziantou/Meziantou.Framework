@@ -25,6 +25,8 @@ internal sealed class LayoutStyle
     private PositionKind _position;
     private FloatKind _float;
     private ClearKind _clear;
+    private WrapFlow _wrapFlow;
+    private bool _isWrapThroughNone;
     private MarginTrimSides _marginTrim;
     private BoxSizing _boxSizing;
     private OverflowKind _overflowX;
@@ -155,6 +157,39 @@ internal sealed class LayoutStyle
             }
 
             return _clear;
+        }
+    }
+
+    /// <summary>https://drafts.csswg.org/css-exclusions/#wrap-flow-property</summary>
+    public WrapFlow WrapFlow
+    {
+        get
+        {
+            if (!IsResolved(ResolvedFields.WrapFlow))
+            {
+                _wrapFlow = LayoutKeywords.ParseWrapFlow(_style.GetComputedValue("wrap-flow"));
+                _resolved |= ResolvedFields.WrapFlow;
+            }
+
+            return _wrapFlow;
+        }
+    }
+
+    /// <summary>
+    /// Whether <c>wrap-through</c> is <c>none</c> (https://drafts.csswg.org/css-exclusions/#wrap-through-property): the box does not
+    /// inherit the wrapping context of its parent.
+    /// </summary>
+    public bool IsWrapThroughNone
+    {
+        get
+        {
+            if (!IsResolved(ResolvedFields.WrapThrough))
+            {
+                _isWrapThroughNone = _style.GetComputedValue("wrap-through") == "none";
+                _resolved |= ResolvedFields.WrapThrough;
+            }
+
+            return _isWrapThroughNone;
         }
     }
 
@@ -1215,5 +1250,7 @@ internal sealed class LayoutStyle
         WillChange = 1UL << 31,
         ContentWidth = 1UL << 32,
         ContentHeight = 1UL << 33,
+        WrapFlow = 1UL << 34,
+        WrapThrough = 1UL << 35,
     }
 }

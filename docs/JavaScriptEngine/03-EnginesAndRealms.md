@@ -110,3 +110,10 @@ Engines share memory through `SharedArrayBuffer`: see [Binary data](05-Interop/0
 
 [JsEngine](cref:Meziantou.Framework.JavaScriptEngine.JsEngine) is disposable: dispose it when you no longer need it. The realms and the JavaScript objects are .NET
 objects, collected by the garbage collector once nothing references them.
+
+`engine.Realms` keeps the realms alive as long as the engine lives. An application that creates a realm for each
+document or each user script on a long-lived engine calls [RemoveRealm](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RemoveRealm) when it no longer needs a realm, so that
+the memory of the realm is released once nothing references it. The functions and the objects of a removed realm still
+work: a function that another realm kept still runs in the removed realm. Removing a realm also clears the inline caches
+that the engine keeps for the prepared scripts and for the megamorphic property accesses, because their entries can
+reference the objects of the realm: the code of the other realms fills them again on its next runs.

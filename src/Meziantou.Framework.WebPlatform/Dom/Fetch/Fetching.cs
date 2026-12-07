@@ -87,7 +87,7 @@ internal static class Fetching
         // https://privacycg.github.io/storage-access/#fetching: whether the request can use the storage access of its client
         request.StorageAccessEligibility = StorageAccess.DetermineInitialEligibility(request);
 
-        return MainFetchAsync(request, recursive: false, cancellationToken);
+        return WebPlatformTelemetry.TraceFetch(request, static (request, cancellationToken) => MainFetchAsync(request, recursive: false, cancellationToken), cancellationToken);
     }
 
     private static async Task ForwardAsync(Task<FetchResponse> task, TaskCompletionSource<FetchResponse> completion)

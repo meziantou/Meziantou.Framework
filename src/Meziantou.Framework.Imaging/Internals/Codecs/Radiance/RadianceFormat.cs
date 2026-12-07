@@ -62,8 +62,21 @@ internal static class RadianceFormat
     /// <summary>The factors of the exponents: <c>2^(e - 136)</c>, and 0 for the exponent 0.</summary>
     private static readonly float[] ExponentScales = CreateExponentScales();
 
-    /// <summary>Determines whether the data starts with one of the two identifiers.</summary>
-    public static bool MatchesSignature(ReadOnlySpan<byte> prefix) => prefix.StartsWith(RadianceSignature) || prefix.StartsWith(RgbeSignature);
+    /// <summary>
+    /// Determines whether the data starts with one of the two identifiers, its line ending with a line feed or with a
+    /// carriage return and a line feed (a file whose lines were converted to the Windows line ends).
+    /// </summary>
+    public static bool MatchesSignature(ReadOnlySpan<byte> prefix) => StartsWithLine(prefix, RadianceSignature) || StartsWithLine(prefix, RgbeSignature);
+
+    private static bool StartsWithLine(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> signature)
+    {
+        var identifier = signature[..^1];
+        if (!prefix.StartsWith(identifier))
+            return false;
+
+        var end = prefix[identifier.Length..];
+        return end.StartsWith("\n"u8) || end.StartsWith("\r\n"u8);
+    }
 
     /// <summary>Gets the factor of an exponent byte: <c>2^(e - 136)</c>, or 0 for the exponent 0.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

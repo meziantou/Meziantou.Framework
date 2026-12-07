@@ -1141,7 +1141,7 @@ internal static partial class Accessibility
 
             foreach (var target in targets)
             {
-                if (_owners.ContainsKey(target) || IsNotRendered(target) || IsFlatTreeInclusiveAncestor(target, owner))
+                if (_owners.ContainsKey(target) || IsNotRendered(target) || IsFlatTreeInclusiveAncestor(target, owner) || IsInclusiveAncestorInTree(target, owner))
                     continue;
 
                 _owners[target] = owner;
@@ -1158,6 +1158,23 @@ internal static partial class Accessibility
         private static bool IsFlatTreeInclusiveAncestor(Element ancestor, Element element)
         {
             for (Node? current = element; current is not null; current = HtmlElement.GetFlatTreeParent(current))
+            {
+                if (ReferenceEquals(current, ancestor))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="ancestor"/> is an inclusive ancestor of <paramref name="element"/> in the accessibility tree
+        /// built so far, the parent of an owned element being its owner. Owning such an ancestor would make a cycle
+        /// (<c>&lt;div id=a aria-owns=b&gt;&lt;/div&gt;&lt;div id=b aria-owns=a&gt;&lt;/div&gt;</c>): the relocation is ignored, as
+        /// browsers do, so the tree stays a tree (https://w3c.github.io/aria/#aria-owns: authors must not create circular references).
+        /// </summary>
+        private bool IsInclusiveAncestorInTree(Element ancestor, Element element)
+        {
+            for (var current = element; current is not null; current = GetOwner(current) ?? HtmlElement.GetFlatTreeParent(current) as Element)
             {
                 if (ReferenceEquals(current, ancestor))
                     return true;

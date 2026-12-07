@@ -9,36 +9,36 @@ description: "The results of the web-platform-tests of css/css-exclusions, and w
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2 | 8 | 0 | 25% |
+| [Stable](#stable-tests) | 7 | 8 | 0 | 88% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 0 | 4 | 0 | 0% |
+| [Reftests](#reftests) | 1 | 4 | 0 | 25% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **2** | **12** | **0** | **17%** |
+| **All** | **8** | **12** | **0** | **67%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 10
+- **TEST BUG**: 4
 
 ## Stable tests
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
 | [`inheritance.html`](https://wpt.fyi/results/css/css-exclusions/inheritance.html) | Pass | 4 / 4 |  |  |
-| [`wrap-flow-001.html`](https://wpt.fyi/results/css/css-exclusions/wrap-flow-001.html) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS Exclusions (`wrap-flow`, `wrap-through` have no effect); Requires layout |
-| [`wrap-flow-002.html`](https://wpt.fyi/results/css/css-exclusions/wrap-flow-002.html) | Fail | 1 / 4 | NOT IMPLEMENTED | CSS Exclusions (`wrap-flow`, `wrap-through` have no effect); Requires layout |
+| [`wrap-flow-001.html`](https://wpt.fyi/results/css/css-exclusions/wrap-flow-001.html) | Pass | 1 / 1 |  |  |
+| [`wrap-flow-002.html`](https://wpt.fyi/results/css/css-exclusions/wrap-flow-002.html) | Pass | 4 / 4 |  |  |
 | [`wrap-flow-003.html`](https://wpt.fyi/results/css/css-exclusions/wrap-flow-003.html) | Pass | 5 / 5 |  |  |
-| [`wrap-flow-004.html`](https://wpt.fyi/results/css/css-exclusions/wrap-flow-004.html) | Fail | 7 / 10 | NOT IMPLEMENTED | CSS Exclusions (`wrap-flow`, `wrap-through` have no effect); Requires layout |
-| [`wrap-flow-005.html`](https://wpt.fyi/results/css/css-exclusions/wrap-flow-005.html) | Fail | 7 / 10 | NOT IMPLEMENTED | CSS Exclusions (`wrap-flow`, `wrap-through` have no effect); Requires layout |
-| [`wrap-flow-006.html`](https://wpt.fyi/results/css/css-exclusions/wrap-flow-006.html) | Fail | 4 / 8 | NOT IMPLEMENTED | CSS Exclusions (`wrap-flow`, `wrap-through` have no effect); Requires layout |
-| [`wrap-through-001.html`](https://wpt.fyi/results/css/css-exclusions/wrap-through-001.html) | Fail | 6 / 8 | NOT IMPLEMENTED | CSS Exclusions (`wrap-flow`, `wrap-through` have no effect); Requires layout |
+| [`wrap-flow-004.html`](https://wpt.fyi/results/css/css-exclusions/wrap-flow-004.html) | Pass | 10 / 10 |  |  |
+| [`wrap-flow-005.html`](https://wpt.fyi/results/css/css-exclusions/wrap-flow-005.html) | Pass | 10 / 10 |  |  |
+| [`wrap-flow-006.html`](https://wpt.fyi/results/css/css-exclusions/wrap-flow-006.html) | Fail | 4 / 8 | TEST BUG | with `wrap-flow: maximum`, the inline content flows on the side of the exclusion area with the most space (https://drafts.csswg.org/css-exclusions/#wrap-flow-property): the line-right side, 300px wide; the test expects the lines broken as in the 40px of the line-left side of `wrap-flow-002.html` (`sed` on its own line, `Vegan` below the exclusion), where `foo sed Vegan` fit on one line |
+| [`wrap-through-001.html`](https://wpt.fyi/results/css/css-exclusions/wrap-through-001.html) | Pass | 8 / 8 |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Kind | Description |
 |---|---|--:|---|---|
-| [`css3-exclusions/exclusions-wrap-flow-01.xht`](https://wpt.fyi/results/css/css-exclusions/css3-exclusions/exclusions-wrap-flow-01.xht) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS Exclusions (`wrap-flow`, `wrap-through` have no effect); Requires layout |
-| [`css3-exclusions/exclusions-wrap-flow-02.xht`](https://wpt.fyi/results/css/css-exclusions/css3-exclusions/exclusions-wrap-flow-02.xht) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS Exclusions (`wrap-flow`, `wrap-through` have no effect); Requires layout |
-| [`css3-exclusions/exclusions-wrap-flow-03.xht`](https://wpt.fyi/results/css/css-exclusions/css3-exclusions/exclusions-wrap-flow-03.xht) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS Exclusions (`wrap-flow`, `wrap-through` have no effect); Requires layout |
-| [`css3-exclusions/exclusions-wrap-flow-04.xht`](https://wpt.fyi/results/css/css-exclusions/css3-exclusions/exclusions-wrap-flow-04.xht) | Fail | 0 / 1 | NOT IMPLEMENTED | CSS Exclusions (`wrap-flow`, `wrap-through` have no effect); Requires layout |
+| [`css3-exclusions/exclusions-wrap-flow-01.xht`](https://wpt.fyi/results/css/css-exclusions/css3-exclusions/exclusions-wrap-flow-01.xht) | Pass | 1 / 1 |  |  |
+| [`css3-exclusions/exclusions-wrap-flow-02.xht`](https://wpt.fyi/results/css/css-exclusions/css3-exclusions/exclusions-wrap-flow-02.xht) | Fail | 0 / 1 | TEST BUG | the reference is `exclusions-wrap-flow-01-ref.xht`, the reference of `wrap-flow: both`: its paragraph has another text and its container a border, and it has no dark green area |
+| [`css3-exclusions/exclusions-wrap-flow-03.xht`](https://wpt.fyi/results/css/css-exclusions/css3-exclusions/exclusions-wrap-flow-03.xht) | Fail | 0 / 1 | TEST BUG | the reference is `exclusions-wrap-flow-01-ref.xht`, the reference of `wrap-flow: both`: its paragraph has another text and its container a border, and it has no dark green area; the dark green area of the test has `z-index: -1`, so the red background of its container is painted over it |
+| [`css3-exclusions/exclusions-wrap-flow-04.xht`](https://wpt.fyi/results/css/css-exclusions/css3-exclusions/exclusions-wrap-flow-04.xht) | Fail | 0 / 1 | TEST BUG | the reference is `exclusions-wrap-flow-01-ref.xht`, the reference of `wrap-flow: both`: its paragraph has another text and its container a border, and it has no dark green area |

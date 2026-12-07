@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Css.Layout;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
 
@@ -494,6 +495,31 @@ internal static class EventDispatcher
     }
 
     public static bool Dispatch(Event @event, EventTarget target, bool legacyTargetOverride = false)
+    {
+        // The trusted events of the user interactions (the events of Event Timing) are traced, with their default actions
+        if (!@event.IsTrusted || !WebPlatformTelemetry.IsInputEventEnabled || !EventCounts.IsConsidered(@event.Type))
+            return DispatchCore(@event, target, legacyTargetOverride);
+
+        var measure = WebPlatformTelemetry.StartInputEvent(@event.Type);
+        var notCanceled = false;
+        Exception? exception = null;
+        try
+        {
+            notCanceled = DispatchCore(@event, target, legacyTargetOverride);
+            return notCanceled;
+        }
+        catch (Exception ex)
+        {
+            exception = ex;
+            throw;
+        }
+        finally
+        {
+            WebPlatformTelemetry.StopInputEvent(measure, @event.Type, canceled: exception is null && !notCanceled, exception);
+        }
+    }
+
+    private static bool DispatchCore(Event @event, EventTarget target, bool legacyTargetOverride)
     {
         // https://html.spec.whatwg.org/multipage/interaction.html#user-activation-processing-model: the activation
         // notification runs before an activation triggering input event is dispatched

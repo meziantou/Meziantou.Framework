@@ -244,6 +244,18 @@ public sealed class AccessibilityTests : IDisposable
         Assert.Equal(("A", "BX"), (target.ComputedName, inner.ComputedName));
     }
 
+    [Fact]
+    public async Task ComputedName_AriaOwnsCycleIsIgnored()
+    {
+        // b owns a (the first owner in tree order), so a cannot own b: the relocation would make a cycle
+        var target = Get("<div id=b role=group aria-owns=a>B</div><div id=a role=group aria-owns=b><h2 id=target>Title</h2></div>");
+        var body = target.OwnerDocument!.Body!;
+        var (name, tree) = await Task.Run(() => (target.ComputedName, body.CaptureAccessibilityTree()!.ToAriaSnapshot())).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Equal("Title", name);
+        Assert.Equal("- group:\n  - text: B\n  - group:\n    - heading \"Title\" [level=2]", tree);
+    }
+
     private sealed class InternalsElement : CustomElement
     {
         public InternalsElement(HtmlElement element)

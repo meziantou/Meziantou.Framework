@@ -104,8 +104,9 @@ internal static class Jpeg2000Tier1Tables
     public static int GetStripeFlagCount(int width, int height) => (((height + 3) / 4) + 2) * GetStripeStride(width);
 
     /// <summary>
-    /// Checks the invariants of the unchecked accesses of a coding pass (debug builds only): the flags, the coefficients
-    /// and the contexts hold the code-block and its border.
+    /// Checks the invariants of the unchecked accesses of a coding pass, once per pass: the flags, the coefficients and the
+    /// contexts hold the code-block and its border. The accesses of the columns (<see cref="AssertColumnWithinBorder"/>)
+    /// follow from them and from the bounds of the loops.
     /// </summary>
     /// <param name="flagCount">The number of flags passed to the pass.</param>
     /// <param name="sampleCount">The number of coefficients passed to the pass.</param>
@@ -113,14 +114,11 @@ internal static class Jpeg2000Tier1Tables
     /// <param name="height">The height of the code-block.</param>
     /// <param name="contextCount">The number of contexts.</param>
     /// <param name="zeroCodingCount">The number of entries of the significance contexts of the sub-band, or 256 when the pass does not use them.</param>
-    [Conditional("DEBUG")]
-    public static void AssertPassBuffers(int flagCount, int sampleCount, int width, int height, int contextCount, int zeroCodingCount)
+    /// <exception cref="InvalidOperationException">A buffer does not hold the code-block.</exception>
+    public static void CheckPassBuffers(int flagCount, int sampleCount, int width, int height, int contextCount, int zeroCodingCount)
     {
-        Debug.Assert(width >= 0 && height >= 0 && width * height <= MaxSamples);
-        Debug.Assert(flagCount >= GetStripeFlagCount(width, height));
-        Debug.Assert(sampleCount >= width * height);
-        Debug.Assert(contextCount == ContextCount);
-        Debug.Assert(zeroCodingCount == 256);
+        if (width < 0 || height < 0 || width * height > MaxSamples || flagCount < GetStripeFlagCount(width, height) || sampleCount < width * height || contextCount != ContextCount || zeroCodingCount != 256)
+            throw new InvalidOperationException("The buffers of the coding pass do not hold the code-block.");
     }
 
     /// <summary>

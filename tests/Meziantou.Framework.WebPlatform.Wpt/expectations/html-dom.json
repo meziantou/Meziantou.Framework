@@ -1982,7 +1982,6 @@
   "html/dom/elements/the-innertext-and-outertext-properties/getter.html": {
     "total": 276,
     "failures": {
-      "::first-line styles applied (\"<div class='first-line-uppercase' style='width:0'>abc def\")": "FAIL",
       "<audio> contents ignored (\"<audio style='display:block'>abc\")": "FAIL"
     }
   },

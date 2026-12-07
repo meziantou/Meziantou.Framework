@@ -52,7 +52,7 @@ internal static partial class ConformanceWriter
         if (pdfA != PdfAConformance.None)
         {
             var outputColorSpace = CheckOutputIntents(document, part, errors);
-            CheckActions(document, part, errors);
+            CheckActions(document, pdfA, errors);
             CheckAnnotations(document, part, outputColorSpace, errors);
             CheckInteractiveForm(document, part, errors);
             CheckStreams(document, part, errors);
@@ -125,7 +125,12 @@ internal static partial class ConformanceWriter
 
         if (part == 4 || pdfUA == PdfUAConformance.PdfUA2)
         {
+            // ISO 19005-4, 6.1.12: the version of the catalog, when there is one, is a version 2.x
             document.Version = PdfVersion.Pdf20;
+            if (document.Catalog.GetResolved(PdfNames.Version) is PdfName version && !version.Value.StartsWith("2.", StringComparison.Ordinal))
+            {
+                document.Catalog.Remove(PdfNames.Version);
+            }
         }
         else if (part == 1)
         {
@@ -217,8 +222,25 @@ internal static partial class ConformanceWriter
     /// the annotation appearances: transparency (6.4), optional content (6.1.13), 16-bit images and ICC profiles of
     /// version 4 (6.2.3).
     /// </summary>
-    private static void CheckPdfA1(PdfDocument document, List<string> errors)
+    private static void CheckPdfA1(PdfDocument document, List<string> errors) => CheckPdfA1(document, errors, groups: null);
+
+    /// <summary>Checks what PDF/A-1 forbids, and counts the uses of transparency.</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="errors">The list the errors are added to.</param>
+    /// <param name="groups">
+    /// The list the dictionaries of the pages, forms and appearances that are transparency groups are added to, instead
+    /// of an error, or <see langword="null"/>.
+    /// </param>
+    /// <returns>The number of uses of transparency other than the transparency groups.</returns>
+    private static int CheckPdfA1(PdfDocument document, List<string> errors, List<PdfDictionary>? groups)
     {
+        var transparency = 0;
+        void Transparency(string error)
+        {
+            errors.Add(error);
+            transparency++;
+        }
+
         if (document.Catalog.ContainsKey(OCPropertiesName))
         {
             errors.Add("PDF/A-1 does not allow optional content (OCProperties)");
@@ -253,7 +275,14 @@ internal static partial class ConformanceWriter
         {
             if (dictionary.Get<PdfDictionary>(PdfNames.Group) is { } group && group.GetName(PdfNames.S)?.Value == "Transparency")
             {
-                errors.Add($"PDF/A-1 does not allow transparency: {what} is a transparency group");
+                if (groups is null)
+                {
+                    errors.Add($"PDF/A-1 does not allow transparency: {what} is a transparency group");
+                }
+                else if (!groups.Contains(dictionary, ReferenceEqualityComparer.Instance))
+                {
+                    groups.Add(dictionary);
+                }
             }
         }
 
@@ -264,7 +293,7 @@ internal static partial class ConformanceWriter
             {
                 if (annotation.Dictionary.Get<PdfNumber>(StrokeAlphaName) is { } alpha && alpha.DoubleValue != 1)
                 {
-                    errors.Add("PDF/A-1 does not allow transparency: an annotation has a constant alpha other than 1 (CA)");
+                    Transparency("PDF/A-1 does not allow transparency: an annotation has a constant alpha other than 1 (CA)");
                 }
             }
         }
@@ -280,14 +309,14 @@ internal static partial class ConformanceWriter
 
                     if (state.GetResolved(PdfNames.SMask) is { } mask && mask is not PdfName { Value: "None" })
                     {
-                        errors.Add("PDF/A-1 does not allow transparency: a graphics state has a soft mask (SMask)");
+                        Transparency("PDF/A-1 does not allow transparency: a graphics state has a soft mask (SMask)");
                     }
 
                     foreach (var key in new[] { StrokeAlphaName, CaName })
                     {
                         if (state.Get<PdfNumber>(key) is { } alpha && alpha.DoubleValue != 1)
                         {
-                            errors.Add($"PDF/A-1 does not allow transparency: a graphics state has a constant alpha other than 1 ({key.Value})");
+                            Transparency($"PDF/A-1 does not allow transparency: a graphics state has a constant alpha other than 1 ({key.Value})");
                         }
                     }
 
@@ -299,7 +328,7 @@ internal static partial class ConformanceWriter
                     };
                     if (blendMode is not null and not ("Normal" or "Compatible"))
                     {
-                        errors.Add($"PDF/A-1 does not allow transparency: a graphics state has the blend mode {blendMode}");
+                        Transparency($"PDF/A-1 does not allow transparency: a graphics state has the blend mode {blendMode}");
                     }
 
                 }
@@ -324,12 +353,19 @@ internal static partial class ConformanceWriter
                     if (dictionary.GetName(PdfNames.Subtype) == PdfNames.Form)
                     {
                         CheckGroup(dictionary, "a form");
+
+                        // ISO 19005-1, 6.4: no XObject has a soft mask
+                        if (dictionary.ContainsKey(PdfNames.SMask))
+                        {
+                            Transparency("PDF/A-1 does not allow transparency: a form has a soft mask (SMask)");
+                        }
+
                         continue;
                     }
 
                     if (dictionary.ContainsKey(PdfNames.SMask))
                     {
-                        errors.Add("PDF/A-1 does not allow transparency: an image has a soft mask (SMask), such as an alpha channel");
+                        Transparency("PDF/A-1 does not allow transparency: an image has a soft mask (SMask), such as an alpha channel");
                     }
 
                     if (dictionary.GetInteger(PdfNames.BitsPerComponent, 8) > 8)
@@ -349,6 +385,8 @@ internal static partial class ConformanceWriter
                 CheckGroup(appearance.Dictionary, "an annotation appearance");
             }
         }
+
+        return transparency;
     }
 
     /// <summary>
@@ -454,7 +492,7 @@ internal static partial class ConformanceWriter
 
     /// <summary>
     /// Checks the embedded files (ISO 19005-1, 6.1.11; ISO 19005-2, 6.8; ISO 19005-3, 6.8; ISO 19005-4, 6.9): PDF/A-1
-    /// has none, PDF/A-2, PDF/A-4 and PDF/A-4e embed PDF/A documents only, PDF/A-3 and PDF/A-4f any file whose file
+    /// has none, PDF/A-2 and PDF/A-4 embed PDF/A documents only, PDF/A-3, PDF/A-4e and PDF/A-4f any file whose file
     /// specification has a name, a MIME type and a relationship, and PDF/A-4f has at least one.
     /// </summary>
     private static void CheckEmbeddedFiles(PdfDocument document, List<string> errors)
@@ -488,10 +526,9 @@ internal static partial class ConformanceWriter
                 errors.Add($"The file specification of the embedded file '{name}' needs the F and UF entries");
             }
 
-            if (pdfA is not (PdfAConformance.PdfA3B or PdfAConformance.PdfA3U or PdfAConformance.PdfA3A or PdfAConformance.PdfA4F))
+            if (GetEmbeddableParts(pdfA) is { } parts)
             {
                 // ISO 19005-2, 6.8 and ISO 19005-4, 6.9: the embedded files are PDF/A documents
-                int[] parts = part == 4 ? [1, 2, 4] : [1, 2];
                 var embeddedPart = GetPdfAPart(file);
                 if (embeddedPart is null || !parts.Contains(embeddedPart.Value))
                 {
@@ -513,6 +550,18 @@ internal static partial class ConformanceWriter
             }
         }
     }
+
+    /// <summary>
+    /// Gets the parts of ISO 19005 the embedded files of a level conform to when the level embeds PDF/A documents only
+    /// (PDF/A-2 and PDF/A-4), or <see langword="null"/> when it embeds any file (PDF/A-3, PDF/A-4e and PDF/A-4f) or none
+    /// (PDF/A-1).
+    /// </summary>
+    private static int[]? GetEmbeddableParts(PdfAConformance conformance) => conformance switch
+    {
+        PdfAConformance.PdfA2B or PdfAConformance.PdfA2U or PdfAConformance.PdfA2A => [1, 2],
+        PdfAConformance.PdfA4 => [1, 2, 4],
+        _ => null,
+    };
 
     /// <summary>
     /// Gets the files a save writes: those of the name tree of the document and of the file attachment annotations of its

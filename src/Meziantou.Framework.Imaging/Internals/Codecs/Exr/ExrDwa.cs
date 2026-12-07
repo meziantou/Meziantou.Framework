@@ -200,6 +200,19 @@ internal sealed class ExrDwa : IDisposable
         if (acCount > 0 && acStored == 0)
             throw Invalid("the AC section is empty.");
 
+        // Section 8.8: a DC value for each component of each block, and from 1 to 63 AC symbols for each (an end-of-block
+        // symbol, or a coefficient, for each of its 63 AC coefficients at most). The counts bound the buffers to rent
+        var blocks = CountBlockComponents();
+        if (dcCount != blocks)
+            throw Invalid(string.Create(CultureInfo.InvariantCulture, $"the chunk has {dcCount} DC values for {blocks} blocks."));
+
+        if (acCount < blocks || acCount > 63 * blocks)
+            throw Invalid(string.Create(CultureInfo.InvariantCulture, $"the chunk has {acCount} AC symbols for {blocks} blocks."));
+
+        // Section 8.7: a run-length packet takes at most 2 bytes for each byte it codes
+        if (rlePackedLength > 2L * rleLength)
+            throw Invalid(string.Create(CultureInfo.InvariantCulture, $"the RLE section is {rlePackedLength} bytes long for {rleLength} bytes."));
+
         // Section 8.6: the planes of the channels coded with zlib
         var unknownSection = stored.Slice(position, unknownStored);
         position += unknownStored;
@@ -532,6 +545,20 @@ internal sealed class ExrDwa : IDisposable
         }
 
         return units;
+    }
+
+    /// <summary>Counts the blocks of the lossy units, once for each component of their unit (section 8.5).</summary>
+    private long CountBlockComponents()
+    {
+        long count = 0;
+        foreach (var unit in GetUnits())
+        {
+            var width = unit[0].Width;
+            var height = unit[0].Height;
+            count += (long)unit.Length * ((width + 7L) / 8) * ((height + 7L) / 8);
+        }
+
+        return count;
     }
 
     /// <summary>Gives each lossy channel its plane of half values.</summary>

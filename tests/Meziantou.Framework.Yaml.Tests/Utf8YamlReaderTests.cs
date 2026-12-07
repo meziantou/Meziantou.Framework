@@ -133,87 +133,86 @@ public sealed class Utf8YamlReaderTests
 
     // The spaces of the indentation are counted 8 at a time, and one by one at the end of the input
     [Theory]
-    [InlineData("a:\n         b:\n                 c: d\n                 e: f\n         g: h\n")]
-    [InlineData("a:\n                b: c\n                d:\n                        e\n                        f\n")]
-    [InlineData("a:\n        b: c   \t\n        d: e\t # comment\n\n          \n        f: g")]
-    [InlineData("- a:\n           - b\n           - c\n  d: e\n")]
-    [InlineData("a:\n         b:\n\t         c: d\n")]
-    public void Read_DeepIndentation_EventsMatchScannerParser(string yaml)
+    [InlineData("a:\n         b:\n                 c: d\n                 e: f\n         g: h\n", "+STR\n+DOC\n+MAP\n=VAL :a\n+MAP\n=VAL :b\n+MAP\n=VAL :c\n=VAL :d\n=VAL :e\n=VAL :f\n-MAP\n=VAL :g\n=VAL :h\n-MAP\n-MAP\n-DOC\n-STR")]
+    [InlineData("a:\n                b: c\n                d:\n                        e\n                        f\n", "+STR\n+DOC\n+MAP\n=VAL :a\n+MAP\n=VAL :b\n=VAL :c\n=VAL :d\n=VAL :e f\n-MAP\n-MAP\n-DOC\n-STR")]
+    [InlineData("a:\n        b: c   \t\n        d: e\t # comment\n\n          \n        f: g", "+STR\n+DOC\n+MAP\n=VAL :a\n+MAP\n=VAL :b\n=VAL :c\n=VAL :d\n=VAL :e\n=VAL :f\n=VAL :g\n-MAP\n-MAP\n-DOC\n-STR")]
+    [InlineData("- a:\n           - b\n           - c\n  d: e\n", "+STR\n+DOC\n+SEQ\n+MAP\n=VAL :a\n+SEQ\n=VAL :b\n=VAL :c\n-SEQ\n=VAL :d\n=VAL :e\n-MAP\n-SEQ\n-DOC\n-STR")]
+    [InlineData("a:\n         b:\n\t         c: d\n", null)]
+    public void Read_DeepIndentation_ReadsTheExpectedEvents(string yaml, string? expectedEvents)
     {
-        AssertEventsMatchScannerParser(yaml);
+        AssertEvents(yaml, expectedEvents);
     }
 
     // A plain key, and a plain value after "key:" or "-", that end on their line are read by a shorter path, which leaves
     // the other scalars to the general one
     [Theory]
-    [InlineData("a: b\nc: d\n")]
-    [InlineData("a: b")]
-    [InlineData("a: b\r\nc: d\r\n")]
-    [InlineData("a: b  \t\nc:   d\n")]
-    [InlineData("a: b # comment\nc: d#e\n")]
-    [InlineData("a: b\n# comment\nc: d\n  # indented comment\n")]
-    [InlineData("a: b\n  c\n  d\ne: f\n")]
-    [InlineData("a: b\n\n  c\ne: f\n")]
-    [InlineData("a: b\n\t\nc: d\n")]
-    [InlineData("a: b\n  \tc\n")]
-    [InlineData("a: http://example.com:80/x\nb:c: d\n")]
-    [InlineData("a: b: c\n")]
-    [InlineData("a: b:\n")]
-    [InlineData("a: café\nb: x\u00a0y\n")]
-    [InlineData("a: b\n---\nc: d\n...\n")]
-    [InlineData("a:\tb\nc: \td\n")]
-    [InlineData("- a\n- b c\n-  d\n- e: f\n  g: h\n- - i\n")]
-    [InlineData("- a\n  b\n- c\n")]
-    [InlineData("a:\n- b\n- c\nd: e\n")]
-    [InlineData("a: b\n  : c\n")]
-    [InlineData("a b: c\n1: 2\nk:\n")]
-    [InlineData("&x a: b\n!t c: d\ne: &y f\ng: !t h\n")]
-    [InlineData("? a\n: b\n")]
-    [InlineData("a: b\n c: d\n")]
-    [InlineData("a: \"b\"\nc: \"d \\\" e\"  # comment\n")]
-    [InlineData("a: \"b\n  c\"\nd: \"e\\\n  f\"\n")]
-    [InlineData("a: \"b\": c\n")]
-    [InlineData("a: \"b\"c\n")]
-    [InlineData("a: \"b\n")]
-    [InlineData("a: \"b\nc\"\n")]
-    [InlineData("- \"a\"\n- \"b\": c\n- \"d\"\n")]
-    [InlineData("- a: b\n  c: d\n- e:\n- f :g\n- h: i: j\n")]
-    [InlineData("- a:b\n- a : b\n- 1: 2\n-   c: d\n    e: f\n")]
-    [InlineData("- a: b\n   c: d\n")]
-    [InlineData("- a: b\n c: d\n")]
-    [InlineData("a: 'b'\nc: 'd''e' # f\ng: 'h\n  i'\n")]
-    [InlineData("a: 'b': c\n")]
-    [InlineData("- 'a'\n- 'b': c\n")]
-    [InlineData("a: [b, c]\nd: {}\ne: []\nf: {g: h}\n- [i]\n- {j: k}\n")]
-    [InlineData("a: [b]: c\n")]
-    [InlineData("- [a]: b\n- {c: d}: e\n")]
-    [InlineData("a: [b,\n  c]\nd: e\n")]
-    [InlineData("a:\n  b: c\n  d:\n    e: f\ng:\n- h\n- i\nj:\n  - k\n")]
-    [InlineData("a:   \n  b: c\nd: # comment\n  e: f\n")]
-    [InlineData("a:\n\n  b: c\n")]
-    [InlineData("a:\n  b\nc:\nd: e\n")]
-    [InlineData("a:\n  \tb: c\n")]
-    [InlineData("a:\n\t- b\n")]
-    [InlineData("a:\n  b:c\n  d: e\n")]
-    [InlineData("a:\r\n  b: c\r\n  d:\r\n  - e\r\n")]
-    [InlineData("a:\r  b: c\r")]
-    [InlineData("a:\n  -b\n  - c\n")]
-    [InlineData("a:\n---\nb:\n...\n")]
-    [InlineData("a:\n-\n- b\n")]
-    [InlineData("a:\n  b: c\n d: e\n")]
-    [InlineData("a:\n  'b': c\n  \"d\": e\n  [f]: g\n")]
-    [InlineData("a:\n  b")]
-    [InlineData("a:\n  -")]
-    public void Read_SingleLinePlainScalars_EventsMatchScannerParser(string yaml)
+    [InlineData("a: b\nc: d\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :b\n=VAL :c\n=VAL :d\n-MAP\n-DOC\n-STR")]
+    [InlineData("a: b", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :b\n-MAP\n-DOC\n-STR")]
+    [InlineData("a: b\r\nc: d\r\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :b\n=VAL :c\n=VAL :d\n-MAP\n-DOC\n-STR")]
+    [InlineData("a: b  \t\nc:   d\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :b\n=VAL :c\n=VAL :d\n-MAP\n-DOC\n-STR")]
+    [InlineData("a: b # comment\nc: d#e\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :b\n=VAL :c\n=VAL :d#e\n-MAP\n-DOC\n-STR")]
+    [InlineData("a: b\n# comment\nc: d\n  # indented comment\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :b\n=VAL :c\n=VAL :d\n-MAP\n-DOC\n-STR")]
+    [InlineData("a: b\n  c\n  d\ne: f\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :b c d\n=VAL :e\n=VAL :f\n-MAP\n-DOC\n-STR")]
+    [InlineData("a: b\n\n  c\ne: f\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :b\\nc\n=VAL :e\n=VAL :f\n-MAP\n-DOC\n-STR")]
+    [InlineData("a: b\n\t\nc: d\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :b\n=VAL :c\n=VAL :d\n-MAP\n-DOC\n-STR")]
+    [InlineData("a: b\n  \tc\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :b c\n-MAP\n-DOC\n-STR")]
+    [InlineData("a: http://example.com:80/x\nb:c: d\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :http://example.com:80/x\n=VAL :b:c\n=VAL :d\n-MAP\n-DOC\n-STR")]
+    [InlineData("a: b: c\n", null)]
+    [InlineData("a: b:\n", null)]
+    [InlineData("a: café\nb: x\u00a0y\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :caf\u00E9\n=VAL :b\n=VAL :x\u00A0y\n-MAP\n-DOC\n-STR")]
+    [InlineData("a: b\n---\nc: d\n...\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :b\n-MAP\n-DOC\n+DOC ---\n+MAP\n=VAL :c\n=VAL :d\n-MAP\n-DOC ...\n-STR")]
+    [InlineData("a:\tb\nc: \td\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :b\n=VAL :c\n=VAL :d\n-MAP\n-DOC\n-STR")]
+    [InlineData("- a\n- b c\n-  d\n- e: f\n  g: h\n- - i\n", "+STR\n+DOC\n+SEQ\n=VAL :a\n=VAL :b c\n=VAL :d\n+MAP\n=VAL :e\n=VAL :f\n=VAL :g\n=VAL :h\n-MAP\n+SEQ\n=VAL :i\n-SEQ\n-SEQ\n-DOC\n-STR")]
+    [InlineData("- a\n  b\n- c\n", "+STR\n+DOC\n+SEQ\n=VAL :a b\n=VAL :c\n-SEQ\n-DOC\n-STR")]
+    [InlineData("a:\n- b\n- c\nd: e\n", "+STR\n+DOC\n+MAP\n=VAL :a\n+SEQ\n=VAL :b\n=VAL :c\n-SEQ\n=VAL :d\n=VAL :e\n-MAP\n-DOC\n-STR")]
+    [InlineData("a: b\n  : c\n", null)]
+    [InlineData("a b: c\n1: 2\nk:\n", "+STR\n+DOC\n+MAP\n=VAL :a b\n=VAL :c\n=VAL :1\n=VAL :2\n=VAL :k\n=VAL :\n-MAP\n-DOC\n-STR")]
+    [InlineData("&x a: b\n!t c: d\ne: &y f\ng: !t h\n", "+STR\n+DOC\n+MAP\n=VAL &x :a\n=VAL :b\n=VAL <!t> :c\n=VAL :d\n=VAL :e\n=VAL &y :f\n=VAL :g\n=VAL <!t> :h\n-MAP\n-DOC\n-STR")]
+    [InlineData("? a\n: b\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :b\n-MAP\n-DOC\n-STR")]
+    [InlineData("a: b\n c: d\n", null)]
+    [InlineData("a: \"b\"\nc: \"d \\\" e\"  # comment\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL \"b\n=VAL :c\n=VAL \"d \" e\n-MAP\n-DOC\n-STR")]
+    [InlineData("a: \"b\n  c\"\nd: \"e\\\n  f\"\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL \"b c\n=VAL :d\n=VAL \"ef\n-MAP\n-DOC\n-STR")]
+    [InlineData("a: \"b\": c\n", null)]
+    [InlineData("a: \"b\"c\n", null)]
+    [InlineData("a: \"b\n", null)]
+    [InlineData("a: \"b\nc\"\n", null)]
+    [InlineData("- \"a\"\n- \"b\": c\n- \"d\"\n", "+STR\n+DOC\n+SEQ\n=VAL \"a\n+MAP\n=VAL \"b\n=VAL :c\n-MAP\n=VAL \"d\n-SEQ\n-DOC\n-STR")]
+    [InlineData("- a: b\n  c: d\n- e:\n- f :g\n- h: i: j\n", null)]
+    [InlineData("- a:b\n- a : b\n- 1: 2\n-   c: d\n    e: f\n", "+STR\n+DOC\n+SEQ\n=VAL :a:b\n+MAP\n=VAL :a\n=VAL :b\n-MAP\n+MAP\n=VAL :1\n=VAL :2\n-MAP\n+MAP\n=VAL :c\n=VAL :d\n=VAL :e\n=VAL :f\n-MAP\n-SEQ\n-DOC\n-STR")]
+    [InlineData("- a: b\n   c: d\n", null)]
+    [InlineData("- a: b\n c: d\n", null)]
+    [InlineData("a: 'b'\nc: 'd''e' # f\ng: 'h\n  i'\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL 'b\n=VAL :c\n=VAL 'd'e\n=VAL :g\n=VAL 'h i\n-MAP\n-DOC\n-STR")]
+    [InlineData("a: 'b': c\n", null)]
+    [InlineData("- 'a'\n- 'b': c\n", "+STR\n+DOC\n+SEQ\n=VAL 'a\n+MAP\n=VAL 'b\n=VAL :c\n-MAP\n-SEQ\n-DOC\n-STR")]
+    [InlineData("a: [b, c]\nd: {}\ne: []\nf: {g: h}\n- [i]\n- {j: k}\n", null)]
+    [InlineData("a: [b]: c\n", null)]
+    [InlineData("- [a]: b\n- {c: d}: e\n", "+STR\n+DOC\n+SEQ\n+MAP\n+SEQ []\n=VAL :a\n-SEQ\n=VAL :b\n-MAP\n+MAP\n+MAP {}\n=VAL :c\n=VAL :d\n-MAP\n=VAL :e\n-MAP\n-SEQ\n-DOC\n-STR")]
+    [InlineData("a: [b,\n  c]\nd: e\n", "+STR\n+DOC\n+MAP\n=VAL :a\n+SEQ []\n=VAL :b\n=VAL :c\n-SEQ\n=VAL :d\n=VAL :e\n-MAP\n-DOC\n-STR")]
+    [InlineData("a:\n  b: c\n  d:\n    e: f\ng:\n- h\n- i\nj:\n  - k\n", "+STR\n+DOC\n+MAP\n=VAL :a\n+MAP\n=VAL :b\n=VAL :c\n=VAL :d\n+MAP\n=VAL :e\n=VAL :f\n-MAP\n-MAP\n=VAL :g\n+SEQ\n=VAL :h\n=VAL :i\n-SEQ\n=VAL :j\n+SEQ\n=VAL :k\n-SEQ\n-MAP\n-DOC\n-STR")]
+    [InlineData("a:   \n  b: c\nd: # comment\n  e: f\n", "+STR\n+DOC\n+MAP\n=VAL :a\n+MAP\n=VAL :b\n=VAL :c\n-MAP\n=VAL :d\n+MAP\n=VAL :e\n=VAL :f\n-MAP\n-MAP\n-DOC\n-STR")]
+    [InlineData("a:\n\n  b: c\n", "+STR\n+DOC\n+MAP\n=VAL :a\n+MAP\n=VAL :b\n=VAL :c\n-MAP\n-MAP\n-DOC\n-STR")]
+    [InlineData("a:\n  b\nc:\nd: e\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :b\n=VAL :c\n=VAL :\n=VAL :d\n=VAL :e\n-MAP\n-DOC\n-STR")]
+    [InlineData("a:\n  \tb: c\n", null)]
+    [InlineData("a:\n\t- b\n", null)]
+    [InlineData("a:\n  b:c\n  d: e\n", null)]
+    [InlineData("a:\r\n  b: c\r\n  d:\r\n  - e\r\n", "+STR\n+DOC\n+MAP\n=VAL :a\n+MAP\n=VAL :b\n=VAL :c\n=VAL :d\n+SEQ\n=VAL :e\n-SEQ\n-MAP\n-MAP\n-DOC\n-STR")]
+    [InlineData("a:\r  b: c\r", "+STR\n+DOC\n+MAP\n=VAL :a\n+MAP\n=VAL :b\n=VAL :c\n-MAP\n-MAP\n-DOC\n-STR")]
+    [InlineData("a:\n  -b\n  - c\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :-b - c\n-MAP\n-DOC\n-STR")]
+    [InlineData("a:\n---\nb:\n...\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :\n-MAP\n-DOC\n+DOC ---\n+MAP\n=VAL :b\n=VAL :\n-MAP\n-DOC ...\n-STR")]
+    [InlineData("a:\n-\n- b\n", "+STR\n+DOC\n+MAP\n=VAL :a\n+SEQ\n=VAL :\n=VAL :b\n-SEQ\n-MAP\n-DOC\n-STR")]
+    [InlineData("a:\n  b: c\n d: e\n", null)]
+    [InlineData("a:\n  'b': c\n  \"d\": e\n  [f]: g\n", "+STR\n+DOC\n+MAP\n=VAL :a\n+MAP\n=VAL 'b\n=VAL :c\n=VAL \"d\n=VAL :e\n+SEQ []\n=VAL :f\n-SEQ\n=VAL :g\n-MAP\n-MAP\n-DOC\n-STR")]
+    [InlineData("a:\n  b", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :b\n-MAP\n-DOC\n-STR")]
+    [InlineData("a:\n  -", "+STR\n+DOC\n+MAP\n=VAL :a\n+SEQ\n=VAL :\n-SEQ\n-MAP\n-DOC\n-STR")]
+    public void Read_SingleLinePlainScalars_ReadsTheExpectedEvents(string yaml, string? expectedEvents)
     {
-        AssertEventsMatchScannerParser(yaml);
+        AssertEvents(yaml, expectedEvents);
     }
 
     [Fact]
     public void Read_LongImplicitKey_IsRejected()
     {
         var yaml = new string('k', 1025) + ": v\n";
-        Assert.Throws<SyntaxErrorException>(() => YamlTestSuite.ReadEvents(new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml))));
         Assert.ThrowsAny<YamlException>(() => ReadEvents(Encoding.UTF8.GetBytes(yaml)));
         Assert.Equal(1024, ReadEvents(Encoding.UTF8.GetBytes(new string('k', 1024) + ": v\n")).Split('\n').Single(line => line.StartsWith("=VAL :k", StringComparison.Ordinal)).Length - "=VAL :".Length);
     }
@@ -344,23 +343,18 @@ public sealed class Utf8YamlReaderTests
         }
     }
 
-    private static void AssertEventsMatchScannerParser(string yaml)
+    // A null expectedEvents means that the input is rejected
+    private static void AssertEvents(string yaml, string? expectedEvents)
     {
-        string expected;
-        try
+        var utf8 = Encoding.UTF8.GetBytes(yaml);
+        if (expectedEvents is null)
         {
-            expected = YamlTestSuite.ReadEvents(new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml)));
-        }
-        catch (YamlException)
-        {
-            var bytes = Encoding.UTF8.GetBytes(yaml);
-            Assert.ThrowsAny<YamlException>(() => ReadEvents(bytes));
-            Assert.ThrowsAny<YamlException>(() => ReadEventsAndPositions(bytes, chunkSize: 3));
+            Assert.ThrowsAny<YamlException>(() => ReadEvents(utf8));
+            Assert.ThrowsAny<YamlException>(() => ReadEventsAndPositions(utf8, chunkSize: 3));
             return;
         }
 
-        var utf8 = Encoding.UTF8.GetBytes(yaml);
-        Assert.Equal(expected, ReadEvents(utf8));
+        Assert.Equal(expectedEvents, ReadEvents(utf8));
         Assert.Null(CheckTokenCoverage(utf8));
         foreach (var chunkSize in (int[])[1, 5, 9])
         {
@@ -541,23 +535,22 @@ public sealed class Utf8YamlReaderTests
         Assert.Equal(100, maxDepth);
     }
 
-    // Found by fuzzing: the reader reads the same nodes as the scanner-based parser
+    // Found by fuzzing
     [Theory]
-    [InlineData("- [ !!float : separate ]\n- [ \"JSON like\":adjacent ]\n- [ {JSON: like}:adjacent ]\n")]
-    [InlineData("&flowseq [\n a: b,\n &c : d,\n { &e e: f },\n &g { g: h }\n]\n")]
-    [InlineData("- [ {JSON:\" like}:adjacent ]\n")]
-    [InlineData("%TAG !m! #!my-\n--- !m!light green\n")]
-    [InlineData("---\n&mapping\n&key [ item a, b, c\" ]: value\n")]
-    [InlineData("---\n[\n [ a, [!<tag:yaml[.org,2002:str> [[b,c]]: d, e]]: 23\n]\n")]
-    [InlineData("{? \"a ]: b\" : value}\n")]
-    [InlineData("{? \"foo  }  :bar }\\n\" : bar}\n")]
-    [InlineData("[? \"a ]: b\" : value]\n")]
-    [InlineData("!<%6Aag:yaml.org,2002:str> foo\n")]
-    public void Read_FuzzFindings_MatchTheScannerParser(string yaml)
+    [InlineData("- [ !!float : separate ]\n- [ \"JSON like\":adjacent ]\n- [ {JSON: like}:adjacent ]\n", "+STR\n+DOC\n+SEQ\n+SEQ []\n+MAP {}\n=VAL <tag:yaml.org,2002:float> :\n=VAL :separate\n-MAP\n-SEQ\n+SEQ []\n+MAP {}\n=VAL \"JSON like\n=VAL :adjacent\n-MAP\n-SEQ\n+SEQ []\n+MAP {}\n+MAP {}\n=VAL :JSON\n=VAL :like\n-MAP\n=VAL :adjacent\n-MAP\n-SEQ\n-SEQ\n-DOC\n-STR")]
+    [InlineData("&flowseq [\n a: b,\n &c : d,\n { &e e: f },\n &g { g: h }\n]\n", "+STR\n+DOC\n+SEQ [] &flowseq\n+MAP {}\n=VAL :a\n=VAL :b\n-MAP\n+MAP {}\n=VAL &c :\n=VAL :d\n-MAP\n+MAP {}\n=VAL &e :e\n=VAL :f\n-MAP\n+MAP {} &g\n=VAL :g\n=VAL :h\n-MAP\n-SEQ\n-DOC\n-STR")]
+    [InlineData("- [ {JSON:\" like}:adjacent ]\n", "+STR\n+DOC\n+SEQ\n+SEQ []\n+MAP {}\n+MAP {}\n=VAL :JSON:\" like\n=VAL :\n-MAP\n=VAL :adjacent\n-MAP\n-SEQ\n-SEQ\n-DOC\n-STR")]
+    [InlineData("%TAG !m! #!my-\n--- !m!light green\n", "+STR\n+DOC ---\n=VAL <#!my-light> :green\n-DOC\n-STR")]
+    [InlineData("---\n&mapping\n&key [ item a, b, c\" ]: value\n", "+STR\n+DOC ---\n+MAP &mapping\n+SEQ [] &key\n=VAL :item a\n=VAL :b\n=VAL :c\"\n-SEQ\n=VAL :value\n-MAP\n-DOC\n-STR")]
+    [InlineData("---\n[\n [ a, [!<tag:yaml[.org,2002:str> [[b,c]]: d, e]]: 23\n]\n", "+STR\n+DOC ---\n+SEQ []\n+MAP {}\n+SEQ []\n=VAL :a\n+SEQ []\n+MAP {}\n+SEQ [] <tag:yaml[.org,2002:str>\n+SEQ []\n=VAL :b\n=VAL :c\n-SEQ\n-SEQ\n=VAL :d\n-MAP\n=VAL :e\n-SEQ\n-SEQ\n=VAL :23\n-MAP\n-SEQ\n-DOC\n-STR")]
+    [InlineData("{? \"a ]: b\" : value}\n", "+STR\n+DOC\n+MAP {}\n=VAL \"a ]: b\n=VAL :value\n-MAP\n-DOC\n-STR")]
+    [InlineData("{? \"foo  }  :bar }\\n\" : bar}\n", "+STR\n+DOC\n+MAP {}\n=VAL \"foo  }  :bar }\\n\n=VAL :bar\n-MAP\n-DOC\n-STR")]
+    [InlineData("[? \"a ]: b\" : value]\n", "+STR\n+DOC\n+SEQ []\n+MAP {}\n=VAL \"a ]: b\n=VAL :value\n-MAP\n-SEQ\n-DOC\n-STR")]
+    [InlineData("!<%6Aag:yaml.org,2002:str> foo\n", "+STR\n+DOC\n=VAL <jag:yaml.org,2002:str> :foo\n-DOC\n-STR")]
+    public void Read_FuzzFindings_ReadTheExpectedEvents(string yaml, string expectedEvents)
     {
-        var expected = YamlTestSuite.ReadEvents(new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml)));
         var utf8 = Encoding.UTF8.GetBytes(yaml);
-        Assert.Equal(expected, ReadEvents(utf8));
+        Assert.Equal(expectedEvents, ReadEvents(utf8));
         Assert.Null(CheckTokenCoverage(utf8));
     }
 
@@ -567,9 +560,8 @@ public sealed class Utf8YamlReaderTests
     {
         var yaml = "{ !<!" + string.Concat(Enumerable.Repeat("%5D", 100)) + "> a : b }\n";
         var utf8 = Encoding.UTF8.GetBytes(yaml);
-        var expected = YamlTestSuite.ReadEvents(new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml)));
-        Assert.Equal(expected, ReadEvents(utf8));
-        Assert.Contains("=VAL <!" + new string(']', 100) + "> :a", expected, StringComparison.Ordinal);
+        var events = ReadEvents(utf8);
+        Assert.Contains("=VAL <!" + new string(']', 100) + "> :a", events, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -612,12 +604,11 @@ public sealed class Utf8YamlReaderTests
     }
 
     [Theory]
-    [InlineData("# comment \uFEFF\na: b\n")]
-    [InlineData("%FOO \uFEFF\n--- a\n")]
-    public void Read_ByteOrderMarkInCommentOrDirective_IsAccepted(string yaml)
+    [InlineData("# comment \uFEFF\na: b\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :b\n-MAP\n-DOC\n-STR")]
+    [InlineData("%FOO \uFEFF\n--- a\n", "+STR\n+DOC ---\n=VAL :a\n-DOC\n-STR")]
+    public void Read_ByteOrderMarkInCommentOrDirective_IsAccepted(string yaml, string expectedEvents)
     {
-        var expected = YamlTestSuite.ReadEvents(new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml)));
-        Assert.Equal(expected, ReadEvents(Encoding.UTF8.GetBytes(yaml)));
+        Assert.Equal(expectedEvents, ReadEvents(Encoding.UTF8.GetBytes(yaml)));
     }
 
     [Theory]
@@ -626,15 +617,13 @@ public sealed class Utf8YamlReaderTests
     [InlineData("%\n--- a\n")]
     public void Read_DirectiveWithoutName_Throws(string yaml)
     {
-        // The name follows the '%', like the scanner reads it: "% TAG" does not declare the handle
-        Assert.Throws<SyntaxErrorException>(() => YamlTestSuite.ReadEvents(new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml))));
+        // The name follows the '%': "% TAG" does not declare the handle
         var exception = Assert.Throws<SyntaxErrorException>(() => ReadEvents(Encoding.UTF8.GetBytes(yaml)));
         Assert.Contains("Expected a directive name", exception.Message, StringComparison.Ordinal);
     }
 
     // A '?' or ':' indicator that a character of a plain scalar follows, an implicit key on several lines in a flow
-    // sequence or a block mapping, a tab as indentation, a byte order mark after a directive: the scanner-based parser
-    // rejects them too
+    // sequence or a block mapping, a tab as indentation, a byte order mark after a directive
     [Theory]
     [InlineData("[?]\n")]
     [InlineData("{*a :x}\n")]
@@ -651,28 +640,26 @@ public sealed class Utf8YamlReaderTests
     [InlineData("%YAML 1.2\n\uFEFF---\n%YAML 1.2\n---\n")]
     public void Read_InputThatTheGrammarRejects_Throws(string yaml)
     {
-        Assert.ThrowsAny<YamlException>(() => YamlTestSuite.ReadEvents(new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml))));
         Assert.ThrowsAny<YamlException>(() => ReadEvents(Encoding.UTF8.GetBytes(yaml)));
     }
 
     [Theory]
-    [InlineData("[? a]\n")]
-    [InlineData("{\"a\":x}\n")]
-    [InlineData("{ *a : x }\n")]
-    [InlineData("[ [a]:v ]\n")]
-    [InlineData("[ !!str : value ]\n")]
-    [InlineData("{ !!str\n : value }\n")]
-    [InlineData("{ a\n b: c }\n")]
-    [InlineData("- [\n\t\n foo\n ]\n")]
-    [InlineData("-  [f\n\n\t\n  ]\n")]
-    [InlineData("a: 1\n[b, c]: 2\n")]
-    [InlineData("\uFEFF%YAML 1.2\n---\n")]
-    [InlineData("%YAML 1.2\n\uFEFF--- a\n")]
-    [InlineData("%TAG !m! !my-\n--- !m!a b\n...\n%TAG !m! !my-\n\uFEFF--- !m!c d\n")]
-    public void Read_InputThatTheGrammarAccepts_ReadsTheSameEventsAsTheScanner(string yaml)
+    [InlineData("[? a]\n", "+STR\n+DOC\n+SEQ []\n+MAP {}\n=VAL :a\n=VAL :\n-MAP\n-SEQ\n-DOC\n-STR")]
+    [InlineData("{\"a\":x}\n", "+STR\n+DOC\n+MAP {}\n=VAL \"a\n=VAL :x\n-MAP\n-DOC\n-STR")]
+    [InlineData("{ *a : x }\n", "+STR\n+DOC\n+MAP {}\n=ALI *a\n=VAL :x\n-MAP\n-DOC\n-STR")]
+    [InlineData("[ [a]:v ]\n", "+STR\n+DOC\n+SEQ []\n+MAP {}\n+SEQ []\n=VAL :a\n-SEQ\n=VAL :v\n-MAP\n-SEQ\n-DOC\n-STR")]
+    [InlineData("[ !!str : value ]\n", "+STR\n+DOC\n+SEQ []\n+MAP {}\n=VAL <tag:yaml.org,2002:str> :\n=VAL :value\n-MAP\n-SEQ\n-DOC\n-STR")]
+    [InlineData("{ !!str\n : value }\n", "+STR\n+DOC\n+MAP {}\n=VAL <tag:yaml.org,2002:str> :\n=VAL :value\n-MAP\n-DOC\n-STR")]
+    [InlineData("{ a\n b: c }\n", "+STR\n+DOC\n+MAP {}\n=VAL :a b\n=VAL :c\n-MAP\n-DOC\n-STR")]
+    [InlineData("- [\n\t\n foo\n ]\n", "+STR\n+DOC\n+SEQ\n+SEQ []\n=VAL :foo\n-SEQ\n-SEQ\n-DOC\n-STR")]
+    [InlineData("-  [f\n\n\t\n  ]\n", "+STR\n+DOC\n+SEQ\n+SEQ []\n=VAL :f\n-SEQ\n-SEQ\n-DOC\n-STR")]
+    [InlineData("a: 1\n[b, c]: 2\n", "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :1\n+SEQ []\n=VAL :b\n=VAL :c\n-SEQ\n=VAL :2\n-MAP\n-DOC\n-STR")]
+    [InlineData("\uFEFF%YAML 1.2\n---\n", "+STR\n+DOC ---\n=VAL :\n-DOC\n-STR")]
+    [InlineData("%YAML 1.2\n\uFEFF--- a\n", "+STR\n+DOC ---\n=VAL :a\n-DOC\n-STR")]
+    [InlineData("%TAG !m! !my-\n--- !m!a b\n...\n%TAG !m! !my-\n\uFEFF--- !m!c d\n", "+STR\n+DOC ---\n=VAL <!my-a> :b\n-DOC ...\n+DOC ---\n=VAL <!my-c> :d\n-DOC\n-STR")]
+    public void Read_InputThatTheGrammarAccepts_ReadsTheExpectedEvents(string yaml, string expectedEvents)
     {
-        var expected = YamlTestSuite.ReadEvents(new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml)));
-        Assert.Equal(expected, ReadEvents(Encoding.UTF8.GetBytes(yaml)));
+        Assert.Equal(expectedEvents, ReadEvents(Encoding.UTF8.GetBytes(yaml)));
     }
 
     [Fact]

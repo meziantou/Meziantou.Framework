@@ -56,7 +56,11 @@ Assert.Equal("config.yaml: (Lin: 0, Col: 4, Chr: 4) - (Lin: 0, Col: 5, Chr: 5): 
 
 The message gives the start and end positions as `(Lin, Col, Chr)`, from `0`. [YamlException.SourceName](cref:Meziantou.Framework.Yaml.YamlException.SourceName) returns the
 name. The name changes nothing else: invalid YAML still throws a [SyntaxErrorException](cref:Meziantou.Framework.Yaml.SyntaxErrorException) or a
-[SemanticErrorException](cref:Meziantou.Framework.Yaml.SemanticErrorException), at the same position.
+[SemanticErrorException](cref:Meziantou.Framework.Yaml.SemanticErrorException), at the same position. An input that cannot be decoded has no line and column:
+its message is the name followed by the description of the error, which tells where the invalid data is. For a string or a
+`TextReader` with an unpaired surrogate, it is the index of that character from the start of the text. For a UTF-16 or
+UTF-32 stream, it is the offset of the first byte of the invalid sequence from the start of the stream, byte order mark
+included.
 
 ## Read without exceptions
 

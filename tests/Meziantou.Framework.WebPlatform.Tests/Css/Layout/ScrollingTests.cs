@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
@@ -38,19 +39,61 @@ public sealed class ScrollingTests : IDisposable
         }
     }
 
-    [Fact]
-    public void FragmentOfAFrame_ScrollsTheSameOriginParentDocumentToTheFrame()
+    [Theory]
+    [InlineData("<iframe src='frame.html#t' style='display: block; border: 0'></iframe>")]
+    [InlineData("<object data='frame.html#t' type='text/html' style='display: block'></object>")]
+    [InlineData("<embed src='frame.html#t' type='text/html' style='display: block'>")]
+    public void FragmentOfAFrame_ScrollsTheSameOriginParentDocumentToTheFrame(string frame)
     {
         // https://drafts.csswg.org/cssom-view/#scroll-a-target-into-view: the frame document is laid out by the next rendering
         // update, which scrolls the parent document to the frame even when nothing reads the geometry of the frame document
         var loader = new RecordingLoader();
         loader.Resources["https://example.com/frame.html#t"] = new DocumentResource("<!DOCTYPE html><body style='margin: 0'><div id=t style='height: 10px'></div>");
         var context = _contexts.Create(new BrowsingContextOptions { TimeProvider = _clock, DocumentLoader = loader, Viewport = new ViewportOptions { Width = 800, Height = 600 } });
-        var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html><body style='margin: 0'><div style='height: 3000px'></div><iframe src='frame.html#t' style='display: block; border: 0'></iframe><div style='height: 3000px'></div>");
+        var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html><body style='margin: 0'><div style='height: 3000px'></div>" + frame + "<div style='height: 3000px'></div>");
         _contexts.EventLoop.RunUntilIdle();
         RunFrames();
 
         Assert.Equal(3000, document.DefaultView!.ScrollY);
+    }
+
+    [Theory]
+    [InlineData(1000.4, 1000)]
+    [InlineData(1000.5, 1001)]
+    [InlineData(1000.71875, 1001)]
+    public void ScrollIntoView_RoundsTheScrollPositionToTheDevicePixels(double top, double expectedScrollY)
+    {
+        var document = Parse(string.Create(CultureInfo.InvariantCulture, $"<div style='height: {top}px'></div><div id=t style='height: 10px'></div><div style='height: 3000px'></div>"));
+
+        _ = Get(document, "t").ScrollIntoView();
+
+        Assert.Equal(expectedScrollY, document.DefaultView!.ScrollY);
+    }
+
+    [Fact]
+    public void FragmentOfAFrameInAForeignObject_ScrollsTheSvgDocumentToTheFrame()
+    {
+        var loader = new RecordingLoader();
+        loader.Resources["https://example.com/frame.html#t"] = new DocumentResource("<!DOCTYPE html><body style='margin: 0'><div style='height: 2000px'></div><div id=t style='height: 20px'></div><div style='height: 2000px'></div>");
+        var context = _contexts.Create(new BrowsingContextOptions { TimeProvider = _clock, DocumentLoader = loader, Viewport = new ViewportOptions { Width = 400, Height = 300 } });
+        var document = context.Navigate("https://example.com/image.svg", _ => new DocumentResource("<svg xmlns='http://www.w3.org/2000/svg' width='400' height='3000'><foreignObject x='0' y='2000' width='400' height='300'><iframe xmlns='http://www.w3.org/1999/xhtml' id='frame' style='border: 0' src='frame.html#t' width='380' height='280'></iframe></foreignObject></svg>") { Headers = [new("Content-Type", "image/svg+xml")] });
+        _contexts.EventLoop.RunUntilIdle();
+        RunFrames();
+
+        Assert.Equal(2000, ((HtmlIFrameElement)Get(document, "frame")).ContentWindow!.ScrollY);
+        Assert.Equal(2000, document.DefaultView!.ScrollY);
+    }
+
+    [Fact]
+    public void FragmentOfAnSvgDocument_DoesNotScrollTheDocument()
+    {
+        var context = _contexts.Create(new BrowsingContextOptions { TimeProvider = _clock, Viewport = new ViewportOptions { Width = 400, Height = 300 } });
+        var document = context.Navigate("https://example.com/image.svg#far", _ => new DocumentResource("<svg xmlns='http://www.w3.org/2000/svg' width='300' height='3000'><rect id='far' y='2500' width='300' height='50'/></svg>") { Headers = [new("Content-Type", "image/svg+xml")] });
+        _contexts.EventLoop.RunUntilIdle();
+        RunFrames();
+
+        Assert.Equal(0, document.DefaultView!.ScrollY);
+        Assert.Same(Get(document, "far"), document.QuerySelector(":target"));
     }
 
     [Fact]
@@ -459,10 +502,12 @@ public sealed class ScrollingTests : IDisposable
         Assert.Equal(300 - 5 - 3, s.ScrollTop);
         _ = t.ScrollIntoView(new ScrollIntoViewOptions { Block = ScrollLogicalPosition.End });
         Assert.Equal(320 - 85, s.ScrollTop);
+
+        // 308.5 - 45, rounded to the device pixels
         _ = t.ScrollIntoView(new ScrollIntoViewOptions { Block = ScrollLogicalPosition.Center });
-        Assert.Equal(308.5 - 45, s.ScrollTop);
+        Assert.Equal(264, s.ScrollTop);
         _ = t.ScrollIntoView(new ScrollIntoViewOptions { Block = ScrollLogicalPosition.Nearest });
-        Assert.Equal(308.5 - 45, s.ScrollTop);
+        Assert.Equal(264, s.ScrollTop);
         Assert.Equal(0, document.DefaultView!.ScrollY);
     }
 

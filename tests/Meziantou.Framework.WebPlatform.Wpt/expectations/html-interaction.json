@@ -285,9 +285,6 @@
     "total": 6
   },
   "html/interaction/focus/the-autofocus-attribute/update-the-rendering.html": {
-    "total": 1,
-    "failures": {
-      "\"Flush autofocus candidates\" should be happen before a scroll event and animation frame callbacks": "FAIL"
-    }
+    "total": 1
   }
 }

@@ -3169,22 +3169,13 @@
     "total": 10
   },
   "css/css-ui/resize-textarea-relative-to-right-001.tentative.html": {
-    "total": 1,
-    "failures": {
-      "resizing of textarea whose position is anchored to the right side": "FAIL"
-    }
+    "total": 1
   },
   "css/css-ui/resize-textarea-rtl-001.tentative.html": {
-    "total": 1,
-    "failures": {
-      "resizing of RTL textarea in RTL context": "FAIL"
-    }
+    "total": 1
   },
   "css/css-ui/resize-textarea-rtl-002.tentative.html": {
-    "total": 1,
-    "failures": {
-      "resizing of RTL textarea whose position is anchored to the left side": "FAIL"
-    }
+    "total": 1
   },
   "css/css-ui/select-author-level-padding-applies.html": {
     "total": 1

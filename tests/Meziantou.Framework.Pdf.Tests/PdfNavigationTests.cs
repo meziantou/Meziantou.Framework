@@ -860,6 +860,21 @@ public sealed class PdfNavigationTests
     }
 
     [Fact]
+    public void ApplyingRedactionsSkipsTheOverlayOfARegionOfInfiniteSize()
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(100, 100));
+        var wide = page.Annotations.AddRedaction([new PdfRectangle(-1e308, 0, 1e308, 50)], interiorColor: PdfColor.FromRgb(0, 0, 1));
+        wide.OverlayText = "Removed";
+        var high = page.Annotations.AddRedaction([new PdfRectangle(0, 0, 50, 1e308)]);
+        high.OverlayText = "Removed";
+
+        Assert.Equal(2, document.ApplyRedactions());
+
+        Assert.Empty(PdfDocument.Open(document.ToByteArray()).Pages[0].Annotations);
+    }
+
+    [Fact]
     public void ApplyingRedactionsKeepsTheMarkersWhenTheRedactionFails()
     {
         var file = new HandWrittenPdf()

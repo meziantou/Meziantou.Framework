@@ -9,19 +9,18 @@ description: "The results of the web-platform-tests of html/interaction, and why
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 57 | 59 | 0 | 97% |
+| [Stable](#stable-tests) | 58 | 59 | 0 | 98% |
 | [Tentative](#tentative-tests) | 1 | 147 | 138 | 11% |
 | [Reftests](#reftests) | 1 | 1 | 0 | 100% |
 | [Crash tests](#crash-tests) | 2 | 2 | 0 | 100% |
-| **All** | **61** | **209** | **138** | **86%** |
+| **All** | **62** | **209** | **138** | **87%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **NOT IMPLEMENTED**: 147
-- **REQUIRES**: 139
-  - `layout`: 1
+- **REQUIRES**: 138
   - `user-input`: 138
 
 ## Stable tests
@@ -86,7 +85,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`focus/the-autofocus-attribute/skip-not-fully-active.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/skip-not-fully-active.html) | Pass | 1 / 1 |  |  |
 | [`focus/the-autofocus-attribute/spin-by-blocking-style-sheet.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/spin-by-blocking-style-sheet.html) | Pass | 1 / 1 |  |  |
 | [`focus/the-autofocus-attribute/supported-elements.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/supported-elements.html) | Pass | 6 / 6 |  |  |
-| [`focus/the-autofocus-attribute/update-the-rendering.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/update-the-rendering.html) | Fail | 0 / 1 | REQUIRES(layout) | autofocus scrolls the element into view (the `scroll` event) |
+| [`focus/the-autofocus-attribute/update-the-rendering.html`](https://wpt.fyi/results/html/interaction/focus/the-autofocus-attribute/update-the-rendering.html) | Pass | 1 / 1 |  |  |
 
 ## Tentative tests
 

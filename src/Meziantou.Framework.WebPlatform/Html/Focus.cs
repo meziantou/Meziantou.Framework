@@ -1444,6 +1444,14 @@ internal static class FocusModel
                 candidates.Clear();
                 topDocument.AutofocusProcessed = true;
                 Focus(target);
+
+                // Not in the spec (it runs the focusing steps only), but as in the browsers: the element is scrolled into view
+                // as by focus(), so the scroll event is fired by the scroll steps of this rendering update (WPT
+                // html/interaction/focus/the-autofocus-attribute/update-the-rendering.html)
+                if (target is Element focusedElement && focusedElement.NodeDocument is { BrowsingContext: not null } focusedDocument && ComputedStyleDeclarations.IsBeingRendered(focusedElement))
+                {
+                    focusedDocument.GetLayoutEngine().ScrollIntoViewWhenLaidOut(focusedElement, ScrollLogicalPosition.Center, ScrollLogicalPosition.Center, ifNeeded: focusedElement is not IEditableTextControl);
+                }
             }
         }
     }

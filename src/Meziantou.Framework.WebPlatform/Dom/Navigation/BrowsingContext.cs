@@ -3441,8 +3441,11 @@ public sealed partial class BrowsingContext : IDisposable
         }
         else if (reusedTraversalEntry is not null)
         {
-            // A traversal (or a reload) to an entry whose document was not kept: the entry gets the new document
+            // A traversal (or a reload) to an entry whose document was not kept: the entry gets the new document. The scroll
+            // position of the document of a reloaded entry is saved first: the new document restores it once it is parsed.
             entry = reusedTraversalEntry;
+            SavePersistedState(ActiveEntry);
+            document.ScrollPositionEntryToRestore = entry;
 
             // The key, the id and the state of an entry whose document is now of another origin (e.g. a reload that is
             // redirected) are not exposed to this origin
@@ -4427,8 +4430,10 @@ public sealed partial class BrowsingContext : IDisposable
         if (!target.IsConnected || !ReferenceEquals(target.NodeDocument, document))
             return;
 
-        // "Scroll target into view, with behavior "auto", block "start", and inline "nearest""
-        if (Css.Cascade.ComputedStyleDeclarations.IsBeingRendered(target))
+        // "Scroll target into view, with behavior "auto", block "start", and inline "nearest"". The fragment of an SVG document
+        // selects a view of the document (https://svgwg.org/svg2-draft/linking.html#SVGFragmentIdentifiers): as in the browsers,
+        // it does not scroll the document, nor its parent documents (https://github.com/w3c/svgwg/issues/1219)
+        if (document.DocumentElement is not SvgSvgElement && Css.Cascade.ComputedStyleDeclarations.IsBeingRendered(target))
         {
             document.GetLayoutEngine().ScrollIntoViewWhenLaidOut(target, ScrollLogicalPosition.Start, ScrollLogicalPosition.Nearest, snapsToTarget: true);
         }

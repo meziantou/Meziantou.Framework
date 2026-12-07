@@ -212,9 +212,15 @@ public partial class HtmlButtonElement
         if (!IsValidCommand(command, target))
             return;
 
-        var commandEvent = new CommandEvent("command", new CommandEventInit { Command = Command, Source = this, Cancelable = true });
+        var commandEvent = new CommandEvent("command", new CommandEventInit { Command = GetScrollCommandKeyword(command) ?? Command, Source = this, Cancelable = true });
         if (!target.FireEvent(commandEvent) || !target.IsConnected || command == ButtonCommand.Custom)
             return;
+
+        if (GetScrollCommandKeyword(command) is not null)
+        {
+            UserInput.ScrollByCommand(target, command);
+            return;
+        }
 
         var popover = (HtmlElement)target;
         switch (command)
@@ -270,6 +276,23 @@ public partial class HtmlButtonElement
             if (value.StartsWith("--", StringComparison.Ordinal))
                 return ButtonCommand.Custom;
 
+            // The scroll commands of the open-ui proposal (https://open-ui.org/components/invokers.explainer/), as in Chromium:
+            // they are not keywords of the attribute in the HTML Standard, so the command IDL attribute does not reflect them
+            var scrollCommand = Infra.InfraAscii.ToAsciiLowercase(value) switch
+            {
+                "page-up" => ButtonCommand.PageUp,
+                "page-down" => ButtonCommand.PageDown,
+                "page-left" => ButtonCommand.PageLeft,
+                "page-right" => ButtonCommand.PageRight,
+                "page-block-start" => ButtonCommand.PageBlockStart,
+                "page-block-end" => ButtonCommand.PageBlockEnd,
+                "page-inline-start" => ButtonCommand.PageInlineStart,
+                "page-inline-end" => ButtonCommand.PageInlineEnd,
+                _ => ButtonCommand.Unknown,
+            };
+            if (scrollCommand != ButtonCommand.Unknown)
+                return scrollCommand;
+
             var table = EnumeratedAttributes.Command;
             var state = table.GetState(value);
             return table.CanonicalKeywords[state] switch
@@ -297,12 +320,30 @@ public partial class HtmlButtonElement
         if (target is not HtmlElement)
             return false;
 
+        // The scroll commands are valid for every element: they do nothing on an element that is not a scroll container
+        if (GetScrollCommandKeyword(command) is not null)
+            return true;
+
         if (command is ButtonCommand.TogglePopover or ButtonCommand.ShowPopover or ButtonCommand.HidePopover)
             return true;
 
         // The is valid command steps of the dialog element
         return target is HtmlDialogElement && command is ButtonCommand.Close or ButtonCommand.RequestClose or ButtonCommand.ShowModal;
     }
+
+    /// <summary>Returns the keyword of a scroll command (the <c>command</c> of its command event), or null when the command does not scroll.</summary>
+    private static string? GetScrollCommandKeyword(ButtonCommand command) => command switch
+    {
+        ButtonCommand.PageUp => "page-up",
+        ButtonCommand.PageDown => "page-down",
+        ButtonCommand.PageLeft => "page-left",
+        ButtonCommand.PageRight => "page-right",
+        ButtonCommand.PageBlockStart => "page-block-start",
+        ButtonCommand.PageBlockEnd => "page-block-end",
+        ButtonCommand.PageInlineStart => "page-inline-start",
+        ButtonCommand.PageInlineEnd => "page-inline-end",
+        _ => null,
+    };
 
     /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#concept-button-optional-value</summary>
     internal string? OptionalValue => GetAttributeValue("value");
@@ -319,4 +360,28 @@ internal enum ButtonCommand
     Close,
     RequestClose,
     ShowModal,
+
+    /// <summary>Scrolls the target up by a page (the scroll commands are a proposal of open-ui, not in the HTML Standard).</summary>
+    PageUp,
+
+    /// <summary>Scrolls the target down by a page.</summary>
+    PageDown,
+
+    /// <summary>Scrolls the target left by a page.</summary>
+    PageLeft,
+
+    /// <summary>Scrolls the target right by a page.</summary>
+    PageRight,
+
+    /// <summary>Scrolls the target by a page towards the block-start side of its writing mode.</summary>
+    PageBlockStart,
+
+    /// <summary>Scrolls the target by a page towards the block-end side of its writing mode.</summary>
+    PageBlockEnd,
+
+    /// <summary>Scrolls the target by a page towards the inline-start side of its writing mode and direction.</summary>
+    PageInlineStart,
+
+    /// <summary>Scrolls the target by a page towards the inline-end side of its writing mode and direction.</summary>
+    PageInlineEnd,
 }

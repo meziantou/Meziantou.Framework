@@ -19,10 +19,8 @@ description: "The results of the web-platform-tests of fetch, and why the tests 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 33
+- **TEST BUG**: 34
 - **NOT IMPLEMENTED**: 25
-- **REQUIRES**: 1
-  - `layout`: 1
 - **TEST RUNNER**: 3
 
 ## Stable tests
@@ -355,7 +353,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`metadata/generated/element-picture.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-picture.sub.html) | Pass | 54 / 54 |  |  |
 | [`metadata/generated/element-script.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-script.https.sub.html) | Pass | 37 / 37 |  |  |
 | [`metadata/generated/element-script.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-script.sub.html) | Pass | 36 / 36 |  |  |
-| [`metadata/generated/element-video-poster.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-video-poster.https.sub.html) | Timeout | 14 / 20 | REQUIRES(layout) | the test polls until the video's `clientWidth` is the poster width (123) |
+| [`metadata/generated/element-video-poster.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-video-poster.https.sub.html) | Timeout | 14 / 20 | TEST BUG | the HTTPS downgrade-upgrade subtest redirects the request of the poster through an `http:` URL, which is mixed content in an `https:` document: the poster is not loaded, the test polls until the `clientWidth` of the video is the width of the poster (123) and the harness times out, so the subtests after it do not run (the other subtests pass: the video takes the size of its poster) |
 | [`metadata/generated/element-video-poster.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-video-poster.sub.html) | Pass | 18 / 18 |  |  |
 | [`metadata/generated/element-video.https.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-video.https.sub.html) | Fail | 22 / 23 | TEST BUG | the HTTPS downgrade-upgrade subtests redirect the request through an `http:` URL, which is mixed content in an `https:` document: they fail in every browser |
 | [`metadata/generated/element-video.sub.html`](https://wpt.fyi/results/fetch/metadata/generated/element-video.sub.html) | Pass | 18 / 18 |  |  |

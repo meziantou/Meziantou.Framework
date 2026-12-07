@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Globalization;
 using System.Text;
 
 namespace Meziantou.Framework.Yaml.Syntax;
@@ -88,7 +89,7 @@ internal ref struct YamlSyntaxTokenReader
         }
         catch (EncoderFallbackException ex)
         {
-            throw new SyntaxErrorException("The input contains an invalid UTF-16 sequence.", ex);
+            throw new SyntaxErrorException(string.Create(CultureInfo.InvariantCulture, $"The input contains an invalid UTF-16 sequence at character index {ex.Index}."), ex);
         }
 
         var buffer = ArrayPool<byte>.Shared.Rent(Math.Max(byteCount, 1));

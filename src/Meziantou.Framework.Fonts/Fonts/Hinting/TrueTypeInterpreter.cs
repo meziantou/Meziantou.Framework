@@ -1210,8 +1210,13 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
             }
 
             case 0x64:
-                Push(Math.Abs(Pop()));
+            {
+                // As in FreeType, the absolute value of the smallest integer wraps around to itself.
+                var value = Pop();
+                Push(value < 0 ? unchecked(-value) : value);
                 break;
+            }
+
             case 0x65:
                 Push(unchecked(-Pop()));
                 break;
@@ -1226,15 +1231,37 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
 
     private static int Saturate(long value) => (int)Math.Clamp(value, int.MinValue, int.MaxValue);
 
+    private static int Saturate(Int128 value) => (int)Int128.Clamp(value, int.MinValue, int.MaxValue);
+
     /// <summary>Gets <c>a * b / c</c>, rounded to the nearest integer, halves away from zero.</summary>
     internal static int MultiplyDivide(long a, long b, long c)
     {
+        // The product of two values in the range of an int, and its rounding, fit in a long: the common case.
+        if (a != (int)a || b != (int)b || c != (int)c)
+            return MultiplyDivide((Int128)a, b, c);
+
         if (c == 0)
             return a * b >= 0 ? int.MaxValue : int.MinValue;
 
         var negative = (a < 0) ^ (b < 0) ^ (c < 0);
         var product = Math.Abs(a) * Math.Abs(b);
         var divisor = Math.Abs(c);
+        var result = (product + (divisor / 2)) / divisor;
+        return Saturate(negative ? -result : result);
+    }
+
+    /// <summary>
+    /// Gets <c>a * b / c</c>, rounded to the nearest integer, halves away from zero, for values whose product does not
+    /// fit in a long. The product of the absolute values must fit in an <see cref="Int128"/>.
+    /// </summary>
+    private static int MultiplyDivide(Int128 a, Int128 b, Int128 c)
+    {
+        if (c == 0)
+            return Int128.Sign(a) * Int128.Sign(b) >= 0 ? int.MaxValue : int.MinValue;
+
+        var negative = Int128.IsNegative(a) ^ Int128.IsNegative(b) ^ Int128.IsNegative(c);
+        var product = Int128.Abs(a) * Int128.Abs(b);
+        var divisor = Int128.Abs(c);
         var result = (product + (divisor / 2)) / divisor;
         return Saturate(negative ? -result : result);
     }
@@ -1580,13 +1607,15 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
         long dby = pb1.Y - pb0.Y;
         long dx = pb0.X - pa0.X;
         long dy = pb0.Y - pa0.Y;
-        var discriminant = (dax * -dby) + (day * dbx);
-        var dotProduct = (dax * dbx) + (day * dby);
+
+        // The sums of products of two differences do not always fit in a long.
+        var discriminant = ((Int128)dax * -dby) + ((Int128)day * dbx);
+        var dotProduct = ((Int128)dax * dbx) + ((Int128)day * dby);
 
         // Lines too close to parallel meet at the middle of the four points.
-        if (Math.Abs(discriminant) * 19 > Math.Abs(dotProduct))
+        if (Int128.Abs(discriminant) * 19 > Int128.Abs(dotProduct))
         {
-            var value = (dx * -dby) + (dy * dbx);
+            var value = ((Int128)dx * -dby) + ((Int128)dy * dbx);
             point.X = Saturate(pa0.X + (long)MultiplyDivide(dax, value, discriminant));
             point.Y = Saturate(pa0.Y + (long)MultiplyDivide(day, value, discriminant));
         }

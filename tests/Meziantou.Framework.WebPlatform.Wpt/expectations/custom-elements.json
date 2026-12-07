@@ -697,17 +697,7 @@
     "total": 11
   },
   "custom-elements/throw-on-dynamic-markup-insertion-counter-cross-document.html": {
-    "total": 24,
-    "failures": {
-      "document.close() on parser's Document throws InvalidStateError in attributeChangedCallback when parent moved to another document": "FAIL",
-      "document.close() on parser's Document throws InvalidStateError in constructor when parent moved to another document": "FAIL",
-      "document.open() on parser's Document throws InvalidStateError in attributeChangedCallback when parent moved to another document": "FAIL",
-      "document.open() on parser's Document throws InvalidStateError in constructor when parent moved to another document": "FAIL",
-      "document.write() on parser's Document throws InvalidStateError in attributeChangedCallback when parent moved to another document": "FAIL",
-      "document.write() on parser's Document throws InvalidStateError in constructor when parent moved to another document": "FAIL",
-      "document.writeln() on parser's Document throws InvalidStateError in attributeChangedCallback when parent moved to another document": "FAIL",
-      "document.writeln() on parser's Document throws InvalidStateError in constructor when parent moved to another document": "FAIL"
-    }
+    "total": 24
   },
   "custom-elements/throw-on-dynamic-markup-insertion-counter-reactions-xml-parser.xhtml": {
     "total": 11

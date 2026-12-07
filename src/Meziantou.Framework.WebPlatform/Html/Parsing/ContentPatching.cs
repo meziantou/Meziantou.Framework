@@ -29,10 +29,14 @@ internal static class ContentPatching
         return true;
     }
 
-    /// <summary>Removes the siblings that follow a start marker, until its end marker (or the last sibling).</summary>
-    public static void RemoveContentBetweenMarkers(ProcessingInstruction start, ProcessingInstruction? end)
+    /// <summary>
+    /// Removes the siblings that follow a start marker, until its end marker (or the last sibling). The dynamic markup
+    /// insertion methods of the document of the markers, and of the parser's Document (<paramref name="parserDocument"/>),
+    /// throw while the removal runs scripts (e.g. the <c>pagehide</c> event of a removed iframe), and a node that a script
+    /// removed meanwhile is skipped (https://html.spec.whatwg.org/multipage/scripting.html#prepare-content-patching).
+    /// </summary>
+    public static void RemoveContentBetweenMarkers(ProcessingInstruction start, ProcessingInstruction? end, Document? parserDocument = null)
     {
-
         var removedNodes = new List<Node>();
         for (var currentNode = start.NextSibling; currentNode is not null; currentNode = currentNode.NextSibling)
         {
@@ -42,9 +46,32 @@ internal static class ContentPatching
             removedNodes.Add(currentNode);
         }
 
-        foreach (var node in removedNodes)
+        var scopeDocument = start.NodeDocument;
+        var otherParserDocument = parserDocument is null || ReferenceEquals(parserDocument, scopeDocument) ? null : parserDocument;
+        scopeDocument.ThrowOnDynamicMarkupInsertionCounter++;
+        if (otherParserDocument is not null)
         {
-            node.RemoveFromParent();
+            otherParserDocument.ThrowOnDynamicMarkupInsertionCounter++;
+        }
+
+        try
+        {
+            foreach (var node in removedNodes)
+            {
+                if (node.ParentNode is not null)
+                {
+                    node.RemoveFromParent();
+                }
+            }
+        }
+        finally
+        {
+            if (otherParserDocument is not null)
+            {
+                otherParserDocument.ThrowOnDynamicMarkupInsertionCounter--;
+            }
+
+            scopeDocument.ThrowOnDynamicMarkupInsertionCounter--;
         }
     }
 

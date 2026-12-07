@@ -101,7 +101,8 @@ var applied = document.ApplyRedactions();
   redaction annotations are removed.
 - Each region is painted with the [InteriorColor](cref:Meziantou.Framework.Pdf.PdfRedactAnnotation.InteriorColor) of its annotation, or [FillColor](cref:Meziantou.Framework.Pdf.PdfRedactionOptions.FillColor) when it has none,
   and its [OverlayText](cref:Meziantou.Framework.Pdf.PdfRedactAnnotation.OverlayText) is drawn in it, in Helvetica, black or white on a dark color. The overlay text is content
-  of the page: the text extraction reads it.
+  of the page: the text extraction reads it. A region whose width or height is too large to be a finite number is not
+  painted.
 - The redaction annotations of a file, added by a viewer, are applied the same way.
 
 ## What is removed

@@ -64,7 +64,9 @@ document.Pages.RemoveAt(document.Pages.IndexOf(cover));
 - [PdfSize](cref:Meziantou.Framework.Pdf.PdfSize) has the common sizes ([A3](cref:Meziantou.Framework.Pdf.PdfSize.A3), [A4](cref:Meziantou.Framework.Pdf.PdfSize.A4), [A5](cref:Meziantou.Framework.Pdf.PdfSize.A5), [Letter](cref:Meziantou.Framework.Pdf.PdfSize.Letter), [Legal](cref:Meziantou.Framework.Pdf.PdfSize.Legal)), [FromMillimeters](cref:Meziantou.Framework.Pdf.PdfSize.FromMillimeters), and [ToLandscape](cref:Meziantou.Framework.Pdf.PdfSize.ToLandscape), which
   puts the greater dimension in the width.
 - The media box ([MediaBox](cref:Meziantou.Framework.Pdf.PdfPage.MediaBox)) is the size of the page. The crop box ([CropBox](cref:Meziantou.Framework.Pdf.PdfPage.CropBox)) is the region viewers show and print; it
-  is the media box unless it is set.
+  is the media box unless it is set. A box without width or height is ignored: the media box is then US Letter, and the
+  crop box the media box. The coordinates are written with six decimals, so a box narrower than a millionth of a point
+  once rounded is also ignored.
 - [Rotation](cref:Meziantou.Framework.Pdf.PdfPage.Rotation) turns the page clockwise when it is shown, by 0, 90, 180 or 270 degrees. The content keeps its coordinates.
 
 ## Coordinates

@@ -241,6 +241,24 @@ public sealed class PdfPageTests
     }
 
     [Fact]
+    public void ABoxEmptyOnceWrittenIsNotValid()
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 0.0000001] >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 50] /CropBox [10 10 10.0000004 40] >>");
+        var document = PdfDocument.Open(file.ToArray());
+
+        Assert.Equal(new PdfRectangle(0, 0, 612, 792), document.Pages[0].MediaBox);
+        Assert.Equal(new PdfRectangle(0, 0, 100, 50), document.Pages[1].CropBox);
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal(new PdfRectangle(0, 0, 612, 792), read.Pages[0].MediaBox);
+        Assert.Equal(new PdfRectangle(0, 0, 100, 50), read.Pages[1].CropBox);
+    }
+
+    [Fact]
     public void ResourcesSharedByPagesAreCopiedBeforeTheyChange()
     {
         // The pages share an indirect resource dictionary, and the second one an indirect font category with the first

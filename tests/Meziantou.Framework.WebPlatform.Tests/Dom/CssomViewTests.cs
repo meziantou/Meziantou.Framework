@@ -351,6 +351,20 @@ public sealed class CssomViewTests : IDisposable
     }
 
     [Fact]
+    public void MouseEventLayer_IsRelativeToTheCornerOfTheNearestTransformedOrPositionedAncestor()
+    {
+        var document = Parse("<style>body { margin: 0 } div { transform-origin: 0 0 }</style><div style='margin-left: 50px; width: 100px; height: 100px; transform: scale(2)'><div id=t style='width: 10px; height: 10px'></div></div><div id=u style='height: 10px'></div>");
+        (int X, int Y)? layer = null;
+        document.AddEventListener("mousedown", e => layer = (((MouseEvent)e).LayerX, ((MouseEvent)e).LayerY));
+        document.GetElementById("t")!.DispatchEvent(new MouseEvent("mousedown", new MouseEventInit { ClientX = 70, ClientY = 30, Bubbles = true }));
+        Assert.Equal((20, 30), layer);
+
+        // Without such an ancestor, the coordinates are the ones of the page
+        document.GetElementById("u")!.DispatchEvent(new MouseEvent("mousedown", new MouseEventInit { ClientX = 5, ClientY = 205, Bubbles = true }));
+        Assert.Equal((5, 205), layer);
+    }
+
+    [Fact]
     public void CheckVisibility_ContentVisibilityAutoOutsideOfTheViewport()
     {
         var document = Parse("<div style='content-visibility: auto'><div id=a>a</div></div><div style='height: 5000px'></div><div style='content-visibility: auto'><div id=b>b</div></div>");

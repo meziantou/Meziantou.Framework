@@ -21,8 +21,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **TEST BUG**: 5
 - **NOT IMPLEMENTED**: 10
-- **REQUIRES**: 1
-  - `layout`: 1
 
 ## Stable tests
 
@@ -154,7 +152,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`elements/name-content-attribute-and-property.html`](https://wpt.fyi/results/html/dom/elements/name-content-attribute-and-property.html) | Pass | 141 / 141 |  |  |
 | [`elements/the-innertext-and-outertext-properties/dynamic-getter.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/dynamic-getter.html) | Pass | 9 / 9 |  |  |
 | [`elements/the-innertext-and-outertext-properties/getter-first-letter-marker-multicol.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/getter-first-letter-marker-multicol.html) | Pass | 1 / 1 |  |  |
-| [`elements/the-innertext-and-outertext-properties/getter.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/getter.html) | Fail | 274 / 276 | TEST BUG, REQUIRES(layout) | the test expects the `innerText` of an `audio` element without `controls` and with `display: block` to be empty; such an element is not rendered (its `display` computes to `none` whatever the style rules), so its `innerText` is its text content, as in Chromium, Gecko and WebKit, which fail the subtest too; `::first-line` with `width:0` needs line breaking to know that only the first word is on the first line |
+| [`elements/the-innertext-and-outertext-properties/getter.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/getter.html) | Fail | 275 / 276 | TEST BUG | the test expects the `innerText` of an `audio` element without `controls` and with `display: block` to be empty; such an element is not rendered (its `display` computes to `none` whatever the style rules), so its `innerText` is its text content, as in Chromium, Gecko and WebKit, which fail the subtest too |
 | [`elements/the-innertext-and-outertext-properties/innertext-setter.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/innertext-setter.html) | Pass | 126 / 126 |  |  |
 | [`elements/the-innertext-and-outertext-properties/innertext-whitespace-pre-line.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/innertext-whitespace-pre-line.html) | Pass | 2 / 2 |  |  |
 | [`elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html) | Pass | 948 / 948 |  |  |

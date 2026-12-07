@@ -1285,6 +1285,16 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("<select id=target style='line-height: 30px; width: 2lh'></select>", "width", "60px")]
     public void ComputedValues_OutlineColorAndSelectLineHeight(string html, string property, string expected) => Assert.Equal(expected, Get("<!DOCTYPE html>" + html, property));
 
+    [Fact]
+    public void RootLineHeightUnit_InTheFontSizeOfTheRoot_UsesTheInitialLineHeight()
+    {
+        // As lh, rlh in the font-size and line-height of the root element resolves against the initial values
+        var lh = Get("<!DOCTYPE html><html id=target style='font-size: 2lh; line-height: 142px'>", "font-size");
+        var rlh = Get("<!DOCTYPE html><html id=target style='font-size: 2rlh; line-height: 142px'>", "font-size");
+        Assert.Equal(lh, rlh);
+        Assert.NotEqual("284px", rlh);
+    }
+
     [Theory]
     [InlineData("<input id=target placeholder=x style='color: red'>", "rgb(117, 117, 117)")]
     [InlineData("<style>::placeholder { color: inherit }</style><input id=target placeholder=x style='color: red'>", "rgb(255, 0, 0)")]

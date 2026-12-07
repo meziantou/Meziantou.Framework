@@ -104,10 +104,7 @@
     "total": 1
   },
   "css/css-fonts/fallback-url-to-local.html": {
-    "total": 1,
-    "failures": {
-      "We should use the local font to render the page when the primary remote font is loading": "FAIL"
-    }
+    "total": 1
   },
   "css/css-fonts/first-available-font-001.html": {
     "reftest": "PASS"

@@ -599,7 +599,19 @@ internal sealed class RenderedText
             line.PendingSpace = false;
         }
 
-        Collect(data);
+        // The ::first-line style applies to the characters of the first formatted line: the line breaks come from the layout
+        // (the text after the end of the first line in the text node is not on it)
+        if (line.FirstLine && line.FirstLineTransform is not null && GetFirstLineEnd(text) is { } firstLineEnd && firstLineEnd < text.Data.Length)
+        {
+            var split = Math.Clamp(firstLineEnd - prefix.Length, 0, data.Length);
+            Collect(data[..split]);
+            line.FirstLine = false;
+            Collect(data[split..]);
+        }
+        else
+        {
+            Collect(data);
+        }
 
         // A collapsible space at the end of the range is rendered when content follows it on its line: it is in the text of
         // the range (e.g. the word and the space that are selected before another word)
@@ -750,6 +762,28 @@ internal sealed class RenderedText
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Returns the offset in a Text node of the end of the first formatted line of its block container: the end of its last
+    /// fragment on that line, 0 when none of its fragments is on it, or null when the text has no fragment (not laid out).
+    /// </summary>
+    private static int? GetFirstLineEnd(Text text)
+    {
+        var fragments = text.NodeDocument.GetLayoutEngine().GetTextFragments(text);
+        if (fragments.Count == 0)
+            return null;
+
+        var end = 0;
+        foreach (var fragment in fragments)
+        {
+            if (fragment.LineStyle is not null)
+            {
+                end = Math.Max(end, fragment.End);
+            }
+        }
+
+        return end;
     }
 
     /// <summary>

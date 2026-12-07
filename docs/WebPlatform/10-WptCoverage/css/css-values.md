@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of css/css-values, and why t
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 262 | 275 | 0 | 95% |
+| [Stable](#stable-tests) | 263 | 275 | 0 | 96% |
 | [Tentative](#tentative-tests) | 21 | 22 | 0 | 95% |
 | [Reftests](#reftests) | 227 | 230 | 0 | 99% |
 | [Crash tests](#crash-tests) | 22 | 22 | 0 | 100% |
-| **All** | **532** | **549** | **0** | **97%** |
+| **All** | **533** | **549** | **0** | **97%** |
 
 ## Failure reasons
 
@@ -21,8 +21,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **TEST BUG**: 13
 - **NOT IMPLEMENTED**: 3
-- **REQUIRES**: 1
-  - `layout`: 1
 
 ## Stable tests
 
@@ -175,7 +173,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`integer_interpolation_round_half_002.html`](https://wpt.fyi/results/css/css-values/integer_interpolation_round_half_002.html) | Pass | 1 / 1 |  |  |
 | [`integer_interpolation_round_half_towards_positive_infinity_order.html`](https://wpt.fyi/results/css/css-values/integer_interpolation_round_half_towards_positive_infinity_order.html) | Pass | 1 / 1 |  |  |
 | [`integer_interpolation_round_half_towards_positive_infinity_z_index.html`](https://wpt.fyi/results/css/css-values/integer_interpolation_round_half_towards_positive_infinity_z_index.html) | Pass | 1 / 1 |  |  |
-| [`lh-rlh-on-root-001.html`](https://wpt.fyi/results/css/css-values/lh-rlh-on-root-001.html) | Fail | 6 / 8 | REQUIRES(layout) | the root line height is measured with the height of an absolutely positioned box |
+| [`lh-rlh-on-root-001.html`](https://wpt.fyi/results/css/css-values/lh-rlh-on-root-001.html) | Pass | 8 / 8 |  |  |
 | [`lh-rlh-percentage-line-height-with-zoom.html`](https://wpt.fyi/results/css/css-values/lh-rlh-percentage-line-height-with-zoom.html) | Pass | 6 / 6 |  |  |
 | [`lh-unit-003.html`](https://wpt.fyi/results/css/css-values/lh-unit-003.html) | Pass | 2 / 2 |  |  |
 | [`lh-unit-004.html`](https://wpt.fyi/results/css/css-values/lh-unit-004.html) | Pass | 1 / 1 |  |  |

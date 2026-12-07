@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of uievents, and why the tes
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 64 | 66 | 0 | 97% |
+| [Stable](#stable-tests) | 65 | 66 | 0 | 98% |
 | [Tentative](#tentative-tests) | 1 | 3 | 0 | 33% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **66** | **70** | **0** | **94%** |
+| **All** | **67** | **70** | **0** | **96%** |
 
 ## Failure reasons
 
@@ -21,8 +21,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **TEST BUG**: 1
 - **NOT IMPLEMENTED**: 2
-- **REQUIRES**: 1
-  - `layout`: 1
 
 ## Stable tests
 
@@ -57,7 +55,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`legacy/Event-subclasses-init.html`](https://wpt.fyi/results/uievents/legacy/Event-subclasses-init.html) | Pass | 4 / 4 |  |  |
 | [`mouse/attributes.html`](https://wpt.fyi/results/uievents/mouse/attributes.html) | Pass | 1 / 1 |  |  |
 | [`mouse/cancel-mousedown-in-subframe.html`](https://wpt.fyi/results/uievents/mouse/cancel-mousedown-in-subframe.html) | Pass | 2 / 2 |  |  |
-| [`mouse/layer-coords-transform.html`](https://wpt.fyi/results/uievents/mouse/layer-coords-transform.html) | Fail | 1 / 2 | REQUIRES(layout) | `layerX`/`layerY` depend on the transformed box positions |
+| [`mouse/layer-coords-transform.html`](https://wpt.fyi/results/uievents/mouse/layer-coords-transform.html) | Pass | 2 / 2 |  |  |
 | [`mouse/layout_change_should_fire_mouseover.html`](https://wpt.fyi/results/uievents/mouse/layout_change_should_fire_mouseover.html) | Pass | 1 / 1 |  |  |
 | [`mouse/mouse_boundary_events_after_removing_last_over_element.html`](https://wpt.fyi/results/uievents/mouse/mouse_boundary_events_after_removing_last_over_element.html) | Pass | 2 / 2 |  |  |
 | [`mouse/mouse_boundary_events_modifier_no_mouse_movement.html`](https://wpt.fyi/results/uievents/mouse/mouse_boundary_events_modifier_no_mouse_movement.html) | Pass | 24 / 24 |  |  |

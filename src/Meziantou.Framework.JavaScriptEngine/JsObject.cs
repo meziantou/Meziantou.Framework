@@ -544,7 +544,7 @@ public partial class JsObject : JsCell
         return this switch
         {
             JsArray => Shape.EmptyArray,
-            JsStringObject or Interpreter.JsArgumentsObject => Shape.EmptyIndexedExotic,
+            JsStringObject or Interpreter.JsArgumentsObject or JsTypedArray => Shape.EmptyIndexedExotic,
             _ when (Flags & ObjectFlags.OrdinaryNonIndexProperties) != 0 => Shape.EmptyIndexedExotic,
             _ => null,
         };

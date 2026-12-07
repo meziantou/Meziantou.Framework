@@ -291,8 +291,9 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   use `GetMethod`. A backward jump counts an interrupt point.
 - Shapes (`Runtime/Shape.cs`): the empty shapes are static (`Shape.EmptyOrdinary`, `EmptyArray`, `EmptyIndexedExotic`);
   the shapes with properties belong to an engine (`engine.ShapeRoots`) and are not thread-safe. The exotic objects whose
-  named properties are not ordinary (proxies, typed arrays, namespaces, host objects that override their internal
-  methods) never get a shape. The new function objects, arguments objects and RegExp objects get their final shape and
+  named properties are not ordinary (proxies, namespaces, host objects that override their internal methods) never get
+  a shape. The typed arrays get one: only their canonical numeric string keys are exotic, and the inline caches skip
+  these keys. The new function objects, arguments objects and RegExp objects get their final shape and
   slots at once (`ClosureShapes`, `ArgumentsShapes`, `RegExpShape`: the shapes the transitions of the engine give); the
   arguments are their dense elements (`InitializeDenseElements`).
 - Regular expression literals: each evaluation creates an object, but the site (`RegExpLiteralSite`, in the objects of the

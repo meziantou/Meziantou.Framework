@@ -5328,6 +5328,9 @@
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,textureSample:depth_2d_coords:*": {
     "total": 90
   },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,textureSample:depth_array_2d_coords:*": {
+    "total": 30
+  },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,textureSample:sampled_1d_coords:*": {
     "total": 144
   },
@@ -5401,6 +5404,9 @@
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,textureStore:out_of_bounds_array:*": {
     "total": 12
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,textureStore:texel_formats:*": {
+    "total": 1160
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,texture_utils:createTextureWithRandomDataAndGetTexels_with_generator:*": {
     "total": 24

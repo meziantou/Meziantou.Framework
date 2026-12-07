@@ -92,11 +92,23 @@ internal sealed partial class SoftwareRenderer
     {
         var pipeline = draw.Pipeline;
         var program = SoftwareRenderProgram.Get(pipeline);
-        var context = new DrawContext(this, draw, program, new ShaderBudget(_options.ShaderStepBudget));
         if (!ResolveCounts(draw, out var count, out var instanceCount, out var first, out var baseVertex, out var firstInstance))
             return;
 
-        var topology = pipeline.Descriptor.Primitive.Topology;
+        var context = new DrawContext(this, draw, program, new ShaderBudget(_options.ShaderStepBudget));
+        try
+        {
+            Draw(context, draw, count, instanceCount, first, baseVertex, firstInstance);
+        }
+        finally
+        {
+            context.Release();
+        }
+    }
+
+    private void Draw(DrawContext context, GpuDrawCommand draw, uint count, uint instanceCount, uint first, int baseVertex, uint firstInstance)
+    {
+        var topology = draw.Pipeline.Descriptor.Primitive.Topology;
         var indices = GetIndices(draw, count, first, baseVertex, topology);
         for (var instance = 0u; instance < instanceCount; instance++)
         {

@@ -204,6 +204,7 @@ internal sealed partial class SoftwareGpuDevice
                 RunWorkgroup(execution, index);
             }
 
+            program.ReleaseExecution(execution);
             return;
         }
 
@@ -213,7 +214,7 @@ internal sealed partial class SoftwareGpuDevice
             {
                 RunWorkgroup(execution, index);
                 return execution;
-            }, static _ => { });
+            }, program.ReleaseExecution);
         }
         catch (AggregateException ex) when (ex.InnerExceptions.OfType<GpuBackendDeviceLostException>().FirstOrDefault() is { } lost)
         {

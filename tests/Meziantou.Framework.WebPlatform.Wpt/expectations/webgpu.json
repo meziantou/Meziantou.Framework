@@ -5272,6 +5272,9 @@
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,textureDimensions:storage:*": {
     "total": 40
   },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,textureGather:depth_2d_coords:*": {
+    "total": 270
+  },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,textureGather:depth_3d_coords:*": {
     "total": 45
   },
@@ -5285,6 +5288,12 @@
       ":stage=\"f\"": "FAIL",
       ":stage=\"v\"": "FAIL"
     }
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,textureLoad:multisampled:*": {
+    "total": 126
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,textureLoad:sampled_1d:*": {
+    "total": 129
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:*": {
     "total": 120

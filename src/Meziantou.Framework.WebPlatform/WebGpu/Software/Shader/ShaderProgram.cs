@@ -71,9 +71,29 @@ internal sealed class ShaderProgram
         return RegisterSizes.Count - 1;
     }
 
-    /// <summary>Creates the state of a batch of lanes: the registers, and the memory of the lanes.</summary>
+    /// <summary>The executions released by the commands, reused by the next ones (a draw allocates the registers of the whole program).</summary>
+    private readonly List<ShaderExecution> _releasedExecutions = [];
+
+    private const int MaxReleasedExecutions = 16;
+
+    /// <summary>
+    /// Creates the state of a batch of lanes: the registers, and the memory of the lanes. The execution reuses one that a
+    /// previous command released: the statements write a register before they read it, and the constants do not change.
+    /// </summary>
     public ShaderExecution CreateExecution(int lanes, ShaderRoot[] roots, ShaderBudget budget)
     {
+        lock (_releasedExecutions)
+        {
+            var index = _releasedExecutions.FindLastIndex(execution => execution.Lanes == lanes);
+            if (index >= 0)
+            {
+                var released = _releasedExecutions[index];
+                _releasedExecutions.RemoveAt(index);
+                released.Reset(roots, budget);
+                return released;
+            }
+        }
+
         var execution = new ShaderExecution(this, lanes, roots, budget);
         foreach (var (register, components) in Constants)
         {
@@ -85,6 +105,20 @@ internal sealed class ShaderProgram
         }
 
         return execution;
+    }
+
+    /// <summary>Releases an execution at the end of a command, so that the next commands reuse its registers.</summary>
+    public void ReleaseExecution(ShaderExecution execution)
+    {
+        // The roots and the resources reference the buffers and the textures of the command: they are not kept alive
+        execution.Reset([], execution.Budget);
+        lock (_releasedExecutions)
+        {
+            if (_releasedExecutions.Count < MaxReleasedExecutions)
+            {
+                _releasedExecutions.Add(execution);
+            }
+        }
     }
 
     /// <summary>Runs the entry point for the lanes of a mask: the inputs are in their registers.</summary>

@@ -213,9 +213,9 @@ internal sealed class ShaderExecution
 
     public uint[][] Registers { get; }
 
-    public ShaderRoot[] Roots { get; }
+    public ShaderRoot[] Roots { get; private set; }
 
-    public ShaderBudget Budget { get; }
+    public ShaderBudget Budget { get; private set; }
 
     /// <summary>The lanes that do not run the current statement (they left a loop, a switch or a function).</summary>
     public ulong[] Dead { get; }
@@ -241,6 +241,21 @@ internal sealed class ShaderExecution
     public ShaderControlFrame? Control { get; set; }
 
     public ShaderFunctionFrame? Function { get; set; }
+
+    /// <summary>Prepares an execution released by a previous command for another one: the registers keep their values.</summary>
+    public void Reset(ShaderRoot[] roots, ShaderBudget budget)
+    {
+        Roots = roots;
+        Budget = budget;
+        _reservedSteps = 0;
+        Resources = [];
+        IsQuad = false;
+        SubgroupSize = DefaultSubgroupSize;
+        Control = null;
+        Function = null;
+        Array.Clear(Dead);
+        Array.Clear(Helpers);
+    }
 
     /// <summary>The lanes of a mask that run the current statement.</summary>
     public ulong[] Alive(ulong[] mask) => ShaderMask.AndNot(mask, Dead);

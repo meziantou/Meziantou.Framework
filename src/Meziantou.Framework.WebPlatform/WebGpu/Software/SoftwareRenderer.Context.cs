@@ -129,6 +129,16 @@ internal sealed partial class SoftwareRenderer
 
         public GpuRenderPipelineDescriptor Descriptor { get; }
 
+        /// <summary>Releases the executions of the draw, so that the next draws of the pipeline reuse their registers.</summary>
+        public void Release()
+        {
+            _program.Vertex.ReleaseExecution(_vertexExecution);
+            if (_fragmentExecution is not null)
+            {
+                _program.Fragment!.ReleaseExecution(_fragmentExecution);
+            }
+        }
+
         public SoftwareRenderProgram Program => _program;
 
         private ShaderExecution CreateExecution(ShaderProgram program, GpuDrawCommand draw)

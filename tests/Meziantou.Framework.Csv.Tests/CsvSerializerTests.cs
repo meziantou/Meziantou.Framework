@@ -1039,6 +1039,21 @@ public class CsvSerializerTests
     [InlineData("12345678901234567890")]
     [InlineData("0.0000000000000000001")]
     [InlineData("12345.678901234567")]
+    [InlineData("0.52454376")]
+    [InlineData("0.1234567")]
+    [InlineData("0.123456789")]
+    [InlineData("-0.0018553734")]
+    [InlineData("12345678.12345678")]
+    [InlineData("123456789.123456789")]
+    [InlineData("1.234567890123456789")]
+    [InlineData("1.2345678901234567890")]
+    [InlineData("0.12345678e-5")]
+    [InlineData("0.1234567\u0130")]
+    [InlineData("12.12345\u0130")]
+    [InlineData("0.1234567\u0663")]
+    [InlineData("16777217.000000001")]
+    [InlineData("16777216.999999999")]
+    [InlineData("33554435")]
     [InlineData("1.7976931348623157E+308")]
     [InlineData("4.9406564584124654E-324")]
     [InlineData("0.30000000000000004")]
@@ -1090,6 +1105,22 @@ public class CsvSerializerTests
                 Assert.Equal(Format(float.Parse(value, CultureInfo.InvariantCulture)), Format(model.Single));
                 Assert.Equal(Format(Half.Parse(value, CultureInfo.InvariantCulture)), Format(model.Half));
             }
+        }
+    }
+
+    [Fact]
+    public void FloatingPoint_Single_MatchesBclAroundMidpoints()
+    {
+        // The fast path of the float rounds a double, which can be exactly between two floats while the value is on either side of it: the shortest
+        // text of the double is near the midpoint, and the midpoints of floats with few bits are integers or have few decimals
+        for (var i = 0; i < 20_000; i++)
+        {
+            var single = i % 2 == 0 ? BitConverter.Int32BitsToSingle(0x3F80_0000 + (i * 419)) : (1 << 24) + (i * 2_017);
+            var midpoint = ((double)single + MathF.BitIncrement(single)) / 2;
+            var text = midpoint.ToString("R", CultureInfo.InvariantCulture);
+            AssertMatchesBcl<float>(text);
+            AssertMatchesBcl<float>("-" + text);
+            AssertMatchesBcl<float>(text + (text.Contains('.', StringComparison.Ordinal) ? "1" : ".1"));
         }
     }
 

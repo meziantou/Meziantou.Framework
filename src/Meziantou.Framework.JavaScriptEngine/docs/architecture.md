@@ -277,7 +277,9 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   a local buffer of the compiled method while it runs (`JitFrameBuffers`, an inline array: the slots are constant offsets
   of the local), not in `Frame.Values`: the .NET JIT knows the stores are not in the heap, so they have no write barrier.
   The other functions write each slot about once between two copies of the buffer, so they keep the values in the
-  `Frame`. The buffer is copied from the frame at the entry points, and copied back before the
+  `Frame`. A constant or a register pushed, then stored to a register by the next instruction (the TDZ initialization
+  of the bindings, `let x = 0`), is written to the register directly, without the slot of the stack (a write barrier
+  when the stack is in the frame): the code of the store stays for the jumps to it. The buffer is copied from the frame at the entry points, and copied back before the
   interpreter reads the frame: before the instructions of `ExecuteCold` (the stack, and the registers for the few that
   use them; the stack is copied again after them), when the compiled code returns to the interpreter, and in an
   exception filter (a filter runs in the first pass of the exception dispatch, before the filter of `JsInterpreter.Run`
@@ -298,8 +300,12 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   interpreted, then with `CompilationThreshold = 1`) and the `javascript-compiled-code` fuzz target compare both. The bytecode compiled for a debugger (with `DebugStatement` instructions) stays interpreted.
 - Frames: the ordinary calls rent their `Frame` from `engine.FramePool` (a stack of free frames; the arguments are copied
   after the registers in `Frame.Values`); generators, async functions, scripts, modules and eval code have frames of
-  their own. Nothing may keep a reference to a pooled frame after its call. A cleared frame has no new.target: a call
-  only writes it when it has one.
+  their own. Nothing may use a pooled frame after its call. A cleared frame has no new.target: a call only writes it
+  when it has one. A frame of the pool keeps the code (and its inline caches), the realm, the environment, the function
+  and the script of its last call: the next call writes them only when they change (the frames of the pool are old
+  objects, each write of a reference runs the write barrier of the GC, and the calls of a loop reuse the same frame for
+  the same function). For the same reason, the execution context stack (`FrameStack`) does not clear the slot of a
+  popped frame: it clears its slots when it becomes empty.
 - Bytecode: comparisons and logical nots followed by a conditional jump are fused (`JumpIfLessThan`...), loops test their
   condition at the end, updates whose value is not used are prefix updates (`IncrementLocal` on a register), method calls
   use `GetMethod`. A backward jump counts an interrupt point.
@@ -329,7 +335,11 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   positions of their properties are remembered: a removal, a reconfiguration or a compaction increments the epoch) or
   `InlineCachePrototype` (the absence of a property is remembered: any change does). A Get of a property that neither
   the receiver nor its prototypes have is cached too (`PropertyCacheKind.Absent`: undefined), such as an optional member
-  of an options object. The global lexical declarations increment `GlobalEnvironment.LexicalVersion`. A site
+  of an options object. GetElement has the index of its cache as only operand: a string key is cached by its instance
+  (`PropertyCacheEntry.ElementKey`) and the map of the receiver, so a site that reads the properties of the same
+  objects with the same key strings (e.g. the values of an enum object) neither converts the key nor compares strings;
+  a site that misses too often (new key strings) is not cached anymore. The global lexical declarations increment
+  `GlobalEnvironment.LexicalVersion`. A site
   keeps up to 4 entries (`PropertyCacheEntry.Next`, the most recent first: the dispatch loop checks the first one, the
   miss path the others); with more receivers, or after 16 misses, it becomes megamorphic: Get and Set then use the cache
   of the engine (`MegamorphicCache`, found by the map, the prototype and the key), the other instructions are not cached.

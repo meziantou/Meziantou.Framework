@@ -473,7 +473,7 @@ internal static partial class JsInterpreter
 
     /// <summary>object key -> value: the compiled code stores the result (in the buffer, where it needs no write barrier).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static JsValue JitGetElement(Frame frame, JsValue target, JsValue key) => GetElement(frame.Realm, target, key);
+    internal static JsValue JitGetElement(Frame frame, JsValue target, JsValue key, int cache) => GetElement(frame, cache, target, key);
 
     /// <summary>object key value -> value: the compiled code stores the result.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

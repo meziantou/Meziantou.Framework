@@ -115,7 +115,7 @@ internal static partial class WptTestDiscovery
     {
         foreach (var pattern in Skipped.Value)
         {
-            if (pattern.EndsWith('*', StringComparison.Ordinal) ? relativePath.StartsWith(pattern[..^1], StringComparison.Ordinal) : relativePath == pattern)
+            if (pattern.EndsWith('*', StringComparison.Ordinal) ? relativePath.AsSpan().StartsWith(pattern.AsSpan(0, pattern.Length - 1), StringComparison.Ordinal) : relativePath == pattern)
                 return true;
         }
 

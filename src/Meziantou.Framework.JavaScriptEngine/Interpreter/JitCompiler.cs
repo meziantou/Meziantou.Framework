@@ -664,6 +664,9 @@ internal sealed class JitCompiler
             EmitSetPc(pc);
         }
 
+        if (TryEmitStoreToLocal(pc, op, operand1))
+            return;
+
         switch (op)
         {
             // ---- Constants and stack ------------------------------------------------------------------------------
@@ -1000,6 +1003,7 @@ internal sealed class JitCompiler
                 _il.Emit(EmitOpCodes.Ldarg_0);
                 EmitSlotValue(d - 2);
                 EmitSlotValue(d - 1);
+                EmitInt(operand1);
                 EmitCall(nameof(JsInterpreter.JitGetElement));
                 EmitStore();
                 break;
@@ -1101,6 +1105,67 @@ internal sealed class JitCompiler
                 EmitCold(pc, op, d, operand1);
                 break;
         }
+    }
+
+    /// <summary>
+    /// A constant or a register pushed, then stored to a register by the next instruction (e.g. the initialization of the
+    /// bindings with a TDZ, <c>let x = 0</c>): the value is written to the register, and the code continues after the
+    /// store. The slot of the stack is not written (a write barrier of the GC when the stack is in the frame). The code of
+    /// the store stays for the jumps to it.
+    /// </summary>
+    private bool TryEmitStoreToLocal(int pc, OpCode op, int operand1)
+    {
+        if (op is not (OpCode.PushUndefined or OpCode.PushNull or OpCode.PushTrue or OpCode.PushFalse or OpCode.PushHole or OpCode.PushInt or OpCode.PushConst or OpCode.LoadLocal))
+            return false;
+
+        var code = _code;
+        var store = pc + 1 + BytecodeBuilder.GetOperandCount(op);
+        if (store + 1 >= code.Length || (OpCode)code[store] != OpCode.StoreLocal)
+            return false;
+
+        var next = store + 1 + BytecodeBuilder.GetOperandCount(OpCode.StoreLocal);
+        if (next >= code.Length || _depths[next] < 0)
+            return false;
+
+        var register = code[store + 1];
+        switch (op)
+        {
+            case OpCode.PushUndefined:
+                EmitRegister(register);
+                _il.Emit(EmitOpCodes.Initobj, typeof(JsValue));
+                break;
+            case OpCode.PushInt:
+                EmitRegister(register);
+                _il.Emit(EmitOpCodes.Ldc_R8, (double)operand1);
+                _il.Emit(EmitOpCodes.Call, StoreNumber);
+                break;
+            case OpCode.PushConst:
+                EmitRegister(register);
+                _il.Emit(EmitOpCodes.Ldloc, _constants);
+                _il.Emit(EmitOpCodes.Ldc_I4, operand1);
+                _il.Emit(EmitOpCodes.Ldelem, typeof(JsValue));
+                EmitCopy();
+                break;
+            case OpCode.LoadLocal:
+                EmitRegister(register);
+                EmitRegisterValue(operand1);
+                EmitCopy();
+                break;
+            default:
+                EmitRegister(register);
+                _il.Emit(EmitOpCodes.Call, op switch
+                {
+                    OpCode.PushNull => GetNull,
+                    OpCode.PushTrue => GetTrue,
+                    OpCode.PushFalse => GetFalse,
+                    _ => GetHole,
+                });
+                EmitCopy();
+                break;
+        }
+
+        _il.Emit(EmitOpCodes.Br, _labels[next]);
+        return true;
     }
 
     /// <summary>Whether an instruction cannot throw, call code or observe the position of the frame (the position is not set before it).</summary>

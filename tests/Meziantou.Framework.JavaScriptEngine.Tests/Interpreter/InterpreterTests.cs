@@ -135,6 +135,7 @@ public sealed class InterpreterTests
     [InlineData("var fs = []; for (var i = 0; i < 3; i++) fs.push(function () { }); [fs[0] !== fs[1], fs[0].prototype !== fs[1].prototype, fs[1].prototype.constructor === fs[1], new fs[2]() instanceof fs[2]].join()", "true,true,true,true")]
     [InlineData("function mk() { return function f() { }; } var a = mk(), b = mk(); a.x = 1; a.prototype = 5; delete b.name; [a.x, a.prototype, b.x, typeof b.prototype, b.name, Object.getOwnPropertyNames(b).join()].join()", "1,5,,object,,length,arguments,caller,prototype")]
     [InlineData("var f = function named() { return named; }; [f() === f, f.name].join()", "true,named")]
+    [InlineData("function mk(n) { return function () { 'use strict'; return n + (this === undefined ? 'u' : this.t) + (new.target === undefined ? '' : 'N'); }; } var fs = [mk(1), mk(2)]; var o = { t: 'o' }; var r = []; for (var i = 0; i < 6; i++) { var f = fs[i % 2]; r.push(i % 3 === 0 ? f.call(o) : i % 3 === 1 ? f() : typeof new f()); } r.join()", "1o,2u,object,2o,1u,object")]
     public void Evaluate_FunctionObjects(string code, string expected)
     {
         Assert.Equal(expected, Run(code));
@@ -253,6 +254,7 @@ public sealed class InterpreterTests
     [InlineData("var v = 0; let l = 0; globalThis.p = 0; function run(x) { for (var i = 0; i < 50; i++) { v += i; l += x; p = p + 1; } } run(1); run(2); var a = [v, l, p]; v = 'v'; l = { s: 1 }; p = null; run('!'); a.concat([typeof v, v.length, typeof l, l, p]).join()", "2450,150,100,string,91,string,[object Object]!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!,50")]
     [InlineData("function step(o, x) { o.a = o.b + x; o.b = o.a; return o.a; } var o = { a: 0, b: 1 }; var r = []; for (var i = 0; i < 40; i++) step(o, i); r.push(o.a, o.b); step(o, 's'); r.push(o.a); o.b = {}; step(o, 1); r.push(typeof o.a, o.a); r.join()", "781,781,781s,string,[object Object]1")]
     [InlineData("var o = {}; var s = 0; for (var i = 0; i < 3000; i++) { o['k' + i] = i; if (i >= 50) { delete o['k' + (i - 50)]; } s += o['k' + (i >> 1)] ?? -1; } var keys = Object.keys(o); var t = {}; for (var j = 0; j < 40; j++) t['q' + j] = j; for (var j = 0; j < 40; j += 3) delete t['q' + j]; t.q0 = 'again'; t[5] = 'five'; [s, keys.length, keys[0], keys[49], o.k2999, 'k2949' in o, 'k2950' in o, Object.keys(t).join(), t.q1, t.q3].join(';')", "-500;50;k2950;k2999;2999;false;true;5,q1,q2,q4,q5,q7,q8,q10,q11,q13,q14,q16,q17,q19,q20,q22,q23,q25,q26,q28,q29,q31,q32,q34,q35,q37,q38,q0;1;")]
+    [InlineData("var C = { R: 'R', G: 'G', B: 'B', A: 'A' }; function get(o, k) { return o[k]; } var r = []; var texel = { R: 1, G: 2, B: 3, A: 4 }; for (var i = 0; i < 2; i++) for (var k of [C.R, C.G, C.B, C.A]) r.push(get(texel, k)); var other = { A: 'a', R: 'r' }; r.push(get(other, C.R), get(other, C.G)); var proto = { G: 'pg' }; var child = Object.create(proto); r.push(get(child, C.G)); proto.G = 'pg2'; r.push(get(child, C.G)); Object.setPrototypeOf(child, { G: 'np' }); r.push(get(child, C.G)); r.push(get({ get R() { return 'getter'; } }, C.R)); r.push(get([1, 2, 3], 'length'), get('str', 'length'), get([7, 8], '1'), get({ 1: 'one' }, '1')); texel.R = 'changed'; r.push(get(texel, C.R)); delete texel.G; r.push(get(texel, C.G), get(texel, C.B)); for (var j = 0; j < 30; j++) r.push(get({ ['k' + j]: j }, 'k' + j)); r.push(get(texel, C.A)); r.join()", "1,2,3,4,1,2,3,4,r,,pg,pg2,np,getter,3,3,8,one,changed,,3,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,4")]
     public void Evaluate_InlineCaches(string code, string expected)
     {
         Assert.Equal(expected, Run(code));
@@ -272,6 +274,18 @@ public sealed class InterpreterTests
     [InlineData("var f = new Function(Array.from({ length: 300 }, (_, i) => 'var v' + i + ' = ' + i + ';').join('') + 'var s = 0; for (var j = 0; j < 3; j++) { try { s += v299 + v0; if (j === 1) throw j; } catch (e) { s += 1000; } } return s;'); f() + f()", "3794")]
     [InlineData("class Base { constructor(...a) { this.base = a; } } class Child extends Base { constructor(...b) { for (var j = 0; j < 2; j++) b = b; super(1, 2, 3); this.child = b; } } var c = new Child(4, 5); c.child.join() + '|' + c.base.join()", "4,5|1,2,3")]
     public void Evaluate_CompiledCodeBuffer(string code, string expected)
+    {
+        Assert.Equal(expected, Run(code));
+    }
+
+    // The compiled code writes a constant or a register stored to a register by the next instruction directly to the
+    // register (the TDZ initialization, let x = 0); a jump to the store stores the value of the stack
+    [Theory]
+    [InlineData("function f(x) { let a = 1; let b = 'two'; const c = null; let d = true, e = false; let u; let h = a; let k = x; let z = undefined; return [a, b, c, d, e, typeof u, h, k, z === undefined].join('|'); } var r = []; for (var i = 0; i < 3; i++) r.push(f(i)); r.join()", "1|two||true|false|undefined|1|0|true,1|two||true|false|undefined|1|1|true,1|two||true|false|undefined|1|2|true")]
+    [InlineData("function sel(c) { let v = c ? 1 : 2; let w = c ? 'y' : null; return v + ':' + w; } [sel(true), sel(false), sel(1), sel(0)].join()", "1:y,2:null,1:y,2:null")]
+    [InlineData("function t(n) { try { if (n) return z; } catch (e) { return e.constructor.name; } let z = n; return z; } [t(0), t(1), t(0)].join()", "0,ReferenceError,0")]
+    [InlineData("function loop() { var s = ''; for (let i = 0; i < 3; i++) { let x = i; const y = 'c'; s += x + y; } return s; } loop() + loop()", "0c1c2c0c1c2c")]
+    public void Evaluate_CompiledCodeStores(string code, string expected)
     {
         Assert.Equal(expected, Run(code));
     }

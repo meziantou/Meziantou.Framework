@@ -1754,12 +1754,6 @@ internal sealed partial class StyleEngine
         if (PrintViewportSize is { } printViewport)
             return (printViewport.Width, printViewport.Height);
 
-        // https://drafts.csswg.org/css-sizing-4/#responsive-iframes: the viewport-percentage lengths are relative to the initial
-        // containing block (https://drafts.csswg.org/css-values-4/#viewport-relative-lengths), whose size is locked once the
-        // document opted into responsive embedded sizing (see LayoutEngine.LayoutViewportOnce)
-        if (_document.LockedEmbeddedIcbSize is { } lockedIcb)
-            return (lockedIcb.Width, lockedIcb.Height);
-
         var gutters = _viewportUnitGutters;
         if (gutters is null && _resolvingViewportUnitGutters)
         {
@@ -1781,10 +1775,43 @@ internal sealed partial class StyleEngine
             _viewportUnitGutters = gutters;
         }
 
-        if (gutters is not { } value)
-            return (environment.Width, environment.Height);
+        var size = gutters is { } value
+            ? (Width: Math.Max(0, environment.Width - value.Width), Height: Math.Max(0, environment.Height - value.Height))
+            : (Width: environment.Width, Height: environment.Height);
 
-        return (Math.Max(0, environment.Width - value.Width), Math.Max(0, environment.Height - value.Height));
+        // https://drafts.csswg.org/css-sizing-4/#responsive-iframes: the viewport-percentage lengths are relative to the initial
+        // containing block (https://drafts.csswg.org/css-values-4/#viewport-relative-lengths), whose size is locked once the
+        // document opted into responsive embedded sizing (see LayoutEngine.LayoutViewportOnce), in the axis that the
+        // frame-sizing property of the iframe sizes (the iframe can be resized in the other axis)
+        if (_document.LockedEmbeddedIcbSize is { } lockedIcb)
+        {
+            var (lockWidth, lockHeight) = GetResponsiveIFrameLockedAxes(_document);
+            size = (lockWidth ? lockedIcb.Width : size.Width, lockHeight ? lockedIcb.Height : size.Height);
+        }
+
+        return size;
+    }
+
+    /// <summary>
+    /// Returns the physical axes that the <c>frame-sizing</c> property of the iframe that contains a document sizes from its
+    /// contents (https://drafts.csswg.org/css-sizing-4/#propdef-frame-sizing; the logical values resolve against the writing
+    /// mode of the iframe, as in <see cref="Layout.ReplacedContent"/>).
+    /// </summary>
+    private static (bool Width, bool Height) GetResponsiveIFrameLockedAxes(Document document)
+    {
+        if (document.BrowsingContext is not { Container: HtmlIFrameElement iframe })
+            return (false, false);
+
+        var style = iframe.NodeDocument.GetStyleEngine().GetStyle(iframe);
+        var horizontal = style.Layout.IsHorizontalWritingMode;
+        return style.GetComputedValue("frame-sizing") switch
+        {
+            "content-width" => (true, false),
+            "content-height" => (false, true),
+            "content-inline-size" => (horizontal, !horizontal),
+            "content-block-size" => (!horizontal, horizontal),
+            _ => (false, false),
+        };
     }
 
     // ----------------------------------------------------------------------------------------------------------------

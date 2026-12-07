@@ -21,9 +21,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1
 - **TEST BUG**: 21
-- **NOT IMPLEMENTED**: 5
+- **NOT IMPLEMENTED**: 6
 - **TEST RUNNER**: 6
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -101,7 +100,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`parsing/font-face-src-format.html`](https://wpt.fyi/results/css/css-fonts/parsing/font-face-src-format.html) | Pass | 35 / 35 |  |  |
 | [`parsing/font-face-src-list.html`](https://wpt.fyi/results/css/css-fonts/parsing/font-face-src-list.html) | Pass | 17 / 17 |  |  |
 | [`parsing/font-face-src-local.html`](https://wpt.fyi/results/css/css-fonts/parsing/font-face-src-local.html) | Pass | 18 / 18 |  |  |
-| [`parsing/font-face-src-tech.html`](https://wpt.fyi/results/css/css-fonts/parsing/font-face-src-tech.html) | Fail | 39 / 40 |  | *No reason documented* |
+| [`parsing/font-face-src-tech.html`](https://wpt.fyi/results/css/css-fonts/parsing/font-face-src-tech.html) | Fail | 39 / 40 | NOT IMPLEMENTED | 1 of 40 subtests: the `variations-avarv2` keyword of `tech()` (CSSWG resolution of https://github.com/w3c/csswg-drafts/issues/14509, not yet in the `<font-tech>` grammar of the specification data that `CssProperties.g.cs` is generated from) |
 | [`parsing/font-face-width.html`](https://wpt.fyi/results/css/css-fonts/parsing/font-face-width.html) | Pass | 19 / 19 |  |  |
 | [`parsing/font-family-computed.html`](https://wpt.fyi/results/css/css-fonts/parsing/font-family-computed.html) | Pass | 10 / 10 |  |  |
 | [`parsing/font-family-invalid.html`](https://wpt.fyi/results/css/css-fonts/parsing/font-family-invalid.html) | Pass | 14 / 14 |  |  |

@@ -20,7 +20,7 @@ description: "The results of the web-platform-tests of digital-credentials, and 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 4
-- *No reason documented*: 1
+- **TEST RUNNER**: 1
 
 ## Stable tests
 
@@ -29,7 +29,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`abort-during-validation.https.html`](https://wpt.fyi/results/digital-credentials/abort-during-validation.https.html) | Pass | 3 / 3 |  |  |
 | [`allow-attribute-with-create.https.html`](https://wpt.fyi/results/digital-credentials/allow-attribute-with-create.https.html) | Pass | 12 / 12 |  |  |
 | [`allow-attribute-with-get.https.html`](https://wpt.fyi/results/digital-credentials/allow-attribute-with-get.https.html) | Pass | 12 / 12 |  |  |
-| [`bfcache-pending-request.https.html`](https://wpt.fyi/results/digital-credentials/bfcache-pending-request.https.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`bfcache-pending-request.https.html`](https://wpt.fyi/results/digital-credentials/bfcache-pending-request.https.html) | Fail | 0 / 1 | TEST RUNNER | `test_driver.action_sequence()` does not accept the window handle of `test_driver.create_window()` as its context (`__wpt_actions_create` converts the context to a `Window`), so the click in the new window rejects with a `TypeError` before the request starts |
 | [`concurrent-requests.https.html`](https://wpt.fyi/results/digital-credentials/concurrent-requests.https.html) | Pass | 3 / 3 |  |  |
 | [`create-enabled-on-self-origin-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/create-enabled-on-self-origin-by-permissions-policy.https.sub.html) | Pass | 4 / 4 |  |  |
 | [`create-non-fully-active.https.html`](https://wpt.fyi/results/digital-credentials/create-non-fully-active.https.html) | Fail | 1 / 3 | TEST BUG | the tests create digital credentials with the `openid4vci` issuance protocol, which is not a value of `DigitalCredentialIssuanceProtocol` (`openid4vci-v1`, https://w3c-fedid.github.io/digital-credentials/#dom-digitalcredentialissuanceprotocol): the request is filtered out, so `create()` rejects with a TypeError (and `set_virtual_wallet_behavior()` rejects the protocol with an invalid argument error) |

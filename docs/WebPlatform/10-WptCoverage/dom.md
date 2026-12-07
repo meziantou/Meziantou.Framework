@@ -19,11 +19,10 @@ description: "The results of the web-platform-tests of dom, and why the tests th
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
-- **TEST BUG**: 10
-- **NOT IMPLEMENTED**: 21
+- **BUG**: 2
+- **TEST BUG**: 12
+- **NOT IMPLEMENTED**: 22
 - **OUT OF SCOPE**: 1
-- *No reason documented*: 3
 
 ## Stable tests
 
@@ -739,8 +738,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`observable/tentative/observable-constructor.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-constructor.any.js) | Pass | 88 / 88 |  |  |
 | [`observable/tentative/observable-constructor.window.js`](https://wpt.fyi/results/dom/observable/tentative/observable-constructor.window.js) | Pass | 4 / 4 |  |  |
 | [`observable/tentative/observable-drop.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-drop.any.js) | Pass | 14 / 14 |  |  |
-| [`observable/tentative/observable-event-target-incumbent.html`](https://wpt.fyi/results/dom/observable/tentative/observable-event-target-incumbent.html) | Timeout | 0 / 4 |  | *No reason documented* |
-| [`observable/tentative/observable-event-target-window-realm.window.js`](https://wpt.fyi/results/dom/observable/tentative/observable-event-target-window-realm.window.js) | Fail | 0 / 4 |  | *No reason documented* |
+| [`observable/tentative/observable-event-target-incumbent.html`](https://wpt.fyi/results/dom/observable/tentative/observable-event-target-incumbent.html) | Timeout | 0 / 4 | TEST BUG | the first subtest expects a `blur` when the document of the cross-origin iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move, `when('blur').first()` never settles and the test times out (the other subtests are not run) |
+| [`observable/tentative/observable-event-target-window-realm.window.js`](https://wpt.fyi/results/dom/observable/tentative/observable-event-target-window-realm.window.js) | Fail | 0 / 4 | BUG, TEST BUG | 2 of 4 subtests: `when()` creates the `Observable` in the realm of the function (the current realm, Observable.js evaluated per realm), not in the relevant realm of `this` as the browsers do, so `w1.EventTarget.prototype.when.call(w2)` returns an `Observable` of `w1` (and of the main window when the receiver is navigated to `about:blank` by the `toString()` of the type); 2 of 4 subtests expect an `Observable` from `when()` on the window of a detached iframe (detached before the call, or by the `capture` getter of the options): the method steps return without an `Observable` when the relevant global object of `this` is a `Window` whose document is not fully active (https://wicg.github.io/observable/#dom-eventtarget-when, step 1), so `Object.getPrototypeOf()` throws |
 | [`observable/tentative/observable-event-target.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-event-target.any.js) | Pass | 6 / 6 |  |  |
 | [`observable/tentative/observable-event-target.window.js`](https://wpt.fyi/results/dom/observable/tentative/observable-event-target.window.js) | Pass | 2 / 2 |  |  |
 | [`observable/tentative/observable-every.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-every.any.js) | Pass | 20 / 20 |  |  |
@@ -751,7 +750,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`observable/tentative/observable-flatMap.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-flatMap.any.js) | Pass | 14 / 14 |  |  |
 | [`observable/tentative/observable-forEach.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-forEach.any.js) | Pass | 12 / 12 |  |  |
 | [`observable/tentative/observable-forEach.window.js`](https://wpt.fyi/results/dom/observable/tentative/observable-forEach.window.js) | Pass | 2 / 2 |  |  |
-| [`observable/tentative/observable-from-iterable-abort-incumbent.html`](https://wpt.fyi/results/dom/observable/tentative/observable-from-iterable-abort-incumbent.html) | Fail | 1 / 4 |  | *No reason documented* |
+| [`observable/tentative/observable-from-iterable-abort-incumbent.html`](https://wpt.fyi/results/dom/observable/tentative/observable-from-iterable-abort-incumbent.html) | Fail | 1 / 4 | NOT IMPLEMENTED | 3 of 4 subtests: the tentative preservation of the incumbent settings object of `subscribe()` when the abort algorithm of `Observable.from()` closes the iterator (a Chromium behavior that the Observable specification does not define); moreover `postMessage()` approximates the incumbent by the realm of the method (`Window.Messaging.cs`), so the `source` of the message posted by the bound `window.postMessage` is always `window`, not the window of the subscriber |
 | [`observable/tentative/observable-from.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-from.any.js) | Pass | 96 / 96 |  |  |
 | [`observable/tentative/observable-inspect.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-inspect.any.js) | Pass | 26 / 26 |  |  |
 | [`observable/tentative/observable-last.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-last.any.js) | Pass | 10 / 10 |  |  |

@@ -20,9 +20,8 @@ description: "The results of the web-platform-tests of scroll-animations, and wh
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 3
-- **NOT IMPLEMENTED**: 43
+- **NOT IMPLEMENTED**: 44
 - **OUT OF SCOPE**: 1
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -120,7 +119,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`scroll-timelines/idlharness.window.js`](https://wpt.fyi/results/scroll-animations/scroll-timelines/idlharness.window.js) | Pass | 29 / 29 |  |  |
 | [`scroll-timelines/pause-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/pause-animation.html) | Pass | 7 / 7 |  |  |
 | [`scroll-timelines/play-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/play-animation.html) | Pass | 16 / 16 |  |  |
-| [`scroll-timelines/pseudo-element-scroll-source.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/pseudo-element-scroll-source.html) | Fail | 0 / 4 |  | *No reason documented* |
+| [`scroll-timelines/pseudo-element-scroll-source.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/pseudo-element-scroll-source.html) | Fail | 0 / 4 | NOT IMPLEMENTED | a scroll progress timeline whose scroller is a pseudo-element scroll container (`scroll(self x)` and `scroll-timeline` on a `::before` or `::after` with `overflow-x: auto`): the source of a `ScrollTimeline` is an element (`ScrollTimelineSource`), so the timeline reads the scrolling box of the originating element, which is not a scroll container, and stays inactive (`currentTime` is null); the scrolling boxes of the pseudo-elements of the layout (`LayoutEngine.TryGetScrollState(element, pseudoElement)`) are not used by the timelines |
 | [`scroll-timelines/reverse-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/reverse-animation.html) | Pass | 11 / 11 |  |  |
 | [`scroll-timelines/scroll-animation-inactive-timeline.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-animation-inactive-timeline.html) | Pass | 4 / 4 |  |  |
 | [`scroll-timelines/scroll-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-animation.html) | Pass | 4 / 4 |  |  |

@@ -10,10 +10,10 @@ description: "The results of the web-platform-tests of content-security-policy, 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 879 | 904 | 0 | 97% |
-| [Tentative](#tentative-tests) | 8 | 26 | 11 | 53% |
+| [Tentative](#tentative-tests) | 8 | 26 | 0 | 31% |
 | [Reftests](#reftests) | 8 | 8 | 0 | 100% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **895** | **938** | **11** | **97%** |
+| **All** | **895** | **938** | **0** | **95%** |
 
 ## Failure reasons
 
@@ -21,9 +21,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1
 - **TEST BUG**: 11
-- **NOT IMPLEMENTED**: 12
+- **NOT IMPLEMENTED**: 23
+- **TEST RUNNER**: 1
 - **OUT OF SCOPE**: 7
-- *No reason documented*: 12
 
 ## Stable tests
 
@@ -475,7 +475,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`img-src/img-src-targeting.html`](https://wpt.fyi/results/content-security-policy/img-src/img-src-targeting.html) | Pass | 2 / 2 |  |  |
 | [`img-src/img-src-wildcard-allowed.html`](https://wpt.fyi/results/content-security-policy/img-src/img-src-wildcard-allowed.html) | Pass | 2 / 2 |  |  |
 | [`img-src/report-blocked-data-uri.sub.html`](https://wpt.fyi/results/content-security-policy/img-src/report-blocked-data-uri.sub.html) | Pass | 1 / 1 |  |  |
-| [`img-src/revalidated_image_reports_once.html`](https://wpt.fyi/results/content-security-policy/img-src/revalidated_image_reports_once.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`img-src/revalidated_image_reports_once.html`](https://wpt.fyi/results/content-security-policy/img-src/revalidated_image_reports_once.html) | Fail | 0 / 1 | TEST RUNNER | the `content-security-policy/support/img_no_cache.py` handler (a `no-cache` image that counts its fetches in the stash) is not emulated: the priming load of the image fails |
 | [`inheritance/about-blank-from-javascript-url-inherits-csp-from-initiator.sub.html`](https://wpt.fyi/results/content-security-policy/inheritance/about-blank-from-javascript-url-inherits-csp-from-initiator.sub.html) | Pass | 1 / 1 |  |  |
 | [`inheritance/auxiliary-blank-document.html`](https://wpt.fyi/results/content-security-policy/inheritance/auxiliary-blank-document.html) | Pass | 3 / 3 |  |  |
 | [`inheritance/blob-inherits-from-meta-http-equiv-with-invalid-characters.html`](https://wpt.fyi/results/content-security-policy/inheritance/blob-inherits-from-meta-http-equiv-with-invalid-characters.html) | Pass | 1 / 1 |  |  |
@@ -949,21 +949,21 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`script-src/tentative/script-url-blocked-report-contains-hash.https.html`](https://wpt.fyi/results/content-security-policy/script-src/tentative/script-url-blocked-report-contains-hash.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the URL hash sources of `script-src` (`'url-sha256-…'`, tentative) and their reports |
 | [`script-src/tentative/url-hash-in-header-and-meta.https.html`](https://wpt.fyi/results/content-security-policy/script-src/tentative/url-hash-in-header-and-meta.https.html) | Fail | 4 / 6 | NOT IMPLEMENTED | the URL hash sources of `script-src` (`'url-sha256-…'`, tentative) and their reports |
 | [`securitypolicyviolation/linenumber.tentative.html`](https://wpt.fyi/results/content-security-policy/securitypolicyviolation/linenumber.tentative.html) | Pass | 1 / 1 |  |  |
-| [`strict-dynamic-url/tentative/strict-dynamic-url.https.window.js`](https://wpt.fyi/results/content-security-policy/strict-dynamic-url/tentative/strict-dynamic-url.https.window.js) | Disabled | – |  | *No reason documented* |
+| [`strict-dynamic-url/tentative/strict-dynamic-url.https.window.js`](https://wpt.fyi/results/content-security-policy/strict-dynamic-url/tentative/strict-dynamic-url.https.window.js) | Fail | 0 / 2 | NOT IMPLEMENTED | the tentative `'strict-dynamic-url'` source expression of `script-src` (https://github.com/w3c/webappsec-csp/pull/784): it is ignored, so the external script inserted by an inline script allowed by its hash is blocked |
 | [`unsafe-eval/tentative/eval-allowed-by-hash-long-script.sub.html`](https://wpt.fyi/results/content-security-policy/unsafe-eval/tentative/eval-allowed-by-hash-long-script.sub.html) | Pass | 1 / 1 |  |  |
 | [`unsafe-eval/tentative/eval-allowed-by-hash.sub.html`](https://wpt.fyi/results/content-security-policy/unsafe-eval/tentative/eval-allowed-by-hash.sub.html) | Pass | 1 / 1 |  |  |
 | [`unsafe-eval/tentative/eval-blocked-report-contains-hash.html`](https://wpt.fyi/results/content-security-policy/unsafe-eval/tentative/eval-blocked-report-contains-hash.html) | Pass | 2 / 2 |  |  |
 | [`unsafe-eval/tentative/eval-hashes-override-unsafe-eval.sub.html`](https://wpt.fyi/results/content-security-policy/unsafe-eval/tentative/eval-hashes-override-unsafe-eval.sub.html) | Pass | 1 / 1 |  |  |
-| [`url-hashes/tentative/base.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/base.https.window.js) | Disabled | – |  | *No reason documented* |
-| [`url-hashes/tentative/header-and-meta.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/header-and-meta.https.window.js) | Disabled | – |  | *No reason documented* |
-| [`url-hashes/tentative/import-maps.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/import-maps.https.window.js) | Disabled | – |  | *No reason documented* |
-| [`url-hashes/tentative/modules.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/modules.https.window.js) | Disabled | – |  | *No reason documented* |
-| [`url-hashes/tentative/policy.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/policy.https.window.js) | Disabled | – |  | *No reason documented* |
-| [`url-hashes/tentative/report.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/report.https.window.js) | Disabled | – |  | *No reason documented* |
-| [`url-hashes/tentative/strict-dynamic-url.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/strict-dynamic-url.https.window.js) | Disabled | – |  | *No reason documented* |
-| [`url-hashes/tentative/svg.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/svg.https.window.js) | Disabled | – |  | *No reason documented* |
-| [`url-hashes/tentative/url-strings.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/url-strings.https.window.js) | Disabled | – |  | *No reason documented* |
-| [`url-hashes/tentative/workers.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/workers.https.window.js) | Disabled | – |  | *No reason documented* |
+| [`url-hashes/tentative/base.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/base.https.window.js) | Timeout | 0 / 22 | NOT IMPLEMENTED | the tentative url hashes of `script-src` (`'url-sha256-...'`, the hash of the URL string a script is requested with, https://github.com/w3c/webappsec-csp/pull/784): the source expressions are ignored, so the scripts they allow are blocked and the tests time out waiting for them |
+| [`url-hashes/tentative/header-and-meta.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/header-and-meta.https.window.js) | Timeout | 0 / 6 | NOT IMPLEMENTED | the tentative url hashes of `script-src` (`'url-sha256-...'`, the hash of the URL string a script is requested with, https://github.com/w3c/webappsec-csp/pull/784): the source expressions are ignored, so the scripts they allow are blocked and the tests time out waiting for them |
+| [`url-hashes/tentative/import-maps.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/import-maps.https.window.js) | Timeout | 0 / 20 | NOT IMPLEMENTED | the tentative url hashes of `script-src` (`'url-sha256-...'`, the hash of the URL string a script is requested with, https://github.com/w3c/webappsec-csp/pull/784): the source expressions are ignored, so the scripts they allow are blocked and the tests time out waiting for them |
+| [`url-hashes/tentative/modules.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/modules.https.window.js) | Timeout | 0 / 18 | NOT IMPLEMENTED | the tentative url hashes of `script-src` (`'url-sha256-...'`, the hash of the URL string a script is requested with, https://github.com/w3c/webappsec-csp/pull/784): the source expressions are ignored, so the scripts they allow are blocked and the tests time out waiting for them |
+| [`url-hashes/tentative/policy.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/policy.https.window.js) | Timeout | 0 / 14 | NOT IMPLEMENTED | the tentative url hashes of `script-src` (`'url-sha256-...'`, the hash of the URL string a script is requested with, https://github.com/w3c/webappsec-csp/pull/784): the source expressions are ignored, so the scripts they allow are blocked and the tests time out waiting for them |
+| [`url-hashes/tentative/report.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/report.https.window.js) | Timeout | 0 / 4 | NOT IMPLEMENTED | the tentative url hashes of `script-src` (`'url-sha256-...'`, the hash of the URL string a script is requested with, https://github.com/w3c/webappsec-csp/pull/784): the source expressions are ignored, so the scripts they allow are blocked and the tests time out waiting for them |
+| [`url-hashes/tentative/strict-dynamic-url.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/strict-dynamic-url.https.window.js) | Timeout | 0 / 2 | NOT IMPLEMENTED | the tentative url hashes of `script-src` (`'url-sha256-...'`, the hash of the URL string a script is requested with, https://github.com/w3c/webappsec-csp/pull/784): the source expressions are ignored, so the scripts they allow are blocked and the tests time out waiting for them |
+| [`url-hashes/tentative/svg.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/svg.https.window.js) | Timeout | 0 / 8 | NOT IMPLEMENTED | the tentative url hashes of `script-src` (`'url-sha256-...'`, the hash of the URL string a script is requested with, https://github.com/w3c/webappsec-csp/pull/784): the source expressions are ignored, so the scripts they allow are blocked and the tests time out waiting for them |
+| [`url-hashes/tentative/url-strings.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/url-strings.https.window.js) | Timeout | 0 / 68 | NOT IMPLEMENTED | the tentative url hashes of `script-src` (`'url-sha256-...'`, the hash of the URL string a script is requested with, https://github.com/w3c/webappsec-csp/pull/784): the source expressions are ignored, so the scripts they allow are blocked and the tests time out waiting for them |
+| [`url-hashes/tentative/workers.https.window.js`](https://wpt.fyi/results/content-security-policy/url-hashes/tentative/workers.https.window.js) | Timeout | 0 / 75 | NOT IMPLEMENTED | the tentative url hashes of `script-src` (`'url-sha256-...'`, the hash of the URL string a script is requested with, https://github.com/w3c/webappsec-csp/pull/784): the source expressions are ignored, so the scripts they allow are blocked and the tests time out waiting for them |
 
 ## Reftests
 

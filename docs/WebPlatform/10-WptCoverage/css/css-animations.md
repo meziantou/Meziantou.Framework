@@ -19,8 +19,8 @@ description: "The results of the web-platform-tests of css/css-animations, and w
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1
 - **NOT IMPLEMENTED**: 1
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -122,7 +122,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`responsive/column-width-001.html`](https://wpt.fyi/results/css/css-animations/responsive/column-width-001.html) | Pass | 3 / 3 |  |  |
 | [`responsive/fill-forwards-viewport-units.html`](https://wpt.fyi/results/css/css-animations/responsive/fill-forwards-viewport-units.html) | Pass | 1 / 1 |  |  |
 | [`responsive/line-height.html`](https://wpt.fyi/results/css/css-animations/responsive/line-height.html) | Pass | 1 / 1 |  |  |
-| [`retarget-animation-style-update.html`](https://wpt.fyi/results/css/css-animations/retarget-animation-style-update.html) | Fail | 2 / 5 |  | *No reason documented* |
+| [`retarget-animation-style-update.html`](https://wpt.fyi/results/css/css-animations/retarget-animation-style-update.html) | Fail | 2 / 5 | BUG | 3 of 5 subtests: a change of a CSS animation or transition by the style of its owning element (a new `animation-delay`, a transition canceled by `transition-property`) does not invalidate the style of the element its effect was retargeted to (`effect.target`), which keeps the old animated value until its own style changes: `StyleEngine.ComputeStyle` updates the declarative animations of the owning element with the animation invalidations suppressed (`SuppressInvalidation()` around `CssTransitionUpdater.Update` and `CssAnimationUpdater.Update`), as `CommitPendingCancellations` does |
 | [`revert-rule-keyframes-dynamic.html`](https://wpt.fyi/results/css/css-animations/revert-rule-keyframes-dynamic.html) | Pass | 2 / 2 |  |  |
 | [`revert-rule-keyframes.html`](https://wpt.fyi/results/css/css-animations/revert-rule-keyframes.html) | Pass | 2 / 2 |  |  |
 | [`sample-on-last-keyframe.html`](https://wpt.fyi/results/css/css-animations/sample-on-last-keyframe.html) | Pass | 1 / 1 |  |  |

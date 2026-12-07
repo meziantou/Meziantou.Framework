@@ -20,8 +20,7 @@ description: "The results of the web-platform-tests of webmcp, and why the tests
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 9
-- **NOT IMPLEMENTED**: 29
-- *No reason documented*: 3
+- **NOT IMPLEMENTED**: 32
 
 ## Stable tests
 
@@ -113,9 +112,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`imperative/tool-manager-detached-window.tentative.https.html`](https://wpt.fyi/results/webmcp/imperative/tool-manager-detached-window.tentative.https.html) | Fail | 0 / 2 |  | *No reason documented* |
-| [`imperative/tool-manager-events.tentative.https.html`](https://wpt.fyi/results/webmcp/imperative/tool-manager-events.tentative.https.html) | Fail | 0 / 1 |  | *No reason documented* |
-| [`imperative/tool-manager-register-tool.tentative.https.html`](https://wpt.fyi/results/webmcp/imperative/tool-manager-register-tool.tentative.https.html) | Fail | 0 / 4 |  | *No reason documented* |
+| [`imperative/tool-manager-detached-window.tentative.https.html`](https://wpt.fyi/results/webmcp/imperative/tool-manager-detached-window.tentative.https.html) | Fail | 0 / 2 | NOT IMPLEMENTED | the tentative `window.toolManager` (`ToolManager`, its `registerTool()` with `naturalLanguageProperties`, and the `toolactivated` and `toolcancel` events fired at it, webmachinelearning/webmcp#375) |
+| [`imperative/tool-manager-events.tentative.https.html`](https://wpt.fyi/results/webmcp/imperative/tool-manager-events.tentative.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the tentative `window.toolManager` (`ToolManager`, its `registerTool()` with `naturalLanguageProperties`, and the `toolactivated` and `toolcancel` events fired at it, webmachinelearning/webmcp#375) |
+| [`imperative/tool-manager-register-tool.tentative.https.html`](https://wpt.fyi/results/webmcp/imperative/tool-manager-register-tool.tentative.https.html) | Fail | 0 / 4 | NOT IMPLEMENTED | the tentative `window.toolManager` (`ToolManager`, its `registerTool()` with `naturalLanguageProperties`, and the `toolactivated` and `toolcancel` events fired at it, webmachinelearning/webmcp#375) |
 
 ## Crash tests
 

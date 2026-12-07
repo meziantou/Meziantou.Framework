@@ -20,9 +20,9 @@ description: "The results of the web-platform-tests of long-animation-frame, and
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 1
+- **TEST BUG**: 1
 - **NOT IMPLEMENTED**: 18
 - **TEST RUNNER**: 2
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -59,7 +59,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`loaf-script-nested-callback.html`](https://wpt.fyi/results/long-animation-frame/loaf-script-nested-callback.html) | Pass | 2 / 2 |  |  |
 | [`loaf-script-window-attribution.html`](https://wpt.fyi/results/long-animation-frame/loaf-script-window-attribution.html) | Pass | 7 / 7 |  |  |
 | [`loaf-source-location-redirect.html`](https://wpt.fyi/results/long-animation-frame/loaf-source-location-redirect.html) | Pass | 12 / 12 |  |  |
-| [`loaf-source-location-sourceurl.html`](https://wpt.fyi/results/long-animation-frame/loaf-source-location-sourceurl.html) | Fail | 3 / 6 |  | *No reason documented* |
+| [`loaf-source-location-sourceurl.html`](https://wpt.fyi/results/long-animation-frame/loaf-source-location-sourceurl.html) | Fail | 3 / 6 | TEST BUG | 3 of 6 subtests expect the URL of the `//# sourceURL` comment (Chromium): the `sourceURL` of a script timing is the exposed source URL of the script, the URL it was fetched from (https://w3c.github.io/long-animation-frames/, "apply source location"), which the specification never takes from a `//# sourceURL` comment; the 2 CORS-ok subtests require `https://leaked.example/...` (the library reports the script URL for the `requestAnimationFrame` callback, and nothing for the promise, whose creation-time attribution is optional), and the `eval` callback subtest requires an empty `sourceURL` where the function created by `eval` is defined in the classic script, whose URL may be exposed |
 | [`loaf-source-location.html`](https://wpt.fyi/results/long-animation-frame/loaf-source-location.html) | Pass | 5 / 5 |  |  |
 | [`loaf-stream.html`](https://wpt.fyi/results/long-animation-frame/loaf-stream.html) | Pass | 3 / 3 |  |  |
 | [`loaf-style-and-layout-duration-bounds.html`](https://wpt.fyi/results/long-animation-frame/loaf-style-and-layout-duration-bounds.html) | Pass | 3 / 3 |  |  |

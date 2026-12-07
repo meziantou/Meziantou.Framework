@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of css/css-contain, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
+- **BUG**: 1
+- **TEST BUG**: 2
 - **NOT IMPLEMENTED**: 6
-- *No reason documented*: 2
 
 ## Stable tests
 
@@ -99,7 +99,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`content-visibility/content-visibility-hidden-dirty-parent-recalc-root.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-hidden-dirty-parent-recalc-root.html) | Pass | 1 / 1 |  |  |
 | [`content-visibility/content-visibility-hidden-list-item-marker.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-hidden-list-item-marker.html) | Pass | 1 / 1 |  |  |
 | [`content-visibility/content-visibility-hidden-offsetTop-left-width-height.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-hidden-offsetTop-left-width-height.html) | Pass | 1 / 1 |  |  |
-| [`content-visibility/content-visibility-hidden-range-bounding-rect-stays-locked.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-hidden-range-bounding-rect-stays-locked.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`content-visibility/content-visibility-hidden-range-bounding-rect-stays-locked.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-hidden-range-bounding-rect-stays-locked.html) | Fail | 0 / 1 | TEST BUG | the test expects `scrollHeight` of an element with `content-visibility: hidden` to stay 10px after its child is resized to 50px (the stale layout that `Range.getBoundingClientRect()` forced, Chrome only); `scrollHeight` depends on the skipped contents, which a geometry API that reads them lays out (https://drafts.csswg.org/css-contain-2/#cv-examples: the user agent "will still have to do full styling, layout, and rendering for the content"), so the library returns the current 50px |
 | [`content-visibility/content-visibility-hidden-scrollTop-left-width-height.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-hidden-scrollTop-left-width-height.html) | Pass | 1 / 1 |  |  |
 | [`content-visibility/content-visibility-hidden-slotted-wrapper-top-layer-forced-layout.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-hidden-slotted-wrapper-top-layer-forced-layout.html) | Pass | 1 / 1 |  |  |
 | [`content-visibility/content-visibility-img.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-img.html) | Pass | 1 / 1 |  |  |
@@ -114,7 +114,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`content-visibility/content-visibility-svg-text.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-svg-text.html) | Pass | 5 / 5 |  |  |
 | [`content-visibility/content-visibility-svg-textpath.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-svg-textpath.html) | Pass | 2 / 2 |  |  |
 | [`content-visibility/content-visibility-svg.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-svg.html) | Pass | 1 / 1 |  |  |
-| [`content-visibility/content-visibility-top-layer-detach-style-recalc-root.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-top-layer-detach-style-recalc-root.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`content-visibility/content-visibility-top-layer-detach-style-recalc-root.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-top-layer-detach-style-recalc-root.html) | Fail | 0 / 1 | BUG | an element of the top layer (an open popover) with a `content-visibility: hidden` ancestor still generates a box in the skipped contents of that ancestor (`BoxTreeBuilder.BuildElementBoxes`), which `offsetWidth` lays out (46px); it does not generate any boxes, as if it were `display: none` (https://drafts.csswg.org/css-contain-2/#cv-notes, item 11) |
 | [`content-visibility/content-visibility-vs-scrollIntoView-003.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-vs-scrollIntoView-003.html) | Pass | 1 / 1 |  |  |
 | [`content-visibility/content-visibility-web-animation-in-auto-subtree.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-web-animation-in-auto-subtree.html) | Pass | 1 / 1 |  |  |
 | [`content-visibility/content-visibility-with-popover-top-layer-006.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-with-popover-top-layer-006.html) | Pass | 1 / 1 |  |  |

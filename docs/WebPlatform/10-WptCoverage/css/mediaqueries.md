@@ -19,8 +19,7 @@ description: "The results of the web-platform-tests of css/mediaqueries, and why
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 8
-- *No reason documented*: 1
+- **NOT IMPLEMENTED**: 9
 
 ## Stable tests
 
@@ -43,7 +42,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mq-unknown-feature-custom-property.html`](https://wpt.fyi/results/css/mediaqueries/mq-unknown-feature-custom-property.html) | Pass | 1 / 1 |  |  |
 | [`nested-media-queries.html`](https://wpt.fyi/results/css/mediaqueries/nested-media-queries.html) | Pass | 1 / 1 |  |  |
 | [`overflow-media-features.html`](https://wpt.fyi/results/css/mediaqueries/overflow-media-features.html) | Pass | 28 / 28 |  |  |
-| [`prefers-bold-text.html`](https://wpt.fyi/results/css/mediaqueries/prefers-bold-text.html) | Fail | 17 / 22 |  | *No reason documented* |
+| [`prefers-bold-text.html`](https://wpt.fyi/results/css/mediaqueries/prefers-bold-text.html) | Fail | 17 / 22 | NOT IMPLEMENTED | 5 of 22 subtests: the `prefers-bold-text` media feature (https://drafts.csswg.org/mediaqueries-5/#prefers-bold-text) |
 | [`prefers-color-scheme.html`](https://wpt.fyi/results/css/mediaqueries/prefers-color-scheme.html) | Pass | 18 / 18 |  |  |
 | [`prefers-contrast.html`](https://wpt.fyi/results/css/mediaqueries/prefers-contrast.html) | Pass | 26 / 26 |  |  |
 | [`prefers-reduced-data.html`](https://wpt.fyi/results/css/mediaqueries/prefers-reduced-data.html) | Pass | 17 / 17 |  |  |

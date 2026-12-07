@@ -20,8 +20,7 @@ description: "The results of the web-platform-tests of html-aam, and why the tes
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 2
-- **NOT IMPLEMENTED**: 3
-- *No reason documented*: 1
+- **NOT IMPLEMENTED**: 4
 
 ## Stable tests
 
@@ -63,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`dir-role.tentative.html`](https://wpt.fyi/results/html-aam/dir-role.tentative.html) | Pass | 1 / 1 |  |  |
 | [`figure-name-no-figcaption.tentative.html`](https://wpt.fyi/results/html-aam/figure-name-no-figcaption.tentative.html) | Pass | 9 / 9 |  |  |
 | [`img-src-srcset-roles.tentative.html`](https://wpt.fyi/results/html-aam/img-src-srcset-roles.tentative.html) | Pass | 49 / 49 |  |  |
-| [`optgroup-name.tentative.html`](https://wpt.fyi/results/html-aam/optgroup-name.tentative.html) | Fail | 2 / 4 |  | *No reason documented* |
+| [`optgroup-name.tentative.html`](https://wpt.fyi/results/html-aam/optgroup-name.tentative.html) | Fail | 2 / 4 | NOT IMPLEMENTED | 2 of 4 subtests: the tentative accessible name of an `optgroup` from its first element child `legend` (customizable select), which takes precedence over the `label` attribute: the library only uses the `label` attribute (`Html/Accessibility.cs`) |
 | [`optgroup-role.tentative.html`](https://wpt.fyi/results/html-aam/optgroup-role.tentative.html) | Pass | 1 / 1 |  |  |
 | [`roles-contextual.tentative.html`](https://wpt.fyi/results/html-aam/roles-contextual.tentative.html) | Pass | 4 / 4 |  |  |
 | [`roles-generic.tentative.html`](https://wpt.fyi/results/html-aam/roles-generic.tentative.html) | Pass | 5 / 5 |  |  |

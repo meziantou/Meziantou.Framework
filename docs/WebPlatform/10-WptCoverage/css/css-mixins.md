@@ -19,8 +19,9 @@ description: "The results of the web-platform-tests of css/css-mixins, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1
+- **TEST BUG**: 4
 - **NOT IMPLEMENTED**: 4
-- *No reason documented*: 4
 
 ## Stable tests
 
@@ -37,14 +38,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`functions/function-container-dynamic.html`](https://wpt.fyi/results/css/css-mixins/functions/function-container-dynamic.html) | Pass | 1 / 1 |  |  |
 | [`functions/function-container-self.html`](https://wpt.fyi/results/css/css-mixins/functions/function-container-self.html) | Pass | 1 / 1 |  |  |
 | [`functions/function-container-style.html`](https://wpt.fyi/results/css/css-mixins/functions/function-container-style.html) | Pass | 2 / 2 |  |  |
-| [`functions/function-definition-scope.html`](https://wpt.fyi/results/css/css-mixins/functions/function-definition-scope.html) | Error | 0 / 0 |  | *No reason documented* |
+| [`functions/function-definition-scope.html`](https://wpt.fyi/results/css/css-mixins/functions/function-definition-scope.html) | Error | 0 / 0 | TEST BUG | the test was moved to `css/css-mixins/functions/` (web-platform-tests/wpt#65854) without updating its `<script src="resources/utils.js">`, which now requests the missing `css/css-mixins/functions/resources/utils.js` (instead of `../resources/utils.js`): `test_all_shadows` is not defined, in every browser |
 | [`functions/function-in-media.html`](https://wpt.fyi/results/css/css-mixins/functions/function-in-media.html) | Pass | 1 / 1 |  |  |
 | [`functions/function-invalidation.html`](https://wpt.fyi/results/css/css-mixins/functions/function-invalidation.html) | Pass | 4 / 4 |  |  |
 | [`functions/function-layer.html`](https://wpt.fyi/results/css/css-mixins/functions/function-layer.html) | Pass | 7 / 7 |  |  |
 | [`functions/function-media-dynamic.html`](https://wpt.fyi/results/css/css-mixins/functions/function-media-dynamic.html) | Pass | 1 / 1 |  |  |
-| [`functions/function-parameter-scoping.html`](https://wpt.fyi/results/css/css-mixins/functions/function-parameter-scoping.html) | Error | 0 / 0 |  | *No reason documented* |
+| [`functions/function-parameter-scoping.html`](https://wpt.fyi/results/css/css-mixins/functions/function-parameter-scoping.html) | Error | 0 / 0 | TEST BUG | the test was moved to `css/css-mixins/functions/` (web-platform-tests/wpt#65854) without updating its `<script src="resources/utils.js">`, which now requests the missing `css/css-mixins/functions/resources/utils.js` (instead of `../resources/utils.js`): `test_all_templates` is not defined, in every browser |
 | [`functions/function-property-context.html`](https://wpt.fyi/results/css/css-mixins/functions/function-property-context.html) | Pass | 4 / 4 |  |  |
-| [`functions/function-relative-units.html`](https://wpt.fyi/results/css/css-mixins/functions/function-relative-units.html) | Error | 0 / 0 |  | *No reason documented* |
+| [`functions/function-relative-units.html`](https://wpt.fyi/results/css/css-mixins/functions/function-relative-units.html) | Error | 0 / 0 | TEST BUG | the test was moved to `css/css-mixins/functions/` (web-platform-tests/wpt#65854) without updating its `<script src="resources/utils.js">`, which now requests the missing `css/css-mixins/functions/resources/utils.js` (instead of `../resources/utils.js`): `test_all_templates` is not defined, in every browser |
 | [`functions/function-shadow-animations.html`](https://wpt.fyi/results/css/css-mixins/functions/function-shadow-animations.html) | Pass | 3 / 3 |  |  |
 | [`functions/function-shadow-cache.html`](https://wpt.fyi/results/css/css-mixins/functions/function-shadow-cache.html) | Pass | 1 / 1 |  |  |
 | [`functions/function-shadow-container.html`](https://wpt.fyi/results/css/css-mixins/functions/function-shadow-container.html) | Pass | 3 / 3 |  |  |
@@ -83,7 +84,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|
 | [`functions/dashed-function-named-arg.tentative.html`](https://wpt.fyi/results/css/css-mixins/functions/dashed-function-named-arg.tentative.html) | Pass | 15 / 15 |  |  |
 | [`functions/function-parameter-types.tentative.html`](https://wpt.fyi/results/css/css-mixins/functions/function-parameter-types.tentative.html) | Pass | 8 / 8 |  |  |
-| [`mixins/mixin-cssom.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-cssom.tentative.html) | Fail | 31 / 37 |  | *No reason documented* |
+| [`mixins/mixin-cssom.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-cssom.tentative.html) | Fail | 31 / 37 | BUG, TEST BUG | 1 of 37 subtests: a parameter of `@function` and `@mixin` with an empty default value (`--empty: `) makes the rule invalid (`CssRuleParser.ParseFunctionParameters`), while `<default-value>` is `<declaration-value>?` (https://drafts.csswg.org/css-mixins-1/#typedef-function-parameter); 1 of 37 subtests: a URL token left open at the end of the style sheet whose last character is an escaped `)` (`url(red\)`) is not closed (`CssStyleDeclaration.FixupEndOfFile` checks that the text ends with `)` without counting the backslashes, as it does for a bad URL), so the `@apply` argument serializes as `url(red\)`; 4 of 37 subtests: the tentative test expects the Chromium serialization of the `@apply` arguments (`{--custom: red}` kept in braces, the unclosed string `'red` as `"red"`, the URL of `url(https://example.test/red` escaped); an argument is serialized "as if it had been the specified value of a custom property", "exactly as written", and only wrapped in `{}` when it contains a top-level comma or `{}` block (https://drafts.csswg.org/css-mixins-1/#serialize-a-function-argument) |
 | [`mixins/mixin-cycle.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-cycle.tentative.html) | Pass | 1 / 1 |  |  |
 | [`mixins/mixin-invalidation.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-invalidation.tentative.html) | Pass | 3 / 3 |  |  |
 | [`mixins/mixin-parameter-inheritance.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-parameter-inheritance.tentative.html) | Pass | 17 / 17 |  |  |

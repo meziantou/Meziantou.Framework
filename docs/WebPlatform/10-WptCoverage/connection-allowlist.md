@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **TEST BUG**: 2
 - **NOT IMPLEMENTED**: 13
-- *No reason documented*: 1
+- **TEST RUNNER**: 1
 
 ## Tentative tests
 
@@ -37,7 +37,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`tentative/early_hints_preconnect_deny.sub.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/early_hints_preconnect_deny.sub.window.js) | Pass | 1 / 1 |  |  |
 | [`tentative/early_hints_preload_allow.sub.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/early_hints_preload_allow.sub.window.js) | Pass | 1 / 1 |  |  |
 | [`tentative/early_hints_preload_deny.sub.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/early_hints_preload_deny.sub.window.js) | Pass | 1 / 1 |  |  |
-| [`tentative/fedcm-reporting.https.sub.html`](https://wpt.fyi/results/connection-allowlist/tentative/fedcm-reporting.https.sub.html) | Fail | 0 / 5 |  | *No reason documented* |
+| [`tentative/fedcm-reporting.https.sub.html`](https://wpt.fyi/results/connection-allowlist/tentative/fedcm-reporting.https.sub.html) | Fail | 0 / 5 | TEST RUNNER | the `connection-allowlist/tentative/resources/fedcm-rp-iframe.py` handler (the RP document with the `Connection-Allowlist` headers and the FedCM helpers) is not emulated: the navigation of the RP iframe fails, its error document has an opaque origin, so reading `iframe.contentWindow.rpFrameReady` throws a `SecurityError` in every subtest |
 | [`tentative/fetch-keepalive-redirect.sub.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/fetch-keepalive-redirect.sub.window.js) | Pass | 3 / 3 |  |  |
 | [`tentative/fetch-keepalive.sub.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/fetch-keepalive.sub.window.js) | Pass | 12 / 12 |  |  |
 | [`tentative/fetch-redirect-allow.sub.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/fetch-redirect-allow.sub.window.js) | Pass | 3 / 3 |  |  |

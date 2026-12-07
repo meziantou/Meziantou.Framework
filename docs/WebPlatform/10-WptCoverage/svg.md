@@ -19,11 +19,10 @@ description: "The results of the web-platform-tests of svg, and why the tests th
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 4
+- **BUG**: 7
 - **TEST BUG**: 22
-- **NOT IMPLEMENTED**: 22
+- **NOT IMPLEMENTED**: 23
 - **TEST RUNNER**: 5
-- *No reason documented*: 4
 
 ## Stable tests
 
@@ -800,7 +799,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`types/scripted/SVGList-identity-across-attribute-change.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-identity-across-attribute-change.html) | Pass | 17 / 17 |  |  |
 | [`types/scripted/SVGList-mutator-return-identity.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-mutator-return-identity.html) | Pass | 18 / 18 |  |  |
 | [`types/scripted/SVGList-parse-invalid-clears-items.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-parse-invalid-clears-items.html) | Pass | 5 / 5 |  |  |
-| [`types/scripted/SVGList-reflected-attribute-synchronize.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-reflected-attribute-synchronize.html) | Fail | 77 / 81 |  | *No reason documented* |
+| [`types/scripted/SVGList-reflected-attribute-synchronize.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-reflected-attribute-synchronize.html) | Fail | 77 / 81 | BUG | 4 of 81 subtests: `SvgTransform.TryParseList` (`Svg/SvgTransform.cs`) accepts a trailing comma after the last transform function (`scale(3),`), which the grammar of the transform list does not allow (https://svgwg.org/svg2-draft/coords.html#TransformProperty: `transforms ::= transform \| transform comma-wsp+ transforms`), so the value is not in error and the `SVGTransformList` keeps 1 item instead of 0 |
 | [`types/scripted/SVGMatrix.html`](https://wpt.fyi/results/svg/types/scripted/SVGMatrix.html) | Pass | 9 / 9 |  |  |
 | [`types/scripted/SVGNumber.html`](https://wpt.fyi/results/svg/types/scripted/SVGNumber.html) | Pass | 2 / 2 |  |  |
 | [`types/scripted/SVGPathElement.getTotalLength-01.html`](https://wpt.fyi/results/svg/types/scripted/SVGPathElement.getTotalLength-01.html) | Pass | 3 / 3 |  |  |
@@ -1058,9 +1057,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`linking/reftests/svgview-img-element.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-img-element.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/svgview-preserveaspectratio-meet.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-preserveaspectratio-meet.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/svgview-preserveaspectratio.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-preserveaspectratio.html) | Pass | 1 / 1 |  |  |
-| [`linking/reftests/svgview-spaces-around-semicolon.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-spaces-around-semicolon.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`linking/reftests/svgview-spaces-around-semicolon.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-spaces-around-semicolon.html) | Fail | 0 / 1 | BUG | `SvgViewSpec.ParseViewSpecification` (`Svg/SvgViewSpec.cs`) skips the white space around the attributes of `svgView()`, which SVG 2 does not permit (https://w3c.github.io/svgwg/svg2-draft/linking.html#SVGFragmentIdentifiersDefinitions: "Whitespace is not permitted anywhere else in an SVG fragment identifier, for example around the semicolons"), so `svgView(viewBox(100,0,100,100) ; preserveAspectRatio(none))` selects the view instead of being ignored |
 | [`linking/reftests/svgview-spaces-between-viewbox-parameters.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-spaces-between-viewbox-parameters.html) | Pass | 1 / 1 |  |  |
-| [`linking/reftests/svgview-spaces.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-spaces.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`linking/reftests/svgview-spaces.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-spaces.html) | Fail | 0 / 1 | BUG | `SvgViewSpec.ParseViewSpecification` (`Svg/SvgViewSpec.cs`) skips the white space around the attributes of `svgView()`, which SVG 2 does not permit (https://w3c.github.io/svgwg/svg2-draft/linking.html#SVGFragmentIdentifiersDefinitions: "Whitespace is not permitted anywhere else in an SVG fragment identifier, for example around the semicolons [...] or between svgView( and the first attribute"), so `svgView( viewBox(100,0,100,100) )` selects the view instead of being ignored |
 | [`linking/reftests/svgview-timesegment.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-timesegment.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/svgview-transform.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-transform.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/svgview-unspecified-preserveaspectratio.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-unspecified-preserveaspectratio.html) | Pass | 1 / 1 |  |  |
@@ -1478,7 +1477,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`styling/svg-filter-render-cross-origin-frame-in-same-origin-frame.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-cross-origin-frame-in-same-origin-frame.tentative.https.html) | Pass | 1 / 1 |  |  |
 | [`styling/svg-filter-render-cross-origin-frame.tentative.sub.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-cross-origin-frame.tentative.sub.https.html) | Pass | 1 / 1 |  |  |
 | [`styling/svg-filter-render-cross-origin-navigation-in-srcdoc-frame.tentative.sub.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-cross-origin-navigation-in-srcdoc-frame.tentative.sub.https.html) | Pass | 1 / 1 |  |  |
-| [`styling/svg-filter-render-feimage-cross-origin-frame.tentative.sub.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-feimage-cross-origin-frame.tentative.sub.https.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`styling/svg-filter-render-feimage-cross-origin-frame.tentative.sub.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-feimage-cross-origin-frame.tentative.sub.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the element references of `feImage` in the SVG filters of a canvas (`ctx.filter = 'url(#feimage-filter)'`): the canvas gets its filters from `FilterEffects.Get` without the delegate that paints the referenced elements (`Html/Canvas/CanvasRenderingContext2DBase.Text.cs`), so `<feImage href="#source">` is transparent and the canvas only shows its blue fill, without the black square of the same-origin frame; the `foreignObject` elements in the image of an `feImage` primitive that references an element (`Painter.Svg`: a `foreignObject` is not painted in the content of a resource): the frames of the referenced `<g>` are in `foreignObject` elements |
 | [`styling/svg-filter-render-same-origin-frame-in-cross-origin-frame.tentative.sub.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-same-origin-frame-in-cross-origin-frame.tentative.sub.https.html) | Pass | 1 / 1 |  |  |
 | [`styling/svg-filter-render-same-origin-frame-in-same-origin-frame.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-same-origin-frame-in-same-origin-frame.tentative.https.html) | Pass | 1 / 1 |  |  |
 | [`styling/svg-filter-render-same-origin-frame-reload-as-sandbox.tentative.https.html`](https://wpt.fyi/results/svg/styling/svg-filter-render-same-origin-frame-reload-as-sandbox.tentative.https.html) | Pass | 1 / 1 |  |  |

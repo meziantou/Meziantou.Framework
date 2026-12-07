@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of css/css-values, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1
 - **TEST BUG**: 13
 - **NOT IMPLEMENTED**: 3
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -513,7 +513,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`urls/integrity/url-image-integrity-no-cors-negative.sub.html`](https://wpt.fyi/results/css/css-values/urls/integrity/url-image-integrity-no-cors-negative.sub.html) | Pass | 1 / 1 |  |  |
 | [`urls/integrity/url-image-integrity-same-origin-negative.html`](https://wpt.fyi/results/css/css-values/urls/integrity/url-image-integrity-same-origin-negative.html) | Pass | 1 / 1 |  |  |
 | [`urls/integrity/url-image-integrity-same-origin.html`](https://wpt.fyi/results/css/css-values/urls/integrity/url-image-integrity-same-origin.html) | Pass | 1 / 1 |  |  |
-| [`urls/integrity/url-image-integrity-style-image-cache.html`](https://wpt.fyi/results/css/css-values/urls/integrity/url-image-integrity-style-image-cache.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`urls/integrity/url-image-integrity-style-image-cache.html`](https://wpt.fyi/results/css/css-values/urls/integrity/url-image-integrity-style-image-cache.html) | Fail | 0 / 1 | BUG | an image of a `url()` with an `integrity()` modifier that does not match is painted from the image that the same document fetched for the URL without modifier: the fetched CSS images are recorded by URL only (`CssImageFetching.OnImageFetched`: `CssPaintImages`, `CssImageNaturalSizes`), while the fetches are keyed by URL, mode and modifiers |
 | [`urls/integrity/url-image-integrity.sub.html`](https://wpt.fyi/results/css/css-values/urls/integrity/url-image-integrity.sub.html) | Pass | 1 / 1 |  |  |
 | [`urls/integrity/url-import-integrity-negative.sub.html`](https://wpt.fyi/results/css/css-values/urls/integrity/url-import-integrity-negative.sub.html) | Pass | 1 / 1 |  |  |
 | [`urls/integrity/url-import-integrity.sub.html`](https://wpt.fyi/results/css/css-values/urls/integrity/url-import-integrity.sub.html) | Pass | 1 / 1 |  |  |

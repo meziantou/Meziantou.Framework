@@ -21,8 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1
 - **TEST BUG**: 6
-- **NOT IMPLEMENTED**: 9
-- *No reason documented*: 1
+- **NOT IMPLEMENTED**: 10
 
 ## Stable tests
 
@@ -451,7 +450,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`precommit-handler/precommitHandler-reload.html`](https://wpt.fyi/results/navigation-api/precommit-handler/precommitHandler-reload.html) | Pass | 3 / 3 |  |  |
 | [`precommit-handler/precommitHandler-replace.html`](https://wpt.fyi/results/navigation-api/precommit-handler/precommitHandler-replace.html) | Pass | 3 / 3 |  |  |
 | [`precommit-handler/precommitHandler-traversal-commit-new-navigation-before-commit.html`](https://wpt.fyi/results/navigation-api/precommit-handler/precommitHandler-traversal-commit-new-navigation-before-commit.html) | Pass | 1 / 1 |  |  |
-| [`precommit-handler/precommitHandler-traversal-disposed-before-commit.html`](https://wpt.fyi/results/navigation-api/precommit-handler/precommitHandler-traversal-disposed-before-commit.html) | Timeout | 0 / 3 |  | *No reason documented* |
+| [`precommit-handler/precommitHandler-traversal-disposed-before-commit.html`](https://wpt.fyi/results/navigation-api/precommit-handler/precommitHandler-traversal-disposed-before-commit.html) | Timeout | 0 / 3 | NOT IMPLEMENTED | the abort of the ongoing navigate event of a traversal whose destination entry is disposed while its `precommitHandler` is pending (Chromium): `DisposeEntriesRemovedFromSessionHistory` fires `dispose` at the forward entries pruned by the `pushState()` of the iframe but leaves the navigate event pending, so `navigateerror` is not fired, `traverseTo()` is not rejected and the test times out; the HTML Standard does not define the disposal of these entries (https://github.com/whatwg/html/issues/8620) |
 | [`precommit-handler/precommitHandler-traversal-window-stop-before-commit.html`](https://wpt.fyi/results/navigation-api/precommit-handler/precommitHandler-traversal-window-stop-before-commit.html) | Pass | 1 / 1 |  |  |
 | [`precommit-handler/precommitHandler-traverse.html`](https://wpt.fyi/results/navigation-api/precommit-handler/precommitHandler-traverse.html) | Pass | 3 / 3 |  |  |
 | [`precommit-handler/precommitHandler-uncancelable.html`](https://wpt.fyi/results/navigation-api/precommit-handler/precommitHandler-uncancelable.html) | Pass | 1 / 1 |  |  |

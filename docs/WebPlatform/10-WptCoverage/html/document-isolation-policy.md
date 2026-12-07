@@ -20,8 +20,7 @@ description: "The results of the web-platform-tests of html/document-isolation-p
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 5
-- **NOT IMPLEMENTED**: 23
-- *No reason documented*: 2
+- **NOT IMPLEMENTED**: 25
 
 ## Tentative tests
 
@@ -51,9 +50,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`cross-origin-isolated-permissions-policy-nested.tentative.https.html`](https://wpt.fyi/results/html/document-isolation-policy/cross-origin-isolated-permissions-policy-nested.tentative.https.html) | Fail | 1 / 2 | NOT IMPLEMENTED | the agent clusters and the cross-origin isolation of `Document-Isolation-Policy` (`crossOriginIsolated` is only true with COOP + COEP): the cross-origin frame with `isolate-and-require-corp` but without `allow="cross-origin-isolated"` is not cross-origin isolated |
 | [`cross-origin-isolated-permissions-policy.tentative.https.html`](https://wpt.fyi/results/html/document-isolation-policy/cross-origin-isolated-permissions-policy.tentative.https.html) | Fail | 0 / 3 | NOT IMPLEMENTED | the agent clusters and the cross-origin isolation of `Document-Isolation-Policy` (`crossOriginIsolated` is only true with COOP + COEP) |
 | [`cross-origin-isolated.tentative.https.html`](https://wpt.fyi/results/html/document-isolation-policy/cross-origin-isolated.tentative.https.html) | Fail | 5 / 12 | NOT IMPLEMENTED | the agent clusters and the cross-origin isolation of `Document-Isolation-Policy` (`crossOriginIsolated` is only true with COOP + COEP) |
-| [`data-document-history-with-policy.tentative.https.html`](https://wpt.fyi/results/html/document-isolation-policy/data-document-history-with-policy.tentative.https.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`data-document-history-with-policy.tentative.https.html`](https://wpt.fyi/results/html/document-isolation-policy/data-document-history-with-policy.tentative.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the agent clusters and the cross-origin isolation of `Document-Isolation-Policy` (`crossOriginIsolated` is only true with COOP + COEP): a `data:` URL document with `isolate-and-require-corp` restored from session history is not cross-origin isolated |
 | [`data-document-history.tentative.https.html`](https://wpt.fyi/results/html/document-isolation-policy/data-document-history.tentative.https.html) | Pass | 1 / 1 |  |  |
-| [`data-document-removed-initiator.tentative.https.html`](https://wpt.fyi/results/html/document-isolation-policy/data-document-removed-initiator.tentative.https.html) | Fail | 1 / 2 |  | *No reason documented* |
+| [`data-document-removed-initiator.tentative.https.html`](https://wpt.fyi/results/html/document-isolation-policy/data-document-removed-initiator.tentative.https.html) | Fail | 1 / 2 | NOT IMPLEMENTED | 1 of 2 subtests: the agent clusters and the cross-origin isolation of `Document-Isolation-Policy` (`crossOriginIsolated` is only true with COOP + COEP): the `data:` URL document that inherits `isolate-and-require-corp` from the removed document that started its navigation is not cross-origin isolated |
 | [`dedicated-worker.tentative.https.html`](https://wpt.fyi/results/html/document-isolation-policy/dedicated-worker.tentative.https.html) | Fail | 4 / 9 | NOT IMPLEMENTED | the agent clusters and the cross-origin isolation of `Document-Isolation-Policy` (`crossOriginIsolated` is only true with COOP + COEP, so the dedicated workers of a document with a policy are not cross-origin isolated and `SharedArrayBuffer` is not exposed) |
 | [`header-parsing.tentative.https.html`](https://wpt.fyi/results/html/document-isolation-policy/header-parsing.tentative.https.html) | Timeout | 0 / 27 | NOT IMPLEMENTED | the agent clusters and the cross-origin isolation of `Document-Isolation-Policy` (`crossOriginIsolated` is only true with COOP + COEP) |
 | [`history-traversal-frames.tentative.https.html`](https://wpt.fyi/results/html/document-isolation-policy/history-traversal-frames.tentative.https.html) | Fail | 2 / 5 | NOT IMPLEMENTED | the agent clusters and the cross-origin isolation of `Document-Isolation-Policy` (`crossOriginIsolated` is only true with COOP + COEP) |

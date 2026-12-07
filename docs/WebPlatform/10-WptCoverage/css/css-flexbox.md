@@ -19,8 +19,8 @@ description: "The results of the web-platform-tests of css/css-flexbox, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1
 - **TEST BUG**: 5
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -278,7 +278,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`getcomputedstyle/flexbox_computedstyle_justify-content-flex-start.html`](https://wpt.fyi/results/css/css-flexbox/getcomputedstyle/flexbox_computedstyle_justify-content-flex-start.html) | Pass | 1 / 1 |  |  |
 | [`getcomputedstyle/flexbox_computedstyle_justify-content-space-around.html`](https://wpt.fyi/results/css/css-flexbox/getcomputedstyle/flexbox_computedstyle_justify-content-space-around.html) | Pass | 1 / 1 |  |  |
 | [`getcomputedstyle/flexbox_computedstyle_justify-content-space-between.html`](https://wpt.fyi/results/css/css-flexbox/getcomputedstyle/flexbox_computedstyle_justify-content-space-between.html) | Pass | 1 / 1 |  |  |
-| [`getcomputedstyle/flexbox_computedstyle_min-auto-size-animated.html`](https://wpt.fyi/results/css/css-flexbox/getcomputedstyle/flexbox_computedstyle_min-auto-size-animated.html) | Fail | 1 / 3 |  | *No reason documented* |
+| [`getcomputedstyle/flexbox_computedstyle_min-auto-size-animated.html`](https://wpt.fyi/results/css/css-flexbox/getcomputedstyle/flexbox_computedstyle_min-auto-size-animated.html) | Fail | 1 / 3 | BUG | 2 of 3 subtests: the resolved value of `min-width`/`min-height: auto` is `auto` for an absolutely positioned or `display: contents` child of a flex container, which is not a flex item (also without animation): `ComputedStyle.IsFlexOrGridItem` only checks the display of the parent box, not that the element itself is an in-flow box (https://drafts.csswg.org/css-sizing-3/#valdef-width-auto) |
 | [`getcomputedstyle/flexbox_computedstyle_min-auto-size.html`](https://wpt.fyi/results/css/css-flexbox/getcomputedstyle/flexbox_computedstyle_min-auto-size.html) | Pass | 4 / 4 |  |  |
 | [`getcomputedstyle/flexbox_computedstyle_min-height-auto.html`](https://wpt.fyi/results/css/css-flexbox/getcomputedstyle/flexbox_computedstyle_min-height-auto.html) | Pass | 1 / 1 |  |  |
 | [`getcomputedstyle/flexbox_computedstyle_min-width-auto.html`](https://wpt.fyi/results/css/css-flexbox/getcomputedstyle/flexbox_computedstyle_min-width-auto.html) | Pass | 1 / 1 |  |  |

@@ -20,9 +20,8 @@ description: "The results of the web-platform-tests of html/editing, and why the
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 1
-- **NOT IMPLEMENTED**: 3
+- **NOT IMPLEMENTED**: 4
 - **TEST RUNNER**: 2
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -145,7 +144,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`editing-0/making-entire-documents-editable-the-designmode-idl-attribute/user-interaction-editing-designMode-svg.svg`](https://wpt.fyi/results/html/editing/editing-0/making-entire-documents-editable-the-designmode-idl-attribute/user-interaction-editing-designMode-svg.svg) | Pass | 3 / 3 |  |  |
 | [`editing-0/making-entire-documents-editable-the-designmode-idl-attribute/user-interaction-editing-designMode-xml.xml`](https://wpt.fyi/results/html/editing/editing-0/making-entire-documents-editable-the-designmode-idl-attribute/user-interaction-editing-designMode-xml.xml) | Pass | 3 / 3 |  |  |
 | [`editing-0/making-entire-documents-editable-the-designmode-idl-attribute/user-interaction-editing-designMode.html`](https://wpt.fyi/results/html/editing/editing-0/making-entire-documents-editable-the-designmode-idl-attribute/user-interaction-editing-designMode.html) | Pass | 3 / 3 |  |  |
-| [`editing-0/spelling-and-grammar-checking/spellcheck-default-behavior.html`](https://wpt.fyi/results/html/editing/editing-0/spelling-and-grammar-checking/spellcheck-default-behavior.html) | Fail | 2 / 5 |  | *No reason documented* |
+| [`editing-0/spelling-and-grammar-checking/spellcheck-default-behavior.html`](https://wpt.fyi/results/html/editing/editing-0/spelling-and-grammar-checking/spellcheck-default-behavior.html) | Fail | 2 / 5 | NOT IMPLEMENTED | 3 of 5 subtests: the default spellcheck behaviors of the elements in the browsers, which the HTML Standard leaves to the user agent (https://html.spec.whatwg.org/multipage/interaction.html#concept-spellcheck-default): true-by-default for `textarea`, the text inputs and the editing hosts, false-by-default for the password inputs; the `spellcheck` getter (`Html/Elements/HtmlElement.Interaction.cs`) makes every element inherit-by-default (the state of the nearest ancestor with the attribute, else true) |
 | [`editing-0/spelling-and-grammar-checking/spellcheck-enumerated-ascii-case-insensitive.html`](https://wpt.fyi/results/html/editing/editing-0/spelling-and-grammar-checking/spellcheck-enumerated-ascii-case-insensitive.html) | Pass | 1 / 1 |  |  |
 | [`editing-0/spelling-and-grammar-checking/user-interaction-editing-spellcheck.html`](https://wpt.fyi/results/html/editing/editing-0/spelling-and-grammar-checking/user-interaction-editing-spellcheck.html) | Pass | 3 / 3 |  |  |
 | [`editing-0/writing-suggestions/writingsuggestions.html`](https://wpt.fyi/results/html/editing/editing-0/writing-suggestions/writingsuggestions.html) | Pass | 80 / 80 |  |  |

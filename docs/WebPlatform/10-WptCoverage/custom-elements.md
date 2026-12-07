@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of custom-elements, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 2
+- **BUG**: 1
+- **TEST BUG**: 3
 - **NOT IMPLEMENTED**: 6
-- *No reason documented*: 2
 
 ## Stable tests
 
@@ -95,7 +95,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`parser/parser-fallsback-to-unknown-element.html`](https://wpt.fyi/results/custom-elements/parser/parser-fallsback-to-unknown-element.html) | Pass | 4 / 4 |  |  |
 | [`parser/parser-sets-attributes-after-autonomous-constructor.html`](https://wpt.fyi/results/custom-elements/parser/parser-sets-attributes-after-autonomous-constructor.html) | Pass | 3 / 3 |  |  |
 | [`parser/parser-sets-attributes-after-built-in-constructor.html`](https://wpt.fyi/results/custom-elements/parser/parser-sets-attributes-after-built-in-constructor.html) | Fail | 8 / 9 | TEST BUG | the `document.anchors` subtest of the empty `name`: the test expects the parser to move the first `<a is=named-anchor>` out of `#anchor-container`, where its constructor inserted it, but HTML's "insert an element at the adjusted insertion location" returns without inserting an element whose parent is non-null, so it stays before the second anchor (also appended to `#anchor-container` by its constructor), and `document.anchors` is `[parser-anchor, empty]` in tree order |
-| [`parser/parser-sets-attributes-after-built-in-html-script-constructor.html`](https://wpt.fyi/results/custom-elements/parser/parser-sets-attributes-after-built-in-html-script-constructor.html) | Fail | 1 / 3 |  | *No reason documented* |
+| [`parser/parser-sets-attributes-after-built-in-html-script-constructor.html`](https://wpt.fyi/results/custom-elements/parser/parser-sets-attributes-after-built-in-html-script-constructor.html) | Fail | 1 / 3 | TEST BUG | 2 of 3 subtests: the `<html is>` subtests expect the HTML parser to move the `html` element whose constructor appended it to another node into the document, and to overwrite the `slot` attribute that the constructor set (Chromium's `setAttribute()`, https://chromium-review.googlesource.com/c/chromium/src/+/8880203); in the "before html" insertion mode, "insert an element at the adjusted insertion location" returns when the parent of the element is non-null (https://html.spec.whatwg.org/multipage/parsing.html#insert-an-element-at-the-adjusted-insertion-location), so `doc.documentElement` is null, and "create an element for a token" appends the attributes of the token (https://html.spec.whatwg.org/multipage/parsing.html#create-an-element-for-the-token), so the element has two `slot` attributes and `getAttribute("slot")` returns the first one (`n`) |
 | [`parser/parser-sets-attributes-and-children.html`](https://wpt.fyi/results/custom-elements/parser/parser-sets-attributes-and-children.html) | Pass | 5 / 5 |  |  |
 | [`parser/parser-uses-constructed-element.html`](https://wpt.fyi/results/custom-elements/parser/parser-uses-constructed-element.html) | Pass | 2 / 2 |  |  |
 | [`parser/parser-uses-create-an-element-for-a-token-svg.svg`](https://wpt.fyi/results/custom-elements/parser/parser-uses-create-an-element-for-a-token-svg.svg) | Pass | 2 / 2 |  |  |
@@ -231,7 +231,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`state/state-pseudo-class.html`](https://wpt.fyi/results/custom-elements/state/state-pseudo-class.html) | Pass | 8 / 8 |  |  |
 | [`throw-on-dynamic-markup-insertion-counter-construct-xml-parser.xhtml`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-construct-xml-parser.xhtml) | Pass | 11 / 11 |  |  |
 | [`throw-on-dynamic-markup-insertion-counter-construct.html`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-construct.html) | Pass | 11 / 11 |  |  |
-| [`throw-on-dynamic-markup-insertion-counter-cross-document.html`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-cross-document.html) | Fail | 16 / 24 |  | *No reason documented* |
+| [`throw-on-dynamic-markup-insertion-counter-cross-document.html`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-cross-document.html) | Fail | 16 / 24 | BUG | 8 of 24 subtests: when the parser creates a custom element in another document than its own (the intended parent was moved to another document), `CreateElementForToken` (`Html/Parsing/HtmlTreeBuilder.cs`) increments the throw-on-dynamic-markup-insertion counter of the document of the element only, not the one of the parser's `Document` (https://html.spec.whatwg.org/multipage/parsing.html#create-an-element-for-the-token: "If parserDocument is not document, then increment parserDocument's throw-on-dynamic-markup-insertion counter"), so `document.open()`, `write()`, `writeln()` and `close()` on the parser's document do not throw in the constructor and in `attributeChangedCallback` |
 | [`throw-on-dynamic-markup-insertion-counter-reactions-xml-parser.xhtml`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-reactions-xml-parser.xhtml) | Pass | 11 / 11 |  |  |
 | [`throw-on-dynamic-markup-insertion-counter-reactions.html`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-reactions.html) | Pass | 11 / 11 |  |  |
 | [`upgrading.html`](https://wpt.fyi/results/custom-elements/upgrading.html) | Pass | 28 / 28 |  |  |

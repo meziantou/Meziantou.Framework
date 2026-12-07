@@ -19,13 +19,12 @@ description: "The results of the web-platform-tests of html/canvas, and why the 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 22
+- **BUG**: 24
 - **TEST BUG**: 15
 - **NOT IMPLEMENTED**: 98
 - **REQUIRES**: 7
   - `media`: 7
 - **TEST RUNNER**: 1
-- *No reason documented*: 2
 
 ## Stable tests
 
@@ -49,7 +48,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/canvas-context/2d.canvas.context.type.prototype.html`](https://wpt.fyi/results/html/canvas/element/canvas-context/2d.canvas.context.type.prototype.html) | Pass | 1 / 1 |  |  |
 | [`element/canvas-context/2d.canvas.context.type.replace.html`](https://wpt.fyi/results/html/canvas/element/canvas-context/2d.canvas.context.type.replace.html) | Pass | 1 / 1 |  |  |
 | [`element/canvas-context/2d.canvas.context.unique.html`](https://wpt.fyi/results/html/canvas/element/canvas-context/2d.canvas.context.unique.html) | Pass | 1 / 1 |  |  |
-| [`element/canvas-context/getContext-options-reentrancy.window.js`](https://wpt.fyi/results/html/canvas/element/canvas-context/getContext-options-reentrancy.window.js) | Fail | 32 / 40 |  | *No reason documented* |
+| [`element/canvas-context/getContext-options-reentrancy.window.js`](https://wpt.fyi/results/html/canvas/element/canvas-context/getContext-options-reentrancy.window.js) | Fail | 32 / 40 | BUG | 8 of 40 subtests: `HTMLCanvasElement.getContext()` throws the `InvalidStateError` of a placeholder canvas before converting the options (`GetContext` in `Html/Elements/EmbeddedContent.cs`), while the specification converts the options first, then runs the steps of the context mode, which may have changed (https://html.spec.whatwg.org/multipage/canvas.html#dom-canvas-getcontext, https://github.com/whatwg/html/pull/13305): an options getter that throws is not called, and one that calls `transferControlToOffscreen()` does not make the call throw |
 | [`element/canvas-host/2d.canvas.host.initial.color.html`](https://wpt.fyi/results/html/canvas/element/canvas-host/2d.canvas.host.initial.color.html) | Pass | 1 / 1 |  |  |
 | [`element/canvas-host/2d.canvas.host.initial.reset.2dstate.html`](https://wpt.fyi/results/html/canvas/element/canvas-host/2d.canvas.host.initial.reset.2dstate.html) | Pass | 15 / 15 |  |  |
 | [`element/canvas-host/2d.canvas.host.initial.reset.clip.html`](https://wpt.fyi/results/html/canvas/element/canvas-host/2d.canvas.host.initial.reset.clip.html) | Pass | 1 / 1 |  |  |
@@ -1219,7 +1218,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`offscreen/canvas-context/2d.canvas.context.unique.html`](https://wpt.fyi/results/html/canvas/offscreen/canvas-context/2d.canvas.context.unique.html) | Pass | 1 / 1 |  |  |
 | [`offscreen/canvas-context/2d.canvas.context.unique.worker.js`](https://wpt.fyi/results/html/canvas/offscreen/canvas-context/2d.canvas.context.unique.worker.js) | Pass | 1 / 1 |  |  |
 | [`offscreen/canvas-context/2d.getContext.options.any.js`](https://wpt.fyi/results/html/canvas/offscreen/canvas-context/2d.getContext.options.any.js) | Pass | 2 / 2 |  |  |
-| [`offscreen/canvas-context/getContext-options-reentrancy.any.js`](https://wpt.fyi/results/html/canvas/offscreen/canvas-context/getContext-options-reentrancy.any.js) | Fail | 64 / 80 |  | *No reason documented* |
+| [`offscreen/canvas-context/getContext-options-reentrancy.any.js`](https://wpt.fyi/results/html/canvas/offscreen/canvas-context/getContext-options-reentrancy.any.js) | Fail | 64 / 80 | BUG | 8 of 40 subtests: `OffscreenCanvas.getContext()` throws the `InvalidStateError` of a detached canvas before converting the options (`GetContext` in `Html/Canvas/OffscreenCanvas.cs`), while the specification converts the options first, then runs the steps of the context mode, which may have changed (https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreencanvas-getcontext, https://github.com/whatwg/html/pull/13305): an options getter that throws is not called, and one that transfers the canvas does not make the call throw |
 | [`offscreen/canvas-host/2d.canvas.host.initial.color.html`](https://wpt.fyi/results/html/canvas/offscreen/canvas-host/2d.canvas.host.initial.color.html) | Pass | 1 / 1 |  |  |
 | [`offscreen/canvas-host/2d.canvas.host.initial.color.worker.js`](https://wpt.fyi/results/html/canvas/offscreen/canvas-host/2d.canvas.host.initial.color.worker.js) | Pass | 1 / 1 |  |  |
 | [`offscreen/canvas-host/2d.canvas.host.initial.reset.2dstate.html`](https://wpt.fyi/results/html/canvas/offscreen/canvas-host/2d.canvas.host.initial.reset.2dstate.html) | Pass | 12 / 12 |  |  |

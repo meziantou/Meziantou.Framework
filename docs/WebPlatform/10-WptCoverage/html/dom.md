@@ -20,8 +20,7 @@ description: "The results of the web-platform-tests of html/dom, and why the tes
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 5
-- **NOT IMPLEMENTED**: 10
-- *No reason documented*: 1
+- **NOT IMPLEMENTED**: 11
 
 ## Stable tests
 
@@ -266,7 +265,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`partial-updates/tentative/fragment/src-csp-cors.sub.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-csp-cors.sub.html) | Pass | 2 / 2 |  |  |
 | [`partial-updates/tentative/fragment/src-csp.sub.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-csp.sub.html) | Pass | 1 / 1 |  |  |
 | [`partial-updates/tentative/fragment/src-mime-type.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-mime-type.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the MIME type check of the content of `<template for src>` (declarative partial updates, https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md): only a `text/fragment` response must be patched in, the library patches the content of any successful response (`text/html` and `text/plain` too) |
-| [`partial-updates/tentative/fragment/src-non-html-target.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-non-html-target.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`partial-updates/tentative/fragment/src-non-html-target.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-non-html-target.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the tentative rejection of the patch targets that are not in the HTML namespace (a Chromium mitigation of an mXSS vector, https://github.com/whatwg/html/issues/12976): when the target of `<template for>` (the parent of the marker, the host of a shadow root or the context element of a fragment) is an SVG, MathML or null-namespace element, the patch must not be applied and the markers and the content must stay; the library patches it (the content fetched by `<template for src>` replaces the content between the markers of the `<svg>` and `<math>` targets) |
 | [`partial-updates/tentative/fragment/src-nonce.sub.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-nonce.sub.html) | Pass | 2 / 2 |  |  |
 | [`partial-updates/tentative/fragment/src-parser-blocking.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-parser-blocking.html) | Pass | 1 / 1 |  |  |
 | [`partial-updates/tentative/fragment/src-referrerpolicy.sub.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-referrerpolicy.sub.html) | Pass | 2 / 2 |  |  |

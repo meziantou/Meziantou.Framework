@@ -19,11 +19,10 @@ description: "The results of the web-platform-tests of service-workers, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2
+- **BUG**: 3
 - **TEST BUG**: 17
 - **NOT IMPLEMENTED**: 7
 - **TEST RUNNER**: 5
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -139,7 +138,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`service-worker/fetch-mixed-content-to-inscope.https.html`](https://wpt.fyi/results/service-workers/service-worker/fetch-mixed-content-to-inscope.https.html) | Pass | 1 / 1 |  |  |
 | [`service-worker/fetch-mixed-content-to-outscope.https.html`](https://wpt.fyi/results/service-workers/service-worker/fetch-mixed-content-to-outscope.https.html) | Pass | 1 / 1 |  |  |
 | [`service-worker/fetch-request-body-cancel.https.html`](https://wpt.fyi/results/service-workers/service-worker/fetch-request-body-cancel.https.html) | Error | 1 / 2 | NOT IMPLEMENTED | the bodies are not streamed: cancelling `event.request.body` does not cancel the body of the request |
-| [`service-worker/fetch-request-css-base-url.https.html`](https://wpt.fyi/results/service-workers/service-worker/fetch-request-css-base-url.https.html) | Fail | 4 / 5 |  | *No reason documented* |
+| [`service-worker/fetch-request-css-base-url.https.html`](https://wpt.fyi/results/service-workers/service-worker/fetch-request-css-base-url.https.html) | Fail | 4 / 5 | BUG | 1 of 5 subtests: the referrer of the resources of a style sheet is the URL of its response (`CssResourceReferrer.Create(response?.Url ?? url, response)`), even when the response is not CORS-same-origin, so the URL of the cross-origin redirect target of a no-cors style sheet is exposed as the referrer of its `background-image` request; the test expects the URL of the first request of the style sheet, as Chromium (css-values-4 itself makes "client" the referrer of a no-cors style resource) |
 | [`service-worker/fetch-request-css-cross-origin.https.html`](https://wpt.fyi/results/service-workers/service-worker/fetch-request-css-cross-origin.https.html) | Pass | 4 / 4 |  |  |
 | [`service-worker/fetch-request-css-images.https.html`](https://wpt.fyi/results/service-workers/service-worker/fetch-request-css-images.https.html) | Pass | 4 / 4 |  |  |
 | [`service-worker/fetch-request-fallback.https.html`](https://wpt.fyi/results/service-workers/service-worker/fetch-request-fallback.https.html) | Pass | 17 / 17 |  |  |

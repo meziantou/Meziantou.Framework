@@ -19,8 +19,8 @@ description: "The results of the web-platform-tests of webmessaging, and why the
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1
 - **NOT IMPLEMENTED**: 2
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -75,7 +75,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`message-channels/messageerror-listener-gc.html`](https://wpt.fyi/results/webmessaging/message-channels/messageerror-listener-gc.html) | Pass | 2 / 2 |  |  |
 | [`message-channels/no-start.any.js`](https://wpt.fyi/results/webmessaging/message-channels/no-start.any.js) | Pass | 2 / 2 |  |  |
 | [`message-channels/transfer-from-closed-port.any.js`](https://wpt.fyi/results/webmessaging/message-channels/transfer-from-closed-port.any.js) | Pass | 10 / 10 |  |  |
-| [`message-channels/transfer-source-port-during-serialization.any.js`](https://wpt.fyi/results/webmessaging/message-channels/transfer-source-port-during-serialization.any.js) | Fail | 2 / 4 |  | *No reason documented* |
+| [`message-channels/transfer-source-port-during-serialization.any.js`](https://wpt.fyi/results/webmessaging/message-channels/transfer-source-port-during-serialization.any.js) | Fail | 2 / 4 | BUG | 1 of 2 subtests: the state of the `postMessage()` being serialized (`MessagePort.s_posting`) is still set while a getter of the message runs, so a `structuredClone(port, {transfer: [port]})` of the sending port called by the getter is checked as a transfer of that `postMessage()` (`IStructuredTransferable.ValidateTransfer`) and throws a `DataCloneError` ("The source port cannot be transferred"); the source port check only applies to the transfer list of the `postMessage()` itself |
 | [`message-channels/worker-post-after-close.any.js`](https://wpt.fyi/results/webmessaging/message-channels/worker-post-after-close.any.js) | Pass | 2 / 2 |  |  |
 | [`message-channels/worker.any.js`](https://wpt.fyi/results/webmessaging/message-channels/worker.any.js) | Pass | 2 / 2 |  |  |
 | [`messageerror.html`](https://wpt.fyi/results/webmessaging/messageerror.html) | Pass | 3 / 3 |  |  |

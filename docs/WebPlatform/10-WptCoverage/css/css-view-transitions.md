@@ -20,16 +20,15 @@ description: "The results of the web-platform-tests of css/css-view-transitions,
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 9
-- **NOT IMPLEMENTED**: 20
+- **NOT IMPLEMENTED**: 21
 - **OUT OF SCOPE**: 1
-- *No reason documented*: 1
 
 ## Stable tests
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
 | [`auto-name-get-animations.html`](https://wpt.fyi/results/css/css-view-transitions/auto-name-get-animations.html) | Pass | 1 / 1 |  |  |
-| [`caret-position-from-point-pseudo-element.html`](https://wpt.fyi/results/css/css-view-transitions/caret-position-from-point-pseudo-element.html) | Fail | 0 / 2 |  | *No reason documented* |
+| [`caret-position-from-point-pseudo-element.html`](https://wpt.fyi/results/css/css-view-transitions/caret-position-from-point-pseudo-element.html) | Fail | 0 / 2 | NOT IMPLEMENTED | the non-standard `document.caretRangeFromPoint()` (the `caretPositionFromPoint()` assertions that precede it pass) |
 | [`clear-pseudo-elements-nested-style-update.html`](https://wpt.fyi/results/css/css-view-transitions/clear-pseudo-elements-nested-style-update.html) | Pass | 1 / 1 |  |  |
 | [`composite-accumulate.html`](https://wpt.fyi/results/css/css-view-transitions/composite-accumulate.html) | Pass | 1 / 1 |  |  |
 | [`computed-style-no-active-transition.html`](https://wpt.fyi/results/css/css-view-transitions/computed-style-no-active-transition.html) | Pass | 3 / 3 |  |  |

@@ -19,10 +19,9 @@ description: "The results of the web-platform-tests of css/css-break, and why th
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 7
+- **BUG**: 11
 - **TEST BUG**: 5
 - **NOT IMPLEMENTED**: 6
-- *No reason documented*: 4
 
 ## Stable tests
 
@@ -684,8 +683,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid/grid-item-oof-013.html`](https://wpt.fyi/results/css/css-break/grid/grid-item-oof-013.html) | Pass | 1 / 1 |  |  |
 | [`grid/grid-item-oof-014.html`](https://wpt.fyi/results/css/css-break/grid/grid-item-oof-014.html) | Pass | 1 / 1 |  |  |
 | [`grid/grid-item-overflow-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-item-overflow-001.html) | Pass | 1 / 1 |  |  |
-| [`grid/grid-item-resumed-below-fragmentainer.html`](https://wpt.fyi/results/css/css-break/grid/grid-item-resumed-below-fragmentainer.html) | Fail | 0 / 1 |  | *No reason documented* |
-| [`grid/grid-item-skipped-fragmentainer.html`](https://wpt.fyi/results/css/css-break/grid/grid-item-skipped-fragmentainer.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`grid/grid-item-resumed-below-fragmentainer.html`](https://wpt.fyi/results/css/css-break/grid/grid-item-resumed-below-fragmentainer.html) | Fail | 0 / 1 | BUG | the grid (49px wide) is not laid out in the first column next to the 1px float: its first fragment starts in the second column below the 50x40px float, so the item of the third row is pushed to the overflow columns (its green block in the fourth column, clipped) and the red box of the second column stays visible |
+| [`grid/grid-item-skipped-fragmentainer.html`](https://wpt.fyi/results/css/css-break/grid/grid-item-skipped-fragmentainer.html) | Fail | 0 / 1 | BUG | a grid whose first row (110px) holds a monolithic item (`contain: size`, 150px) taller than the column is not fragmented: its second row is laid out at 110px in the first column, overflowing below the multicol container, instead of at the top of the second column, which shows the red background |
 | [`grid/grid-lanes/column-break-after-propagation-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-break-after-propagation-001.html) | Pass | 1 / 1 |  |  |
 | [`grid/grid-lanes/column-break-after-propagation-002.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-break-after-propagation-002.html) | Pass | 1 / 1 |  |  |
 | [`grid/grid-lanes/column-early-breaks-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-early-breaks-001.html) | Pass | 1 / 1 |  |  |
@@ -708,8 +707,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid/grid-lanes/column-early-breaks-018.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-early-breaks-018.html) | Pass | 1 / 1 |  |  |
 | [`grid/grid-lanes/column-early-breaks-019.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-early-breaks-019.html) | Pass | 1 / 1 |  |  |
 | [`grid/grid-lanes/column-early-breaks-020.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-early-breaks-020.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the fragmentation in the stacking axis of a grid lanes container with dense packing (`grid-lanes-pack: dense`): the items are placed as in a container that is not fragmented, then fragmented with the flow of the container, so the dense item is not moved before the spanner to honor its `widows` and `orphans` |
-| [`grid/grid-lanes/column-fragmented-baselines-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-fragmented-baselines-001.html) | Fail | 0 / 1 |  | *No reason documented* |
-| [`grid/grid-lanes/column-fragmented-baselines-002.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-fragmented-baselines-002.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`grid/grid-lanes/column-fragmented-baselines-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-fragmented-baselines-001.html) | Fail | 0 / 1 | BUG | the fragments of a grid lanes container fragmented by the columns only have the baselines of the unfragmented container, in the fragment that contains them (`FragmentSlicer`: the baselines of the content of a fragment are not used for a parallel flow group): the first fragment has no last baseline and the second no first baseline, so the multicol container takes its first baseline from the first column and its last baseline from the last one instead of the block-start-most and block-end-most baselines of the columns (https://drafts.csswg.org/css-align-3/#baseline-export) |
+| [`grid/grid-lanes/column-fragmented-baselines-002.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-fragmented-baselines-002.html) | Fail | 0 / 1 | BUG | the fragments of a grid lanes container fragmented by the columns only have the baselines of the unfragmented container, in the fragment that contains them (`FragmentSlicer`: the baselines of the content of a fragment are not used for a parallel flow group): the first fragment has no last baseline and the second no first baseline, so the multicol container takes its first baseline from the first column and its last baseline from the last one instead of the block-start-most and block-end-most baselines of the columns (https://drafts.csswg.org/css-align-3/#baseline-export) |
 | [`grid/grid-lanes/column-grid-lanes-oof-fragmentation-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-grid-lanes-oof-fragmentation-001.html) | Pass | 1 / 1 |  |  |
 | [`grid/grid-lanes/column-grid-lanes-oof-fragmentation-002.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-grid-lanes-oof-fragmentation-002.html) | Pass | 1 / 1 |  |  |
 | [`grid/grid-lanes/column-grid-lanes-oof-fragmentation-003.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-grid-lanes-oof-fragmentation-003.html) | Pass | 1 / 1 |  |  |

@@ -19,14 +19,14 @@ description: "The results of the web-platform-tests of window-management, and wh
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- *No reason documented*: 1
+- **NOT IMPLEMENTED**: 1
 
 ## Tentative tests
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
 | [`additional-windowing-controls.tentative.https.html`](https://wpt.fyi/results/window-management/additional-windowing-controls.tentative.https.html) | Pass | 5 / 5 |  |  |
-| [`always-on-top.tentative.https.window.js`](https://wpt.fyi/results/window-management/always-on-top.tentative.https.window.js) | Fail | 0 / 11 |  | *No reason documented* |
+| [`always-on-top.tentative.https.window.js`](https://wpt.fyi/results/window-management/always-on-top.tentative.https.window.js) | Fail | 0 / 11 | NOT IMPLEMENTED | the tentative always-on-top popups: `window.alwaysOnTopPopup`, the `alwaysOnTop` feature of `window.open()` (granted with the `window-management` permission and permissions policy), and the restrictions of `moveTo()`, `moveBy()`, `resizeTo()` and `resizeBy()` on such a popup |
 | [`multi-screen-fullscreen-companion.tentative.https.html`](https://wpt.fyi/results/window-management/multi-screen-fullscreen-companion.tentative.https.html) | Pass | 3 / 3 |  |  |
 | [`multi-screen-fullscreen-enter.tentative.https.html`](https://wpt.fyi/results/window-management/multi-screen-fullscreen-enter.tentative.https.html) | Pass | 3 / 3 |  |  |
 | [`multi-screen-fullscreen-move.tentative.https.html`](https://wpt.fyi/results/window-management/multi-screen-fullscreen-move.tentative.https.html) | Pass | 1 / 1 |  |  |

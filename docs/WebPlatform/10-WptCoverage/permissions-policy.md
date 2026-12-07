@@ -21,9 +21,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1
 - **TEST BUG**: 12
-- **NOT IMPLEMENTED**: 12
+- **NOT IMPLEMENTED**: 13
 - **TEST RUNNER**: 1
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -129,7 +128,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
 | [`dedicated-worker-permissions-policy-allow-option.https.tentative.html`](https://wpt.fyi/results/permissions-policy/dedicated-worker-permissions-policy-allow-option.https.tentative.html) | Pass | 7 / 7 |  |  |
-| [`dedicated-worker-permissions-policy-header.https.tentative.window.js`](https://wpt.fyi/results/permissions-policy/dedicated-worker-permissions-policy-header.https.tentative.window.js) | Fail | 1 / 2 |  | *No reason documented* |
+| [`dedicated-worker-permissions-policy-header.https.tentative.window.js`](https://wpt.fyi/results/permissions-policy/dedicated-worker-permissions-policy-header.https.tentative.window.js) | Fail | 1 / 2 | NOT IMPLEMENTED | 1 of 2 subtests: the tentative permissions policy of a dedicated worker from the `Permissions-Policy` header of its script response: the `allow` option of a nested worker is checked against the policy of the document of the owner (`CanDelegateToWorker`), so the `usb=()` header of the parent worker does not prevent the nested worker from starting |
 | [`experimental-features/focus-without-user-activation-click-handler.tentative.html`](https://wpt.fyi/results/permissions-policy/experimental-features/focus-without-user-activation-click-handler.tentative.html) | Fail | 0 / 2 | TEST BUG | the test reads the policy with the legacy `document.featurePolicy` (only `document.permissionsPolicy` is specified, and `permissions-policy/historical.html` checks that `featurePolicy` is not exposed); fails in every browser |
 | [`experimental-features/focus-without-user-activation-label-click.tentative.html`](https://wpt.fyi/results/permissions-policy/experimental-features/focus-without-user-activation-label-click.tentative.html) | Fail | 0 / 2 | TEST BUG | the test reads the policy with the legacy `document.featurePolicy` (only `document.permissionsPolicy` is specified, and `permissions-policy/historical.html` checks that `featurePolicy` is not exposed); fails in every browser |
 | [`experimental-features/private-state-token-redemption-default-permissions-policy.tentative.https.sub.html`](https://wpt.fyi/results/permissions-policy/experimental-features/private-state-token-redemption-default-permissions-policy.tentative.https.sub.html) | Fail | 0 / 4 | NOT IMPLEMENTED | Private State Tokens (the `privateToken` member of `RequestInit`): only the policy of the `private-state-token-redemption` feature is computed |

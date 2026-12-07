@@ -19,9 +19,8 @@ description: "The results of the web-platform-tests of css/cssom, and why the te
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 2
+- **TEST BUG**: 3
 - **NOT IMPLEMENTED**: 6
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -198,7 +197,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`getComputedStyle-pseudo-shadow.html`](https://wpt.fyi/results/css/cssom/getComputedStyle-pseudo-shadow.html) | Pass | 2 / 2 |  |  |
 | [`getComputedStyle-pseudo-with-argument.html`](https://wpt.fyi/results/css/cssom/getComputedStyle-pseudo-with-argument.html) | Pass | 22 / 22 |  |  |
 | [`getComputedStyle-pseudo.html`](https://wpt.fyi/results/css/cssom/getComputedStyle-pseudo.html) | Pass | 28 / 28 |  |  |
-| [`getComputedStyle-realm.html`](https://wpt.fyi/results/css/cssom/getComputedStyle-realm.html) | Fail | 0 / 4 |  | *No reason documented* |
+| [`getComputedStyle-realm.html`](https://wpt.fyi/results/css/cssom/getComputedStyle-realm.html) | Fail | 0 / 4 | TEST BUG | the test expects the prototype of the object returned by `getComputedStyle()` to be `CSSStyleDeclaration.prototype` (Chrome); the specification returns a `CSSStyleProperties` object (https://drafts.csswg.org/cssom/#dom-window-getcomputedstyle), whose prototype is `CSSStyleProperties.prototype` (fails in Firefox and Safari too) |
 | [`getComputedStyle-resolved-colors.html`](https://wpt.fyi/results/css/cssom/getComputedStyle-resolved-colors.html) | Pass | 13 / 13 |  |  |
 | [`getComputedStyle-resolved-min-max-clamping.html`](https://wpt.fyi/results/css/cssom/getComputedStyle-resolved-min-max-clamping.html) | Pass | 1 / 1 |  |  |
 | [`getComputedStyle-resolved-min-size-auto.html`](https://wpt.fyi/results/css/cssom/getComputedStyle-resolved-min-size-auto.html) | Pass | 16 / 16 |  |  |

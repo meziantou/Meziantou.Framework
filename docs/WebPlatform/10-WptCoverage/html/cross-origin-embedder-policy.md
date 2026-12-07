@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **TEST BUG**: 4
 - **NOT IMPLEMENTED**: 5
-- *No reason documented*: 1
+- **TEST RUNNER**: 1
 
 ## Stable tests
 
@@ -56,7 +56,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`credentialless/service-worker-coep-credentialless-proxy.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker-coep-credentialless-proxy.https.window.js) | Pass | 1 / 1 |  |  |
 | [`credentialless/service-worker-coep-none-proxy.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker-coep-none-proxy.https.window.js) | Pass | 1 / 1 |  |  |
 | [`credentialless/service-worker-race-network-and-fetch-handler.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker-race-network-and-fetch-handler.https.window.js) | Pass | 3 / 3 |  |  |
-| [`credentialless/service-worker-soft-update.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker-soft-update.https.window.js) | Fail | 0 / 1 |  | *No reason documented* |
+| [`credentialless/service-worker-soft-update.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker-soft-update.https.window.js) | Fail | 0 / 1 | TEST RUNNER | the `resources/soft-update-sw.py` handler is not emulated (a service worker script served with `Cross-Origin-Embedder-Policy: credentialless`, whose content changes on every fetch so that navigating a controlled client soft-updates it): the registration fails because the script cannot be fetched |
 | [`credentialless/service-worker.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker.https.window.js) | Pass | 5 / 5 |  |  |
 | [`credentialless/shared-worker.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/shared-worker.https.window.js) | Pass | 8 / 8 |  |  |
 | [`credentialless/video.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/video.https.window.js) | Pass | 6 / 6 |  |  |

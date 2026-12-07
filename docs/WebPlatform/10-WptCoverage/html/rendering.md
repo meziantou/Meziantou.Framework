@@ -20,10 +20,9 @@ description: "The results of the web-platform-tests of html/rendering, and why t
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 1
-- **TEST BUG**: 14
-- **NOT IMPLEMENTED**: 12
+- **TEST BUG**: 16
+- **NOT IMPLEMENTED**: 14
 - **OUT OF SCOPE**: 2
-- *No reason documented*: 4
 
 ## Stable tests
 
@@ -172,7 +171,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`widgets/field-sizing-select-contain-size.html`](https://wpt.fyi/results/html/rendering/widgets/field-sizing-select-contain-size.html) | Pass | 2 / 2 |  |  |
 | [`widgets/field-sizing-select.html`](https://wpt.fyi/results/html/rendering/widgets/field-sizing-select.html) | Pass | 5 / 5 |  |  |
 | [`widgets/field-sizing-textarea.html`](https://wpt.fyi/results/html/rendering/widgets/field-sizing-textarea.html) | Pass | 10 / 10 |  |  |
-| [`widgets/input-checkbox-switch.window.js`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch.window.js) | Fail | 3 / 5 |  | *No reason documented* |
+| [`widgets/input-checkbox-switch.window.js`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch.window.js) | Fail | 3 / 5 | TEST BUG | 2 of 5 subtests: the test expects the computed `display` of a switch with `appearance: none` to be `inline` (Chromium's new user agent styles of the switch), but the user agent style sheet of HTML sets `input { display: inline-block }` whatever the appearance (https://html.spec.whatwg.org/multipage/rendering.html#form-controls), so it is `inline-block` |
 | [`widgets/input-date-no-resize-on-hover.html`](https://wpt.fyi/results/html/rendering/widgets/input-date-no-resize-on-hover.html) | Pass | 1 / 1 |  |  |
 | [`widgets/input-text-size.html`](https://wpt.fyi/results/html/rendering/widgets/input-text-size.html) | Pass | 5 / 5 |  |  |
 | [`widgets/placeholder-scroll.html`](https://wpt.fyi/results/html/rendering/widgets/placeholder-scroll.html) | Pass | 2 / 2 |  |  |
@@ -500,7 +499,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`widgets/input-checkbox-disabled-checked.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-disabled-checked.html) | Pass | 1 / 1 |  |  |
 | [`widgets/input-checkbox-no-centering.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-no-centering.html) | Pass | 1 / 1 |  |  |
 | [`widgets/input-checkbox-subpixel-paint-size.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-subpixel-paint-size.html) | Pass | 1 / 1 |  |  |
-| [`widgets/input-checkbox-switch-appearance-base.tentative.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-appearance-base.tentative.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`widgets/input-checkbox-switch-appearance-base.tentative.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-appearance-base.tentative.html) | Fail | 0 / 1 | TEST BUG | the tentative test expects a switch with `appearance: base` to fall back to the native switch appearance (Chromium does not implement the base appearance of the switch), but the Basic Appearance User Agent Stylesheet of CSS Forms styles `input[type=checkbox][switch]` with its `::slider-track`, `::slider-fill` and `::slider-thumb` (https://drafts.csswg.org/css-forms-1/#basic-appearance-stylesheet); the library applies it, and paints nothing for the four switches (their boxes have a zero block size) |
 | [`widgets/input-checkbox-switch-appearance-none.tentative.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-appearance-none.tentative.html) | Pass | 1 / 1 |  |  |
 | [`widgets/input-checkbox-switch-indeterminate.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-indeterminate.html) | Pass | 1 / 1 |  |  |
 | [`widgets/input-checkbox-switch-other-types.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-other-types.html) | Pass | 1 / 1 |  |  |
@@ -534,8 +533,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`widgets/input-text-overflow-ellipsis.html`](https://wpt.fyi/results/html/rendering/widgets/input-text-overflow-ellipsis.html) | Pass | 1 / 1 |  |  |
 | [`widgets/input-time-content-size.html`](https://wpt.fyi/results/html/rendering/widgets/input-time-content-size.html) | Pass | 1 / 1 |  |  |
 | [`widgets/meter-half-optimal.html`](https://wpt.fyi/results/html/rendering/widgets/meter-half-optimal.html) | Pass | 1 / 1 |  |  |
-| [`widgets/meter-half-sub-optimal.html`](https://wpt.fyi/results/html/rendering/widgets/meter-half-sub-optimal.html) | Fail | 0 / 1 |  | *No reason documented* |
-| [`widgets/meter-half-sub-sub-optimal.html`](https://wpt.fyi/results/html/rendering/widgets/meter-half-sub-sub-optimal.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`widgets/meter-half-sub-optimal.html`](https://wpt.fyi/results/html/rendering/widgets/meter-half-sub-optimal.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the regions of the gauge of a `meter` (https://html.spec.whatwg.org/multipage/form-elements.html#the-meter-element: "the UA should indicate [...] the relationship between the actual value and the three regions of the gauge"): the painter fills the value bar in the same green whatever the region of the value (`Css/Layout/Painting/Painter.FormControls.cs`), so the sub-optimal and even-less-good meters render as the optimal one |
+| [`widgets/meter-half-sub-sub-optimal.html`](https://wpt.fyi/results/html/rendering/widgets/meter-half-sub-sub-optimal.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the regions of the gauge of a `meter` (https://html.spec.whatwg.org/multipage/form-elements.html#the-meter-element: "the UA should indicate [...] the relationship between the actual value and the three regions of the gauge"): the painter fills the value bar in the same green whatever the region of the value (`Css/Layout/Painting/Painter.FormControls.cs`), so the sub-optimal and even-less-good meters render as the optimal one |
 | [`widgets/meter-half.html`](https://wpt.fyi/results/html/rendering/widgets/meter-half.html) | Pass | 1 / 1 |  |  |
 | [`widgets/placeholder-text-overflow-ellipsis.html`](https://wpt.fyi/results/html/rendering/widgets/placeholder-text-overflow-ellipsis.html) | Pass | 1 / 1 |  |  |
 | [`widgets/text-control-flow-root.html`](https://wpt.fyi/results/html/rendering/widgets/text-control-flow-root.html) | Pass | 1 / 1 |  |  |

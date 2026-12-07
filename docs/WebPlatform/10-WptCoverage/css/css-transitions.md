@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of css/css-transitions, and 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1
 - **TEST BUG**: 9
 - **NOT IMPLEMENTED**: 1
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -48,7 +48,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`changing-while-transition-003.html`](https://wpt.fyi/results/css/css-transitions/changing-while-transition-003.html) | Pass | 1 / 1 |  |  |
 | [`changing-while-transition-004.html`](https://wpt.fyi/results/css/css-transitions/changing-while-transition-004.html) | Pass | 1 / 1 |  |  |
 | [`currentcolor-animation-001.html`](https://wpt.fyi/results/css/css-transitions/currentcolor-animation-001.html) | Pass | 1 / 1 |  |  |
-| [`currentcolor-interrupted-transition.html`](https://wpt.fyi/results/css/css-transitions/currentcolor-interrupted-transition.html) | Fail | 0 / 4 |  | *No reason documented* |
+| [`currentcolor-interrupted-transition.html`](https://wpt.fyi/results/css/css-transitions/currentcolor-interrupted-transition.html) | Fail | 0 / 4 | BUG | the interpolation of a color with `currentcolor` (a transition of `border-top-color` from `currentcolor`) resolves `currentcolor` to the color of the animated element (`CssColorInterpolation.Combine`), so a child that inherits the animated value does not resolve it with its own `color`: the result must keep `currentcolor` (a `color-mix()`, https://drafts.csswg.org/css-color-4/#resolving-other-colors) |
 | [`custom-property-and-allow-discrete.html`](https://wpt.fyi/results/css/css-transitions/custom-property-and-allow-discrete.html) | Pass | 2 / 2 |  |  |
 | [`disconnected-element-001.html`](https://wpt.fyi/results/css/css-transitions/disconnected-element-001.html) | Pass | 6 / 6 |  |  |
 | [`display-none-no-animations.html`](https://wpt.fyi/results/css/css-transitions/display-none-no-animations.html) | Pass | 1 / 1 |  |  |

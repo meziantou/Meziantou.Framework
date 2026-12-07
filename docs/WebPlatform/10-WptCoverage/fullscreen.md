@@ -20,7 +20,7 @@ description: "The results of the web-platform-tests of fullscreen, and why the t
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 5
-- *No reason documented*: 1
+- **NOT IMPLEMENTED**: 1
 
 ## Stable tests
 
@@ -118,7 +118,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`api/element-request-fullscreen-and-remove-in-beforetoggle.tentative.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-and-remove-in-beforetoggle.tentative.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`api/element-request-fullscreen-and-remove-in-beforetoggle.tentative.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-and-remove-in-beforetoggle.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the tentative order of whatwg/html#13360 (hide the popovers after the element is added to the top layer): the library follows the fullscreen an element steps (https://fullscreen.spec.whatwg.org/#fullscreen-an-element: hide popovers until, then set the fullscreen flag and add to the top layer), so the element removed by the `beforetoggle` listener gets the fullscreen flag afterwards and still matches `:fullscreen` |
 | [`api/element-request-fullscreen-options.tentative.https.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-options.tentative.https.html) | Pass | 1 / 1 |  |  |
 | [`api/element-request-fullscreen-without-user-activation.tentative.https.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-without-user-activation.tentative.https.html) | Pass | 2 / 2 |  |  |
 | [`api/permission.tentative.https.html`](https://wpt.fyi/results/fullscreen/api/permission.tentative.https.html) | Pass | 3 / 3 |  |  |

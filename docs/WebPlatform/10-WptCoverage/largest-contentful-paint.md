@@ -19,8 +19,8 @@ description: "The results of the web-platform-tests of largest-contentful-paint,
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 2
 - **NOT IMPLEMENTED**: 7
-- *No reason documented*: 2
 
 ## Stable tests
 
@@ -46,8 +46,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`image-removed-before-load.html`](https://wpt.fyi/results/largest-contentful-paint/image-removed-before-load.html) | Pass | 1 / 1 |  |  |
 | [`image-src-change.html`](https://wpt.fyi/results/largest-contentful-paint/image-src-change.html) | Pass | 1 / 1 |  |  |
 | [`image-sw-same-origin.https.html`](https://wpt.fyi/results/largest-contentful-paint/image-sw-same-origin.https.html) | Pass | 1 / 1 |  |  |
-| [`image-upscaling-empty-url.html`](https://wpt.fyi/results/largest-contentful-paint/image-upscaling-empty-url.html) | Fail | 9 / 10 |  | *No reason documented* |
-| [`image-upscaling.html`](https://wpt.fyi/results/largest-contentful-paint/image-upscaling.html) | Fail | 9 / 10 |  | *No reason documented* |
+| [`image-upscaling-empty-url.html`](https://wpt.fyi/results/largest-contentful-paint/image-upscaling-empty-url.html) | Fail | 9 / 10 | BUG | 1 of 10 subtests: the effective visual size of an image is the area of the unrounded intersecting client content rect, floored (66.5 x 53 = 3524), while the specification rounds its width and height up before multiplying them (https://w3c.github.io/largest-contentful-paint/#sec-effective-visual-size, 67 x 53 = 3551); the test now checks this rounding exactly for an image downscaled with `scale(0.5)` |
+| [`image-upscaling.html`](https://wpt.fyi/results/largest-contentful-paint/image-upscaling.html) | Fail | 9 / 10 | BUG | 1 of 10 subtests: the effective visual size of an image is the area of the unrounded intersecting client content rect, floored (66.5 x 53 = 3524), while the specification rounds its width and height up before multiplying them (https://w3c.github.io/largest-contentful-paint/#sec-effective-visual-size, 67 x 53 = 3551); the test now checks this rounding exactly for an image downscaled with `scale(0.5)` |
 | [`initially-invisible-images.html`](https://wpt.fyi/results/largest-contentful-paint/initially-invisible-images.html) | Pass | 1 / 1 |  |  |
 | [`invisible-images-composited-1.html`](https://wpt.fyi/results/largest-contentful-paint/invisible-images-composited-1.html) | Pass | 1 / 1 |  |  |
 | [`invisible-images-composited-2.html`](https://wpt.fyi/results/largest-contentful-paint/invisible-images-composited-2.html) | Pass | 1 / 1 |  |  |

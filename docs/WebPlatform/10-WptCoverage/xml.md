@@ -19,7 +19,7 @@ description: "The results of the web-platform-tests of xml, and why the tests th
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- *No reason documented*: 1
+- **TEST BUG**: 1
 
 ## Stable tests
 
@@ -36,7 +36,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`xslt/document-element.window.js`](https://wpt.fyi/results/xml/xslt/document-element.window.js) | Pass | 1 / 1 |  |  |
 | [`xslt/document-function.window.js`](https://wpt.fyi/results/xml/xslt/document-function.window.js) | Pass | 3 / 3 |  |  |
 | [`xslt/fetch/xslt.https.sub.html`](https://wpt.fyi/results/xml/xslt/fetch/xslt.https.sub.html) | Pass | 5 / 5 |  |  |
-| [`xslt/import-stylesheet-child-load-reentrancy.html`](https://wpt.fyi/results/xml/xslt/import-stylesheet-child-load-reentrancy.html) | Timeout | 0 / 2 |  | *No reason documented* |
+| [`xslt/import-stylesheet-child-load-reentrancy.html`](https://wpt.fyi/results/xml/xslt/import-stylesheet-child-load-reentrancy.html) | Timeout | 0 / 2 | TEST BUG | the test waits for `pi.sheet` of an `xml-stylesheet` processing instruction of type `text/xsl` (whose data does not even match the pseudo-attributes production) to become non-null, as Chromium exposes its XSL style sheet there; `sheet` is the associated CSS style sheet, and a processing instruction whose type is not a supported styling language has none (https://drafts.csswg.org/cssom-1/#requirements-on-user-agents-implementing-the-xml-stylesheet-processing-instruction): the first subtest fails after 500 polls and the second times out |
 | [`xslt/transformToDocument-xml-scripting-support-disabled.html`](https://wpt.fyi/results/xml/xslt/transformToDocument-xml-scripting-support-disabled.html) | Pass | 9 / 9 |  |  |
 
 ## Tentative tests

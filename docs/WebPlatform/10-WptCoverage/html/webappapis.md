@@ -21,8 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **TEST BUG**: 2
 - **NOT IMPLEMENTED**: 5
-- **TEST RUNNER**: 1
-- *No reason documented*: 1
+- **TEST RUNNER**: 2
 
 ## Stable tests
 
@@ -158,7 +157,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`dynamic-markup-insertion/opening-the-input-stream/014.html`](https://wpt.fyi/results/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/014.html) | Pass | 1 / 1 |  |  |
 | [`dynamic-markup-insertion/opening-the-input-stream/015.html`](https://wpt.fyi/results/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/015.html) | Pass | 3 / 3 |  |  |
 | [`dynamic-markup-insertion/opening-the-input-stream/016.html`](https://wpt.fyi/results/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/016.html) | Pass | 4 / 4 |  |  |
-| [`dynamic-markup-insertion/opening-the-input-stream/abort-active-parser.window.js`](https://wpt.fyi/results/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-active-parser.window.js) | Timeout | 0 / 3 |  | *No reason documented* |
+| [`dynamic-markup-insertion/opening-the-input-stream/abort-active-parser.window.js`](https://wpt.fyi/results/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-active-parser.window.js) | Timeout | 0 / 3 | TEST RUNNER | the `resources/active-parser-frame.py` handler is not emulated (a document whose parser stays blocked on the script of `slow-js.py`): the frame never calls `onFrameActiveParserReady()`, so the first subtest times out and the others are not run |
 | [`dynamic-markup-insertion/opening-the-input-stream/abort-refresh-immediate.window.js`](https://wpt.fyi/results/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-immediate.window.js) | Pass | 6 / 6 |  |  |
 | [`dynamic-markup-insertion/opening-the-input-stream/abort-refresh-multisecond-header.window.js`](https://wpt.fyi/results/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-multisecond-header.window.js) | Pass | 3 / 3 |  |  |
 | [`dynamic-markup-insertion/opening-the-input-stream/abort-refresh-multisecond-meta.window.js`](https://wpt.fyi/results/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-multisecond-meta.window.js) | Pass | 3 / 3 |  |  |

@@ -1754,6 +1754,12 @@ internal sealed partial class StyleEngine
         if (PrintViewportSize is { } printViewport)
             return (printViewport.Width, printViewport.Height);
 
+        // https://drafts.csswg.org/css-sizing-4/#responsive-iframes: the viewport-percentage lengths are relative to the initial
+        // containing block (https://drafts.csswg.org/css-values-4/#viewport-relative-lengths), whose size is locked once the
+        // document opted into responsive embedded sizing (see LayoutEngine.LayoutViewportOnce)
+        if (_document.LockedEmbeddedIcbSize is { } lockedIcb)
+            return (lockedIcb.Width, lockedIcb.Height);
+
         var gutters = _viewportUnitGutters;
         if (gutters is null && _resolvingViewportUnitGutters)
         {

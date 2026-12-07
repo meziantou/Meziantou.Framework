@@ -2214,10 +2214,7 @@
     "total": 1
   },
   "css/css-sizing/responsive-iframe/responsive-iframe-zoom.html": {
-    "total": 1,
-    "failures": {
-      "Responsive iframe preserves natural height and locked ICB across CSS zoom changes": "FAIL"
-    }
+    "total": 1
   },
   "css/css-sizing/responsive-iframe/responsive-iframe.html": {
     "reftest": "PASS"

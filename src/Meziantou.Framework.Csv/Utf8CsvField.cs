@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.Csv.Internals;
 
 namespace Meziantou.Framework.Csv;
@@ -5,28 +6,32 @@ namespace Meziantou.Framework.Csv;
 /// <summary>The value of a column of a <see cref="Utf8CsvRecord"/>. It is valid until the next record is read.</summary>
 public readonly ref struct Utf8CsvField
 {
+    private const int IsQuotedFlag = int.MinValue;
+
     private readonly CsvParser<byte>? _parser;
 
-    internal Utf8CsvField(CsvParser<byte> parser, int columnIndex, ReadOnlySpan<byte> value, ReadOnlySpan<byte> raw, bool isQuoted)
+    // The value is in the registers of the loops that read the values: the JIT keeps a struct of up to 4 fields there, not one that also has the raw
+    // span. The raw span is found again from the parser, whose current record is the one of the value.
+    private readonly int _columnIndexAndIsQuoted;
+
+    internal Utf8CsvField(CsvParser<byte> parser, int columnIndex, ReadOnlySpan<byte> value, bool isQuoted)
     {
         _parser = parser;
-        ColumnIndex = columnIndex;
+        _columnIndexAndIsQuoted = columnIndex | (isQuoted ? IsQuotedFlag : 0);
         Utf8Span = value;
-        RawUtf8Span = raw;
-        IsQuoted = isQuoted;
     }
 
     /// <summary>Gets the 0-based index of the column.</summary>
-    public int ColumnIndex { get; }
+    public int ColumnIndex => _columnIndexAndIsQuoted & ~IsQuotedFlag;
 
     /// <summary>Gets the UTF-8 bytes of the value, without its quotes, with escaped quotes unescaped and trimmed as <see cref="CsvReaderOptions.Trim"/> says.</summary>
     public ReadOnlySpan<byte> Utf8Span { get; }
 
     /// <summary>Gets the UTF-8 bytes of the value, as they are in the data.</summary>
-    public ReadOnlySpan<byte> RawUtf8Span { get; }
+    public ReadOnlySpan<byte> RawUtf8Span => _parser is null ? default : _parser.GetRawValue(ColumnIndex);
 
     /// <summary>Gets a value indicating whether the value is quoted in the data.</summary>
-    public bool IsQuoted { get; }
+    public bool IsQuoted => (_columnIndexAndIsQuoted & IsQuotedFlag) != 0;
 
     /// <summary>Gets a value indicating whether the value is empty.</summary>
     public bool IsEmpty => Utf8Span.IsEmpty;
@@ -46,7 +51,7 @@ public readonly ref struct Utf8CsvField
         if (TryParse<T>(out var result))
             return result;
 
-        throw CreateParseException(typeof(T));
+        throw CreateParseException(_parser, Utf8Span, _columnIndexAndIsQuoted, typeof(T));
     }
 
     /// <summary>Tries to parse the UTF-8 bytes of the value with <see cref="CsvReaderOptions.FormatProvider"/>.</summary>
@@ -56,11 +61,23 @@ public readonly ref struct Utf8CsvField
     public bool TryParse<T>([MaybeNullWhen(false)] out T result)
         where T : IUtf8SpanParsable<T>
     {
-        var formatProvider = GetFormatProvider();
-        if (InvariantFloatingPoint.IsSupported<T>() && InvariantNumbers.IsInvariant(formatProvider) && InvariantFloatingPoint.TryParse(Utf8Span, out result))
-            return true;
+        if (InvariantFloatingPoint.IsSupported<T>())
+        {
+            if ((_parser is null || _parser.IsInvariantFormat) && InvariantFloatingPoint.TryParse(Utf8Span, out result))
+                return true;
 
-        return T.TryParse(Utf8Span, formatProvider, out result);
+            return TryParseWithFormatProvider(Utf8Span, GetFormatProvider(_parser), out result);
+        }
+
+        return T.TryParse(Utf8Span, GetFormatProvider(_parser), out result);
+    }
+
+    // Not inlined, so that the loop that parses the values keeps the registers of the fast path
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool TryParseWithFormatProvider<T>(ReadOnlySpan<byte> value, IFormatProvider formatProvider, [MaybeNullWhen(false)] out T result)
+        where T : IUtf8SpanParsable<T>
+    {
+        return T.TryParse(value, formatProvider, out result);
     }
 
     /// <summary>Decodes the value to UTF-16 and parses it with <see cref="CsvReaderOptions.FormatProvider"/>.</summary>
@@ -73,7 +90,7 @@ public readonly ref struct Utf8CsvField
         if (TryParseUtf16<T>(out var result))
             return result;
 
-        throw CreateParseException(typeof(T));
+        throw CreateParseException(_parser, Utf8Span, _columnIndexAndIsQuoted, typeof(T));
     }
 
     /// <summary>Decodes the value to UTF-16 and tries to parse it with <see cref="CsvReaderOptions.FormatProvider"/>.</summary>
@@ -87,7 +104,7 @@ public readonly ref struct Utf8CsvField
         var chars = Utf8Transcoder.Decode(Utf8Span, buffer, out var rented);
         try
         {
-            return T.TryParse(chars, GetFormatProvider(), out result);
+            return T.TryParse(chars, GetFormatProvider(_parser), out result);
         }
         finally
         {
@@ -115,14 +132,15 @@ public readonly ref struct Utf8CsvField
             Utf8Transcoder.Return(rented);
         }
 
-        throw CreateParseException(typeof(TEnum));
+        throw CreateParseException(_parser, Utf8Span, _columnIndexAndIsQuoted, typeof(TEnum));
     }
 
-    private IFormatProvider GetFormatProvider() => _parser?.FormatProvider ?? CultureInfo.InvariantCulture;
+    // The helpers are static: a call that gets the address of the field would keep it in memory in the loops that read the values
+    private static IFormatProvider GetFormatProvider(CsvParser<byte>? parser) => parser?.FormatProvider ?? CultureInfo.InvariantCulture;
 
-    private CsvException CreateParseException(Type type)
+    private static CsvException CreateParseException(CsvParser<byte>? parser, ReadOnlySpan<byte> value, int columnIndexAndIsQuoted, Type type)
     {
-        var message = $"The value '{Encoding.UTF8.GetString(Utf8Span)}' is not a valid {type.Name}.";
-        return _parser is null ? new CsvException(message) : _parser.CreateException(message, ColumnIndex);
+        var message = $"The value '{Encoding.UTF8.GetString(value)}' is not a valid {type.Name}.";
+        return parser is null ? new CsvException(message) : parser.CreateException(message, columnIndexAndIsQuoted & ~IsQuotedFlag);
     }
 }

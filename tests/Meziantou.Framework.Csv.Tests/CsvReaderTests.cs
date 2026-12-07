@@ -637,6 +637,13 @@ public class CsvReaderTests
                             {
                                 Assert.Throws<CsvException>(() => ReadAll(prefix + row + "a" + terminator + next, kind, options));
                                 Assert.Throws<CsvException>(() => ReadAll(prefix + row + "a" + terminator + next, kind, options with { Separator = null }));
+
+                                // Short records after it: the line terminator of the record is in a full block
+                                if (next.Length == 0)
+                                {
+                                    var records = string.Concat(Enumerable.Repeat("b\n", 100));
+                                    Assert.Throws<CsvException>(() => ReadAll(prefix + row + "a" + terminator + records, kind, options));
+                                }
                             }
                         }
                     }
@@ -1114,6 +1121,104 @@ public class CsvReaderTests
                 }
             }
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(ReaderKinds))]
+    public void DenseSeparators(ReaderKind kind, int vectorSize)
+    {
+        // Blocks with up to 64 separators, before and after line terminators, and after a block of empty lines: the separators before a line
+        // terminator can be stored at once
+        var options = new CsvReaderOptions { HasHeaderRow = false, VectorSize = vectorSize };
+        for (var count = 0; count < 140; count++)
+        {
+            var sb = new StringBuilder();
+            for (var row = 0; row < 4; row++)
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    sb.Append('a', (i + row) % 3).Append(',');
+                }
+
+                sb.Append(row switch { 0 => "\n", 1 => "\r\n", 2 => "\n\n\n", _ => "\r\n,\n" });
+            }
+
+            sb.Append('\n', count % 66).Append(',', count);
+            var text = sb.ToString();
+            var expected = ReferenceParser.Parse(text, ',', '"');
+            var actual = ReadAll(text, kind, options);
+            Assert.Equal(Describe(expected), Describe(actual), $"Input: {text.ReplaceLineEndings("\\n")}");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ReaderKinds))]
+    public void FieldProperties(ReaderKind kind, int vectorSize)
+    {
+        // The raw text of a field is found again from the record being read: the records span the blocks and the buffers
+        string[] raw = ["a", "\"b,c\"", "\"d\"\"e\"", "  ", "\"\"", "123.5", ""];
+        string[] values = ["a", "b,c", "d\"e", "  ", "", "123.5", ""];
+        const int RecordCount = 200;
+        var options = new CsvReaderOptions { HasHeaderRow = false, VectorSize = vectorSize };
+        var text = string.Concat(Enumerable.Repeat(string.Join(',', raw) + "\r\n", RecordCount));
+        var count = 0;
+        if (kind is ReaderKind.Utf16Memory or ReaderKind.Utf16TextReader or ReaderKind.Utf16ChunkedTextReader)
+        {
+            using var reader = kind switch
+            {
+                ReaderKind.Utf16Memory => CsvReader.CreateFromString(text, options),
+                ReaderKind.Utf16TextReader => CsvReader.Create(new StringReader(text), options),
+                _ => CsvReader.Create(new ChunkedTextReader(text), options),
+            };
+
+            while (reader.Read())
+            {
+                var record = reader.Current;
+                Assert.Equal(raw.Length, record.ColumnCount);
+                for (var i = 0; i < raw.Length; i++)
+                {
+                    var field = record[i];
+                    Assert.Equal(i, field.ColumnIndex);
+                    Assert.Equal(raw[i].StartsWith('"', StringComparison.Ordinal), field.IsQuoted);
+                    Assert.Equal(raw[i], field.RawSpan.ToString());
+                    Assert.Equal(values[i], field.ToString());
+                }
+
+                count++;
+            }
+        }
+        else
+        {
+            var bytes = Encoding.UTF8.GetBytes(text);
+            using var reader = kind switch
+            {
+                ReaderKind.Utf8Memory => Utf8CsvReader.Create(bytes, options),
+                ReaderKind.Utf8Stream => Utf8CsvReader.Create(new MemoryStream(bytes), options),
+                _ => Utf8CsvReader.Create(new ChunkedStream(bytes), options),
+            };
+
+            while (reader.Read())
+            {
+                var record = reader.Current;
+                Assert.Equal(raw.Length, record.ColumnCount);
+                for (var i = 0; i < raw.Length; i++)
+                {
+                    var field = record[i];
+                    Assert.Equal(i, field.ColumnIndex);
+                    Assert.Equal(raw[i].StartsWith('"', StringComparison.Ordinal), field.IsQuoted);
+                    Assert.Equal(raw[i], Encoding.UTF8.GetString(field.RawUtf8Span));
+                    Assert.Equal(values[i], field.ToString());
+                }
+
+                count++;
+            }
+        }
+
+        Assert.Equal(RecordCount, count);
+        Assert.True(default(CsvField).RawSpan.IsEmpty);
+        Assert.False(default(CsvField).IsQuoted);
+        Assert.Equal(0, default(Utf8CsvField).ColumnIndex);
+        Assert.True(default(Utf8CsvField).RawUtf8Span.IsEmpty);
     }
 
     [Theory]

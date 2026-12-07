@@ -46,10 +46,10 @@ public readonly ref struct Utf8CsvRecord
             var start = columnEnds[index] + 1;
             var raw = _row.Slice(start, columnEnds[index + 1] - start);
             if (_isPlain)
-                return new Utf8CsvField(_parser, index, raw, raw, isQuoted: false);
+                return new Utf8CsvField(_parser, index, raw, isQuoted: false);
 
             _parser.GetValue(index, raw, out var value, out var isQuoted);
-            return new Utf8CsvField(_parser, index, value, raw, isQuoted);
+            return new Utf8CsvField(_parser, index, value, isQuoted);
         }
     }
 

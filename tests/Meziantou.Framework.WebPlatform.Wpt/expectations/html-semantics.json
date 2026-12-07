@@ -10650,25 +10650,7 @@
     "total": 16
   },
   "html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html": {
-    "total": 35,
-    "failures": {
-      "multiple buttons can target same scroll container": "FAIL",
-      "page-block-end scrolls down in horizontal writing mode": "FAIL",
-      "page-block-start scrolls up in horizontal writing mode": "FAIL",
-      "page-down command scrolls down": "FAIL",
-      "page-down works on vertical-only container": "FAIL",
-      "page-inline-end scrolls right in LTR": "FAIL",
-      "page-inline-end works in RTL container": "FAIL",
-      "page-inline-start scrolls left in LTR": "FAIL",
-      "page-left command scrolls left": "FAIL",
-      "page-right command scrolls right": "FAIL",
-      "page-right works on horizontal-only container": "FAIL",
-      "page-up command scrolls up": "FAIL",
-      "scroll amount is approximately one page": "FAIL",
-      "scroll command is case-insensitive: PAGE-UP": "FAIL",
-      "scroll command is case-insensitive: PaGe-Up": "FAIL",
-      "scroll command is case-insensitive: page-up": "FAIL"
-    }
+    "total": 35
   },
   "html/semantics/the-button-element/command-and-commandfor/on-video-behavior.tentative.html": {
     "total": 12,

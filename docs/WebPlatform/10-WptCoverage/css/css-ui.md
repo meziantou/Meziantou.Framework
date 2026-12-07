@@ -10,10 +10,10 @@ description: "The results of the web-platform-tests of css/css-ui, and why the t
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 100 | 106 | 0 | 94% |
-| [Tentative](#tentative-tests) | 12 | 16 | 0 | 75% |
+| [Tentative](#tentative-tests) | 15 | 16 | 0 | 94% |
 | [Reftests](#reftests) | 962 | 965 | 0 | 99.6% |
 | [Crash tests](#crash-tests) | 6 | 6 | 0 | 100% |
-| **All** | **1,080** | **1,093** | **0** | **99%** |
+| **All** | **1,083** | **1,093** | **0** | **99%** |
 
 ## Failure reasons
 
@@ -21,8 +21,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **TEST BUG**: 3
 - **NOT IMPLEMENTED**: 3
-- **REQUIRES**: 7
-  - `layout`: 7
 - **TEST RUNNER**: 4
 
 ## Stable tests
@@ -121,10 +119,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`parsing/user-select-valid-contain.html`](https://wpt.fyi/results/css/css-ui/parsing/user-select-valid-contain.html) | Pass | 1 / 1 |  |  |
 | [`parsing/user-select-valid.html`](https://wpt.fyi/results/css/css-ui/parsing/user-select-valid.html) | Pass | 4 / 4 |  |  |
 | [`parsing/webkit-appearance-alias.html`](https://wpt.fyi/results/css/css-ui/parsing/webkit-appearance-alias.html) | Pass | 1 / 1 |  |  |
-| [`resize-015.html`](https://wpt.fyi/results/css/css-ui/resize-015.html) | Timeout | 0 / 0 | REQUIRES(layout), TEST RUNNER | resizing; manual test (a person must resize the box and press the button), it times out |
-| [`resize-016.html`](https://wpt.fyi/results/css/css-ui/resize-016.html) | Timeout | 0 / 0 | REQUIRES(layout), TEST RUNNER | resizing; manual test (a person must resize the box and press the button), it times out |
-| [`resize-017.html`](https://wpt.fyi/results/css/css-ui/resize-017.html) | Timeout | 0 / 0 | REQUIRES(layout), TEST RUNNER | resizing; manual test (a person must resize the box and press the button), it times out |
-| [`resize-018.html`](https://wpt.fyi/results/css/css-ui/resize-018.html) | Timeout | 0 / 0 | REQUIRES(layout), TEST RUNNER | resizing; manual test (a person must resize the box and press the button), it times out |
+| [`resize-015.html`](https://wpt.fyi/results/css/css-ui/resize-015.html) | Timeout | 0 / 0 | TEST RUNNER | manual test (a person must resize the box and press the button), it times out |
+| [`resize-016.html`](https://wpt.fyi/results/css/css-ui/resize-016.html) | Timeout | 0 / 0 | TEST RUNNER | manual test (a person must resize the box and press the button), it times out |
+| [`resize-017.html`](https://wpt.fyi/results/css/css-ui/resize-017.html) | Timeout | 0 / 0 | TEST RUNNER | manual test (a person must resize the box and press the button), it times out |
+| [`resize-018.html`](https://wpt.fyi/results/css/css-ui/resize-018.html) | Timeout | 0 / 0 | TEST RUNNER | manual test (a person must resize the box and press the button), it times out |
 | [`resize-interactive.html`](https://wpt.fyi/results/css/css-ui/resize-interactive.html) | Pass | 10 / 10 |  |  |
 | [`select-author-level-padding-applies.html`](https://wpt.fyi/results/css/css-ui/select-author-level-padding-applies.html) | Pass | 1 / 1 |  |  |
 | [`user-select-001.html`](https://wpt.fyi/results/css/css-ui/user-select-001.html) | Pass | 1 / 1 |  |  |
@@ -143,9 +141,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`animation/outline-offset-interpolation-rounding.tentative.html`](https://wpt.fyi/results/css/css-ui/animation/outline-offset-interpolation-rounding.tentative.html) | Fail | 2 / 7 | NOT IMPLEMENTED | the interpolated `outline-offset` is not snapped as a line width |
 | [`outline-width-rounding.tentative.html`](https://wpt.fyi/results/css/css-ui/outline-width-rounding.tentative.html) | Pass | 12 / 12 |  |  |
 | [`resize-iframe-3d-transform.tentative.html`](https://wpt.fyi/results/css/css-ui/resize-iframe-3d-transform.tentative.html) | Pass | 1 / 1 |  |  |
-| [`resize-textarea-relative-to-right-001.tentative.html`](https://wpt.fyi/results/css/css-ui/resize-textarea-relative-to-right-001.tentative.html) | Fail | 0 / 1 | REQUIRES(layout) | the textarea is resized by dragging its resize handle and its width is measured |
-| [`resize-textarea-rtl-001.tentative.html`](https://wpt.fyi/results/css/css-ui/resize-textarea-rtl-001.tentative.html) | Fail | 0 / 1 | REQUIRES(layout) | the textarea is resized by dragging its resize handle and its width is measured |
-| [`resize-textarea-rtl-002.tentative.html`](https://wpt.fyi/results/css/css-ui/resize-textarea-rtl-002.tentative.html) | Fail | 0 / 1 | REQUIRES(layout) | the textarea is resized by dragging its resize handle and its width is measured |
+| [`resize-textarea-relative-to-right-001.tentative.html`](https://wpt.fyi/results/css/css-ui/resize-textarea-relative-to-right-001.tentative.html) | Pass | 1 / 1 |  |  |
+| [`resize-textarea-rtl-001.tentative.html`](https://wpt.fyi/results/css/css-ui/resize-textarea-rtl-001.tentative.html) | Pass | 1 / 1 |  |  |
+| [`resize-textarea-rtl-002.tentative.html`](https://wpt.fyi/results/css/css-ui/resize-textarea-rtl-002.tentative.html) | Pass | 1 / 1 |  |  |
 | [`tentative/button-user-select.html`](https://wpt.fyi/results/css/css-ui/tentative/button-user-select.html) | Pass | 1 / 1 |  |  |
 | [`tentative/moz-user-modify-01.html`](https://wpt.fyi/results/css/css-ui/tentative/moz-user-modify-01.html) | Pass | 1 / 1 |  |  |
 | [`tentative/moz-user-modify-02.html`](https://wpt.fyi/results/css/css-ui/tentative/moz-user-modify-02.html) | Pass | 2 / 2 |  |  |

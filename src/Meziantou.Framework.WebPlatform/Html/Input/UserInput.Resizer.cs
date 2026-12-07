@@ -36,7 +36,8 @@ public sealed partial class UserInput
             return null;
 
         // The resizer of an iframe is in its content box: the element hit is in its content document, whose container is an
-        // ancestor (the resize property applies to the iframes too, as in the browsers: WPT css/css-ui/resize-iframe-3d-transform.tentative.html)
+        // ancestor (the resize property applies to the iframes too, as in the browsers: WPT css/css-ui/resize-iframe-3d-transform.tentative.html).
+        // A textarea has a resizer too: its inner editor is the scroll container (WPT css/css-ui/resize-textarea-rtl-001.tentative.html)
         for (var element = hit; element is not null; element = element.ParentElement ?? (element.NodeDocument.BrowsingContext is { Parent: not null, Container: { } container } ? container : null))
         {
             var document = element.NodeDocument;
@@ -48,7 +49,7 @@ public sealed partial class UserInput
             var point = engine.FromViewport(new PhysicalOffset(x, y));
             var style = document.GetStyleEngine().GetStyle(element);
             var resize = style.GetComputedValue("resize");
-            if (resize is "none" or "" || !(style.Layout.IsScrollContainer || element is HtmlIFrameElement) || engine.GetFragments(element) is not [var fragment]
+            if (resize is "none" or "" || !(style.Layout.IsScrollContainer || element is HtmlIFrameElement or HtmlTextAreaElement) || engine.GetFragments(element) is not [var fragment]
                 || !LayoutEngine.TryMapFromRoot(fragment, point, out var local))
             {
                 continue;

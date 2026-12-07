@@ -254,6 +254,34 @@ public sealed class ScrollbarTests : IDisposable
     }
 
     [Fact]
+    public void DragOfTheResizer_ResizesATextArea()
+    {
+        // A textarea has a resizer (resize: both), on the left side when its direction is right-to-left: a move to the left
+        // makes it wider
+        var document = Parse("<textarea id=t style='width: 100px; height: 50px'></textarea><br><textarea id=r dir=rtl style='width: 100px; height: 50px'></textarea>");
+        var textArea = Get(document, "t");
+        var rtl = Get(document, "r");
+        Assert.Equal("both", document.DefaultView!.GetComputedStyle(textArea).GetPropertyValue("resize"));
+
+        var box = textArea.GetBoundingClientRect();
+        var mouse = document.BrowsingContext!.Input.Mouse;
+        mouse.Move(box.Right - 3, box.Bottom - 3);
+        mouse.Down();
+        mouse.Move(box.Right + 7, box.Bottom - 8);
+        mouse.Up();
+        Assert.Equal("110px", textArea.Style.GetPropertyValue("width"));
+        Assert.Equal("45px", textArea.Style.GetPropertyValue("height"));
+
+        box = rtl.GetBoundingClientRect();
+        mouse.Move(box.Left + 3, box.Bottom - 3);
+        mouse.Down();
+        mouse.Move(box.Left - 7, box.Bottom + 2);
+        mouse.Up();
+        Assert.Equal("110px", rtl.Style.GetPropertyValue("width"));
+        Assert.Equal("55px", rtl.Style.GetPropertyValue("height"));
+    }
+
+    [Fact]
     public void DragOfTheResizer_FollowsTheTransforms()
     {
         // Rotated by 90deg around its top-left corner, the resizer is at the bottom-left corner of the bounding box: a move down

@@ -236,6 +236,73 @@ public sealed partial class UserInput
         return (deltaX != 0 || deltaY != 0) && ScrollByUser(start, deltaX, deltaY, unit, UserScrollKind.Directional, out _, out _);
     }
 
+    /// <summary>
+    /// The scroll commands of the command invokers (<c>page-down</c>...: https://open-ui.org/components/invokers.explainer/, as in
+    /// Chromium): the element is scrolled by a page in the direction of the command (the distance of the <c>PageDown</c> key) when
+    /// it is a scroll container that the user can scroll in that direction. The scroll is not chained to its ancestors. The logical
+    /// directions are mapped with the writing mode and the direction of the element.
+    /// </summary>
+    internal static void ScrollByCommand(Element target, ButtonCommand command)
+    {
+        var document = target.NodeDocument;
+        if (document.BrowsingContext is null || !document.IsFullyActive || !target.IsConnected || !ComputedStyleDeclarations.IsBeingRendered(target))
+            return;
+
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        if (engine.GetScrollState(target) is not { Fragment: not null } state)
+            return;
+
+        var layout = document.GetStyleEngine().GetStyle(target).Layout;
+        var (deltaX, deltaY) = command switch
+        {
+            ButtonCommand.PageUp => (0d, -1d),
+            ButtonCommand.PageDown => (0d, 1d),
+            ButtonCommand.PageLeft => (-1d, 0d),
+            ButtonCommand.PageRight => (1d, 0d),
+            ButtonCommand.PageBlockStart => GetBlockDirection(layout.WritingMode, -1),
+            ButtonCommand.PageBlockEnd => GetBlockDirection(layout.WritingMode, 1),
+            ButtonCommand.PageInlineStart => GetInlineDirection(layout.WritingMode, layout.Direction, -1),
+            ButtonCommand.PageInlineEnd => GetInlineDirection(layout.WritingMode, layout.Direction, 1),
+            _ => (0d, 0d),
+        };
+
+        // Only the axes that the user can scroll (overflow: auto or scroll) are scrolled. The scroll is a scroll of the element
+        // by an offset (as element.scrollBy(), it follows scroll-behavior), not a smooth scroll of the user: as in Chromium, the
+        // element is scrolled when the command event is dispatched
+        var (pageX, pageY) = GetPageSize(state);
+        var left = state.Overflow.X is OverflowKind.Auto or OverflowKind.Scroll ? deltaX * pageX : 0;
+        var top = state.Overflow.Y is OverflowKind.Auto or OverflowKind.Scroll ? deltaY * pageY : 0;
+        if (left != 0 || top != 0)
+        {
+            _ = target.ScrollBy(left, top);
+        }
+
+        // The block-end side is the bottom in horizontal-tb, the left in vertical-rl and sideways-rl, the right otherwise
+        static (double X, double Y) GetBlockDirection(WritingMode writingMode, double sign) => writingMode switch
+        {
+            WritingMode.HorizontalTb => (0, sign),
+            WritingMode.VerticalRl or WritingMode.SidewaysRl => (-sign, 0),
+            _ => (sign, 0),
+        };
+
+        // The inline-end side is the right in horizontal-tb, the bottom in vertical modes, the top in sideways-lr; rtl reverses it
+        static (double X, double Y) GetInlineDirection(WritingMode writingMode, Direction direction, double sign)
+        {
+            if (direction == Direction.Rtl)
+            {
+                sign = -sign;
+            }
+
+            return writingMode switch
+            {
+                WritingMode.HorizontalTb => (sign, 0),
+                WritingMode.SidewaysLr => (0, -sign),
+                _ => (0, sign),
+            };
+        }
+    }
+
     /// <summary>The unit of the deltas of a scroll of the user: CSS pixels, pages (a fraction of the scrollport), or the whole scrolling area.</summary>
     internal enum UserScrollUnit
     {

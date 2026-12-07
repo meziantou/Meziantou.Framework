@@ -10,10 +10,10 @@ description: "The results of the web-platform-tests of html/semantics, and why t
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 2,140 | 2,233 | 33 | 97% |
-| [Tentative](#tentative-tests) | 63 | 227 | 33 | 32% |
+| [Tentative](#tentative-tests) | 64 | 227 | 33 | 33% |
 | [Reftests](#reftests) | 334 | 439 | 69 | 90% |
 | [Crash tests](#crash-tests) | 144 | 146 | 2 | 100% |
-| **All** | **2,681** | **3,045** | **137** | **92%** |
+| **All** | **2,682** | **3,045** | **137** | **92%** |
 
 ## Failure reasons
 
@@ -21,9 +21,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1
 - **TEST BUG**: 60
-- **NOT IMPLEMENTED**: 299
-- **REQUIRES**: 2
-  - `layout`: 1
+- **NOT IMPLEMENTED**: 298
+- **REQUIRES**: 1
   - `media`: 1
 - **TEST RUNNER**: 2
 - **OUT OF SCOPE**: 1
@@ -2495,7 +2494,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`the-button-element/command-and-commandfor/on-details-behavior.tentative.html`](https://wpt.fyi/results/html/semantics/the-button-element/command-and-commandfor/on-details-behavior.tentative.html) | Fail | 11 / 19 | NOT IMPLEMENTED | the `toggle`/`open`/`close` commands of command invokers on `<details>` |
 | [`the-button-element/command-and-commandfor/on-details-invalid-behavior.tentative.html`](https://wpt.fyi/results/html/semantics/the-button-element/command-and-commandfor/on-details-invalid-behavior.tentative.html) | Pass | 16 / 16 |  |  |
 | [`the-button-element/command-and-commandfor/on-input-number.tentative.html`](https://wpt.fyi/results/html/semantics/the-button-element/command-and-commandfor/on-input-number.tentative.html) | Fail | 2 / 6 | NOT IMPLEMENTED | the `step-up`/`step-down` commands of command invokers on `<input type=number>` |
-| [`the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html`](https://wpt.fyi/results/html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html) | Fail | 19 / 35 | NOT IMPLEMENTED, REQUIRES(layout) | the scroll commands (`page-up`, `page-down`, `page-left`, `page-right`, `page-inline-end`...) of command invokers; scrolling |
+| [`the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html`](https://wpt.fyi/results/html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html) | Pass | 35 / 35 |  |  |
 | [`the-button-element/command-and-commandfor/on-video-behavior.tentative.html`](https://wpt.fyi/results/html/semantics/the-button-element/command-and-commandfor/on-video-behavior.tentative.html) | Fail | 6 / 12 | NOT IMPLEMENTED | the media commands (`play-pause`, `play`, `pause`, `toggle-muted`) of the command invokers (a tentative proposal) |
 
 ## Reftests

@@ -215,6 +215,21 @@ public sealed class FocusTests : IDisposable
     }
 
     [Fact]
+    public void Autofocus_ScrollsTheElementIntoView()
+    {
+        // As in the browsers, the element is scrolled into view as by focus(): the scroll event is fired by the same rendering update
+        var document = Load("<body style='margin: 0'><input id=a autofocus style='margin-top: 2000px'><div style='height: 2000px'></div>");
+        var window = document.DefaultView!;
+        var events = new List<string>();
+        window.AddEventListener("scroll", _ => events.Add("scroll"));
+        Get<HtmlElement>(document, "#a").AddEventListener("focus", _ => events.Add("focus"));
+        RunRenderingOpportunity();
+        Assert.Equal("a", document.ActiveElement!.Id);
+        Assert.True(window.ScrollY > 0);
+        Assert.Equal(["focus", "scroll"], events);
+    }
+
+    [Fact]
     public void ModalDialog_FocusesItsContentAndMakesTheDocumentInert()
     {
         var document = Load("<button id=opener>open</button><input id=outside><dialog><p>text</p><button id=inside>ok</button></dialog>");

@@ -3167,7 +3167,6 @@
       "An environment-change fetch aborted by a mutation of an img whose current request is broken doesn't stay pending": "NOTRUN",
       "Environment change does not re-fetch a broken 2x srcset candidate": "TIMEOUT",
       "Re-selecting a partially available current request drops the pending request": "FAIL",
-      "Updating selected pixel density for an in-flight pending request with the same URL updates natural dimensions on swap": "FAIL",
       "Updating selected pixel density via sizes while same-URL w-descriptor current request is partially available updates natural dimensions": "FAIL",
       "Updating selected pixel density via source x-descriptor while same-URL current request is partially available updates natural dimensions": "FAIL"
     }

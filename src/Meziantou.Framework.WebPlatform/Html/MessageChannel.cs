@@ -70,11 +70,15 @@ public sealed class MessagePort : EventTarget, IStructuredTransferable
     [ThreadStatic]
     private static PostingState? s_posting;
 
-    private sealed class PostingState(MessagePort source, MessagePort? target)
+    private sealed class PostingState(MessagePort source, MessagePort? target, int serializationDepth)
     {
         public MessagePort Source { get; } = source;
 
         public MessagePort? Target { get; } = target;
+
+        // The depth of the serialization of the message: the getters of the message may run other serializations (e.g.
+        // structuredClone()), whose transfer lists are not the one of the message
+        public int SerializationDepth { get; } = serializationDepth;
 
         public bool Doomed { get; set; }
     }
@@ -160,7 +164,7 @@ public sealed class MessagePort : EventTarget, IStructuredTransferable
         // The transfer list contains values of the script engine: the ports are checked by their transfer steps
         PortMessage serialized;
         var previousPosting = s_posting;
-        s_posting = new PostingState(this, targetPort);
+        s_posting = new PostingState(this, targetPort, StructuredClone.SerializationDepth + 1);
         try
         {
             serialized = PortMessage.Serialize(RelevantGlobal, message, transfer, source);
@@ -346,7 +350,7 @@ public sealed class MessagePort : EventTarget, IStructuredTransferable
     {
         // https://html.spec.whatwg.org/multipage/web-messaging.html#message-port-post-message-steps (steps 2–3), before the
         // serialization
-        if (!serialized && s_posting is { } posting)
+        if (!serialized && s_posting is { } posting && posting.SerializationDepth == StructuredClone.SerializationDepth)
         {
             if (ReferenceEquals(posting.Source, this))
                 throw new DomException("The source port cannot be transferred", "DataCloneError");
@@ -489,6 +493,7 @@ internal sealed class PortMessage
         else
         {
             // Without script engine, only the message ports of the transfer list can be transferred
+            using var scope = StructuredClone.EnterSerialization();
             foreach (var item in transfer)
             {
                 if (item is not IStructuredTransferable transferable)

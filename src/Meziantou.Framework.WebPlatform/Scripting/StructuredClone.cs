@@ -81,6 +81,22 @@ internal static class StructuredClone
     [ThreadStatic]
     private static GlobalScope? s_deserializationTarget;
 
+    [ThreadStatic]
+    private static int s_serializationDepth;
+
+    /// <summary>
+    /// Gets the number of structured serializations running on the current thread: a serialization runs the getters of
+    /// the value, which can start another one (e.g. <c>structuredClone()</c>).
+    /// </summary>
+    public static int SerializationDepth => s_serializationDepth;
+
+    /// <summary>Counts a structured serialization in <see cref="SerializationDepth"/> until the scope is disposed.</summary>
+    public static SerializationScope EnterSerialization()
+    {
+        s_serializationDepth++;
+        return default;
+    }
+
     /// <summary>Runs the transfer steps of an object, and records the data in the current <see cref="CollectTransfers"/> scope.</summary>
     public static ITransferredData Transfer(IStructuredTransferable transferable)
     {
@@ -115,5 +131,10 @@ internal static class StructuredClone
     internal readonly struct DeserializationScope(GlobalScope? previous) : IDisposable
     {
         public void Dispose() => s_deserializationTarget = previous;
+    }
+
+    internal readonly struct SerializationScope : IDisposable
+    {
+        public void Dispose() => s_serializationDepth--;
     }
 }

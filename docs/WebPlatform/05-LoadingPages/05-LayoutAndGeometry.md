@@ -4,7 +4,8 @@ description: Read the positions and the sizes of the elements, find the element 
 ---
 
 The library lays the pages out as a browser does: blocks and inline text, floats, flexbox, grid, tables, positioning,
-multi-column, writing modes, SVG and MathML. The layout is internal: it runs when a web API needs the geometry, and its
+multi-column, writing modes, SVG and MathML. It also supports features that the browsers do not have, such as the text
+that [wraps around positioned boxes](#text-around-positioned-boxes). The layout is internal: it runs when a web API needs the geometry, and its
 results are read through the APIs of the browsers.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Dom/CssomViewTests.cs;region=WebPlatform_Geometry;format=md-fenced-code-block;dedent=true -->
@@ -184,3 +185,44 @@ using var screenshot = context.TakeScreenshot();
 - The segments are aligned by `text-align` (`justify` widens the spaces); `text-anchor` and the `x`, `y`, `dx`, `dy` and
   `rotate` attributes do not apply. The text that does not fit in the last shape is not rendered.
 
+## Text around positioned boxes
+
+The [CSS Exclusions](https://drafts.csswg.org/css-exclusions/) let the text flow around an absolutely positioned box, as
+it flows around a float, which the browsers do not support. `wrap-flow` on the absolutely positioned box makes it an exclusion:
+the lines of the text in its containing block (the nearest positioned ancestor, or the initial containing block) are
+shortened, or split in two around it:
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Css/Layout/PositionedLayoutTests.cs;region=WebPlatform_WrapFlow;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var context = new BrowsingContext(new BrowsingContextOptions
+{
+    Viewport = new ViewportOptions { Width = 800, Height = 600 },
+});
+
+// The text of the article wraps around the absolutely positioned figure, on both of its sides
+var document = context.Navigate("https://example.com/", _ => """
+    <!DOCTYPE html>
+    <style>
+      body { margin: 0; font: 10px/1 Ahem }
+      article { position: relative; width: 300px }
+      figure { position: absolute; wrap-flow: both; left: 100px; top: 0; width: 100px; height: 30px; margin: 0 }
+    </style>
+    <article>
+      <figure></figure>
+      <span id="before">XXXXXXX</span> <span id="after">XXXXX</span>
+    </article>
+    """);
+
+var before = document.GetElementById("before")!.GetBoundingClientRect();
+var after = document.GetElementById("after")!.GetBoundingClientRect();
+Assert.Equal((0, 0), (before.X, before.Y));
+Assert.Equal((200, 0), (after.X, after.Y));
+```
+<!-- endref -->
+
+- `wrap-flow` sets the sides of the box the text flows on: `both`, `start`, `end`, `minimum` (the side with the least
+  space), `maximum` (the side with the most space), or `clear` (above and below the box only). The default, `auto`, does
+  not make the box an exclusion.
+- `wrap-through: none` on an element keeps its text from wrapping around the exclusions of its ancestors.
+- The text of the elements that establish an independent formatting context (an inline block, a flex or grid item, a
+  scroll container...) does not wrap around the exclusions of their ancestors.

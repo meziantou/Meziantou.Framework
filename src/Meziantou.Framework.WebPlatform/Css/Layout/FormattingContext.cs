@@ -1027,6 +1027,12 @@ internal abstract class FormattingContext
                         space.BlockFormattingContextLineOffset + margin.Get(lineLeft) + border.Get(lineLeft) + padding.Get(lineLeft) + scrollbarSides.Get(lineLeft),
                         blockFormattingContext.BlockOffset + blockFormattingContext.CurrentMargin.Sum),
                 };
+
+                // https://drafts.csswg.org/css-exclusions/#wrapping-context: the exclusion areas of the box (a containing block)
+                if (box.WrapExclusions is not null && writingDirection.WritingMode == containingBlock.WritingMode)
+                {
+                    WrappingContext.AddToContext(blockFormattingContext, box, content.BlockFormattingContextOffset);
+                }
             }
 
             builder = new FragmentBuilder(writingDirection);

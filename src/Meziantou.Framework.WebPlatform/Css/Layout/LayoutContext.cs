@@ -220,6 +220,15 @@ internal sealed class LayoutContext
     // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
     private BoxFragment LayoutBoxOnNewStack(ContainerBox box, ConstraintSpace space) => StackGuard.RunOnNewStack(() => LayoutBox(box, space));
 
+    /// <summary>The containing blocks whose exclusion areas changed during their layout (see <see cref="WrappingContext.Update"/>), or null.</summary>
+    private HashSet<ContainerBox>? _wrapRelayouts;
+
+    /// <summary>Requests a new layout of a containing block whose exclusion areas changed (see <see cref="WrappingContext"/>).</summary>
+    internal void RequestWrapRelayout(ContainerBox box) => (_wrapRelayouts ??= []).Add(box);
+
+    /// <summary>Returns whether a new layout of a containing block was requested, and removes the request.</summary>
+    internal bool TakeWrapRelayout(ContainerBox box) => _wrapRelayouts is not null && _wrapRelayouts.Remove(box);
+
     /// <summary>Lays out a box with the layout algorithm of its formatting context (see <see cref="FormattingContext.For"/>).</summary>
     public BoxFragment LayoutBox(ContainerBox box, in ConstraintSpace space)
     {
@@ -236,7 +245,26 @@ internal sealed class LayoutContext
             return LayoutBoxOnNewStack(box, space);
 
         var cacheState = LayoutResultCache.BeginLayout(this, box, space);
+        var stateBeforeBox = space.BlockFormattingContext?.Save();
         var fragment = FormattingContext.For(box).Layout(this, box, space);
+
+        // https://drafts.csswg.org/css-exclusions/#exclusions-processing-model: the box is laid out again when the exclusion
+        // areas of its absolutely positioned boxes changed (see WrappingContext)
+        for (var relayout = 0; relayout < WrappingContext.MaxRelayouts && TakeWrapRelayout(box); relayout++)
+        {
+            if (stateBeforeBox is { } snapshot)
+            {
+                space.BlockFormattingContext!.Restore(snapshot);
+            }
+
+            if (space.OutsideMarker is { } outsideMarker)
+            {
+                outsideMarker.IsPlaced = false;
+            }
+
+            fragment = FormattingContext.For(box).Layout(this, box, space);
+        }
+
 
         // The anchor queries find the fragment of an anchor box from its box (the last layout of the box in the pass)
         box.LastLayoutFragment = fragment;

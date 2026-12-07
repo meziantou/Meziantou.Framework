@@ -681,6 +681,19 @@ internal sealed partial class LayoutEngine
 
     private BoxFragment LayoutViewport(LayoutContext context, ContainerBox viewport, Sides<double> scrollbarSides, Scrollbars scrollbars)
     {
+        // https://drafts.csswg.org/css-exclusions/#exclusions-processing-model: the viewport is laid out again when the exclusion
+        // areas of the absolutely positioned boxes of the initial containing block changed (see WrappingContext)
+        var root = LayoutViewportOnce(context, viewport, scrollbarSides, scrollbars);
+        for (var relayout = 0; relayout < WrappingContext.MaxRelayouts && context.TakeWrapRelayout(viewport); relayout++)
+        {
+            root = LayoutViewportOnce(context, viewport, scrollbarSides, scrollbars);
+        }
+
+        return root;
+    }
+
+    private BoxFragment LayoutViewportOnce(LayoutContext context, ContainerBox viewport, Sides<double> scrollbarSides, Scrollbars scrollbars)
+    {
         ViewportLayoutCount++;
 
         // https://drafts.csswg.org/css-display/#initial-containing-block: the root element is laid out in the initial

@@ -80,6 +80,21 @@ internal sealed partial class InlineLayoutAlgorithm
     /// <summary>The content box of the block container, during <see cref="Layout"/>.</summary>
     private ContentArea _content;
 
+    /// <summary>
+    /// The exclusion areas of the wrapping context of the block container (https://drafts.csswg.org/css-exclusions/#wrapping-context),
+    /// in the coordinates of the block formatting context, during <see cref="Layout"/>; null when there is none.
+    /// </summary>
+    private List<WrapExclusion>? _wrapExclusions;
+
+    /// <summary>
+    /// Whether the line laid out by <see cref="LayoutLine"/> is a segment of the row of the previous line (after an exclusion area
+    /// the content flows on both sides of), rather than the first segment of a new row.
+    /// </summary>
+    private bool _lineIsRowContinuation;
+
+    /// <summary>Whether floats or exclusion areas may shorten the line boxes.</summary>
+    private bool HasLineExclusions => !_blockFormattingContext!.Exclusions.IsEmpty || _wrapExclusions is not null;
+
     /// <summary>The floats that do not fit on the line being laid out: they are placed below it.</summary>
     private readonly List<int> _deferredFloats = [];
     private readonly Dictionary<ContainerBox, ComputedStyle> _firstLineStyles = new(ReferenceEqualityComparer.Instance);
@@ -106,6 +121,13 @@ internal sealed partial class InlineLayoutAlgorithm
             // A block formatting context root whose children are inline creates the state of its context (for its floats)
             var isNewFormattingContext = content.BlockFormattingContext is null;
             _blockFormattingContext = content.BlockFormattingContext ?? new BlockFormattingContextState { LineClamp = content.LineClamp, TextGroupAlignment = content.TextGroupAlignment };
+            if (isNewFormattingContext)
+            {
+                WrappingContext.AddToContext(_blockFormattingContext, box, LogicalOffset.Zero);
+            }
+
+            // https://drafts.csswg.org/css-exclusions/#wrapping-context: the exclusion areas the line boxes wrap around
+            _wrapExclusions = WrappingContext.GetApplicable(_blockFormattingContext.WrapExclusions, box);
             _content = content;
             CollectItems();
 
@@ -165,6 +187,12 @@ internal sealed partial class InlineLayoutAlgorithm
             // ends at the clamp point (the state of the lines and of the block formatting context is restored at the end)
             var lineClamp = _blockFormattingContext.LineClamp;
             ClampedLines? clamped = null;
+
+            // The row of segments of the line boxes split by an exclusion area (see LayoutLine): its block offset when the next
+            // line continues it, the end of its last segment and its block size
+            double? rowStart = null;
+            var rowSegmentStart = 0d;
+            var rowBandSize = 0d;
             while (position.Item < items)
             {
                 if (lineClamp is { IsClamped: true } && clamped is null)
@@ -186,8 +214,9 @@ internal sealed partial class InlineLayoutAlgorithm
                 // https://drafts.csswg.org/css-inline-3/#text-box-trim: the block-start side of the first formatted line is
                 // trimmed: the line box starts before the block-start edge of the content box, and so do the floats placed on it
                 // ("the outer top of the floated box is aligned with the top of the current line box", as in the browsers)
-                var floatTrim = _lineIsTrimmedAtStart ? MeasureStartTrimOfLineWithFloats(position, lineBlockOffset, indent, isFirstLine) : 0;
-                var (end, line, opportunity, lineOffset) = LayoutLine(builder, position, lineBlockOffset - floatTrim, indent, isFirstLine, lines.LineCount);
+                var floatTrim = _lineIsTrimmedAtStart && rowStart is null ? MeasureStartTrimOfLineWithFloats(position, lineBlockOffset, indent, isFirstLine) : 0;
+                var rowEnd = rowStart is null ? (double?)null : lines.BlockOffset;
+                var (end, line, opportunity, lineOffset) = LayoutLine(builder, position, rowStart ?? (lineBlockOffset - floatTrim), indent, isFirstLine, lines.LineCount, rowSegmentStart, rowBandSize, rowEnd);
                 if (lineClamp is { IsEllipsisLine: true } && clamped is null && !line.IsEmpty)
                 {
                     // https://drafts.csswg.org/css-overflow-4/#block-ellipsis: the last line before the clamp point is broken again,
@@ -195,7 +224,7 @@ internal sealed partial class InlineLayoutAlgorithm
                     // where the ellipsis is to be placed in order to clear a float", unless the ellipsis itself does not fit, as Blink)
                     _blockEllipsis = CreateBlockEllipsis(lineClamp.Ellipsis);
                     _blockEllipsisIsLegacy = lineClamp.IsLegacy;
-                    (end, line, opportunity, lineOffset) = LayoutLine(builder, position, lineBlockOffset - floatTrim, indent, isFirstLine, lines.LineCount);
+                    (end, line, opportunity, lineOffset) = LayoutLine(builder, position, rowStart ?? (lineBlockOffset - floatTrim), indent, isFirstLine, lines.LineCount, rowSegmentStart, rowBandSize, rowEnd);
                     _blockEllipsis = null;
                 }
 
@@ -204,7 +233,8 @@ internal sealed partial class InlineLayoutAlgorithm
                 hyphenatedLines = end.IsHyphenated ? hyphenatedLines + 1 : 0;
                 // (the last line before the clamp point of a line-clamp container is the last formatted line)
                 var trim = new LineTrim(trimStart && !lines.HasFormattedLine, (trimEnd && !HasFormattedLineAfter(end)) || (lineClamp is { IsClampLine: true } && clamped is null && !line.IsEmpty && IsTextBoxTrimmedAtClampPoint(box)));
-                AddLine(ref lines, line, opportunity, marker, lineOffset, trim);
+                var isRowContinuation = _lineIsRowContinuation;
+                AddLine(ref lines, line, opportunity, marker, lineOffset, trim, isRowContinuation);
                 if (line.Fragment is { } lineFragment)
                 {
                     lineFragment.IsHiddenForPaint = clamped is not null;
@@ -226,6 +256,21 @@ internal sealed partial class InlineLayoutAlgorithm
                 if (end.IsForced)
                 {
                     ClearAfterForcedBreak(ref lines, end);
+                }
+
+                // https://drafts.csswg.org/css-exclusions/#wrapping-context: the content after a line broken in a segment continues
+                // in the next segment of the row
+                if (opportunity.HasNextSegment && !end.IsForced && !line.IsEmpty)
+                {
+                    rowBandSize = Math.Max(isRowContinuation ? rowBandSize : 0, line.BlockSize);
+                    rowStart = lineOffset;
+                    rowSegmentStart = opportunity.Offset + opportunity.Size;
+                }
+                else
+                {
+                    rowStart = null;
+                    rowSegmentStart = 0;
+                    rowBandSize = 0;
                 }
 
                 position = new LinePosition(end.Item, end.Position);
@@ -390,6 +435,7 @@ internal sealed partial class InlineLayoutAlgorithm
         _firstLineRoot = null;
         _outsideMarker = null;
         _blockFormattingContext = null;
+        _wrapExclusions = null;
         _measuring = false;
         _content = default;
         _deferredFloats.Clear();
@@ -555,6 +601,9 @@ internal sealed partial class InlineLayoutAlgorithm
 
         /// <summary>Whether a float with a float area is next to the band (see <see cref="LayoutOpportunity.HasFloatArea"/>).</summary>
         public bool HasFloatArea { get; init; }
+
+        /// <summary>Whether another segment of the line box follows the space (see <see cref="LayoutOpportunity.HasNextSegment"/>).</summary>
+        public bool HasNextSegment { get; init; }
     }
 
     /// <summary>
@@ -562,19 +611,38 @@ internal sealed partial class InlineLayoutAlgorithm
     /// box) whose block size is <paramref name="blockSize"/>: "line boxes next to the float are shortened to make room for the
     /// margin box of the float" (https://drafts.csswg.org/css2/#floats), or for its float area defined by <c>shape-outside</c>.
     /// </summary>
-    private LineOpportunity GetLineOpportunity(double blockOffset, double blockSize)
+    /// <param name="segmentStart">
+    /// The distance from the inline-start edge of the content box where the segment of the line box starts at the earliest (see
+    /// <see cref="WrappingContext.GetSegment"/>): the end of the previous segment of the row, or 0.
+    /// </param>
+    private LineOpportunity GetLineOpportunity(double blockOffset, double blockSize, double segmentStart = 0)
     {
         var exclusions = _blockFormattingContext!.Exclusions;
-        if (exclusions.IsEmpty)
+        var wrapExclusions = _wrapExclusions;
+        if (exclusions.IsEmpty && wrapExclusions is null)
             return new LineOpportunity(0, _content.InlineSize);
 
         var origin = _content.BlockFormattingContextOffset;
-        var opportunity = exclusions.GetOpportunity(origin.Block + blockOffset, blockSize, origin.Inline, _content.InlineSize, useFloatAreas: true);
+        var opportunity = exclusions.IsEmpty
+            ? new LayoutOpportunity(origin.Inline, origin.Inline + _content.InlineSize, IsShortened: false, double.PositiveInfinity)
+            : exclusions.GetOpportunity(origin.Block + blockOffset, blockSize, origin.Inline, _content.InlineSize, useFloatAreas: true);
+        if (wrapExclusions is not null)
+        {
+            opportunity = WrappingContext.GetSegment(wrapExclusions, opportunity, origin.Block + blockOffset, blockSize, origin.Inline, origin.Inline + _content.InlineSize, _writingDirection.IsRightToLeft, segmentStart);
+        }
+
         if (!opportunity.IsShortened)
             return new LineOpportunity(0, _content.InlineSize) { HasFloatArea = opportunity.HasFloatArea };
 
         var offset = _writingDirection.IsRightToLeft ? origin.Inline + _content.InlineSize - opportunity.LineRight : opportunity.LineLeft - origin.Inline;
-        return new LineOpportunity(offset, Math.Max(0, opportunity.InlineSize)) { IsShortened = true, NextBlockOffset = opportunity.NextBlockOffset - origin.Block, StepsAlongShape = opportunity.StepsAlongShape, HasFloatArea = opportunity.HasFloatArea };
+        return new LineOpportunity(offset, Math.Max(0, opportunity.InlineSize))
+        {
+            IsShortened = true,
+            NextBlockOffset = opportunity.NextBlockOffset - origin.Block,
+            StepsAlongShape = opportunity.StepsAlongShape,
+            HasFloatArea = opportunity.HasFloatArea,
+            HasNextSegment = opportunity.HasNextSegment,
+        };
     }
 
     /// <summary>The largest number of steps a line box is moved down along the float areas (see <see cref="ExclusionSpace.ShapeStep"/>) before it is placed where it is.</summary>
@@ -591,10 +659,15 @@ internal sealed partial class InlineLayoutAlgorithm
     /// shifted downward (and its width recomputed) until either some content fits or there are no more floats present"
     /// (https://drafts.csswg.org/css2/#floats). Once its height is known, the floats in the band of the line height shorten the
     /// line too: it is laid out again in that band when it is narrower.
+    /// Next to an exclusion area the content flows on both sides of, the line box is split into segments
+    /// (https://drafts.csswg.org/css-exclusions/#wrapping-context): a line whose content does not fit in a segment is laid out
+    /// in the next one, and the line after a segment continues the row in the next segment (see
+    /// <see cref="_lineIsRowContinuation"/>): <paramref name="segmentStart"/> is the end of the previous segment of the row,
+    /// <paramref name="bandSize"/> the block size of the row, and <paramref name="rowEnd"/> the block offset of the next row.
     /// </remarks>
-    private (LineEnd End, LineBoxResult Line, LineOpportunity Opportunity, double BlockOffset) LayoutLine(FragmentBuilder builder, LinePosition position, double blockOffset, double indent, bool isFirstLine, int lineIndex)
+    private (LineEnd End, LineBoxResult Line, LineOpportunity Opportunity, double BlockOffset) LayoutLine(FragmentBuilder builder, LinePosition position, double blockOffset, double indent, bool isFirstLine, int lineIndex, double segmentStart = 0, double bandSize = 0, double? rowEnd = null)
     {
-        var bandSize = 0d;
+        _lineIsRowContinuation = rowEnd is not null;
         var attempts = 0;
         var shapeSteps = 0;
         var bandShrunk = false;
@@ -609,7 +682,7 @@ internal sealed partial class InlineLayoutAlgorithm
         _lineFits = true;
         while (true)
         {
-            var opportunity = GetLineOpportunity(blockOffset, bandSize);
+            var opportunity = GetLineOpportunity(blockOffset, bandSize, segmentStart);
             var space = opportunity.Size - indent - GetBlockEllipsisReservedSize(_blockEllipsis);
             var available = Math.Min(opportunity.Size, limit) - indent - GetBlockEllipsisReservedSize(_blockEllipsis);
             if (reduction > 0)
@@ -672,10 +745,32 @@ internal sealed partial class InlineLayoutAlgorithm
             }
 
             // (the line of an initial letter box is not moved below the floats: the initial letter is at its start)
-            var canMove = attempts < _blockFormattingContext!.Exclusions.Exclusions.Count * 4 + 8 && _initialLetterItem < 0;
+            // (a line next to exclusion areas may be tried in each segment of each band, see LayoutLine)
+            var wrapExclusionCount = _wrapExclusions?.Count ?? 0;
+            var canMove = attempts < (_blockFormattingContext!.Exclusions.Exclusions.Count * 4) + (wrapExclusionCount * (wrapExclusionCount + 4)) + 8 && _initialLetterItem < 0;
             // (as in the browsers, the lines of a block container that does not wrap stay next to the floats: WPT
             // css/css-text/white-space/pre-float-001.html)
             var doesNotFit = end.Width > (reduction > 0 ? space : available) + FitTolerance && end.Width > 0 && _block.Style.Layout.TextWrapMode != TextWrapMode.NoWrap;
+            if (doesNotFit && canMove && (opportunity.HasNextSegment || rowEnd is not null))
+            {
+                if (opportunity.HasNextSegment)
+                {
+                    // The content is laid out in the next segment of the row
+                    segmentStart = opportunity.Offset + opportunity.Size;
+                }
+                else
+                {
+                    // No segment of the row is left: the line starts the next row
+                    blockOffset = rowEnd!.Value;
+                    rowEnd = null;
+                    segmentStart = 0;
+                    bandSize = 0;
+                    _lineIsRowContinuation = false;
+                }
+
+                continue;
+            }
+
             if (opportunity.IsShortened && (doesNotFit || (_blockEllipsis is not null && available < -LayoutEpsilon)) && canMove && !double.IsPositiveInfinity(opportunity.NextBlockOffset))
             {
                 blockOffset = opportunity.NextBlockOffset;
@@ -698,9 +793,9 @@ internal sealed partial class InlineLayoutAlgorithm
             var line = BuildLine(position, end, opportunity, indent, isFirstLine);
             // The band of the line includes the ruby annotations that overflow its block-end side
             var lineBand = line.BlockSize + Math.Max(0, -line.RubyBlockEndSpace);
-            if (!_blockFormattingContext.Exclusions.IsEmpty && lineBand > bandSize && canMove)
+            if (HasLineExclusions && lineBand > bandSize && canMove)
             {
-                var band = GetLineOpportunity(blockOffset, lineBand);
+                var band = GetLineOpportunity(blockOffset, lineBand, segmentStart);
                 if (band.Size < opportunity.Size || band.Offset != opportunity.Offset)
                 {
                     bandSize = lineBand;
@@ -712,7 +807,7 @@ internal sealed partial class InlineLayoutAlgorithm
                 // The line broken in the band of a taller line (the content that fitted before the band was known) is next to
                 // a float area: it is laid out again in its own band, where the float area may leave more space (once: the
                 // line may grow again)
-                var band = GetLineOpportunity(blockOffset, lineBand);
+                var band = GetLineOpportunity(blockOffset, lineBand, segmentStart);
                 if (band.Size != opportunity.Size || band.Offset != opportunity.Offset)
                 {
                     bandSize = lineBand;
@@ -1038,7 +1133,11 @@ internal sealed partial class InlineLayoutAlgorithm
     private readonly record struct LineTrim(bool Start, bool End);
 
     /// <summary>Adds a line box to the block container and updates the state of the block formatting context.</summary>
-    private void AddLine(ref LineLayoutState lines, in LineBoxResult line, LineOpportunity opportunity, PendingOutsideMarker? marker, double lineBlockOffset, LineTrim trim)
+    /// <param name="isRowContinuation">
+    /// Whether the line is a segment of the row of the previous line (see <see cref="LayoutLine"/>): it starts at
+    /// <paramref name="lineBlockOffset"/>, and the position only advances past the end of the row.
+    /// </param>
+    private void AddLine(ref LineLayoutState lines, in LineBoxResult line, LineOpportunity opportunity, PendingOutsideMarker? marker, double lineBlockOffset, LineTrim trim, bool isRowContinuation = false)
     {
         var content = lines.Content;
         var blockFormattingContext = _blockFormattingContext!;
@@ -1060,7 +1159,7 @@ internal sealed partial class InlineLayoutAlgorithm
             ApplyRubyOverflow(ref lines, blockEndPadding: 0);
         }
 
-        var blockOffset = lines.BlockOffset;
+        var blockOffset = isRowContinuation ? lineBlockOffset : lines.BlockOffset;
         var lineBlockSize = line.BlockSize;
         if (!line.IsEmpty)
         {
@@ -1077,7 +1176,8 @@ internal sealed partial class InlineLayoutAlgorithm
                 blockFormattingContext.CollapseMargins();
             }
 
-            blockFormattingContext.AdvanceBlockPosition(lineBlockSize);
+            var advance = isRowContinuation ? Math.Max(0, blockOffset + lineBlockSize - lines.BlockOffset) : lineBlockSize;
+            blockFormattingContext.AdvanceBlockPosition(advance);
             lines.HasLines = true;
             lines.HasFormattedLine = true;
             lines.FirstBaseline ??= blockOffset + line.Baseline;
@@ -1166,7 +1266,7 @@ internal sealed partial class InlineLayoutAlgorithm
             PlaceOutsideMarker(marker, lines.Builder, content, lineOffset, line.Baseline);
         }
 
-        lines.BlockOffset += lineBlockSize;
+        lines.BlockOffset += isRowContinuation ? Math.Max(0, blockOffset + lineBlockSize - lines.BlockOffset) : lineBlockSize;
 
         // https://drafts.csswg.org/css-ruby-1/#line-height: the next line is placed after the annotations that overflow the block-end
         // side of the line (it may move back into the space before its own content, see ApplyRubyAnnotationOverflow); after the

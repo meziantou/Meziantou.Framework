@@ -62,6 +62,12 @@ internal readonly record struct LayoutOpportunity(double LineLeft, double LineRi
     /// <summary>Whether the margin box of a float with a float area defined by <c>shape-outside</c> intrudes into the band: the space depends on the block size of the band.</summary>
     public bool HasFloatArea { get; init; }
 
+    /// <summary>
+    /// Whether another segment of the line box follows the space in the inline direction, after an exclusion area that the
+    /// inline content flows on both sides of (see <see cref="WrappingContext.GetSegment"/>).
+    /// </summary>
+    public bool HasNextSegment { get; init; }
+
     /// <summary>The inline size of the space (negative when floats from both sides overlap).</summary>
     public double InlineSize => LineRight - LineLeft;
 }
@@ -428,7 +434,7 @@ internal sealed class ExclusionSpace
     /// strictly inside of, as in Chrome (WPT css/CSS2/floats/floats-zero-height-wrap-002.xht): a box moved down below it starts
     /// at its position, next to it.
     /// </summary>
-    private static bool Intrudes(LogicalRect rect, double blockStart, double blockEnd)
+    internal static bool Intrudes(LogicalRect rect, double blockStart, double blockEnd)
     {
         if (rect.BlockEnd == rect.BlockStart)
             return rect.BlockStart > blockStart && rect.BlockStart < blockEnd;

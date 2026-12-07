@@ -447,7 +447,7 @@ The `css/*/parsing` directories are fetched for every CSS specification (the `Cs
 most specifications is fetched too (`tests/Meziantou.Framework.WebPlatform.SpecData/sources.json`): its testharness.js tests are run by its own group (e.g.
 `CssImages` runs `css/css-images` without its `parsing` directory) and its reftests by `WptReftests`. The tests that
 need what the library does not have stay in the expectations as failures, with their reasons, including the ones of the
-specifications that are not implemented (e.g. `css-exclusions`, `css-navigation`).
+specifications that are not implemented (e.g. `css-navigation`).
 
 ## Forced colors mode
 

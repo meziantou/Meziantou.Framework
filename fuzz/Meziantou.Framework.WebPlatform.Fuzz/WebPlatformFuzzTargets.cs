@@ -214,6 +214,7 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-container-timing-region", ContainerTimingRegions) { Seeds = GetContainerTimingRegionSeeds },
         new("webplatform-token-list", data => TokenListMutations(FuzzText.Decode(data.Length > TokenListMaxLength ? data[..TokenListMaxLength] : data))) { Seeds = GetTokenListSeeds, Dictionary = TokenListTokens },
         new("webplatform-math-layout", MathLayout) { Seeds = GetMathLayoutSeeds, Dictionary = MathLayoutTokens },
+        new("webplatform-exclusions", Exclusions) { Seeds = GetExclusionsSeeds, Dictionary = ExclusionsTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("webplatform-hyphenation", Hyphenation) { Seeds = GetHyphenationSeeds, Dictionary = HyphenationTokens },
         new("webplatform-hyphenation-dictionary", HyphenationDictionaryData) { Seeds = GetHyphenationDictionarySeeds, Dictionary = HyphenationDictionaryTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("webplatform-paged-inline-size", PagedInlineSize) { Seeds = GetPagedInlineSizeSeeds, Dictionary = PagedInlineSizeTokens },

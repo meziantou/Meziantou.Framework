@@ -37,6 +37,27 @@ internal sealed class BlockFormattingContextState
     public ExclusionSpace Exclusions { get; } = new();
 
     /// <summary>
+    /// The exclusion areas of the wrapping contexts of the boxes that participate in the block formatting context
+    /// (https://drafts.csswg.org/css-exclusions/#wrapping-context), in its coordinates (see <see cref="WrappingContext"/>), or
+    /// null. Each one applies to the inline content of the descendants of its owner only.
+    /// </summary>
+    public List<WrapExclusion>? WrapExclusions { get; private set; }
+
+    /// <summary>
+    /// Adds the exclusion areas of a box whose content box is at <paramref name="contentOffset"/> in the coordinates of the
+    /// context (a new layout of the box restores the state first, see <see cref="Restore"/>).
+    /// </summary>
+    public void AddWrapExclusions(WrapExclusion[] exclusions, LogicalOffset contentOffset)
+    {
+        var list = WrapExclusions ??= [];
+        foreach (var exclusion in exclusions)
+        {
+            var marginBox = exclusion.MarginBox;
+            list.Add(exclusion with { MarginBox = marginBox with { Offset = new LogicalOffset(marginBox.Offset.Inline + contentOffset.Inline, marginBox.Offset.Block + contentOffset.Block) } });
+        }
+    }
+
+    /// <summary>
     /// The multi-column container whose content establishes the block formatting context (the column boxes, see
     /// <see cref="MultiColumnFormattingContext"/>), or null: the column spanners of the context are laid out in its content box.
     /// </summary>
@@ -158,9 +179,9 @@ internal sealed class BlockFormattingContextState
     }
 
     /// <summary>Returns the state of the context before a box is laid out, to lay it out again (see <see cref="Restore"/>).</summary>
-    public Snapshot Save() => new(BlockOffset, CurrentMargin, CollapseCount, Exclusions.Save());
+    public Snapshot Save() => new(BlockOffset, CurrentMargin, CollapseCount, Exclusions.Save(), WrapExclusions?.Count ?? 0);
 
-    /// <summary>Restores the state of the context saved by <see cref="Save"/>: the floats placed since then are removed.</summary>
+    /// <summary>Restores the state of the context saved by <see cref="Save"/>: the floats placed and the exclusion areas added since then are removed.</summary>
     public void Restore(in Snapshot snapshot)
     {
         // (a restored position is not relative to the position of a box whose layout is recorded)
@@ -169,6 +190,17 @@ internal sealed class BlockFormattingContextState
         CurrentMargin = snapshot.CurrentMargin;
         CollapseCount = snapshot.CollapseCount;
         Exclusions.Restore(snapshot.Exclusions);
+        if (WrapExclusions is { } wrapExclusions)
+        {
+            if (snapshot.WrapExclusionCount == 0)
+            {
+                WrapExclusions = null;
+            }
+            else
+            {
+                wrapExclusions.RemoveRange(snapshot.WrapExclusionCount, wrapExclusions.Count - snapshot.WrapExclusionCount);
+            }
+        }
     }
 
     /// <summary>The operations that changed the state, recorded for the layout result cache (see <see cref="StartRecording"/>), or null.</summary>
@@ -280,7 +312,7 @@ internal sealed class BlockFormattingContextState
 
     /// <summary>A saved state of the context (see <see cref="Save"/>).</summary>
     [StructLayout(LayoutKind.Auto)]
-    public readonly record struct Snapshot(double BlockOffset, MarginStrut CurrentMargin, int CollapseCount, ExclusionSpace.Snapshot Exclusions);
+    public readonly record struct Snapshot(double BlockOffset, MarginStrut CurrentMargin, int CollapseCount, ExclusionSpace.Snapshot Exclusions, int WrapExclusionCount);
 
     /// <summary>
     /// Computes the clearance of a box (https://drafts.csswg.org/css2/#clearance) whose block-start margin, collapsed with the

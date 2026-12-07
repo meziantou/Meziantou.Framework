@@ -52,7 +52,7 @@ public sealed partial class PdfDocument
             var builder = page.CreateContentBuilder();
             foreach (var (regions, fill, text, repeat) in overlays)
             {
-                foreach (var region in regions.Where(region => region.Width > 0 && region.Height > 0))
+                foreach (var region in regions.Where(region => region.Width > 0 && region.Height > 0 && double.IsFinite(region.Width) && double.IsFinite(region.Height)))
                 {
                     if (fill is { } color)
                     {
@@ -112,7 +112,12 @@ public sealed partial class PdfDocument
             PdfDeviceColorSpace.Cmyk => components[3] > 0.5 || components.Take(3).Average() > 0.6,
             _ => false,
         };
+        var x = region.Left + ((region.Width - width) / 2);
+        var y = region.Bottom + ((region.Height - (font.CapHeight * fontSize / 1000)) / 2);
+        if (!double.IsFinite(fontSize) || !double.IsFinite(x) || !double.IsFinite(y))
+            return;
+
         builder.SetFillColor(dark ? PdfColor.White : PdfColor.Black)
-            .DrawText(printable, font, fontSize, region.Left + ((region.Width - width) / 2), region.Bottom + ((region.Height - (font.CapHeight * fontSize / 1000)) / 2));
+            .DrawText(printable, font, fontSize, x, y);
     }
 }

@@ -359,7 +359,10 @@ public sealed class SvgTransform
             }
 
             result.Add(transform);
-            SvgParsing.SkipCommaWhitespace(value, ref position);
+
+            // A comma separates two transforms: it cannot end the list (transforms ::= transform | transform comma-wsp+ transforms)
+            if (SvgParsing.SkipCommaWhitespace(value, ref position) && position >= value.Length)
+                return false;
         }
 
         return true;

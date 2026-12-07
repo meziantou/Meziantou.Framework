@@ -310,6 +310,11 @@ public sealed class SvgPaintingTests : IDisposable
         image = new PaintImage("https://example.com/a.svg#svgView(viewBox(100,0,100,100))&xywh=0,0,10,10", 200, 200, bytes, "image/svg+xml");
         list = SvgImage.Get(image, host)!.GetDisplayList(new PhysicalSize(100, 100));
         Assert.Contains("transform matrix(0.5, 0, 0, 0.5, 0, 0)", list!.Dump(), StringComparison.Ordinal);
+
+        // White space is not permitted around the parameters: the view specification is ignored
+        image = new PaintImage("https://example.com/a.svg#svgView(viewBox(100,0,100,100) ;transform(scale(2)))", 200, 200, bytes, "image/svg+xml");
+        list = SvgImage.Get(image, host)!.GetDisplayList(new PhysicalSize(100, 100));
+        Assert.Contains("transform matrix(0.5, 0, 0, 0.5, 0, 0)", list!.Dump(), StringComparison.Ordinal);
     }
 
     [Fact]

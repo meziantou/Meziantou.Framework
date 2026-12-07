@@ -148,8 +148,10 @@ internal sealed record SvgViewSpec(string? ViewBox, string? PreserveAspectRatio,
     }
 
     /// <summary>
-    /// Parses <c>svgView(...)</c>: parameters separated by semicolons (white space is allowed around them), each a name and a
-    /// value in parentheses; the specification can only be followed by a time segment (<c>&amp;t=...</c>). An invalid fragment is ignored.
+    /// Parses <c>svgView(...)</c>: parameters separated by semicolons, each a name and a value in parentheses; the
+    /// specification can only be followed by a time segment (<c>&amp;t=...</c>). An invalid fragment is ignored. White space is
+    /// not permitted around the parameters (https://w3c.github.io/svgwg/svg2-draft/linking.html#SVGFragmentIdentifiersDefinitions:
+    /// "Whitespace is not permitted anywhere else in an SVG fragment identifier, for example around the semicolons").
     /// </summary>
     private static SvgViewSpec? ParseViewSpecification(string value)
     {
@@ -159,7 +161,6 @@ internal sealed record SvgViewSpec(string? ViewBox, string? PreserveAspectRatio,
         SvgAffine? transform = null;
         while (true)
         {
-            SkipSpaces(value, ref position);
             if (position < value.Length && value[position] == ')')
             {
                 position++;
@@ -223,7 +224,6 @@ internal sealed record SvgViewSpec(string? ViewBox, string? PreserveAspectRatio,
                     return null;
             }
 
-            SkipSpaces(value, ref position);
             if (position < value.Length && value[position] == ';')
             {
                 position++;
@@ -239,13 +239,5 @@ internal sealed record SvgViewSpec(string? ViewBox, string? PreserveAspectRatio,
             return null;
 
         return viewBox is null && preserveAspectRatio is null && transform is null ? null : new SvgViewSpec(viewBox, preserveAspectRatio, transform);
-
-        static void SkipSpaces(string text, ref int index)
-        {
-            while (index < text.Length && text[index] == ' ')
-            {
-                index++;
-            }
-        }
     }
 }

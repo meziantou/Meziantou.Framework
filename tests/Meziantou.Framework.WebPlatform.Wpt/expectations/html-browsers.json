@@ -975,17 +975,10 @@
     "total": 1
   },
   "html/browsers/browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-parent.tentative.html": {
-    "total": 3,
-    "failures": {
-      "Scrolling to the fragment of an SVG document in an <embed> does not scroll the parent document": "FAIL",
-      "Scrolling to the fragment of an SVG document in an <object> does not scroll the parent document": "FAIL"
-    }
+    "total": 3
   },
   "html/browsers/browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-svg-document.tentative.html": {
-    "total": 1,
-    "failures": {
-      "Scrolling to the fragment of an SVG document in an <iframe> does not scroll the SVG document": "FAIL"
-    }
+    "total": 1
   },
   "html/browsers/browsing-the-web/scroll-to-fragid/focus-changes-after-scroll-to-fragment.html": {
     "total": 1
@@ -1000,10 +993,7 @@
     "total": 4
   },
   "html/browsers/browsing-the-web/scroll-to-fragid/html-fragment-in-svg-foreign-object-scrolls-ancestors.html": {
-    "total": 1,
-    "failures": {
-      "Scrolling to the fragment of an HTML document in a foreignObject of an SVG document in an <iframe> scrolls every ancestor document": "FAIL"
-    }
+    "total": 1
   },
   "html/browsers/browsing-the-web/scroll-to-fragid/replacement-enabled.html": {
     "total": 1

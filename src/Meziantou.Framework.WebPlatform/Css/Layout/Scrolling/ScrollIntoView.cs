@@ -175,7 +175,7 @@ internal static class ScrollIntoView
                 // scroll, https://drafts.csswg.org/css-scroll-snap-1/#choosing), as in the browsers (WPT nested-scrollIntoView-snaps.html,
                 // focus-element-no-snap.html)
                 // (the nearest scroll container of the target snaps to one of the snap positions of the target, when it has some)
-                var strategy = SnapSelectionStrategy.ForEndPosition(state.Clamp(RoundRoundingErrors(current + delta)), scrolledX: true, scrolledY: true);
+                var strategy = SnapSelectionStrategy.ForEndPosition(state.Clamp(RoundToDevicePixels(document, current + delta)), scrolledX: true, scrolledY: true);
                 var position = isNearestScrollContainer ? engine.GetSnapPosition(state, strategy, target) : engine.GetSnapPosition(state, strategy);
                 isNearestScrollContainer = false;
                 if (position != current || state.SmoothScroll is not null)
@@ -225,9 +225,11 @@ internal static class ScrollIntoView
                 return WhenAll(promises);
 
             // The viewport of the document is the content box of the frame, or the rectangle given by object-fit for an SVG
-            // document (the target rectangle is in the coordinates of the document after the scrolls: the scroll position of the
-            // viewport before them gives its position in the viewport)
-            var contentBox = LayoutEngine.GetNestedViewportRect(frameFragments[0]).Translate(frameFragments[0].GetOffsetInRoot());
+            // document, mapped through the transforms of the frame and of its ancestors (e.g. a frame in a foreignObject: WPT
+            // html/browsers/browsing-the-web/scroll-to-fragid/html-fragment-in-svg-foreign-object-scrolls-ancestors.html). The
+            // target rectangle is in the coordinates of the document after the scrolls: the scroll position of the viewport before
+            // them gives its position in the viewport.
+            var contentBox = LayoutEngine.MapToRoot(frameFragments[0], LayoutEngine.GetNestedViewportRect(frameFragments[0])).Bounds;
             rect = rect.Translate(contentBox.Offset - viewportOffset);
             borderRect = borderRect.Translate(contentBox.Offset - viewportOffset);
             engine = parentEngine;
@@ -284,6 +286,24 @@ internal static class ScrollIntoView
     /// scrolling boxes accumulate them, e.g. 980.0000000000001: WPT scroll-margin-overflow-ancestor.html).
     /// </summary>
     internal static PhysicalOffset RoundRoundingErrors(PhysicalOffset position) => new(Math.Round(position.X, 6, MidpointRounding.AwayFromZero), Math.Round(position.Y, 6, MidpointRounding.AwayFromZero));
+
+    /// <summary>
+    /// Rounds the scroll position of a scroll into view to the device pixels: as in the browsers (the integer scroll offsets
+    /// of Blink, the device pixel snapping of Gecko), a target at a fractional position is aligned with the nearest pixel, so
+    /// the scroll position equals the rounded <c>offsetTop</c> of the target (WPT
+    /// html/browsers/browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-parent.tentative.html).
+    /// </summary>
+    internal static PhysicalOffset RoundToDevicePixels(Document document, PhysicalOffset position)
+    {
+        var ratio = document.GetStyleEngine().Environment.DevicePixelRatio;
+        if (ratio <= 0 || !double.IsFinite(ratio))
+        {
+            ratio = 1;
+        }
+
+        position = RoundRoundingErrors(position);
+        return new(Math.Round(position.X * ratio, MidpointRounding.AwayFromZero) / ratio, Math.Round(position.Y * ratio, MidpointRounding.AwayFromZero) / ratio);
+    }
 
     /// <summary>Returns the scrollport reduced by <c>scroll-padding</c> (https://drafts.csswg.org/css-scroll-snap-1/#scroll-padding: <c>auto</c> is 0, the percentages refer to the scrollport).</summary>
     internal static PhysicalRect ApplyScrollPadding(PhysicalRect scrollport, Sides<LengthPercentageAuto> padding)

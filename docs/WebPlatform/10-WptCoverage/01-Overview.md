@@ -50,18 +50,18 @@ The features of `REQUIRES`:
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 28,493 | 30,265 | 78 | 94% |
-| [Tentative](#tentative-tests) | 1,787 | 3,084 | 172 | 61% |
+| [Tentative](#tentative-tests) | 1,789 | 3,084 | 172 | 61% |
 | [Reftests](#reftests) | 28,971 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,407** | **65,315** | **322** | **94%** |
+| **All** | **61,409** | **65,315** | **322** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 105
-- **TEST BUG**: 1,157
-- **NOT IMPLEMENTED**: 2,458
+- **TEST BUG**: 1,158
+- **NOT IMPLEMENTED**: 2,455
 - **REQUIRES**: 170
   - `layout`: 10
   - `media`: 16
@@ -184,7 +184,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/css-writing-modes`](css/css-writing-modes.md) | 83 | 86 | 0 | 97% |
 | [`css/CSS2`](css/CSS2.md) | 74 | 74 | 0 | 100% |
 | [`css/cssom`](css/cssom.md) | 262 | 265 | 0 | 99% |
-| [`css/cssom-view`](css/cssom-view.md) | 220 | 234 | 0 | 94% |
+| [`css/cssom-view`](css/cssom-view.md) | 219 | 234 | 0 | 94% |
 | [`css/fetching`](css/fetching.md) | 1 | 1 | 0 | 100% |
 | [`css/fill-stroke`](css/fill-stroke.md) | 5 | 8 | 0 | 63% |
 | [`css/filter-effects`](css/filter-effects.md) | 38 | 38 | 0 | 100% |
@@ -237,7 +237,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`hr-time`](hr-time.md) | 15 | 17 | 0 | 88% |
 | [`html-aam`](html-aam.md) | 24 | 27 | 0 | 89% |
 | [`html-media-capture`](html-media-capture.md) | 2 | 2 | 0 | 100% |
-| [`html/browsers`](html/browsers.md) | 720 | 765 | 0 | 94% |
+| [`html/browsers`](html/browsers.md) | 721 | 765 | 0 | 94% |
 | [`html/canvas`](html/canvas.md) | 3,161 | 3,182 | 0 | 99% |
 | [`html/cross-origin-embedder-policy`](html/cross-origin-embedder-policy.md) | 69 | 75 | 0 | 92% |
 | [`html/cross-origin-opener-policy`](html/cross-origin-opener-policy.md) | 115 | 115 | 0 | 100% |
@@ -500,7 +500,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`hsts`](hsts.md#tentative-tests) | 1 | 1 | 0 | 100% |
 | [`html-aam`](html-aam.md#tentative-tests) | 8 | 9 | 0 | 89% |
 | [`html/anonymous-iframe`](html/anonymous-iframe.md#tentative-tests) | 17 | 18 | 0 | 94% |
-| [`html/browsers`](html/browsers.md#tentative-tests) | 11 | 17 | 0 | 65% |
+| [`html/browsers`](html/browsers.md#tentative-tests) | 13 | 17 | 0 | 76% |
 | [`html/canvas`](html/canvas.md#tentative-tests) | 211 | 303 | 0 | 70% |
 | [`html/capability-delegation`](html/capability-delegation.md#tentative-tests) | 1 | 7 | 0 | 14% |
 | [`html/cross-origin-embedder-policy`](html/cross-origin-embedder-policy.md#tentative-tests) | 0 | 3 | 0 | 0% |
@@ -587,7 +587,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 3 | 8 | 0 | 38% |
 | [`xhr`](xhr.md#tentative-tests) | 2 | 2 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 2 | 2 | 0 | 100% |
-| **Total (166 sections)** | **1,787** | **3,084** | **172** | **61%** |
+| **Total (166 sections)** | **1,789** | **3,084** | **172** | **61%** |
 
 ## Reftests
 

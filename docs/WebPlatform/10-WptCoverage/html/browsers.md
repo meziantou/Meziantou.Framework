@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of html/browsers, and why th
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 720 | 765 | 0 | 94% |
-| [Tentative](#tentative-tests) | 11 | 17 | 0 | 65% |
+| [Stable](#stable-tests) | 721 | 765 | 0 | 94% |
+| [Tentative](#tentative-tests) | 13 | 17 | 0 | 76% |
 | [Reftests](#reftests) | 4 | 4 | 0 | 100% |
 | [Crash tests](#crash-tests) | 5 | 5 | 0 | 100% |
-| **All** | **740** | **791** | **0** | **94%** |
+| **All** | **743** | **791** | **0** | **94%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 4
 - **TEST BUG**: 32
-- **NOT IMPLEMENTED**: 12
+- **NOT IMPLEMENTED**: 9
 - **TEST RUNNER**: 2
 - **OUT OF SCOPE**: 1
 
@@ -323,7 +323,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`browsing-the-web/scroll-to-fragid/forward-triggers-hashchange.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/forward-triggers-hashchange.html) | Pass | 1 / 1 |  |  |
 | [`browsing-the-web/scroll-to-fragid/fragment-and-encoding-2.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/fragment-and-encoding-2.html) | Pass | 3 / 3 |  |  |
 | [`browsing-the-web/scroll-to-fragid/fragment-and-encoding.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/fragment-and-encoding.html) | Pass | 4 / 4 |  |  |
-| [`browsing-the-web/scroll-to-fragid/html-fragment-in-svg-foreign-object-scrolls-ancestors.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/html-fragment-in-svg-foreign-object-scrolls-ancestors.html) | Fail | 0 / 1 | NOT IMPLEMENTED | scrolling to the fragment of an HTML document in an `iframe` of a `foreignObject` scrolls the HTML document, but not the SVG document that contains the `foreignObject`: the test times out waiting for the SVG document to scroll to it |
+| [`browsing-the-web/scroll-to-fragid/html-fragment-in-svg-foreign-object-scrolls-ancestors.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/html-fragment-in-svg-foreign-object-scrolls-ancestors.html) | Pass | 1 / 1 |  |  |
 | [`browsing-the-web/scroll-to-fragid/replacement-enabled.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/replacement-enabled.html) | Pass | 1 / 1 |  |  |
 | [`browsing-the-web/scroll-to-fragid/scroll-frag-non-utf8-encoded-document.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/scroll-frag-non-utf8-encoded-document.html) | Pass | 1 / 1 |  |  |
 | [`browsing-the-web/scroll-to-fragid/scroll-frag-percent-encoded.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/scroll-frag-percent-encoded.html) | Pass | 1 / 1 |  |  |
@@ -805,8 +805,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`browsing-the-web/history-traversal/iframe-history-restore-on-container-traversal.tentative.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/iframe-history-restore-on-container-traversal.tentative.html) | Pass | 2 / 2 |  |  |
 | [`browsing-the-web/navigating-across-documents/javascript-url-abort/javascript-url-abort-return-value-string.tentative.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/navigating-across-documents/javascript-url-abort/javascript-url-abort-return-value-string.tentative.html) | Pass | 1 / 1 |  |  |
 | [`browsing-the-web/navigating-across-documents/javascript-url-abort/javascript-url-abort-return-value-undefined.tentative.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/navigating-across-documents/javascript-url-abort/javascript-url-abort-return-value-undefined.tentative.html) | Pass | 1 / 1 |  |  |
-| [`browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-parent.tentative.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-parent.tentative.html) | Fail | 1 / 3 | NOT IMPLEMENTED | scrolling to the fragment of a document in an `object` or `embed` element does not scroll its parent document (it does for an `iframe`): the positive control of the subtests, an HTML document with a fragment, never scrolls the parent, so the `object` and `embed` subtests time out waiting for it (the `iframe` subtest passes) |
-| [`browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-svg-document.tentative.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-svg-document.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the tentative test expects an SVG document not to be scrolled to the element of its fragment: the SVG document of the `iframe` is scrolled to it (2500px) |
+| [`browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-parent.tentative.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-parent.tentative.html) | Pass | 3 / 3 |  |  |
+| [`browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-svg-document.tentative.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-svg-document.tentative.html) | Pass | 1 / 1 |  |  |
 | [`origin/api/file-scheme-origin.tentative.any.js`](https://wpt.fyi/results/html/browsers/origin/api/file-scheme-origin.tentative.any.js) | Pass | 2 / 2 |  |  |
 | [`origin/origin-keyed-agent-clusters/about-blank-popup-insecure-opener.tentative.sub.html`](https://wpt.fyi/results/html/browsers/origin/origin-keyed-agent-clusters/about-blank-popup-insecure-opener.tentative.sub.html) | Pass | 1 / 1 |  |  |
 | [`sandboxing/sandbox-disallow-scripts-via-unsandboxed-popup.tentative.html`](https://wpt.fyi/results/html/browsers/sandboxing/sandbox-disallow-scripts-via-unsandboxed-popup.tentative.html) | Pass | 1 / 1 |  |  |

@@ -257,6 +257,21 @@ public sealed class WebTransportTests : IDisposable
     }
 
     [Fact]
+    public void WebTransportError_StructuredCloneKeepsTheSourceAndTheErrorCode()
+    {
+        var context = CreateContext(new StubLoader());
+        var document = Load(context, """
+            <script>
+              const clone = structuredClone(new WebTransportError('boom', { source: 'session', streamErrorCode: 70000 }));
+              const empty = structuredClone(new WebTransportError());
+              document.title = [clone instanceof WebTransportError, clone.name, clone.message, clone.source, clone.streamErrorCode, empty.source, empty.streamErrorCode].join(':');
+            </script>
+            """);
+
+        Assert.Equal("true:WebTransportError:boom:session:70000:stream:", document.Title);
+    }
+
+    [Fact]
     public async Task WebTransport_HashesWithUnsupportedAlgorithmsOnlyNeverMatch()
     {
         // The list is not empty, so a certificate must match one of its hashes: the PKI is not used instead

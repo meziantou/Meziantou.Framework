@@ -49,4 +49,9 @@ public class SyntaxErrorException : YamlException
         : base(message, inner)
     {
     }
+
+    internal SyntaxErrorException(string? sourceName, string message, Exception? innerException)
+        : base(sourceName, message, innerException)
+    {
+    }
 }

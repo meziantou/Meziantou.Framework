@@ -1464,8 +1464,14 @@ contents of a replaced element or a form control, and it is not a never-rendered
   scrollbars). `focus()` scrolls the element into view (`preventScroll`; as in Blink, each axis is scrolled only when needed:
   not when the element is entirely visible in it, to the nearest edge when it is partially visible, centered when it is
   hidden), the fragment navigations scroll the target into view (the target of a same-origin frame also scrolls its parent
-  document to the frame: the frame document is laid out by the next rendering update), and the history traversals restore
-  the scroll position of the viewport (`history.scrollRestoration`).
+  document to the frame: the frame document is laid out by the next rendering update; a frame in a `foreignObject` scrolls
+  the SVG document to it), and the history traversals restore the scroll position of the viewport
+  (`history.scrollRestoration`). A reload, or a traversal that loads the document again, does not scroll to the fragment once
+  the document is parsed: as in the browsers, the viewport is restored to the scroll position the document had before
+  (`auto`), or stays at the top (`manual`); `:target` still matches the target. As in the browsers, the fragment of an SVG
+  document does not scroll it (it selects a view of the document; `:target` still matches the element). The scroll positions
+  of `scrollIntoView()`, of the focus and of the fragment navigations are rounded to the device pixels, so they equal the
+  rounded `offsetTop` of a target at a fractional position.
 - The scroll snap containers (`scroll-snap-type`, see [Scroll snapping](layout.md#scroll-snapping-csslayoutscrollingsnapcontainercs-snapselectionstrategycs-layoutenginescrollsnapcs))
   snap the programmatic scrolls: `scrollTo()`, `scroll()`, `scrollLeft`/`scrollTop` and `scrollIntoView()` (with the focus and
   the fragment navigations) to the closest snap position, `scrollBy()` to the snap position ahead in its direction

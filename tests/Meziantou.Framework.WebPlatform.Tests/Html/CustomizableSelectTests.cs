@@ -334,6 +334,28 @@ public sealed class CustomizableSelectTests : IDisposable
     }
 
     [Fact]
+    public void SelectedContentInTemplateWhoseCloneContainsAButton_IsSplitByTheParsingOfItsSerialization()
+    {
+        // The children parsed steps of a multiple select clone its options in the contents of a template too (they are not
+        // connected), so the start tag of the cloned button closes the button that contains the selectedcontent when the
+        // serialization is parsed: each round trip adds a button to the select
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><template><select multiple><button><selectedcontent></selectedcontent></button><option><button></button></option></select></template>");
+        var content = ((HtmlTemplateElement)document.QuerySelector("template")!).Content;
+        Assert.Equal("<option><button></button></option>", content.QuerySelector("selectedcontent")!.InnerHtml);
+
+        var html = document.ToHtml();
+        for (var i = 1; i <= 4; i++)
+        {
+            document = HtmlDocumentParser.ParseDocument(html);
+            content = ((HtmlTemplateElement)document.QuerySelector("template")!).Content;
+            Assert.Equal(1u, content.QuerySelectorAll("select > option").Length);
+            Assert.Equal((uint)(i + 1), content.QuerySelectorAll("select > button").Length);
+            Assert.Equal("<option><button></button></option>", content.QuerySelector("selectedcontent")!.InnerHtml);
+            html = document.ToHtml();
+        }
+    }
+
+    [Fact]
     public void ListBoxWithBaseAppearance_TogglesTheOptions()
     {
         var document = Load("<button id=before>b</button><select multiple>" + Options + "</select><select size=3 id=single>" + Options.Replace("id=", "class=", StringComparison.Ordinal) + "</select>", "<style>body { margin: 0 } select { appearance: base-select }</style>");

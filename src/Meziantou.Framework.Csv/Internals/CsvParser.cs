@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using System.Text.Unicode;
 
 namespace Meziantou.Framework.Csv.Internals;
@@ -27,6 +28,9 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
 {
     private const int MaxBatchRows = 128;
     private const int MaxDetectionLength = 64 * 1024;
+
+    // The number of values that CsvSimd.StorePositions can write after the positions
+    private const int StorePositionsMargin = 64;
 
     private static readonly ConcurrentDictionary<int, SearchValues<T>> SpecialValuesCache = new();
     private static readonly T Cr = T.CreateTruncating('\r');
@@ -150,6 +154,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         _columnNameComparer = options.ColumnNameComparer;
         _stringPool = options.PoolStrings ? new CsvStringPool() : null;
         FormatProvider = options.FormatProvider ?? CultureInfo.InvariantCulture;
+        IsInvariantFormat = InvariantNumbers.IsInvariant(FormatProvider);
 
         _detectSeparator = options.Separator is null;
         if (_detectSeparator)
@@ -226,6 +231,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         _columnNameComparer = owner._columnNameComparer;
         _stringPool = owner._stringPool is null ? null : new CsvStringPool(); // A pool is not thread-safe
         FormatProvider = owner.FormatProvider;
+        IsInvariantFormat = owner.IsInvariantFormat;
         _header = owner._header;
         SetSeparator(owner.Separator);
     }
@@ -266,6 +272,9 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     private char FallbackSeparator => _hasQuote && ToChar(_quote) is CsvReaderOptions.DefaultSeparator ? ';' : CsvReaderOptions.DefaultSeparator;
 
     public IFormatProvider FormatProvider { get; }
+
+    // FormatProvider is the invariant culture: the numbers can be parsed by the faster parsers
+    public bool IsInvariantFormat { get; }
 
     public CsvHeader? Header => _header;
 
@@ -785,12 +794,151 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         {
             if (_scanState is ScanState.Start)
             {
+                if (CsvSimd.IsStorePositionsSupported && _vectorSize == 64 && !_trimOuter)
+                {
+                    ScanPlainRecords(data);
+                }
+
                 ScanRecords(data);
             }
 
             if (!ScanAny(data, returnAfterRecord: true))
                 return;
         }
+    }
+
+    /// <summary>Scans the records from the start of a record while they have no quote, with the compression of AVX-512 VBMI2.</summary>
+    /// <remarks>
+    /// <para>
+    /// The separators of a block are stored at once, from the comparison of the block. In the block of a line terminator, the
+    /// separators before it are stored, and the next record is read from its start, in a new block: no state goes from a record to the next one, and
+    /// the few locals of the loop stay in registers, unlike the ones of <see cref="ScanRecords"/>, which resolves the quotes of the blocks.
+    /// </para>
+    /// <para>
+    /// It stops at the start of a record: when the batch is full, at a comment, at a quote, near the end of the data, or when the record is too long.
+    /// <see cref="ScanRecords"/> then continues from there.
+    /// </para>
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ScanPlainRecords(ReadOnlySpan<T> data)
+    {
+        const int BlockSize = 64;
+        var end = data.Length;
+        ref var dataRef = ref unsafe(MemoryMarshal.GetReference(data));
+        var columnEnds = _columnEnds;
+        var columnTotal = _columnTotal;
+        var rowStart = _scanRowStart;
+        var separator = Vector512.Create(_separatorByte);
+        var quote = Vector512.Create(_quoteByte);
+        var quoteFilter = _quoteFilter;
+        int columnStart;
+        while (_batchCount != MaxBatchRows && rowStart < end && !(_hasComment && unsafe(Unsafe.Add(ref dataRef, rowStart)) == _comment))
+        {
+            // Each block adds at most 64 positions, and CsvSimd.StorePositions writes them by 16, then the end of the record and the start of the next one
+            if (columnEnds.Length - columnTotal < (2 * BlockSize) + 2)
+            {
+                columnEnds = Grow(columnEnds, columnTotal + (2 * BlockSize) + 2);
+            }
+
+            columnStart = columnTotal;
+            unsafe { Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(columnEnds), columnTotal++) = -1; }
+            var isAscii = typeof(T) == typeof(byte);
+            var blockStart = rowStart;
+            int index;
+            while (true)
+            {
+                if (end - blockStart < BlockSize)
+                    goto Restart;
+
+                if (columnEnds.Length - columnTotal < (2 * BlockSize) + 2)
+                {
+                    columnEnds = Grow(columnEnds, columnTotal + (2 * BlockSize) + 2);
+                }
+
+                var block = CsvSimd.LoadBlock512(ref unsafe(Unsafe.Add(ref dataRef, blockStart)));
+                if (typeof(T) == typeof(byte))
+                {
+                    isAscii &= Vector512.LessThan(block, Vector512.Create((byte)0x80)) == Vector512<byte>.AllBitsSet;
+                }
+
+                var separators = Vector512.Equals(block, separator);
+                var lineTerminators = (Vector512.Equals(block, Vector512.Create((byte)'\n')) | Vector512.Equals(block, Vector512.Create((byte)'\r'))).ExtractMostSignificantBits();
+                var quotes = Vector512.Equals(block, quote).ExtractMostSignificantBits() & quoteFilter;
+                var offset = blockStart - rowStart;
+                if (lineTerminators == 0)
+                {
+                    if (quotes != 0)
+                        goto Restart;
+
+                    var count = BitOperations.PopCount(separators.ExtractMostSignificantBits());
+                    Debug.Assert(columnEnds.Length - columnTotal >= BlockSize);
+                    CsvSimd.StorePositions(ref unsafe(Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(columnEnds), columnTotal)), separators, count, offset);
+                    columnTotal += count;
+                    blockStart += BlockSize;
+                    continue;
+                }
+
+                var bit = BitOperations.TrailingZeroCount(lineTerminators);
+                var beforeLineTerminator = (1UL << bit) - 1;
+                if ((quotes & beforeLineTerminator) != 0)
+                    goto Restart;
+
+                var rowSeparators = separators.ExtractMostSignificantBits() & beforeLineTerminator;
+                if (rowSeparators != 0)
+                {
+                    var count = BitOperations.PopCount(rowSeparators);
+                    Debug.Assert(columnEnds.Length - columnTotal >= BlockSize);
+                    CsvSimd.StorePositions(ref unsafe(Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(columnEnds), columnTotal)), separators & Vector512.LessThan(Vector512<byte>.Indices, Vector512.Create((byte)bit)), count, offset);
+                    columnTotal += count;
+                }
+
+                index = blockStart + bit;
+                break;
+            }
+
+            // The general path knows whether a line feed follows a carriage return at the end of the buffer
+            var rowEnd = index + 1;
+            if (unsafe(Unsafe.Add(ref dataRef, index)) == Cr)
+            {
+                if (rowEnd == end)
+                    goto Restart;
+
+                if (unsafe(Unsafe.Add(ref dataRef, rowEnd)) == Lf)
+                {
+                    rowEnd++;
+                }
+            }
+
+            var length = index - rowStart;
+            if (_source is not null && length > _maxRowLength)
+                goto Restart;
+
+            if (length > 0 || columnTotal > columnStart + 1)
+            {
+                unsafe { Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(columnEnds), columnTotal++) = length; }
+            }
+
+            var columnCount = columnTotal - columnStart - 1;
+            if (!_skipEmptyLines || columnCount > 0)
+            {
+                _rows[_batchCount++] = new RowEntry(rowStart, length, columnStart, columnCount, _nextLineNumber, hasQuote: false, isAscii, firstComplexQuoteColumn: int.MaxValue);
+            }
+
+            _nextLineNumber++;
+            rowStart = rowEnd;
+        }
+
+        goto Save;
+
+    // The record is scanned again by ScanRecords
+    Restart:
+        columnTotal = columnStart;
+
+    Save:
+        _columnEnds = columnEnds;
+        _columnTotal = columnTotal;
+        _scanRowStart = rowStart;
+        _scanPosition = rowStart;
     }
 
     /// <summary>Scans the records from the start of a record while they are regular, with the masks of the blocks of the vector size.</summary>
@@ -841,6 +989,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         ulong pendingQuotes = 0;
         ulong pendingSpecials = 0;
         var pendingBase = -1;
+        var storePositions = CsvSimd.IsStorePositionsSupported && _vectorSize == 64;
         while (true)
         {
             if (events == 0)
@@ -853,10 +1002,11 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                 if (end - blockStart < vectorSize)
                     goto Restart;
 
-                // Each element of the block adds at most two column ends: a separator adds one, a line terminator ends a record and starts the next one
-                if (columnEnds.Length - columnTotal < 2 * vectorSize)
+                // Each element of the block adds at most two column ends: a separator adds one, a line terminator ends a record and starts the next one.
+                // CsvSimd.StorePositions writes up to 64 values after the last column end.
+                if (columnEnds.Length - columnTotal < (2 * vectorSize) + StorePositionsMargin)
                 {
-                    columnEnds = Grow(columnEnds, columnTotal + (2 * vectorSize));
+                    columnEnds = Grow(columnEnds, columnTotal + (2 * vectorSize) + StorePositionsMargin);
                 }
 
                 ulong blockSeparators;
@@ -930,6 +1080,24 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                 }
 
                 continue;
+            }
+
+            // The separators before the next other event are stored at once: most blocks of most data only have separators, and the others have a
+            // line terminator. The loop below then reads the other events without a mispredicted branch to tell them from the separators. A single
+            // separator, as in the blocks of long values, costs less in the loop.
+            if (storePositions)
+            {
+                var others = events & ~separators;
+                var leadingSeparators = events & (others - 1) & ~others;
+                if ((leadingSeparators & (leadingSeparators - 1)) != 0)
+                {
+                    Debug.Assert(columnEnds.Length - columnTotal >= 64);
+                    CsvSimd.StorePositions(ref unsafe(Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(columnEnds), columnTotal)), leadingSeparators, offset);
+                    columnTotal += BitOperations.PopCount(leadingSeparators);
+                    events ^= leadingSeparators;
+                    if (events == 0)
+                        continue;
+                }
             }
 
             var bit = BitOperations.TrailingZeroCount(events);
@@ -1585,6 +1753,17 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     }
 
     public void GetField(int index, out ReadOnlySpan<T> value, out ReadOnlySpan<T> raw, out bool isQuoted) => GetField(RowSpan, index, out value, out raw, out isQuoted);
+
+    // The text of a value of the current record, as it is in the data
+    public ReadOnlySpan<T> GetRawValue(int index)
+    {
+        if ((uint)index >= (uint)_columnCount)
+            ThrowColumnIndexOutOfRange(index);
+
+        var columnIndex = _rowColumnStart + index;
+        var start = _columnEnds[columnIndex] + 1;
+        return RowSpan.Slice(start, _columnEnds[columnIndex + 1] - start);
+    }
 
     // The records pass the span of the row they got once, which is cheaper than getting the span of the memory for each value
     public void GetField(ReadOnlySpan<T> row, int index, out ReadOnlySpan<T> value, out ReadOnlySpan<T> raw, out bool isQuoted)

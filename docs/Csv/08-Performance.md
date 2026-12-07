@@ -10,7 +10,10 @@ characters or bytes at a time with the separator, the quote and the line termina
 of the processor (AVX-512, AVX2, SSE or NEON; on Arm64, a block of 64 is four NEON vectors), and stores where each
 record starts and where each of its columns ends.
 Each character is compared once, and the separators are found from the result of the comparison without reading the
-data again. The quotes of a block are resolved at once too: the characters after an odd number of quotes are in a quoted
+data again. On a processor with AVX-512 VBMI2, the positions of the separators of a block that come before the next line
+terminator are stored with a few instructions, whatever their number, and the records without quotes go through a shorter
+loop: each record is read from its start in new blocks of 64, so no state is kept from one record to the next.
+The quotes of a block are resolved at once too: the characters after an odd number of quotes are in a quoted
 value, so its separators are skipped without reading them one by one. A comment line, and a record whose quotes do more
 than open a value, close it or escape a quote, that has a line break in a quoted value, or whose values are trimmed, go
 through a slower path that reads each quote and line break on its own; the next records go back to the faster one.
@@ -28,11 +31,14 @@ With [Strict](cref:Meziantou.Framework.Csv.CsvReaderOptions.Strict), an invalid 
   with the same strings, such as literals, is almost as fast as reading them by index, whatever the order. A new string for each value is
   compared with the names of the header again.
 - **Use the spans.** [Span](cref:Meziantou.Framework.Csv.CsvField.Span), [Parse](cref:Meziantou.Framework.Csv.CsvField.Parse) and [TryParse](cref:Meziantou.Framework.Csv.CsvField.TryParse) do not allocate. Call [ToString](cref:Meziantou.Framework.Csv.CsvField.ToString) only for the values you keep.
+  A field holds only its value, so the loops that read the values keep it in registers: [RawSpan](cref:Meziantou.Framework.Csv.CsvField.RawSpan)
+  is found again from the record each time it is read.
 - **Parse floating-point numbers with the invariant culture.** With the default [FormatProvider](cref:Meziantou.Framework.Csv.CsvReaderOptions.FormatProvider),
-  [Parse](cref:Meziantou.Framework.Csv.CsvField.Parse) and [TryParse](cref:Meziantou.Framework.Csv.CsvField.TryParse) read a `double`, a `float` or a `Half` with few digits, such as `-123.45` or `1.5e-3`,
-  through a faster path, with the same value. A `double` or a `float` with up to 19 digits, such as its round-trip format
-  (`0.30000000000000004`), also has a faster path when its exponent is from about -48 to 80: two to three times as fast as `double.Parse`
-  and `float.Parse`. The other values are left to the parsers of the BCL.
+  [Parse](cref:Meziantou.Framework.Csv.CsvField.Parse) and [TryParse](cref:Meziantou.Framework.Csv.CsvField.TryParse) read a `double` or a `float` with up to 15 digits and an exponent from -22 to 22, such as `-123.45`,
+  `1.5e-3` or the round-trip format of most floats (`0.33333334`), and a `Half` with few digits, through a faster path, with the same value:
+  about four times as fast as `double.Parse` and `float.Parse`. A `double` or a `float` with up to 19 digits, such as the round-trip format of
+  a double (`0.30000000000000004`), also has a faster path when its exponent is from about -48 to 80. The other values are left to the parsers
+  of the BCL.
 - **Read UTF-8 files with [Utf8CsvReader](cref:Meziantou.Framework.Csv.Utf8CsvReader).** It does not decode the data, and parses numbers from the bytes.
   The scan also notes the records whose bytes are all ASCII: [ToString](cref:Meziantou.Framework.Csv.Utf8CsvField.ToString), and the deserialization of UTF-8 data into
   `string` members with the default converter, widen their values into strings without checking them again.

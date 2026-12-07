@@ -303,6 +303,48 @@ public sealed class PopoverTests : IDisposable
     }
 
     [Fact]
+    public void Command_ScrollCommandsScrollTheTargetByAPage()
+    {
+        // The scroll commands (an open-ui proposal, as in Chromium) are ASCII case-insensitive and are not reflected by the
+        // command IDL attribute; a page is 87.5% of the scrollport (185px: the scrollbars take 15px), and the logical commands
+        // follow the writing mode
+        var document = Load("""
+            <div id=s style='width: 200px; height: 200px; overflow: auto'><div style='width: 1000px; height: 1000px'></div></div>
+            <div id=v style='width: 200px; height: 200px; overflow: auto; writing-mode: vertical-rl'><div style='width: 1000px; height: 1000px'></div></div>
+            <div id=h style='width: 200px; height: 200px; overflow: hidden'><div style='width: 1000px; height: 1000px'></div></div>
+            <button id=down commandfor=s command=PAGE-DOWN>x</button>
+            <button id=right commandfor=s command=page-right>x</button>
+            <button id=blockend commandfor=v command=page-block-end>x</button>
+            <button id=hidden commandfor=h command=page-down>x</button>
+            """);
+        var scroller = Get<HtmlElement>(document, "s");
+        var down = Get<HtmlButtonElement>(document, "down");
+        var commands = new List<string>();
+        scroller.AddEventListener("command", e => commands.Add(((CommandEvent)e).Command));
+
+        down.Click();
+        Assert.Equal(161.875, scroller.ScrollTop);
+        Assert.Equal(0, scroller.ScrollLeft);
+        Get<HtmlButtonElement>(document, "right").Click();
+        Assert.Equal(161.875, scroller.ScrollLeft);
+        Assert.Equal(["page-down", "page-right"], commands);
+        Assert.Equal("", down.Command);
+
+        // In vertical-rl, the block-end side is the left side
+        Get<HtmlButtonElement>(document, "blockend").Click();
+        Assert.Equal(-161.875, Get<HtmlElement>(document, "v").ScrollLeft);
+
+        // An axis that the user cannot scroll is not scrolled
+        Get<HtmlButtonElement>(document, "hidden").Click();
+        Assert.Equal(0, Get<HtmlElement>(document, "h").ScrollTop);
+
+        // A canceled command event does not scroll
+        scroller.AddEventListener("command", e => e.PreventDefault());
+        down.Click();
+        Assert.Equal(161.875, scroller.ScrollTop);
+    }
+
+    [Fact]
     public void Command_DialogCommands()
     {
         var document = Load("""

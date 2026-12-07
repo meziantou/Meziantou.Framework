@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -1747,6 +1748,9 @@ public static partial class CsvFuzzTargets
             "0", "-0", "+0", "0.0", "-0.000", "1", "-1", "+1.5", "1.50", "-123.45", "0.1", "0.3", "3.14159", "1.", ".5", "-.5", "1e3", "1E3", "1e+3",
             "1.5e-3", "1.e3", ".5e1", "1e0000", "1e22", "1e23", "1e-22", "1e-23", "9007199254740992", "9007199254740993", "16777216", "16777217", "2048",
             "2049", "65504", "65520", "100000", "0.00001", "1234567890123456789", "12345678901234567890", "0.0000000000000000001", "12345.678901234567",
+            "0.52454376", "0.1234567", "0.123456789", "-0.0018553734", "12345678.12345678", "123456789.123456789", "1.234567890123456789",
+            "1.2345678901234567890", "0.12345678e-5", "0.1234567\u0130", "12.12345\u0130", "0.1234567\u0663", "16777217.000000001", "16777216.999999999",
+            "33554435",
             "1.7976931348623157E+308", "4.9406564584124654E-324", "1e400", "NaN", "-Infinity", "1,000", " 1", "1 ", "1e", "1e+", "e3", ".", "-", "--1",
             "1.2.3", "0x10", "",
         ];
@@ -1880,11 +1884,49 @@ public static partial class CsvFuzzTargets
                 FuzzAssert.True(reader.LineNumber > previousLine, "The line numbers of the records do not increase");
                 previousLine = reader.LineNumber;
                 var record = reader.Current;
+                CheckFields(record, reader.Separator);
                 records.Add(DescribeRecord(record.ToStringArray(), reader.Header));
             }
 
             return string.Join("\n", records);
         }
+    }
+
+    // The raw values of a record are its text, split at the separators outside the quoted values
+    private static void CheckFields(CsvRecord record, char separator)
+    {
+        var raw = new StringBuilder();
+        for (var i = 0; i < record.ColumnCount; i++)
+        {
+            var field = record[i];
+            FuzzAssert.Equal(i, field.ColumnIndex, "The column index of a field is not its index in the record");
+            if (i > 0)
+            {
+                raw.Append(separator);
+            }
+
+            raw.Append(field.RawSpan);
+        }
+
+        FuzzAssert.Equal(record.RawSpan.ToString(), raw.ToString(), "The raw values of a record are not its text");
+    }
+
+    private static void CheckFields(Utf8CsvRecord record, char separator)
+    {
+        var raw = new List<byte>();
+        for (var i = 0; i < record.ColumnCount; i++)
+        {
+            var field = record[i];
+            FuzzAssert.Equal(i, field.ColumnIndex, "The column index of a field is not its index in the record");
+            if (i > 0)
+            {
+                raw.Add((byte)separator);
+            }
+
+            raw.AddRange(field.RawUtf8Span);
+        }
+
+        FuzzAssert.True(record.RawUtf8Span.SequenceEqual(CollectionsMarshal.AsSpan(raw)), "The raw values of a record are not its bytes");
     }
 
     private static string ReadUtf8(Utf8CsvReader reader, bool async = false)
@@ -1894,6 +1936,7 @@ public static partial class CsvFuzzTargets
             var records = new List<string>();
             while (async ? reader.ReadAsync().AsTask().GetAwaiter().GetResult() : reader.Read())
             {
+                CheckFields(reader.Current, reader.Separator);
                 records.Add(DescribeRecord(reader.Current.ToStringArray(), reader.Header));
             }
 

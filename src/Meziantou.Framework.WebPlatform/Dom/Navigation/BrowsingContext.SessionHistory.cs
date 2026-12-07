@@ -265,6 +265,23 @@ public sealed partial class BrowsingContext
         }
     }
 
+    /// <summary>
+    /// The scroll position of a document that a reload or a traversal loads again, once it is parsed: as in the browsers, the
+    /// document does not scroll to its fragment (its <c>:target</c> and its text directives are still updated). In the "auto"
+    /// scroll restoration mode, it is scrolled to the position saved in its entry; in the "manual" mode, it stays at the top.
+    /// </summary>
+    internal void RestoreLoadedDocumentScrollPosition(Document document, SessionHistoryEntry entry)
+    {
+        document.UpdateTargetFragment();
+        _ = document.InvokePendingTextDirectives();
+        document.IsTargetTextIndicated = false;
+        if (entry.ScrollPositionData is { } position && position != Css.Layout.PhysicalOffset.Zero)
+        {
+            _ = document.GetLayoutEngine();
+            RestorePersistedState(entry);
+        }
+    }
+
     /// <summary>https://html.spec.whatwg.org/multipage/browsing-the-web.html#restore-scroll-position-data: scrolls the viewport to the saved position of the entry.</summary>
     internal void RestoreScrollPositionData(SessionHistoryEntry entry)
     {

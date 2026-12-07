@@ -669,13 +669,13 @@ share a reason and a test can override it. The value is an array of causes, so a
 ```json
 "css/css-foo/bar.html": [
   { "kind": "NOT IMPLEMENTED", "description": "the `foo` property" },
-  { "kind": "REQUIRES", "features": ["layout", "user-input"], "description": "scrolling with wheel actions" }
+  { "kind": "REQUIRES", "features": ["user-input"], "description": "scrolling with wheel actions" }
 ]
 ```
 
 The kinds are `BUG`, `TEST BUG` (the test is wrong and fails in every browser), `JS ENGINE` (a limitation of the
 JavaScript engine, Meziantou.Framework.JavaScriptEngine, or of its integration with the library), `NOT IMPLEMENTED`, `REQUIRES` (the feature or the test needs other features that are not implemented: `features`
-lists them, e.g. `layout`, `rendering`, `workers`, `user-input`, `hardware`, `media`), `TEST RUNNER` (a limitation of the
+lists them, e.g. `animations`, `workers`, `user-input`, `hardware`, `media`), `TEST RUNNER` (a limitation of the
 runner or of the emulated WPT server), `OUT OF SCOPE` (e.g. the `ecmascript/*` and `js/*` tests of the JavaScript engine,
 which test262 covers in `tests/Meziantou.Framework.JavaScriptEngine.Test262`), `FLAKY` and `PERFORMANCE`
 (too slow to be run by every build). The coverage pages show them in the **Kind** and **Description** columns, and

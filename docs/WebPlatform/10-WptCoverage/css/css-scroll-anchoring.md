@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-scroll-anchoring,
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 69 | 70 | 0 | 99% |
+| [Stable](#stable-tests) | 70 | 70 | 0 | 100% |
 | [Tentative](#tentative-tests) | 6 | 7 | 0 | 86% |
 | [Reftests](#reftests) | 4 | 4 | 0 | 100% |
 | [Crash tests](#crash-tests) | 5 | 5 | 0 | 100% |
-| **All** | **84** | **86** | **0** | **98%** |
+| **All** | **85** | **86** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 2
+- **NOT IMPLEMENTED**: 1
 
 ## Stable tests
 
@@ -61,7 +61,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`fragment-scrolling-anchors.html`](https://wpt.fyi/results/css/css-scroll-anchoring/fragment-scrolling-anchors.html) | Pass | 1 / 1 |  |  |
 | [`heuristic-with-offset-update-from-scroll-event-listener.html`](https://wpt.fyi/results/css/css-scroll-anchoring/heuristic-with-offset-update-from-scroll-event-listener.html) | Pass | 1 / 1 |  |  |
 | [`heuristic-with-offset-update.html`](https://wpt.fyi/results/css/css-scroll-anchoring/heuristic-with-offset-update.html) | Pass | 1 / 1 |  |  |
-| [`history-restore-anchors.html`](https://wpt.fyi/results/css/css-scroll-anchoring/history-restore-anchors.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the scroll position of the viewport is not restored when a document is reloaded (the scroll restoration applies to the traversals to the same document) |
+| [`history-restore-anchors.html`](https://wpt.fyi/results/css/css-scroll-anchoring/history-restore-anchors.html) | Pass | 1 / 1 |  |  |
 | [`image-001.html`](https://wpt.fyi/results/css/css-scroll-anchoring/image-001.html) | Pass | 1 / 1 |  |  |
 | [`inheritance.html`](https://wpt.fyi/results/css/css-scroll-anchoring/inheritance.html) | Pass | 2 / 2 |  |  |
 | [`inline-block-002.html`](https://wpt.fyi/results/css/css-scroll-anchoring/inline-block-002.html) | Pass | 1 / 1 |  |  |

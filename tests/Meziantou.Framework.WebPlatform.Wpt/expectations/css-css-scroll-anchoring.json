@@ -136,10 +136,7 @@
     "total": 1
   },
   "css/css-scroll-anchoring/history-restore-anchors.html": {
-    "total": 1,
-    "failures": {
-      "Verify scroll anchoring interaction with history restoration": "FAIL"
-    }
+    "total": 1
   },
   "css/css-scroll-anchoring/ignore-adjustments-while-scrolling-to-anchor.tentative.html": {
     "total": 1

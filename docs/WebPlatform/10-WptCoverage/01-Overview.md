@@ -49,11 +49,11 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,495 | 30,265 | 78 | 94% |
+| [Stable](#stable-tests) | 28,496 | 30,265 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,787 | 3,084 | 172 | 61% |
 | [Reftests](#reftests) | 28,971 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,409** | **65,315** | **322** | **94%** |
+| **All** | **61,410** | **65,315** | **322** | **94%** |
 
 ## Failure reasons
 
@@ -61,7 +61,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 105
 - **TEST BUG**: 1,157
-- **NOT IMPLEMENTED**: 2,456
+- **NOT IMPLEMENTED**: 2,455
 - **REQUIRES**: 170
   - `layout`: 10
   - `media`: 16
@@ -161,7 +161,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/css-pseudo`](css/css-pseudo.md) | 46 | 52 | 0 | 88% |
 | [`css/css-rhythm`](css/css-rhythm.md) | 16 | 17 | 0 | 94% |
 | [`css/css-ruby`](css/css-ruby.md) | 21 | 22 | 0 | 95% |
-| [`css/css-scroll-anchoring`](css/css-scroll-anchoring.md) | 69 | 70 | 0 | 99% |
+| [`css/css-scroll-anchoring`](css/css-scroll-anchoring.md) | 70 | 70 | 0 | 100% |
 | [`css/css-scroll-snap`](css/css-scroll-snap.md) | 156 | 159 | 0 | 98% |
 | [`css/css-scrollbars`](css/css-scrollbars.md) | 25 | 25 | 0 | 100% |
 | [`css/css-shadow`](css/css-shadow.md) | 88 | 88 | 0 | 100% |
@@ -415,7 +415,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (341 sections)** | **28,495** | **30,265** | **78** | **94%** |
+| **Total (341 sections)** | **28,496** | **30,265** | **78** | **94%** |
 
 ## Tentative tests
 

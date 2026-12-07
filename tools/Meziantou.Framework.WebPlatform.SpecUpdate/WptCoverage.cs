@@ -284,7 +284,6 @@ internal static partial class WptCoverage
     [
         ("animations", "CSS animations and transitions, Web Animations"),
         ("hardware", "devices and OS integration: sensors, cameras, screens, Bluetooth, USB"),
-        ("layout", "a layout engine: boxes, scrolling, hit testing"),
         ("media", "audio and video playback, media decoders and encoders"),
         ("service-workers", "service workers"),
         ("user-input", "user input: pointer, keyboard and wheel actions, user activation"),

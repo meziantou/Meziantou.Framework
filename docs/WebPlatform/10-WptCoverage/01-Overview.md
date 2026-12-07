@@ -37,7 +37,6 @@ The features of `REQUIRES`:
 
 - `animations`: CSS animations and transitions, Web Animations.
 - `hardware`: devices and OS integration: sensors, cameras, screens, Bluetooth, USB.
-- `layout`: a layout engine: boxes, scrolling, hit testing.
 - `media`: audio and video playback, media decoders and encoders.
 - `service-workers`: service workers.
 - `user-input`: user input: pointer, keyboard and wheel actions, user activation.
@@ -49,21 +48,20 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,495 | 30,266 | 78 | 94% |
-| [Tentative](#tentative-tests) | 1,789 | 3,084 | 172 | 61% |
+| [Stable](#stable-tests) | 28,496 | 30,266 | 78 | 94% |
+| [Tentative](#tentative-tests) | 1,793 | 3,084 | 172 | 62% |
 | [Reftests](#reftests) | 28,971 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,411** | **65,316** | **322** | **94%** |
+| **All** | **61,416** | **65,316** | **322** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 105
-- **TEST BUG**: 1,160
-- **NOT IMPLEMENTED**: 2,453
-- **REQUIRES**: 170
-  - `layout`: 10
+- **TEST BUG**: 1,161
+- **NOT IMPLEMENTED**: 2,452
+- **REQUIRES**: 160
   - `media`: 16
   - `user-input`: 144
 - **TEST RUNNER**: 86
@@ -244,7 +242,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`html/dom`](html/dom.md) | 215 | 218 | 0 | 99% |
 | [`html/editing`](html/editing.md) | 133 | 139 | 0 | 96% |
 | [`html/infrastructure`](html/infrastructure.md) | 68 | 69 | 0 | 99% |
-| [`html/interaction`](html/interaction.md) | 57 | 59 | 0 | 97% |
+| [`html/interaction`](html/interaction.md) | 58 | 59 | 0 | 98% |
 | [`html/links`](html/links.md) | 6 | 6 | 0 | 100% |
 | [`html/meta`](html/meta.md) | 1 | 1 | 0 | 100% |
 | [`html/obsolete`](html/obsolete.md) | 15 | 15 | 0 | 100% |
@@ -416,7 +414,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (342 sections)** | **28,495** | **30,266** | **78** | **94%** |
+| **Total (342 sections)** | **28,496** | **30,266** | **78** | **94%** |
 
 ## Tentative tests
 
@@ -470,7 +468,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/css-transforms`](css/css-transforms.md#tentative-tests) | 1 | 3 | 0 | 33% |
 | [`css/css-transitions`](css/css-transitions.md#tentative-tests) | 19 | 20 | 0 | 95% |
 | [`css/css-typed-om`](css/css-typed-om.md#tentative-tests) | 41 | 44 | 0 | 93% |
-| [`css/css-ui`](css/css-ui.md#tentative-tests) | 12 | 16 | 0 | 75% |
+| [`css/css-ui`](css/css-ui.md#tentative-tests) | 15 | 16 | 0 | 94% |
 | [`css/css-values`](css/css-values.md#tentative-tests) | 21 | 22 | 0 | 95% |
 | [`css/css-view-transitions`](css/css-view-transitions.md#tentative-tests) | 4 | 13 | 0 | 31% |
 | [`css/css-writing-modes`](css/css-writing-modes.md#tentative-tests) | 1 | 1 | 0 | 100% |
@@ -511,7 +509,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`html/editing`](html/editing.md#tentative-tests) | 1 | 1 | 0 | 100% |
 | [`html/interaction`](html/interaction.md#tentative-tests) | 1 | 147 | 138 | 11% |
 | [`html/rendering`](html/rendering.md#tentative-tests) | 4 | 7 | 0 | 57% |
-| [`html/semantics`](html/semantics.md#tentative-tests) | 63 | 227 | 33 | 32% |
+| [`html/semantics`](html/semantics.md#tentative-tests) | 64 | 227 | 33 | 33% |
 | [`html/syntax`](html/syntax.md#tentative-tests) | 125 | 130 | 0 | 96% |
 | [`html/user-activation`](html/user-activation.md#tentative-tests) | 0 | 3 | 0 | 0% |
 | [`html/webappapis`](html/webappapis.md#tentative-tests) | 2 | 6 | 0 | 33% |
@@ -588,7 +586,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 3 | 8 | 0 | 38% |
 | [`xhr`](xhr.md#tentative-tests) | 2 | 2 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 2 | 2 | 0 | 100% |
-| **Total (166 sections)** | **1,789** | **3,084** | **172** | **61%** |
+| **Total (166 sections)** | **1,793** | **3,084** | **172** | **62%** |
 
 ## Reftests
 

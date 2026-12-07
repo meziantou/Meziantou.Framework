@@ -2740,7 +2740,17 @@ rendered `img`). The button of a drop-down `select` (its first child element whe
 cross-origin iframe cannot take the focus by script, unless the `allow` attribute of the iframe delegates the feature.
 
 The focus fixup rule and the flush of the autofocus candidates run at the rendering opportunities of the event loop,
-which are scheduled when an element is focused and the document changes, or when an autofocus element is inserted.
+which are scheduled when an element is focused and the document changes, or when an autofocus element is inserted. As in
+the browsers (the specification only runs the focusing steps), the autofocused element is scrolled into view as by
+`focus()`, so its `scroll` event is fired by the same rendering update, before the animation frame callbacks.
+
+The scroll commands of the `command` attribute of the buttons (the [open-ui proposal](https://open-ui.org/components/invokers.explainer/),
+as in Chromium; they are not in the HTML Standard): `page-up`, `page-down`, `page-left`, `page-right`, and the logical
+`page-block-start`, `page-block-end`, `page-inline-start` and `page-inline-end` (mapped with the writing mode and the
+direction of the target), ASCII case-insensitive. The `command` event is fired at the target of `commandfor` (its
+`command` is the keyword); unless it is canceled, the target is scrolled by a page (87.5% of its scrollport, as the
+`PageDown` key) as by `scrollBy()`, in an axis in which it is a scroll container that the user can scroll (`overflow: auto`
+or `scroll`). The scroll is not chained to the ancestors. The `command` IDL attribute does not reflect these keywords.
 
 The user agent default actions run for the trusted `MouseEvent` and `KeyboardEvent` objects of the user input (the
 pointer events fired by [`BrowsingContext.Input`](#user-input), and the keyboard events dispatched by the host, e.g. the
@@ -3432,10 +3442,10 @@ input.Wheel(120, 80, deltaX: 0, deltaY: 100);
   the release (the scrollbar captures the pointer); the press focuses as a press on the scroll container does, except on
   a scrollbar of the viewport, which keeps the focus where it is. The scrollbars of an inert element do not react. A touch
   that starts on a scrollbar neither pans nor scrolls.
-- **Resizer.** The press of the primary button of the mouse or of a pen on the resizer of a scroll container or an `iframe`
-  whose `resize` is not `none` (`UserInput.Resizer.cs`: a square as large as its classic scrollbars, 15px without them, at
-  its bottom corner on the side of its vertical scrollbar, inside its borders; the resizer of an `iframe` is over its
-  content document) is handled as a press on a scrollbar (no selection, no
+- **Resizer.** The press of the primary button of the mouse or of a pen on the resizer of a scroll container, an `iframe`
+  or a `textarea` whose `resize` is not `none` (`UserInput.Resizer.cs`: a square as large as its classic scrollbars, 15px
+  without them, at its bottom corner on the side of its vertical scrollbar, inside its borders; the resizer of an `iframe`
+  is over its content document; a `textarea` has `resize: both` in the user agent style sheet, as in the browsers) is handled as a press on a scrollbar (no selection, no
   drag-and-drop, no `click`, no move event until the release): a move of the pointer, mapped to the coordinates of the box
   (its transforms included), changes its size by as much ([css-ui-4](https://drafts.csswg.org/css-ui-4/#resize)): the
   `width` and/or `height` (the axes of `resize`) that change are set in px in its `style` attribute, rounded to 1/64px, and

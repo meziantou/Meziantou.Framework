@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of performance-timeline, and
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 32 | 44 | 0 | 73% |
+| [Stable](#stable-tests) | 31 | 44 | 0 | 70% |
 | [Tentative](#tentative-tests) | 6 | 9 | 0 | 67% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **38** | **53** | **0** | **72%** |
+| **All** | **37** | **53** | **0** | **70%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
+- **TEST BUG**: 2
 - **NOT IMPLEMENTED**: 14
 
 ## Stable tests
@@ -34,7 +34,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`get-invalid-entries.html`](https://wpt.fyi/results/performance-timeline/get-invalid-entries.html) | Pass | 1 / 1 |  |  |
 | [`getEntriesByName-sort.html`](https://wpt.fyi/results/performance-timeline/getEntriesByName-sort.html) | Pass | 1 / 1 |  |  |
 | [`getEntriesByName-type.html`](https://wpt.fyi/results/performance-timeline/getEntriesByName-type.html) | Pass | 1 / 1 |  |  |
-| [`idlharness.any.js`](https://wpt.fyi/results/performance-timeline/idlharness.any.js) | Pass | 174 / 174 |  |  |
+| [`idlharness.any.js`](https://wpt.fyi/results/performance-timeline/idlharness.any.js) | Fail | 171 / 174 | TEST BUG | 1 subtest (in every global): `interfaces/performance-timeline.idl` still has `PerformanceEntry.id`, which was removed from Performance Timeline (w3c/performance-timeline#236) |
 | [`multiple-buffered-flag-observers.any.js`](https://wpt.fyi/results/performance-timeline/multiple-buffered-flag-observers.any.js) | Pass | 2 / 2 |  |  |
 | [`navigation-id-worker-created-entries.html`](https://wpt.fyi/results/performance-timeline/navigation-id-worker-created-entries.html) | Pass | 1 / 1 |  |  |
 | [`not-clonable.html`](https://wpt.fyi/results/performance-timeline/not-clonable.html) | Pass | 1 / 1 |  |  |

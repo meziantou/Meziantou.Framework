@@ -51,7 +51,6 @@ public sealed partial class Performance : EventTarget
     private ulong _scrollDroppedEntriesCount;
     private ulong _longAnimationFrameDroppedEntriesCount;
     private IReadOnlyList<string>? _supportedEntryTypes;
-    private ulong _lastEntryId = (ulong)System.Security.Cryptography.RandomNumberGenerator.GetInt32(1, 10_000);
     private int _resourceTimingBufferSizeLimit = DefaultResourceTimingBufferSize;
     private bool _resourceTimingBufferFullEventPending;
     private bool _observerTaskQueued;
@@ -410,7 +409,6 @@ public sealed partial class Performance : EventTarget
 
     internal void SetNavigationTimingEntry(PerformanceNavigationTiming entry)
     {
-        entry.Id = GenerateEntryId();
         entry.NavigationId = 1;
         NavigationTimingEntry = entry;
     }
@@ -462,16 +460,6 @@ public sealed partial class Performance : EventTarget
     /// <seealso href="https://w3c.github.io/event-timing/#dom-performance-interactioncount"/>
     [IdlMember("interactionCount", "https://w3c.github.io/event-timing/#dom-performance-interactioncount")]
     public ulong InteractionCount => _global is Window window && window.Options.EffectiveFeatures.EventTimingEnabled ? window.EventTiming.InteractionCount : 0;
-
-    /// <summary>
-    /// https://w3c.github.io/performance-timeline/#dfn-generate-a-performance-entry-id: the last performance entry id is
-    /// increased by a small random number, so that it is not a counter of the entries.
-    /// </summary>
-    internal ulong GenerateEntryId()
-    {
-        _lastEntryId += (ulong)System.Security.Cryptography.RandomNumberGenerator.GetInt32(1, 8);
-        return _lastEntryId;
-    }
 
     /// <summary>Returns the entries of the buffer of an entry type that are available from the timeline, or an empty list.</summary>
     internal List<PerformanceEntry> GetBuffer(string type) => type switch
@@ -625,11 +613,6 @@ public sealed partial class Performance : EventTarget
     /// <summary>https://w3c.github.io/performance-timeline/#queue-a-performanceentry</summary>
     internal void QueueEntry(PerformanceEntry entry)
     {
-        if (entry.Id == 0)
-        {
-            entry.Id = GenerateEntryId();
-        }
-
         // The navigation id is the id of the most recent navigation of the associated document: its first navigation, or
         // its last restoration from the back/forward cache
         entry.NavigationId = _global.AssociatedDocument is null ? 0UL : _navigationId;

@@ -19,11 +19,6 @@ public abstract class PerformanceEntry
     /// <summary>The relevant global object of the entry.</summary>
     internal GlobalScope Global { get; }
 
-    /// <summary>Gets the identifier of the entry (https://w3c.github.io/performance-timeline/#dom-performanceentry-id), unique in the performance timeline of its global object.</summary>
-    /// <seealso href="https://w3c.github.io/performance-timeline/#dom-performanceentry-id"/>
-    [IdlMember("id", "https://w3c.github.io/performance-timeline/#dom-performanceentry-id")]
-    public ulong Id { get; internal set; }
-
     /// <summary>Gets the name of the entry, e.g. the requested URL of a <see cref="PerformanceResourceTiming"/>.</summary>
     /// <seealso href="https://w3c.github.io/performance-timeline/#dom-performanceentry-name"/>
     [IdlMember("name", "https://w3c.github.io/performance-timeline/#dom-performanceentry-name")]

@@ -49,18 +49,18 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,493 | 30,265 | 78 | 94% |
+| [Stable](#stable-tests) | 28,491 | 30,265 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,787 | 3,084 | 172 | 61% |
 | [Reftests](#reftests) | 28,971 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,407** | **65,315** | **322** | **94%** |
+| **All** | **61,405** | **65,315** | **322** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 105
-- **TEST BUG**: 1,157
+- **TEST BUG**: 1,159
 - **NOT IMPLEMENTED**: 2,458
 - **REQUIRES**: 170
   - `layout`: 10
@@ -134,7 +134,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/css-exclusions`](css/css-exclusions.md) | 7 | 8 | 0 | 88% |
 | [`css/css-flexbox`](css/css-flexbox.md) | 384 | 385 | 0 | 99.7% |
 | [`css/css-font-loading`](css/css-font-loading.md) | 25 | 26 | 0 | 96% |
-| [`css/css-fonts`](css/css-fonts.md) | 165 | 173 | 0 | 95% |
+| [`css/css-fonts`](css/css-fonts.md) | 164 | 173 | 0 | 95% |
 | [`css/css-forced-color-adjust`](css/css-forced-color-adjust.md) | 4 | 4 | 0 | 100% |
 | [`css/css-forms`](css/css-forms.md) | 6 | 9 | 0 | 67% |
 | [`css/css-gaps`](css/css-gaps.md) | 75 | 75 | 0 | 100% |
@@ -312,7 +312,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`payment-method-id`](payment-method-id.md) | 1 | 1 | 0 | 100% |
 | [`payment-method-manifest`](payment-method-manifest.md) | 11 | 11 | 0 | 100% |
 | [`payment-request`](payment-request.md) | 29 | 31 | 0 | 94% |
-| [`performance-timeline`](performance-timeline.md) | 32 | 44 | 0 | 73% |
+| [`performance-timeline`](performance-timeline.md) | 31 | 44 | 0 | 70% |
 | [`periodic-background-sync`](periodic-background-sync.md) | 0 | 2 | 0 | 0% |
 | [`permissions`](permissions.md) | 15 | 15 | 0 | 100% |
 | [`permissions-policy`](permissions-policy.md) | 78 | 94 | 0 | 83% |
@@ -415,7 +415,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (341 sections)** | **28,493** | **30,265** | **78** | **94%** |
+| **Total (341 sections)** | **28,491** | **30,265** | **78** | **94%** |
 
 ## Tentative tests
 

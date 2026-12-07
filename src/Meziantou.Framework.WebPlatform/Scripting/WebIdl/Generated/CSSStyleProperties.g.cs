@@ -533,6 +533,8 @@ internal static class Binding_CSSStyleProperties<TAdapter, TValue> where TAdapte
         ("d", "d"),
         ("direction", "direction"),
         ("display", "display"),
+        ("displayVisibility", "display-visibility"),
+        ("display-visibility", "display-visibility"),
         ("dominantBaseline", "dominant-baseline"),
         ("dominant-baseline", "dominant-baseline"),
         ("dynamicRangeLimit", "dynamic-range-limit"),

@@ -768,6 +768,7 @@ public sealed class CssomTests
               @swash { fancy: 1; too-many: 1 2; }
               @styleset { other: 3; }
               @unknown { a: 1; }
+              @historical-forms { old: 1; }
             }
             """);
 

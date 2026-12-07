@@ -86,6 +86,7 @@ internal static class CssAnimationTypes
         ["visibility"] = CssInterpolationKind.Visibility,
         ["display"] = CssInterpolationKind.Display,
         ["overlay"] = CssInterpolationKind.Display,
+        ["display-visibility"] = CssInterpolationKind.Display,
         ["content-visibility"] = CssInterpolationKind.ContentVisibility,
         ["transform"] = CssInterpolationKind.TransformList,
         ["translate"] = CssInterpolationKind.Translate,

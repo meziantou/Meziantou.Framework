@@ -115,7 +115,7 @@ public sealed class PerformanceTimelineScriptTests : IDisposable
                     entry instanceof PerformanceLongTaskTiming, entry.name, entry.entryType, Number.isInteger(entry.duration), entry.duration >= 50, entry.startTime > 0,
                     entry.attribution.length, attribution instanceof TaskAttributionTiming, attribution.name, attribution.entryType, attribution.containerType,
                     entry.toJSON().attribution[0].containerType, performance.getEntriesByType('longtask').length,
-                    attribution.navigationId === entry.navigationId, attribution.id > 0,
+                    attribution.navigationId === entry.navigationId, !('id' in attribution),
                   ]));
                 }
                 document.title = results.join('|');

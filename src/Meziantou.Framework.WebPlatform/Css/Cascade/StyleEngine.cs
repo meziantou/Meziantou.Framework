@@ -2988,7 +2988,8 @@ internal sealed partial class StyleEngine
     /// color scheme: the system colors (https://drafts.csswg.org/css-color-4/#css-system-colors) of the links, of mark (instead
     /// of the suggested yellow and black) and of the form controls, the dark gray color of the placeholders of the browsers
     /// (https://drafts.csswg.org/css-pseudo-4/#placeholder-pseudo), the <c>overflow-wrap: break-word</c> of the textarea of
-    /// the browsers (the words that overflow its inner editor are broken), and the ruby rules of the default style sheet of CSS Ruby
+    /// the browsers (the words that overflow its inner editor are broken) and its <c>resize: both</c> (the user can resize it with
+    /// its resizer, as in the browsers), and the ruby rules of the default style sheet of CSS Ruby
     /// (https://drafts.csswg.org/css-ruby-1/#default-stylesheet) that the HTML one does not have (the base containers, the bases, the annotation
     /// containers, the size and the line height of the annotations; <c>font-variant-east-asian: ruby</c> is not applied),
     /// and the <c>text-autospace: no-autospace</c> of the preformatted and monospace elements of the current HTML Standard
@@ -3012,7 +3013,7 @@ internal sealed partial class StyleEngine
     /// (https://github.com/WICG/html-in-canvas: the drawable attribute "implies isolation: isolate").
     /// </summary>
     private const string SupplementalStyleSheet = """
-        textarea { display: inline-block; overflow-wrap: break-word; }
+        textarea { display: inline-block; overflow-wrap: break-word; resize: both; }
         canvas[content=drawable i] > * { position: static !important; }
         canvas[content=drawable i] [drawable] { isolation: isolate !important; }
         details::details-content { display: block; }

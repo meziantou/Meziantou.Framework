@@ -156,16 +156,19 @@ public sealed class AnalyzerTests
         Assert.Empty(diagnostics);
     }
 
+    // Roslyn reuses the metadata and the assembly symbols only when the compilations share the same reference instances
+    private static readonly Lazy<MetadataReference[]> References = new(() => ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+        .Split(Path.PathSeparator)
+        .Select(path => MetadataReference.CreateFromFile(path))
+        .Append(MetadataReference.CreateFromFile(typeof(IdlMemberAttribute).Assembly.Location))
+        .ToArray());
+
     private static async Task<Diagnostic[]> GetDiagnostics(string source, string? diagnosticId = null, DocumentationMode documentationMode = DocumentationMode.Parse)
     {
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator)
-            .Select(path => MetadataReference.CreateFromFile(path))
-            .Append(MetadataReference.CreateFromFile(typeof(IdlMemberAttribute).Assembly.Location));
         var compilation = CSharpCompilation.Create(
             "Test",
             [CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(documentationMode: documentationMode), cancellationToken: TestContext.Current.CancellationToken)],
-            references,
+            References.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var errors = compilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
         Assert.Empty(errors);

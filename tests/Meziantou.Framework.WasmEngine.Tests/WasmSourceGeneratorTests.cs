@@ -574,7 +574,8 @@ public sealed partial class WasmSourceGeneratorTests
         return new GeneratorResult(generatorDiagnostics, sources);
     }
 
-    private static CSharpCompilation CreateCompilation(string source, CSharpParseOptions parseOptions)
+    // Roslyn reuses the metadata and the assembly symbols only when the compilations share the same reference instances
+    private static readonly Lazy<MetadataReference[]> References = new(() =>
     {
         var references = new List<MetadataReference>();
         var paths = new HashSet<string>(StringComparer.Ordinal);
@@ -592,10 +593,15 @@ public sealed partial class WasmSourceGeneratorTests
             }
         }
 
+        return references.ToArray();
+    });
+
+    private static CSharpCompilation CreateCompilation(string source, CSharpParseOptions parseOptions)
+    {
         return CSharpCompilation.Create(
             assemblyName: "Meziantou.Framework.WasmEngine.SourceGeneration.Tests.Input",
             syntaxTrees: [CSharpSyntaxTree.ParseText(source, parseOptions)],
-            references: references,
+            references: References.Value,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
     }
 

@@ -754,10 +754,9 @@ public sealed class FastEnumSourceGeneratorTests
 
     private static async Task<(GeneratorDriverRunResult RunResult, Compilation Compilation)> GenerateFiles(string sourceCode, LanguageVersion languageVersion = LanguageVersion.Preview, bool interceptorsEnabled = false, bool netFramework = false)
     {
-        var frameworkReferences = netFramework
-            ? await NuGetHelpers.GetNuGetReferences("Microsoft.NETFramework.ReferenceAssemblies.net472", "1.0.3", "")
-            : await NuGetHelpers.GetNuGetReferences("Microsoft.NETCore.App.Ref", "10.0.0", "ref/net10.0/");
-        var references = frameworkReferences.Select(static location => MetadataReference.CreateFromFile(location)).ToArray();
+        var references = netFramework
+            ? await NuGetHelpers.GetNuGetMetadataReferences("Microsoft.NETFramework.ReferenceAssemblies.net472", "1.0.3", "")
+            : await NuGetHelpers.GetNuGetMetadataReferences("Microsoft.NETCore.App.Ref", "10.0.0", "ref/net10.0/");
         var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(languageVersion);
         if (interceptorsEnabled)
         {
@@ -850,18 +849,14 @@ public sealed class FastEnumSourceGeneratorTests
         var workspace = new AdhocWorkspace();
         var projectId = ProjectId.CreateNewId();
         var documentId = DocumentId.CreateNewId(projectId);
-        var netcoreReferences = await NuGetHelpers.GetNuGetReferences("Microsoft.NETCore.App.Ref", "10.0.0", "ref/net10.0/");
+        var netcoreReferences = await NuGetHelpers.GetNuGetMetadataReferences("Microsoft.NETCore.App.Ref", "10.0.0", "ref/net10.0/");
 
         var solution = workspace.CurrentSolution
             .AddProject(projectId, "Project", "Project", LanguageNames.CSharp)
             .WithProjectParseOptions(projectId, CSharpParseOptions.Default.WithLanguageVersion(languageVersion))
             .WithProjectCompilationOptions(projectId, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable))
-            .AddDocument(documentId, "Test.cs", SourceText.From(sourceCode, Encoding.UTF8));
-
-        foreach (var location in netcoreReferences)
-        {
-            solution = solution.AddMetadataReference(projectId, MetadataReference.CreateFromFile(location));
-        }
+            .AddDocument(documentId, "Test.cs", SourceText.From(sourceCode, Encoding.UTF8))
+            .AddMetadataReferences(projectId, netcoreReferences);
 
         var index = 0;
         foreach (var generatedTree in runResult.GeneratedTrees)

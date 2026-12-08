@@ -227,6 +227,7 @@ internal static class Barcode2DLocator
 
         // A region has 4 points by row at most, and the hull twice as many while it is built
         var points = ArrayPool<PointD>.Shared.Rent(4 * image.Height);
+        var keys = ArrayPool<long>.Shared.Rent(4 * image.Height);
         var hull = ArrayPool<PointD>.Shared.Rent(8 * image.Height);
         try
         {
@@ -244,19 +245,30 @@ internal static class Barcode2DLocator
                 if (component.Count < 30 || component.Rows.Count < 6)
                     continue;
 
-                // The hull of the pixels: the corners of the first and last pixel of each row. The buffers are reused: the
+                // The hull of the pixels: the corners of the first and last pixel of each row. The coordinates are whole and
+                // positive: a key of X then Y sorts them as numbers, without comparing points. The buffers are reused: the
                 // caller is done with a hull when it asks for the next one.
                 var count = 0;
                 foreach (var y in component.Rows)
                 {
                     var (min, max) = (component.Minimums[y], component.Maximums[y]);
-                    points[count++] = new PointD(min, y);
-                    points[count++] = new PointD(min, y + 1);
-                    points[count++] = new PointD(max + 1, y);
-                    points[count++] = new PointD(max + 1, y + 1);
+                    keys[count++] = GetPointKey(min, y);
+                    keys[count++] = GetPointKey(min, y + 1);
+                    keys[count++] = GetPointKey(max + 1, y);
+                    keys[count++] = GetPointKey(max + 1, y + 1);
                 }
 
-                var hullCount = Geometry.GetConvexHull(points.AsSpan(0, count), hull);
+                keys.AsSpan(0, count).Sort();
+                var distinct = 0;
+                for (var i = 0; i < count; i++)
+                {
+                    if (i is 0 || keys[i] != keys[i - 1])
+                    {
+                        points[distinct++] = new PointD((int)(keys[i] >> 32), (int)keys[i]);
+                    }
+                }
+
+                var hullCount = Geometry.GetConvexHull(points.AsSpan(0, distinct), hull);
                 yield return new ArraySegment<PointD>(hull, 0, hullCount);
             }
         }
@@ -264,9 +276,12 @@ internal static class Barcode2DLocator
         {
             ArrayPool<int>.Shared.Return(labels);
             ArrayPool<PointD>.Shared.Return(points);
+            ArrayPool<long>.Shared.Return(keys);
             ArrayPool<PointD>.Shared.Return(hull);
         }
     }
+
+    private static long GetPointKey(int x, int y) => ((long)x << 32) | (uint)y;
 
     /// <summary>
     /// A region of connected dark pixels: its size, and the first and last pixel of each of its rows. The buffers are reused

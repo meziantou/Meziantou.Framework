@@ -4,25 +4,13 @@ namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 internal static class Geometry
 {
     /// <summary>
-    /// Gets the convex hull of points, counterclockwise in the coordinates of the image (y down: clockwise on screen). The
-    /// points are sorted in place, and the hull is written to <paramref name="hull"/>, twice as long as the points: the
-    /// callers reuse the buffers.
+    /// Gets the convex hull of distinct points sorted by X then Y (Andrew's monotone chain), counterclockwise in the
+    /// coordinates of the image (y down: clockwise on screen). The hull is written to <paramref name="hull"/>, twice as long
+    /// as the points: the callers reuse the buffers.
     /// </summary>
     /// <returns>The number of points of the hull.</returns>
-    public static int GetConvexHull(Span<PointD> points, Span<PointD> hull)
+    public static int GetConvexHull(ReadOnlySpan<PointD> points, Span<PointD> hull)
     {
-        // The distinct points, by X then Y: equal points are the same, so the order of the sort among them does not matter
-        points.Sort(static (a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
-        var distinct = 0;
-        for (var i = 0; i < points.Length; i++)
-        {
-            if (distinct is 0 || !points[i].Equals(points[distinct - 1]))
-            {
-                points[distinct++] = points[i];
-            }
-        }
-
-        points = points[..distinct];
         if (points.Length < 3)
         {
             points.CopyTo(hull);

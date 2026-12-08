@@ -1079,6 +1079,19 @@ key without separator
     }
 
     [Fact]
+    public void RemoveProperties_DoesNotAddAByteOrderMarkInFrontOfAPropertyWithoutKey()
+    {
+        var root = IniSyntaxTree.ParseText("\uFEFF =a\n\uFEFF = b\n").GetRoot();
+
+        var updated = root.RemoveProperties(section: null, "\uFEFF");
+
+        Assert.Equal("\uFEFF =a\n", updated.ToFullString());
+        var reparsed = IniSyntaxTree.ParseText(updated.ToFullString()).GetRoot();
+        Assert.Null(reparsed.GetValue(section: null, "\uFEFF"));
+        Assert.Single(reparsed.Entries);
+    }
+
+    [Fact]
     public void WithValue_OnAKeyWithoutValue_DoesNotTurnTheNextLineIntoAContinuation()
     {
         var root = IniSyntaxTree.ParseText("a=1\nflag\n  c=3\n", new IniParseOptions { AllowMultilineValues = true, AllowKeysWithoutValue = true }).GetRoot();

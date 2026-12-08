@@ -458,8 +458,9 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
         }
 
         // A U+FEFF that starts the text is a byte order mark. One that starts a key, now that what was in front of it is
-        // gone, stays part of the key behind a byte order mark.
-        if (kept.Count > 0 && kept[0].GetLeadingTrivia().Count == 0 && kept[0].ToFullString().StartsWith(ByteOrderMark, StringComparison.Ordinal))
+        // gone, stays part of the key behind a byte order mark. The first token of an entry can be a missing key, whose
+        // separator holds the byte order mark in its trivia: the text that starts the entry is that of its first token with a width.
+        if (kept.Count > 0 && kept[0].ToFullString().StartsWith(ByteOrderMark, StringComparison.Ordinal) && kept[0].DescendantTokens().First(token => token.FullSpan.Length > 0).LeadingTrivia.Count == 0)
         {
             kept[0] = kept[0].WithLeadingTrivia([SyntaxFactory.Whitespace(ByteOrderMark)]);
         }

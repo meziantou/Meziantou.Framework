@@ -26,18 +26,7 @@ internal sealed class GrayScaleScanLineSource : ScanLineSource
         _luminance = luminance;
     }
 
-    public static GrayScaleScanLineSource Create(Image<Gray8> image)
-    {
-        var pixels = new Gray8[image.Width * image.Height];
-        image.Frames[0].CopyPixelDataTo(pixels);
-        var luminance = new byte[pixels.Length];
-        for (var i = 0; i < pixels.Length; i++)
-        {
-            luminance[i] = pixels[i].Value;
-        }
-
-        return new GrayScaleScanLineSource(image.Width, image.Height, luminance);
-    }
+    public static GrayScaleScanLineSource Create(Luminance luminance) => new(luminance.Width, luminance.Height, luminance.Pixels);
 
     public override int[] GetRuns(PointD direction, PointD normal, double offset, double start, double end)
     {

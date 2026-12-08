@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Pdf.Objects;
 
 namespace Meziantou.Framework.Pdf.Optimization;
@@ -11,7 +12,11 @@ internal sealed class ObjectGraph
     // The references of a chain of references to references
     private const int MaxReferenceChain = 512;
 
-    private readonly Dictionary<PdfObject, List<PdfObject>> _containers = new(ReferenceEqualityComparer.Instance);
+    // The containers of an object are searched one by one up to this count, and with a set beyond: the node of the page
+    // tree, or a font or a graphics state shared by every page, has as many containers as the document has pages
+    private const int MaxLinearSearchCount = 8;
+
+    private readonly Dictionary<PdfObject, (List<PdfObject> List, HashSet<PdfObject>? Set)> _containers = new(ReferenceEqualityComparer.Instance);
 
     private ObjectGraph()
     {
@@ -99,19 +104,33 @@ internal sealed class ObjectGraph
     }
 
     /// <summary>Gets the containers of a dictionary, a stream or an array: the objects that hold it.</summary>
-    public IReadOnlyList<PdfObject> GetContainers(PdfObject value) => _containers.TryGetValue(value, out var list) ? list : [];
+    public IReadOnlyList<PdfObject> GetContainers(PdfObject value) => _containers.TryGetValue(value, out var containers) ? containers.List : [];
 
+    /// <summary>Adds a container to those of an object, once: the list keeps the order in which the containers are reached.</summary>
     private void AddContainer(PdfObject value, PdfObject container)
     {
-        if (!_containers.TryGetValue(value, out var list))
+        ref var containers = ref CollectionsMarshal.GetValueRefOrAddDefault(_containers, value, out _);
+        containers.List ??= [];
+        if (containers.Set is { } set)
         {
-            list = [];
-            _containers.Add(value, list);
+            if (set.Add(container))
+            {
+                containers.List.Add(container);
+            }
+
+            return;
         }
 
-        if (!list.Contains(container, ReferenceEqualityComparer.Instance))
+        foreach (var item in containers.List)
         {
-            list.Add(container);
+            if (ReferenceEquals(item, container))
+                return;
+        }
+
+        containers.List.Add(container);
+        if (containers.List.Count > MaxLinearSearchCount)
+        {
+            containers.Set = new HashSet<PdfObject>(containers.List, ReferenceEqualityComparer.Instance);
         }
     }
 }

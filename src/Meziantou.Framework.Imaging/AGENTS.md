@@ -1385,6 +1385,12 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
     `RowsPerCancellationCheck` rows as the sweep does. The same paints never go to the parallel workers when the rows
     come as coverages (`IsWrittenFasterThanCopied`): copying the coverages to a batch costs what writing the pixels costs.
     `DrawingFuzzTests.WholePixelRectanglesPaintLikeTheirPolygons` compares it with the sweep of the same rectangle.
+    When every edge is vertical, on a whole column, between whole rows (the modules of a barcode, a grid of cells), each
+    pixel is entirely inside or entirely outside: the rows are computed at the centers of the pixels, as without
+    antialiasing (`IsWholePixelGrid`, `ProcessAliasedRow`), and a row where no edge starts or ends is the previous row.
+    A QR code drawn to an image took 38 % fewer cycles, a Code 128 barcode 66 % fewer. `SweepsWholePixelGrids` brings
+    back the sweep, which `DrawingReferenceTests.WholePixelGridsAreSweptLikeOtherShapes` and the fuzz target
+    `imaging-whole-pixel-grid` compare with.
   - The glyphs of a line of text share their baseline and their x-height: the events of one height are spread over the
     whole sweep line, and the walk that follows them spans it. The walk passes quickly over the edges whose winding
     number did not change, and computes again only the crossings of the pairs of neighbors that are new or that

@@ -8,13 +8,29 @@ internal static class RMQREncoder
         QRSegment[]? bestSegments = null;
         var bestVersion = -1;
         var bestArea = int.MaxValue;
+
+        // The segments only depend on the sizes of the character count indicators, which many versions share. They are
+        // not computed for the versions whose capacity is less than the bits of any segmentation.
+        var choices = new List<(int CountBits, QRSegment[]? Segments, int BitCount)>();
+        var minimumBitCount = -1;
         for (var version = 1; version <= 32; version++)
         {
             var area = RMQRVersion.GetHeight(version) * RMQRVersion.GetWidth(version);
-            if (area >= bestArea || !constraints.Allows(RMQRVersion.GetHeight(version), RMQRVersion.GetWidth(version)))
+            if (area >= bestArea || !constraints.Allows(RMQRVersion.GetHeight(version), RMQRVersion.GetWidth(version)) || QRSegmentOptimizer.IsLongerThan(data, RMQRVersion.GetDataCodewords(version, ecLevel) * 8, ref minimumBitCount))
                 continue;
 
-            var segments = QRSegmentOptimizer.ChooseSegments(data, QRCodeType.RMQR, version, allowSegments, allowKanji: true, out var bitCount);
+            var countBits = RMQRVersion.GetCharacterCountBits(version, EncodingMode.Numeric)
+                | (RMQRVersion.GetCharacterCountBits(version, EncodingMode.Alphanumeric) << 8)
+                | (RMQRVersion.GetCharacterCountBits(version, EncodingMode.Byte) << 16)
+                | (RMQRVersion.GetCharacterCountBits(version, EncodingMode.Kanji) << 24);
+            var choice = choices.Find(item => item.CountBits == countBits);
+            if (choice.CountBits != countBits)
+            {
+                choice = (countBits, QRSegmentOptimizer.ChooseSegments(data, QRCodeType.RMQR, version, allowSegments, allowKanji: true, out var count), count);
+                choices.Add(choice);
+            }
+
+            var (_, segments, bitCount) = choice;
             if (segments is not null && bitCount >= 0 && bitCount <= RMQRVersion.GetDataCodewords(version, ecLevel) * 8)
             {
                 bestSegments = segments;
@@ -78,7 +94,6 @@ internal static class RMQREncoder
         var totalBlockCount = group1BlockCount + group2BlockCount;
         var totalDataCodewords = RMQRVersion.GetDataCodewords(version, ecLevel);
         var totalCodewords = RMQRVersion.GetTotalCodewords(version);
-        var generatorPolynomial = GaloisField.GenerateGeneratorPolynomial(ecCodewordsPerBlock);
 
         var dataBlocks = new byte[totalBlockCount][];
         var ecBlocks = new byte[totalBlockCount][];
@@ -90,7 +105,7 @@ internal static class RMQREncoder
             var blockData = new byte[group1DataCodewords];
             Array.Copy(dataCodewords, dataOffset, blockData, 0, group1DataCodewords);
             dataBlocks[blockIndex] = blockData;
-            ecBlocks[blockIndex] = GaloisField.ComputeRemainder(blockData, generatorPolynomial);
+            ecBlocks[blockIndex] = GaloisField.ComputeRemainder(blockData, ecCodewordsPerBlock);
             dataOffset += group1DataCodewords;
             blockIndex++;
         }
@@ -100,7 +115,7 @@ internal static class RMQREncoder
             var blockData = new byte[group2DataCodewords];
             Array.Copy(dataCodewords, dataOffset, blockData, 0, group2DataCodewords);
             dataBlocks[blockIndex] = blockData;
-            ecBlocks[blockIndex] = GaloisField.ComputeRemainder(blockData, generatorPolynomial);
+            ecBlocks[blockIndex] = GaloisField.ComputeRemainder(blockData, ecCodewordsPerBlock);
             dataOffset += group2DataCodewords;
             blockIndex++;
         }

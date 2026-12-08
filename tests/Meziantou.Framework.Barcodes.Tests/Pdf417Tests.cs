@@ -460,6 +460,73 @@ public class Pdf417Tests
         Assert.Throws<FormatException>(() => Barcode2DDecoder.Decode(new bool[9, (17 * 5) + 1], Barcode2DType.Pdf417));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void ErrorCorrection_MatchesTheDivisionReducedAtEachStep(int level)
+    {
+        // The longest data of a symbol (928 codewords with the error correction), with the largest codewords: the
+        // coefficients of the remainder are reduced only at the end
+        var count = Pdf417ErrorCorrection.GetCodewordCount(level);
+        var random = new Random(level);
+        foreach (var dataCount in (int[])[1, 2, 17, 928 - count])
+        {
+            for (var iteration = 0; iteration < 3; iteration++)
+            {
+                var data = new int[dataCount];
+                for (var i = 0; i < data.Length; i++)
+                {
+                    data[i] = iteration is 0 ? 928 : random.Next(929);
+                }
+
+                var actual = new int[count];
+                Pdf417ErrorCorrection.Encode(data, level, actual);
+                Assert.Equal(Encode(data, level), actual);
+            }
+        }
+
+        static int[] Encode(int[] data, int level)
+        {
+            // The generator (x - 3)(x - 3^2)...(x - 3^k), the coefficient of x^i at index i
+            var count = Pdf417ErrorCorrection.GetCodewordCount(level);
+            var generator = new long[count + 1];
+            generator[0] = 1;
+            long root = 1;
+            for (var degree = 1; degree <= count; degree++)
+            {
+                root = root * 3 % 929;
+                for (var i = degree; i > 0; i--)
+                {
+                    generator[i] = (generator[i - 1] - (root * generator[i]) % 929 + 929) % 929;
+                }
+
+                generator[0] = (929 - (root * generator[0] % 929)) % 929;
+            }
+
+            // The remainder, the coefficient of x^(k - 1) first, reduced at each step, then its complements
+            var remainder = new long[count];
+            foreach (var codeword in data)
+            {
+                var factor = (codeword + remainder[0]) % 929;
+                for (var i = 0; i < count; i++)
+                {
+                    var next = i + 1 < count ? remainder[i + 1] : 0;
+                    remainder[i] = ((next - (factor * generator[count - 1 - i])) % 929 + 929) % 929;
+                }
+            }
+
+            return [.. remainder.Select(value => (int)((929 - value) % 929))];
+        }
+    }
+
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void ErrorCorrection_CorrectsUpToHalfTheCodewords()

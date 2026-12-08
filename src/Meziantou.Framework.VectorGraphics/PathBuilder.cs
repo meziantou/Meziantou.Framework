@@ -6,10 +6,17 @@ public sealed class PathBuilder
     // The distance of the control points of a cubic Bézier curve that approximates a quarter of a circle of radius 1
     private const double Kappa = 0.5522847498307936;
 
-    private readonly List<PathCommand> _commands = [];
+    // 1024 commands are 64 KB: the chunks are not allocated on the large object heap
+    private const int MaxChunkLength = 1024;
+
+    // The commands are in chunks that are never copied when the builder grows: the full chunks, then the current one
+    private List<(PathCommand[] Commands, int Count)>? _fullChunks;
+    private int _fullChunksCount;
+    private PathCommand[] _commands = [];
+    private int _count;
 
     /// <summary>Gets a value that indicates whether no command was added.</summary>
-    public bool IsEmpty => _commands.Count is 0;
+    public bool IsEmpty => _count is 0 && _fullChunksCount is 0;
 
     /// <summary>Starts a new contour.</summary>
     /// <param name="x">The x coordinate of the start.</param>
@@ -77,11 +84,14 @@ public sealed class PathBuilder
     /// <returns>The builder.</returns>
     public PathBuilder AddRectangle(double x, double y, double width, double height)
     {
-        MoveTo(x, y);
-        LineTo(x + width, y);
-        LineTo(x + width, y + height);
-        LineTo(x, y + height);
-        return Close();
+        // The commands are written in place: a barcode is made of thousands of rectangles
+        var commands = Reserve(5);
+        commands[0] = new(PathCommandKind.MoveTo, x, y);
+        commands[1] = new(PathCommandKind.LineTo, x + width, y);
+        commands[2] = new(PathCommandKind.LineTo, x + width, y + height);
+        commands[3] = new(PathCommandKind.LineTo, x, y + height);
+        commands[4] = new(PathCommandKind.Close, 0, 0);
+        return this;
     }
 
     /// <summary>Adds an ellipse, as four cubic Bézier curves, clockwise from its rightmost point.</summary>
@@ -151,17 +161,60 @@ public sealed class PathBuilder
     public PathBuilder Append(PathData path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        _commands.AddRange(path.Commands);
+        path.CommandSpan.CopyTo(Reserve(path.CommandSpan.Length));
         return this;
     }
 
     /// <summary>Creates the path.</summary>
     /// <returns>The path.</returns>
-    public PathData Build() => new([.. _commands]);
+    public PathData Build()
+    {
+        // Every command of the array is copied: it does not need to be cleared first
+        var commands = unsafe(GC.AllocateUninitializedArray<PathCommand>(_fullChunksCount + _count));
+        var position = 0;
+        if (_fullChunks is not null)
+        {
+            foreach (var (chunk, count) in _fullChunks)
+            {
+                chunk.AsSpan(0, count).CopyTo(commands.AsSpan(position));
+                position += count;
+            }
+        }
+
+        _commands.AsSpan(0, _count).CopyTo(commands.AsSpan(position));
+        return new(commands);
+    }
 
     private PathBuilder Add(PathCommand command)
     {
-        _commands.Add(command);
+        Reserve(1)[0] = command;
         return this;
+    }
+
+    /// <summary>Adds <paramref name="count"/> commands, and returns them to be written.</summary>
+    private Span<PathCommand> Reserve(int count)
+    {
+        if (_commands.Length - _count < count)
+        {
+            Grow(count);
+        }
+
+        var start = _count;
+        _count = start + count;
+        return _commands.AsSpan(start, count);
+    }
+
+    private void Grow(int count)
+    {
+        if (_count > 0)
+        {
+            (_fullChunks ??= []).Add((_commands, _count));
+            _fullChunksCount = checked(_fullChunksCount + _count);
+        }
+
+        // The capacity doubles, as the one of a list, until the chunks reach their maximum length. The commands past
+        // _count are never read: Reserve gives them to be written
+        _commands = unsafe(GC.AllocateUninitializedArray<PathCommand>(Math.Max(count, Math.Clamp(_fullChunksCount, 8, MaxChunkLength))));
+        _count = 0;
     }
 }

@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Barcodes.Internal.Linear;
 
 internal static class BarcodeEncoderHelper
@@ -5,9 +7,9 @@ internal static class BarcodeEncoderHelper
     public static Barcode CreateBarcode(BarcodeType type, List<bool> modules, string text, EanUpcLayout? eanUpcLayout = null)
     {
         var matrix = new bool[1, modules.Count];
-        for (var col = 0; col < modules.Count; col++)
+        if (modules.Count > 0)
         {
-            matrix[0, col] = modules[col];
+            CollectionsMarshal.AsSpan(modules).CopyTo(unsafe(MemoryMarshal.CreateSpan(ref matrix[0, 0], modules.Count)));
         }
 
         return new Barcode(matrix, type, text, eanUpcLayout: eanUpcLayout);
@@ -17,9 +19,8 @@ internal static class BarcodeEncoderHelper
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
 
-        for (var i = 0; i < width; i++)
-        {
-            modules.Add(isDark);
-        }
+        var count = modules.Count;
+        CollectionsMarshal.SetCount(modules, count + width);
+        CollectionsMarshal.AsSpan(modules).Slice(count, width).Fill(isDark);
     }
 }

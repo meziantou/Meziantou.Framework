@@ -1,40 +1,50 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Barcodes.Internal.DataMatrix;
 
 // ISO/IEC 16022:2006, Annex F: the placement of the codewords in the mapping matrix (the data regions without their
-// finder patterns), in diagonal "utah" shapes of 8 modules, with special shapes in the corners
-internal sealed class DataMatrixPlacement
+// finder patterns), in diagonal "utah" shapes of 8 modules, with special shapes in the corners. The matrices are in row
+// major order.
+internal readonly ref struct DataMatrixPlacement
 {
     private readonly int[] _codewords;
     private readonly int _rows;
     private readonly int _columns;
-    private readonly bool[,] _bits;
-    private readonly bool[,] _placed;
+    private readonly Span<bool> _bits;
+    private readonly Span<bool> _placed;
     private readonly bool _isReading;
 
-    private DataMatrixPlacement(int[] codewords, int rows, int columns, bool[,]? source)
+    private DataMatrixPlacement(int[] codewords, int rows, int columns, Span<bool> bits, Span<bool> placed, bool isReading)
     {
         _codewords = codewords;
         _rows = rows;
         _columns = columns;
-        _bits = source ?? new bool[rows, columns];
-        _placed = new bool[rows, columns];
-        _isReading = source is not null;
+        _bits = bits;
+        _placed = placed;
+        _isReading = isReading;
     }
 
     public static bool[,] Place(int[] codewords, int rows, int columns)
     {
-        var placement = new DataMatrixPlacement(codewords, rows, columns, source: null);
+        var bits = new bool[rows, columns];
+        var placement = new DataMatrixPlacement(codewords, rows, columns, GetModules(bits), new bool[rows * columns], isReading: false);
         placement.Place();
-        return placement._bits;
+        return bits;
     }
 
     /// <summary>Reads the codewords from the mapping matrix, in the placement order.</summary>
     public static int[] Read(bool[,] mapping, int codewordCount)
     {
-        var placement = new DataMatrixPlacement(new int[codewordCount], mapping.GetLength(0), mapping.GetLength(1), mapping);
+        var codewords = new int[codewordCount];
+        var rows = mapping.GetLength(0);
+        var columns = mapping.GetLength(1);
+        var placement = new DataMatrixPlacement(codewords, rows, columns, GetModules(mapping), new bool[rows * columns], isReading: true);
         placement.Place();
-        return placement._codewords;
+        return codewords;
     }
+
+    // The modules of a matrix, row after row
+    private static Span<bool> GetModules(bool[,] matrix) => matrix.Length is 0 ? [] : unsafe(MemoryMarshal.CreateSpan(ref matrix[0, 0], matrix.Length));
 
     private void Place()
     {
@@ -66,7 +76,7 @@ internal sealed class DataMatrixPlacement
             // Sweep upward diagonally
             do
             {
-                if (row < _rows && column >= 0 && !_placed[row, column])
+                if (row < _rows && column >= 0 && !_placed[(row * _columns) + column])
                 {
                     Utah(row, column, position++);
                 }
@@ -82,7 +92,7 @@ internal sealed class DataMatrixPlacement
             // Sweep downward diagonally
             do
             {
-                if (row >= 0 && column < _columns && !_placed[row, column])
+                if (row >= 0 && column < _columns && !_placed[(row * _columns) + column])
                 {
                     Utah(row, column, position++);
                 }
@@ -98,10 +108,10 @@ internal sealed class DataMatrixPlacement
         while (row < _rows || column < _columns);
 
         // The bottom-right corner is not covered by any codeword in some sizes: it is a fixed pattern
-        if (!_isReading && !_placed[_rows - 1, _columns - 1])
+        if (!_isReading && !_placed[^1])
         {
-            _bits[_rows - 1, _columns - 1] = true;
-            _bits[_rows - 2, _columns - 2] = true;
+            _bits[^1] = true;
+            _bits[((_rows - 2) * _columns) + _columns - 2] = true;
         }
     }
 
@@ -120,10 +130,11 @@ internal sealed class DataMatrixPlacement
         }
 
         // Bit 1 is the most significant bit of the codeword
-        _placed[row, column] = true;
+        var index = (row * _columns) + column;
+        _placed[index] = true;
         if (_isReading)
         {
-            if (position < _codewords.Length && _bits[row, column])
+            if (position < _codewords.Length && _bits[index])
             {
                 _codewords[position] |= 1 << (8 - bit);
             }
@@ -131,11 +142,39 @@ internal sealed class DataMatrixPlacement
             return;
         }
 
-        _bits[row, column] = position < _codewords.Length && (_codewords[position] & (1 << (8 - bit))) != 0;
+        _bits[index] = position < _codewords.Length && (_codewords[position] & (1 << (8 - bit))) != 0;
     }
 
     private void Utah(int row, int column, int position)
     {
+        if (row >= 2 && column >= 2 && !_isReading && position < _codewords.Length)
+        {
+            // The shape is inside the matrix: none of its modules wraps around, and its bits are written in place
+            var value = _codewords[position];
+            var bottom = (row * _columns) + column;
+            var middle = bottom - _columns;
+            var top = middle - _columns;
+            var bits = _bits;
+            var placed = _placed;
+            bits[top - 2] = (value & 0x80) != 0;
+            bits[top - 1] = (value & 0x40) != 0;
+            bits[middle - 2] = (value & 0x20) != 0;
+            bits[middle - 1] = (value & 0x10) != 0;
+            bits[middle] = (value & 0x08) != 0;
+            bits[bottom - 2] = (value & 0x04) != 0;
+            bits[bottom - 1] = (value & 0x02) != 0;
+            bits[bottom] = (value & 0x01) != 0;
+            placed[top - 2] = true;
+            placed[top - 1] = true;
+            placed[middle - 2] = true;
+            placed[middle - 1] = true;
+            placed[middle] = true;
+            placed[bottom - 2] = true;
+            placed[bottom - 1] = true;
+            placed[bottom] = true;
+            return;
+        }
+
         Module(row - 2, column - 2, position, 1);
         Module(row - 2, column - 1, position, 2);
         Module(row - 1, column - 2, position, 3);

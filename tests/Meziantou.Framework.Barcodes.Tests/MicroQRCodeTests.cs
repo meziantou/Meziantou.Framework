@@ -1,3 +1,4 @@
+using Meziantou.Framework.Barcodes.Internal.MicroQR;
 using Meziantou.Framework.SnapshotTesting;
 
 namespace Meziantou.Framework.Barcodes.Tests;
@@ -432,5 +433,30 @@ public class MicroQRCodeTests
         modules[10, 10] = !modules[10, 10];
 
         Assert.False(QRCodeDecoder.TryDecode(modules, out _));
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void EvaluateMaskScore_MatchesTheScoreOfTheMaskedSymbol()
+    {
+        var random = new Random(7);
+        foreach (var (version, ecLevel) in new[] { (1, ErrorCorrectionLevel.L), (2, ErrorCorrectionLevel.L), (2, ErrorCorrectionLevel.M), (3, ErrorCorrectionLevel.L), (3, ErrorCorrectionLevel.M), (4, ErrorCorrectionLevel.L), (4, ErrorCorrectionLevel.M), (4, ErrorCorrectionLevel.Q) })
+        {
+            for (var iteration = 0; iteration < 20; iteration++)
+            {
+                var codewords = new byte[MicroQRVersion.GetTotalCodewords(version)];
+                random.NextBytes(codewords);
+                var builder = new MicroQRMatrixBuilder(version);
+                builder.PlaceFunctionPatternsAndData(codewords, ecLevel);
+                for (var mask = 0; mask < 4; mask++)
+                {
+                    var score = builder.EvaluateMaskScore(mask);
+                    builder.ApplyMask(mask);
+                    builder.PlaceFormatInfo(ecLevel, mask);
+                    Assert.Equal(MicroQRMatrixBuilder.EvaluateMaskScore(builder.Modules, builder.Size), score);
+                    builder.ApplyMask(mask);
+                }
+            }
+        }
     }
 }

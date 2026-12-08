@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.Barcodes.Internal.Aztec;
 
 // ISO/IEC 24778:2008
@@ -7,6 +9,9 @@ internal static class AztecEncoder
     private const int MaxLayers = 32;
     private const int MaxCompactDataCodewords = 64; // 6 bits in the mode message
     private const int MaxDataCodewords = 2048; // 11 bits in the mode message
+
+    // The sizes to try when the options do not restrict them. The list is not modified.
+    private static readonly List<(bool Compact, int Layers)> DefaultCandidates = CreateCandidates(compact: null, layers: null);
 
     /// <summary>Encodes the data and returns the module matrix.</summary>
     /// <param name="data">The bytes to encode.</param>
@@ -53,6 +58,14 @@ internal static class AztecEncoder
     // The allowed sizes in increasing order. A compact symbol comes before the full-range symbol of the same size, which
     // holds less data.
     private static List<(bool Compact, int Layers)> GetCandidates(bool? compact, int? layers)
+    {
+        if (compact is null && layers is null)
+            return DefaultCandidates;
+
+        return CreateCandidates(compact, layers);
+    }
+
+    private static List<(bool Compact, int Layers)> CreateCandidates(bool? compact, int? layers)
     {
         var candidates = new List<(bool Compact, int Layers)>();
         for (var i = 1; i <= MaxLayers; i++)
@@ -143,13 +156,12 @@ internal static class AztecEncoder
         var index = 0;
         while (index < bits.Count)
         {
-            var word = 0;
-            for (var j = 0; j < wordSize; j++)
+            // The bits past the end are 1s
+            var word = bits.GetBits(index, wordSize);
+            var missingBitCount = index + wordSize - bits.Count;
+            if (missingBitCount > 0)
             {
-                if (index + j >= bits.Count || bits[index + j])
-                {
-                    word |= 1 << (wordSize - 1 - j);
-                }
+                word |= (1 << missingBitCount) - 1;
             }
 
             if ((word & mask) == mask)
@@ -181,11 +193,15 @@ internal static class AztecEncoder
         GetField(wordSize).ComputeErrorCorrection(dataWords, words.AsSpan(dataWords.Length));
 
         // The bits that do not make a whole codeword are 0s at the start
-        var messageBits = new AztecBitList();
-        messageBits.Append(0, totalBits % wordSize);
+        var messageBits = ArrayPool<bool>.Shared.Rent(totalBits);
+        var position = totalBits % wordSize;
+        messageBits.AsSpan(0, position).Clear();
         foreach (var word in words)
         {
-            messageBits.Append(word, wordSize);
+            for (var bit = wordSize - 1; bit >= 0; bit--)
+            {
+                messageBits[position++] = ((word >> bit) & 1) is not 0;
+            }
         }
 
         var modeMessage = CreateModeMessage(compact, layers, dataWords.Length);
@@ -203,32 +219,21 @@ internal static class AztecEncoder
             for (var j = 0; j < rowSize; j++)
             {
                 var columnOffset = j * 2;
+                // Each module of the layers gets one bit: the bits are written, not tested, as the branches on random
+                // data are mispredicted
                 for (var k = 0; k < 2; k++)
                 {
-                    if (messageBits[rowOffset + columnOffset + k])
-                    {
-                        Set(matrix, alignmentMap[(i * 2) + k], alignmentMap[(i * 2) + j]);
-                    }
-
-                    if (messageBits[rowOffset + (rowSize * 2) + columnOffset + k])
-                    {
-                        Set(matrix, alignmentMap[(i * 2) + j], alignmentMap[baseSize - 1 - (i * 2) - k]);
-                    }
-
-                    if (messageBits[rowOffset + (rowSize * 4) + columnOffset + k])
-                    {
-                        Set(matrix, alignmentMap[baseSize - 1 - (i * 2) - k], alignmentMap[baseSize - 1 - (i * 2) - j]);
-                    }
-
-                    if (messageBits[rowOffset + (rowSize * 6) + columnOffset + k])
-                    {
-                        Set(matrix, alignmentMap[baseSize - 1 - (i * 2) - j], alignmentMap[(i * 2) + k]);
-                    }
+                    matrix[alignmentMap[(i * 2) + j], alignmentMap[(i * 2) + k]] = messageBits[rowOffset + columnOffset + k];
+                    matrix[alignmentMap[baseSize - 1 - (i * 2) - k], alignmentMap[(i * 2) + j]] = messageBits[rowOffset + (rowSize * 2) + columnOffset + k];
+                    matrix[alignmentMap[baseSize - 1 - (i * 2) - j], alignmentMap[baseSize - 1 - (i * 2) - k]] = messageBits[rowOffset + (rowSize * 4) + columnOffset + k];
+                    matrix[alignmentMap[(i * 2) + k], alignmentMap[baseSize - 1 - (i * 2) - j]] = messageBits[rowOffset + (rowSize * 6) + columnOffset + k];
                 }
             }
 
             rowOffset += rowSize * 8;
         }
+
+        ArrayPool<bool>.Shared.Return(messageBits);
 
         DrawModeMessage(matrix, compact, size, modeMessage);
         var middle = size / 2;

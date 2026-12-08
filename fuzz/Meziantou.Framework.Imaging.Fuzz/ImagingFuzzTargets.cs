@@ -70,6 +70,7 @@ public static partial class ImagingFuzzTargets
         new("imaging-path-transform", PathTransformTarget) { Seeds = GetPathTransformSeeds, Dictionary = PathTransformTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-glyph-outline", GlyphOutlineTarget) { Seeds = GetGlyphOutlineSeeds, Dictionary = PathTransformTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-sweep-pieces", SweepPiecesTarget) { Seeds = GetSweepPiecesSeeds, Dictionary = SweepPiecesTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("imaging-whole-pixel-grid", WholePixelGridTarget) { Seeds = GetWholePixelGridSeeds, Dictionary = WholePixelGridTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-resize", ResizeTarget) { Seeds = GetResizeSeeds, Dictionary = Tokens },
         new("imaging-icc-named-colors", IccNamedColorsTarget) { Seeds = GetIccSeeds, Dictionary = IccTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-icc-conversion", IccProfileConversionTarget) { Seeds = GetIccSeeds, Dictionary = IccTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },

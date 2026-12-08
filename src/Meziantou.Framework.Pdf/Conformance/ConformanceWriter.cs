@@ -125,9 +125,10 @@ internal static partial class ConformanceWriter
 
         if (part == 4 || pdfUA == PdfUAConformance.PdfUA2)
         {
-            // ISO 19005-4, 6.1.12: the version of the catalog, when there is one, is a version 2.x
+            // ISO 19005-4, 6.1.12: the version of the catalog, when there is one, is a version 2.x. The document is a PDF 2.0
+            // document: a later version of the catalog (2.7) would be the version of the document when it is read back
             document.Version = PdfVersion.Pdf20;
-            if (document.Catalog.GetResolved(PdfNames.Version) is PdfName version && !version.Value.StartsWith("2.", StringComparison.Ordinal))
+            if (document.Catalog.ContainsKey(PdfNames.Version) && !HasPdf20CatalogVersion(document))
             {
                 document.Catalog.Remove(PdfNames.Version);
             }
@@ -861,6 +862,10 @@ internal static partial class ConformanceWriter
 
         return result;
     }
+
+    /// <summary>Gets a value indicating whether the version of the catalog (<c>/Version</c>) is PDF 2.0, the version of PDF/A-4 and PDF/UA-2.</summary>
+    private static bool HasPdf20CatalogVersion(PdfDocument document)
+        => document.Catalog.GetResolved(PdfNames.Version) is PdfName name && PdfVersion.TryParse(name.Value, out var version) && version == PdfVersion.Pdf20;
 
     private static bool IsEmbedded(PdfDictionary font)
     {

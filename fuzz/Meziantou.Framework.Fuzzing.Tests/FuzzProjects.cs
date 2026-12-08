@@ -31,6 +31,7 @@ internal static class FuzzProjects
         ("Meziantou.Framework.FastEnumGenerator.Fuzz", FastEnumGenerator.Fuzz.FastEnumGeneratorFuzzTargets.All),
         ("Meziantou.Framework.FileConversion.Tool.Fuzz", FileConversionTool.Fuzz.FileConversionFuzzTargets.All),
         ("Meziantou.Framework.Fonts.Fuzz", Fonts.Fuzz.FontsFuzzTargets.All),
+        ("Meziantou.Framework.Fuzz", FrameworkFuzz.FrameworkFuzzTargets.All),
         ("Meziantou.Framework.Geo.Fuzz", Geo.Fuzz.GeoFuzzTargets.All),
         ("Meziantou.Framework.Geo.GeoPackage.Fuzz", GeoPackageFuzz.GeoPackageFuzzTargets.All),
         ("Meziantou.Framework.Geo.GeoParquet.Fuzz", GeoParquetFuzz.GeoParquetFuzzTargets.All),

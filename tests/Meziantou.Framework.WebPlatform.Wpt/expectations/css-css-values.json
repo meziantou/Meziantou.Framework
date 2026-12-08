@@ -1445,6 +1445,9 @@
   "css/css-values/urls/integrity/url-image-integrity-same-origin.html": {
     "reftest": "PASS"
   },
+  "css/css-values/urls/integrity/url-image-integrity-style-image-cache.html": {
+    "reftest": "FAIL"
+  },
   "css/css-values/urls/integrity/url-image-integrity.sub.html": {
     "reftest": "PASS"
   },

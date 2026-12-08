@@ -428,6 +428,9 @@
   "workers/dedicated-worker-runtime-error-is-not-parse-error.html": {
     "total": 3
   },
+  "workers/detach-iframe-during-postmessage-serialization.window.js": {
+    "total": 1
+  },
   "workers/examples/fetch_tests_from_worker.html": {
     "total": 1
   },

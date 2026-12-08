@@ -3825,13 +3825,13 @@
     "total": 6
   },
   "encoding/streams/encode-utf8.any.js": {
-    "total": 19
+    "total": 22
   },
   "encoding/streams/encode-utf8.any.js#dedicatedworker": {
-    "total": 19
+    "total": 22
   },
   "encoding/streams/encode-utf8.any.js#sharedworker": {
-    "total": 19
+    "total": 22
   },
   "encoding/streams/invalid-realm.window.js": {
     "total": 4

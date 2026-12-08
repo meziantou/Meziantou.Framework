@@ -83,7 +83,13 @@
   "css/css-font-loading/fontfaceset-loading-worker-crash.html": {
     "crashtest": "PASS"
   },
+  "css/css-font-loading/fontfaceset-loadingdone-css-connected.html": {
+    "total": 1
+  },
   "css/css-font-loading/fontfaceset-loadingdone-event.html": {
+    "total": 1
+  },
+  "css/css-font-loading/fontfaceset-loadingerror-css-connected.html": {
     "total": 1
   },
   "css/css-font-loading/fontfaceset-loadingerror-event.html": {

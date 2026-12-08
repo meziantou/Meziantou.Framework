@@ -961,7 +961,7 @@
     }
   },
   "webxr/layers/idlharness.https.window.js": {
-    "total": 134,
+    "total": 145,
     "failures": {
       "XRCompositionLayer interface object length": "FAIL",
       "XRCompositionLayer interface object name": "FAIL",
@@ -1011,6 +1011,16 @@
       "XREquirectLayer interface: existence and properties of interface prototype object": "FAIL",
       "XREquirectLayer interface: existence and properties of interface prototype object's \"constructor\" property": "FAIL",
       "XREquirectLayer interface: existence and properties of interface prototype object's @@unscopables property": "FAIL",
+      "XRFisheyeLayer interface object length": "FAIL",
+      "XRFisheyeLayer interface object name": "FAIL",
+      "XRFisheyeLayer interface: attribute onredraw": "FAIL",
+      "XRFisheyeLayer interface: attribute space": "FAIL",
+      "XRFisheyeLayer interface: attribute transform": "FAIL",
+      "XRFisheyeLayer interface: attribute visibleFieldOfView": "FAIL",
+      "XRFisheyeLayer interface: existence and properties of interface object": "FAIL",
+      "XRFisheyeLayer interface: existence and properties of interface prototype object": "FAIL",
+      "XRFisheyeLayer interface: existence and properties of interface prototype object's \"constructor\" property": "FAIL",
+      "XRFisheyeLayer interface: existence and properties of interface prototype object's @@unscopables property": "FAIL",
       "XRLayerEvent interface object length": "FAIL",
       "XRLayerEvent interface object name": "FAIL",
       "XRLayerEvent interface: attribute layer": "FAIL",
@@ -1026,6 +1036,7 @@
       "XRMediaBinding interface: existence and properties of interface prototype object's @@unscopables property": "FAIL",
       "XRMediaBinding interface: operation createCylinderLayer(HTMLVideoElement, optional XRMediaCylinderLayerInit)": "FAIL",
       "XRMediaBinding interface: operation createEquirectLayer(HTMLVideoElement, optional XRMediaEquirectLayerInit)": "FAIL",
+      "XRMediaBinding interface: operation createFisheyeLayer(HTMLVideoElement, XRMediaFisheyeLayerInit)": "FAIL",
       "XRMediaBinding interface: operation createQuadLayer(HTMLVideoElement, optional XRMediaQuadLayerInit)": "FAIL",
       "XRProjectionLayer interface object length": "FAIL",
       "XRProjectionLayer interface object name": "FAIL",
@@ -1674,6 +1685,19 @@
     "failures": {
       "XRPose.transform meets [SameObject] requirement - webgl": "FAIL",
       "XRPose.transform meets [SameObject] requirement - webgl2": "FAIL"
+    }
+  },
+  "webxr/xrPose_velocity.https.html": {
+    "total": 8,
+    "failures": {
+      "The viewer velocity stays until it is cleared - webgl": "FAIL",
+      "The viewer velocity stays until it is cleared - webgl2": "FAIL",
+      "Velocities need three elements in each vector - webgl": "FAIL",
+      "Velocities need three elements in each vector - webgl2": "FAIL",
+      "XRPose reports input source velocities - webgl": "FAIL",
+      "XRPose reports input source velocities - webgl2": "FAIL",
+      "XRViewerPose reports the viewer velocity relative to the reference space - webgl": "FAIL",
+      "XRViewerPose reports the viewer velocity relative to the reference space - webgl2": "FAIL"
     }
   },
   "webxr/xrReferenceSpace_originOffset.https.html": {

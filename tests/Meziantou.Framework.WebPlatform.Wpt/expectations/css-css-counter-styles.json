@@ -251,6 +251,12 @@
   "css/css-counter-styles/counter-suffix.html": {
     "reftest": "PASS"
   },
+  "css/css-counter-styles/crashtests/firefox-bug-2096640-1.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-counter-styles/crashtests/firefox-bug-2096640-2.html": {
+    "crashtest": "PASS"
+  },
   "css/css-counter-styles/cssom/cssom-additive-symbols-setter-invalid.html": {
     "reftest": "PASS"
   },

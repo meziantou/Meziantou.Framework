@@ -83,6 +83,9 @@
   "trusted-types/Node-multiple-arguments.html": {
     "total": 90
   },
+  "trusted-types/Range-createContextualFragment-createParserOptions-dom-mutations.html": {
+    "total": 4
+  },
   "trusted-types/Range-createContextualFragment.html": {
     "total": 1
   },

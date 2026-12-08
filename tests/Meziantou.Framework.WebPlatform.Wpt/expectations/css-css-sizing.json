@@ -1478,6 +1478,9 @@
   "css/css-sizing/fit-content-min-inline-size.html": {
     "reftest": "PASS"
   },
+  "css/css-sizing/fit-content-negative-margin-inline.html": {
+    "reftest": "PASS"
+  },
   "css/css-sizing/fit-content-percentage-padding.html": {
     "total": 3
   },
@@ -1934,6 +1937,9 @@
   "css/css-sizing/percentage-height-in-flexbox.html": {
     "total": 2
   },
+  "css/css-sizing/percentage-height-inside-grid-item.html": {
+    "total": 11
+  },
   "css/css-sizing/percentage-height-replaced-content-in-auto-cb.html": {
     "total": 1
   },
@@ -2206,6 +2212,12 @@
   },
   "css/css-sizing/responsive-iframe/responsive-iframe-value.html?value=content-width,400,150": {
     "total": 1
+  },
+  "css/css-sizing/responsive-iframe/responsive-iframe-zoom.html": {
+    "total": 1,
+    "failures": {
+      "Responsive iframe preserves natural height and locked ICB across CSS zoom changes": "FAIL"
+    }
   },
   "css/css-sizing/responsive-iframe/responsive-iframe.html": {
     "reftest": "PASS"
@@ -2534,10 +2546,16 @@
   "css/css-sizing/stretch/stretch-block-size-003.html": {
     "total": 36
   },
+  "css/css-sizing/stretch/stretch-float-replaced-next-to-float.html": {
+    "reftest": "PASS"
+  },
   "css/css-sizing/stretch/stretch-float-with-sibling.html": {
     "reftest": "PASS"
   },
   "css/css-sizing/stretch/stretch-float.html": {
+    "reftest": "PASS"
+  },
+  "css/css-sizing/stretch/stretch-inline-block-next-to-float.html": {
     "reftest": "PASS"
   },
   "css/css-sizing/stretch/stretch-inline-size-001.html": {

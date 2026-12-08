@@ -1125,6 +1125,9 @@
   "svg/coordinate-systems/viewBox-invalid-attribute-baseval.tentative.html": {
     "total": 1
   },
+  "svg/coordinate-systems/viewBox-scaling-path-001.html": {
+    "reftest": "PASS"
+  },
   "svg/coordinate-systems/viewBox-scaling-text-001.html": {
     "reftest": "PASS"
   },
@@ -1358,6 +1361,9 @@
     "reftest": "PASS"
   },
   "svg/extensibility/foreignObject/containing-block.html": {
+    "total": 1
+  },
+  "svg/extensibility/foreignObject/display-contents-svg-text-append-data.html": {
     "total": 1
   },
   "svg/extensibility/foreignObject/filter-repaint.html": {
@@ -2030,10 +2036,13 @@
     "reftest": "PASS"
   },
   "svg/linking/reftests/svgview-spaces-around-semicolon.html": {
+    "reftest": "FAIL"
+  },
+  "svg/linking/reftests/svgview-spaces-between-viewbox-parameters.html": {
     "reftest": "PASS"
   },
   "svg/linking/reftests/svgview-spaces.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "svg/linking/reftests/svgview-timesegment.html": {
     "reftest": "PASS"
@@ -2903,7 +2912,7 @@
     "total": 1
   },
   "svg/path/interfaces/SVGPathSegment.svg": {
-    "total": 8
+    "total": 10
   },
   "svg/path/interfaces/getPathData-css-d-vs-attribute.html": {
     "total": 2
@@ -3448,6 +3457,9 @@
   "svg/struct/crashtests/chrome-bug-425405650.html": {
     "crashtest": "PASS"
   },
+  "svg/struct/crashtests/use-referencing-select.html": {
+    "crashtest": "PASS"
+  },
   "svg/struct/reftests/conditional-processing-never-rendered-resources.svg": {
     "reftest": "PASS"
   },
@@ -3701,6 +3713,9 @@
   },
   "svg/struct/scripted/use-script-not-executed.html": {
     "total": 6
+  },
+  "svg/struct/systemLanguage-dom.html": {
+    "total": 2
   },
   "svg/struct/systemLanguage-matching.html": {
     "total": 14
@@ -3993,6 +4008,9 @@
   "svg/styling/svg-filter-render-cross-origin-navigation-in-srcdoc-frame.tentative.sub.https.html": {
     "reftest": "PASS"
   },
+  "svg/styling/svg-filter-render-feimage-cross-origin-frame.tentative.sub.https.html": {
+    "reftest": "FAIL"
+  },
   "svg/styling/svg-filter-render-same-origin-frame-in-cross-origin-frame.tentative.sub.https.html": {
     "reftest": "PASS"
   },
@@ -4069,6 +4087,9 @@
     "crashtest": "PASS"
   },
   "svg/text/crashtests/abspos-pseudo.html": {
+    "crashtest": "PASS"
+  },
+  "svg/text/crashtests/bidi-getrotationofchar-crash.html": {
     "crashtest": "PASS"
   },
   "svg/text/crashtests/ruby-crash.svg": {
@@ -4828,7 +4849,13 @@
     "total": 5
   },
   "svg/types/scripted/SVGList-reflected-attribute-synchronize.html": {
-    "total": 59
+    "total": 81,
+    "failures": {
+      "SVGTransformList (gradientTransform): a trailing comma after an unchanged transform function detaches every item, which keeps its old value": "FAIL",
+      "SVGTransformList (gradientTransform): a trailing comma makes a shrinking value unparsable": "FAIL",
+      "SVGTransformList (transform): a trailing comma after an unchanged transform function detaches every item, which keeps its old value": "FAIL",
+      "SVGTransformList (transform): a trailing comma makes a shrinking value unparsable": "FAIL"
+    }
   },
   "svg/types/scripted/SVGMatrix.html": {
     "total": 9

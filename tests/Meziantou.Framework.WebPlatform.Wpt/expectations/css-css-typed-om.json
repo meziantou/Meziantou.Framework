@@ -36,7 +36,7 @@
     "total": 11
   },
   "css/css-typed-om/idlharness.html": {
-    "total": 544,
+    "total": 545,
     "failures": {
       "CSSNumericValue interface: calling parse(USVString) on mathSum with too few arguments must throw TypeError": "FAIL",
       "CSSNumericValue interface: calling parse(USVString) on unitValue with too few arguments must throw TypeError": "FAIL",

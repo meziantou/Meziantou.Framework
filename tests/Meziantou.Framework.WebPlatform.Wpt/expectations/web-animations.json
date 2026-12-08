@@ -446,7 +446,7 @@
     "total": 2
   },
   "web-animations/interfaces/KeyframeEffect/copy-constructor.html": {
-    "total": 5
+    "total": 7
   },
   "web-animations/interfaces/KeyframeEffect/getKeyframes.html": {
     "total": 1
@@ -461,7 +461,7 @@
     "total": 7
   },
   "web-animations/interfaces/KeyframeEffect/setKeyframes.html": {
-    "total": 80
+    "total": 83
   },
   "web-animations/interfaces/KeyframeEffect/style-change-events.html": {
     "total": 12
@@ -670,7 +670,7 @@
     "total": 18
   },
   "web-animations/timing-model/animations/seamlessly-updating-the-playback-rate-of-an-animation.html": {
-    "total": 10
+    "total": 12
   },
   "web-animations/timing-model/animations/setting-the-current-time-of-an-animation.html": {
     "total": 10

@@ -56,6 +56,9 @@
   "css/css-transitions/allow-discrete-auto-inset.html": {
     "reftest": "PASS"
   },
+  "css/css-transitions/animations/animate-with-color-mix-variadic.html": {
+    "total": 6
+  },
   "css/css-transitions/animations/animate-with-color-mix.html": {
     "total": 6
   },
@@ -113,6 +116,12 @@
   "css/css-transitions/crashtests/firefox-bug-1941855.html": {
     "crashtest": "PASS"
   },
+  "css/css-transitions/crashtests/interrupted-currentcolor-transition.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-transitions/crashtests/retarget-overlay-anchor-reattach-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-transitions/crashtests/size-container-transition-crash.html": {
     "crashtest": "PASS"
   },
@@ -136,6 +145,15 @@
   },
   "css/css-transitions/currentcolor-animation-001.html": {
     "total": 1
+  },
+  "css/css-transitions/currentcolor-interrupted-transition.html": {
+    "total": 4,
+    "failures": {
+      "1 interrupted transition(s) involving currentcolor resolve correctly": "FAIL",
+      "2 interrupted transition(s) involving currentcolor resolve correctly": "FAIL",
+      "3 interrupted transition(s) involving currentcolor resolve correctly": "FAIL",
+      "60 interrupted transition(s) involving currentcolor resolve correctly": "FAIL"
+    }
   },
   "css/css-transitions/custom-property-and-allow-discrete.html": {
     "total": 2

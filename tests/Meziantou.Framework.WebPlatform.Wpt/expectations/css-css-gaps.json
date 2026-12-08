@@ -347,6 +347,9 @@
   "css/css-gaps/flex/flex-gap-decorations-multi-value-writing-mode.html": {
     "reftest": "PASS"
   },
+  "css/css-gaps/flex/flex-gap-decorations-overlap-join-wrap-reverse.html": {
+    "reftest": "PASS"
+  },
   "css/css-gaps/flex/flex-gap-decorations-repaint-on-child-resize.html": {
     "reftest": "PASS"
   },
@@ -466,6 +469,9 @@
   },
   "css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-035.html": {
     "reftest": "PASS"
+  },
+  "css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-overlap-join.html": {
+    "reftest": "FAIL"
   },
   "css/css-gaps/flex/webkit-box.tentative.html": {
     "reftest": "PASS"
@@ -627,6 +633,9 @@
     "reftest": "PASS"
   },
   "css/css-gaps/grid-lanes/column-gap-decorations-inset-non-overlapping-gutter-percentage.html": {
+    "reftest": "PASS"
+  },
+  "css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-join-fill-reverse.tentative.html": {
     "reftest": "PASS"
   },
   "css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-join-multi-width.html": {
@@ -836,6 +845,60 @@
   "css/css-gaps/grid-lanes/column-subgrid-spanning-item-decorations.html": {
     "reftest": "PASS"
   },
+  "css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-002.html": {
+    "reftest": "PASS"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-003.html": {
+    "reftest": "PASS"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-004.html": {
+    "reftest": "PASS"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-005.html": {
+    "reftest": "PASS"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-006.html": {
+    "reftest": "PASS"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-007.html": {
+    "reftest": "PASS"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-008.html": {
+    "reftest": "PASS"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-009.html": {
+    "reftest": "PASS"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-002.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-003.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-004.html": {
+    "reftest": "PASS"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-005.html": {
+    "reftest": "PASS"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-006.html": {
+    "reftest": "PASS"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-007.html": {
+    "reftest": "PASS"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-008.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-009.html": {
+    "reftest": "PASS"
+  },
   "css/css-gaps/grid-lanes/gap-decorations-rule-visibility-items-normal-001.html": {
     "reftest": "PASS"
   },
@@ -930,6 +993,9 @@
     "reftest": "PASS"
   },
   "css/css-gaps/grid-lanes/row-gap-decorations-inset-cap-vs-junction.html": {
+    "reftest": "PASS"
+  },
+  "css/css-gaps/grid-lanes/row-gap-decorations-inset-overlap-join-track-reverse.tentative.html": {
     "reftest": "PASS"
   },
   "css/css-gaps/grid-lanes/row-gap-decorations-inset-overlap-join.html": {
@@ -1195,6 +1261,9 @@
   },
   "css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-041.html": {
     "reftest": "FAIL"
+  },
+  "css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-overlap-join.html": {
+    "reftest": "PASS"
   },
   "css/css-gaps/grid/grid-gap-decorations-001.html": {
     "reftest": "PASS"
@@ -1658,6 +1727,9 @@
   "css/css-gaps/multicol/fragmentation/multicol-gap-decorations-fragmentation-004.html": {
     "reftest": "PASS"
   },
+  "css/css-gaps/multicol/fragmentation/multicol-gap-decorations-fragmentation-overlap-join.html": {
+    "reftest": "PASS"
+  },
   "css/css-gaps/multicol/multicol-column-rule-final-row-overflow.html": {
     "reftest": "PASS"
   },
@@ -1791,6 +1863,9 @@
     "reftest": "PASS"
   },
   "css/css-gaps/multicol/multicol-gap-decorations-multi-value-writing-mode.html": {
+    "reftest": "PASS"
+  },
+  "css/css-gaps/multicol/multicol-gap-decorations-overlap-join-spanner.html": {
     "reftest": "PASS"
   },
   "css/css-gaps/multicol/multicol-gap-decorations-repaint-on-content-resize.html": {

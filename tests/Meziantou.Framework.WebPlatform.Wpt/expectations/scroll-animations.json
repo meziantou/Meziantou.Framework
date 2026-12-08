@@ -846,6 +846,15 @@
   "scroll-animations/scroll-timelines/progress-based-effect-delay.tentative.html": {
     "reftest": "PASS"
   },
+  "scroll-animations/scroll-timelines/pseudo-element-scroll-source.html": {
+    "total": 4,
+    "failures": {
+      "scroll timeline on ::after with named scroller is active and tracks its scroll position": "FAIL",
+      "scroll timeline on ::after with self scroller is active and tracks its scroll position": "FAIL",
+      "scroll timeline on ::before with named scroller is active and tracks its scroll position": "FAIL",
+      "scroll timeline on ::before with self scroller is active and tracks its scroll position": "FAIL"
+    }
+  },
   "scroll-animations/scroll-timelines/reverse-animation.html": {
     "total": 11
   },

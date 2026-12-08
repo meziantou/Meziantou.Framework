@@ -701,6 +701,24 @@
       "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
     }
   },
+  "webnn/conformance_tests/gelu-negative-tails.https.any.js?cpu": {
+    "total": 1,
+    "failures": {
+      "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
+    }
+  },
+  "webnn/conformance_tests/gelu-negative-tails.https.any.js?gpu": {
+    "total": 1,
+    "failures": {
+      "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
+    }
+  },
+  "webnn/conformance_tests/gelu-negative-tails.https.any.js?npu": {
+    "total": 1,
+    "failures": {
+      "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
+    }
+  },
   "webnn/conformance_tests/gelu.https.any.js?cpu": {
     "total": 1,
     "failures": {
@@ -1292,6 +1310,24 @@
       "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
     }
   },
+  "webnn/conformance_tests/matmul-constant-weight-branches.https.any.js?cpu": {
+    "total": 1,
+    "failures": {
+      "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
+    }
+  },
+  "webnn/conformance_tests/matmul-constant-weight-branches.https.any.js?gpu": {
+    "total": 1,
+    "failures": {
+      "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
+    }
+  },
+  "webnn/conformance_tests/matmul-constant-weight-branches.https.any.js?npu": {
+    "total": 1,
+    "failures": {
+      "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
+    }
+  },
   "webnn/conformance_tests/matmul.https.any.js?cpu": {
     "total": 1,
     "failures": {
@@ -1599,6 +1635,24 @@
     }
   },
   "webnn/conformance_tests/quantizeLinear.https.any.js?npu": {
+    "total": 1,
+    "failures": {
+      "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
+    }
+  },
+  "webnn/conformance_tests/quantizeLinear_boundaries.https.any.js?cpu": {
+    "total": 1,
+    "failures": {
+      "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
+    }
+  },
+  "webnn/conformance_tests/quantizeLinear_boundaries.https.any.js?gpu": {
+    "total": 1,
+    "failures": {
+      "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
+    }
+  },
+  "webnn/conformance_tests/quantizeLinear_boundaries.https.any.js?npu": {
     "total": 1,
     "failures": {
       "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
@@ -2192,6 +2246,24 @@
       "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
     }
   },
+  "webnn/conformance_tests/sqrt-near-one-reduce-mean-576.https.any.js?cpu": {
+    "total": 1,
+    "failures": {
+      "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
+    }
+  },
+  "webnn/conformance_tests/sqrt-near-one-reduce-mean-576.https.any.js?gpu": {
+    "total": 1,
+    "failures": {
+      "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
+    }
+  },
+  "webnn/conformance_tests/sqrt-near-one-reduce-mean-576.https.any.js?npu": {
+    "total": 1,
+    "failures": {
+      "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
+    }
+  },
   "webnn/conformance_tests/sqrt.https.any.js?cpu": {
     "total": 1,
     "failures": {
@@ -2379,7 +2451,7 @@
     }
   },
   "webnn/helper-validation.window.js": {
-    "total": 19
+    "total": 23
   },
   "webnn/idlharness.https.any.js": {
     "total": 641,
@@ -6433,7 +6505,7 @@
     }
   },
   "webnn/validation_tests/layerNormalization.https.any.js?cpu": {
-    "total": 21,
+    "total": 24,
     "failures": {
       "[layerNormalization] Test when the input data type is float16.": "FAIL",
       "[layerNormalization] Test with a non-default epsilon value.": "FAIL",
@@ -6452,14 +6524,17 @@
       "[layerNormalization] Throw if the scale data type doesn't match input data type": "FAIL",
       "[layerNormalization] Throw if the scale dimensions doesn't match axis dimensions.": "FAIL",
       "[layerNormalization] Throw if the scale rank doesn't match axis rank.": "FAIL",
+      "[layerNormalization] accept every (input rank, scale/bias rank) pair allowed by opSupportLimits": "FAIL",
       "[layerNormalization] throw if bias option is from another builder": "FAIL",
       "[layerNormalization] throw if input is from another builder": "FAIL",
+      "[layerNormalization] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[layerNormalization] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "[layerNormalization] throw if scale option is from another builder": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/layerNormalization.https.any.js?gpu": {
-    "total": 21,
+    "total": 24,
     "failures": {
       "[layerNormalization] Test when the input data type is float16.": "FAIL",
       "[layerNormalization] Test with a non-default epsilon value.": "FAIL",
@@ -6478,14 +6553,17 @@
       "[layerNormalization] Throw if the scale data type doesn't match input data type": "FAIL",
       "[layerNormalization] Throw if the scale dimensions doesn't match axis dimensions.": "FAIL",
       "[layerNormalization] Throw if the scale rank doesn't match axis rank.": "FAIL",
+      "[layerNormalization] accept every (input rank, scale/bias rank) pair allowed by opSupportLimits": "FAIL",
       "[layerNormalization] throw if bias option is from another builder": "FAIL",
       "[layerNormalization] throw if input is from another builder": "FAIL",
+      "[layerNormalization] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[layerNormalization] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "[layerNormalization] throw if scale option is from another builder": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/layerNormalization.https.any.js?npu": {
-    "total": 21,
+    "total": 24,
     "failures": {
       "[layerNormalization] Test when the input data type is float16.": "FAIL",
       "[layerNormalization] Test with a non-default epsilon value.": "FAIL",
@@ -6504,8 +6582,11 @@
       "[layerNormalization] Throw if the scale data type doesn't match input data type": "FAIL",
       "[layerNormalization] Throw if the scale dimensions doesn't match axis dimensions.": "FAIL",
       "[layerNormalization] Throw if the scale rank doesn't match axis rank.": "FAIL",
+      "[layerNormalization] accept every (input rank, scale/bias rank) pair allowed by opSupportLimits": "FAIL",
       "[layerNormalization] throw if bias option is from another builder": "FAIL",
       "[layerNormalization] throw if input is from another builder": "FAIL",
+      "[layerNormalization] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[layerNormalization] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "[layerNormalization] throw if scale option is from another builder": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
@@ -7213,7 +7294,7 @@
     }
   },
   "webnn/validation_tests/prelu.https.any.js?cpu": {
-    "total": 10,
+    "total": 15,
     "failures": {
       "[prelu] Test prelu with all of the data types.": "FAIL",
       "[prelu] Test slope's shape = [2, 5] which is unidirectionally broadcastable to input's shape.": "FAIL",
@@ -7222,13 +7303,18 @@
       "[prelu] Test slope's shape = [] which is unidirectionally broadcastable to input's shape.": "FAIL",
       "[prelu] Throw if the data type of slope does not match the data type of input.": "FAIL",
       "[prelu] Throw if the shape of slope is not broadcastable to the shape of input.": "FAIL",
+      "[prelu] accept every (input rank, slope rank) pair allowed by opSupportLimits": "FAIL",
       "[prelu] throw if first input is from another builder": "FAIL",
+      "[prelu] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[prelu] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "[prelu] throw if second input is from another builder": "FAIL",
+      "[prelu] throw if slope rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[prelu] throw if slope rank is below min rank allowed by opSupportLimits": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/prelu.https.any.js?gpu": {
-    "total": 10,
+    "total": 15,
     "failures": {
       "[prelu] Test prelu with all of the data types.": "FAIL",
       "[prelu] Test slope's shape = [2, 5] which is unidirectionally broadcastable to input's shape.": "FAIL",
@@ -7237,13 +7323,18 @@
       "[prelu] Test slope's shape = [] which is unidirectionally broadcastable to input's shape.": "FAIL",
       "[prelu] Throw if the data type of slope does not match the data type of input.": "FAIL",
       "[prelu] Throw if the shape of slope is not broadcastable to the shape of input.": "FAIL",
+      "[prelu] accept every (input rank, slope rank) pair allowed by opSupportLimits": "FAIL",
       "[prelu] throw if first input is from another builder": "FAIL",
+      "[prelu] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[prelu] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "[prelu] throw if second input is from another builder": "FAIL",
+      "[prelu] throw if slope rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[prelu] throw if slope rank is below min rank allowed by opSupportLimits": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/prelu.https.any.js?npu": {
-    "total": 10,
+    "total": 15,
     "failures": {
       "[prelu] Test prelu with all of the data types.": "FAIL",
       "[prelu] Test slope's shape = [2, 5] which is unidirectionally broadcastable to input's shape.": "FAIL",
@@ -7252,8 +7343,13 @@
       "[prelu] Test slope's shape = [] which is unidirectionally broadcastable to input's shape.": "FAIL",
       "[prelu] Throw if the data type of slope does not match the data type of input.": "FAIL",
       "[prelu] Throw if the shape of slope is not broadcastable to the shape of input.": "FAIL",
+      "[prelu] accept every (input rank, slope rank) pair allowed by opSupportLimits": "FAIL",
       "[prelu] throw if first input is from another builder": "FAIL",
+      "[prelu] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[prelu] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "[prelu] throw if second input is from another builder": "FAIL",
+      "[prelu] throw if slope rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[prelu] throw if slope rank is below min rank allowed by opSupportLimits": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },

@@ -146,6 +146,9 @@
   "editing/crashtests/formatblock-when-root-is-editing-host.html": {
     "crashtest": "PASS"
   },
+  "editing/crashtests/formatblock-when-selection-is-collapsed-between-head-and-body.html": {
+    "crashtest": "PASS"
+  },
   "editing/crashtests/forwarddelete-after-editable-slot-element-outside-body.html": {
     "crashtest": "PASS"
   },
@@ -153,6 +156,9 @@
     "crashtest": "PASS"
   },
   "editing/crashtests/forwarddelete-delete-after-justifyleft-indent.html": {
+    "crashtest": "PASS"
+  },
+  "editing/crashtests/forwarddelete-editing-host.html": {
     "crashtest": "PASS"
   },
   "editing/crashtests/forwarddelete-in-editable-h1-starts-with-hidden-select.html": {
@@ -171,6 +177,9 @@
     "crashtest": "PASS"
   },
   "editing/crashtests/insert-nodes-into-meta-element.html": {
+    "crashtest": "PASS"
+  },
+  "editing/crashtests/insert-paragraph-after-lineboundary-with-inline-block-after-pseudo.html": {
     "crashtest": "PASS"
   },
   "editing/crashtests/insert-rich-content-in-comment.html": {
@@ -496,11 +505,13 @@
     "crashtest": "PASS"
   },
   "editing/edit-context/edit-context-execCommand.tentative.https.html": {
-    "total": 4,
+    "total": 6,
     "failures": {
       "document.execCommand(\"bold\") should not change the DOM or fire textupdate": "FAIL",
       "document.execCommand(\"copy\") should work but document.execCommand(\"cut\") should not change the DOM or the clipboard": "FAIL",
       "document.execCommand(\"inserttext\") should not change the DOM or fire textupdate": "FAIL",
+      "document.execCommand(\"redo\") should return false and not change the DOM": "FAIL",
+      "document.execCommand(\"undo\") should return false and not change the DOM": "FAIL",
       "queryCommandState, queryCommandvalue, and queryCommandInterm should always return false": "FAIL"
     }
   },
@@ -579,6 +590,17 @@
     "failures": {
       "Test default values of TextFormat attributes": "FAIL",
       "Test valid values of TextFormat underlineStyle and underlineThickness": "FAIL"
+    }
+  },
+  "editing/edit-context/edit-context-undo-redo-native-history.tentative.html": {
+    "harness": "ERROR",
+    "total": 5,
+    "failures": {
+      "EditContext undo does not consume pre-existing native history.": "FAIL",
+      "Redo is suppressed when EditContext activates during dispatch.": "FAIL",
+      "Redo uses native history when EditContext deactivates during dispatch.": "FAIL",
+      "Undo is suppressed when EditContext activates during dispatch.": "FAIL",
+      "Undo uses native history when EditContext deactivates during dispatch.": "FAIL"
     }
   },
   "editing/edit-context/edit-context-undo-redo.tentative.html": {

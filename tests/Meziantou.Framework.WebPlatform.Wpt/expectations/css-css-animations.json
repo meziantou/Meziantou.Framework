@@ -320,6 +320,9 @@
   "css/css-animations/crashtests/replace-keyframes-animating-filter-001.html": {
     "crashtest": "PASS"
   },
+  "css/css-animations/crashtests/retarget-custom-property-cycle-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-animations/crashtests/servo-bug-45008.html": {
     "crashtest": "PASS"
   },
@@ -588,6 +591,9 @@
   "css/css-animations/pending-style-changes-001.html": {
     "total": 2
   },
+  "css/css-animations/position-relative-to-static-z-index.html": {
+    "total": 1
+  },
   "css/css-animations/responsive/column-rule-color-001.html": {
     "total": 2
   },
@@ -599,6 +605,14 @@
   },
   "css/css-animations/responsive/line-height.html": {
     "total": 1
+  },
+  "css/css-animations/retarget-animation-style-update.html": {
+    "total": 5,
+    "failures": {
+      "Cancelling a retargeted CSSTransition driving overlay updates popover immediately": "FAIL",
+      "Cancelling a retargeted CSSTransition via transition-property updates target style": "FAIL",
+      "Updating timing of a retargeted CSSAnimation via CSS updates target style": "FAIL"
+    }
   },
   "css/css-animations/revert-rule-keyframes-dynamic.html": {
     "total": 2

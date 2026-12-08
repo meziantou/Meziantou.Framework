@@ -27,8 +27,10 @@
     }
   },
   "animation-worklet/idlharness.any.js#dedicatedworker": {
-    "total": 13,
+    "total": 15,
     "failures": {
+      "CSS namespace: attribute animationWorklet": "FAIL",
+      "CSS namespace: operation escape(CSSOMString)": "FAIL",
       "Stringification of new WorkletAnimation(\"name\")": "FAIL",
       "WorkletAnimation interface: new WorkletAnimation(\"name\") must not have property \"animatorName\"": "FAIL",
       "WorkletAnimation interface: new WorkletAnimation(\"name\") must not have property \"undefined\"": "FAIL",

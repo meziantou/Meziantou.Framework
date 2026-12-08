@@ -5,6 +5,9 @@
   "domparsing/DOMParser-parseFromString-encoding.html": {
     "total": 4
   },
+  "domparsing/DOMParser-parseFromString-html-quirks.window.js": {
+    "total": 7
+  },
   "domparsing/DOMParser-parseFromString-html.html": {
     "total": 10
   },
@@ -200,7 +203,7 @@
     "total": 9
   },
   "domparsing/stream-html-parser-blocking-script.html": {
-    "total": 29
+    "total": 30
   },
   "domparsing/stream-html-pending-text.html": {
     "total": 26,

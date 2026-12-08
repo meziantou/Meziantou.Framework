@@ -7,8 +7,8 @@ namespace Meziantou.Framework.Barcodes.Internal.Linear;
 internal static class EanUpcDecoder
 {
     // The digits of the left half start with a light element (sets L and G), the ones of the right half with a dark one (set R)
-    private static readonly int[][] LeftPatterns = [.. EanUpcEncoder.LPatterns.Select(RunPatterns.FromModules), .. EanUpcEncoder.GPatterns.Select(RunPatterns.FromModules)];
-    private static readonly int[][] RightPatterns = [.. EanUpcEncoder.RPatterns.Select(RunPatterns.FromModules)];
+    private static readonly PatternSet LeftPatterns = new([.. EanUpcEncoder.LPatterns.Select(RunPatterns.FromModules), .. EanUpcEncoder.GPatterns.Select(RunPatterns.FromModules)]);
+    private static readonly PatternSet RightPatterns = new([.. EanUpcEncoder.RPatterns.Select(RunPatterns.FromModules)]);
     private static readonly int[] Guard = [1, 1, 1];
     private static readonly int[] MiddleGuard = [1, 1, 1, 1, 1];
     private static readonly int[] UpcEEndGuard = [1, 1, 1, 1, 1, 1];

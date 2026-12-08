@@ -6,9 +6,9 @@ namespace Meziantou.Framework.Barcodes.Internal.Linear;
 /// </summary>
 internal static class DataBarDecoder
 {
-    private static readonly int[][] LeftFinders = [.. Enumerable.Range(0, 9).Select(i => DataBarEncoder.OmnidirectionalFinderPatterns.AsSpan(i * 5, 5).ToArray())];
-    private static readonly int[][] RightFinders = [.. LeftFinders.Select(pattern => pattern.Reverse().ToArray())];
-    private static readonly int[][] LimitedCheckPatterns = [.. DataBarEncoder.LimitedCheckCharacters.Select(RunPatterns.FromDigits)];
+    private static readonly PatternSet LeftFinders = new([.. Enumerable.Range(0, 9).Select(i => DataBarEncoder.OmnidirectionalFinderPatterns.AsSpan(i * 5, 5).ToArray())]);
+    private static readonly PatternSet RightFinders = new([.. LeftFinders.Patterns.Select(pattern => pattern.Reverse().ToArray())]);
+    private static readonly PatternSet LimitedCheckPatterns = new([.. DataBarEncoder.LimitedCheckCharacters.Select(RunPatterns.FromDigits)]);
 
     /// <summary>A row of a stacked symbol: the left half (characters 1 and 2) or the right half (characters 3 and 4).</summary>
     public sealed record Half(bool IsTop, int[] Values, int[][] Widths, int Finder, int Start, int End, double ModuleWidth);

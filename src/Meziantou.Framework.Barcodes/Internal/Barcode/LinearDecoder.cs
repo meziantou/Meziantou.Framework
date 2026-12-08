@@ -44,6 +44,7 @@ internal static class LinearDecoder
         var forward = new ScanLine();
         var backward = new ScanLine();
         var compensated = new CompensatedLines();
+        var narrowest = new NarrowestRuns();
         for (var lineIndex = 0; lineIndex < scanLines.Count; lineIndex++)
         {
             forward.Set(scanLines[lineIndex]);
@@ -52,8 +53,8 @@ internal static class LinearDecoder
 
             backward.SetReversed(forward);
             var totalWidth = (long)Math.Round(forward.TotalWidth, MidpointRounding.AwayFromZero);
-            ScanLineSymbols(forward, isReversed: false, lineIndex, totalWidth, compensated, results, halves, expandedRows);
-            ScanLineSymbols(backward, isReversed: true, lineIndex, totalWidth, compensated, results, halves, expandedRows);
+            ScanLineSymbols(forward, isReversed: false, lineIndex, totalWidth, compensated, narrowest, results, halves, expandedRows);
+            ScanLineSymbols(backward, isReversed: true, lineIndex, totalWidth, compensated, narrowest, results, halves, expandedRows);
         }
 
         var resultCount = results.Count;
@@ -78,7 +79,7 @@ internal static class LinearDecoder
 
     private static bool IsWithoutCheckCharacter(BarcodeType type) => type is BarcodeType.Codabar or BarcodeType.Code39 or BarcodeType.Itf;
 
-    private static void ScanLineSymbols(ScanLine line, bool isReversed, int lineIndex, long totalWidth, CompensatedLines compensatedLines, List<BarcodeDecodeResult> results, List<(DataBarDecoder.Half Half, int Line, long Start, long End)> halves, List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)> expandedRows)
+    private static void ScanLineSymbols(ScanLine line, bool isReversed, int lineIndex, long totalWidth, CompensatedLines compensatedLines, NarrowestRuns narrowest, List<BarcodeDecodeResult> results, List<(DataBarDecoder.Half Half, int Line, long Start, long End)> halves, List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)> expandedRows)
     {
         (long Start, long End) GetRange(int start, int end)
         {
@@ -96,9 +97,10 @@ internal static class LinearDecoder
         // The lines with the growth of the bars removed, by growth: the growth is estimated at each start, and is the same
         // along a symbol
         compensatedLines.Clear();
+        narrowest.Set(line);
         ScanLine? GetCompensated(int start)
         {
-            var growth = EstimateGrowth(line, start);
+            var growth = EstimateGrowth(narrowest, start);
             if (growth is not { } value)
                 return null;
 
@@ -178,6 +180,70 @@ internal static class LinearDecoder
     }
 
     /// <summary>
+    /// The narrowest bar and the narrowest space of the 24 runs from each start of a line (fewer at its end), computed once
+    /// for the line: the minimums of windows of 12 runs of each color (van Herk and Gil-Werman, the minimums from the
+    /// start and to the end of blocks of 12 runs). They are the minimums of the runs, whatever the order of the comparisons.
+    /// </summary>
+    private sealed class NarrowestRuns
+    {
+        private const int Window = 12;
+
+        private readonly SlidingMinimum _bars = new();
+        private readonly SlidingMinimum _spaces = new();
+
+        public void Set(ScanLine line)
+        {
+            _bars.Set(line.Runs, first: 1);
+            _spaces.Set(line.Runs, first: 0);
+        }
+
+        /// <summary>Gets the narrowest bar and space of the runs from <paramref name="start"/> to <c>start + 24</c> excluded, <see cref="double.MaxValue"/> when there is none.</summary>
+        public (double Bar, double Space) Get(int start) => (_bars.Get(start / 2), _spaces.Get((start + 1) / 2));
+
+        // The minimums of windows of Window values: the runs of a color, every other run from the first one
+        private sealed class SlidingMinimum
+        {
+            private double[] _fromBlockStart = [];
+            private double[] _toBlockEnd = [];
+            private int _count;
+
+            public void Set(ReadOnlySpan<double> runs, int first)
+            {
+                _count = Math.Max(0, (runs.Length - first + 1) / 2);
+                if (_fromBlockStart.Length < _count)
+                {
+                    _fromBlockStart = new double[_count];
+                    _toBlockEnd = new double[_count];
+                }
+
+                for (var i = 0; i < _count; i++)
+                {
+                    var value = runs[first + (2 * i)];
+                    _fromBlockStart[i] = i % Window is 0 ? value : Math.Min(_fromBlockStart[i - 1], value);
+                }
+
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    var value = runs[first + (2 * i)];
+                    _toBlockEnd[i] = i % Window == Window - 1 || i == _count - 1 ? value : Math.Min(_toBlockEnd[i + 1], value);
+                }
+            }
+
+            // The minimum of the values from index to index + Window - 1, the last one at most
+            public double Get(int index)
+            {
+                if (index >= _count)
+                    return double.MaxValue;
+
+                // In one block, the window goes to the end of the block; across two blocks, it is the end of the first one and
+                // the start of the second one
+                var last = Math.Min(index + Window - 1, _count - 1);
+                return index / Window == last / Window ? _toBlockEnd[index] : Math.Min(_toBlockEnd[index], _fromBlockStart[last]);
+            }
+        }
+    }
+
+    /// <summary>
     /// The lines with the growth of the bars removed, by growth, for the line being read: their buffers are reused by the
     /// next lines.
     /// </summary>
@@ -218,21 +284,9 @@ internal static class LinearDecoder
     // The bars of a printed symbol spread, and a threshold that is not in the middle of the gray levels moves all the edges
     // the same way: the narrowest bar and the narrowest space of the start of a symbol are as wide, the difference is four
     // times the growth of each edge. Returns the growth, rounded to a quarter of a unit, or null when there is none to remove.
-    private static double? EstimateGrowth(ScanLine line, int start)
+    private static double? EstimateGrowth(NarrowestRuns narrowest, int start)
     {
-        var narrowestBar = double.MaxValue;
-        var narrowestSpace = double.MaxValue;
-        for (var i = start; i < Math.Min(line.Count, start + 24); i++)
-        {
-            if (ScanLine.IsDark(i))
-            {
-                narrowestBar = Math.Min(narrowestBar, line.Runs[i]);
-            }
-            else
-            {
-                narrowestSpace = Math.Min(narrowestSpace, line.Runs[i]);
-            }
-        }
+        var (narrowestBar, narrowestSpace) = narrowest.Get(start);
 
         if (narrowestBar == double.MaxValue || narrowestSpace == double.MaxValue || Math.Abs(narrowestBar - narrowestSpace) < (narrowestBar + narrowestSpace) / 8)
             return null;

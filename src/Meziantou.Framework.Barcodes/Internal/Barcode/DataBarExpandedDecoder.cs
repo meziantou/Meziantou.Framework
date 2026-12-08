@@ -13,7 +13,7 @@ internal static class DataBarExpandedDecoder
     /// <summary>The number of steps of the search of the order of the rows, for all the symbols of the scan lines.</summary>
     public const int MaximumAssemblySteps = 20_000;
 
-    private static readonly int[][] Finders = [.. DataBarExpandedEncoder.FinderPatterns, .. DataBarExpandedEncoder.FinderPatterns.Select(pattern => pattern.Reverse().ToArray())];
+    private static readonly PatternSet Finders = new([.. DataBarExpandedEncoder.FinderPatterns, .. DataBarExpandedEncoder.FinderPatterns.Select(pattern => pattern.Reverse().ToArray())]);
 
     /// <summary>A pair of characters: the left one, the finder pattern, and the right one when there is one.</summary>
     public sealed record Pair(int Finder, bool IsOddPair, int LeftValue, int[] LeftWidths, int RightValue, int[]? RightWidths);

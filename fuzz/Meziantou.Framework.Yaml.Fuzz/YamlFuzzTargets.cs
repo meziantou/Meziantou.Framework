@@ -1156,6 +1156,40 @@ public static class YamlFuzzTargets
 
         // The parser computes the locations of the tokens of a batch together: they are the ones computed for each token
         FuzzAssert.Equal(ReadTokenLocations(new Utf8YamlTokenSource(yaml, maxDepth: 64, sourceName: null)), ReadTokenLocations(new Utf8YamlTokenSource(yaml, maxDepth: 64, sourceName: null, poolsBuffer: true) { ComputesMarksByBatch = true }), "The locations computed by batch are not the locations of each token");
+        CheckLocationsResolvedAfterTheRead(yaml);
+    }
+
+    // The source gives back the pooled copy of the text when it is done: a deferred location resolved afterward encodes the
+    // text again, and is the location resolved while the text was read
+    private static void CheckLocationsResolvedAfterTheRead(string yaml)
+    {
+        var source = new Utf8YamlTokenSource(yaml, maxDepth: 64, sourceName: null, poolsBuffer: true);
+        if (!source.KeepsWholeInput)
+            return;
+
+        var locations = new List<(YamlLocation Location, string Start, string End)>();
+        try
+        {
+            while (source.Read())
+            {
+                var location = source.TokenLocation;
+                locations.Add((location, FormatMark(location.Start), FormatMark(location.End)));
+            }
+        }
+        catch (YamlException)
+        {
+        }
+        finally
+        {
+            source.ReturnPooledBuffers();
+        }
+
+        for (var i = locations.Count - 1; i >= 0; i--)
+        {
+            var (location, start, end) = locations[i];
+            FuzzAssert.Equal(start, FormatMark(location.Start), $"The start of the token {i} resolved after the read is not the one resolved while reading");
+            FuzzAssert.Equal(end, FormatMark(location.End), $"The end of the token {i} resolved after the read is not the one resolved while reading");
+        }
     }
 
     // The events of a token source and their locations, and the error that ends the input
@@ -1224,12 +1258,16 @@ public static class YamlFuzzTargets
         }
 
         // Sorting the tokens, and reading the trivia from the text they do not cover, gives the same tree
-        FuzzAssert.Equal(FormatTokens(tree.Tokens), FormatTokens(YamlSyntaxTree.Parse(yaml, options: null, sortsTokens: true).Tokens), "The tokens read in source order and the sorted tokens are different");
+        var tokens = FormatTokens(tree.Tokens);
+        FuzzAssert.Equal(tokens, FormatTokens(YamlSyntaxTree.Parse(yaml, options: null, sortsTokens: true).Tokens), "The tokens read in source order and the sorted tokens are different");
 
         var withoutTrivia = YamlSyntaxTree.Parse(yaml, new YamlSyntaxOptions { IncludeTrivia = false });
         FuzzAssert.False(withoutTrivia.Tokens.Any(token => IsTrivia(token.Kind)), "The syntax tree contains trivia although it is excluded");
         FuzzAssert.Equal(FormatTokens(tree.Tokens.Where(token => !IsTrivia(token.Kind))), FormatTokens(withoutTrivia.Tokens), "Excluding the trivia changes the other tokens");
         FuzzAssert.Equal(tree.Root.Span.ToString(), withoutTrivia.Root.Span.ToString(), "Excluding the trivia changes the span of the root node");
+
+        // The tokens of a small document are read into a list that the next parse reuses: the tree keeps its own copy
+        FuzzAssert.Equal(tokens, FormatTokens(tree.Tokens), "Parsing another tree changes the tokens of a tree");
     }
 
     /// <summary>
@@ -2047,6 +2085,7 @@ public static class YamlFuzzTargets
     {
         var options = FuzzInput.Pick(NumericsOptions, FuzzInput.ReadByte(ref data));
         var yaml = FuzzText.Decode(data);
+        CheckDecimalDigits(data);
 
         // The integer types read the same forms, and an integer in the range of several types has the same value in all of them
         foreach (var integerOptions in IntegerOptions)
@@ -2095,6 +2134,22 @@ public static class YamlFuzzTargets
         }
 
         FuzzAssert.Equal(written, YamlSerializer.Serialize(roundTrip, options), "The written values do not read back to the same values");
+    }
+
+    // The digits of a number in decimal notation are read without the parsers of the BCL, which must return the same values
+    private static void CheckDecimalDigits(ReadOnlySpan<byte> utf8)
+    {
+        if (YamlScalar.TryParseDoubleDigits(utf8, out var number))
+        {
+            FuzzAssert.True(double.TryParse(utf8, NumberStyles.Float, CultureInfo.InvariantCulture, out var expected), "The digits of a number that double.Parse does not read are read as a double");
+            FuzzAssert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(number), $"The digits {FuzzAssert.Format(Encoding.UTF8.GetString(utf8))} are not read as the double of double.Parse");
+        }
+
+        if (YamlScalar.TryParseDecimalDigits(utf8, out var decimalNumber))
+        {
+            FuzzAssert.True(decimal.TryParse(utf8, NumberStyles.Float, CultureInfo.InvariantCulture, out var expected), "The digits of a number that decimal.Parse does not read are read as a decimal");
+            FuzzAssert.Equal(string.Join(',', decimal.GetBits(expected)), string.Join(',', decimal.GetBits(decimalNumber)), $"The digits {FuzzAssert.Format(Encoding.UTF8.GetString(utf8))} are not read as the decimal of decimal.Parse");
+        }
     }
 
     // The floating-point types read the same scalars, whose value is rounded once, and the integers that the schema resolves
@@ -2298,6 +2353,13 @@ public static class YamlFuzzTargets
             "Complex: 1.5\n",
             "Complex: {Real: abc}\n",
             "Ratio: 1_000.5\n",
+            "16.011659366084103",
+            "4503599627370496.5",
+            "9007199254740993",
+            "-0.000",
+            "505.60",
+            ".5",
+            "1234567890123456789",
             "42",
             "0x10",
             "0o17",

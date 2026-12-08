@@ -11,6 +11,34 @@ public class YamlSyntaxTreeTests
     }
 
     [Fact]
+    public void Parse_TreesParsedOneAfterTheOther_KeepTheirOwnTokens()
+    {
+        var options = new YamlSyntaxOptions { IncludeTrivia = true };
+        var first = YamlSyntaxTree.Parse("a: 1 # first\nb: [x, y]\n", options);
+        var firstTokens = FormatTokens(first);
+
+        var second = YamlSyntaxTree.Parse("- item\n- other: value\n", options);
+        Assert.Throws<SyntaxErrorException>(() => YamlSyntaxTree.Parse("a: b\nc: \uDCA8", options));
+        var large = YamlSyntaxTree.Parse(string.Concat(Enumerable.Repeat("key: value # comment\n", 10_000)), options);
+        var third = YamlSyntaxTree.Parse("c: 3\n", options);
+
+        Assert.Equal(firstTokens, FormatTokens(first));
+        Assert.Equal(["StreamStart 0:0 ", "BlockSequenceStart 0:0 ", "BlockEntry 0:1 -"], FormatTokens(second).Take(3));
+        Assert.Equal(10_000 * 8 + 4, large.Tokens.Count);
+        Assert.Equal(["StreamStart 0:0 ", "BlockMappingStart 0:0 ", "Key 0:0 ", "Scalar 0:1 c"], FormatTokens(third).Take(4));
+        Assert.Equal("a: 1 # first\nb: [x, y]\n", first.ToFullString());
+    }
+
+    [Fact]
+    public void Parse_SmallDocument_KeepsNoUnusedTokenCapacity()
+    {
+        var tree = YamlSyntaxTree.Parse("a: 1\nb: [x, y]\n", new YamlSyntaxOptions { IncludeTrivia = true });
+
+        var tokens = Assert.IsType<List<YamlSyntaxToken>>(tree.Tokens);
+        Assert.Equal(tokens.Count, tokens.Capacity);
+    }
+
+    [Fact]
     public void ReadmeExample_Parse()
     {
         #region YamlSyntaxTree_Parse
@@ -387,4 +415,6 @@ public class YamlSyntaxTreeTests
 
         return builder.ToString();
     }
+
+    private static List<string> FormatTokens(YamlSyntaxTree tree) => [.. tree.Tokens.Select(token => $"{token.Kind} {token.Span} {token.Text}")];
 }

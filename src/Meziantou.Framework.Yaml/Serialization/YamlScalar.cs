@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using Meziantou.Framework.Yaml.Schemas;
 using ScalarEvent = Meziantou.Framework.Yaml.Events.Scalar;
 
@@ -390,7 +391,7 @@ public static class YamlScalar
             if (utf8.IndexOfAny((byte)'.', (byte)'e', (byte)'E') >= 0 &&
                 utf8.IndexOfAny((byte)'_', (byte)'x', (byte)'o') < 0 &&
                 !IsBinaryPrefixed(utf8) &&
-                double.TryParse(utf8, NumberStyles.Float, CultureInfo.InvariantCulture, out var floating))
+                (TryParseDoubleDigits(utf8, out var floating) || double.TryParse(utf8, NumberStyles.Float, CultureInfo.InvariantCulture, out floating)))
             {
                 result = floating;
                 return true;
@@ -444,13 +445,168 @@ public static class YamlScalar
     private static bool TryParseDecimalFast(YamlReader reader, out decimal result)
     {
         result = default;
-        return TryGetSimpleNumber(reader, out var utf8) && decimal.TryParse(utf8, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
+        return TryGetSimpleNumber(reader, out var utf8) && (TryParseDecimalDigits(utf8, out result) || decimal.TryParse(utf8, NumberStyles.Float, CultureInfo.InvariantCulture, out result));
     }
 
     private static bool TryParseDoubleFast(YamlReader reader, out double result)
     {
         result = default;
-        return TryGetSimpleNumber(reader, out var utf8) && double.TryParse(utf8, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
+        return TryGetSimpleNumber(reader, out var utf8) && (TryParseDoubleDigits(utf8, out result) || double.TryParse(utf8, NumberStyles.Float, CultureInfo.InvariantCulture, out result));
+    }
+
+    // The powers of ten that a double represents exactly
+    private static ReadOnlySpan<double> ExactPowersOfTen => [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22];
+
+    // Reads a number in decimal notation without exponent, such as -12.50, of at most 19 digits: they fit in an ulong. The
+    // number parsing of the BCL has a fixed cost that is larger than reading such a number.
+    private static bool TryReadDecimalDigits(ReadOnlySpan<byte> utf8, out ulong digits, out int scale, out bool negative)
+    {
+        digits = 0;
+        scale = 0;
+        negative = false;
+        var i = 0;
+        if (utf8.Length > 0 && utf8[0] is (byte)'+' or (byte)'-')
+        {
+            negative = utf8[0] == '-';
+            i = 1;
+        }
+
+        var count = 0;
+        var dot = -1;
+        for (; i < utf8.Length; i++)
+        {
+            var c = utf8[i];
+            var digit = (uint)(c - '0');
+            if (digit <= 9)
+            {
+                if (++count > 19)
+                    return false;
+
+                digits = (digits * 10) + digit;
+            }
+            else if (c == '.' && dot < 0)
+            {
+                dot = i;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        if (count == 0)
+            return false;
+
+        scale = dot < 0 ? 0 : utf8.Length - dot - 1;
+        return true;
+    }
+
+    // Reads a number in decimal notation like double.Parse, which rounds it correctly. Up to 2^53, the digits and the power
+    // of ten are exact doubles, whose quotient IEEE 754 rounds correctly (Clinger's fast path). Larger digits, such as the 17
+    // digits of most doubles that the serializer writes, are rounded with the algorithm of Eisel and Lemire.
+    internal static bool TryParseDoubleDigits(ReadOnlySpan<byte> utf8, out double result)
+    {
+        if (!TryReadDecimalDigits(utf8, out var digits, out var scale, out var negative))
+        {
+            result = default;
+            return false;
+        }
+
+        var value = digits <= (1UL << 53) ? (double)digits / ExactPowersOfTen[scale] : ComputeDouble(digits, -scale);
+        result = negative ? -value : value;
+        return true;
+    }
+
+    // The 128 most significant bits of 5^q for q from -19 to 0, rounded up for the negative powers, as in the fast_float
+    // library: YamlScalarTests computes them again
+    internal static ReadOnlySpan<ulong> PowersOfFive128 =>
+    [
+        0xEC1E4A7DB69561A5, 0x2B31E9E3D06C32E6, // 5^-19
+        0x9392EE8E921D5D07, 0x3AFF322E62439FD0, // 5^-18
+        0xB877AA3236A4B449, 0x09BEFEB9FAD487C3, // 5^-17
+        0xE69594BEC44DE15B, 0x4C2EBE687989A9B4, // 5^-16
+        0x901D7CF73AB0ACD9, 0x0F9D37014BF60A11, // 5^-15
+        0xB424DC35095CD80F, 0x538484C19EF38C95, // 5^-14
+        0xE12E13424BB40E13, 0x2865A5F206B06FBA, // 5^-13
+        0x8CBCCC096F5088CB, 0xF93F87B7442E45D4, // 5^-12
+        0xAFEBFF0BCB24AAFE, 0xF78F69A51539D749, // 5^-11
+        0xDBE6FECEBDEDD5BE, 0xB573440E5A884D1C, // 5^-10
+        0x89705F4136B4A597, 0x31680A88F8953031, // 5^-9
+        0xABCC77118461CEFC, 0xFDC20D2B36BA7C3E, // 5^-8
+        0xD6BF94D5E57A42BC, 0x3D32907604691B4D, // 5^-7
+        0x8637BD05AF6C69B5, 0xA63F9A49C2C1B110, // 5^-6
+        0xA7C5AC471B478423, 0x0FCF80DC33721D54, // 5^-5
+        0xD1B71758E219652B, 0xD3C36113404EA4A9, // 5^-4
+        0x83126E978D4FDF3B, 0x645A1CAC083126EA, // 5^-3
+        0xA3D70A3D70A3D70A, 0x3D70A3D70A3D70A4, // 5^-2
+        0xCCCCCCCCCCCCCCCC, 0xCCCCCCCCCCCCCCCD, // 5^-1
+        0x8000000000000000, 0x0000000000000000, // 5^0
+    ];
+
+    // The double nearest to w * 10^q, for 0 < w < 10^19 and -19 <= q <= 0, by the algorithm of Eisel and Lemire as the
+    // fast_float library implements it: the product of w with 128 bits of 5^q always determines the rounding (Mushtak and
+    // Lemire, "Fast number parsing without fallback"). The value is between 10^-19 and 10^19: it is neither subnormal nor
+    // infinite.
+    private static double ComputeDouble(ulong w, int q)
+    {
+        Debug.Assert(w != 0 && q is >= -19 and <= 0);
+
+        // The precision of the product that determines the rounding: the 52 bits of the mantissa, and 3 more
+        const int MantissaExplicitBits = 52;
+        const ulong PrecisionMask = ulong.MaxValue >> (MantissaExplicitBits + 3);
+
+        var leadingZeros = BitOperations.LeadingZeroCount(w);
+        w <<= leadingZeros;
+
+        var index = 2 * (q + 19);
+        var high = Math.BigMul(w, PowersOfFive128[index], out var low);
+        if ((high & PrecisionMask) == PrecisionMask)
+        {
+            var secondHigh = Math.BigMul(w, PowersOfFive128[index + 1], out _);
+            low += secondHigh;
+            if (secondHigh > low)
+            {
+                high++;
+            }
+        }
+
+        var upperBit = (int)(high >> 63);
+        var shift = upperBit + 64 - MantissaExplicitBits - 3;
+        var mantissa = high >> shift;
+
+        // The binary exponent of 10^q is floor(q * log2(10)), and the exponent of a double is biased by 1023
+        var power2 = ((((152170 + 65536) * q) >> 16) + 63) + upperBit - leadingZeros + 1023;
+
+        // A value right between two doubles rounds to the even one. Only the products of the powers of five that fit in 64
+        // bits can be exactly between them.
+        if (low <= 1 && q >= -4 && (mantissa & 3) == 1 && (mantissa << shift) == high)
+        {
+            mantissa &= ~1UL;
+        }
+
+        mantissa += mantissa & 1;
+        mantissa >>= 1;
+        if (mantissa >= (2UL << MantissaExplicitBits))
+        {
+            mantissa = 1UL << MantissaExplicitBits;
+            power2++;
+        }
+
+        mantissa &= ~(1UL << MantissaExplicitBits);
+        return BitConverter.Int64BitsToDouble((long)(mantissa | ((ulong)power2 << MantissaExplicitBits)));
+    }
+
+    // A decimal is its digits and its scale, which keeps the trailing zeros like decimal.Parse
+    internal static bool TryParseDecimalDigits(ReadOnlySpan<byte> utf8, out decimal result)
+    {
+        if (TryReadDecimalDigits(utf8, out var digits, out var scale, out var negative))
+        {
+            result = new decimal((int)(uint)digits, (int)(uint)(digits >> 32), 0, negative, (byte)scale);
+            return true;
+        }
+
+        result = default;
+        return false;
     }
 
     // The round-trip format in UTC or without offset, such as 2024-01-01T00:00:00.0000000Z, which the serializer writes

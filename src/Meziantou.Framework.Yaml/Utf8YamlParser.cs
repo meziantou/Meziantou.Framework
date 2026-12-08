@@ -17,13 +17,13 @@ internal sealed class Utf8YamlParser : IParser
 
     public Utf8YamlParser(TextReader reader, int maxDepth, string? sourceName)
     {
-        _source = new Utf8YamlTokenSource(reader, maxDepth, sourceName) { ComputesMarksByBatch = true };
+        _source = new Utf8YamlTokenSource(reader, maxDepth, sourceName, poolsBuffers: true) { ComputesMarksByBatch = true };
     }
 
     // A seekable stream that fits in a pooled buffer is read whole, and the buffer is given back at the end of the stream
     public Utf8YamlParser(Stream stream, int maxDepth, string? sourceName)
     {
-        _source = new Utf8YamlTokenSource(stream, maxDepth, sourceName) { ComputesMarksByBatch = true };
+        _source = new Utf8YamlTokenSource(stream, maxDepth, sourceName, poolsBuffers: true) { ComputesMarksByBatch = true };
     }
 
     public ParsingEvent? Current { get; private set; }

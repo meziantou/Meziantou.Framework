@@ -27,7 +27,15 @@ namespace Meziantou.Framework.Yaml.Syntax;
 /// </remarks>
 internal ref struct YamlSyntaxTokenReader
 {
+    // The most tokens of the list kept for the next parse of the thread, about 1.3 MB
+    private const int MaxCachedTokenCount = 32 * 1024;
+
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    // The list the tokens of a small document are read into, before they are copied into a list of their exact count.
+    // It is taken while a parse uses it, so a parse that throws does not give it back.
+    [ThreadStatic]
+    private static List<YamlSyntaxToken>? s_cachedTokens;
 
     private readonly string _text;
     private readonly ReadOnlySpan<byte> _utf8;
@@ -96,11 +104,29 @@ internal ref struct YamlSyntaxTokenReader
         try
         {
             var utf8 = buffer.AsSpan(0, StrictUtf8.GetBytes(text, buffer));
-            var tokens = new List<YamlSyntaxToken>(Math.Max(16, text.Length / (includeTrivia ? 2 : 4)));
+            // The capacity estimated from the length of the text is often twice the number of tokens. The tokens of a
+            // small document are read into a list that the next parse of the thread reuses, and copied into a list of
+            // their exact count, so the tree does not keep the unused capacity. A large document keeps its list.
+            var capacity = Math.Max(16, text.Length / (includeTrivia ? 2 : 4));
+            List<YamlSyntaxToken>? tokens = null;
+            if (capacity <= MaxCachedTokenCount)
+            {
+                tokens = s_cachedTokens;
+                s_cachedTokens = null;
+                tokens?.EnsureCapacity(capacity);
+            }
+
+            tokens ??= new List<YamlSyntaxToken>(capacity);
             var reader = new YamlSyntaxTokenReader(text, utf8, tokens, includeTrivia);
             reader.ReadAll();
             isInSourceOrder = !reader._isOutOfOrder;
-            return tokens;
+            if (tokens.Capacity > MaxCachedTokenCount)
+                return tokens;
+
+            var result = new List<YamlSyntaxToken>(tokens);
+            tokens.Clear();
+            s_cachedTokens = tokens;
+            return result;
         }
         finally
         {

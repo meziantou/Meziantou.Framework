@@ -5,6 +5,7 @@
     <Project Path="benchmarks/Meziantou.Framework.AnsiFormatting.Benchmarks/Meziantou.Framework.AnsiFormatting.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Assertions.Benchmarks/Meziantou.Framework.Assertions.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Barcodes.Benchmarks/Meziantou.Framework.Barcodes.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.Bencode.Benchmarks/Meziantou.Framework.Bencode.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.BloomFilters.Benchmarks/Meziantou.Framework.BloomFilters.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Compression.Benchmarks/Meziantou.Framework.Compression.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Csv.Benchmarks/Meziantou.Framework.Csv.Benchmarks.csproj" />

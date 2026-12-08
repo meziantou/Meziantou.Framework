@@ -744,7 +744,115 @@ public sealed class BencodeDocumentTests
         var dictionary = new BencodeDictionary();
         dictionary.Add(new BencodeString(new byte[] { 0xFF }), new BencodeInteger(1));
 
-        Assert.Throws<ArgumentException>(() => dictionary.Add(new BencodeString(new byte[] { 0xFF }), new BencodeInteger(2)));
+        var exception = Assert.Throws<ArgumentException>(() => dictionary.Add(new BencodeString(new byte[] { 0xFF }), new BencodeInteger(2)));
+        Assert.Equal("key", exception.ParamName);
+        Assert.Equal(1, dictionary.Count);
+        Assert.Equal(new BencodeInteger(1), dictionary[new BencodeString(new byte[] { 0xFF })]);
+    }
+
+    [Fact]
+    public void BencodeDictionary_Add_CopiesTheKey()
+    {
+        var keyBytes = "key"u8.ToArray();
+        var dictionary = new BencodeDictionary();
+        dictionary.Add(new BencodeString(keyBytes), new BencodeInteger(1));
+
+        keyBytes[0] = (byte)'K';
+
+        Assert.Contains(new BencodeString("key"u8.ToArray()), dictionary);
+        Assert.DoesNotContain(new BencodeString(keyBytes), dictionary);
+        Assert.Equal("key"u8.ToArray(), dictionary.Keys.Single().Value.ToArray());
+    }
+
+    [Fact]
+    public void BencodeDictionary_Add_KeyIsASliceOfALargerBuffer_KeepsOnlyTheKeyBytes()
+    {
+        var buffer = "1234key5678"u8.ToArray();
+        var dictionary = new BencodeDictionary();
+        dictionary.Add(new BencodeString(buffer.AsMemory(4, 3)), new BencodeInteger(1));
+
+        buffer.AsSpan().Fill((byte)'x');
+
+        Assert.Equal("key"u8.ToArray(), dictionary.Keys.Single().Value.ToArray());
+        Assert.Contains(new BencodeString("key"u8.ToArray()), dictionary);
+    }
+
+    [Theory]
+    [InlineData("d1:ai1e1:ai2ee")]
+    [InlineData("d1:ai1e1:bi2e1:ai3ee")]
+    [InlineData("d0:i1e0:i2ee")]
+    [InlineData("d1:ai1e1:xd1:ai1e1:ai2eee")]
+    [InlineData("ld1:ai1e1:ai2eee")]
+    [InlineData("d1:xd1:ai1e1:ai2eee")]
+    public async Task Parse_DuplicateKey_ThrowsFormatException(string text)
+    {
+        var data = Encoding.ASCII.GetBytes(text);
+
+        var exception = Assert.Throws<FormatException>(() => BencodeDocument.Parse(data));
+        Assert.Equal("Duplicate bencode dictionary key.", exception.Message);
+        var innerException = Assert.IsType<ArgumentException>(exception.InnerException);
+        Assert.Equal("key", innerException.ParamName);
+
+        await using var reader = new BencodeReader(new MemoryStream(data));
+        await reader.ReadAsync();
+        var readerException = await Assert.ThrowsAsync<FormatException>(async () => await reader.ReadValueAsync());
+        Assert.Equal("Duplicate bencode dictionary key.", readerException.Message);
+        Assert.IsType<ArgumentException>(readerException.InnerException);
+    }
+
+    [Fact]
+    public void Parse_DictionaryKeys_DoNotReferenceTheInput()
+    {
+        var data = "d3:keyi1e5:otheri2ee"u8.ToArray();
+        var dictionary = (BencodeDictionary)BencodeDocument.Parse(data).Root;
+
+        data.AsSpan().Fill((byte)'x');
+
+        Assert.Equal(["key", "other"], dictionary.Keys.Select(key => key.ToUtf8String()));
+        Assert.Equal(new BencodeInteger(1), dictionary[new BencodeString("key"u8.ToArray())]);
+        Assert.Equal(new BencodeInteger(2), dictionary[new BencodeString("other"u8.ToArray())]);
+    }
+
+    [Fact]
+    public async Task ReadValueAsync_DictionaryKeys_AreIndependentOfEachOther()
+    {
+        await using var reader = new BencodeReader(new MemoryStream("d3:keyi1e5:otherd3:keyi2eee"u8.ToArray()));
+        await reader.ReadAsync();
+        var dictionary = (BencodeDictionary)await reader.ReadValueAsync();
+
+        Assert.Equal(["key", "other"], dictionary.Keys.Select(key => key.ToUtf8String()));
+        Assert.Equal(new BencodeInteger(1), dictionary[new BencodeString("key"u8.ToArray())]);
+        var nested = (BencodeDictionary)dictionary[new BencodeString("other"u8.ToArray())];
+        Assert.Equal(new BencodeInteger(2), nested[new BencodeString("key"u8.ToArray())]);
+    }
+
+    [Theory]
+    [InlineData("2147483648:a", "Invalid bencode string length.")]
+    [InlineData("4294967296:a", "Invalid bencode string length.")]
+    [InlineData("99999999999999999999:a", "Invalid bencode string length.")]
+    [InlineData("d2147483648:ai1ee", "Invalid bencode string length.")]
+    [InlineData("2147483647:a", "Unexpected end of bencode string data.")]
+    [InlineData("02:ab", "Bencode string length cannot have leading zeroes.")]
+    [InlineData("2a:ab", "Invalid bencode string length format.")]
+    public async Task Parse_StringLengthOutOfRange_ThrowsFormatException(string text, string message)
+    {
+        var data = Encoding.ASCII.GetBytes(text);
+
+        var exception = Assert.Throws<FormatException>(() => BencodeDocument.Parse(data));
+        Assert.Equal(message, exception.Message);
+
+        await using var stream = new MemoryStream(data);
+        await Assert.ThrowsAsync<FormatException>(async () => await BencodeDocument.ParseAsync(stream));
+    }
+
+    [Theory]
+    [InlineData("0:", "")]
+    [InlineData("1:a", "a")]
+    [InlineData("10:0123456789", "0123456789")]
+    public void Parse_StringLength(string text, string expected)
+    {
+        var value = Assert.IsType<BencodeString>(BencodeDocument.Parse(Encoding.ASCII.GetBytes(text)).Root);
+        Assert.Equal(expected, value.ToUtf8String());
     }
 
     [Fact]

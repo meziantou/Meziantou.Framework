@@ -243,7 +243,8 @@ public sealed class TorrentFile
 
             try
             {
-                root.Add(key, value);
+                // The reader allocated the bytes of the key for this token only
+                root.AddOwned(key, value);
             }
             catch (ArgumentException ex)
             {

@@ -352,41 +352,66 @@ internal static class LinearDecoder
 
     // The detections of the same row data that are near each other: one per row of each label, so that a label printed
     // twice gives two labels
-    private static List<List<T>> GroupNearby<T>(IEnumerable<T> items, Func<T, string> getKey, Func<T, int> getLine, Func<T, long> getStart, Func<T, long> getEnd)
+    private static List<List<T>> GroupNearby<T>(List<T> items, Func<T, string> getKey, Func<T, int> getLine, Func<T, long> getStart, Func<T, long> getEnd)
     {
-        var groups = new List<List<T>>();
-        foreach (var sameKey in items.GroupBy(getKey, StringComparer.Ordinal))
+        // The groups of each key, in the order the keys first appear
+        var groupsByKey = new Dictionary<string, List<(List<T> Items, int LastLine, long Start, long End)>>(StringComparer.Ordinal);
+        var keyGroupsInOrder = new List<List<(List<T> Items, int LastLine, long Start, long End)>>();
+        var itemKeyGroups = new List<(List<T> Items, int LastLine, long Start, long End)>[items.Count];
+        var isSortedByLine = true;
+        for (var i = 0; i < items.Count; i++)
         {
-            var keyGroups = new List<(List<T> Items, int LastLine, long Start, long End)>();
-            foreach (var item in sameKey.OrderBy(getLine))
+            var key = getKey(items[i]);
+            if (!groupsByKey.TryGetValue(key, out var keyGroups))
             {
-                var line = getLine(item);
-                var start = getStart(item);
-                var end = getEnd(item);
-                var index = -1;
-                for (var i = 0; i < keyGroups.Count; i++)
-                {
-                    var candidate = keyGroups[i];
-                    if (line - candidate.LastLine <= MaximumLineGap && start < candidate.End && candidate.Start < end)
-                    {
-                        index = i;
-                        break;
-                    }
-                }
+                keyGroups = [];
+                groupsByKey.Add(key, keyGroups);
+                keyGroupsInOrder.Add(keyGroups);
+            }
 
-                if (index < 0)
+            itemKeyGroups[i] = keyGroups;
+            isSortedByLine &= i is 0 || getLine(items[i - 1]) <= getLine(items[i]);
+        }
+
+        // The items of a key by line: the lines read the items in order, a stable sort is the fallback
+        var order = isSortedByLine ? Enumerable.Range(0, items.Count) : Enumerable.Range(0, items.Count).OrderBy(index => getLine(items[index]));
+        foreach (var itemIndex in order)
+        {
+            var item = items[itemIndex];
+            var keyGroups = itemKeyGroups[itemIndex];
+            var line = getLine(item);
+            var start = getStart(item);
+            var end = getEnd(item);
+            var index = -1;
+            for (var i = 0; i < keyGroups.Count; i++)
+            {
+                var candidate = keyGroups[i];
+                if (line - candidate.LastLine <= MaximumLineGap && start < candidate.End && candidate.Start < end)
                 {
-                    keyGroups.Add(([item], line, start, end));
-                }
-                else
-                {
-                    var group = keyGroups[index];
-                    group.Items.Add(item);
-                    keyGroups[index] = (group.Items, Math.Max(group.LastLine, line), Math.Min(group.Start, start), Math.Max(group.End, end));
+                    index = i;
+                    break;
                 }
             }
 
-            groups.AddRange(keyGroups.Select(group => group.Items));
+            if (index < 0)
+            {
+                keyGroups.Add(([item], line, start, end));
+            }
+            else
+            {
+                var group = keyGroups[index];
+                group.Items.Add(item);
+                keyGroups[index] = (group.Items, Math.Max(group.LastLine, line), Math.Min(group.Start, start), Math.Max(group.End, end));
+            }
+        }
+
+        var groups = new List<List<T>>();
+        foreach (var keyGroups in keyGroupsInOrder)
+        {
+            foreach (var group in keyGroups)
+            {
+                groups.Add(group.Items);
+            }
         }
 
         return groups;

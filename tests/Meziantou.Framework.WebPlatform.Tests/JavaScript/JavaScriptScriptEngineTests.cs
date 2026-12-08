@@ -1364,6 +1364,25 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void EventTarget_When_CreatesTheObservableInTheRelevantRealmOfThis()
+    {
+        // https://wicg.github.io/observable/#dom-eventtarget-when: the Observable is created in the relevant realm of this, and the
+        // errors of the conversion of the arguments are thrown in the realm of the function
+        var document = Load("""
+            <iframe></iframe><iframe></iframe>
+            <script>
+              const when = frames[0].EventTarget.prototype.when;
+              const observable = when.call(frames[1], 'click');
+              let error;
+              try { when.call(frames[1]); } catch (e) { error = e; }
+              document.title = (Object.getPrototypeOf(observable) === frames[1].Observable.prototype) + '|' + (error instanceof frames[0].TypeError);
+            </script>
+            """);
+        Assert.Equal("true|true", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public void Iframes_HaveTheirOwnRealm()
     {
         var document = Load("""

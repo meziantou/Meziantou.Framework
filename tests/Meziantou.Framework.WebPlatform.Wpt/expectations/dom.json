@@ -2548,9 +2548,7 @@
     "total": 4,
     "failures": {
       "EventTarget.prototype.when on a detached iframe Window preserves the receiver realm": "FAIL",
-      "EventTarget.prototype.when preserves pre-navigation realm when type toString navigates receiver to about:blank": "FAIL",
-      "EventTarget.prototype.when preserves receiver realm when receiver iframe is detached in options getter": "FAIL",
-      "EventTarget.prototype.when.call creates Observable in the receiver Window's realm": "FAIL"
+      "EventTarget.prototype.when preserves receiver realm when receiver iframe is detached in options getter": "FAIL"
     }
   },
   "dom/observable/tentative/observable-event-target.any.js": {

@@ -34,13 +34,20 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         DefineOperation(prototype, "when", 1, static (realm, thisValue, arguments) =>
         {
             var target = realm.This<EventTarget>(thisValue, Generated.Binding_EventTarget<TAdapter, TValue>.Binding);
+
+            // The Observable is created in the relevant realm of this, determined before the arguments are converted: their
+            // conversion may navigate the window, whose WindowProxy then refers to another Window. The conversion errors are
+            // thrown in the current realm.
+            var relevantRealm = realm.GetOwnerRealm(target, thisValue);
             var adapter = realm.Adapter;
-            var when = adapter.Get(realm.GetObservables(), realm.Key("when"));
-            return adapter.Call(when, adapter.Undefined, [realm.Wrap(target), realm.CreateArray(arguments.ToArray())]);
+            var convert = adapter.Get(realm.GetObservables(), realm.Key("whenArguments"));
+            var converted = adapter.Call(convert, adapter.Undefined, [realm.CreateArray(arguments.ToArray())]);
+            var create = adapter.Get(relevantRealm.GetObservables(), relevantRealm.Key("createWhenObservable"));
+            return adapter.Call(create, adapter.Undefined, [relevantRealm.Wrap(target), converted]);
         });
     }
 
-    /// <summary>Returns the object returned by Observable.js in this realm: the interface objects and the steps of when().</summary>
+    /// <summary>Returns the object returned by Observable.js in this realm: the interface objects and the steps of when() (the conversion of its arguments and the creation of its Observable).</summary>
     private TValue GetObservables()
     {
         if (_observables is { } observables)

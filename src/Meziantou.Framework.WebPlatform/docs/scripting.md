@@ -375,7 +375,9 @@ and abort signals:
 
 - `Observable` (the constructor, `subscribe()` and `Observable.from()` for the observables, the async iterables, the
   iterables and the promises), `Subscriber` (`next()`, `error()`, `complete()`, `addTeardown()`, `active`, `signal`), and
-  `EventTarget.prototype.when()`, whose subscriptions add an event listener removed when the subscription ends.
+  `EventTarget.prototype.when()`, whose subscriptions add an event listener removed when the subscription ends. Its
+  Observable is created in the relevant realm of `this` (determined before its arguments are converted, which may navigate
+  a window), and nothing is returned when the global object of that realm is a window whose document is not fully active.
 - The operators that return an observable (`takeUntil()`, `map()`, `filter()`, `take()`, `drop()`, `flatMap()`,
   `switchMap()`, `inspect()`, `catch()`, `finally()`) and those that return a promise (`toArray()`, `forEach()`,
   `every()`, `first()`, `last()`, `find()`, `some()`, `reduce()`).

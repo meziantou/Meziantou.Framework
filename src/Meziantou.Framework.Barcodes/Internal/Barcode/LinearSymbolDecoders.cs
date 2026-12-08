@@ -10,6 +10,7 @@ internal static class LinearSymbolDecoders
     private static readonly int[] Code128Stop = RunPatterns.FromDigits(Code128Encoder.Patterns[106]);
     private static readonly int[][] Code93Patterns = [.. Code93Encoder.CharacterEncodings.Select(encoding => RunPatterns.FromModules(Convert.ToString(encoding, 2).PadLeft(9, '0')))];
     private static readonly Dictionary<string, char> Code39Characters = Code39Encoder.CharacterPatterns.ToDictionary(pair => pair.Value, pair => pair.Key, StringComparer.Ordinal);
+    private static readonly Dictionary<string, char>.AlternateLookup<ReadOnlySpan<char>> Code39CharactersBySpan = Code39Characters.GetAlternateLookup<ReadOnlySpan<char>>();
     private static readonly Dictionary<int, char> CodabarCharacters = CodabarEncoder.CharacterEncodings.ToDictionary(pair => pair.Value, pair => pair.Key);
 
     // ISO/IEC 15417: 103 to 105 start in code set A, B or C, 106 is the stop character
@@ -18,6 +19,10 @@ internal static class LinearSymbolDecoders
 
     public static LinearMatch? TryDecodeCode128(ScanLine line, int start)
     {
+        // Most runs start no symbol: the start characters are tested first
+        if (!RunPatterns.IsAnyClose(line, start, Code128Patterns, StartCodeA, StartCodeC, 11))
+            return null;
+
         var first = RunPatterns.FindBest(line, start, Code128Patterns, 11);
         if (first is < StartCodeA or > StartCodeC)
             return null;
@@ -171,7 +176,7 @@ internal static class LinearSymbolDecoders
     public static LinearMatch? TryDecodeCode93(ScanLine line, int start)
     {
         const int Asterisk = 47;
-        if (RunPatterns.FindBest(line, start, Code93Patterns, 9) != Asterisk)
+        if (!RunPatterns.IsAnyClose(line, start, Code93Patterns, Asterisk, Asterisk, 9) || RunPatterns.FindBest(line, start, Code93Patterns, 9) != Asterisk)
             return null;
 
         var values = new List<int>();
@@ -297,7 +302,7 @@ internal static class LinearSymbolDecoders
             pattern[i] = wide[i] ? 'w' : 'n';
         }
 
-        return Code39Characters.TryGetValue(new string(pattern), out var c) ? c : null;
+        return Code39CharactersBySpan.TryGetValue(pattern, out var c) ? c : null;
     }
 
     public static LinearMatch? TryDecodeCodabar(ScanLine line, int start)
@@ -437,9 +442,20 @@ internal static class LinearSymbolDecoders
             widths[i] = line.Runs[start + (i * stride)];
         }
 
+        // An insertion sort: there are 9 elements at most, and this runs at every position of every line
         Span<double> sorted = stackalloc double[count];
-        widths.CopyTo(sorted);
-        sorted.Sort();
+        for (var i = 0; i < count; i++)
+        {
+            var width = widths[i];
+            var j = i;
+            for (; j > 0 && sorted[j - 1] > width; j--)
+            {
+                sorted[j] = sorted[j - 1];
+            }
+
+            sorted[j] = width;
+        }
+
         var widestNarrow = sorted[count - wideCount - 1];
         var narrowestWide = sorted[count - wideCount];
         // The wide elements are 2 to 3 times as wide as the narrow ones: a smaller gap is noise

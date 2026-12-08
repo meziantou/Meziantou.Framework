@@ -20,15 +20,16 @@ internal static class DataBarDecoder
         if (start + 45 > line.Count)
             return null;
 
-        var widths = new int[4][];
-        var values = new int[4];
-        if (!TryReadCharacter(line, start + 1, outside: true, reversed: false, out widths[0], out values[0])
-            || !TryReadCharacter(line, start + 14, outside: false, reversed: true, out widths[1], out values[1])
-            || !TryReadCharacter(line, start + 22, outside: false, reversed: false, out widths[3], out values[3])
-            || !TryReadCharacter(line, start + 35, outside: true, reversed: true, out widths[2], out values[2]))
+        if (!TryReadCharacter(line, start + 1, outside: true, reversed: false, out var widths0, out var value0)
+            || !TryReadCharacter(line, start + 14, outside: false, reversed: true, out var widths1, out var value1)
+            || !TryReadCharacter(line, start + 22, outside: false, reversed: false, out var widths3, out var value3)
+            || !TryReadCharacter(line, start + 35, outside: true, reversed: true, out var widths2, out var value2))
         {
             return null;
         }
+
+        int[][] widths = [widths0, widths1, widths2, widths3];
+        int[] values = [value0, value1, value2, value3];
 
         var leftFinder = RunPatterns.FindBest(line, start + 9, LeftFinders, 15);
         var rightFinder = RunPatterns.FindBest(line, start + 30, RightFinders, 15);
@@ -154,18 +155,20 @@ internal static class DataBarDecoder
     // An outside character is 16 modules wide, an inside character 15 (ISO/IEC 24724, Table 3)
     private static bool TryReadCharacter(ScanLine line, int start, bool outside, bool reversed, out int[] widths, out int value)
     {
-        widths = new int[8];
+        // Most positions are not a character: the widths are allocated for those that are
+        widths = [];
         value = -1;
-        if (!RunPatterns.TryRound(line, start, 8, outside ? 16 : 15, widths))
+        Span<int> rounded = stackalloc int[8];
+        if (!RunPatterns.TryRound(line, start, 8, outside ? 16 : 15, rounded))
             return false;
 
         if (reversed)
         {
-            Array.Reverse(widths);
+            rounded.Reverse();
         }
 
-        Span<int> odd = [widths[0], widths[2], widths[4], widths[6]];
-        Span<int> even = [widths[1], widths[3], widths[5], widths[7]];
+        Span<int> odd = [rounded[0], rounded[2], rounded[4], rounded[6]];
+        Span<int> even = [rounded[1], rounded[3], rounded[5], rounded[7]];
         var oddModules = odd[0] + odd[1] + odd[2] + odd[3];
         var first = outside ? 0 : 5;
         var last = outside ? 4 : 8;
@@ -182,6 +185,7 @@ internal static class DataBarDecoder
             // The outside characters have the odd value first, the inside ones the even value first
             var combinations = DataBarEncoder.OmnidirectionalCombinations[group];
             value = DataBarEncoder.OmnidirectionalGroupStarts[group] + (outside ? (oddValue * combinations) + evenValue : (evenValue * combinations) + oddValue);
+            widths = rounded.ToArray();
             return true;
         }
 

@@ -55,13 +55,14 @@ internal static class DataBarExpandedDecoder
 
     private static Row? TryReadRow(ScanLine line, int start, int position)
     {
-        return TryReadPairs(line, start, position, []);
+        return TryReadPairs(line, start, position, pairs: null);
     }
 
     // Reads the pairs from a position: a pair has a right character unless it ends the row (and the symbol)
-    private static Row? TryReadPairs(ScanLine line, int start, int position, List<Pair> pairs)
+    // The list of pairs is created with the first one: most positions start no row
+    private static Row? TryReadPairs(ScanLine line, int start, int position, List<Pair>? pairs)
     {
-        if (pairs.Count >= 11 || !TryReadCharacter(line, position, reversed: false, out var leftWidths, out var leftValue))
+        if (pairs?.Count >= 11 || !TryReadCharacter(line, position, reversed: false, out var leftWidths, out var leftValue))
             return null;
 
         var finder = RunPatterns.FindBest(line, position + 8, Finders, FinderModules);
@@ -73,6 +74,7 @@ internal static class DataBarExpandedDecoder
         if (TryReadCharacter(line, afterFinder, reversed: true, out var rightWidths, out var rightValue))
         {
             // A wide light element of the next pair can look like the quiet zone: the row continues when it can
+            pairs ??= [];
             pairs.Add(new Pair(finder % 6, finder >= 6, leftValue, leftWidths, rightValue, rightWidths));
             var next = afterFinder + 8;
             var row = TryReadPairs(line, start, next, pairs);
@@ -87,6 +89,7 @@ internal static class DataBarExpandedDecoder
 
         if (TryGetEnd(line, afterFinder, moduleWidth) is { } endAfterFinder)
         {
+            pairs ??= [];
             pairs.Add(new Pair(finder % 6, finder >= 6, leftValue, leftWidths, -1, null));
             return CreateRow(line, pairs, start, endAfterFinder);
         }
@@ -123,18 +126,20 @@ internal static class DataBarExpandedDecoder
 
     private static bool TryReadCharacter(ScanLine line, int start, bool reversed, out int[] widths, out int value)
     {
-        widths = new int[8];
+        // Most positions are not a character: the widths are allocated for those that are
+        widths = [];
         value = -1;
-        if (!RunPatterns.TryRound(line, start, 8, CharacterModules, widths))
+        Span<int> rounded = stackalloc int[8];
+        if (!RunPatterns.TryRound(line, start, 8, CharacterModules, rounded))
             return false;
 
         if (reversed)
         {
-            Array.Reverse(widths);
+            rounded.Reverse();
         }
 
-        Span<int> odd = [widths[0], widths[2], widths[4], widths[6]];
-        Span<int> even = [widths[1], widths[3], widths[5], widths[7]];
+        Span<int> odd = [rounded[0], rounded[2], rounded[4], rounded[6]];
+        Span<int> even = [rounded[1], rounded[3], rounded[5], rounded[7]];
         var oddModules = odd[0] + odd[1] + odd[2] + odd[3];
         var group = Array.IndexOf(DataBarExpandedEncoder.OddModules, oddModules);
         if (group < 0)
@@ -146,6 +151,7 @@ internal static class DataBarExpandedDecoder
             return false;
 
         value = DataBarExpandedEncoder.GroupStarts[group] + (oddValue * DataBarExpandedEncoder.Combinations[group]) + evenValue;
+        widths = rounded.ToArray();
         return true;
     }
 

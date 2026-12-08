@@ -12,34 +12,14 @@ internal static class RunPatterns
     /// <returns>The index of the pattern, or -1 when no pattern is close enough.</returns>
     public static int FindBest(ScanLine line, int start, int[][] patterns, int modules)
     {
-        var count = patterns[0].Length;
-        if (start + count > line.Count)
-            return -1;
-
-        var scale = modules / line.GetWidth(start, count);
-        if (double.IsInfinity(scale))
+        if (!TryGetScale(line, start, patterns[0].Length, modules, out var scale))
             return -1;
 
         var best = -1;
         var bestError = double.MaxValue;
         for (var p = 0; p < patterns.Length; p++)
         {
-            var pattern = patterns[p];
-            var error = 0d;
-            var isClose = true;
-            for (var i = 0; i < count; i++)
-            {
-                var deviation = (line.Runs[start + i] * scale) - pattern[i];
-                if (Math.Abs(deviation) > MaxDeviation)
-                {
-                    isClose = false;
-                    break;
-                }
-
-                error += deviation * deviation;
-            }
-
-            if (isClose && error < bestError)
+            if (TryGetError(line, start, patterns[p], scale, out var error) && error < bestError)
             {
                 bestError = error;
                 best = p;
@@ -49,8 +29,53 @@ internal static class RunPatterns
         return best;
     }
 
+    /// <summary>
+    /// Gets whether one of the patterns <paramref name="first"/> to <paramref name="last"/> is close enough to the runs to be
+    /// the result of <see cref="FindBest"/>: a cheap test before it, when only these patterns are wanted.
+    /// </summary>
+    public static bool IsAnyClose(ScanLine line, int start, int[][] patterns, int first, int last, int modules)
+    {
+        if (!TryGetScale(line, start, patterns[0].Length, modules, out var scale))
+            return false;
+
+        for (var p = first; p <= last; p++)
+        {
+            if (TryGetError(line, start, patterns[p], scale, out _))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryGetScale(ScanLine line, int start, int count, int modules, out double scale)
+    {
+        scale = 0;
+        if (start + count > line.Count)
+            return false;
+
+        scale = modules / line.GetWidth(start, count);
+        return !double.IsInfinity(scale);
+    }
+
+    // The squared deviation of the runs from a pattern, or false when a run is too far from its width
+    private static bool TryGetError(ScanLine line, int start, ReadOnlySpan<int> pattern, double scale, out double error)
+    {
+        var runs = line.Runs.Slice(start, pattern.Length);
+        error = 0;
+        for (var i = 0; i < runs.Length; i++)
+        {
+            var deviation = (runs[i] * scale) - pattern[i];
+            if (Math.Abs(deviation) > MaxDeviation)
+                return false;
+
+            error += deviation * deviation;
+        }
+
+        return true;
+    }
+
     /// <summary>Gets whether the runs match one pattern.</summary>
-    public static bool Matches(ScanLine line, int start, int[] pattern)
+    public static bool Matches(ScanLine line, int start, ReadOnlySpan<int> pattern)
     {
         var modules = 0;
         foreach (var width in pattern)
@@ -58,7 +83,7 @@ internal static class RunPatterns
             modules += width;
         }
 
-        return FindBest(line, start, [pattern], modules) is 0;
+        return TryGetScale(line, start, pattern.Length, modules, out var scale) && TryGetError(line, start, pattern, scale, out _);
     }
 
     /// <summary>

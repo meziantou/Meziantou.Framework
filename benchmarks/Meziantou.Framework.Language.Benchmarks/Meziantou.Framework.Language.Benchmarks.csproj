@@ -14,6 +14,7 @@
     <ProjectReference Include="../../src/Meziantou.Framework.Language.Ini/Meziantou.Framework.Language.Ini.csproj" />
     <ProjectReference Include="../../src/Meziantou.Framework.Language.Json/Meziantou.Framework.Language.Json.csproj" />
     <ProjectReference Include="../../src/Meziantou.Framework.Language.Regex/Meziantou.Framework.Language.Regex.csproj" />
+    <ProjectReference Include="../../src/Meziantou.Framework.Language.Toml/Meziantou.Framework.Language.Toml.csproj" />
     <ProjectReference Include="../../src/Meziantou.Framework.Language.Xml/Meziantou.Framework.Language.Xml.csproj" />
   </ItemGroup>
 

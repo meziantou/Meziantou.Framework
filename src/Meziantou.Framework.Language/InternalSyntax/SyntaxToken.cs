@@ -83,14 +83,33 @@ internal class SyntaxToken : GreenNode
     {
         if (leading)
         {
-            LeadingTrivia?.WriteTo(writer, leading: true, trailing: true);
+            WriteTrivia(writer, LeadingTrivia);
         }
 
         writer.Write(Text);
 
         if (trailing)
         {
-            TrailingTrivia?.WriteTo(writer, leading: true, trailing: true);
+            WriteTrivia(writer, TrailingTrivia);
+        }
+    }
+
+    // A list of trivia holds only trivia, which have no children, so its items are written in a plain loop. Going
+    // through the list's own WriteTo would allocate the stack of its iterative walk for every token.
+    private static void WriteTrivia(TextWriter writer, GreenNode? trivia)
+    {
+        if (trivia is null)
+            return;
+
+        if (!trivia.IsList)
+        {
+            trivia.WriteTo(writer, leading: true, trailing: true);
+            return;
+        }
+
+        for (var i = 0; i < trivia.SlotCount; i++)
+        {
+            trivia.GetSlot(i)?.WriteTo(writer, leading: true, trailing: true);
         }
     }
 

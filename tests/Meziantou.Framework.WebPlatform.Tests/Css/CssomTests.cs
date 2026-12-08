@@ -318,6 +318,30 @@ public sealed class CssomTests
         Assert.Equal("(0.0\\65 1)", ((CssMediaRule)sheet.CssRules[0]).Media.MediaText);
     }
 
+    [Theory]
+    [InlineData("red", "red", false)]
+    [InlineData("red", "red", true)]
+    [InlineData("rotate(1e-28)", "rotate(0deg)", false)] // A rounded number: the value is serialized twice
+    [InlineData("rotate(1e-28)", "rotate(0deg)", true)]
+    public void Serialization_DeeplyNestedUrlParamModifiers_IsNotExponential(string value, string expectedValue, bool closed)
+    {
+        // The serialization of a url() parsed its param() modifiers twice, and the value of a param() with a rounded number was
+        // serialized twice: each serialization serializes the url() nested in the value, so the cost doubled with each level of
+        // nesting (fuzz regression). 40 levels would take days.
+        const int Depth = 40;
+        // The functions and the rule left open are closed at the end of the input
+        var input = "a { background-image: " + string.Concat(Enumerable.Repeat("url(\"a.svg\" param(--a: " + value + " ", Depth)) + (closed ? string.Concat(Enumerable.Repeat("))", Depth)) + " }" : "");
+        var sheet = new CssStyleSheet();
+        sheet.ReplaceSync(input);
+        var text = sheet.CssRules[0].CssText;
+
+        var expected = "a { background-image: " + string.Join(' ', Enumerable.Repeat("url(\"a.svg\" param(--a: " + expectedValue, Depth)) + string.Concat(Enumerable.Repeat("))", Depth)) + "; }";
+        Assert.Equal(expected, text);
+        var reparsed = new CssStyleSheet();
+        reparsed.ReplaceSync(text);
+        Assert.Equal(expected, reparsed.CssRules[0].CssText);
+    }
+
     [Fact]
     public void PageRule_RejectsCss21PropertiesThatDoNotApplyToPages()
     {

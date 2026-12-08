@@ -17,7 +17,10 @@ internal static class CssUrlModifiers
     /// </summary>
     public static string? Canonicalize(IReadOnlyList<CssComponentValue> significant)
     {
-        if (Parse(significant) is not { } modifiers)
+        // Each param() is parsed once: parsing it serializes its value, which canonicalizes the url() it contains, so
+        // parsing it again here would make the cost exponential in the depth of the nested url() and param() (fuzz regression)
+        var linkParameters = new List<CssLinkParameter>();
+        if (Parse(significant, linkParameters) is not { } modifiers)
             return null;
 
         var serialized = new List<string>(significant.Count);
@@ -36,12 +39,9 @@ internal static class CssUrlModifiers
             serialized.Add("referrer-policy(" + modifiers.ReferrerPolicy + ")");
         }
 
-        foreach (var value in significant)
+        foreach (var linkParameter in linkParameters)
         {
-            if (value is CssFunction function && CssLinkParameters.IsParamFunction(function))
-            {
-                serialized.Add(CssLinkParameters.Parse(function)!.ToString());
-            }
+            serialized.Add(linkParameter.ToString());
         }
 
         return string.Join(' ', serialized);
@@ -73,7 +73,10 @@ internal static class CssUrlModifiers
     /// unknown modifier, an invalid argument or a request modifier specified twice. The valid param() modifiers do not change
     /// the request: they are ignored.
     /// </summary>
-    public static CssRequestModifiers? Parse(IReadOnlyList<CssComponentValue> significant)
+    public static CssRequestModifiers? Parse(IReadOnlyList<CssComponentValue> significant) => Parse(significant, linkParameters: null);
+
+    /// <summary>Parses the request modifiers, and adds the link parameters of the valid param() modifiers to a list when it is not null.</summary>
+    private static CssRequestModifiers? Parse(IReadOnlyList<CssComponentValue> significant, List<CssLinkParameter>? linkParameters)
     {
         if (significant.Count == 0)
             return CssRequestModifiers.None;
@@ -97,7 +100,8 @@ internal static class CssUrlModifiers
                     integrity = metadata.Value;
                     break;
 
-                case "param" when CssLinkParameters.Parse(function) is not null:
+                case "param" when CssLinkParameters.Parse(function) is { } linkParameter:
+                    linkParameters?.Add(linkParameter);
                     break;
 
                 case "referrer-policy" when referrerPolicy is null && argument is [CssPreservedToken { Type: CssTokenType.Ident } policy] && IsReferrerPolicy(InfraAscii.ToAsciiLowercase(policy.Value)):

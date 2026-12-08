@@ -239,6 +239,33 @@ public sealed class JsonPathEvaluateTests
         Assert.Equal(expectedReads, navigator.ElementsRead);
     }
 
+    [Theory]
+    [InlineData("$[?value($[1:2]) == 1]", true, 4, 5)]
+    [InlineData("$[?value($[1:2]) == 1]", false, 4, 8)]
+    [InlineData("$[?$[?@ == 9]]", true, 0, 8)]
+    [InlineData("$[?$[?@ == 9]]", false, 0, 20)]
+    [InlineData("$[?$[?@ == 3]]", true, 4, 8)]
+    public void ValueAndExistence_RootInvariantRequiresPureNavigator(string query, bool pure, int expectedMatches, int expectedReads)
+    {
+        var navigator = new EvaluationProbeNavigator { Pure = pure };
+        var root = JsonNode.Parse("[0,1,2,3]");
+        Assert.HasCount(expectedMatches, JsonPath.Parse(query).Evaluate(root, navigator));
+        Assert.Equal(expectedReads, navigator.ElementsRead);
+    }
+
+    [Fact]
+    public void ValueAndExistence_CacheIsEvaluationScoped()
+    {
+        var root = JsonNode.Parse("""{"items":[{"ok":true},{"ok":false}],"flag":[1]}""")!;
+        var value = JsonPath.Parse("$.items[?value($.flag[*]) == 1]");
+        var existence = JsonPath.Parse("$.items[?$.flag[?@ == 1]]");
+        Assert.HasCount(2, value.Evaluate(root));
+        Assert.HasCount(2, existence.Evaluate(root));
+        root["flag"]![0] = 2;
+        Assert.Empty(value.Evaluate(root));
+        Assert.Empty(existence.Evaluate(root));
+    }
+
     [Fact]
     public void Count_CacheIsEvaluationScopedAndNestedFiltersKeepTheirOwnCandidate()
     {

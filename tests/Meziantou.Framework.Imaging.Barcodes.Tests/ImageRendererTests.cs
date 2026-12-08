@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Meziantou.Framework.Barcodes;
@@ -1684,6 +1685,36 @@ public sealed class ImageRendererTests
             if (expectedPixels[i] != actualPixels[i])
             {
                 Assert.Fail($"Pixel ({i % actual.Width}, {i / actual.Width}) is {actualPixels[i]}; the PNG renderer gives {expectedPixels[i]}.");
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void GrayScaleScanLineSource_WindowExtremes_MatchTheExtremesOfEachWindow()
+    {
+        var random = new Random(42);
+        for (var count = 0; count <= 120; count++)
+        {
+            for (var iteration = 0; iteration < 20; iteration++)
+            {
+                // Few distinct values: many ties
+                var samples = new float[count];
+                for (var i = 0; i < count; i++)
+                {
+                    samples[i] = random.Next(iteration % 2 is 0 ? 4 : 256);
+                }
+
+                var minimums = new float[count];
+                var maximums = new float[count];
+                Internal.GrayScaleScanLineSource.GetWindowExtremes(samples, minimums, maximums, new float[count * 4]);
+                for (var i = 0; i < count; i++)
+                {
+                    var first = Math.Max(0, i - Internal.GrayScaleScanLineSource.HalfWindow);
+                    var last = Math.Min(count - 1, i + Internal.GrayScaleScanLineSource.HalfWindow);
+                    var window = samples[first..(last + 1)];
+                    Assert.Equal((window.Min(), window.Max()), (minimums[i], maximums[i]));
+                }
             }
         }
     }

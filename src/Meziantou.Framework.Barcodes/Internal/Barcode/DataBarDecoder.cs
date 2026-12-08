@@ -20,6 +20,15 @@ internal static class DataBarDecoder
         if (start + 45 > line.Count)
             return null;
 
+        // The finder patterns first: they reject most positions, for less than reading the characters
+        var leftFinder = RunPatterns.FindBest(line, start + 9, LeftFinders, 15);
+        if (leftFinder < 0)
+            return null;
+
+        var rightFinder = RunPatterns.FindBest(line, start + 30, RightFinders, 15);
+        if (rightFinder < 0)
+            return null;
+
         if (!TryReadCharacter(line, start + 1, outside: true, reversed: false, out var widths0, out var value0)
             || !TryReadCharacter(line, start + 14, outside: false, reversed: true, out var widths1, out var value1)
             || !TryReadCharacter(line, start + 22, outside: false, reversed: false, out var widths3, out var value3)
@@ -31,9 +40,7 @@ internal static class DataBarDecoder
         int[][] widths = [widths0, widths1, widths2, widths3];
         int[] values = [value0, value1, value2, value3];
 
-        var leftFinder = RunPatterns.FindBest(line, start + 9, LeftFinders, 15);
-        var rightFinder = RunPatterns.FindBest(line, start + 30, RightFinders, 15);
-        if (leftFinder < 0 || rightFinder < 0 || !RunPatterns.Matches(line, start + 43, [1, 1]))
+        if (!RunPatterns.Matches(line, start + 43, [1, 1]))
             return null;
 
         var text = GetOmnidirectionalText(values, widths, leftFinder, rightFinder);
@@ -47,26 +54,25 @@ internal static class DataBarDecoder
     public static Half? TryReadHalf(ScanLine line, int start)
     {
         // The top row: the bar of the left guard, character 1, the left finder, character 2 (reversed), a bar and a space
+        // The finder pattern first: it rejects most positions, for less than reading the characters
         if (start + 24 <= line.Count
+            && RunPatterns.FindBest(line, start + 9, LeftFinders, 15) is >= 0 and var topFinder
             && TryReadCharacter(line, start + 1, outside: true, reversed: false, out var widths0, out var value0)
             && TryReadCharacter(line, start + 14, outside: false, reversed: true, out var widths1, out var value1)
             && line.Runs[start + 22] < line.GetWidth(start + 1, 8) / 16 * 2)
         {
-            var finder = RunPatterns.FindBest(line, start + 9, LeftFinders, 15);
-            if (finder >= 0)
-                return new Half(IsTop: true, [value0, value1], [widths0, widths1], finder, start, start + 23, line.GetWidth(start, 23) / 48);
+            return new Half(IsTop: true, [value0, value1], [widths0, widths1], topFinder, start, start + 23, line.GetWidth(start, 23) / 48);
         }
 
         // The bottom row: a bar and a space, character 4, the right finder (reversed), character 3 (reversed), the right guard
         if (start + 25 <= line.Count
             && RunPatterns.Matches(line, start, [1, 1])
+            && RunPatterns.FindBest(line, start + 10, RightFinders, 15) is >= 0 and var bottomFinder
             && TryReadCharacter(line, start + 2, outside: false, reversed: false, out var widths3, out var value3)
             && TryReadCharacter(line, start + 15, outside: true, reversed: true, out var widths2, out var value2)
             && RunPatterns.Matches(line, start + 23, [1, 1]))
         {
-            var finder = RunPatterns.FindBest(line, start + 10, RightFinders, 15);
-            if (finder >= 0)
-                return new Half(IsTop: false, [value2, value3], [widths2, widths3], finder, start, start + 25, line.GetWidth(start, 25) / 50);
+            return new Half(IsTop: false, [value2, value3], [widths2, widths3], bottomFinder, start, start + 25, line.GetWidth(start, 25) / 50);
         }
 
         return null;

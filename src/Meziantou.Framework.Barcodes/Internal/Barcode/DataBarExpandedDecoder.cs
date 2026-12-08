@@ -62,11 +62,12 @@ internal static class DataBarExpandedDecoder
     // The list of pairs is created with the first one: most positions start no row
     private static Row? TryReadPairs(ScanLine line, int start, int position, List<Pair>? pairs)
     {
-        if (pairs?.Count >= 11 || !TryReadCharacter(line, position, reversed: false, out var leftWidths, out var leftValue))
+        if (pairs?.Count >= 11)
             return null;
 
+        // The finder pattern first: it rejects most positions, for less than reading the character
         var finder = RunPatterns.FindBest(line, position + 8, Finders, FinderModules);
-        if (finder < 0)
+        if (finder < 0 || !TryReadCharacter(line, position, reversed: false, out var leftWidths, out var leftValue))
             return null;
 
         var moduleWidth = line.GetWidth(position, 13) / (CharacterModules + FinderModules);

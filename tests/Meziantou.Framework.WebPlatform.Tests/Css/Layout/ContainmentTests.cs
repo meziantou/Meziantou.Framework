@@ -368,11 +368,20 @@ public sealed class ContainmentTests : IDisposable
     [Fact]
     public void ContentVisibilityHidden_SkipsTheElementsOfTheTopLayerInItsContents()
     {
-        var document = Parse("<div id=box style='content-visibility: hidden; width: 100px; height: 100px'><dialog id=dialog style='margin: 0; left: 0; top: 0; width: 50px; height: 50px'>x</dialog></div>");
-        ((HtmlDialogElement)Get(document, "dialog")).ShowModal();
+        var document = Parse("<div id=box style='content-visibility: hidden; width: 100px; height: 100px'><dialog id=dialog style='margin: 0; padding: 0; border: 0; left: 0; top: 0; width: 50px; height: 50px'>x</dialog></div>");
+        var dialog = (HtmlDialogElement)Get(document, "dialog");
+        dialog.ShowModal();
         _contexts.EventLoop.RunUntilIdle();
-        Assert.False(document.GetLayoutEngine().GetFragments(Get(document, "dialog"))[0].Box.IsInTopLayer);
+
+        // https://drafts.csswg.org/css-contain-2/#cv-notes: it generates no boxes, as if it were display: none
+        Assert.Empty(document.GetLayoutEngine().GetFragments(dialog));
+        Assert.Equal(0, dialog.OffsetWidth);
         Assert.DoesNotContain("draw-glyphs", document.GetDisplayList()!.Dump(), StringComparison.Ordinal);
+
+        // It is rendered in the top layer when the contents of its ancestor are no longer skipped
+        Get(document, "box").SetAttribute("style", "width: 100px; height: 100px");
+        Assert.Equal(50, dialog.OffsetWidth);
+        Assert.True(document.GetLayoutEngine().GetFragments(dialog)[0].Box.IsInTopLayer);
     }
 
     [Fact]

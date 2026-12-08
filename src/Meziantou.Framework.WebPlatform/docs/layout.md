@@ -1081,9 +1081,10 @@ the fragment. The contents of the box (the `foreignObject` boxes of an `svg`) ar
   updated (no events, not finished; the computed styles still sample them, `DocumentAnimations`), and `scrollIntoView()` does
   not scroll to the skipped contents of `content-visibility: hidden` (`BoxGeneration.InSkippedContents`, also used by the
   focus). `hidden=until-found` is `content-visibility: hidden` (UA style sheet). An element of the top layer in the skipped
-  contents of an ancestor is skipped too: its box stays in the contents of the ancestor instead of being a child of the
-  viewport (`BoxTreeBuilder.BuildElement`), so it is not painted, and it has no `::backdrop` box (an ancestor with
-  `content-visibility: auto` is relevant to the user when it contains an element of the top layer).
+  contents of an ancestor does not generate any boxes, as if it were `display: none`
+  ([css-contain-2](https://drafts.csswg.org/css-contain-2/#cv-notes), `BoxTreeBuilder.BuildElementBoxes`): it is not laid
+  out (its `offsetWidth` is 0) nor painted, and it has no `::backdrop` box (an ancestor with `content-visibility: auto` is
+  relevant to the user when it contains an element of the top layer).
 - **content-visibility: auto** (`ContentRelevancy`, `LayoutEngine.ContentVisibility.cs`): the principal boxes are listed by
   `BoxTree.ContentVisibilityAutoBoxes` (`ContainerBox.IsContentVisibilityAuto`); before each layout pass, a box skips its
   contents when its element is not [relevant to the user](https://drafts.csswg.org/css-contain-2/#relevant-to-the-user): not

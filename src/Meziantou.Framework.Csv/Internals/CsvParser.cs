@@ -122,9 +122,15 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     private UnescapedValue[] _unescapedValues = [];
 
     // The buffer, and the arrays of the scanned records, are lent to batches, which read their records from them (see AppendRows): they are not reused
-    // anymore, and go back to the pool once no batch reads them
+    // until no batch reads them. The buffer then goes back to the pool. The arrays of the records come back to this parser (see ReturnRecords):
+    // hundreds of them can be lent at the same time, more than the shared pool keeps, so that renting them would allocate new arrays.
     private BufferLease? _bufferLease;
     private RecordsLease? _recordsLease;
+    private Stack<BufferLease>? _freeBufferLeases;
+    private Stack<RecordsLease>? _freeRecordsLeases;
+    private BufferLease? _spareBufferLease; // The lease whose array is _buffer, which no batch reads yet
+    private RecordsLease? _spareRecordsLease; // The lease whose arrays are _rows and _columnEnds, which no batch reads yet
+    private bool _leasesReturned; // The parser is disposed: the leases that come back return their arrays to the pool
 
     // Batch mode (see CreateBatch): runs of records of another parser, read from the arrays of that parser
     private readonly bool _isBatch;
@@ -635,7 +641,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         if (_sharesData)
             return null;
 
-        var lease = source._bufferLease ??= new BufferLease(source._buffer!);
+        var lease = source._bufferLease ??= source.CreateBufferLease();
         if (lease != _lastBufferLease)
         {
             lease.AddReference();
@@ -646,9 +652,64 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         return lease.Array;
     }
 
+    private BufferLease CreateBufferLease()
+    {
+        // The buffer was taken from a lease that came back (see PrepareFill)
+        var spare = _spareBufferLease;
+        _spareBufferLease = null;
+        if (spare is not null && spare.Array == _buffer)
+        {
+            spare.Reset();
+            return spare;
+        }
+
+        return new BufferLease(this, _buffer!);
+    }
+
+    // Called when no batch reads the buffer anymore: it is reused to read the next data, unless this parser is disposed
+    private void ReturnBuffer(BufferLease lease)
+    {
+        if (_leasesReturned)
+        {
+            ArrayPool<T>.Shared.Return(lease.Array);
+        }
+        else
+        {
+            (_freeBufferLeases ??= new()).Push(lease);
+        }
+    }
+
+    private RecordsLease CreateRecordsLease()
+    {
+        // The arrays were taken from a lease that came back (see ScanIntoNewArrays), unless the columns grew since
+        var spare = _spareRecordsLease;
+        _spareRecordsLease = null;
+        if (spare is not null && spare.Rows == _rows && spare.ColumnEnds == _columnEnds)
+        {
+            spare.Reset();
+            return spare;
+        }
+
+        return new RecordsLease(this, _rows, _columnEnds);
+    }
+
+    // Called when no batch reads the arrays of the records anymore: they are reused for the next records, unless this parser is disposed
+    private void ReturnRecords(RecordsLease lease)
+    {
+        if (_leasesReturned)
+        {
+            ArrayPool<RowEntry>.Shared.Return(lease.Rows);
+            ArrayPool<int>.Shared.Return(lease.ColumnEnds);
+        }
+        else
+        {
+            (_freeRecordsLeases ??= new()).Push(lease);
+        }
+    }
+
     private int[] BorrowRecords(CsvParser<T> source)
     {
-        var lease = source._recordsLease ??= new RecordsLease(source._rows, source._columnEnds);
+        var lease = source._recordsLease ??= source.CreateRecordsLease();
         if (lease != _lastRecordsLease)
         {
             lease.AddReference();
@@ -746,7 +807,21 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     {
         var lease = _recordsLease!;
         _recordsLease = null;
-        var columnEnds = ArrayPool<int>.Shared.Rent(_columnEnds.Length);
+        int[] columnEnds;
+        RowEntry[] rows;
+        if (_freeRecordsLeases is { Count: > 0 } freeLeases && freeLeases.Peek().ColumnEnds.Length >= _columnEnds.Length)
+        {
+            var spare = freeLeases.Pop();
+            columnEnds = spare.ColumnEnds;
+            rows = spare.Rows;
+            _spareRecordsLease = spare;
+        }
+        else
+        {
+            columnEnds = ArrayPool<int>.Shared.Rent(_columnEnds.Length);
+            rows = ArrayPool<RowEntry>.Shared.Rent(MaxBatchRows);
+        }
+
         if (_scanState is ScanState.Scanning)
         {
             var count = _columnTotal - _scanColumnStart;
@@ -759,7 +834,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         }
 
         _columnEnds = columnEnds;
-        _rows = ArrayPool<RowEntry>.Shared.Rent(MaxBatchRows);
+        _rows = rows;
         lease.Release();
     }
 
@@ -1891,7 +1966,26 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         {
             // Batches read records from the buffer: the data that is not read yet moves to a new buffer, and the last batch returns the old one
             var size = pending == buffer.Length ? Math.Max((int)Math.Min((long)buffer.Length * 2, Array.MaxLength), buffer.Length + 1) : buffer.Length;
-            var newBuffer = ArrayPool<T>.Shared.Rent(size);
+            T[] newBuffer;
+            if (_freeBufferLeases is { Count: > 0 } freeLeases)
+            {
+                var spare = freeLeases.Pop();
+                if (spare.Array.Length >= size)
+                {
+                    newBuffer = spare.Array;
+                    _spareBufferLease = spare;
+                }
+                else
+                {
+                    ArrayPool<T>.Shared.Return(spare.Array);
+                    newBuffer = ArrayPool<T>.Shared.Rent(size);
+                }
+            }
+            else
+            {
+                newBuffer = ArrayPool<T>.Shared.Rent(size);
+            }
+
             buffer.AsSpan(shift, pending).CopyTo(newBuffer);
             _bufferLease = null;
             lease.Release();
@@ -2290,6 +2384,30 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
 
     private void ReturnBuffers()
     {
+        if (!_isBatch)
+        {
+            // The leases that come back from now on return their arrays to the pool
+            _leasesReturned = true;
+            _spareBufferLease = null;
+            _spareRecordsLease = null;
+            if (_freeBufferLeases is { } freeBufferLeases)
+            {
+                while (freeBufferLeases.TryPop(out var freeLease))
+                {
+                    ArrayPool<T>.Shared.Return(freeLease.Array);
+                }
+            }
+
+            if (_freeRecordsLeases is { } freeRecordsLeases)
+            {
+                while (freeRecordsLeases.TryPop(out var freeLease))
+                {
+                    ArrayPool<RowEntry>.Shared.Return(freeLease.Rows);
+                    ArrayPool<int>.Shared.Return(freeLease.ColumnEnds);
+                }
+            }
+        }
+
         if (_buffer is not null)
         {
             if (_bufferLease is { } lease)
@@ -2366,13 +2484,16 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         public int FirstComplexQuoteColumn { get; } = firstComplexQuoteColumn;
     }
 
-    /// <summary>Arrays of a parser read by batches: they go back to the pool when the parser and every batch have released them.</summary>
+    /// <summary>Arrays of a parser read by batches: they go back to the parser, or to the pool, when the parser and every batch have released them.</summary>
     /// <remarks>The parser and the batches release them on the thread that reads the records: the count is not shared between threads.</remarks>
     private abstract class Lease
     {
         private int _references = 1;
 
         public void AddReference() => _references++;
+
+        // A lease that came back is lent again
+        public void Reset() => _references = 1;
 
         public void Release()
         {
@@ -2385,24 +2506,20 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         protected abstract void Return();
     }
 
-    private sealed class BufferLease(T[] array) : Lease
+    private sealed class BufferLease(CsvParser<T> owner, T[] array) : Lease
     {
         public T[] Array { get; } = array;
 
-        protected override void Return() => ArrayPool<T>.Shared.Return(Array);
+        protected override void Return() => owner.ReturnBuffer(this);
     }
 
-    private sealed class RecordsLease(RowEntry[] rows, int[] columnEnds) : Lease
+    private sealed class RecordsLease(CsvParser<T> owner, RowEntry[] rows, int[] columnEnds) : Lease
     {
         public RowEntry[] Rows { get; } = rows;
 
         public int[] ColumnEnds { get; } = columnEnds;
 
-        protected override void Return()
-        {
-            ArrayPool<RowEntry>.Shared.Return(Rows);
-            ArrayPool<int>.Shared.Return(ColumnEnds);
-        }
+        protected override void Return() => owner.ReturnRecords(this);
     }
 
     /// <summary>Records of a batch, scanned one after the other by the parser that created it.</summary>

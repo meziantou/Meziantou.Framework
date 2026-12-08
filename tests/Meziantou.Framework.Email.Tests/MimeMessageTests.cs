@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
@@ -236,6 +237,144 @@ public sealed class MimeMessageTests
         var encoded = MimeEncoding.EncodeQuotedPrintable(Encoding.UTF8.GetBytes(text));
         Assert.All(Encoding.ASCII.GetString(encoded).Split("\r\n"), line => Assert.InRange(line.Length, 0, 76));
         Assert.Equal(text, Encoding.UTF8.GetString(MimeEncoding.DecodeQuotedPrintable(encoded)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" \r\n\t ")]
+    [InlineData("QQ==")]
+    [InlineData("QUI=")]
+    [InlineData("QUJD")]
+    [InlineData("QR==")]
+    [InlineData("QUJ=")]
+    [InlineData("QUI")]
+    [InlineData("QQ")]
+    [InlineData("Q")]
+    [InlineData("QQ==QQ==")]
+    [InlineData("QQ==\r\nQUJD\r\n")]
+    [InlineData("QU\r\nJD")]
+    [InlineData("QUJD\r\nQU\r\nJD\r\n")]
+    [InlineData("QUJD=QUJD")]
+    [InlineData("QU=JD")]
+    [InlineData("QQ=\r\n=")]
+    [InlineData("====")]
+    [InlineData("=QUJD")]
+    [InlineData("-_-_")]
+    [InlineData("+/+/")]
+    [InlineData("+/-_\r\n")]
+    [InlineData("QUJD!QUJD")]
+    [InlineData("QUJD\fQUJD")]
+    [InlineData("QUJD\vQUJD")]
+    [InlineData("QUJD\0")]
+    [InlineData("QUJDéQUJD")]
+    [InlineData("QU JD QU JD")]
+    [InlineData("QUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJD\r\nQQ==\r\n")]
+    public void Base64_Decode_MatchesLenientDecoder(string text)
+    {
+        var data = Encoding.Latin1.GetBytes(text);
+        var expected = MimeEncodingReference.DecodeBase64(data);
+        Assert.Equal(expected, MimeEncoding.DecodeBase64(data));
+        Assert.Equal(expected, MimeEncoding.DecodeBase64Lenient(data));
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void Base64_Decode_RandomInputs_MatchLenientDecoder()
+    {
+        // Random text over the characters the decoders treat differently, and encoded content with random changes
+        const string Alphabet = "ABCXYZabcxyz019+/-_=   \r\n\t\f!.\0é";
+        var random = new Random(42);
+        for (var iteration = 0; iteration < 20_000; iteration++)
+        {
+            byte[] data;
+            if (iteration % 2 == 0)
+            {
+                data = new byte[random.Next(0, 200)];
+                for (var i = 0; i < data.Length; i++)
+                {
+                    data[i] = (byte)Alphabet[random.Next(Alphabet.Length)];
+                }
+            }
+            else
+            {
+                var content = new byte[random.Next(0, 300)];
+                random.NextBytes(content);
+                data = MimeEncodingReference.EncodeBase64(content);
+                for (var changes = random.Next(0, 3); changes > 0 && data.Length > 0; changes--)
+                {
+                    data[random.Next(data.Length)] = (byte)Alphabet[random.Next(Alphabet.Length)];
+                }
+            }
+
+            var expected = MimeEncodingReference.DecodeBase64(data);
+            Assert.True(expected.AsSpan().SequenceEqual(MimeEncoding.DecodeBase64(data)), Encoding.Latin1.GetString(data));
+            Assert.True(expected.AsSpan().SequenceEqual(MimeEncoding.DecodeBase64Lenient(data)), Encoding.Latin1.GetString(data));
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void Base64_Encode_MatchesConvert()
+    {
+        var random = new Random(42);
+        foreach (var length in Enumerable.Range(0, 300).Concat([1024, 57 * 100, 57 * 100 + 1, 65536, 1024 * 1024]))
+        {
+            var data = new byte[length];
+            random.NextBytes(data);
+            var encoded = MimeEncoding.EncodeBase64(data);
+            Assert.Equal(MimeEncodingReference.EncodeBase64(data), encoded);
+            Assert.Equal(data, MimeEncoding.DecodeBase64(encoded));
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void QuotedPrintable_RandomInputs_MatchScalarImplementation()
+    {
+        // Lines of every length around the limit of 76 characters, with the bytes the encoder and the decoder treat differently
+        const string Alphabet = "aZ09=_ \t\r\n?~!\0\u007f\u0080éÿAF";
+        var random = new Random(42);
+        for (var iteration = 0; iteration < 20_000; iteration++)
+        {
+            var data = new byte[random.Next(0, 400)];
+            var literalOnly = iteration % 3 == 0;
+            for (var i = 0; i < data.Length; i++)
+            {
+                data[i] = literalOnly && random.Next(8) != 0 ? (byte)'x' : (byte)Alphabet[random.Next(Alphabet.Length)];
+            }
+
+            var encoded = MimeEncoding.EncodeQuotedPrintable(data);
+            Assert.True(MimeEncodingReference.EncodeQuotedPrintable(data).AsSpan().SequenceEqual(encoded), Encoding.Latin1.GetString(data));
+            foreach (var input in new[] { data, encoded })
+            {
+                Assert.True(MimeEncodingReference.DecodeQuotedPrintable(input).AsSpan().SequenceEqual(MimeEncoding.DecodeQuotedPrintable(input)), Encoding.Latin1.GetString(input));
+                Assert.True(MimeEncodingReference.DecodeQuotedPrintable(input, encodedWord: true).AsSpan().SequenceEqual(MimeEncoding.DecodeQuotedPrintable(input, encodedWord: true)), Encoding.Latin1.GetString(input));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("=")]
+    [InlineData("= ")]
+    [InlineData("=\t \r\n")]
+    [InlineData("a=\rb")]
+    [InlineData("a=\nb")]
+    [InlineData("a= \r\nb")]
+    [InlineData("=4")]
+    [InlineData("=41")]
+    [InlineData("=4G")]
+    [InlineData("=e9=E9")]
+    [InlineData("a_b=5F_")]
+    [InlineData("a=b= c")]
+    [InlineData("trailing space \r\ntrailing tab\t\nend ")]
+    [InlineData("lone\rcarriage return")]
+    public void QuotedPrintable_EdgeCases_MatchScalarImplementation(string text)
+    {
+        var data = Encoding.Latin1.GetBytes(text);
+        Assert.Equal(MimeEncodingReference.EncodeQuotedPrintable(data), MimeEncoding.EncodeQuotedPrintable(data));
+        Assert.Equal(MimeEncodingReference.DecodeQuotedPrintable(data), MimeEncoding.DecodeQuotedPrintable(data));
+        Assert.Equal(MimeEncodingReference.DecodeQuotedPrintable(data, encodedWord: true), MimeEncoding.DecodeQuotedPrintable(data, encodedWord: true));
     }
 
     [Theory]

@@ -22,6 +22,8 @@ public static partial class EmailFuzzTargets
         "=?utf-8?B?", "=?iso-8859-1?Q?", "?=", "=\r\n", "=E9", "\r\n\r\n", "\r\n--", "--\r\n", "\r\n ", "<", ">", "\"", "(", ")", ":", ";", ",", "@", "begin 644 ", "end",
     ];
 
+    private static readonly string[] MimeEncodingTokens = ["QUJD", "QQ==", "QUI=", "=", "==", "-", "_", "+", "/", "\r\n", "\n", " ", "\t", "=\r\n", "=E9", "=4", "=\r", "= \r\n"];
+
     private static readonly MimeReadOptions MimeOptions = new() { MaxDepth = 16, MaxParts = 256, MaxSize = 1024 * 1024 };
 
     private static IReadOnlyList<FuzzTarget> MimeTargets { get; } =
@@ -29,6 +31,7 @@ public static partial class EmailFuzzTargets
         new("mime-read", MimeRead) { Seeds = GetMimeSeeds, Dictionary = MimeTokens },
         new("mime-roundtrip", MimeRoundTrip) { Seeds = GetMimeSeeds, Dictionary = MimeTokens },
         new("mime-encodings", MimeEncodings) { Seeds = GetMimeEncodingSeeds, Dictionary = MimeTokens },
+        new("mime-encodings-reference", MimeEncodingsReference) { Seeds = GetMimeEncodingReferenceSeeds, Dictionary = MimeEncodingTokens },
     ];
 
     private static void MimeRead(ReadOnlySpan<byte> data)
@@ -120,6 +123,22 @@ public static partial class EmailFuzzTargets
         _ = MimeDate.Parse(text);
         _ = MailboxAddress.ParseList(text);
         _ = MimeContentDisposition.Parse(text).FileName;
+    }
+
+    /// <summary>
+    /// The fast paths of base64 and quoted-printable give the bytes of the scalar implementations they replace: the vectorized
+    /// base64 decoder agrees with the lenient one on any input, whatever it falls back on.
+    /// </summary>
+    private static void MimeEncodingsReference(ReadOnlySpan<byte> data)
+    {
+        var expected = MimeEncodingReference.DecodeBase64(data);
+        FuzzAssert.True(expected.AsSpan().SequenceEqual(MimeEncoding.DecodeBase64(data)), "Base64 decodes differently from the lenient decoder");
+        FuzzAssert.True(expected.AsSpan().SequenceEqual(MimeEncoding.DecodeBase64Lenient(data)), "The lenient base64 decoder decodes differently from the reference");
+        FuzzAssert.True(MimeEncodingReference.EncodeBase64(data).AsSpan().SequenceEqual(MimeEncoding.EncodeBase64(data)), "Base64 encodes differently from the reference");
+
+        FuzzAssert.True(MimeEncodingReference.EncodeQuotedPrintable(data).AsSpan().SequenceEqual(MimeEncoding.EncodeQuotedPrintable(data)), "Quoted-printable encodes differently from the reference");
+        FuzzAssert.True(MimeEncodingReference.DecodeQuotedPrintable(data).AsSpan().SequenceEqual(MimeEncoding.DecodeQuotedPrintable(data)), "Quoted-printable decodes differently from the reference");
+        FuzzAssert.True(MimeEncodingReference.DecodeQuotedPrintable(data, encodedWord: true).AsSpan().SequenceEqual(MimeEncoding.DecodeQuotedPrintable(data, encodedWord: true)), "An encoded word decodes differently from the reference");
     }
 
     private static List<string> DescribeMime(MimeMessage message)
@@ -231,5 +250,23 @@ public static partial class EmailFuzzTargets
         yield return FuzzSeed.FromText("date", "Tue, 1 Jul 2003 10:52:37 +0200");
         yield return FuzzSeed.FromText("addresses", "\"Smith, John\" <john@example.com>, Team: a@example.com;");
         yield return new FuzzSeed("binary", Enumerable.Range(0, 256).Select(i => (byte)i).ToArray());
+    }
+
+    private static IEnumerable<FuzzSeed> GetMimeEncodingReferenceSeeds()
+    {
+        foreach (var seed in GetMimeEncodingSeeds())
+        {
+            yield return seed;
+        }
+
+        var content = Enumerable.Range(0, 200).Select(i => (byte)(i * 7)).ToArray();
+        yield return FuzzSeed.FromText("base64-lines", Convert.ToBase64String(content, Base64FormattingOptions.InsertLineBreaks) + "\r\n");
+        yield return FuzzSeed.FromText("base64-padding", "QQ==\r\nQUI=\r\nQUJD\r\n");
+        yield return FuzzSeed.FromText("base64-padding-inside", "QQ==QUJD QU=JD ====");
+        yield return FuzzSeed.FromText("base64-trailing-bits", "QR==\r\nQUJ=");
+        yield return FuzzSeed.FromText("base64-missing-padding", "QUJDQQ\r\nQU");
+        yield return FuzzSeed.FromText("base64-url", "-_-_+/+/\r\n");
+        yield return FuzzSeed.FromText("base64-garbage", "QUJD!QUJD\fQU\vJD.");
+        yield return FuzzSeed.FromText("quoted-printable", "caf=C3=A9 =\r\nsoft = break= \r\nend=4 =4G a_b \t\r\nlast\t");
     }
 }

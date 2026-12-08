@@ -25,7 +25,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The fuzz targets call the internal layers directly -->
+    <!-- The fuzz targets and the benchmarks call the internal layers directly -->
+    <InternalsVisibleTo Include="Meziantou.Framework.Email.Benchmarks" />
     <InternalsVisibleTo Include="Meziantou.Framework.Email.Fuzz" />
     <InternalsVisibleTo Include="Meziantou.Framework.Email.Tests" />
   </ItemGroup>

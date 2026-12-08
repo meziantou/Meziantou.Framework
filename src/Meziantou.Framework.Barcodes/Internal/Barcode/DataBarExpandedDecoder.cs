@@ -17,12 +17,15 @@ internal static class DataBarExpandedDecoder
 
     private static readonly PatternSet Finders = new([.. DataBarExpandedEncoder.FinderPatterns, .. DataBarExpandedEncoder.FinderPatterns.Select(pattern => pattern.Reverse().ToArray())]);
 
+    [ThreadStatic]
+    private static List<Pair>? s_pairs;
+
     /// <summary>
     /// A pair of characters: the left one, the finder pattern, and the right one when there is one (its value is -1 when
     /// there is none). The widths of a character are packed (<see cref="DataBarHelper.PackWidths"/>): most pairs read are
-    /// noise, and they allocate no arrays.
+    /// noise, and they allocate nothing but the array of their row.
     /// </summary>
-    public sealed record Pair(int Finder, bool IsOddPair, int LeftValue, ulong LeftWidths, int RightValue, ulong RightWidths)
+    public readonly record struct Pair(int Finder, bool IsOddPair, int LeftValue, ulong LeftWidths, int RightValue, ulong RightWidths)
     {
         public bool HasRight => RightValue >= 0;
     }
@@ -81,10 +84,14 @@ internal static class DataBarExpandedDecoder
     /// <summary>Reads the pairs of a row, from the dark run of its left guard. <paramref name="isReversed"/> is the <see cref="Row.IsReversed"/> of the row.</summary>
     public static Row? TryReadRow(ScanLine line, int start, bool isReversed = false)
     {
+        // The pairs being read: the row copies them, the list is reused by the next positions of the thread
+        var pairs = s_pairs ??= [];
+
         // The left guard is a light and a dark module before a light element, or a dark and a light module before a dark one
         foreach (var offset in (ReadOnlySpan<int>)[1, 2])
         {
-            var row = TryReadPairs(line, start, start + offset, pairs: null, isReversed);
+            pairs.Clear();
+            var row = TryReadPairs(line, start, start + offset, pairs, isReversed);
             if (row is not null)
                 return row;
         }
@@ -93,10 +100,9 @@ internal static class DataBarExpandedDecoder
     }
 
     // Reads the pairs from a position: a pair has a right character unless it ends the row (and the symbol)
-    // The list of pairs is created with the first one: most positions start no row
-    private static Row? TryReadPairs(ScanLine line, int start, int position, List<Pair>? pairs, bool isReversed)
+    private static Row? TryReadPairs(ScanLine line, int start, int position, List<Pair> pairs, bool isReversed)
     {
-        if (pairs?.Count >= 11)
+        if (pairs.Count >= 11)
             return null;
 
         // The finder pattern first: it rejects most positions, for less than reading the character
@@ -109,7 +115,6 @@ internal static class DataBarExpandedDecoder
         if (TryReadCharacter(line, afterFinder, reversed: true, out var rightWidths, out var rightValue))
         {
             // A wide light element of the next pair can look like the quiet zone: the row continues when it can
-            pairs ??= [];
             pairs.Add(new Pair(finder % 6, finder >= 6, leftValue, leftWidths, rightValue, rightWidths));
             var next = afterFinder + 8;
             var row = TryReadPairs(line, start, next, pairs, isReversed);
@@ -124,7 +129,6 @@ internal static class DataBarExpandedDecoder
 
         if (TryGetEnd(line, afterFinder, moduleWidth) is { } endAfterFinder)
         {
-            pairs ??= [];
             pairs.Add(new Pair(finder % 6, finder >= 6, leftValue, leftWidths, -1, 0));
             return CreateRow(line, pairs, start, endAfterFinder, isReversed);
         }

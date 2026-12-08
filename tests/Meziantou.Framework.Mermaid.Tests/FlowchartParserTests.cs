@@ -142,6 +142,22 @@ public sealed class FlowchartParserTests
         Assert.Equal(EdgeCurve.Linear, flowchart.Curve);
     }
 
+    [Theory]
+    [InlineData("none")]
+    [InlineData("0")]
+    [InlineData("0px")]
+    [InlineData("0 0")]
+    [InlineData("0px,0")]
+    public void StrokeDashArrayOfZerosIsSolid(string value)
+    {
+        var flowchart = Parse("flowchart LR\n    A\n    style A stroke-dasharray: " + value + "\n");
+        Assert.Empty(flowchart.Nodes[0].Style!.StrokeDashArray!);
+
+        var written = MermaidWriter.Write(flowchart);
+        Assert.Contains("style A stroke-dasharray:none", written, StringComparison.Ordinal);
+        Assert.Equal(written, MermaidWriter.Write(Parse(written)));
+    }
+
     [Fact]
     public void TextDecoding()
     {

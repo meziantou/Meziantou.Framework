@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Barcodes.Internal;
 
 internal sealed class MatrixBuilder
@@ -6,6 +8,9 @@ internal sealed class MatrixBuilder
     private readonly int _size;
     private readonly bool[,] _modules;
     private readonly bool[,] _isReserved;
+
+    /// <summary>The number of modules of the two copies of the format information.</summary>
+    public const int FormatInfoModuleCount = 30;
 
     public MatrixBuilder(int version)
     {
@@ -231,12 +236,28 @@ internal sealed class MatrixBuilder
 
     public void PlaceDataBits(byte[] codewords)
     {
-        var bitIndex = 0;
-        var totalBits = codewords.Length * 8;
+        var placer = new DataBitPlacer(_modules, _isReserved, codewords);
+        VisitDataModules(_size, ref placer);
+    }
 
-        // Data is placed in a zigzag pattern, moving right-to-left in pairs of columns
-        // Column 6 is skipped (timing pattern)
-        var col = _size - 1;
+    /// <summary>
+    /// Reads the codewords from the data modules, in the order of <see cref="PlaceDataBits"/>. The modules must be unmasked.
+    /// </summary>
+    public byte[] ReadDataBits(int codewordCount)
+    {
+        var reader = new DataBitReader(_modules, _isReserved, new byte[codewordCount]);
+        VisitDataModules(_size, ref reader);
+        return reader.Codewords;
+    }
+
+    /// <summary>
+    /// Visits the data modules in the order of the bits of the codewords (ISO/IEC 18004, 7.7.3): in a zigzag, upward and
+    /// downward, in pairs of columns from the right, skipping the vertical timing pattern and the reserved modules.
+    /// </summary>
+    public static void VisitDataModules<TVisitor>(int size, ref TVisitor visitor)
+        where TVisitor : IDataModuleVisitor, allows ref struct
+    {
+        var col = size - 1;
         while (col >= 0)
         {
             // Skip the timing pattern column
@@ -245,79 +266,21 @@ internal sealed class MatrixBuilder
                 col--;
             }
 
-            // Process two columns at a time
-            for (var row = 0; row < _size; row++)
+            var isUpward = (((size - 1 - col) / 2) % 2) == 0;
+            for (var row = 0; row < size; row++)
             {
-                // Determine actual row based on direction (upward or downward)
-                var isUpward = (((_size - 1 - col) / 2) % 2) == 0;
-                var actualRow = isUpward ? _size - 1 - row : row;
+                var actualRow = isUpward ? size - 1 - row : row;
 
-                // Right column of the pair
-                if (!_isReserved[actualRow, col])
-                {
-                    if (bitIndex < totalBits)
-                    {
-                        var bit = (codewords[bitIndex >> 3] >> (7 - (bitIndex & 7))) & 1;
-                        _modules[actualRow, col] = bit == 1;
-                        bitIndex++;
-                    }
-                }
+                // Right column of the pair, then left column
+                if (!visitor.IsReserved(actualRow, col) && !visitor.Visit(actualRow, col))
+                    return;
 
-                // Left column of the pair
-                if (col > 0 && !_isReserved[actualRow, col - 1])
-                {
-                    if (bitIndex < totalBits)
-                    {
-                        var bit = (codewords[bitIndex >> 3] >> (7 - (bitIndex & 7))) & 1;
-                        _modules[actualRow, col - 1] = bit == 1;
-                        bitIndex++;
-                    }
-                }
+                if (col > 0 && !visitor.IsReserved(actualRow, col - 1) && !visitor.Visit(actualRow, col - 1))
+                    return;
             }
 
             col -= 2;
         }
-    }
-
-    /// <summary>
-    /// Reads the codewords from the data modules, in the order of <see cref="PlaceDataBits"/>. The modules must be unmasked.
-    /// </summary>
-    public byte[] ReadDataBits(int codewordCount)
-    {
-        var codewords = new byte[codewordCount];
-        var bitIndex = 0;
-        var totalBits = codewordCount * 8;
-
-        var col = _size - 1;
-        while (col >= 0)
-        {
-            if (col == 6)
-            {
-                col--;
-            }
-
-            for (var row = 0; row < _size; row++)
-            {
-                var isUpward = (((_size - 1 - col) / 2) % 2) == 0;
-                var actualRow = isUpward ? _size - 1 - row : row;
-                for (var offset = 0; offset < 2 && col - offset >= 0; offset++)
-                {
-                    if (_isReserved[actualRow, col - offset] || bitIndex >= totalBits)
-                        continue;
-
-                    if (_modules[actualRow, col - offset])
-                    {
-                        codewords[bitIndex >> 3] |= (byte)(0x80 >> (bitIndex & 7));
-                    }
-
-                    bitIndex++;
-                }
-            }
-
-            col -= 2;
-        }
-
-        return codewords;
     }
 
     /// <summary>
@@ -340,6 +303,23 @@ internal sealed class MatrixBuilder
         }
     }
 
+    /// <summary>Gets whether the mask pattern flips the data module at the position.</summary>
+    public static bool IsMasked(int maskPattern, int row, int col)
+    {
+        return maskPattern switch
+        {
+            0 => Mask0.ShouldApply(row, col),
+            1 => Mask1.ShouldApply(row, col),
+            2 => Mask2.ShouldApply(row, col),
+            3 => Mask3.ShouldApply(row, col),
+            4 => Mask4.ShouldApply(row, col),
+            5 => Mask5.ShouldApply(row, col),
+            6 => Mask6.ShouldApply(row, col),
+            7 => Mask7.ShouldApply(row, col),
+            _ => throw new ArgumentOutOfRangeException(nameof(maskPattern)),
+        };
+    }
+
     private void ApplyMask<TMask>()
         where TMask : struct, IMaskPattern
     {
@@ -358,38 +338,47 @@ internal sealed class MatrixBuilder
     public void PlaceFormatInfo(ErrorCorrectionLevel ecLevel, int maskPattern)
     {
         var formatInfo = FormatInfo.GetFormatInfo(ecLevel, maskPattern);
+        Span<FormatInfoModule> modules = stackalloc FormatInfoModule[FormatInfoModuleCount];
+        GetFormatInfoModules(_size, modules);
+        foreach (var module in modules)
+        {
+            _modules[module.Row, module.Column] = ((formatInfo >> module.Bit) & 1) == 1;
+        }
+    }
 
-        // Place around top-left finder pattern
-        // Horizontal: row 8, cols 0-7 (skipping col 6 for timing)
+    /// <summary>
+    /// Gets the modules of the two copies of the format information, in row 8 and column 8, and the bit of the format
+    /// information each one holds.
+    /// </summary>
+    public static void GetFormatInfoModules(int size, Span<FormatInfoModule> modules)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(modules.Length, FormatInfoModuleCount);
+
+        // Around the top-left finder pattern: row 8, columns 0 to 8 (skipping column 6 for timing), then column 8, rows 7
+        // down to 0 (skipping row 6)
         ReadOnlySpan<int> horizontalCols = [0, 1, 2, 3, 4, 5, 7, 8];
-        for (var i = 0; i < 8; i++)
-        {
-            var bit = (formatInfo >> (14 - i)) & 1;
-            _modules[8, horizontalCols[i]] = bit == 1;
-        }
-
-        // Vertical: col 8, rows 7 down to 0 (skipping row 6 for timing)
         ReadOnlySpan<int> verticalRows = [7, 5, 4, 3, 2, 1, 0];
-        for (var i = 0; i < 7; i++)
+        var index = 0;
+        for (var i = 0; i < horizontalCols.Length; i++)
         {
-            var bit = (formatInfo >> (14 - 8 - i)) & 1;
-            _modules[verticalRows[i], 8] = bit == 1;
+            modules[index++] = new FormatInfoModule(8, horizontalCols[i], 14 - i);
         }
 
-        // Place next to top-right finder pattern
-        // Row 8, cols from size-1 to size-8
+        for (var i = 0; i < verticalRows.Length; i++)
+        {
+            modules[index++] = new FormatInfoModule(verticalRows[i], 8, 14 - 8 - i);
+        }
+
+        // Next to the top-right finder pattern: row 8, columns size-1 to size-8
         for (var i = 0; i < 8; i++)
         {
-            var bit = (formatInfo >> i) & 1;
-            _modules[8, _size - 1 - i] = bit == 1;
+            modules[index++] = new FormatInfoModule(8, size - 1 - i, i);
         }
 
-        // Place next to bottom-left finder pattern
-        // Col 8, rows from size-1 to size-7
+        // Next to the bottom-left finder pattern: column 8, rows size-1 to size-7
         for (var i = 0; i < 7; i++)
         {
-            var bit = (formatInfo >> (14 - i)) & 1;
-            _modules[_size - 1 - i, 8] = bit == 1;
+            modules[index++] = new FormatInfoModule(size - 1 - i, 8, 14 - i);
         }
     }
 
@@ -425,6 +414,59 @@ internal sealed class MatrixBuilder
     private void SetReserved(int row, int col)
     {
         _isReserved[row, col] = true;
+    }
+
+    /// <summary>Visits the data modules of a symbol, with <see cref="VisitDataModules"/>.</summary>
+    internal interface IDataModuleVisitor
+    {
+        bool IsReserved(int row, int col);
+
+        /// <summary>Visits the next data module, and returns <see langword="false"/> to stop.</summary>
+        bool Visit(int row, int col);
+    }
+
+    /// <summary>A module of the format information, which holds the bit <see cref="Bit"/> of its 15 bits.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    internal readonly record struct FormatInfoModule(int Row, int Column, int Bit);
+
+    private struct DataBitPlacer(bool[,] modules, bool[,] isReserved, byte[] codewords) : IDataModuleVisitor
+    {
+        private int _bitIndex;
+
+        public readonly bool IsReserved(int row, int col) => isReserved[row, col];
+
+        public bool Visit(int row, int col)
+        {
+            if (_bitIndex >= codewords.Length * 8)
+                return false;
+
+            modules[row, col] = ((codewords[_bitIndex >> 3] >> (7 - (_bitIndex & 7))) & 1) == 1;
+            _bitIndex++;
+            return true;
+        }
+    }
+
+    private struct DataBitReader(bool[,] modules, bool[,] isReserved, byte[] codewords) : IDataModuleVisitor
+    {
+        private int _bitIndex;
+
+        public readonly byte[] Codewords => codewords;
+
+        public readonly bool IsReserved(int row, int col) => isReserved[row, col];
+
+        public bool Visit(int row, int col)
+        {
+            if (_bitIndex >= codewords.Length * 8)
+                return false;
+
+            if (modules[row, col])
+            {
+                codewords[_bitIndex >> 3] |= (byte)(0x80 >> (_bitIndex & 7));
+            }
+
+            _bitIndex++;
+            return true;
+        }
     }
 
     private interface IMaskPattern

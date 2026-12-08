@@ -66,7 +66,7 @@ internal static class Barcode2DLocator
     private static Barcode2DImageResult? TryDecodeDataMatrix(BinaryImage image, PointD[] corners)
     {
         // Two adjacent sides are solid: the finder pattern
-        var center = new PointD(corners.Average(corner => corner.X), corners.Average(corner => corner.Y));
+        var center = Geometry.GetCenter(corners);
         var darkness = new double[4];
         for (var side = 0; side < 4; side++)
         {
@@ -227,6 +227,8 @@ internal static class Barcode2DLocator
         {
             Array.Clear(labels, 0, length);
             var component = new Component(image.Height);
+            var points = new List<PointD>();
+            var hull = new List<PointD>();
             var label = 0;
             for (var start = 0; start < length; start++)
             {
@@ -239,8 +241,9 @@ internal static class Barcode2DLocator
                 if (component.Count < 30 || component.Rows.Count < 6)
                     continue;
 
-                // The hull of the pixels: the corners of the first and last pixel of each row
-                var points = new List<PointD>(component.Rows.Count * 4);
+                // The hull of the pixels: the corners of the first and last pixel of each row. The lists are reused: the
+                // caller is done with a hull when it asks for the next one.
+                points.Clear();
                 foreach (var y in component.Rows)
                 {
                     var (min, max) = (component.Minimums[y], component.Maximums[y]);
@@ -250,7 +253,8 @@ internal static class Barcode2DLocator
                     points.Add(new PointD(max + 1, y + 1));
                 }
 
-                yield return Geometry.GetConvexHull(points);
+                Geometry.GetConvexHull(points, hull);
+                yield return hull;
             }
         }
         finally
@@ -641,7 +645,7 @@ internal static class Barcode2DLocator
         if (center - rings - 1 < 1 || center + rings + 1 >= runs.Length || !AreEqualRuns(runs, center - rings, (2 * rings) + 1))
             return false;
 
-        var mean = (double)runs.Skip(center - rings).Take((2 * rings) + 1).Sum() / ((2 * rings) + 1);
+        var mean = (double)SumRuns(runs, center - rings, (2 * rings) + 1) / ((2 * rings) + 1);
         return runs[center - rings - 1] >= mean * 0.6 && runs[center + rings + 1] >= mean * 0.6;
     }
 

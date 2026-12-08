@@ -28,6 +28,11 @@ internal static class LinearSymbolDecoders
     // The start and stop character of Code 93
     private const int Code93Asterisk = 47;
 
+    // The values of the characters read by the Code 128 and Code 93 decoders: most positions read a few characters only,
+    // and the list is reused by the next ones of the thread
+    [ThreadStatic]
+    private static List<int>? s_values;
+
     public static LinearMatch? TryDecodeCode128(ScanLine line, int start)
     {
         // Most runs start no symbol: the start characters are tested first
@@ -38,7 +43,9 @@ internal static class LinearSymbolDecoders
         if (first is < StartCodeA or > StartCodeC)
             return null;
 
-        var values = new List<int> { first };
+        var values = s_values ??= [];
+        values.Clear();
+        values.Add(first);
         var position = start + 6;
         while (true)
         {
@@ -189,7 +196,8 @@ internal static class LinearSymbolDecoders
         if (!RunPatterns.IsAnyClose(line, start, Code93Start, 9) || RunPatterns.FindBest(line, start, Code93Patterns, 9) != Code93Asterisk)
             return null;
 
-        var values = new List<int>();
+        var values = s_values ??= [];
+        values.Clear();
         var position = start + 6;
         while (true)
         {

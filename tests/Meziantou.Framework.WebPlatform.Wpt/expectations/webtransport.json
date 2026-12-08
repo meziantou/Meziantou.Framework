@@ -414,27 +414,12 @@
     "total": 1
   },
   "webtransport/webtransport-error.https.any.js": {
-    "total": 9,
-    "failures": {
-      "WebTransportError is serializable": "FAIL",
-      "WebTransportError serialization distinguishes streamErrorCode 0 from null": "FAIL",
-      "WebTransportError serialization preserves a null streamErrorCode": "FAIL"
-    }
+    "total": 9
   },
   "webtransport/webtransport-error.https.any.js#dedicatedworker": {
-    "total": 9,
-    "failures": {
-      "WebTransportError is serializable": "FAIL",
-      "WebTransportError serialization distinguishes streamErrorCode 0 from null": "FAIL",
-      "WebTransportError serialization preserves a null streamErrorCode": "FAIL"
-    }
+    "total": 9
   },
   "webtransport/webtransport-error.https.any.js#sharedworker": {
-    "total": 9,
-    "failures": {
-      "WebTransportError is serializable": "FAIL",
-      "WebTransportError serialization distinguishes streamErrorCode 0 from null": "FAIL",
-      "WebTransportError serialization preserves a null streamErrorCode": "FAIL"
-    }
+    "total": 9
   }
 }

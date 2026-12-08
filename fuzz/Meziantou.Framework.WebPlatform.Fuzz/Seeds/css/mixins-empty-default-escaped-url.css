@@ -1,0 +1,1 @@
+@mixin --m(--empty: , --x <length>: 1px) { color: var(--empty, red); } @function --f(--a: ) { result: var(--a); } #a { --v: --f(); @apply --m(url(red\)

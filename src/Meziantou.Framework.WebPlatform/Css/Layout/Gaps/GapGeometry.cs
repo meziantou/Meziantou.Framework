@@ -234,6 +234,7 @@ internal sealed class GapGeometry
             {
                 var first = source[0];
                 first.Offset = main.ToOffset(first.Offset);
+                first.CrossGapIndex = RemapCrossGapIndex(first.CrossGapIndex, rowIndexes);
                 intersections.Add(first);
             }
             else
@@ -262,10 +263,7 @@ internal sealed class GapGeometry
                 if (junctionStart > flow.Start + Epsilon && junctionEnd < flow.End - Epsilon)
                 {
                     var intersection = source[j];
-                    if (intersection.CrossGapIndex >= 0 && intersection.CrossGapIndex < rowIndexes.Length)
-                    {
-                        intersection.CrossGapIndex = rowIndexes[intersection.CrossGapIndex];
-                    }
+                    intersection.CrossGapIndex = RemapCrossGapIndex(intersection.CrossGapIndex, rowIndexes);
 
                     intersection.Offset = flow.ToOffset(junctionEnd) - (intersection.CrossWidth / 2);
                     isSorted &= intersection.Offset >= intersections[^1].Offset;
@@ -279,11 +277,18 @@ internal sealed class GapGeometry
                 intersections.Sort(1, intersections.Count - 1, Comparer<GapIntersection>.Create(static (a, b) => a.Offset.CompareTo(b.Offset)));
             }
 
-            // A gap that continues in the next fragmentainer runs to the end of the fragment
-            if (source[^1].Offset <= main.End + Epsilon)
+            // A gap that continues in the next fragmentainer runs to the end of the fragment, and so does a gap that ends at a
+            // junction with a crossing gap that the break is in (the crossing gap is not in the fragment)
+            var endsAtBrokenCrossGap = source[^1].CrossGapIndex >= 0 && source[^1].CrossGapIndex < rowIndexes.Length && rowIndexes[source[^1].CrossGapIndex] < 0;
+            if (source[^1].Offset <= main.End + Epsilon && endsAtBrokenCrossGap)
+            {
+                intersections.Add(GapIntersection.Edge(Math.Max(main.ToOffset(source[^1].Offset - (source[^1].CrossWidth / 2)), intersections[^1].Offset)));
+            }
+            else if (source[^1].Offset <= main.End + Epsilon)
             {
                 var last = source[^1];
                 last.Offset = Math.Max(main.ToOffset(last.Offset), intersections[^1].Offset);
+                last.CrossGapIndex = RemapCrossGapIndex(last.CrossGapIndex, rowIndexes);
                 intersections.Add(last);
             }
             else
@@ -306,14 +311,14 @@ internal sealed class GapGeometry
             var rowIntersections = row.Intersections;
             for (var j = 0; j < rowIntersections.Length; j++)
             {
-                if (rowIntersections[j].CrossGapIndex >= 0 && rowIntersections[j].CrossGapIndex < columnIndexes.Length)
-                {
-                    rowIntersections[j].CrossGapIndex = columnIndexes[rowIntersections[j].CrossGapIndex];
-                }
+                rowIntersections[j].CrossGapIndex = RemapCrossGapIndex(rowIntersections[j].CrossGapIndex, columnIndexes);
             }
         }
 
         return new GapGeometry { Kind = Kind, ColumnGaps = [.. columns], RowGaps = [.. rows] };
+
+        // The index of a crossing gap in the gaps of the fragment (-1 when it is not in the fragment)
+        static int RemapCrossGapIndex(int index, int[] indexes) => index >= 0 && index < indexes.Length ? indexes[index] : index;
     }
 
     /// <summary>Moves the gaps in the block axis (the contents of a multi-column container aligned by <c>align-content</c>).</summary>

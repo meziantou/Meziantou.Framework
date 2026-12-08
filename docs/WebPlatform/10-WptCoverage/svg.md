@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of svg, and why the tests th
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 770 | 780 | 0 | 99% |
+| [Stable](#stable-tests) | 771 | 780 | 0 | 99% |
 | [Tentative](#tentative-tests) | 45 | 47 | 0 | 96% |
-| [Reftests](#reftests) | 680 | 725 | 0 | 94% |
+| [Reftests](#reftests) | 682 | 725 | 0 | 94% |
 | [Crash tests](#crash-tests) | 57 | 57 | 0 | 100% |
-| **All** | **1,552** | **1,609** | **0** | **96%** |
+| **All** | **1,555** | **1,609** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 7
+- **BUG**: 4
 - **TEST BUG**: 22
 - **NOT IMPLEMENTED**: 23
 - **TEST RUNNER**: 5
@@ -799,7 +799,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`types/scripted/SVGList-identity-across-attribute-change.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-identity-across-attribute-change.html) | Pass | 17 / 17 |  |  |
 | [`types/scripted/SVGList-mutator-return-identity.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-mutator-return-identity.html) | Pass | 18 / 18 |  |  |
 | [`types/scripted/SVGList-parse-invalid-clears-items.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-parse-invalid-clears-items.html) | Pass | 5 / 5 |  |  |
-| [`types/scripted/SVGList-reflected-attribute-synchronize.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-reflected-attribute-synchronize.html) | Fail | 77 / 81 | BUG | 4 of 81 subtests: `SvgTransform.TryParseList` (`Svg/SvgTransform.cs`) accepts a trailing comma after the last transform function (`scale(3),`), which the grammar of the transform list does not allow (https://svgwg.org/svg2-draft/coords.html#TransformProperty: `transforms ::= transform \| transform comma-wsp+ transforms`), so the value is not in error and the `SVGTransformList` keeps 1 item instead of 0 |
+| [`types/scripted/SVGList-reflected-attribute-synchronize.html`](https://wpt.fyi/results/svg/types/scripted/SVGList-reflected-attribute-synchronize.html) | Pass | 81 / 81 |  |  |
 | [`types/scripted/SVGMatrix.html`](https://wpt.fyi/results/svg/types/scripted/SVGMatrix.html) | Pass | 9 / 9 |  |  |
 | [`types/scripted/SVGNumber.html`](https://wpt.fyi/results/svg/types/scripted/SVGNumber.html) | Pass | 2 / 2 |  |  |
 | [`types/scripted/SVGPathElement.getTotalLength-01.html`](https://wpt.fyi/results/svg/types/scripted/SVGPathElement.getTotalLength-01.html) | Pass | 3 / 3 |  |  |
@@ -1057,9 +1057,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`linking/reftests/svgview-img-element.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-img-element.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/svgview-preserveaspectratio-meet.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-preserveaspectratio-meet.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/svgview-preserveaspectratio.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-preserveaspectratio.html) | Pass | 1 / 1 |  |  |
-| [`linking/reftests/svgview-spaces-around-semicolon.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-spaces-around-semicolon.html) | Fail | 0 / 1 | BUG | `SvgViewSpec.ParseViewSpecification` (`Svg/SvgViewSpec.cs`) skips the white space around the attributes of `svgView()`, which SVG 2 does not permit (https://w3c.github.io/svgwg/svg2-draft/linking.html#SVGFragmentIdentifiersDefinitions: "Whitespace is not permitted anywhere else in an SVG fragment identifier, for example around the semicolons"), so `svgView(viewBox(100,0,100,100) ; preserveAspectRatio(none))` selects the view instead of being ignored |
+| [`linking/reftests/svgview-spaces-around-semicolon.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-spaces-around-semicolon.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/svgview-spaces-between-viewbox-parameters.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-spaces-between-viewbox-parameters.html) | Pass | 1 / 1 |  |  |
-| [`linking/reftests/svgview-spaces.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-spaces.html) | Fail | 0 / 1 | BUG | `SvgViewSpec.ParseViewSpecification` (`Svg/SvgViewSpec.cs`) skips the white space around the attributes of `svgView()`, which SVG 2 does not permit (https://w3c.github.io/svgwg/svg2-draft/linking.html#SVGFragmentIdentifiersDefinitions: "Whitespace is not permitted anywhere else in an SVG fragment identifier, for example around the semicolons [...] or between svgView( and the first attribute"), so `svgView( viewBox(100,0,100,100) )` selects the view instead of being ignored |
+| [`linking/reftests/svgview-spaces.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-spaces.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/svgview-timesegment.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-timesegment.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/svgview-transform.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-transform.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/svgview-unspecified-preserveaspectratio.html`](https://wpt.fyi/results/svg/linking/reftests/svgview-unspecified-preserveaspectratio.html) | Pass | 1 / 1 |  |  |

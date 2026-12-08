@@ -101,6 +101,20 @@ public sealed class MessageChannelTests : IDisposable
     }
 
     [Fact]
+    public void PostMessage_AGetterOfTheMessageCanTransferTheSourcePortWithStructuredClone()
+    {
+        var document = Load("""
+            <script>
+              const channel = new MessageChannel();
+              let clone;
+              channel.port1.postMessage({ get x() { clone = structuredClone(channel.port1, { transfer: [channel.port1] }); return 1; } });
+              document.title = String(clone instanceof MessagePort);
+            </script>
+            """);
+        Assert.Equal("true", document.Title);
+    }
+
+    [Fact]
     public void Messages_GeometryObjectsAreCloned()
     {
         var document = Load("""

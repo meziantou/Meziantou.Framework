@@ -365,6 +365,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         }
 
         var (serialize, _) = GetStructuredCloneHelper();
+        using var scope = StructuredClone.EnterSerialization();
         return new SerializedRecord(Adapter.RunInRealm(EngineRealm, () => Adapter.Call(serialize, Adapter.Undefined, [jsValue, Adapter.CreateArray(transfer), Adapter.FromBoolean(forStorage)])));
     }
 

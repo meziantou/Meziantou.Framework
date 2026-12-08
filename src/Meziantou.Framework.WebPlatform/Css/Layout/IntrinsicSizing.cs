@@ -671,7 +671,7 @@ internal readonly record struct AxisSizing
     /// <summary>
     /// Returns the input of the intrinsic inline sizes of the box: its definite block size, and, for a grid container whose
     /// tracks of the inline axis have an automatic repetition, its definite minimum and maximum inline sizes (the lengths, the
-    /// percentages of a definite basis and the sizes transferred from the block axis), which give the number of repetitions
+    /// percentages of a definite basis, <c>stretch</c> in a definite size and the sizes transferred from the block axis), which give the number of repetitions
     /// (https://drafts.csswg.org/css-grid-2/#auto-repeat), and the ones of the block axis (<see cref="BlockLimits"/>).
     /// </summary>
     public IntrinsicSizingInput GetIntrinsicSizingInput()
@@ -680,8 +680,8 @@ internal readonly record struct AxisSizing
             return new IntrinsicSizingInput(ContentBlockSize, QuirksPercentageBlockSize: QuirksPercentageBlockSize, MinBlockSize: BlockLimits.Min, MaxBlockSize: BlockLimits.Max);
 
         var box = Style.Box;
-        var min = ResolveLimit(box.GetMinSize(Horizontal));
-        var max = ResolveLimit(box.GetMaxSize(Horizontal));
+        var min = ResolveLimit(box.GetMinSize(Horizontal), SizingProperty.Minimum);
+        var max = ResolveLimit(box.GetMaxSize(Horizontal), SizingProperty.Maximum);
         if (TransferredLimits.Min is { } transferredMin)
         {
             min = Math.Max(min ?? 0, max is { } maximum ? Math.Min(transferredMin, maximum) : transferredMin);
@@ -712,7 +712,12 @@ internal readonly record struct AxisSizing
     /// </summary>
     private double StretchInto(double value) => Math.Max(value - Margins, PaddingAndBorder);
 
-    private double? ResolveLimit(Size size) => size.IsLengthPercentage && size.TryResolve(PercentageBasis) is { } value ? ToBorderBox(value) : null;
+    /// <summary>Resolves a definite minimum or maximum size: a &lt;length-percentage&gt; of a definite basis, or <c>stretch</c> in a definite size.</summary>
+    private double? ResolveLimit(Size size, SizingProperty property) => size.Kind switch
+    {
+        SizeKind.Stretch or SizeKind.StretchFunction => Resolve(size, property),
+        _ => size.IsLengthPercentage && size.TryResolve(PercentageBasis) is { } value ? ToBorderBox(value) : null,
+    };
 
     /// <summary>Returns the border-box size of a &lt;length-percentage&gt; with <c>box-sizing</c>.</summary>
     private double ToBorderBox(double value) => Style.BoxSizing == BoxSizing.BorderBox ? Math.Max(value, PaddingAndBorder) : Math.Max(0, value) + PaddingAndBorder;

@@ -1194,6 +1194,9 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("<h1 id=target></h1>", "font-size", "32px")]
     [InlineData("<h1 id=target></h1>", "font-weight", "700")]
     [InlineData("<div id=target hidden></div>", "display", "none")]
+    [InlineData("<div style='display: flex'><div id=target></div></div>", "min-width", "auto")]
+    [InlineData("<div style='display: flex'><div id=target style='position: absolute'></div></div>", "min-width", "0px")] // Not a flex item
+    [InlineData("<div style='display: grid'><div id=target style='display: contents'></div></div>", "min-height", "0px")]
     [InlineData("<a id=target href=x></a>", "color", "rgb(0, 0, 238)")]
     [InlineData("<a id=target href=x style='color-scheme: dark'></a>", "color", "rgb(158, 158, 255)")]
     [InlineData("<mark id=target style='color-scheme: dark'></mark>", "background-color", "rgb(102, 92, 0)")]

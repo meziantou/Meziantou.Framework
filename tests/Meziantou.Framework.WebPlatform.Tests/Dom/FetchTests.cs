@@ -630,6 +630,40 @@ public sealed class FetchTests : IDisposable
     }
 
     [Fact]
+    public void XmlHttpRequest_UploadListenersOnlyPreflightAsynchronousRequestsWithABody()
+    {
+        _loader.Responses["https://other.example/data"] = new DocumentResource("ok")
+        {
+            Headers = [new("Access-Control-Allow-Origin", "https://example.com"), new("Access-Control-Allow-Methods", "POST")],
+        };
+        var document = Load("""
+            <script>
+              function send(method, body, async) {
+                return new Promise(resolve => {
+                  const xhr = new XMLHttpRequest();
+                  xhr.open(method, 'https://other.example/data', async);
+                  xhr.upload.addEventListener('progress', () => {});
+                  xhr.onloadend = () => resolve(xhr.status);
+                  xhr.send(body);
+                  if (!async) resolve(xhr.status);
+                });
+              }
+
+              (async () => {
+                const statuses = [];
+                statuses.push(await send('GET', null, true));
+                statuses.push(await send('POST', null, true));
+                statuses.push(await send('POST', 'body', false));
+                statuses.push(await send('POST', 'body', true));
+                document.title = statuses.join();
+              })();
+            </script>
+            """);
+        Assert.Equal("200,200,200,200", document.Title);
+        Assert.Equal(["GET", "POST", "POST", "OPTIONS", "POST"], _loader.Requests.Where(request => request.Url == "https://other.example/data").Select(request => request.Method));
+    }
+
+    [Fact]
     public async Task Fetch_StreamsTheResponseBody()
     {
         var chunks = Channel.CreateUnbounded<ReadOnlyMemory<byte>>();

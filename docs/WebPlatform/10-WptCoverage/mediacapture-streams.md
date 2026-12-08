@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of mediacapture-streams, and
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 52 | 60 | 0 | 87% |
+| [Stable](#stable-tests) | 53 | 60 | 0 | 88% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **53** | **61** | **0** | **87%** |
+| **All** | **54** | **61** | **0** | **89%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **TEST BUG**: 4
 - **NOT IMPLEMENTED**: 3
 
@@ -71,7 +70,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`MediaStreamTrack-MediaElement-disabled-video-is-black.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-MediaElement-disabled-video-is-black.https.html) | Pass | 3 / 3 |  |  |
 | [`MediaStreamTrack-applyConstraints.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-applyConstraints.https.html) | Pass | 17 / 17 |  |  |
 | [`MediaStreamTrack-getCapabilities.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-getCapabilities.https.html) | Pass | 112 / 112 |  |  |
-| [`MediaStreamTrack-getSettings-ended.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-getSettings-ended.https.html) | Fail | 0 / 4 | BUG | `getSettings()` of an ended track returns all the settings that the track had when it ended: it must only return the inherent properties (`deviceId`, `facingMode` and `groupId`) that the track had (https://w3c.github.io/mediacapture-main/#dom-mediastreamtrack-getsettings, step 2) |
+| [`MediaStreamTrack-getSettings-ended.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-getSettings-ended.https.html) | Pass | 4 / 4 |  |  |
 | [`MediaStreamTrack-getSettings.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-getSettings.https.html) | Pass | 18 / 18 |  |  |
 | [`MediaStreamTrack-id.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-id.https.html) | Pass | 1 / 1 |  |  |
 | [`MediaStreamTrack-iframe-audio-transfer.https.html`](https://wpt.fyi/results/mediacapture-streams/MediaStreamTrack-iframe-audio-transfer.https.html) | Error | 0 / 1 | TEST BUG | the test posts the track to the frame without a transfer list (`iframe.contentWindow.postMessage(track)`): `MediaStreamTrack` is transferable, not serializable (https://w3c.github.io/mediacapture-extensions/), so `postMessage()` throws a `DataCloneError` (in the `load` listener of the audio test, which then times out) |

@@ -103,7 +103,7 @@ internal sealed class ImageRequest(string currentUrl, double currentPixelDensity
 
     public string CurrentUrl { get; set; } = currentUrl;
 
-    public double CurrentPixelDensity { get; } = currentPixelDensity;
+    public double CurrentPixelDensity { get; set; } = currentPixelDensity;
 
     /// <summary>The pixel density the natural size is divided by: 1 when the response gives the density of the image (its <c>Content-DPR</c> header, already applied to the natural size), else <see cref="CurrentPixelDensity"/>.</summary>
     public double EffectivePixelDensity => NaturalSize.ContentDpr is null ? CurrentPixelDensity : 1;
@@ -695,8 +695,11 @@ public partial class HtmlImageElement
             return;
         }
 
+        // https://html.spec.whatwg.org/multipage/images.html#update-the-image-data: "set the pending request's current pixel
+        // density to selected pixel density and return"
         if (_pendingRequest is not null && _pendingRequest.CurrentUrl == urlString)
         {
+            _pendingRequest.CurrentPixelDensity = density;
             SetDelayingTheLoadEvent(false);
             return;
         }

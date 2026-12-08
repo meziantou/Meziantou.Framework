@@ -139,7 +139,7 @@ public sealed partial class ProcessingInstruction
                 {
                     _sheet = new CssStyleSheet(this, text, responseUrl, media, title, alternate, sameOrigin)
                     {
-                        ResourceReferrer = CssResourceReferrer.Create(responseUrl, resource),
+                        ResourceReferrer = CssResourceReferrer.Create(url, responseUrl, resource),
                     };
                     Css.Cascade.CssStyleVersion.Increment(document);
                     CssImportFetching.FetchImports(_sheet);

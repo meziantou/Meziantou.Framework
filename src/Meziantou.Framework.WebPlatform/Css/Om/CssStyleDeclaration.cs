@@ -897,7 +897,8 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
                         text = text[..^1] + "\uFFFD";
                     }
 
-                    if (!text.EndsWith(')', StringComparison.Ordinal))
+                    // An escaped ")" does not close the url (e.g. "url(red\)")
+                    if (!text.EndsWith(')', StringComparison.Ordinal) || CountTrailingBackslashes(text[..^1]) % 2 == 1)
                     {
                         text += ")";
                     }

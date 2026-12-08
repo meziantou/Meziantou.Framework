@@ -471,7 +471,7 @@
     "reftest": "PASS"
   },
   "css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-overlap-join.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-gaps/flex/webkit-box.tentative.html": {
     "reftest": "PASS"

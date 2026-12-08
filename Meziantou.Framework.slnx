@@ -20,6 +20,7 @@
     <Project Path="benchmarks/Meziantou.Framework.Globbing.Benchmarks/Meziantou.Framework.Globbing.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Hashing.Benchmarks/Meziantou.Framework.Hashing.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.HtmlSanitizer.Benchmarks/Meziantou.Framework.HtmlSanitizer.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.HtmlToMarkdown.Benchmarks/Meziantou.Framework.HtmlToMarkdown.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Http.Caching.Benchmarks/Meziantou.Framework.Http.Caching.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Http.Hsts.Benchmarks/Meziantou.Framework.Http.Hsts.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Http.ServerSideRequestForgery.Benchmarks/Meziantou.Framework.Http.ServerSideRequestForgery.Benchmarks.csproj" />

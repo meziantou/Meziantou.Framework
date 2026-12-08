@@ -3387,6 +3387,39 @@ public sealed class HtmlToMarkdownConverterTests
             "```\nif true:\n\tindented\n```");
     }
 
+    [Theory]
+    [InlineData("<p>a b c</p>", "a b c")]
+    [InlineData("<p>a\tb</p>", "a b")]
+    [InlineData("<p>a\nb</p>", "a b")]
+    [InlineData("<p>a&#x2003;b</p>", "a b")]
+    [InlineData("<p>a&#x3000;b</p>", "a b")]
+    [InlineData("<p>a&#x2003; b</p>", "a b")]
+    [InlineData("<p>a&nbsp;b</p>", "a b")]
+    [InlineData("<p>a&nbsp;&nbsp;b</p>", "a b")]
+    public void Whitespace_SingleWhitespaceCharacters(string html, string expected)
+    {
+        AssertHtmlToMarkdown(html, expected);
+    }
+
+    [Theory]
+    [InlineData("<p>plain text</p>", "plain text")]
+    [InlineData("<p>*a*</p>", "\\*a\\*")]
+    [InlineData("<p>a_b_c</p>", "a\\_b\\_c")]
+    [InlineData("<p>[]|`\\</p>", "\\[\\]\\|\\`\\\\")]
+    [InlineData("<p>a &lt;b&gt; c</p>", "a &lt;b&gt; c")]
+    [InlineData("<p>a-b -- c-</p>", "a-b \\-\\- c-")]
+    [InlineData("<p>- a</p>", "\\- a")]
+    [InlineData("<p># a #b</p>", "\\# a #b")]
+    [InlineData("<p>+ a ++b</p>", "\\+ a ++b")]
+    [InlineData("<p>~a~~b~</p>", "~a\\~\\~b~")]
+    [InlineData("<p>a^b</p>", "a^b")]
+    [InlineData("<p>&amp;a &amp; &amp;#1</p>", "&amp;a & &amp;#1")]
+    [InlineData("<p>text ending with *</p>", "text ending with \\*")]
+    public void CharacterEscaping_SpecialCharactersInText(string html, string expected)
+    {
+        AssertHtmlToMarkdown(html, expected);
+    }
+
     [Fact]
     public void Whitespace_BetweenInlineElements()
     {

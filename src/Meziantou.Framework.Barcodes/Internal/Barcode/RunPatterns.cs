@@ -30,15 +30,16 @@ internal static class RunPatterns
     }
 
     /// <summary>
-    /// Gets whether one of the patterns <paramref name="first"/> to <paramref name="last"/> is close enough to the runs to be
-    /// the result of <see cref="FindBest"/>: a cheap test before it, when only these patterns are wanted.
+    /// Gets whether one of the patterns is close enough to the runs to be the result of <see cref="FindBest"/> on a set that
+    /// contains them: a cheap test before it, when only these patterns are wanted. Their own bounds are tighter than those
+    /// of the whole set.
     /// </summary>
-    public static bool IsAnyClose(ScanLine line, int start, PatternSet patterns, int first, int last, int modules)
+    public static bool IsAnyClose(ScanLine line, int start, PatternSet patterns, int modules)
     {
         if (!TryGetScale(line, start, patterns.Elements, modules, out var scale) || !IsInBounds(line, start, patterns, scale))
             return false;
 
-        for (var p = first; p <= last; p++)
+        for (var p = 0; p < patterns.Length; p++)
         {
             if (TryGetError(line, start, patterns[p], scale, out _))
                 return true;

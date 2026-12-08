@@ -7,8 +7,10 @@ namespace Meziantou.Framework.Barcodes.Internal.Linear;
 internal static class LinearSymbolDecoders
 {
     private static readonly PatternSet Code128Patterns = new([.. Code128Encoder.Patterns.Take(106).Select(RunPatterns.FromDigits)]);
+    private static readonly PatternSet Code128Starts = new(Code128Patterns.Patterns[StartCodeA..(StartCodeC + 1)]);
     private static readonly int[] Code128Stop = RunPatterns.FromDigits(Code128Encoder.Patterns[106]);
     private static readonly PatternSet Code93Patterns = new([.. Code93Encoder.CharacterEncodings.Select(encoding => RunPatterns.FromModules(Convert.ToString(encoding, 2).PadLeft(9, '0')))]);
+    private static readonly PatternSet Code93Start = new([Code93Patterns[Code93Asterisk]]);
     // The characters by the wide elements of their pattern, a bit each, the first element in the highest bit: '\0' when the
     // pattern is not a character
     private static readonly char[] Code39Characters = CreateCode39Characters();
@@ -23,10 +25,13 @@ internal static class LinearSymbolDecoders
     private const int StartCodeA = 103;
     private const int StartCodeC = 105;
 
+    // The start and stop character of Code 93
+    private const int Code93Asterisk = 47;
+
     public static LinearMatch? TryDecodeCode128(ScanLine line, int start)
     {
         // Most runs start no symbol: the start characters are tested first
-        if (!RunPatterns.IsAnyClose(line, start, Code128Patterns, StartCodeA, StartCodeC, 11))
+        if (!RunPatterns.IsAnyClose(line, start, Code128Starts, 11))
             return null;
 
         var first = RunPatterns.FindBest(line, start, Code128Patterns, 11);
@@ -181,8 +186,7 @@ internal static class LinearSymbolDecoders
 
     public static LinearMatch? TryDecodeCode93(ScanLine line, int start)
     {
-        const int Asterisk = 47;
-        if (!RunPatterns.IsAnyClose(line, start, Code93Patterns, Asterisk, Asterisk, 9) || RunPatterns.FindBest(line, start, Code93Patterns, 9) != Asterisk)
+        if (!RunPatterns.IsAnyClose(line, start, Code93Start, 9) || RunPatterns.FindBest(line, start, Code93Patterns, 9) != Code93Asterisk)
             return null;
 
         var values = new List<int>();
@@ -194,7 +198,7 @@ internal static class LinearSymbolDecoders
                 return null;
 
             position += 6;
-            if (value == Asterisk)
+            if (value == Code93Asterisk)
                 break;
 
             values.Add(value);

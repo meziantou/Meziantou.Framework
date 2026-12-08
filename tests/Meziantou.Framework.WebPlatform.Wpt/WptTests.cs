@@ -396,6 +396,9 @@ public sealed class WptTests
 
     public static TheoryData<string> WebGLTests => GetTests("webgl");
 
+    // The WebGPU conformance test suite (gpuweb/cts), served at /webgpu/ (WptPaths.WebGpuCts): a test per variant of cts.https.html (the tests of a spec file of the suite)
+    public static TheoryData<string> WebGpuTests => GetTests("webgpu");
+
     public static TheoryData<string> EventTimingTests => GetTests("event-timing");
 
     public static TheoryData<string> ForcedColorsModeTests => GetTests("forced-colors-mode");
@@ -1718,6 +1721,10 @@ public sealed class WptTests
     [Theory(SkipTestWithoutData = true)]
     [MemberData(nameof(WebGLTests))]
     public void WebGL(string test) => Run("webgl", test);
+
+    [Theory(SkipTestWithoutData = true)]
+    [MemberData(nameof(WebGpuTests))]
+    public void WebGpu(string test) => Run("webgpu", test);
 
     [Theory(SkipTestWithoutData = true)]
     [MemberData(nameof(EventTimingTests))]

@@ -104,6 +104,9 @@ public sealed partial class JsEngine : IDisposable
             return false;
 
         ClearEngineInlineCaches();
+
+        // The free frames keep the realm, the environment and the function of their last call
+        FramePool.Clear();
         return true;
     }
 

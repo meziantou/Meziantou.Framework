@@ -135,13 +135,24 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
         // the context mode is checked: their getters may change it (https://github.com/whatwg/html/pull/13305)
         var isWebGL = contextId is OffscreenRenderingContextId.WebGL or OffscreenRenderingContextId.WebGL2;
         var value = operations.IsNullOrUndefined(options) ? null : options;
-        var settings = isWebGL ? null : operations.ToCanvasRenderingContext2DSettings(value);
+        var isWebGpu = contextId == OffscreenRenderingContextId.WebGpu;
+        var settings = isWebGL || isWebGpu ? null : operations.ToCanvasRenderingContext2DSettings(value);
         var attributes = isWebGL ? operations.ToWebGLContextAttributes(value) : null;
         if (IsDetached)
             throw new DomException("The OffscreenCanvas is detached", "InvalidStateError");
 
         switch (RenderingContext)
         {
+            case null when isWebGpu:
+                if (global is not null && !global.Options.EffectiveFeatures.WebGpuEnabled)
+                    return null;
+
+                RenderingContext = new WebGpu.GpuCanvasContext(this);
+                return RenderingContext;
+
+            case WebGpu.GpuCanvasContext context when isWebGpu:
+                return context;
+
             case null when contextId == OffscreenRenderingContextId.TwoD:
             {
                 if (CanvasContexts.CreateBitmap(RelevantGlobal, backend: null, (int)Math.Min(_width, int.MaxValue), (int)Math.Min(_height, int.MaxValue), settings!) is not { } bitmap)
@@ -210,7 +221,10 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
                 return new ImageBitmap(pixels);
             }
 
-            case WebGLRenderingContextBase context:
+            case WebGpu.GpuCanvasContext context:
+                return new ImageBitmap(context.TransferToImageBitmap());
+
+            case ICanvasPixelContext context:
             {
                 // The drawing buffer is presented: it is cleared before the next draw (https://registry.khronos.org/webgl/specs/latest/1.0/#2.2)
                 var pixels = context.Present();
@@ -277,7 +291,7 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
     {
         OffscreenCanvasRenderingContext2D context => context.Bitmap.GetPixels(),
         ImageBitmapRenderingContext context => context.GetBitmap(),
-        WebGLRenderingContextBase context => context.GetBitmap(),
+        ICanvasPixelContext context => context.GetBitmap(),
         _ => BitmapPixels.CreateTransparent((int)Math.Min(_width, int.MaxValue), (int)Math.Min(_height, int.MaxValue)),
     };
 
@@ -291,9 +305,9 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
             context.ResetState();
             context.Bitmap.Resize((int)Math.Min(_width, int.MaxValue), (int)Math.Min(_height, int.MaxValue));
         }
-        else if (RenderingContext is WebGLRenderingContextBase webgl)
+        else if (RenderingContext is ICanvasPixelContext pixelContext)
         {
-            webgl.OnCanvasResized();
+            pixelContext.OnCanvasResized();
         }
 
         OnBitmapChanged();

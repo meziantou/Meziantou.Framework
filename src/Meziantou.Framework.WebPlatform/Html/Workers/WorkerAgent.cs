@@ -206,6 +206,7 @@ internal sealed class WorkerAgent
             global.CloseUsbDevices();
             global.CloseSerialPorts();
             global.CloseHidDevices();
+            global.LoseGpuDevices();
             ServiceWorkerRegistry.OnEnvironmentDiscarded(global.EnvironmentDocument);
             InsidePort?.Disentangle();
             try

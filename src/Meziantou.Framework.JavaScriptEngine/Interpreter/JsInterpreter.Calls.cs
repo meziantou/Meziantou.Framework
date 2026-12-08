@@ -74,14 +74,12 @@ internal static partial class JsInterpreter
         template.EnsureCompiled();
         var realm = closure.Realm;
         var frame = pooled ? realm.Engine.FramePool.Rent(template, realm, closure.Environment, arguments) : new Frame(template, realm, closure.Environment, arguments);
-        frame.Function = closure;
+        frame.SetFunction(closure);
         if (newTarget is not null)
         {
             // The new frames and the frames of the pool have no new.target
             frame.NewTarget = newTarget;
         }
-
-        frame.Script = closure.Script;
 
         if (!template.IsArrow)
         {
@@ -120,9 +118,8 @@ internal static partial class JsInterpreter
         var realm = closure.Realm;
         closure.Template.EnsureCompiled();
         var frame = realm.Engine.FramePool.Rent(closure.Template, realm, closure.Environment, arguments);
-        frame.Function = closure;
+        frame.SetFunction(closure);
         frame.NewTarget = newTarget;
-        frame.Script = closure.Script;
         frame.This = thisValue;
         frame.IsConstruct = true;
         return frame;

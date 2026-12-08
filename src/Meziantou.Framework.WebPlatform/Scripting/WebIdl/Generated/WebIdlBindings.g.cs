@@ -290,6 +290,46 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             ["FormDataEvent"] = Binding_FormDataEvent<TAdapter, TValue>.Binding,
             ["FragmentDirective"] = Binding_FragmentDirective<TAdapter, TValue>.Binding,
             ["FragmentResult"] = Binding_FragmentResult<TAdapter, TValue>.Binding,
+            ["GPU"] = Binding_GPU<TAdapter, TValue>.Binding,
+            ["GPUAdapter"] = Binding_GPUAdapter<TAdapter, TValue>.Binding,
+            ["GPUAdapterInfo"] = Binding_GPUAdapterInfo<TAdapter, TValue>.Binding,
+            ["GPUBindGroup"] = Binding_GPUBindGroup<TAdapter, TValue>.Binding,
+            ["GPUBindGroupLayout"] = Binding_GPUBindGroupLayout<TAdapter, TValue>.Binding,
+            ["GPUBuffer"] = Binding_GPUBuffer<TAdapter, TValue>.Binding,
+            ["GPUBufferUsage"] = Binding_GPUBufferUsage<TAdapter, TValue>.Binding,
+            ["GPUCanvasContext"] = Binding_GPUCanvasContext<TAdapter, TValue>.Binding,
+            ["GPUColorWrite"] = Binding_GPUColorWrite<TAdapter, TValue>.Binding,
+            ["GPUCommandBuffer"] = Binding_GPUCommandBuffer<TAdapter, TValue>.Binding,
+            ["GPUCommandEncoder"] = Binding_GPUCommandEncoder<TAdapter, TValue>.Binding,
+            ["GPUCompilationInfo"] = Binding_GPUCompilationInfo<TAdapter, TValue>.Binding,
+            ["GPUCompilationMessage"] = Binding_GPUCompilationMessage<TAdapter, TValue>.Binding,
+            ["GPUComputePassEncoder"] = Binding_GPUComputePassEncoder<TAdapter, TValue>.Binding,
+            ["GPUComputePipeline"] = Binding_GPUComputePipeline<TAdapter, TValue>.Binding,
+            ["GPUDevice"] = Binding_GPUDevice<TAdapter, TValue>.Binding,
+            ["GPUDeviceLostInfo"] = Binding_GPUDeviceLostInfo<TAdapter, TValue>.Binding,
+            ["GPUError"] = Binding_GPUError<TAdapter, TValue>.Binding,
+            ["GPUExternalTexture"] = Binding_GPUExternalTexture<TAdapter, TValue>.Binding,
+            ["GPUInternalError"] = Binding_GPUInternalError<TAdapter, TValue>.Binding,
+            ["GPUMapMode"] = Binding_GPUMapMode<TAdapter, TValue>.Binding,
+            ["GPUOutOfMemoryError"] = Binding_GPUOutOfMemoryError<TAdapter, TValue>.Binding,
+            ["GPUPipelineError"] = Binding_GPUPipelineError<TAdapter, TValue>.Binding,
+            ["GPUPipelineLayout"] = Binding_GPUPipelineLayout<TAdapter, TValue>.Binding,
+            ["GPUQuerySet"] = Binding_GPUQuerySet<TAdapter, TValue>.Binding,
+            ["GPUQueue"] = Binding_GPUQueue<TAdapter, TValue>.Binding,
+            ["GPURenderBundle"] = Binding_GPURenderBundle<TAdapter, TValue>.Binding,
+            ["GPURenderBundleEncoder"] = Binding_GPURenderBundleEncoder<TAdapter, TValue>.Binding,
+            ["GPURenderPassEncoder"] = Binding_GPURenderPassEncoder<TAdapter, TValue>.Binding,
+            ["GPURenderPipeline"] = Binding_GPURenderPipeline<TAdapter, TValue>.Binding,
+            ["GPUSampler"] = Binding_GPUSampler<TAdapter, TValue>.Binding,
+            ["GPUShaderModule"] = Binding_GPUShaderModule<TAdapter, TValue>.Binding,
+            ["GPUShaderStage"] = Binding_GPUShaderStage<TAdapter, TValue>.Binding,
+            ["GPUSupportedFeatures"] = Binding_GPUSupportedFeatures<TAdapter, TValue>.Binding,
+            ["GPUSupportedLimits"] = Binding_GPUSupportedLimits<TAdapter, TValue>.Binding,
+            ["GPUTexture"] = Binding_GPUTexture<TAdapter, TValue>.Binding,
+            ["GPUTextureUsage"] = Binding_GPUTextureUsage<TAdapter, TValue>.Binding,
+            ["GPUTextureView"] = Binding_GPUTextureView<TAdapter, TValue>.Binding,
+            ["GPUUncapturedErrorEvent"] = Binding_GPUUncapturedErrorEvent<TAdapter, TValue>.Binding,
+            ["GPUValidationError"] = Binding_GPUValidationError<TAdapter, TValue>.Binding,
             ["GainNode"] = Binding_GainNode<TAdapter, TValue>.Binding,
             ["Gamepad"] = Binding_Gamepad<TAdapter, TValue>.Binding,
             ["GamepadButton"] = Binding_GamepadButton<TAdapter, TValue>.Binding,
@@ -823,6 +863,7 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             ["WEBGL_depth_texture"] = Binding_WEBGL_depth_texture<TAdapter, TValue>.Binding,
             ["WEBGL_draw_buffers"] = Binding_WEBGL_draw_buffers<TAdapter, TValue>.Binding,
             ["WEBGL_lose_context"] = Binding_WEBGL_lose_context<TAdapter, TValue>.Binding,
+            ["WGSLLanguageFeatures"] = Binding_WGSLLanguageFeatures<TAdapter, TValue>.Binding,
             ["WakeLock"] = Binding_WakeLock<TAdapter, TValue>.Binding,
             ["WakeLockSentinel"] = Binding_WakeLockSentinel<TAdapter, TValue>.Binding,
             ["WaveShaperNode"] = Binding_WaveShaperNode<TAdapter, TValue>.Binding,
@@ -948,6 +989,15 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.PaymentRequestEventInit dictionaryDom_PaymentRequestEventInit:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PaymentRequestEventInit(r, dictionaryDom_PaymentRequestEventInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuComputePipelineDescriptor dictionaryWebGpu_GpuComputePipelineDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuComputePipelineDescriptor(r, dictionaryWebGpu_GpuComputePipelineDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderBundleEncoderDescriptor dictionaryWebGpu_GpuRenderBundleEncoderDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuRenderBundleEncoderDescriptor(r, dictionaryWebGpu_GpuRenderBundleEncoderDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPipelineDescriptor dictionaryWebGpu_GpuRenderPipelineDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuRenderPipelineDescriptor(r, dictionaryWebGpu_GpuRenderPipelineDescriptor);
                 return true;
             case global::Meziantou.Framework.WebPlatform.Animations.AnimationEventInit dictionaryAnimations_AnimationEventInit:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Animations_AnimationEventInit(r, dictionaryAnimations_AnimationEventInit);
@@ -1350,6 +1400,78 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::Meziantou.Framework.WebPlatform.WebAudio.WaveShaperOptions dictionaryWebAudio_WaveShaperOptions:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebAudio_WaveShaperOptions(r, dictionaryWebAudio_WaveShaperOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupDescriptor dictionaryWebGpu_GpuBindGroupDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuBindGroupDescriptor(r, dictionaryWebGpu_GpuBindGroupDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayoutDescriptor dictionaryWebGpu_GpuBindGroupLayoutDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuBindGroupLayoutDescriptor(r, dictionaryWebGpu_GpuBindGroupLayoutDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferDescriptor dictionaryWebGpu_GpuBufferDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuBufferDescriptor(r, dictionaryWebGpu_GpuBufferDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuCommandBufferDescriptor dictionaryWebGpu_GpuCommandBufferDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuCommandBufferDescriptor(r, dictionaryWebGpu_GpuCommandBufferDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuCommandEncoderDescriptor dictionaryWebGpu_GpuCommandEncoderDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuCommandEncoderDescriptor(r, dictionaryWebGpu_GpuCommandEncoderDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuComputePassDescriptor dictionaryWebGpu_GpuComputePassDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuComputePassDescriptor(r, dictionaryWebGpu_GpuComputePassDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageDestInfo dictionaryWebGpu_GpuCopyExternalImageDestInfo:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuCopyExternalImageDestInfo(r, dictionaryWebGpu_GpuCopyExternalImageDestInfo);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuDeviceDescriptor dictionaryWebGpu_GpuDeviceDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuDeviceDescriptor(r, dictionaryWebGpu_GpuDeviceDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuExternalTextureDescriptor dictionaryWebGpu_GpuExternalTextureDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuExternalTextureDescriptor(r, dictionaryWebGpu_GpuExternalTextureDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuFragmentState dictionaryWebGpu_GpuFragmentState:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuFragmentState(r, dictionaryWebGpu_GpuFragmentState);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineDescriptorBase dictionaryWebGpu_GpuPipelineDescriptorBase:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuPipelineDescriptorBase(r, dictionaryWebGpu_GpuPipelineDescriptorBase);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutDescriptor dictionaryWebGpu_GpuPipelineLayoutDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuPipelineLayoutDescriptor(r, dictionaryWebGpu_GpuPipelineLayoutDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuQuerySetDescriptor dictionaryWebGpu_GpuQuerySetDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuQuerySetDescriptor(r, dictionaryWebGpu_GpuQuerySetDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuQueueDescriptor dictionaryWebGpu_GpuQueueDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuQueueDescriptor(r, dictionaryWebGpu_GpuQueueDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderBundleDescriptor dictionaryWebGpu_GpuRenderBundleDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuRenderBundleDescriptor(r, dictionaryWebGpu_GpuRenderBundleDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassDescriptor dictionaryWebGpu_GpuRenderPassDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuRenderPassDescriptor(r, dictionaryWebGpu_GpuRenderPassDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassLayout dictionaryWebGpu_GpuRenderPassLayout:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuRenderPassLayout(r, dictionaryWebGpu_GpuRenderPassLayout);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerDescriptor dictionaryWebGpu_GpuSamplerDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuSamplerDescriptor(r, dictionaryWebGpu_GpuSamplerDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModuleDescriptor dictionaryWebGpu_GpuShaderModuleDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuShaderModuleDescriptor(r, dictionaryWebGpu_GpuShaderModuleDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyBufferInfo dictionaryWebGpu_GpuTexelCopyBufferInfo:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuTexelCopyBufferInfo(r, dictionaryWebGpu_GpuTexelCopyBufferInfo);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureDescriptor dictionaryWebGpu_GpuTextureDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuTextureDescriptor(r, dictionaryWebGpu_GpuTextureDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDescriptor dictionaryWebGpu_GpuTextureViewDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuTextureViewDescriptor(r, dictionaryWebGpu_GpuTextureViewDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuUncapturedErrorEventInit dictionaryWebGpu_GpuUncapturedErrorEventInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuUncapturedErrorEventInit(r, dictionaryWebGpu_GpuUncapturedErrorEventInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexState dictionaryWebGpu_GpuVertexState:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuVertexState(r, dictionaryWebGpu_GpuVertexState);
                 return true;
             case global::Meziantou.Framework.WebPlatform.Animations.DocumentTimelineOptions dictionaryAnimations_DocumentTimelineOptions:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Animations_DocumentTimelineOptions(r, dictionaryAnimations_DocumentTimelineOptions);
@@ -2443,6 +2565,108 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             case global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrameMetadata dictionaryWebCodecs_VideoFrameMetadata:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebCodecs_VideoFrameMetadata(r, dictionaryWebCodecs_VideoFrameMetadata);
                 return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupEntry dictionaryWebGpu_GpuBindGroupEntry:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuBindGroupEntry(r, dictionaryWebGpu_GpuBindGroupEntry);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayoutEntry dictionaryWebGpu_GpuBindGroupLayoutEntry:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuBindGroupLayoutEntry(r, dictionaryWebGpu_GpuBindGroupLayoutEntry);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendComponent dictionaryWebGpu_GpuBlendComponent:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuBlendComponent(r, dictionaryWebGpu_GpuBlendComponent);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendState dictionaryWebGpu_GpuBlendState:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuBlendState(r, dictionaryWebGpu_GpuBlendState);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBinding dictionaryWebGpu_GpuBufferBinding:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuBufferBinding(r, dictionaryWebGpu_GpuBufferBinding);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBindingLayout dictionaryWebGpu_GpuBufferBindingLayout:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuBufferBindingLayout(r, dictionaryWebGpu_GpuBufferBindingLayout);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuCanvasConfiguration dictionaryWebGpu_GpuCanvasConfiguration:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuCanvasConfiguration(r, dictionaryWebGpu_GpuCanvasConfiguration);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuColorDict dictionaryWebGpu_GpuColorDict:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuColorDict(r, dictionaryWebGpu_GpuColorDict);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuColorTargetState dictionaryWebGpu_GpuColorTargetState:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuColorTargetState(r, dictionaryWebGpu_GpuColorTargetState);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuComputePassTimestampWrites dictionaryWebGpu_GpuComputePassTimestampWrites:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuComputePassTimestampWrites(r, dictionaryWebGpu_GpuComputePassTimestampWrites);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSourceInfo dictionaryWebGpu_GpuCopyExternalImageSourceInfo:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuCopyExternalImageSourceInfo(r, dictionaryWebGpu_GpuCopyExternalImageSourceInfo);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuDepthStencilState dictionaryWebGpu_GpuDepthStencilState:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuDepthStencilState(r, dictionaryWebGpu_GpuDepthStencilState);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3DDict dictionaryWebGpu_GpuExtent3DDict:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuExtent3DDict(r, dictionaryWebGpu_GpuExtent3DDict);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuExternalTextureBindingLayout dictionaryWebGpu_GpuExternalTextureBindingLayout:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuExternalTextureBindingLayout(r, dictionaryWebGpu_GpuExternalTextureBindingLayout);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuMultisampleState dictionaryWebGpu_GpuMultisampleState:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuMultisampleState(r, dictionaryWebGpu_GpuMultisampleState);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase dictionaryWebGpu_GpuObjectDescriptorBase:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuObjectDescriptorBase(r, dictionaryWebGpu_GpuObjectDescriptorBase);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2DDict dictionaryWebGpu_GpuOrigin2DDict:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuOrigin2DDict(r, dictionaryWebGpu_GpuOrigin2DDict);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3DDict dictionaryWebGpu_GpuOrigin3DDict:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuOrigin3DDict(r, dictionaryWebGpu_GpuOrigin3DDict);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineErrorInit dictionaryWebGpu_GpuPipelineErrorInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuPipelineErrorInit(r, dictionaryWebGpu_GpuPipelineErrorInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveState dictionaryWebGpu_GpuPrimitiveState:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuPrimitiveState(r, dictionaryWebGpu_GpuPrimitiveState);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuProgrammableStage dictionaryWebGpu_GpuProgrammableStage:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuProgrammableStage(r, dictionaryWebGpu_GpuProgrammableStage);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassColorAttachment dictionaryWebGpu_GpuRenderPassColorAttachment:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuRenderPassColorAttachment(r, dictionaryWebGpu_GpuRenderPassColorAttachment);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassDepthStencilAttachment dictionaryWebGpu_GpuRenderPassDepthStencilAttachment:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuRenderPassDepthStencilAttachment(r, dictionaryWebGpu_GpuRenderPassDepthStencilAttachment);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassTimestampWrites dictionaryWebGpu_GpuRenderPassTimestampWrites:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuRenderPassTimestampWrites(r, dictionaryWebGpu_GpuRenderPassTimestampWrites);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuRequestAdapterOptions dictionaryWebGpu_GpuRequestAdapterOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuRequestAdapterOptions(r, dictionaryWebGpu_GpuRequestAdapterOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerBindingLayout dictionaryWebGpu_GpuSamplerBindingLayout:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuSamplerBindingLayout(r, dictionaryWebGpu_GpuSamplerBindingLayout);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModuleCompilationHint dictionaryWebGpu_GpuShaderModuleCompilationHint:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuShaderModuleCompilationHint(r, dictionaryWebGpu_GpuShaderModuleCompilationHint);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilFaceState dictionaryWebGpu_GpuStencilFaceState:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuStencilFaceState(r, dictionaryWebGpu_GpuStencilFaceState);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuStorageTextureBindingLayout dictionaryWebGpu_GpuStorageTextureBindingLayout:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuStorageTextureBindingLayout(r, dictionaryWebGpu_GpuStorageTextureBindingLayout);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyBufferLayout dictionaryWebGpu_GpuTexelCopyBufferLayout:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuTexelCopyBufferLayout(r, dictionaryWebGpu_GpuTexelCopyBufferLayout);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyTextureInfo dictionaryWebGpu_GpuTexelCopyTextureInfo:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuTexelCopyTextureInfo(r, dictionaryWebGpu_GpuTexelCopyTextureInfo);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureBindingLayout dictionaryWebGpu_GpuTextureBindingLayout:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuTextureBindingLayout(r, dictionaryWebGpu_GpuTextureBindingLayout);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexAttribute dictionaryWebGpu_GpuVertexAttribute:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuVertexAttribute(r, dictionaryWebGpu_GpuVertexAttribute);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexBufferLayout dictionaryWebGpu_GpuVertexBufferLayout:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuVertexBufferLayout(r, dictionaryWebGpu_GpuVertexBufferLayout);
+                return true;
             case global::Meziantou.Framework.WebPlatform.Animations.AnimationPlayState enumAnimations_AnimationPlayState:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Animations_AnimationPlayState(enumAnimations_AnimationPlayState));
                 return true;
@@ -3085,6 +3309,105 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             case global::Meziantou.Framework.WebPlatform.WebCodecs.VideoTransferCharacteristics enumWebCodecs_VideoTransferCharacteristics:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebCodecs_VideoTransferCharacteristics(enumWebCodecs_VideoTransferCharacteristics));
                 return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuAddressMode enumWebGpu_GpuAddressMode:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuAddressMode(enumWebGpu_GpuAddressMode));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuAutoLayoutMode enumWebGpu_GpuAutoLayoutMode:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuAutoLayoutMode(enumWebGpu_GpuAutoLayoutMode));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor enumWebGpu_GpuBlendFactor:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuBlendFactor(enumWebGpu_GpuBlendFactor));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuBlendOperation enumWebGpu_GpuBlendOperation:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuBlendOperation(enumWebGpu_GpuBlendOperation));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBindingType enumWebGpu_GpuBufferBindingType:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuBufferBindingType(enumWebGpu_GpuBufferBindingType));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuBufferMapState enumWebGpu_GpuBufferMapState:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuBufferMapState(enumWebGpu_GpuBufferMapState));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuCanvasAlphaMode enumWebGpu_GpuCanvasAlphaMode:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuCanvasAlphaMode(enumWebGpu_GpuCanvasAlphaMode));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction enumWebGpu_GpuCompareFunction:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuCompareFunction(enumWebGpu_GpuCompareFunction));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompilationMessageType enumWebGpu_GpuCompilationMessageType:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuCompilationMessageType(enumWebGpu_GpuCompilationMessageType));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuCullMode enumWebGpu_GpuCullMode:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuCullMode(enumWebGpu_GpuCullMode));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuDeviceLostReason enumWebGpu_GpuDeviceLostReason:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuDeviceLostReason(enumWebGpu_GpuDeviceLostReason));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuErrorFilter enumWebGpu_GpuErrorFilter:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuErrorFilter(enumWebGpu_GpuErrorFilter));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName enumWebGpu_GpuFeatureName:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuFeatureName(enumWebGpu_GpuFeatureName));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuFilterMode enumWebGpu_GpuFilterMode:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuFilterMode(enumWebGpu_GpuFilterMode));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuFrontFace enumWebGpu_GpuFrontFace:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuFrontFace(enumWebGpu_GpuFrontFace));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuIndexFormat enumWebGpu_GpuIndexFormat:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuIndexFormat(enumWebGpu_GpuIndexFormat));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuLoadOp enumWebGpu_GpuLoadOp:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuLoadOp(enumWebGpu_GpuLoadOp));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuMipmapFilterMode enumWebGpu_GpuMipmapFilterMode:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuMipmapFilterMode(enumWebGpu_GpuMipmapFilterMode));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineErrorReason enumWebGpu_GpuPipelineErrorReason:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuPipelineErrorReason(enumWebGpu_GpuPipelineErrorReason));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuPowerPreference enumWebGpu_GpuPowerPreference:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuPowerPreference(enumWebGpu_GpuPowerPreference));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveTopology enumWebGpu_GpuPrimitiveTopology:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuPrimitiveTopology(enumWebGpu_GpuPrimitiveTopology));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuQueryType enumWebGpu_GpuQueryType:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuQueryType(enumWebGpu_GpuQueryType));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerBindingType enumWebGpu_GpuSamplerBindingType:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuSamplerBindingType(enumWebGpu_GpuSamplerBindingType));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation enumWebGpu_GpuStencilOperation:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuStencilOperation(enumWebGpu_GpuStencilOperation));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuStorageTextureAccess enumWebGpu_GpuStorageTextureAccess:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuStorageTextureAccess(enumWebGpu_GpuStorageTextureAccess));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuStoreOp enumWebGpu_GpuStoreOp:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuStoreOp(enumWebGpu_GpuStoreOp));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureAspect enumWebGpu_GpuTextureAspect:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureAspect(enumWebGpu_GpuTextureAspect));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureDimension enumWebGpu_GpuTextureDimension:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureDimension(enumWebGpu_GpuTextureDimension));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat enumWebGpu_GpuTextureFormat:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureFormat(enumWebGpu_GpuTextureFormat));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureSampleType enumWebGpu_GpuTextureSampleType:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureSampleType(enumWebGpu_GpuTextureSampleType));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension enumWebGpu_GpuTextureViewDimension:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuTextureViewDimension(enumWebGpu_GpuTextureViewDimension));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat enumWebGpu_GpuVertexFormat:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuVertexFormat(enumWebGpu_GpuVertexFormat));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebGpu.GpuVertexStepMode enumWebGpu_GpuVertexStepMode:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebGpu_GpuVertexStepMode(enumWebGpu_GpuVertexStepMode));
+                return true;
             case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Animations.Animation> taskSystem_Threading_Tasks_Task_Animations_Animation_:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_Animations_Animation_, static (r, v) => r.Wrap(v));
                 return true;
@@ -3321,6 +3644,27 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoEncoderSupport> taskSystem_Threading_Tasks_Task_WebCodecs_VideoEncoderSupport_:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_WebCodecs_VideoEncoderSupport_, static (r, v) => (v is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebCodecs_VideoEncoderSupport(r, dictionaryValue) : r.Adapter.Null));
+                return true;
+            case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.WebGpu.GpuAdapter> taskSystem_Threading_Tasks_Task_WebGpu_GpuAdapter_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_WebGpu_GpuAdapter_, static (r, v) => r.Wrap(v));
+                return true;
+            case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.WebGpu.GpuCompilationInfo> taskSystem_Threading_Tasks_Task_WebGpu_GpuCompilationInfo_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_WebGpu_GpuCompilationInfo_, static (r, v) => r.Wrap(v));
+                return true;
+            case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.WebGpu.GpuComputePipeline> taskSystem_Threading_Tasks_Task_WebGpu_GpuComputePipeline_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_WebGpu_GpuComputePipeline_, static (r, v) => r.Wrap(v));
+                return true;
+            case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.WebGpu.GpuDevice> taskSystem_Threading_Tasks_Task_WebGpu_GpuDevice_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_WebGpu_GpuDevice_, static (r, v) => r.Wrap(v));
+                return true;
+            case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.WebGpu.GpuDeviceLostInfo> taskSystem_Threading_Tasks_Task_WebGpu_GpuDeviceLostInfo_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_WebGpu_GpuDeviceLostInfo_, static (r, v) => r.Wrap(v));
+                return true;
+            case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.WebGpu.GpuError> taskSystem_Threading_Tasks_Task_WebGpu_GpuError_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_WebGpu_GpuError_, static (r, v) => r.Wrap(v));
+                return true;
+            case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPipeline> taskSystem_Threading_Tasks_Task_WebGpu_GpuRenderPipeline_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_WebGpu_GpuRenderPipeline_, static (r, v) => r.Wrap(v));
                 return true;
             case global::System.Threading.Tasks.Task<bool> taskSystem_Threading_Tasks_Task_bool_:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_bool_, static (r, v) => r.FromBoolean(v));

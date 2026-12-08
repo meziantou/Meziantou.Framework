@@ -413,6 +413,26 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void ScriptCache_SharesTheModulesOfTheEngines()
+    {
+        var cache = new JavaScriptScriptCache(capacity: 1_000_000);
+        const string Code = "globalThis.runs = (globalThis.runs ?? 0) + 1; document.title = 'module ' + runs;";
+        for (var i = 0; i < 3; i++)
+        {
+            using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { ScriptCache = cache });
+            using var context = new BrowsingContext(new BrowsingContextOptions { ScriptEngine = engine });
+
+            // Each module script is a new module record, evaluated in its document
+            var document = context.Navigate("https://example.com/", _ => $"<script type=module>{Code}</script><script type=module>{Code}</script><script>{Code}</script>");
+            context.EventLoop.RunUntilIdle();
+            Assert.Equal("module 3", document.Title);
+        }
+
+        // The position of a script in its document is part of its key: the engines share 3 entries
+        Assert.Equal(3, cache.Count);
+    }
+
+    [Fact]
     public void ScriptCache_Null_ScriptsRun()
     {
         using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { ScriptCache = null });

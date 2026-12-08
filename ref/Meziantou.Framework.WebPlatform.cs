@@ -4030,6 +4030,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.WakeLockOptions? WakeLock { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.WebAssembly.WebAssemblyRuntime? WebAssemblyRuntime { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.WebAuthenticationOptions? WebAuthentication { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.WebGpuBackend? WebGpuBackend { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.WebRtcOptions? WebRtc { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.XsltOptions Xslt { get => throw null; init { } }
         public bool Equals(Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions? other) => throw null;
@@ -11859,6 +11860,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.DevicePosture DevicePosture { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.Geolocation Geolocation { get => throw null; }
         public bool GlobalPrivacyControl { get => throw null; }
+        public Meziantou.Framework.WebPlatform.WebGpu.Gpu Gpu { get => throw null; }
         public ulong HardwareConcurrency { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.Hid Hid { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.Ink Ink { get => throw null; }
@@ -19322,6 +19324,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public bool WebAssemblyEnabled { get => throw null; init { } }
         public bool WebAuthenticationEnabled { get => throw null; init { } }
         public bool WebCryptoEnabled { get => throw null; init { } }
+        public bool WebGpuEnabled { get => throw null; init { } }
         public bool WebLocksEnabled { get => throw null; init { } }
         public bool WebMcpEnabled { get => throw null; init { } }
         public bool WebShareEnabled { get => throw null; init { } }
@@ -19842,6 +19845,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.NetworkInformation Connection { get => throw null; }
         public double DeviceMemory { get => throw null; }
         public bool GlobalPrivacyControl { get => throw null; }
+        public Meziantou.Framework.WebPlatform.WebGpu.Gpu Gpu { get => throw null; }
         public ulong HardwareConcurrency { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.Hid Hid { get => throw null; }
         public string Language { get => throw null; }
@@ -22678,4 +22682,1396 @@ namespace Meziantou.Framework.WebPlatform.WebCodecs
     }
 
     public delegate void WebCodecsErrorCallback(Meziantou.Framework.WebPlatform.Dom.DomException error);
+}
+namespace Meziantou.Framework.WebPlatform.WebGpu
+{
+    public sealed class Gpu
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.WgslLanguageFeatures WgslLanguageFeatures { get => throw null; }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat GetPreferredCanvasFormat() => throw null;
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.WebGpu.GpuAdapter?> RequestAdapter(Meziantou.Framework.WebPlatform.WebGpu.GpuRequestAdapterOptions? options = null) => throw null;
+    }
+
+    public sealed class GpuAdapter
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuSupportedFeatures Features { get => throw null; }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuAdapterInfo Info { get => throw null; }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuSupportedLimits Limits { get => throw null; }
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.WebGpu.GpuDevice> RequestDevice(Meziantou.Framework.WebPlatform.WebGpu.GpuDeviceDescriptor? descriptor = null) => throw null;
+    }
+
+    public sealed class GpuAdapterInfo
+    {
+        public string Architecture { get => throw null; }
+        public string Description { get => throw null; }
+        public string Device { get => throw null; }
+        public bool IsFallbackAdapter { get => throw null; }
+        public uint SubgroupMaxSize { get => throw null; }
+        public uint SubgroupMinSize { get => throw null; }
+        public string Vendor { get => throw null; }
+    }
+
+    public enum GpuAddressMode
+    {
+        ClampToEdge = 0,
+        Repeat = 1,
+        MirrorRepeat = 2,
+    }
+
+    public enum GpuAutoLayoutMode
+    {
+        Auto = 0,
+    }
+
+    public sealed class GpuBindGroup : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectBase
+    {
+    }
+
+    public sealed class GpuBindGroupDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+        public required System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupEntry> Entries { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayout Layout { get => throw null; init { } }
+    }
+
+    public sealed class GpuBindGroupEntry
+    {
+        public required uint Binding { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource Resource { get => throw null; init { } }
+    }
+
+    public sealed class GpuBindGroupLayout : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectBase
+    {
+    }
+
+    public sealed class GpuBindGroupLayoutDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+        public required System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayoutEntry> Entries { get => throw null; init { } }
+    }
+
+    public sealed class GpuBindGroupLayoutEntry
+    {
+        public required uint Binding { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBindingLayout? Buffer { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuExternalTextureBindingLayout? ExternalTexture { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerBindingLayout? Sampler { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuStorageTextureBindingLayout? StorageTexture { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTextureBindingLayout? Texture { get => throw null; init { } }
+        public required uint Visibility { get => throw null; init { } }
+    }
+
+    public abstract class GpuBindingCommandsMixin : Meziantou.Framework.WebPlatform.WebGpu.GpuDebugCommandsMixin
+    {
+        public void SetBindGroup(uint index, Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroup? bindGroup, System.Collections.Generic.IReadOnlyList<uint>? dynamicOffsets = null) { }
+        public void SetBindGroup(uint index, Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroup? bindGroup, uint[] dynamicOffsetsData, ulong dynamicOffsetsDataStart, uint dynamicOffsetsDataLength) { }
+        public void SetImmediates(uint rangeOffset, System.ReadOnlySpan<byte> data) { }
+        public void SetImmediates(uint rangeOffset, object data, ulong dataOffset = 0UL, ulong? dataSize = null) { }
+    }
+
+    public readonly struct GpuBindingResource : System.IEquatable<Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource>
+    {
+        public object Value { get => throw null; }
+        public bool Equals(Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource other) => throw null;
+        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource FromBuffer(Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer value) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource FromBufferBinding(Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBinding value) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource FromExternalTexture(Meziantou.Framework.WebPlatform.WebGpu.GpuExternalTexture value) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource FromSampler(Meziantou.Framework.WebPlatform.WebGpu.GpuSampler value) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource FromTexture(Meziantou.Framework.WebPlatform.WebGpu.GpuTexture value) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource FromTextureView(Meziantou.Framework.WebPlatform.WebGpu.GpuTextureView value) => throw null;
+        public override int GetHashCode() => throw null;
+        public override string? ToString() => throw null;
+        public static bool operator ==(Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource left, Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource right) => throw null;
+        public static bool operator !=(Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource left, Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource right) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource(Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource(Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBinding value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource(Meziantou.Framework.WebPlatform.WebGpu.GpuExternalTexture value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource(Meziantou.Framework.WebPlatform.WebGpu.GpuSampler value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource(Meziantou.Framework.WebPlatform.WebGpu.GpuTexture value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuBindingResource(Meziantou.Framework.WebPlatform.WebGpu.GpuTextureView value) => throw null;
+    }
+
+    public sealed class GpuBlendComponent
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor DstFactor { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuBlendOperation Operation { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuBlendFactor SrcFactor { get => throw null; init { } }
+    }
+
+    public enum GpuBlendFactor
+    {
+        Zero = 0,
+        One = 1,
+        Src = 2,
+        OneMinusSrc = 3,
+        SrcAlpha = 4,
+        OneMinusSrcAlpha = 5,
+        Dst = 6,
+        OneMinusDst = 7,
+        DstAlpha = 8,
+        OneMinusDstAlpha = 9,
+        SrcAlphaSaturated = 10,
+        Constant = 11,
+        OneMinusConstant = 12,
+        Src1 = 13,
+        OneMinusSrc1 = 14,
+        Src1Alpha = 15,
+        OneMinusSrc1Alpha = 16,
+    }
+
+    public enum GpuBlendOperation
+    {
+        Add = 0,
+        Subtract = 1,
+        ReverseSubtract = 2,
+        Min = 3,
+        Max = 4,
+    }
+
+    public sealed class GpuBlendState
+    {
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuBlendComponent Alpha { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuBlendComponent Color { get => throw null; init { } }
+    }
+
+    public sealed class GpuBuffer : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectBase
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuBufferMapState MapState { get => throw null; }
+        public ulong Size { get => throw null; }
+        public uint Usage { get => throw null; }
+        public void Destroy() { }
+        public object GetMappedRange(ulong offset = 0UL, ulong? size = null) => throw null;
+        public System.Memory<byte> GetMappedRangeMemory(ulong offset = 0UL, ulong? size = null) => throw null;
+        public System.Threading.Tasks.Task MapAsync(uint mode, ulong offset = 0UL, ulong? size = null) => throw null;
+        public void Unmap() { }
+    }
+
+    public sealed class GpuBufferBinding
+    {
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer Buffer { get => throw null; init { } }
+        public ulong Offset { get => throw null; init { } }
+        public ulong? Size { get => throw null; init { } }
+    }
+
+    public sealed class GpuBufferBindingLayout
+    {
+        public bool HasDynamicOffset { get => throw null; init { } }
+        public ulong MinBindingSize { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuBufferBindingType Type { get => throw null; init { } }
+    }
+
+    public enum GpuBufferBindingType
+    {
+        Uniform = 0,
+        Storage = 1,
+        ReadOnlyStorage = 2,
+    }
+
+    public sealed class GpuBufferDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+        public bool MappedAtCreation { get => throw null; init { } }
+        public required ulong Size { get => throw null; init { } }
+        public required uint Usage { get => throw null; init { } }
+    }
+
+    public enum GpuBufferMapState
+    {
+        Unmapped = 0,
+        Pending = 1,
+        Mapped = 2,
+    }
+
+    public static class GpuBufferUsage
+    {
+        public const uint CopyDst = 8U;
+        public const uint CopySrc = 4U;
+        public const uint Index = 16U;
+        public const uint Indirect = 256U;
+        public const uint MapRead = 1U;
+        public const uint MapWrite = 2U;
+        public const uint QueryResolve = 512U;
+        public const uint Storage = 128U;
+        public const uint Uniform = 64U;
+        public const uint Vertex = 32U;
+    }
+
+    public enum GpuCanvasAlphaMode
+    {
+        Opaque = 0,
+        Premultiplied = 1,
+    }
+
+    public sealed class GpuCanvasConfiguration
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuCanvasAlphaMode AlphaMode { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.PredefinedColorSpace ColorSpace { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuDevice Device { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat Format { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.CanvasToneMapping ToneMapping { get => throw null; init { } }
+        public uint Usage { get => throw null; init { } }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat> ViewFormats { get => throw null; init { } }
+    }
+
+    public sealed class GpuCanvasContext
+    {
+        public object Canvas { get => throw null; }
+        public void Configure(Meziantou.Framework.WebPlatform.WebGpu.GpuCanvasConfiguration configuration) { }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuCanvasConfiguration? GetConfiguration() => throw null;
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTexture GetCurrentTexture() => throw null;
+        public void Unconfigure() { }
+    }
+
+    public readonly struct GpuColor : System.IEquatable<Meziantou.Framework.WebPlatform.WebGpu.GpuColor>
+    {
+        public object Value { get => throw null; }
+        public bool Equals(Meziantou.Framework.WebPlatform.WebGpu.GpuColor other) => throw null;
+        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuColor FromDictionary(Meziantou.Framework.WebPlatform.WebGpu.GpuColorDict value) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuColor FromSequence(double[] value) => throw null;
+        public override int GetHashCode() => throw null;
+        public override string? ToString() => throw null;
+        public static bool operator ==(Meziantou.Framework.WebPlatform.WebGpu.GpuColor left, Meziantou.Framework.WebPlatform.WebGpu.GpuColor right) => throw null;
+        public static bool operator !=(Meziantou.Framework.WebPlatform.WebGpu.GpuColor left, Meziantou.Framework.WebPlatform.WebGpu.GpuColor right) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuColor(Meziantou.Framework.WebPlatform.WebGpu.GpuColorDict value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuColor(double[] value) => throw null;
+    }
+
+    public sealed class GpuColorDict
+    {
+        public required double A { get => throw null; init { } }
+        public required double B { get => throw null; init { } }
+        public required double G { get => throw null; init { } }
+        public required double R { get => throw null; init { } }
+    }
+
+    public sealed class GpuColorTargetState
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuBlendState? Blend { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat Format { get => throw null; init { } }
+        public uint WriteMask { get => throw null; init { } }
+    }
+
+    public static class GpuColorWrite
+    {
+        public const uint All = 15U;
+        public const uint Alpha = 8U;
+        public const uint Blue = 4U;
+        public const uint Green = 2U;
+        public const uint Red = 1U;
+    }
+
+    public sealed class GpuCommandBuffer : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectBase
+    {
+    }
+
+    public sealed class GpuCommandBufferDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+    }
+
+    public sealed class GpuCommandEncoder : Meziantou.Framework.WebPlatform.WebGpu.GpuDebugCommandsMixin
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuComputePassEncoder BeginComputePass(Meziantou.Framework.WebPlatform.WebGpu.GpuComputePassDescriptor? descriptor = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassEncoder BeginRenderPass(Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassDescriptor descriptor) => throw null;
+        public void ClearBuffer(Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer buffer, ulong offset = 0UL, ulong? size = null) { }
+        public void CopyBufferToBuffer(Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer source, Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer destination, ulong? size = null) { }
+        public void CopyBufferToBuffer(Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer source, ulong sourceOffset, Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer destination, ulong destinationOffset, ulong? size = null) { }
+        public void CopyBufferToTexture(Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyBufferInfo source, Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyTextureInfo destination, Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3D copySize) { }
+        public void CopyTextureToBuffer(Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyTextureInfo source, Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyBufferInfo destination, Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3D copySize) { }
+        public void CopyTextureToTexture(Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyTextureInfo source, Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyTextureInfo destination, Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3D copySize) { }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuCommandBuffer Finish(Meziantou.Framework.WebPlatform.WebGpu.GpuCommandBufferDescriptor? descriptor = null) => throw null;
+        public void ResolveQuerySet(Meziantou.Framework.WebPlatform.WebGpu.GpuQuerySet querySet, uint firstQuery, uint queryCount, Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer destination, ulong destinationOffset) { }
+    }
+
+    public sealed class GpuCommandEncoderDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+    }
+
+    public enum GpuCompareFunction
+    {
+        Never = 0,
+        Less = 1,
+        Equal = 2,
+        LessEqual = 3,
+        Greater = 4,
+        NotEqual = 5,
+        GreaterEqual = 6,
+        Always = 7,
+    }
+
+    public sealed class GpuCompilationInfo
+    {
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.WebGpu.GpuCompilationMessage> Messages { get => throw null; }
+    }
+
+    public sealed class GpuCompilationMessage
+    {
+        public ulong Length { get => throw null; }
+        public ulong LineNum { get => throw null; }
+        public ulong LinePos { get => throw null; }
+        public string Message { get => throw null; }
+        public ulong Offset { get => throw null; }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuCompilationMessageType Type { get => throw null; }
+    }
+
+    public enum GpuCompilationMessageType
+    {
+        Error = 0,
+        Warning = 1,
+        Info = 2,
+    }
+
+    public sealed class GpuComputePassDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuComputePassTimestampWrites? TimestampWrites { get => throw null; init { } }
+    }
+
+    public sealed class GpuComputePassEncoder : Meziantou.Framework.WebPlatform.WebGpu.GpuBindingCommandsMixin
+    {
+        public void DispatchWorkgroups(uint workgroupCountX, uint workgroupCountY = 1U, uint workgroupCountZ = 1U) { }
+        public void DispatchWorkgroupsIndirect(Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer indirectBuffer, ulong indirectOffset) { }
+        public void End() { }
+        public void SetPipeline(Meziantou.Framework.WebPlatform.WebGpu.GpuComputePipeline pipeline) { }
+    }
+
+    public sealed class GpuComputePassTimestampWrites
+    {
+        public uint? BeginningOfPassWriteIndex { get => throw null; init { } }
+        public uint? EndOfPassWriteIndex { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuQuerySet QuerySet { get => throw null; init { } }
+    }
+
+    public sealed class GpuComputePipeline : Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineBase
+    {
+    }
+
+    public sealed class GpuComputePipelineDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineDescriptorBase
+    {
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuProgrammableStage Compute { get => throw null; init { } }
+    }
+
+    public sealed class GpuCopyExternalImageDestInfo : Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyTextureInfo
+    {
+        public Meziantou.Framework.WebPlatform.Dom.PredefinedColorSpace ColorSpace { get => throw null; init { } }
+        public bool PremultipliedAlpha { get => throw null; init { } }
+    }
+
+    public readonly struct GpuCopyExternalImageSource : System.IEquatable<Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource>
+    {
+        public object Value { get => throw null; }
+        public bool Equals(Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource other) => throw null;
+        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource FromCanvasElement(Meziantou.Framework.WebPlatform.Dom.HtmlCanvasElement value) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource FromImageBitmap(Meziantou.Framework.WebPlatform.Dom.ImageBitmap value) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource FromImageData(Meziantou.Framework.WebPlatform.Dom.ImageData value) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource FromImageElement(Meziantou.Framework.WebPlatform.Dom.HtmlImageElement value) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource FromOffscreenCanvas(Meziantou.Framework.WebPlatform.Dom.OffscreenCanvas value) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource FromVideoElement(Meziantou.Framework.WebPlatform.Dom.HtmlVideoElement value) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource FromVideoFrame(Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame value) => throw null;
+        public override int GetHashCode() => throw null;
+        public override string? ToString() => throw null;
+        public static bool operator ==(Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource left, Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource right) => throw null;
+        public static bool operator !=(Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource left, Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource right) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource(Meziantou.Framework.WebPlatform.Dom.HtmlCanvasElement value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource(Meziantou.Framework.WebPlatform.Dom.HtmlImageElement value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource(Meziantou.Framework.WebPlatform.Dom.HtmlVideoElement value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource(Meziantou.Framework.WebPlatform.Dom.ImageBitmap value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource(Meziantou.Framework.WebPlatform.Dom.ImageData value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource(Meziantou.Framework.WebPlatform.Dom.OffscreenCanvas value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource(Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame value) => throw null;
+    }
+
+    public sealed class GpuCopyExternalImageSourceInfo
+    {
+        public bool FlipY { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2D? Origin { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSource Source { get => throw null; init { } }
+    }
+
+    public enum GpuCullMode
+    {
+        None = 0,
+        Front = 1,
+        Back = 2,
+    }
+
+    public abstract class GpuDebugCommandsMixin : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectBase
+    {
+        public void InsertDebugMarker(string markerLabel) { }
+        public void PopDebugGroup() { }
+        public void PushDebugGroup(string groupLabel) { }
+    }
+
+    public sealed class GpuDepthStencilState
+    {
+        public int DepthBias { get => throw null; init { } }
+        public float DepthBiasClamp { get => throw null; init { } }
+        public float DepthBiasSlopeScale { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction? DepthCompare { get => throw null; init { } }
+        public bool? DepthWriteEnabled { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat Format { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuStencilFaceState StencilBack { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuStencilFaceState StencilFront { get => throw null; init { } }
+        public uint StencilReadMask { get => throw null; init { } }
+        public uint StencilWriteMask { get => throw null; init { } }
+    }
+
+    public sealed class GpuDevice : Meziantou.Framework.WebPlatform.Dom.EventTarget
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuAdapterInfo AdapterInfo { get => throw null; }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuSupportedFeatures Features { get => throw null; }
+        public string Label { get => throw null; set { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuSupportedLimits Limits { get => throw null; }
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.WebGpu.GpuDeviceLostInfo> Lost { get => throw null; }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnUncapturedError { get => throw null; set { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuQueue Queue { get => throw null; }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroup CreateBindGroup(Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupDescriptor descriptor) => throw null;
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayout CreateBindGroupLayout(Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayoutDescriptor descriptor) => throw null;
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer CreateBuffer(Meziantou.Framework.WebPlatform.WebGpu.GpuBufferDescriptor descriptor) => throw null;
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuCommandEncoder CreateCommandEncoder(Meziantou.Framework.WebPlatform.WebGpu.GpuCommandEncoderDescriptor? descriptor = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuComputePipeline CreateComputePipeline(Meziantou.Framework.WebPlatform.WebGpu.GpuComputePipelineDescriptor descriptor) => throw null;
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.WebGpu.GpuComputePipeline> CreateComputePipelineAsync(Meziantou.Framework.WebPlatform.WebGpu.GpuComputePipelineDescriptor descriptor) => throw null;
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayout CreatePipelineLayout(Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutDescriptor descriptor) => throw null;
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuQuerySet CreateQuerySet(Meziantou.Framework.WebPlatform.WebGpu.GpuQuerySetDescriptor descriptor) => throw null;
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuRenderBundleEncoder CreateRenderBundleEncoder(Meziantou.Framework.WebPlatform.WebGpu.GpuRenderBundleEncoderDescriptor descriptor) => throw null;
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPipeline CreateRenderPipeline(Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPipelineDescriptor descriptor) => throw null;
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPipeline> CreateRenderPipelineAsync(Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPipelineDescriptor descriptor) => throw null;
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuSampler CreateSampler(Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerDescriptor? descriptor = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModule CreateShaderModule(Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModuleDescriptor descriptor) => throw null;
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTexture CreateTexture(Meziantou.Framework.WebPlatform.WebGpu.GpuTextureDescriptor descriptor) => throw null;
+        public void Destroy() { }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuExternalTexture ImportExternalTexture(Meziantou.Framework.WebPlatform.WebGpu.GpuExternalTextureDescriptor descriptor) => throw null;
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.WebGpu.GpuError?> PopErrorScope() => throw null;
+        public void PushErrorScope(Meziantou.Framework.WebPlatform.WebGpu.GpuErrorFilter filter) { }
+    }
+
+    public sealed class GpuDeviceDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuQueueDescriptor DefaultQueue { get => throw null; init { } }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName> RequiredFeatures { get => throw null; init { } }
+        public System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string, ulong?>> RequiredLimits { get => throw null; init { } }
+    }
+
+    public sealed class GpuDeviceLostInfo
+    {
+        public string Message { get => throw null; }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuDeviceLostReason Reason { get => throw null; }
+    }
+
+    public enum GpuDeviceLostReason
+    {
+        Unknown = 0,
+        Destroyed = 1,
+    }
+
+    public abstract class GpuError
+    {
+        public string Message { get => throw null; }
+    }
+
+    public enum GpuErrorFilter
+    {
+        Validation = 0,
+        OutOfMemory = 1,
+        Internal = 2,
+    }
+
+    public readonly struct GpuExtent3D : System.IEquatable<Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3D>
+    {
+        public object Value { get => throw null; }
+        public bool Equals(Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3D other) => throw null;
+        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3D FromDictionary(Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3DDict value) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3D FromSequence(uint[] value) => throw null;
+        public override int GetHashCode() => throw null;
+        public override string? ToString() => throw null;
+        public static bool operator ==(Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3D left, Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3D right) => throw null;
+        public static bool operator !=(Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3D left, Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3D right) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3D(Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3DDict value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3D(uint[] value) => throw null;
+    }
+
+    public sealed class GpuExtent3DDict
+    {
+        public uint DepthOrArrayLayers { get => throw null; init { } }
+        public uint Height { get => throw null; init { } }
+        public required uint Width { get => throw null; init { } }
+    }
+
+    public sealed class GpuExternalTexture : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectBase
+    {
+    }
+
+    public sealed class GpuExternalTextureBindingLayout
+    {
+    }
+
+    public sealed class GpuExternalTextureDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+        public Meziantou.Framework.WebPlatform.Dom.PredefinedColorSpace ColorSpace { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.HtmlVideoElementOrVideoFrame Source { get => throw null; init { } }
+    }
+
+    public enum GpuFeatureName
+    {
+        CoreFeaturesAndLimits = 0,
+        DepthClipControl = 1,
+        Depth32floatStencil8 = 2,
+        TextureCompressionBc = 3,
+        TextureCompressionBcSliced3d = 4,
+        TextureCompressionEtc2 = 5,
+        TextureCompressionAstc = 6,
+        TextureCompressionAstcSliced3d = 7,
+        TimestampQuery = 8,
+        IndirectFirstInstance = 9,
+        ShaderF16 = 10,
+        Rg11b10ufloatRenderable = 11,
+        Bgra8unormStorage = 12,
+        Float32Filterable = 13,
+        Float32Blendable = 14,
+        ClipDistances = 15,
+        DualSourceBlending = 16,
+        Subgroups = 17,
+        TextureFormatsTier1 = 18,
+        TextureFormatsTier2 = 19,
+        PrimitiveIndex = 20,
+        TextureComponentSwizzle = 21,
+        SubgroupSizeControl = 22,
+        TextureCompressionUnaligned = 23,
+        AtomicVec2uMinMax = 24,
+    }
+
+    public enum GpuFilterMode
+    {
+        Nearest = 0,
+        Linear = 1,
+    }
+
+    public sealed class GpuFragmentState : Meziantou.Framework.WebPlatform.WebGpu.GpuProgrammableStage
+    {
+        public required System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.WebGpu.GpuColorTargetState?> Targets { get => throw null; init { } }
+    }
+
+    public enum GpuFrontFace
+    {
+        Ccw = 0,
+        Cw = 1,
+    }
+
+    public enum GpuIndexFormat
+    {
+        Uint16 = 0,
+        Uint32 = 1,
+    }
+
+    public sealed class GpuInternalError : Meziantou.Framework.WebPlatform.WebGpu.GpuError
+    {
+        public GpuInternalError(string message) { }
+    }
+
+    public enum GpuLoadOp
+    {
+        Load = 0,
+        Clear = 1,
+    }
+
+    public static class GpuMapMode
+    {
+        public const uint Read = 1U;
+        public const uint Write = 2U;
+    }
+
+    public enum GpuMipmapFilterMode
+    {
+        Nearest = 0,
+        Linear = 1,
+    }
+
+    public sealed class GpuMultisampleState
+    {
+        public bool AlphaToCoverageEnabled { get => throw null; init { } }
+        public uint Count { get => throw null; init { } }
+        public uint Mask { get => throw null; init { } }
+    }
+
+    public abstract class GpuObjectBase
+    {
+        public string Label { get => throw null; set { } }
+    }
+
+    public class GpuObjectDescriptorBase
+    {
+        public string Label { get => throw null; init { } }
+    }
+
+    public readonly struct GpuOrigin2D : System.IEquatable<Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2D>
+    {
+        public object Value { get => throw null; }
+        public bool Equals(Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2D other) => throw null;
+        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2D FromDictionary(Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2DDict value) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2D FromSequence(uint[] value) => throw null;
+        public override int GetHashCode() => throw null;
+        public override string? ToString() => throw null;
+        public static bool operator ==(Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2D left, Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2D right) => throw null;
+        public static bool operator !=(Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2D left, Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2D right) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2D(Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2DDict value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin2D(uint[] value) => throw null;
+    }
+
+    public sealed class GpuOrigin2DDict
+    {
+        public uint X { get => throw null; init { } }
+        public uint Y { get => throw null; init { } }
+    }
+
+    public readonly struct GpuOrigin3D : System.IEquatable<Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3D>
+    {
+        public object Value { get => throw null; }
+        public bool Equals(Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3D other) => throw null;
+        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3D FromDictionary(Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3DDict value) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3D FromSequence(uint[] value) => throw null;
+        public override int GetHashCode() => throw null;
+        public override string? ToString() => throw null;
+        public static bool operator ==(Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3D left, Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3D right) => throw null;
+        public static bool operator !=(Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3D left, Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3D right) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3D(Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3DDict value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3D(uint[] value) => throw null;
+    }
+
+    public sealed class GpuOrigin3DDict
+    {
+        public uint X { get => throw null; init { } }
+        public uint Y { get => throw null; init { } }
+        public uint Z { get => throw null; init { } }
+    }
+
+    public sealed class GpuOutOfMemoryError : Meziantou.Framework.WebPlatform.WebGpu.GpuError
+    {
+        public GpuOutOfMemoryError(string message) { }
+    }
+
+    public abstract class GpuPipelineBase : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectBase
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayout GetBindGroupLayout(uint index) => throw null;
+    }
+
+    public class GpuPipelineDescriptorBase : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutOrAutoLayoutMode Layout { get => throw null; init { } }
+    }
+
+    public sealed class GpuPipelineError : Meziantou.Framework.WebPlatform.Dom.DomException
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineErrorReason Reason { get => throw null; }
+        public GpuPipelineError(string message, Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineErrorInit options) { }
+    }
+
+    public sealed class GpuPipelineErrorInit
+    {
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineErrorReason Reason { get => throw null; init { } }
+    }
+
+    public enum GpuPipelineErrorReason
+    {
+        Validation = 0,
+        Internal = 1,
+    }
+
+    public sealed class GpuPipelineLayout : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectBase
+    {
+    }
+
+    public sealed class GpuPipelineLayoutDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+        public required System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.WebGpu.GpuBindGroupLayout?> BindGroupLayouts { get => throw null; init { } }
+        public uint ImmediateSize { get => throw null; init { } }
+    }
+
+    public readonly struct GpuPipelineLayoutOrAutoLayoutMode : System.IEquatable<Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutOrAutoLayoutMode>
+    {
+        public object Value { get => throw null; }
+        public bool Equals(Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutOrAutoLayoutMode other) => throw null;
+        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutOrAutoLayoutMode FromAutoLayoutMode(Meziantou.Framework.WebPlatform.WebGpu.GpuAutoLayoutMode value) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutOrAutoLayoutMode FromPipelineLayout(Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayout value) => throw null;
+        public override int GetHashCode() => throw null;
+        public override string? ToString() => throw null;
+        public static bool operator ==(Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutOrAutoLayoutMode left, Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutOrAutoLayoutMode right) => throw null;
+        public static bool operator !=(Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutOrAutoLayoutMode left, Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutOrAutoLayoutMode right) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutOrAutoLayoutMode(Meziantou.Framework.WebPlatform.WebGpu.GpuAutoLayoutMode value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutOrAutoLayoutMode(Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayout value) => throw null;
+    }
+
+    public enum GpuPowerPreference
+    {
+        LowPower = 0,
+        HighPerformance = 1,
+    }
+
+    public sealed class GpuPrimitiveState
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuCullMode CullMode { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuFrontFace FrontFace { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuIndexFormat? StripIndexFormat { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveTopology Topology { get => throw null; init { } }
+        public bool UnclippedDepth { get => throw null; init { } }
+    }
+
+    public enum GpuPrimitiveTopology
+    {
+        PointList = 0,
+        LineList = 1,
+        LineStrip = 2,
+        TriangleList = 3,
+        TriangleStrip = 4,
+    }
+
+    public class GpuProgrammableStage
+    {
+        public System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string, double>> Constants { get => throw null; init { } }
+        public string? EntryPoint { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModule Module { get => throw null; init { } }
+    }
+
+    public sealed class GpuQuerySet : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectBase
+    {
+        public uint Count { get => throw null; }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuQueryType Type { get => throw null; }
+        public void Destroy() { }
+    }
+
+    public sealed class GpuQuerySetDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+        public required uint Count { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuQueryType Type { get => throw null; init { } }
+    }
+
+    public enum GpuQueryType
+    {
+        Occlusion = 0,
+        Timestamp = 1,
+    }
+
+    public sealed class GpuQueue : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectBase
+    {
+        public void CopyExternalImageToTexture(Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageSourceInfo source, Meziantou.Framework.WebPlatform.WebGpu.GpuCopyExternalImageDestInfo destination, Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3D copySize) { }
+        public System.Threading.Tasks.Task OnSubmittedWorkDone() => throw null;
+        public void Submit(System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.WebGpu.GpuCommandBuffer> commandBuffers) { }
+        public void WriteBuffer(Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer buffer, ulong bufferOffset, System.ReadOnlySpan<byte> data) { }
+        public void WriteBuffer(Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer buffer, ulong bufferOffset, object data, ulong dataOffset = 0UL, ulong? size = null) { }
+        public void WriteTexture(Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyTextureInfo destination, System.ReadOnlySpan<byte> data, Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyBufferLayout dataLayout, Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3D size) { }
+        public void WriteTexture(Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyTextureInfo destination, object data, Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyBufferLayout dataLayout, Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3D size) { }
+    }
+
+    public sealed class GpuQueueDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+    }
+
+    public abstract class GpuReadOnlyStringSet : System.Collections.Generic.IEnumerable<string>, System.Collections.Generic.IReadOnlyCollection<string>, System.Collections.IEnumerable
+    {
+        public int Count { get => throw null; }
+        public System.Collections.Generic.IEnumerator<string> GetEnumerator() => throw null;
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
+        public bool Has(string value) => throw null;
+    }
+
+    public sealed class GpuRenderBundle : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectBase
+    {
+    }
+
+    public sealed class GpuRenderBundleDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+    }
+
+    public sealed class GpuRenderBundleEncoder : Meziantou.Framework.WebPlatform.WebGpu.GpuRenderCommandsMixin
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuRenderBundle Finish(Meziantou.Framework.WebPlatform.WebGpu.GpuRenderBundleDescriptor? descriptor = null) => throw null;
+    }
+
+    public sealed class GpuRenderBundleEncoderDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassLayout
+    {
+        public bool DepthReadOnly { get => throw null; init { } }
+        public bool StencilReadOnly { get => throw null; init { } }
+    }
+
+    public abstract class GpuRenderCommandsMixin : Meziantou.Framework.WebPlatform.WebGpu.GpuBindingCommandsMixin
+    {
+        public void Draw(uint vertexCount, uint instanceCount = 1U, uint firstVertex = 0U, uint firstInstance = 0U) { }
+        public void DrawIndexed(uint indexCount, uint instanceCount = 1U, uint firstIndex = 0U, int baseVertex = 0, uint firstInstance = 0U) { }
+        public void DrawIndexedIndirect(Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer indirectBuffer, ulong indirectOffset) { }
+        public void DrawIndirect(Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer indirectBuffer, ulong indirectOffset) { }
+        public void SetIndexBuffer(Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer buffer, Meziantou.Framework.WebPlatform.WebGpu.GpuIndexFormat indexFormat, ulong offset = 0UL, ulong? size = null) { }
+        public void SetPipeline(Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPipeline pipeline) { }
+        public void SetVertexBuffer(uint slot, Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer? buffer, ulong offset = 0UL, ulong? size = null) { }
+    }
+
+    public sealed class GpuRenderPassColorAttachment
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuColor? ClearValue { get => throw null; init { } }
+        public uint? DepthSlice { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuLoadOp LoadOp { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTextureOrTextureView? ResolveTarget { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuStoreOp StoreOp { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuTextureOrTextureView View { get => throw null; init { } }
+    }
+
+    public sealed class GpuRenderPassDepthStencilAttachment
+    {
+        public float? DepthClearValue { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuLoadOp? DepthLoadOp { get => throw null; init { } }
+        public bool DepthReadOnly { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuStoreOp? DepthStoreOp { get => throw null; init { } }
+        public uint StencilClearValue { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuLoadOp? StencilLoadOp { get => throw null; init { } }
+        public bool StencilReadOnly { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuStoreOp? StencilStoreOp { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuTextureOrTextureView View { get => throw null; init { } }
+    }
+
+    public sealed class GpuRenderPassDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+        public required System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassColorAttachment?> ColorAttachments { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassDepthStencilAttachment? DepthStencilAttachment { get => throw null; init { } }
+        public ulong MaxDrawCount { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuQuerySet? OcclusionQuerySet { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuRenderPassTimestampWrites? TimestampWrites { get => throw null; init { } }
+    }
+
+    public sealed class GpuRenderPassEncoder : Meziantou.Framework.WebPlatform.WebGpu.GpuRenderCommandsMixin
+    {
+        public void BeginOcclusionQuery(uint queryIndex) { }
+        public void End() { }
+        public void EndOcclusionQuery() { }
+        public void ExecuteBundles(System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.WebGpu.GpuRenderBundle> bundles) { }
+        public void SetBlendConstant(Meziantou.Framework.WebPlatform.WebGpu.GpuColor color) { }
+        public void SetScissorRect(uint x, uint y, uint width, uint height) { }
+        public void SetStencilReference(uint reference) { }
+        public void SetViewport(float x, float y, float width, float height, float minDepth, float maxDepth) { }
+    }
+
+    public class GpuRenderPassLayout : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+        public required System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat?> ColorFormats { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat? DepthStencilFormat { get => throw null; init { } }
+        public uint SampleCount { get => throw null; init { } }
+    }
+
+    public sealed class GpuRenderPassTimestampWrites
+    {
+        public uint? BeginningOfPassWriteIndex { get => throw null; init { } }
+        public uint? EndOfPassWriteIndex { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuQuerySet QuerySet { get => throw null; init { } }
+    }
+
+    public sealed class GpuRenderPipeline : Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineBase
+    {
+    }
+
+    public sealed class GpuRenderPipelineDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineDescriptorBase
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuDepthStencilState? DepthStencil { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuFragmentState? Fragment { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuMultisampleState Multisample { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuPrimitiveState Primitive { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuVertexState Vertex { get => throw null; init { } }
+    }
+
+    public sealed class GpuRequestAdapterOptions
+    {
+        public string FeatureLevel { get => throw null; init { } }
+        public bool ForceFallbackAdapter { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuPowerPreference? PowerPreference { get => throw null; init { } }
+        public bool XrCompatible { get => throw null; init { } }
+    }
+
+    public sealed class GpuSampler : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectBase
+    {
+    }
+
+    public sealed class GpuSamplerBindingLayout
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuSamplerBindingType Type { get => throw null; init { } }
+    }
+
+    public enum GpuSamplerBindingType
+    {
+        Filtering = 0,
+        NonFiltering = 1,
+        Comparison = 2,
+    }
+
+    public sealed class GpuSamplerDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuAddressMode AddressModeU { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuAddressMode AddressModeV { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuAddressMode AddressModeW { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction? Compare { get => throw null; init { } }
+        public float LodMaxClamp { get => throw null; init { } }
+        public float LodMinClamp { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuFilterMode MagFilter { get => throw null; init { } }
+        public ushort MaxAnisotropy { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuFilterMode MinFilter { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuMipmapFilterMode MipmapFilter { get => throw null; init { } }
+    }
+
+    public sealed class GpuShaderModule : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectBase
+    {
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.WebGpu.GpuCompilationInfo> GetCompilationInfo() => throw null;
+    }
+
+    public sealed class GpuShaderModuleCompilationHint
+    {
+        public required string EntryPoint { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuPipelineLayoutOrAutoLayoutMode? Layout { get => throw null; init { } }
+    }
+
+    public sealed class GpuShaderModuleDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+        public required string Code { get => throw null; init { } }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.WebGpu.GpuShaderModuleCompilationHint> CompilationHints { get => throw null; init { } }
+    }
+
+    public static class GpuShaderStage
+    {
+        public const uint Compute = 4U;
+        public const uint Fragment = 2U;
+        public const uint Vertex = 1U;
+    }
+
+    public sealed class GpuStencilFaceState
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuCompareFunction Compare { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation DepthFailOp { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation FailOp { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuStencilOperation PassOp { get => throw null; init { } }
+    }
+
+    public enum GpuStencilOperation
+    {
+        Keep = 0,
+        Zero = 1,
+        Replace = 2,
+        Invert = 3,
+        IncrementClamp = 4,
+        DecrementClamp = 5,
+        IncrementWrap = 6,
+        DecrementWrap = 7,
+    }
+
+    public enum GpuStorageTextureAccess
+    {
+        WriteOnly = 0,
+        ReadOnly = 1,
+        ReadWrite = 2,
+    }
+
+    public sealed class GpuStorageTextureBindingLayout
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuStorageTextureAccess Access { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat Format { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension ViewDimension { get => throw null; init { } }
+    }
+
+    public enum GpuStoreOp
+    {
+        Store = 0,
+        Discard = 1,
+    }
+
+    public sealed class GpuSupportedFeatures : Meziantou.Framework.WebPlatform.WebGpu.GpuReadOnlyStringSet
+    {
+        public bool Has(Meziantou.Framework.WebPlatform.WebGpu.GpuFeatureName feature) => throw null;
+    }
+
+    public sealed class GpuSupportedLimits
+    {
+        public uint MaxBindGroups { get => throw null; }
+        public uint MaxBindGroupsPlusVertexBuffers { get => throw null; }
+        public uint MaxBindingsPerBindGroup { get => throw null; }
+        public ulong MaxBufferSize { get => throw null; }
+        public uint MaxColorAttachmentBytesPerSample { get => throw null; }
+        public uint MaxColorAttachments { get => throw null; }
+        public uint MaxComputeInvocationsPerWorkgroup { get => throw null; }
+        public uint MaxComputeWorkgroupSizeX { get => throw null; }
+        public uint MaxComputeWorkgroupSizeY { get => throw null; }
+        public uint MaxComputeWorkgroupSizeZ { get => throw null; }
+        public uint MaxComputeWorkgroupStorageSize { get => throw null; }
+        public uint MaxComputeWorkgroupsPerDimension { get => throw null; }
+        public uint MaxDynamicStorageBuffersPerPipelineLayout { get => throw null; }
+        public uint MaxDynamicUniformBuffersPerPipelineLayout { get => throw null; }
+        public uint MaxImmediateSize { get => throw null; }
+        public uint MaxInterStageShaderVariables { get => throw null; }
+        public uint MaxSampledTexturesPerShaderStage { get => throw null; }
+        public uint MaxSamplersPerShaderStage { get => throw null; }
+        public ulong MaxStorageBufferBindingSize { get => throw null; }
+        public uint MaxStorageBuffersInFragmentStage { get => throw null; }
+        public uint MaxStorageBuffersInVertexStage { get => throw null; }
+        public uint MaxStorageBuffersPerShaderStage { get => throw null; }
+        public uint MaxStorageTexturesInFragmentStage { get => throw null; }
+        public uint MaxStorageTexturesInVertexStage { get => throw null; }
+        public uint MaxStorageTexturesPerShaderStage { get => throw null; }
+        public uint MaxTextureArrayLayers { get => throw null; }
+        public uint MaxTextureDimension1D { get => throw null; }
+        public uint MaxTextureDimension2D { get => throw null; }
+        public uint MaxTextureDimension3D { get => throw null; }
+        public ulong MaxUniformBufferBindingSize { get => throw null; }
+        public uint MaxUniformBuffersPerShaderStage { get => throw null; }
+        public uint MaxVertexAttributes { get => throw null; }
+        public uint MaxVertexBufferArrayStride { get => throw null; }
+        public uint MaxVertexBuffers { get => throw null; }
+        public uint MinStorageBufferOffsetAlignment { get => throw null; }
+        public uint MinUniformBufferOffsetAlignment { get => throw null; }
+    }
+
+    public sealed class GpuTexelCopyBufferInfo : Meziantou.Framework.WebPlatform.WebGpu.GpuTexelCopyBufferLayout
+    {
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuBuffer Buffer { get => throw null; init { } }
+    }
+
+    public class GpuTexelCopyBufferLayout
+    {
+        public uint? BytesPerRow { get => throw null; init { } }
+        public ulong Offset { get => throw null; init { } }
+        public uint? RowsPerImage { get => throw null; init { } }
+    }
+
+    public class GpuTexelCopyTextureInfo
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTextureAspect Aspect { get => throw null; init { } }
+        public uint MipLevel { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuOrigin3D? Origin { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuTexture Texture { get => throw null; init { } }
+    }
+
+    public sealed class GpuTexture : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectBase
+    {
+        public uint DepthOrArrayLayers { get => throw null; }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTextureDimension Dimension { get => throw null; }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat Format { get => throw null; }
+        public uint Height { get => throw null; }
+        public uint MipLevelCount { get => throw null; }
+        public uint SampleCount { get => throw null; }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension? TextureBindingViewDimension { get => throw null; }
+        public uint Usage { get => throw null; }
+        public uint Width { get => throw null; }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTextureView CreateView(Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDescriptor? descriptor = null) => throw null;
+        public void Destroy() { }
+    }
+
+    public enum GpuTextureAspect
+    {
+        All = 0,
+        StencilOnly = 1,
+        DepthOnly = 2,
+    }
+
+    public sealed class GpuTextureBindingLayout
+    {
+        public bool Multisampled { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTextureSampleType SampleType { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension ViewDimension { get => throw null; init { } }
+    }
+
+    public sealed class GpuTextureDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTextureDimension Dimension { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat Format { get => throw null; init { } }
+        public uint MipLevelCount { get => throw null; init { } }
+        public uint SampleCount { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuExtent3D Size { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension? TextureBindingViewDimension { get => throw null; init { } }
+        public required uint Usage { get => throw null; init { } }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat> ViewFormats { get => throw null; init { } }
+    }
+
+    public enum GpuTextureDimension
+    {
+        OneD = 0,
+        TwoD = 1,
+        ThreeD = 2,
+    }
+
+    public enum GpuTextureFormat
+    {
+        R8unorm = 0,
+        R8snorm = 1,
+        R8uint = 2,
+        R8sint = 3,
+        R16unorm = 4,
+        R16snorm = 5,
+        R16uint = 6,
+        R16sint = 7,
+        R16float = 8,
+        Rg8unorm = 9,
+        Rg8snorm = 10,
+        Rg8uint = 11,
+        Rg8sint = 12,
+        R32uint = 13,
+        R32sint = 14,
+        R32float = 15,
+        Rg16unorm = 16,
+        Rg16snorm = 17,
+        Rg16uint = 18,
+        Rg16sint = 19,
+        Rg16float = 20,
+        Rgba8unorm = 21,
+        Rgba8unormSrgb = 22,
+        Rgba8snorm = 23,
+        Rgba8uint = 24,
+        Rgba8sint = 25,
+        Bgra8unorm = 26,
+        Bgra8unormSrgb = 27,
+        Rgb9e5ufloat = 28,
+        Rgb10a2uint = 29,
+        Rgb10a2unorm = 30,
+        Rg11b10ufloat = 31,
+        Rg32uint = 32,
+        Rg32sint = 33,
+        Rg32float = 34,
+        Rgba16unorm = 35,
+        Rgba16snorm = 36,
+        Rgba16uint = 37,
+        Rgba16sint = 38,
+        Rgba16float = 39,
+        Rgba32uint = 40,
+        Rgba32sint = 41,
+        Rgba32float = 42,
+        Stencil8 = 43,
+        Depth16unorm = 44,
+        Depth24plus = 45,
+        Depth24plusStencil8 = 46,
+        Depth32float = 47,
+        Depth32floatStencil8 = 48,
+        Bc1RgbaUnorm = 49,
+        Bc1RgbaUnormSrgb = 50,
+        Bc2RgbaUnorm = 51,
+        Bc2RgbaUnormSrgb = 52,
+        Bc3RgbaUnorm = 53,
+        Bc3RgbaUnormSrgb = 54,
+        Bc4RUnorm = 55,
+        Bc4RSnorm = 56,
+        Bc5RgUnorm = 57,
+        Bc5RgSnorm = 58,
+        Bc6hRgbUfloat = 59,
+        Bc6hRgbFloat = 60,
+        Bc7RgbaUnorm = 61,
+        Bc7RgbaUnormSrgb = 62,
+        Etc2Rgb8unorm = 63,
+        Etc2Rgb8unormSrgb = 64,
+        Etc2Rgb8a1unorm = 65,
+        Etc2Rgb8a1unormSrgb = 66,
+        Etc2Rgba8unorm = 67,
+        Etc2Rgba8unormSrgb = 68,
+        EacR11unorm = 69,
+        EacR11snorm = 70,
+        EacRg11unorm = 71,
+        EacRg11snorm = 72,
+        Astc4x4Unorm = 73,
+        Astc4x4UnormSrgb = 74,
+        Astc5x4Unorm = 75,
+        Astc5x4UnormSrgb = 76,
+        Astc5x5Unorm = 77,
+        Astc5x5UnormSrgb = 78,
+        Astc6x5Unorm = 79,
+        Astc6x5UnormSrgb = 80,
+        Astc6x6Unorm = 81,
+        Astc6x6UnormSrgb = 82,
+        Astc8x5Unorm = 83,
+        Astc8x5UnormSrgb = 84,
+        Astc8x6Unorm = 85,
+        Astc8x6UnormSrgb = 86,
+        Astc8x8Unorm = 87,
+        Astc8x8UnormSrgb = 88,
+        Astc10x5Unorm = 89,
+        Astc10x5UnormSrgb = 90,
+        Astc10x6Unorm = 91,
+        Astc10x6UnormSrgb = 92,
+        Astc10x8Unorm = 93,
+        Astc10x8UnormSrgb = 94,
+        Astc10x10Unorm = 95,
+        Astc10x10UnormSrgb = 96,
+        Astc12x10Unorm = 97,
+        Astc12x10UnormSrgb = 98,
+        Astc12x12Unorm = 99,
+        Astc12x12UnormSrgb = 100,
+    }
+
+    public readonly struct GpuTextureOrTextureView : System.IEquatable<Meziantou.Framework.WebPlatform.WebGpu.GpuTextureOrTextureView>
+    {
+        public object Value { get => throw null; }
+        public bool Equals(Meziantou.Framework.WebPlatform.WebGpu.GpuTextureOrTextureView other) => throw null;
+        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuTextureOrTextureView FromTexture(Meziantou.Framework.WebPlatform.WebGpu.GpuTexture value) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.GpuTextureOrTextureView FromTextureView(Meziantou.Framework.WebPlatform.WebGpu.GpuTextureView value) => throw null;
+        public override int GetHashCode() => throw null;
+        public override string? ToString() => throw null;
+        public static bool operator ==(Meziantou.Framework.WebPlatform.WebGpu.GpuTextureOrTextureView left, Meziantou.Framework.WebPlatform.WebGpu.GpuTextureOrTextureView right) => throw null;
+        public static bool operator !=(Meziantou.Framework.WebPlatform.WebGpu.GpuTextureOrTextureView left, Meziantou.Framework.WebPlatform.WebGpu.GpuTextureOrTextureView right) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuTextureOrTextureView(Meziantou.Framework.WebPlatform.WebGpu.GpuTexture value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.GpuTextureOrTextureView(Meziantou.Framework.WebPlatform.WebGpu.GpuTextureView value) => throw null;
+    }
+
+    public enum GpuTextureSampleType
+    {
+        Float = 0,
+        UnfilterableFloat = 1,
+        Depth = 2,
+        Sint = 3,
+        Uint = 4,
+    }
+
+    public static class GpuTextureUsage
+    {
+        public const uint CopyDst = 2U;
+        public const uint CopySrc = 1U;
+        public const uint RenderAttachment = 16U;
+        public const uint StorageBinding = 8U;
+        public const uint TextureBinding = 4U;
+        public const uint TransientAttachment = 32U;
+    }
+
+    public sealed class GpuTextureView : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectBase
+    {
+    }
+
+    public sealed class GpuTextureViewDescriptor : Meziantou.Framework.WebPlatform.WebGpu.GpuObjectDescriptorBase
+    {
+        public uint? ArrayLayerCount { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTextureAspect Aspect { get => throw null; init { } }
+        public uint BaseArrayLayer { get => throw null; init { } }
+        public uint BaseMipLevel { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTextureViewDimension? Dimension { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuTextureFormat? Format { get => throw null; init { } }
+        public uint? MipLevelCount { get => throw null; init { } }
+        public string Swizzle { get => throw null; init { } }
+        public uint Usage { get => throw null; init { } }
+    }
+
+    public enum GpuTextureViewDimension
+    {
+        OneD = 0,
+        TwoD = 1,
+        TwoDArray = 2,
+        Cube = 3,
+        CubeArray = 4,
+        ThreeD = 5,
+    }
+
+    public sealed class GpuUncapturedErrorEvent : Meziantou.Framework.WebPlatform.Dom.Event
+    {
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuError Error { get => throw null; }
+        public GpuUncapturedErrorEvent(string type, Meziantou.Framework.WebPlatform.WebGpu.GpuUncapturedErrorEventInit gpuUncapturedErrorEventInitDict) : base(default(string), default(Meziantou.Framework.WebPlatform.Dom.EventInit)) { }
+    }
+
+    public sealed class GpuUncapturedErrorEventInit : Meziantou.Framework.WebPlatform.Dom.EventInit
+    {
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuError Error { get => throw null; init { } }
+    }
+
+    public sealed class GpuValidationError : Meziantou.Framework.WebPlatform.WebGpu.GpuError
+    {
+        public GpuValidationError(string message) { }
+    }
+
+    public sealed class GpuVertexAttribute
+    {
+        public required Meziantou.Framework.WebPlatform.WebGpu.GpuVertexFormat Format { get => throw null; init { } }
+        public required ulong Offset { get => throw null; init { } }
+        public required uint ShaderLocation { get => throw null; init { } }
+    }
+
+    public sealed class GpuVertexBufferLayout
+    {
+        public required ulong ArrayStride { get => throw null; init { } }
+        public required System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.WebGpu.GpuVertexAttribute> Attributes { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebGpu.GpuVertexStepMode StepMode { get => throw null; init { } }
+    }
+
+    public enum GpuVertexFormat
+    {
+        Uint8 = 0,
+        Uint8x2 = 1,
+        Uint8x4 = 2,
+        Sint8 = 3,
+        Sint8x2 = 4,
+        Sint8x4 = 5,
+        Unorm8 = 6,
+        Unorm8x2 = 7,
+        Unorm8x4 = 8,
+        Snorm8 = 9,
+        Snorm8x2 = 10,
+        Snorm8x4 = 11,
+        Uint16 = 12,
+        Uint16x2 = 13,
+        Uint16x4 = 14,
+        Sint16 = 15,
+        Sint16x2 = 16,
+        Sint16x4 = 17,
+        Unorm16 = 18,
+        Unorm16x2 = 19,
+        Unorm16x4 = 20,
+        Snorm16 = 21,
+        Snorm16x2 = 22,
+        Snorm16x4 = 23,
+        Float16 = 24,
+        Float16x2 = 25,
+        Float16x4 = 26,
+        Float32 = 27,
+        Float32x2 = 28,
+        Float32x3 = 29,
+        Float32x4 = 30,
+        Uint32 = 31,
+        Uint32x2 = 32,
+        Uint32x3 = 33,
+        Uint32x4 = 34,
+        Sint32 = 35,
+        Sint32x2 = 36,
+        Sint32x3 = 37,
+        Sint32x4 = 38,
+        Unorm1010102 = 39,
+        Unorm8x4Bgra = 40,
+        Snorm1010102 = 41,
+    }
+
+    public sealed class GpuVertexState : Meziantou.Framework.WebPlatform.WebGpu.GpuProgrammableStage
+    {
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.WebGpu.GpuVertexBufferLayout?> Buffers { get => throw null; init { } }
+    }
+
+    public enum GpuVertexStepMode
+    {
+        Vertex = 0,
+        Instance = 1,
+    }
+
+    public readonly struct HtmlVideoElementOrVideoFrame : System.IEquatable<Meziantou.Framework.WebPlatform.WebGpu.HtmlVideoElementOrVideoFrame>
+    {
+        public object Value { get => throw null; }
+        public bool Equals(Meziantou.Framework.WebPlatform.WebGpu.HtmlVideoElementOrVideoFrame other) => throw null;
+        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.HtmlVideoElementOrVideoFrame FromVideoElement(Meziantou.Framework.WebPlatform.Dom.HtmlVideoElement value) => throw null;
+        public static Meziantou.Framework.WebPlatform.WebGpu.HtmlVideoElementOrVideoFrame FromVideoFrame(Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame value) => throw null;
+        public override int GetHashCode() => throw null;
+        public override string? ToString() => throw null;
+        public static bool operator ==(Meziantou.Framework.WebPlatform.WebGpu.HtmlVideoElementOrVideoFrame left, Meziantou.Framework.WebPlatform.WebGpu.HtmlVideoElementOrVideoFrame right) => throw null;
+        public static bool operator !=(Meziantou.Framework.WebPlatform.WebGpu.HtmlVideoElementOrVideoFrame left, Meziantou.Framework.WebPlatform.WebGpu.HtmlVideoElementOrVideoFrame right) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.HtmlVideoElementOrVideoFrame(Meziantou.Framework.WebPlatform.Dom.HtmlVideoElement value) => throw null;
+        public static implicit operator Meziantou.Framework.WebPlatform.WebGpu.HtmlVideoElementOrVideoFrame(Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame value) => throw null;
+    }
+
+    public sealed class SoftwareWebGpuBackend : Meziantou.Framework.WebPlatform.WebGpu.WebGpuBackend
+    {
+        public int MaxDegreeOfParallelism { get => throw null; init { } }
+        public long MemoryBudget { get => throw null; init { } }
+        public long ShaderStepBudget { get => throw null; init { } }
+    }
+
+    public abstract class WebGpuBackend
+    {
+        public static Meziantou.Framework.WebPlatform.WebGpu.WebGpuBackend Software { get => throw null; }
+    }
+
+    public sealed class WgslLanguageFeatures : Meziantou.Framework.WebPlatform.WebGpu.GpuReadOnlyStringSet
+    {
+    }
 }

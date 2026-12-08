@@ -227,7 +227,7 @@ internal static class WptReftestDiscovery
             if (!relativePath.StartsWith(prefix, StringComparison.Ordinal) || excludedDirectories.Any(d => relativePath.StartsWith(d + "/", StringComparison.Ordinal)))
                 continue;
 
-            if (WptTestDiscovery.IsSkipped(relativePath) || !File.Exists(Path.Combine(WptPaths.Wpt, relativePath.Replace('/', Path.DirectorySeparatorChar))))
+            if (WptTestDiscovery.IsSkipped(relativePath) || !File.Exists(WptPaths.GetFile(relativePath)))
                 continue;
 
             yield return new WptReftest(relativePath, url, WptReftestManifest.All[url].IsPrint);

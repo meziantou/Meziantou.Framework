@@ -4,11 +4,11 @@ using Meziantou.Framework.JavaScriptEngine;
 namespace Meziantou.Framework.WebPlatform.JavaScript;
 
 /// <summary>
-/// The classic scripts parsed by the <see cref="JavaScriptScriptEngine"/> instances that share the cache (see
-/// <see cref="JavaScriptScriptEngineOptions.ScriptCache"/>): a script whose source text, URL and position in its document
-/// are the ones of a cached script is not parsed again, and the functions compiled to .NET code by an engine run compiled
-/// in the others. The least recently used scripts are removed when the total length of the source texts exceeds the
-/// capacity.
+/// The classic scripts and the JavaScript module scripts parsed by the <see cref="JavaScriptScriptEngine"/> instances that
+/// share the cache (see <see cref="JavaScriptScriptEngineOptions.ScriptCache"/>): a script whose source text, URL and
+/// position in its document are the ones of a cached script is not parsed again, and the functions compiled to .NET code
+/// by an engine run compiled in the others. The least recently used scripts are removed when the total length of the
+/// source texts exceeds the capacity.
 /// </summary>
 /// <remarks>The cache is thread-safe: the engines of several threads can share it.</remarks>
 public sealed class JavaScriptScriptCache
@@ -82,7 +82,19 @@ public sealed class JavaScriptScriptCache
     /// <summary>Gets the cached script parsed from the source text at the position, and marks it as the most recently used.</summary>
     internal bool TryGet(string sourceText, string? url, int line, int column, int unboundNameFunctionStart, [NotNullWhen(true)] out JsPreparedScript? script)
     {
-        var key = new ScriptKey(sourceText, url, line, column, unboundNameFunctionStart);
+        script = TryGet(new ScriptKey(sourceText, url, line, column, unboundNameFunctionStart, IsModule: false)) as JsPreparedScript;
+        return script is not null;
+    }
+
+    /// <summary>Gets the cached module parsed from the source text at the position, and marks it as the most recently used.</summary>
+    internal bool TryGetModule(string sourceText, string? url, int line, int column, [NotNullWhen(true)] out JsPreparedModule? module)
+    {
+        module = TryGet(new ScriptKey(sourceText, url, line, column, UnboundNameFunctionStart: -1, IsModule: true)) as JsPreparedModule;
+        return module is not null;
+    }
+
+    private object? TryGet(ScriptKey key)
+    {
         lock (_lock)
         {
             if (_entries.TryGetValue(key, out var node))
@@ -93,13 +105,11 @@ public sealed class JavaScriptScriptCache
                     _lru.AddFirst(node);
                 }
 
-                script = node.Value.Script;
-                return true;
+                return node.Value.Script;
             }
         }
 
-        script = null;
-        return false;
+        return null;
     }
 
     /// <summary>
@@ -107,12 +117,21 @@ public sealed class JavaScriptScriptCache
     /// script), and removes the least recently used scripts that exceed the capacity.
     /// </summary>
     internal void Add(string sourceText, string? url, int line, int column, int unboundNameFunctionStart, JsPreparedScript script)
+        => Add(new ScriptKey(sourceText, url, line, column, unboundNameFunctionStart, IsModule: false), script);
+
+    /// <summary>
+    /// Adds a module parsed from the source text at the position, unless the cache has one (two threads parsed the same
+    /// module), and removes the least recently used scripts that exceed the capacity.
+    /// </summary>
+    internal void AddModule(string sourceText, string? url, int line, int column, JsPreparedModule module)
+        => Add(new ScriptKey(sourceText, url, line, column, UnboundNameFunctionStart: -1, IsModule: true), module);
+
+    private void Add(ScriptKey key, object script)
     {
-        var size = (long)sourceText.Length + (url?.Length ?? 0);
+        var size = (long)key.SourceText.Length + (key.Url?.Length ?? 0);
         if (size > Capacity)
             return;
 
-        var key = new ScriptKey(sourceText, url, line, column, unboundNameFunctionStart);
         lock (_lock)
         {
             if (_entries.ContainsKey(key))
@@ -129,10 +148,11 @@ public sealed class JavaScriptScriptCache
         }
     }
 
-    private sealed record Entry(ScriptKey Key, JsPreparedScript Script, long Size);
+    // The script is a JsPreparedScript or a JsPreparedModule
+    private sealed record Entry(ScriptKey Key, object Script, long Size);
 
     // The position is part of the key: the locations of the errors and the stack traces are the ones of the document
-    private readonly record struct ScriptKey(string SourceText, string? Url, int Line, int Column, int UnboundNameFunctionStart);
+    private readonly record struct ScriptKey(string SourceText, string? Url, int Line, int Column, int UnboundNameFunctionStart, bool IsModule);
 
     private sealed class ScriptKeyComparer : IEqualityComparer<ScriptKey>
     {
@@ -141,6 +161,7 @@ public sealed class JavaScriptScriptCache
         public bool Equals(ScriptKey x, ScriptKey y)
         {
             return x.Line == y.Line
+                && x.IsModule == y.IsModule
                 && x.Column == y.Column
                 && x.UnboundNameFunctionStart == y.UnboundNameFunctionStart
                 && string.Equals(x.Url, y.Url, StringComparison.Ordinal)
@@ -149,7 +170,7 @@ public sealed class JavaScriptScriptCache
 
         // The source texts (and the data: URLs) can be large: the hash reads their length and their first and last
         // characters, and Equals compares them
-        public int GetHashCode(ScriptKey obj) => HashCode.Combine(GetHashCode(obj.SourceText), GetHashCode(obj.Url), obj.Line, obj.Column, obj.UnboundNameFunctionStart);
+        public int GetHashCode(ScriptKey obj) => HashCode.Combine(GetHashCode(obj.SourceText), GetHashCode(obj.Url), obj.Line, obj.Column, obj.UnboundNameFunctionStart, obj.IsModule);
 
         private static int GetHashCode(string? value)
         {

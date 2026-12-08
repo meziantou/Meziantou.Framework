@@ -48,19 +48,19 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,595 | 30,391 | 78 | 94% |
+| [Stable](#stable-tests) | 28,594 | 30,392 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,822 | 3,153 | 173 | 61% |
 | [Reftests](#reftests) | 29,147 | 29,987 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,189 | 2,201 | 2 | 99.5% |
-| **All** | **61,753** | **65,732** | **323** | **94%** |
+| **All** | **61,752** | **65,733** | **323** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 119
-- **TEST BUG**: 1,165
-- **NOT IMPLEMENTED**: 2,506
+- **TEST BUG**: 1,167
+- **NOT IMPLEMENTED**: 2,507
 - **REQUIRES**: 160
   - `media`: 16
   - `user-input`: 144
@@ -264,7 +264,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`intersection-observer`](intersection-observer.md) | 161 | 164 | 0 | 98% |
 | [`intervention-reporting`](intervention-reporting.md) | 1 | 1 | 0 | 100% |
 | [`is-input-pending`](is-input-pending.md) | 10 | 10 | 0 | 100% |
-| [`jpegxl`](jpegxl.md) | 12 | 12 | 0 | 100% |
+| [`jpegxl`](jpegxl.md) | 11 | 12 | 0 | 92% |
 | [`js`](js.md) | 17 | 26 | 0 | 65% |
 | [`js-self-profiling`](js-self-profiling.md) | 0 | 28 | 0 | 0% |
 | [`keyboard-lock`](keyboard-lock.md) | 7 | 7 | 0 | 100% |
@@ -388,6 +388,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`WebCryptoAPI`](WebCryptoAPI.md) | 138 | 138 | 0 | 100% |
 | [`webdriver`](webdriver.md) | 0 | 1 | 0 | 0% |
 | [`webgl`](webgl.md) | 24 | 25 | 0 | 96% |
+| [`webgpu`](webgpu.md) | 0 | 1 | 0 | 0% |
 | [`webhid`](webhid.md) | 5 | 5 | 0 | 100% |
 | [`webidl`](webidl.md) | 44 | 46 | 0 | 96% |
 | [`webmcp`](webmcp.md) | 43 | 81 | 26 | 78% |
@@ -413,7 +414,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 329 | 332 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 13 | 0 | 92% |
-| **Total (341 sections)** | **28,595** | **30,391** | **78** | **94%** |
+| **Total (342 sections)** | **28,594** | **30,392** | **78** | **94%** |
 
 ## Tentative tests
 

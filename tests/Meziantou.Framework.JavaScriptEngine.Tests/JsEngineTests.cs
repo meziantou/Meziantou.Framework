@@ -567,6 +567,61 @@ public sealed class JsEngineTests
     }
 
     [Fact]
+    public void PreparedModuleCreatesModulesInSeveralEngines()
+    {
+        var prepared = JsPreparedModule.Parse("export let count = 0; export function increment() { count++; } export const tag = (s => s)`x`;", "counter.js", lineOffset: 9, columnOffset: 4);
+        Assert.Equal("counter.js", prepared.Url);
+        object? firstTag = null;
+        for (var i = 0; i < 2; i++)
+        {
+            using var engine = new JsEngine();
+            var realm = engine.CreateRealm();
+            var first = Evaluate(engine, realm.CreateModule(prepared));
+            var second = Evaluate(engine, realm.CreateModule(prepared, hostDefined: "second"));
+            using (engine.Enter())
+            {
+                // Each module record has its own bindings
+                first.GetProperty("increment").AsObject().Call(JsValue.Undefined, []);
+                Assert.Equal(1, first.GetProperty("count").AsNumber());
+                Assert.Equal(0, second.GetProperty("count").AsNumber());
+
+                // The template objects belong to the realm
+                var tag = first.GetProperty("tag").AsObject();
+                Assert.Same(tag, second.GetProperty("tag").AsObject());
+                Assert.NotSame(firstTag, tag);
+                firstTag = tag;
+            }
+        }
+
+        var thrower = JsPreparedModule.Parse("export const a = 1;\nthrow new Error('x');", "inline.html", lineOffset: 9, columnOffset: 4);
+        using var other = new JsEngine();
+        var module = other.CreateRealm().CreateModule(thrower);
+        module.LoadRequestedModules();
+        module.Link();
+        module.Evaluate();
+        Assert.Equal(new JsSourceLocation("inline.html", 11, 1), module.EvaluationErrorLocation);
+
+        Assert.Throws<JsSyntaxErrorException>(() => JsPreparedModule.Parse("export const = 1;", "invalid.js"));
+        Assert.False(JsPreparedModule.TryParse("import x from;", "invalid.js", 0, 0, out _, out var error));
+        Assert.Equal("invalid.js", error.Url);
+        Assert.True(JsPreparedModule.TryParse("export {};", "valid.js", 0, 0, out var valid, out _));
+        Assert.Equal("valid.js", valid.Url);
+
+        static JsObject Evaluate(JsEngine engine, JsSourceTextModule module)
+        {
+            module.LoadRequestedModules();
+            module.Link();
+            module.Evaluate();
+            engine.RunJobs();
+            Assert.False(module.HasEvaluationError);
+            using (engine.Enter())
+            {
+                return module.GetNamespace().AsObject();
+            }
+        }
+    }
+
+    [Fact]
     public void PreparedScriptWithUnboundFunctionName()
     {
         const string Prefix = "var onload = 'global'; ({ onload: ";
@@ -2879,6 +2934,39 @@ public sealed class JsEngineTests
         });
 
         Assert.Equal([55, 89, 144, 233], results);
+        #endregion
+    }
+
+    [Fact]
+    public void Documentation_PreparedModule()
+    {
+        #region JavaScriptEngine_PreparedModule
+        // Parse and compile a module once, create its module records in any realm of any engine, on any thread
+        var prepared = JsPreparedModule.Parse("export const square = n => n * n; export default square(input);", "square.js");
+
+        var results = new double[4];
+        Parallel.For(0, results.Length, i =>
+        {
+            using var engine = new JsEngine();
+            var realm = engine.CreateRealm();
+            using (engine.Enter())
+            {
+                realm.GlobalObject.SetProperty("input", i + 1);
+            }
+
+            // Each module record is evaluated in its realm, with its own bindings
+            var module = realm.CreateModule(prepared);
+            module.LoadRequestedModules();
+            module.Link();
+            module.Evaluate();
+            engine.RunJobs();
+            using (engine.Enter())
+            {
+                results[i] = module.GetNamespace().AsObject().GetProperty("default").AsNumber();
+            }
+        });
+
+        Assert.Equal([1, 4, 9, 16], results);
         #endregion
     }
 

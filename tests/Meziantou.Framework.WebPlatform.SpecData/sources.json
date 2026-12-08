@@ -723,5 +723,13 @@
       "stylesheet.json",
       "stylesheet_bytes.json"
     ]
+  },
+  "webgpu-cts": {
+    "kind": "github-test-suite",
+    "repo": "gpuweb/cts",
+    "ref": "gh-pages",
+    "paths": [
+      "out-wpt"
+    ]
   }
 }

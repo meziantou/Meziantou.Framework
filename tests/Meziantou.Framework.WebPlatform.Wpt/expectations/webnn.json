@@ -4308,6 +4308,7 @@
   "webnn/validation_tests/createContext.https.any.js?cpu": {
     "total": 10,
     "failures": {
+      "Create context with GPUDevice.": "FAIL",
       "Create context with default MLContextOptions.": "FAIL",
       "Create context with device type: cpu.": "FAIL",
       "Create context with power preference: default.": "FAIL",
@@ -4322,6 +4323,7 @@
   "webnn/validation_tests/createContext.https.any.js?gpu": {
     "total": 10,
     "failures": {
+      "Create context with GPUDevice.": "FAIL",
       "Create context with default MLContextOptions.": "FAIL",
       "Create context with device type: cpu.": "FAIL",
       "Create context with power preference: default.": "FAIL",
@@ -4336,6 +4338,7 @@
   "webnn/validation_tests/createContext.https.any.js?npu": {
     "total": 10,
     "failures": {
+      "Create context with GPUDevice.": "FAIL",
       "Create context with default MLContextOptions.": "FAIL",
       "Create context with device type: cpu.": "FAIL",
       "Create context with power preference: default.": "FAIL",

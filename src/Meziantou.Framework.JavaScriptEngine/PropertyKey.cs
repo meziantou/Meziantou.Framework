@@ -91,15 +91,13 @@ internal readonly struct PropertyKey : IEquatable<PropertyKey>
     /// <summary>Gets the key as a JavaScript value (a string or a symbol).</summary>
     public JsValue ToJsValue() => _value is JsSymbol symbol ? new JsValue(symbol) : JsValue.FromString(AsString());
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Equals(PropertyKey other)
     {
         if (_index != NotAnIndex || other._index != NotAnIndex)
             return _index == other._index;
 
-        if (_value is string a)
-            return other._value is string b && string.Equals(a, b, StringComparison.Ordinal);
-
-        return ReferenceEquals(_value, other._value);
+        return EqualsRaw(_value, other._value);
     }
 
     /// <summary>Compares the key with a key stored as its <see cref="RawValue"/> and its <see cref="RawIndex"/>.</summary>
@@ -109,10 +107,18 @@ internal readonly struct PropertyKey : IEquatable<PropertyKey>
         if (_index != NotAnIndex || index != NotAnIndex)
             return _index == index;
 
-        if (ReferenceEquals(_value, value))
+        return EqualsRaw(_value, value);
+    }
+
+    /// <summary>Compares the strings or the symbols of two keys that are not array indexes.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool EqualsRaw(object? value, object? other)
+    {
+        // The keys of the code and of the shapes are often the same instances; the lengths of different names often differ
+        if (ReferenceEquals(value, other))
             return true;
 
-        return _value is string a && value is string b && string.Equals(a, b, StringComparison.Ordinal);
+        return value is string a && other is string b && a.Length == b.Length && a.AsSpan().SequenceEqual(b);
     }
 
     public override bool Equals([NotNullWhen(true)] object? obj) => obj is PropertyKey other && Equals(other);

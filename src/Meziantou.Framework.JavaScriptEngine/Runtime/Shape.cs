@@ -28,13 +28,17 @@ internal sealed class Shape : PropertyMap
     // The keys are compared linearly up to this count, then with the index of the table
     private const int LinearSearchMaxCount = 8;
 
+    // The largest number of slots allocated at once for the first properties of an object (ExpectedSlotCount): the objects
+    // of a constructor or of an object literal (e.g. an options object) get their slots at once, without growing them
+    private const int MaxExpectedSlotCount = 8;
+
     /// <summary>The shape of the ordinary objects without named properties.</summary>
     public static readonly Shape EmptyOrdinary = new(ShapeKind.Ordinary);
 
     /// <summary>The shape of the arrays without named properties (other than length).</summary>
     public static readonly Shape EmptyArray = new(ShapeKind.Array);
 
-    /// <summary>The shape of the objects whose array indices are exotic (String objects, arguments objects, the host objects of <see cref="JsHostObject.HasOrdinaryNonIndexProperties"/>) without named properties.</summary>
+    /// <summary>The shape of the objects whose array indices are exotic (String objects, arguments objects, typed arrays, the host objects of <see cref="JsHostObject.HasOrdinaryNonIndexProperties"/>) without named properties.</summary>
     public static readonly Shape EmptyIndexedExotic = new(ShapeKind.IndexedExotic);
 
     // The keys and attributes of the properties in insertion order. A child shape shares the table of its parent when it is
@@ -152,9 +156,9 @@ internal sealed class Shape : PropertyMap
         }
 
         // The objects that reach a shape usually get as many properties as the objects that reached it before. Only the
-        // first counts matter (GetSlotsLength allocates at most 4 slots at once): the walk stops early, it would be
-        // quadratic in the number of properties of an object.
-        var expected = Math.Min(child.Count, 4);
+        // first counts matter (GetSlotsLength allocates at most MaxExpectedSlotCount slots at once): the walk stops early,
+        // it would be quadratic in the number of properties of an object.
+        var expected = Math.Min(child.Count, MaxExpectedSlotCount);
         for (var shape = this; shape is not null && shape.ExpectedSlotCount < expected; shape = shape.Parent)
         {
             shape.ExpectedSlotCount = expected;
@@ -165,19 +169,19 @@ internal sealed class Shape : PropertyMap
 
     /// <summary>
     /// Gets the number of slots to allocate for an object that reaches the shape: the largest number of properties of the
-    /// shapes that descend from it, at most 4 (the objects of a constructor or of an object literal get their slots at once).
+    /// shapes that descend from it, at most 8 (the objects of a constructor or of an object literal get their slots at once).
     /// </summary>
     public int ExpectedSlotCount { get; private set; }
 
     /// <summary>
     /// Gets the length of the slots of an object that gets this shape and has <paramref name="currentLength"/> slots: the
-    /// expected count for the first slots (at most 4: some objects that reach the shape may get many more properties),
+    /// expected count for the first slots (at most 8: some objects that reach the shape may get many more properties),
     /// then twice the length.
     /// </summary>
     public int GetSlotsLength(int currentLength)
     {
         if (currentLength == 0)
-            return Math.Max(Count, Math.Clamp(ExpectedSlotCount, 1, 4));
+            return Math.Max(Count, Math.Clamp(ExpectedSlotCount, 1, MaxExpectedSlotCount));
 
         return Math.Max(Count, currentLength * 2);
     }

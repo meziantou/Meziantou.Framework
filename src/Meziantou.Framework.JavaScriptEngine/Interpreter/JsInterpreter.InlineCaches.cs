@@ -71,6 +71,8 @@ internal static partial class JsInterpreter
                                 return obj.GetValueForCache(entry.Position, inTable: true);
                             case PropertyCacheKind.Prototype when ReferenceEquals(obj.PrototypeSlot, entry.Prototype):
                                 return entry.Holder!.GetValueForCache(entry.Position, entry.InTable);
+                            case PropertyCacheKind.Absent when ReferenceEquals(obj.PrototypeSlot, entry.Prototype):
+                                return JsValue.Undefined;
                             case PropertyCacheKind.Accessor when entry.Prototype is null || ReferenceEquals(obj.PrototypeSlot, entry.Prototype):
                                 return CallGetter((entry.Holder ?? obj).GetValueForCache(entry.Position, entry.InTable), target);
                         }
@@ -107,6 +109,9 @@ internal static partial class JsInterpreter
                     return true;
                 case PropertyCacheKind.Prototype when entry.Epoch == epoch && ReferenceEquals(obj.PrototypeSlot, entry.Prototype):
                     value = entry.Holder!.GetValueForCache(entry.Position, entry.InTable);
+                    return true;
+                case PropertyCacheKind.Absent when entry.Epoch == epoch && ReferenceEquals(obj.PrototypeSlot, entry.Prototype):
+                    value = JsValue.Undefined;
                     return true;
                 case PropertyCacheKind.Accessor when entry.Epoch == epoch && (entry.Prototype is null || ReferenceEquals(obj.PrototypeSlot, entry.Prototype)):
                     value = CallGetter((entry.Holder ?? obj).GetValueForCache(entry.Position, entry.InTable), target);
@@ -249,6 +254,84 @@ internal static partial class JsInterpreter
         return obj.Get(key, target);
     }
 
+    /// <summary>
+    /// GetValue of an element access (<c>obj[key]</c>) with an inline cache for the string keys: the entries of the site
+    /// are found by the instance of the key string and the map of the receiver (no conversion to a property key, nor
+    /// comparison of strings).
+    /// </summary>
+    private static JsValue GetElement(Frame frame, int cache, JsValue target, JsValue keyValue)
+    {
+        if (keyValue.Cell is JsString keyString && target.Cell is JsObject obj)
+        {
+            var entry = frame.Caches[cache];
+            if (entry is not null && ReferenceEquals(entry.ElementKey, keyString) && TryGetFromCache(entry, obj, target, frame.Realm.Engine.InlineCacheEpoch, out var value))
+                return value;
+
+            return GetElementMiss(frame, cache, obj, target, keyString);
+        }
+
+        return GetElement(frame.Realm, target, keyValue);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static JsValue GetElementMiss(Frame frame, int cache, JsObject obj, JsValue target, JsString keyString)
+    {
+        var key = new PropertyKey(keyString.ToString());
+        var head = frame.Caches[cache];
+        if (head is { Kind: PropertyCacheKind.Megamorphic } || key.IsArrayIndex)
+            return obj.Get(key, target);
+
+        // The other entries of a polymorphic site (the first one was checked)
+        var epoch = frame.Realm.Engine.InlineCacheEpoch;
+        for (var current = head?.Next; current is not null; current = current.Next)
+        {
+            if (ReferenceEquals(current.ElementKey, keyString) && TryGetFromCache(current, obj, target, epoch, out var value))
+                return value;
+        }
+
+        if (CreateGetEntry(obj, key, epoch) is { } entry)
+        {
+            entry.ElementKey = keyString;
+            StoreElementCacheEntry(frame, cache, entry, key);
+        }
+
+        return obj.Get(key, target);
+    }
+
+    /// <summary>
+    /// Stores the entry of an element access after a miss, before the previous entries that are still valid (an entry
+    /// applies to a key and a map: a site that reads several keys of the same objects has an entry per key). The site is
+    /// not cached anymore when it misses too often (e.g. the keys are new strings).
+    /// </summary>
+    private static void StoreElementCacheEntry(Frame frame, int cache, PropertyCacheEntry entry, in PropertyKey key)
+    {
+        var caches = frame.Caches;
+        var previous = caches[cache];
+        var misses = previous is not null ? previous.Misses + 1 : 0;
+        if (misses > MaxCacheMisses)
+        {
+            caches[cache] = PropertyCacheEntry.CreateMegamorphic(key);
+            return;
+        }
+
+        var count = 1;
+        var last = entry;
+        var epoch = frame.Realm.Engine.InlineCacheEpoch;
+        for (var current = previous; current is not null && count < InlineCache.MaxPolymorphicEntries; current = current.Next)
+        {
+            if (current.IsStale(epoch) || (ReferenceEquals(current.ElementKey, entry.ElementKey) && current.IsReplacedBy(entry)))
+                continue;
+
+            var copy = current.CloneWithoutNext();
+            last.Next = copy;
+            last = copy;
+            count++;
+        }
+
+        entry.Misses = misses;
+        caches[cache] = entry;
+    }
+
     /// <summary>A Get of a megamorphic site: the entries are in the cache of the engine.</summary>
     private static JsValue GetPropertyMegamorphic(JsEngine engine, PropertyCacheEntry site, JsObject obj, in PropertyKey key, JsValue target)
     {
@@ -322,7 +405,9 @@ internal static partial class JsInterpreter
             }
         }
 
-        return null;
+        // The property is not in the receiver nor in its prototypes (e.g. an optional member of an options object)
+        MarkPrototypes(obj, map, last: null);
+        return new PropertyCacheEntry { Map = map, Kind = PropertyCacheKind.Absent, Prototype = prototype, Epoch = epoch };
     }
 
     /// <summary>Marks the objects an entry depends on: the prototypes of the receiver up to the holder (included), and the receiver when it is in dictionary mode.</summary>

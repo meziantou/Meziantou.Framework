@@ -1,4 +1,6 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.JavaScriptEngine.Compiler;
 
 namespace Meziantou.Framework.JavaScriptEngine.Interpreter;
@@ -469,67 +471,180 @@ internal static partial class JsInterpreter
         JsValue.Store(ref target, value);
     }
 
+    /// <summary>object key -> value: the compiled code stores the result (in the buffer, where it needs no write barrier).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void JitGetElement(Frame frame, ref JsValue target, JsValue key) => JsValue.Store(ref target, GetElement(frame.Realm, target, key));
+    internal static JsValue JitGetElement(Frame frame, JsValue target, JsValue key, int cache) => GetElement(frame, cache, target, key);
 
+    /// <summary>object key value -> value: the compiled code stores the result.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void JitSetElement(Frame frame, ref JsValue target, JsValue key, JsValue value)
+    internal static JsValue JitSetElement(Frame frame, JsValue target, JsValue key, JsValue value)
     {
         SetElement(frame, target, key, value);
-        JsValue.Store(ref target, value);
+        return value;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void JitDefineField(Frame frame, JsValue target, JsValue value, int name, int cache) => DefineField(frame, name, cache, target, value);
+
+    /// <summary>a -> ToPropertyKey(a): the compiled code stores the result.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static JsValue JitToPropertyKey(JsValue value) => value.IsString || value.IsSymbol || value.IsNumber ? value : JsOperations.ToPropertyKey(value).ToJsValue();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void JitRequireObjectCoercible(JsValue value)
+    {
+        if (value.IsNullOrUndefined)
+        {
+            ThrowHelper.ThrowTypeError($"Cannot destructure '{value}' as it is {value}.");
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void JitRequireObjectCoercibleBase(JsValue value)
+    {
+        if (value.IsNullOrUndefined)
+        {
+            ThrowHelper.ThrowTypeError($"Cannot read properties of {value}");
+        }
+    }
+
+    // ---- Iteration -----------------------------------------------------------------------------------------------------
+
+    /// <summary>iterable -> iteratorRecord: the compiled code stores the result.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static JsValue JitGetIterator(JsValue iterable) => new(IteratorOperations.GetIterator(iterable));
+
+    /// <summary>iteratorRecord -> value; false when the iterator is done (the compiled code pops the record and jumps).</summary>
+    internal static bool JitIteratorNext(Frame frame, ref JsValue slot, int sp)
+    {
+        var record = (IteratorRecord)slot.Cell!;
+        frame.Sp = sp;
+        if (!IteratorOperations.IteratorStepValue(record, out var value))
+            return false;
+
+        slot = value;
+        return true;
+    }
 
     // ---- Calls ---------------------------------------------------------------------------------------------------------
 
     /// <summary>
     /// (argc) function thisValue arg1..N -> result, for a call that does not push a frame; false when the interpreter does
     /// the call (a closure whose frame it pushes, or a value that is not callable: the interpreter throws the TypeError).
+    /// The slots follow <paramref name="function"/> (in the frame, or in the buffer of the compiled code), and
+    /// <paramref name="functionIndex"/> is the index of the function in the values of the frame.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool JitCall(Frame frame, JsValue[] values, int functionIndex, int argumentCount)
+    internal static bool JitCall(Frame frame, ref JsValue function, int argumentCount, int functionIndex)
     {
-        var function = values[functionIndex];
-        if (function.Cell is JsClosure closure ? CanRunInline(closure) : !function.IsCallable)
+        var callee = function;
+        if (callee.Cell is JsClosure closure ? CanRunInline(closure) : !callee.IsCallable)
             return false;
 
         frame.Sp = functionIndex;
-        values[functionIndex] = CallValue(frame, function, values[functionIndex + 1], values.AsSpan(functionIndex + 2, argumentCount));
+        var arguments = unsafe(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref function, 2), argumentCount));
+        function = CallValue(frame, callee, unsafe(Unsafe.Add(ref function, 1)), arguments);
         return true;
     }
 
     /// <summary>function thisValue argumentList -> result, for a call that does not push a frame; false when the interpreter does the call.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool JitCallSpread(Frame frame, JsValue[] values, int functionIndex)
+    internal static bool JitCallSpread(Frame frame, ref JsValue function, int functionIndex)
     {
-        var function = values[functionIndex];
-        if (function.Cell is JsClosure closure && CanRunInline(closure))
+        var callee = function;
+        if (callee.Cell is JsClosure closure && CanRunInline(closure))
             return false;
 
-        var arguments = GetSpreadArguments(values[functionIndex + 2]).Values;
+        var arguments = GetSpreadArguments(unsafe(Unsafe.Add(ref function, 2))).Values;
         frame.Sp = functionIndex;
-        values[functionIndex] = CallValue(frame, function, values[functionIndex + 1], arguments);
+        function = CallValue(frame, callee, unsafe(Unsafe.Add(ref function, 1)), arguments);
         return true;
     }
 
     /// <summary>(argc) constructor arg1..N -> object (or constructor argumentList -> object), for a construct that does not push a frame; false when the interpreter does it.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool JitNew(Frame frame, JsValue[] values, int constructorIndex, int argumentCount, int spread)
+    internal static bool JitNew(Frame frame, ref JsValue constructorSlot, int argumentCount, int spread, int constructorIndex)
     {
-        if (values[constructorIndex].Cell is JsClosure closure && CanConstructInline(closure))
+        if (constructorSlot.Cell is JsClosure closure && CanConstructInline(closure))
             return false;
 
         frame.Sp = constructorIndex;
-        var arguments = spread != 0 ? GetSpreadArguments(values[constructorIndex + 1]).Values : values.AsSpan(constructorIndex + 1, argumentCount);
-        var constructor = GetConstructor(frame, values[constructorIndex]);
-        values[constructorIndex] = constructor.Construct(arguments, constructor);
+        var arguments = spread != 0
+            ? GetSpreadArguments(unsafe(Unsafe.Add(ref constructorSlot, 1))).Values
+            : unsafe(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref constructorSlot, 1), argumentCount));
+        var constructor = GetConstructor(frame, constructorSlot);
+        constructorSlot = constructor.Construct(arguments, constructor);
         return true;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void JitCreateClosure(Frame frame, ref JsValue destination, int template) => destination = CreateClosure(frame, (FunctionTemplate)frame.Code.Objects[template]);
+
+    // ---- The buffer of the compiled code -------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Copies the registers of the frame to the buffer of the compiled code. The buffer is on the .NET stack: the copy does
+    /// not mark the cards of the GC.
+    /// </summary>
+    internal static void JitLoadRegisters(JsValue[] values, ref JsValue buffer, int registerCount)
+    {
+        values.AsSpan(0, registerCount).CopyTo(unsafe(MemoryMarshal.CreateSpan(ref buffer, registerCount)));
+    }
+
+    /// <summary>Copies the <paramref name="depth"/> slots of the operand stack of the frame to the buffer of the compiled code (after the registers).</summary>
+    internal static void JitLoadStack(JsValue[] values, ref JsValue buffer, int registerCount, int stackBase, int depth)
+    {
+        values.AsSpan(stackBase, depth).CopyTo(unsafe(MemoryMarshal.CreateSpan(ref Unsafe.Add(ref buffer, registerCount), depth)));
+    }
+
+    /// <summary>
+    /// Copies registers and slots of the operand stack (below <paramref name="depth"/>) of the buffer of the compiled code
+    /// to the frame, before the interpreter runs an instruction of the frame. <paramref name="registers"/> and
+    /// <paramref name="stack"/> have a bit per register or slot the compiled code may have written since the frame was
+    /// copied to the buffer (all of them when it is <see cref="ulong.MaxValue"/>). A slot that holds the same cell is not
+    /// written again (<see cref="JsValue.Store"/>): the write barrier of the GC runs only for the values that changed.
+    /// </summary>
+    internal static void JitSpillFrame(JsValue[] values, ref JsValue buffer, ulong registers, ulong stack, int registerCount, int stackBase, int depth)
+    {
+        Spill(values.AsSpan(0, registerCount), ref buffer, registers);
+        Spill(values.AsSpan(stackBase, depth), ref unsafe(Unsafe.Add(ref buffer, registerCount)), stack);
+
+        static void Spill(Span<JsValue> destination, ref JsValue source, ulong mask)
+        {
+            if (mask == ulong.MaxValue)
+            {
+                for (var i = 0; i < destination.Length; i++)
+                {
+                    JsValue.Store(ref destination[i], unsafe(Unsafe.Add(ref source, i)));
+                }
+
+                return;
+            }
+
+            while (mask != 0)
+            {
+                var index = BitOperations.TrailingZeroCount(mask);
+                mask &= mask - 1;
+                JsValue.Store(ref destination[index], unsafe(Unsafe.Add(ref source, index)));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The exception filter of the compiled code: copies the registers and the whole operand stack to the frame, and does
+    /// not catch the exception. A filter runs before the filter of <see cref="Run"/> that finds the handler of the
+    /// exception (the first pass of the .NET exception dispatch), which reads the frame. The slots above the stack
+    /// pointer are garbage for the interpreter. <paramref name="synced"/> tells what the frame holds while an instruction
+    /// of the interpreter runs (1: the stack, 2: the registers), which the instruction may have changed: they are not
+    /// copied.
+    /// </summary>
+    internal static bool JitSpillFrameOnException(JsValue[] values, ref JsValue buffer, int registerCount, int stackBase, int maxStack, int synced)
+    {
+        var registers = (synced & 2) == 0 ? ulong.MaxValue : 0;
+        var stack = (synced & 1) == 0 ? ulong.MaxValue : 0;
+        JitSpillFrame(values, ref buffer, registers, stack, registerCount, stackBase, maxStack);
+        return false;
+    }
 
     /// <summary>An instruction of <see cref="ExecuteCold"/>: frame.Pc is the position of the instruction; returns the new stack pointer and sets the position of the next instruction.</summary>
     internal static int JitExecuteCold(Frame frame, int op, int sp) => ExecuteCold(frame, (OpCode)op, sp);

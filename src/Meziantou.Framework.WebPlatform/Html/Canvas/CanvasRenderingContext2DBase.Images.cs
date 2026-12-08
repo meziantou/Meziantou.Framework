@@ -312,9 +312,9 @@ public abstract partial class CanvasRenderingContext2DBase
                 return pixels.GetPaintImage(backend) is { } image ? new UsableImage(image, pixels.Width, pixels.Height, pixels.IsOriginClean) : null;
             }
 
-            case WebGLRenderingContextBase webgl:
+            case ICanvasPixelContext pixelContext:
             {
-                var pixels = webgl.GetBitmap();
+                var pixels = pixelContext.GetBitmap();
                 return pixels.GetPaintImage(backend) is { } image ? new UsableImage(image, pixels.Width, pixels.Height, pixels.IsOriginClean) : null;
             }
 

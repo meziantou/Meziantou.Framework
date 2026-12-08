@@ -13,7 +13,7 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// </summary>
 /// <seealso href="https://registry.khronos.org/webgl/specs/latest/1.0/#5.14"/>
 [IdlInterface("WebGLRenderingContextBase", WebGLSpecs.WebGL1 + "#5.14")]
-public abstract partial class WebGLRenderingContextBase
+public abstract partial class WebGLRenderingContextBase : ICanvasPixelContext
 {
     private readonly ICanvasHost _host;
     private readonly List<uint> _errors = [];
@@ -441,4 +441,14 @@ public abstract partial class WebGLRenderingContextBase
     /// to be cleared before the next call when the drawing buffer is not preserved.
     /// </summary>
     internal BitmapPixels Present() => DrawingBuffer.Present(Attributes.PremultipliedAlpha);
+
+    bool ICanvasPixelContext.IsOpaque => !Attributes.Alpha;
+
+    CanvasToneMappingMode ICanvasPixelContext.ToneMapping => ToneMapping;
+
+    BitmapPixels ICanvasPixelContext.GetBitmap() => GetBitmap();
+
+    BitmapPixels ICanvasPixelContext.Present() => Present();
+
+    void ICanvasPixelContext.OnCanvasResized() => OnCanvasResized();
 }

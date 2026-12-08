@@ -40,6 +40,7 @@ internal static class Binding_WorkerNavigator<TAdapter, TValue> where TAdapter :
     private static TValue Get_storage(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerNavigator>(t, Binding); return r.WrapFor(o, t, o.Storage); }
     private static TValue Get_userAgentData(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerNavigator>(t, Binding); return r.WrapFor(o, t, o.UserAgentData); }
     private static TValue Get_locks(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerNavigator>(t, Binding); return r.WrapFor(o, t, o.Locks); }
+    private static TValue Get_gpu(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerNavigator>(t, Binding); return r.WrapFor(o, t, o.Gpu); }
     private static TValue Op_setAppBadge(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerNavigator>(t, Binding);
@@ -75,6 +76,7 @@ internal static class Binding_WorkerNavigator<TAdapter, TValue> where TAdapter :
         if (r.IsSecureContext) r.DefineAttribute(instanceTarget, "storage", Get_storage, null);
         if (r.IsSecureContext) r.DefineAttribute(instanceTarget, "userAgentData", Get_userAgentData, null);
         if (r.IsSecureContext) r.DefineAttribute(instanceTarget, "locks", Get_locks, null);
+        if (r.IsSecureContext) r.DefineAttribute(instanceTarget, "gpu", Get_gpu, null);
         if (r.IsSecureContext) r.DefineOperation(instanceTarget, "setAppBadge", 0, Op_setAppBadge, returnsPromise: true);
         if (r.IsSecureContext) r.DefineOperation(instanceTarget, "clearAppBadge", 0, Op_clearAppBadge, returnsPromise: true);
     }

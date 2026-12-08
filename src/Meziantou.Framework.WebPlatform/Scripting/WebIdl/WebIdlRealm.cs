@@ -1820,6 +1820,21 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         if (Agent.NestedWrapperRealm is { } nestedRealm && !ReferenceEquals(nestedRealm, this))
             return nestedRealm.FromBufferSource(source);
 
+        // A buffer whose data block is the array of the source, detached by .NET code (e.g. the mapped range of a GPUBuffer)
+        if (source.HostDetachKey is { } detachKey)
+        {
+            if (source.IsDetachedByHost)
+                return FromBuffer(JsBufferKind.ArrayBuffer, Memory<byte>.Empty);
+
+            if (source.HostArray is { } array
+                && Adapter.RunInRealm(EngineRealm, () => Adapter.CreateArrayBufferWithData(array, detachKey)) is { } shared)
+            {
+                source.Bind(shared, source.Bytes);
+                source.HostDetach = () => Adapter.DetachArrayBuffer(shared);
+                return shared;
+            }
+        }
+
         // A view of the buffer of another source (whose object is created first)
         var created = source.ViewOf is { } viewed
             ? Adapter.RunInRealm(EngineRealm, () => Adapter.CreateArrayBufferView(source.Kind, Adapter.Get(FromBufferSource(viewed), Adapter.FromString("buffer")), source.ViewOffset, source.Bytes.Length))
@@ -1829,6 +1844,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             source.Bind(created, bytes);
             var length = bytes.Length;
             source.DetachedProbe = () => !Adapter.TryGetBufferSource(created, out _, out _, out var current) || current.Length != length;
+            if (source.HostDetachKey is not null)
+            {
+                source.HostDetach = () => Adapter.DetachArrayBuffer(created);
+            }
         }
 
         return created;

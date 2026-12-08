@@ -843,11 +843,15 @@ internal sealed partial class ServiceWorkerRegistry
         }
 
         Persist(registration);
-        FinishJob(job);
 
-        // The tasks queued by Update Worker State run before Try Activate
+        // The tasks queued by Update Worker State run before Try Activate. The specification finishes the job before that
+        // wait; as in Chromium, the job finishes once Try Activate has run, so that the next job of the queue (e.g. the
+        // update() that a page calls after register()) settles after the waiting worker became the active worker. The
+        // Activate algorithm sets the active worker before its first wait, so the job does not wait for the activate event.
         await stateTasks.ConfigureAwait(false);
-        await TryActivateAsync(registration).ConfigureAwait(false);
+        var activation = TryActivateAsync(registration);
+        FinishJob(job);
+        await activation.ConfigureAwait(false);
     }
 
     /// <summary>https://w3c.github.io/ServiceWorker/#try-activate-algorithm</summary>

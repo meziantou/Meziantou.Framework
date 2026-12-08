@@ -154,6 +154,52 @@ using (engine.Enter())
 
 A module without imports needs no loader: parse it and run the same steps.
 
+## Reuse a compiled module
+
+[JsPreparedModule.Parse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedModule.Parse) parses and compiles a module once, like
+[JsPreparedScript](02-Scripts.md#reuse-a-compiled-script) does for a script. The result is immutable:
+[CreateModule](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.CreateModule) creates a module from it in any realm of any engine, on any thread. Use it for the
+modules that many realms load, such as the modules of a library or of a test harness:
+
+<!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineTests.cs;region=JavaScriptEngine_PreparedModule;format=md-fenced-code-block;dedent=true -->
+```csharp
+// Parse and compile a module once, create its module records in any realm of any engine, on any thread
+var prepared = JsPreparedModule.Parse("export const square = n => n * n; export default square(input);", "square.js");
+
+var results = new double[4];
+Parallel.For(0, results.Length, i =>
+{
+    using var engine = new JsEngine();
+    var realm = engine.CreateRealm();
+    using (engine.Enter())
+    {
+        realm.GlobalObject.SetProperty("input", i + 1);
+    }
+
+    // Each module record is evaluated in its realm, with its own bindings
+    var module = realm.CreateModule(prepared);
+    module.LoadRequestedModules();
+    module.Link();
+    module.Evaluate();
+    engine.RunJobs();
+    using (engine.Enter())
+    {
+        results[i] = module.GetNamespace().AsObject().GetProperty("default").AsNumber();
+    }
+});
+
+Assert.Equal([1, 4, 9, 16], results);
+```
+<!-- endref -->
+
+- Each module created by [CreateModule](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.CreateModule) is a new module record: it is loaded, linked and evaluated like a module
+  created by `realm.ParseModule`, and has its own bindings, even in the same realm. A module loader returns the same
+  module object for the same specifier: keep the modules it created.
+- The functions of the module are compiled once for all the engines, and the functions that an engine compiled to
+  .NET code run compiled in the others.
+- [JsPreparedModule.TryParse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedModule.TryParse) reports a syntax error without throwing; `Parse` throws a
+  [JsSyntaxErrorException](cref:Meziantou.Framework.JavaScriptEngine.JsSyntaxErrorException).
+
 ## Handle the errors of a module
 
 The errors of the loading and of the evaluation reject the promises:

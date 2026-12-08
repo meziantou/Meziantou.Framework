@@ -231,7 +231,8 @@ internal sealed partial class WebIdlBindingsGenerator
             else if (type.Union && type.Subtypes.Exists(t => t.Name == "undefined") && (!attribute.Property.PropertyType.IsValueType || Nullable.GetUnderlyingType(attribute.Property.PropertyType) is not null))
             {
                 // A null .NET value is undefined when the type includes undefined, e.g. Window.event: (Event or undefined)
-                getterExpression = $"{propertyExpression} is {{ }} value ? {EmitToJs(attribute.Property.PropertyType, type, "value")} : r.Adapter.Undefined";
+                var valueType = Nullable.GetUnderlyingType(attribute.Property.PropertyType) ?? attribute.Property.PropertyType;
+                getterExpression = $"{propertyExpression} is {{ }} value ? {EmitToJs(valueType, type, "value")} : r.Adapter.Undefined";
             }
             else
             {

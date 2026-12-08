@@ -15,8 +15,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </para>
 /// <para>
 /// The specification decodes an illegal block (23.23), an HDR endpoint or an HDR void extent in an LDR operation mode to
-/// the error color; the decoder rejects them instead, as malformed data (<see cref="InvalidImageContentException"/>): a
-/// texture of valid blocks never shows the error color.
+/// the error color; the decoder rejects them instead, with the exception that its user creates (for KTX 2.0, malformed
+/// data): a texture of valid blocks never shows the error color.
 /// </para>
 /// <para>
 /// The results are those of the operation mode and the decode mode: the top 8 bits of the interpolation for an sRGB
@@ -25,7 +25,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// (SFLOAT) format.
 /// </para>
 /// </remarks>
-internal static class AstcBlockDecoder
+internal static partial class AstcBlockDecoder
 {
     internal const int MaxWeights = 64;
 
@@ -36,21 +36,6 @@ internal static class AstcBlockDecoder
         (1, 0, 3), (0, 1, 2), (0, 0, 4), (1, 0, 2), (0, 1, 1), (0, 0, 3), (1, 0, 1),
     ];
 
-    /// <summary>
-    /// Gets the operation mode and the decode mode of a format: sRGB, linear LDR (UNORM, decode_float16 unless
-    /// <c>KTXastcDecodeMode</c> is <c>unorm8</c>) or HDR (SFLOAT).
-    /// </summary>
-    public static AstcProfile GetProfile(Ktx2VkFormat format, Ktx2OutputPrecision precision)
-    {
-        if (format.IsSrgb)
-            return AstcProfile.Srgb;
-
-        if (format.NumericType == Ktx2NumericType.Sfloat)
-            return AstcProfile.Hdr;
-
-        return precision == Ktx2OutputPrecision.Byte ? AstcProfile.LinearUnorm8 : AstcProfile.Linear;
-    }
-
     /// <summary>Decodes a block.</summary>
     /// <param name="block">The 16 bytes of the block.</param>
     /// <param name="blockWidth">The width of the footprint.</param>
@@ -58,7 +43,7 @@ internal static class AstcBlockDecoder
     /// <param name="profile">The operation mode.</param>
     /// <param name="destination">The top-left texel of the block in a strip of RGBA texels: bytes (sRGB), or 16-bit values (UNORM16 or halves).</param>
     /// <param name="stride">The length of a row of the strip, in bytes.</param>
-    /// <exception cref="InvalidImageContentException">The block is illegal, or uses HDR data in an LDR operation mode.</exception>
+    /// <exception cref="Exception">The block is illegal, or uses HDR data in an LDR operation mode (the exception of <c>Illegal</c>).</exception>
     public static void Decode(ReadOnlySpan<byte> block, int blockWidth, int blockHeight, AstcProfile profile, Span<byte> destination, int stride)
     {
         var bits = BinaryPrimitives.ReadUInt128LittleEndian(block);
@@ -1172,5 +1157,6 @@ internal static class AstcBlockDecoder
         return BinaryPrimitives.ReverseEndianness(value);
     }
 
-    private static InvalidImageContentException Illegal(string reason) => Ktx2Format.Invalid("an ASTC block is illegal: " + reason + " (section 23.23 of the Khronos Data Format Specification).");
+    /// <summary>Creates the exception of an illegal block (section 23.23 of the specification), or of HDR data in an LDR operation mode.</summary>
+    private static partial Exception Illegal(string reason);
 }

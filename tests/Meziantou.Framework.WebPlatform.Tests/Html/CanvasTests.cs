@@ -5,6 +5,7 @@ using Meziantou.Framework.WebPlatform.JavaScript;
 using Meziantou.Framework.WebPlatform.Rendering;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
+using Meziantou.Framework.WebPlatform.WebGpu;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Html;
@@ -474,6 +475,49 @@ public sealed class CanvasTests : IDisposable
         var pixel = new byte[4];
         gl.ReadPixels(0, 0, 1, 1, format: 0x1908 /* RGBA */, type: 0x1401 /* UNSIGNED_BYTE */, pixel);
         Assert.Equal([0, 128, 255, 255], pixel);
+        #endregion
+    }
+
+    [Fact]
+    public void WebGpu_Example()
+    {
+        #region WebPlatform_WebGpu
+        using var engine = new JavaScriptScriptEngine();
+        using var context = new BrowsingContext(new BrowsingContextOptions
+        {
+            ScriptEngine = engine,
+            WebGpuBackend = new SoftwareWebGpuBackend { ShaderStepBudget = 10_000_000 },
+        });
+        var document = context.Navigate("https://example.com/", _ => """
+            <script>
+              (async () => {
+                const device = await (await navigator.gpu.requestAdapter()).requestDevice();
+                const module = device.createShaderModule({ code: `
+                  @group(0) @binding(0) var<storage, read_write> values: array<u32>;
+
+                  @compute @workgroup_size(4)
+                  fn main(@builtin(global_invocation_id) id: vec3u) {
+                    values[id.x] = id.x * id.x;
+                  }` });
+                const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module } });
+                const storage = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+                const result = device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+                const encoder = device.createCommandEncoder();
+                const pass = encoder.beginComputePass();
+                pass.setPipeline(pipeline);
+                pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: storage } }] }));
+                pass.dispatchWorkgroups(1);
+                pass.end();
+                encoder.copyBufferToBuffer(storage, 0, result, 0, 16);
+                device.queue.submit([encoder.finish()]);
+                await result.mapAsync(GPUMapMode.READ);
+                document.title = new Uint32Array(result.getMappedRange()).join();
+              })();
+            </script>
+            """);
+        context.EventLoop.RunUntilIdle();
+
+        Assert.Equal("0,1,4,9", document.Title);
         #endregion
     }
 }

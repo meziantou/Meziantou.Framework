@@ -9,24 +9,32 @@ namespace Meziantou.Framework.JavaScriptEngine;
 /// <summary>A Source Text Module Record (https://tc39.es/ecma262/#sec-source-text-module-records): a module parsed from JavaScript source text.</summary>
 public sealed class JsSourceTextModule : JsCyclicModule
 {
-    private JsSourceTextModule(JsRealm realm, SourceText source, object? hostDefined, CompiledModule code)
-        : base(realm, source.Url, hostDefined)
+    private JsSourceTextModule(JsRealm realm, JsPreparedModule prepared, object? hostDefined)
+        : base(realm, prepared.Source.Url, hostDefined)
     {
-        Source = source;
-        Code = code;
+        Source = prepared.Source;
+        Code = prepared.Code;
+        var entries = prepared.Entries;
+        RequestedModules.AddRange(entries.RequestedModules);
+        OptionalIndirectExportEntries.AddRange(entries.OptionalIndirectExportEntries);
+        ImportEntries = entries.ImportEntries;
+        LocalExportEntries = entries.LocalExportEntries;
+        IndirectExportEntries = entries.IndirectExportEntries;
+        StarExportEntries = entries.StarExportEntries;
     }
 
     internal SourceText Source { get; }
 
     internal CompiledModule Code { get; }
 
-    internal List<ImportEntry> ImportEntries { get; } = [];
+    // The entries are shared by the module records created from the same JsPreparedModule: they are not changed
+    internal List<ImportEntry> ImportEntries { get; }
 
-    internal List<ExportEntry> LocalExportEntries { get; } = [];
+    internal List<ExportEntry> LocalExportEntries { get; }
 
-    internal List<ExportEntry> IndirectExportEntries { get; } = [];
+    internal List<ExportEntry> IndirectExportEntries { get; }
 
-    internal List<ExportEntry> StarExportEntries { get; } = [];
+    internal List<ExportEntry> StarExportEntries { get; }
 
     /// <summary>The filtered namespace objects of the <c>export { a } as ns from</c> declarations (the <c>*ns*</c> bindings), created on first use.</summary>
     private Dictionary<ExportEntry, JsObject>? _filteredNamespaceExports;
@@ -43,267 +51,21 @@ public sealed class JsSourceTextModule : JsCyclicModule
     /// <summary>ParseModule(sourceText, realm, hostDefined)</summary>
     internal static JsSourceTextModule Parse(JsRealm realm, SourceText source, object? hostDefined)
     {
-        Ast.Program program;
-        CompiledModule code;
+        JsPreparedModule prepared;
         try
         {
-            var parse = JsEngineTelemetry.StartParse(JsCodeKind.Module, traced: true, source.Url, source.Text.Length);
-            try
-            {
-                program = Parsing.JsParser.ParseModule(source);
-            }
-            catch (Exception ex) when (parse.Fail(ex))
-            {
-                throw;
-            }
-
-            parse.Stop();
-
-            var compile = JsEngineTelemetry.StartCompile(JsCodeKind.Module, traced: true, source.Url, source.Text.Length);
-            try
-            {
-                code = CodeGenerator.CompileModule(program, source);
-            }
-            catch (Exception ex) when (compile.Fail(ex))
-            {
-                throw;
-            }
-
-            compile.Stop();
+            prepared = JsPreparedModule.Compile(source);
         }
         catch (JsSyntaxErrorException ex)
         {
             throw ThrowHelper.CreateSyntaxErrorException(ex);
         }
 
-        var module = new JsSourceTextModule(realm, source, hostDefined, code);
-        module.CollectEntries(program);
-        return module;
+        return new JsSourceTextModule(realm, prepared, hostDefined);
     }
 
-    private void CollectEntries(Ast.Program program)
-    {
-        var exportEntries = new List<ExportEntry>();
-        foreach (var statement in program.Body)
-        {
-            switch (statement)
-            {
-                case ImportDeclaration import:
-                    {
-                        var request = AddRequest(import.Source, import.Attributes, import.Phase, GetImportedNames(import));
-                        foreach (var specifier in import.Specifiers)
-                        {
-                            ImportEntries.Add(specifier switch
-                            {
-                                ImportDefaultSpecifier s when import.Phase == ModulePhase.Source => new ImportEntry(request, ImportName: null, s.Local.Name),
-                                ImportDefaultSpecifier s => new ImportEntry(request, "default", s.Local.Name),
-                                ImportNamespaceSpecifier s => new ImportEntry(request, ImportName: null, s.Local.Name, GetNames(s.Names)),
-                                ImportSpecifier s => new ImportEntry(request, GetName(s.Imported), s.Local.Name),
-                                _ => throw new InvalidOperationException("Unknown import specifier"),
-                            });
-                        }
-
-                        break;
-                    }
-
-                case ExportNamedDeclaration { Declaration: { } declaration }:
-                    foreach (var name in GetDeclarationNames(declaration))
-                    {
-                        exportEntries.Add(new ExportEntry(name, moduleRequest: null, ExportImportKind.None, importName: null, name));
-                    }
-
-                    break;
-                case ExportNamedDeclaration { Source: null } export:
-                    foreach (var specifier in export.Specifiers)
-                    {
-                        exportEntries.Add(new ExportEntry(GetName(specifier.Exported), moduleRequest: null, ExportImportKind.None, importName: null, GetName(specifier.Local)));
-                    }
-
-                    break;
-                case ExportNamedDeclaration export:
-                    {
-                        var importedNames = new ImportedNames([.. export.Specifiers.Select(s => GetName(s.Local)).Distinct(StringComparer.Ordinal)], []);
-                        var request = export.IsDeferred
-                            ? CreateRequest(export.Source!, export.Attributes, ModulePhase.Evaluation, importedNames)
-                            : AddRequest(export.Source!, export.Attributes, ModulePhase.Evaluation, importedNames);
-                        foreach (var specifier in export.Specifiers)
-                        {
-                            var entry = new ExportEntry(GetName(specifier.Exported), request, ExportImportKind.Name, GetName(specifier.Local), localName: null);
-                            if (export.IsDeferred)
-                            {
-                                OptionalIndirectExportEntries.Add(entry);
-                            }
-                            else
-                            {
-                                exportEntries.Add(entry);
-                            }
-                        }
-
-                        break;
-                    }
-
-                case ExportAllDeclaration exportAll:
-                    {
-                        var filter = GetNames(exportAll.Names);
-                        if (exportAll.IsDeferred)
-                        {
-                            // A deferred re-export of a namespace object is a deferred namespace, like import defer
-                            var request = CreateRequest(exportAll.Source, exportAll.Attributes, ModulePhase.Defer, new ImportedNames([], filter));
-                            OptionalIndirectExportEntries.Add(filter is null
-                                ? new ExportEntry(GetName(exportAll.Exported!), request, ExportImportKind.All, importName: null, localName: null)
-                                : new ExportEntry(GetName(exportAll.Exported!), request, ExportImportKind.FilteredNamespace, importName: null, localName: null, filter));
-                        }
-                        else if (exportAll.Exported is null)
-                        {
-                            // export * from may re-export the export defer bindings of the module: it is also an optional entry
-                            var request = AddRequest(exportAll.Source, exportAll.Attributes, ModulePhase.Evaluation, ImportedNames.Empty());
-                            var entry = new ExportEntry(exportName: null, request, ExportImportKind.AllButDefault, importName: null, localName: null);
-                            exportEntries.Add(entry);
-                            OptionalIndirectExportEntries.Add(entry);
-                        }
-                        else
-                        {
-                            var request = AddRequest(exportAll.Source, exportAll.Attributes, ModulePhase.Evaluation, new ImportedNames([], filter));
-                            exportEntries.Add(filter is null
-                                ? new ExportEntry(GetName(exportAll.Exported), request, ExportImportKind.All, importName: null, localName: null)
-                                : new ExportEntry(GetName(exportAll.Exported), request, ExportImportKind.FilteredNamespace, importName: null, localName: null, filter));
-                        }
-
-                        break;
-                    }
-
-                case ExportDefaultDeclaration exportDefault:
-                    {
-                        var localName = exportDefault.Declaration switch
-                        {
-                            FunctionDeclaration { Function.Id: { } id } => id.Name,
-                            ClassDeclaration { Class.Id: { } id } => id.Name,
-                            _ => "*default*",
-                        };
-
-                        exportEntries.Add(new ExportEntry("default", moduleRequest: null, ExportImportKind.None, importName: null, localName));
-                        break;
-                    }
-            }
-        }
-
-        foreach (var entry in exportEntries)
-        {
-            if (entry.ModuleRequest is null)
-            {
-                var import = ImportEntries.Find(i => i.LocalName == entry.LocalName);
-                if (import is null)
-                {
-                    LocalExportEntries.Add(entry);
-                }
-                else if (import.IsNamespace)
-                {
-                    // The re-export of an imported namespace object
-                    IndirectExportEntries.Add(import.NamespaceNamesFilter is null
-                        ? new ExportEntry(entry.ExportName, import.ModuleRequest, ExportImportKind.All, importName: null, localName: null)
-                        : new ExportEntry(entry.ExportName, import.ModuleRequest, ExportImportKind.FilteredNamespace, importName: null, localName: null, import.NamespaceNamesFilter));
-                }
-                else
-                {
-                    // The re-export of an imported binding
-                    IndirectExportEntries.Add(new ExportEntry(entry.ExportName, import.ModuleRequest, ExportImportKind.Name, import.ImportName, localName: null));
-                }
-            }
-            else if (entry.ImportKind == ExportImportKind.AllButDefault)
-            {
-                StarExportEntries.Add(entry);
-            }
-            else
-            {
-                IndirectExportEntries.Add(entry);
-            }
-        }
-    }
-
-    /// <summary>The [[ImportedNames]] of the request of an import declaration (DirectImportedNames and FilteredNamespaceImportedNames).</summary>
-    private static ImportedNames GetImportedNames(ImportDeclaration import)
-    {
-        var names = ImportedNames.Empty();
-
-        // The source of a module is not its exports
-        if (import.Phase == ModulePhase.Source)
-            return names;
-
-        foreach (var specifier in import.Specifiers)
-        {
-            switch (specifier)
-            {
-                case ImportDefaultSpecifier:
-                    names.Direct = ImportedNames.Merge(names.Direct, ["default"]);
-                    break;
-                case ImportSpecifier s:
-                    names.Direct = ImportedNames.Merge(names.Direct, [GetName(s.Imported)]);
-                    break;
-                case ImportNamespaceSpecifier s:
-                    names.Namespace = ImportedNames.Merge(names.Namespace, GetNames(s.Names));
-                    break;
-            }
-        }
-
-        return names;
-    }
-
-    private static List<string>? GetNames(List<Node>? names) => names?.ConvertAll(GetName);
-
-    /// <summary>
-    /// Adds a request to [[RequestedModules]] (ModuleRequests): the requests of the same module with the same phase are
-    /// merged (a module imported deferred and not deferred has a request for each phase), and so are their imported names.
-    /// </summary>
-    private ModuleRequest AddRequest(StringLiteral source, List<ImportAttribute> attributes, ModulePhase phase, ImportedNames importedNames)
-    {
-        var request = CreateRequest(source, attributes, phase, importedNames);
-        foreach (var existing in RequestedModules)
-        {
-            if (existing.Phase == phase && existing.Equals(request))
-            {
-                existing.ImportedNames.Direct = ImportedNames.Merge(existing.ImportedNames.Direct, importedNames.Direct);
-                existing.ImportedNames.Namespace = ImportedNames.Merge(existing.ImportedNames.Namespace, importedNames.Namespace);
-                return existing;
-            }
-        }
-
-        RequestedModules.Add(request);
-        return request;
-    }
-
-    /// <summary>Creates a request that is not in [[RequestedModules]] (the request of an <c>export defer</c> declaration).</summary>
-    private static ModuleRequest CreateRequest(StringLiteral source, List<ImportAttribute> attributes, ModulePhase phase, ImportedNames importedNames)
-        => ModuleRequest.Create(source.Value, attributes.Select(a => new KeyValuePair<string, string>(GetName(a.Key), a.Value.Value)), phase, importedNames);
-
-    private static string GetName(Node node) => node switch
-    {
-        Identifier identifier => identifier.Name,
-        StringLiteral literal => literal.Value,
-        _ => throw new InvalidOperationException("Unexpected module export name: " + node.Type),
-    };
-
-    private static IEnumerable<string> GetDeclarationNames(Node declaration)
-    {
-        switch (declaration)
-        {
-            case VariableDeclaration variables:
-                foreach (var declarator in variables.Declarations)
-                {
-                    foreach (var name in ScopeAnalyzer.GetBoundNames(declarator.Id))
-                    {
-                        yield return name.Name;
-                    }
-                }
-
-                break;
-            case FunctionDeclaration function:
-                yield return function.Function.Id!.Name;
-                break;
-            case ClassDeclaration classDeclaration:
-                yield return classDeclaration.Class.Id!.Name;
-                break;
-        }
-    }
+    /// <summary>Creates a module record from a module parsed by <see cref="JsPreparedModule.Parse(string, string?, int, int)"/>.</summary>
+    internal static JsSourceTextModule Create(JsRealm realm, JsPreparedModule prepared, object? hostDefined) => new(realm, prepared, hostDefined);
 
     internal override List<string> GetExportedNames(List<JsModule> exportStarSet)
     {

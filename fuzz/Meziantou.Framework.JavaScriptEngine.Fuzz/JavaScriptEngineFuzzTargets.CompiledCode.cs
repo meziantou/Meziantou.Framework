@@ -20,6 +20,8 @@ public static partial class JavaScriptEngineFuzzTargets
         ("compiled-generators", "function* g(n) { for (let i = 0; i < n; i++) { try { yield i; } finally { } } } async function a() { let s = 0; for (const v of g(5)) s += await v; return s; } [...g(4)].join() + a().then(v => v)"),
         ("compiled-closures", "function f() { const fs = []; for (let i = 0; i < 5; i++) fs.push(() => i); let c = 0; const inc = () => ++c; for (const g of fs) inc(); return fs.map(g => g()).join() + c; } f()"),
         ("compiled-tail-calls", "'use strict'; function loop(n, acc) { return n === 0 ? acc : loop(n - 1, acc + n); } loop(500, 0)"),
+        ("compiled-element-keys", "const C = { R: 'R', G: 'G', B: 'B', A: 'A' }; function sum(t) { let s = ''; for (const k of [C.R, C.G, C.B, C.A, 'length', '0', 'k' + s.length]) s += t[k] + ','; return s; } const t = { R: 1, G: 2, B: 3, A: 4 }; let r = sum(t) + sum([5, 6]) + sum('ab'); Object.setPrototypeOf(t, { k0: 'p' }); delete t.G; r += sum(t) + sum(Object.create(t)); r"),
+        ("compiled-register-stores", "function f(c, x) { let a = 1; const b = 'b'; let u; let n = null; let v = c ? x : 2; let w = a; try { if (!c) return z; } catch (e) { w = e.constructor.name; } let z = v; return [a, b, u, n, v, w, z].join('|'); } let r = []; for (let i = 0; i < 6; i++) r.push(f(i % 2, i)); r.join()"),
     ];
 
     // The script runs interpreted, compiled on the first call, and compiled after a few calls or iterations (the first

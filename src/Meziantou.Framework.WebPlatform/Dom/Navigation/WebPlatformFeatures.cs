@@ -629,4 +629,11 @@ public sealed record WebPlatformFeatures
     /// default is true.
     /// </summary>
     public bool WebMcpEnabled { get; init; } = true;
+
+    /// <summary>
+    /// Gets or sets whether WebGPU is exposed (https://gpuweb.github.io/gpuweb/): <c>navigator.gpu</c>, the <c>GPU*</c>
+    /// interfaces and <c>canvas.getContext("webgpu")</c>, in the secure contexts. The adapters are provided by
+    /// <see cref="BrowsingContextOptions.WebGpuBackend"/>. The default is true.
+    /// </summary>
+    public bool WebGpuEnabled { get; init; } = true;
 }

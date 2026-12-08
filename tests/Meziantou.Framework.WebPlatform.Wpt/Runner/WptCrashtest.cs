@@ -59,7 +59,7 @@ internal static class WptCrashtestDiscovery
             if (!relativePath.StartsWith(prefix, StringComparison.Ordinal) || excludedDirectories.Any(d => relativePath.StartsWith(d + "/", StringComparison.Ordinal)))
                 continue;
 
-            if (WptTestDiscovery.IsSkipped(relativePath) || !File.Exists(Path.Combine(WptPaths.Wpt, relativePath.Replace('/', Path.DirectorySeparatorChar))))
+            if (WptTestDiscovery.IsSkipped(relativePath) || !File.Exists(WptPaths.GetFile(relativePath)))
                 continue;
 
             yield return test;

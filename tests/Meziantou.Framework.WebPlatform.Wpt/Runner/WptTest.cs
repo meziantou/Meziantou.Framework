@@ -55,7 +55,7 @@ internal sealed record WptTest(string RelativePath, WptTestKind Kind, string Var
     /// <summary>Whether the test runs in a worker.</summary>
     public bool IsWorker => GlobalName is not null || Kind == WptTestKind.WorkerJs;
 
-    public string FilePath => Path.Combine(WptPaths.Wpt, RelativePath.Replace('/', Path.DirectorySeparatorChar));
+    public string FilePath => WptPaths.GetFile(RelativePath);
 
     /// <summary>The URL of the test page, as served by wptserve.</summary>
     public string Url
@@ -100,7 +100,11 @@ internal static partial class WptTestDiscovery
 {
     private static readonly string[] ExcludedDirectories = ["resources", "support", "tools", "reference", "references"];
 
-    /// <summary>The patterns of the tests listed in wpt-skip.json (a trailing * matches any suffix). The reasons why they are skipped are only used by the WPT coverage report.</summary>
+    /// <summary>
+    /// The patterns of the tests listed in wpt-skip.json (a trailing * matches any suffix), matched against the path of the file
+    /// and against the path with the variant (e.g. <c>webgpu/cts.https.html?q=webgpu:shader,execution,*</c>). The reasons why
+    /// they are skipped are only used by the WPT coverage report.
+    /// </summary>
     private static readonly Lazy<string[]> Skipped = new(() =>
     {
         using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(WptPaths.Root, "tests", "Meziantou.Framework.WebPlatform.Wpt", "wpt-skip.json")));
@@ -111,7 +115,7 @@ internal static partial class WptTestDiscovery
     {
         foreach (var pattern in Skipped.Value)
         {
-            if (pattern.EndsWith('*', StringComparison.Ordinal) ? relativePath.StartsWith(pattern[..^1], StringComparison.Ordinal) : relativePath == pattern)
+            if (pattern.EndsWith('*', StringComparison.Ordinal) ? relativePath.AsSpan().StartsWith(pattern.AsSpan(0, pattern.Length - 1), StringComparison.Ordinal) : relativePath == pattern)
                 return true;
         }
 
@@ -125,12 +129,12 @@ internal static partial class WptTestDiscovery
     public static IEnumerable<WptTest> Discover(string directory, params string[] excludedDirectories)
     {
         var files = ExpandDirectories(directory)
-            .Where(d => !excludedDirectories.Contains(Path.GetRelativePath(WptPaths.Wpt, d).Replace(Path.DirectorySeparatorChar, '/'), StringComparer.Ordinal))
+            .Where(d => !excludedDirectories.Contains(WptPaths.GetRelativePath(d), StringComparer.Ordinal))
             .SelectMany(d => Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories))
             .Order(StringComparer.Ordinal);
         foreach (var file in files)
         {
-            var relativePath = Path.GetRelativePath(WptPaths.Wpt, file).Replace(Path.DirectorySeparatorChar, '/');
+            var relativePath = WptPaths.GetRelativePath(file);
 
             // The subdirectories excluded from a directory (e.g. html/syntax/speculative-parsing in html/syntax)
             if (excludedDirectories.Any(d => relativePath.StartsWith(d + "/", StringComparison.Ordinal)))
@@ -165,6 +169,9 @@ internal static partial class WptTestDiscovery
 
                 foreach (var variant in GetVariants(HtmlVariantRegex().Matches(content).Select(m => m.Groups["variant"].Value)))
                 {
+                    if (variant.Length > 0 && IsSkipped(relativePath + variant))
+                        continue;
+
                     yield return new WptTest(relativePath, isHtml ? WptTestKind.Html : WptTestKind.Xml, variant);
                 }
             }
@@ -193,8 +200,10 @@ internal static partial class WptTestDiscovery
 
     private static IEnumerable<string> ExpandDirectories(string directory)
     {
-        IEnumerable<string> directories = [WptPaths.Wpt];
-        foreach (var segment in directory.Split('/'))
+        var segments = directory.Split('/');
+        IEnumerable<string> directories = segments[0] == "*" ? Directory.EnumerateDirectories(WptPaths.Wpt) : [WptPaths.GetFile(segments[0])];
+        directories = directories.Where(Directory.Exists);
+        foreach (var segment in segments.Skip(1))
         {
             directories = segment == "*"
                 ? directories.SelectMany(d => Directory.EnumerateDirectories(d))

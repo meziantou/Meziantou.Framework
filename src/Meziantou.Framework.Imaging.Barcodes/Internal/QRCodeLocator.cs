@@ -87,9 +87,26 @@ internal static class QRCodeLocator
 
         // The best triangles first; the textures of a photograph can give many finder-like patterns, and their triangles
         // are not all tried
+        // The triples are in the order of their finder patterns: they break the ties of the scores, as a stable sort does
+        triples.Sort(static (x, y) =>
+        {
+            var order = x.Score.CompareTo(y.Score);
+            if (order is 0)
+            {
+                order = x.A.CompareTo(y.A);
+            }
+
+            if (order is 0)
+            {
+                order = x.B.CompareTo(y.B);
+            }
+
+            return order is 0 ? x.C.CompareTo(y.C) : order;
+        });
+
         var attempts = 0;
         var maximumAttempts = 64 + (4 * finders.Count);
-        foreach (var (_, a, b, c) in triples.OrderBy(triple => triple.Score))
+        foreach (var (_, a, b, c) in triples)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (results.Count >= maximumResults)
@@ -121,15 +138,14 @@ internal static class QRCodeLocator
     // The lower the better: how far the triangle is from a right isosceles triangle, or null when it is too far
     private static double? GetTriangleScore(PatternCenter a, PatternCenter b, PatternCenter c)
     {
-        var sizes = new[] { a.ModuleSize, b.ModuleSize, c.ModuleSize };
-        if (sizes.Max() > sizes.Min() * 1.5)
+        if (Math.Max(a.ModuleSize, Math.Max(b.ModuleSize, c.ModuleSize)) > Math.Min(a.ModuleSize, Math.Min(b.ModuleSize, c.ModuleSize)) * 1.5)
             return null;
 
         var (topLeft, topRight, bottomLeft) = Orient(a, b, c);
         var leg1 = topLeft.Point.DistanceTo(topRight.Point);
         var leg2 = topLeft.Point.DistanceTo(bottomLeft.Point);
         var hypotenuse = topRight.Point.DistanceTo(bottomLeft.Point);
-        var moduleSize = sizes.Average();
+        var moduleSize = (a.ModuleSize + b.ModuleSize + c.ModuleSize) / 3;
         if (leg1 / moduleSize < 10 || leg2 / moduleSize < 10 || leg1 / moduleSize > 200 || leg2 / moduleSize > 200)
             return null;
 

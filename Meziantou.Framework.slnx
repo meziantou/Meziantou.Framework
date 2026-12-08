@@ -9,6 +9,7 @@
     <Project Path="benchmarks/Meziantou.Framework.Compression.Benchmarks/Meziantou.Framework.Compression.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Csv.Benchmarks/Meziantou.Framework.Csv.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.DependencyScanning.Benchmarks/Meziantou.Framework.DependencyScanning.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.Diagrams.Benchmarks/Meziantou.Framework.Diagrams.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Dns.Benchmarks/Meziantou.Framework.Dns.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.FastEnumGenerator.Benchmarks/Meziantou.Framework.FastEnumGenerator.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Geo.Benchmarks/Meziantou.Framework.Geo.Benchmarks.csproj" />
@@ -21,7 +22,9 @@
     <Project Path="benchmarks/Meziantou.Framework.Imaging.Benchmarks/Meziantou.Framework.Imaging.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.JavaScriptEngine.Benchmarks/Meziantou.Framework.JavaScriptEngine.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.JsonPath.Benchmarks/Meziantou.Framework.JsonPath.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.Language.Benchmarks/Meziantou.Framework.Language.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Markdown.Benchmarks/Meziantou.Framework.Markdown.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.MediaTags.Benchmarks/Meziantou.Framework.MediaTags.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Pdf.Benchmarks/Meziantou.Framework.Pdf.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.PublicApiGenerator.Benchmarks/Meziantou.Framework.PublicApiGenerator.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.SimpleQueryLanguage.Benchmarks/Meziantou.Framework.SimpleQueryLanguage.Benchmarks.csproj" />
@@ -31,6 +34,7 @@
     <Project Path="benchmarks/Meziantou.Framework.TextDiff.Benchmarks/Meziantou.Framework.TextDiff.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Threading.Benchmarks/Meziantou.Framework.Threading.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Toml.Benchmarks/Meziantou.Framework.Toml.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.TypeConverter.Benchmarks/Meziantou.Framework.TypeConverter.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Unicode.Benchmarks/Meziantou.Framework.Unicode.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.VectorGraphics.Benchmarks/Meziantou.Framework.VectorGraphics.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.WasmEngine.Benchmarks/Meziantou.Framework.WasmEngine.Benchmarks.csproj" />
@@ -853,6 +857,7 @@
     <Project Path="fuzz/Meziantou.Framework.Templating.Fuzz/Meziantou.Framework.Templating.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.TextDiff.Fuzz/Meziantou.Framework.TextDiff.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Toml.Fuzz/Meziantou.Framework.Toml.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.TypeConverter.Fuzz/Meziantou.Framework.TypeConverter.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Unicode.Dictionaries.Fuzz/Meziantou.Framework.Unicode.Dictionaries.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Unicode.Fuzz/Meziantou.Framework.Unicode.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Uri.Fuzz/Meziantou.Framework.Uri.Fuzz.csproj" />

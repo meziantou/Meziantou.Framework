@@ -911,6 +911,14 @@ public class DefaultConverter : IConverter
             var vtType = Nullable.GetUnderlyingType(conversionType);
             if (vtType != null && TryConvert(input, vtType, provider, out var vtValue))
             {
+                // A boxed Nullable<T> that has a value is a boxed T, so the value is already the result
+                if (vtValue is not null && vtValue.GetType() == vtType)
+                {
+                    value = vtValue;
+                    return true;
+                }
+
+                // Reflection converts a null value to default(T), widens a primitive value, or throws for an unexpected type
                 var nt = typeof(Nullable<>).MakeGenericType(vtType);
                 value = Activator.CreateInstance(nt, vtValue);
                 return true;

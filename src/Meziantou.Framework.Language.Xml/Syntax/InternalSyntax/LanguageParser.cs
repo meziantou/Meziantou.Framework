@@ -1131,7 +1131,7 @@ internal sealed class LanguageParser : ICharacterDataReporter
                 }
             }
 
-            Append(ref single, ref pieces, SyntaxFactory.Trivia(kind, _text[pieceStart.._position]));
+            Append(ref single, ref pieces, SyntaxFactory.Trivia(kind, _text.AsSpan(pieceStart, _position - pieceStart)));
         }
 
         return _position > start;

@@ -1107,15 +1107,15 @@ public ref struct Utf8YamlReader
     }
 
     /// <summary>
-    /// Reads the most common key of a block mapping: a plain scalar that starts with a letter or a digit and ends with
-    /// a ':' on its line. It reads the same token as the general path of <see cref="ReadBlockMappingKey"/>.
+    /// Reads the most common key of a block mapping: a plain scalar that starts with a printable ASCII character and ends
+    /// with a ':' on its line. It reads the same token as the general path of <see cref="ReadBlockMappingKey"/>.
     /// </summary>
     /// <returns><see langword="false"/> when the key is not such a scalar, or may not be: the reader is unchanged.</returns>
     private bool TryReadSingleLinePlainKey()
     {
         var buffer = _buffer;
         var start = _pos;
-        if (_generalPathOnly || _properties.HasValue || !char.IsAsciiLetterOrDigit((char)buffer[start]))
+        if (_generalPathOnly || _properties.HasValue || (!char.IsAsciiLetterOrDigit((char)buffer[start]) && !StartsPlainScalarWithPunctuation(buffer, start)))
             return false;
 
         // A '#' that starts a comment, a line break, a byte to validate and the end of the input are read by the general path
@@ -1338,7 +1338,7 @@ public ref struct Utf8YamlReader
                 return TryStartFlowCollection(parentIndent, start);
         }
 
-        if (!char.IsAsciiLetterOrDigit((char)buffer[start]))
+        if (!char.IsAsciiLetterOrDigit((char)buffer[start]) && !StartsPlainScalarWithPunctuation(buffer, start))
             return false;
 
         // The scalar ends at the line break. A ':' or a '#' that ends it, a byte to validate and the end of the input are
@@ -3157,6 +3157,23 @@ public ref struct Utf8YamlReader
     private readonly bool IsBlankOrFlowIndicatorAt(int pos) => pos >= _buffer.Length || IsBlankOrBreak(_buffer[pos]) || IsFlowIndicator(_buffer[pos]);
 
     private static bool IsBlankOrBreak(byte c) => c is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n';
+
+    // A plain scalar that the fast paths read starts with a printable ASCII character that is not an indicator: a letter or
+    // a digit, which the callers check first, a character such as a '/' or a '.', or a '-', a '?' or a ':' followed by such a
+    // character, as they are indicators only when a blank follows them. The other bytes are read by the general path, which
+    // validates them.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool StartsPlainScalarWithPunctuation(ReadOnlySpan<byte> buffer, int start)
+    {
+        var c = buffer[start];
+        if (IsPlainFirstPunctuation(c))
+            return true;
+
+        return c is (byte)'-' or (byte)'?' or (byte)':' && start + 1 < buffer.Length && (char.IsAsciiLetterOrDigit((char)buffer[start + 1]) || IsPlainFirstPunctuation(buffer[start + 1]));
+    }
+
+    // The printable ASCII characters other than letters and digits that start a plain scalar, which are not indicators
+    private static bool IsPlainFirstPunctuation(byte c) => c is (byte)'$' or (byte)'(' or (byte)')' or (byte)'+' or (byte)'.' or (byte)'/' or (byte)';' or (byte)'<' or (byte)'=' or (byte)'\\' or (byte)'^' or (byte)'_' or (byte)'~';
 
     private static bool IsFlowIndicator(byte c) => c is (byte)',' or (byte)'[' or (byte)']' or (byte)'{' or (byte)'}';
 

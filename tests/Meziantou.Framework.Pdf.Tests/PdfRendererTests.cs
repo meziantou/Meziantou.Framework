@@ -996,6 +996,24 @@ public sealed class PdfRendererTests
     }
 
     [Fact]
+    public void ClipsBeyondTheDepthLimitAfterAnEmptyIntersectionAreNotCombined()
+    {
+        // Sixteen nested clips, then one out of them: the clip is empty. The glyphs of the text that clips next are stacked
+        // on each other, which would take a long time to combine: the intersection with the empty clip is empty without it
+        var content = string.Concat(Enumerable.Repeat("0 0 100 100 re W n ", 16)) +
+            "200 200 10 10 re W n " +
+            "BT /F1 0.3 Tf 7 Tr -0.2 Tc 10 40 Td (" + string.Concat(Enumerable.Repeat("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 160)) + ") Tj ET " +
+            "1 0 0 rg 0 0 100 100 re f";
+        var document = OpenHandWritten(content, "<< /Font << /F1 5 0 R >> >>", objects: ["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]);
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false }, timeout.Token);
+
+        AssertColor(Pixel(image, 25, 50), 255, 255, 255);
+        AssertColor(Pixel(image, 75, 50), 255, 255, 255);
+    }
+
+    [Fact]
     public void AnnotationOpacityAppliesToTheAppearanceAsAGroup()
     {
         // /CA 0.5: the red of the appearance is half transparent, where its two rectangles overlap too

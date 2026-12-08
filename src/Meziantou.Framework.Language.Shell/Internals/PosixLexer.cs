@@ -127,7 +127,7 @@ internal sealed class PosixLexer
     private void Add(ref List<GreenNode?>? trivia, SyntaxKind kind, int start)
     {
         trivia ??= [];
-        trivia.Add(GreenFactory.Trivia(kind, Text[start..Position]));
+        trivia.Add(GreenFactory.Trivia(kind, Text.AsSpan(start, Position - start)));
     }
 
     /// <summary>Returns <see langword="true"/> for characters that cannot appear unquoted inside a word.</summary>

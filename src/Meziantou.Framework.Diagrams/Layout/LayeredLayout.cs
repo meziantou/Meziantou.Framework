@@ -218,18 +218,13 @@ internal static partial class LayeredLayout
 
     private static void NestingGraphCleanup(LayoutGraph graph)
     {
-        if (graph.NestingRoot is { } root)
+        // The edges are removed all at once: the root has an edge to every node, and removing them one at a time is quadratic
+        var root = graph.NestingRoot;
+        graph.RemoveEdges(edge => edge.NestingEdge || edge.V == root || edge.W == root);
+        if (root is not null)
         {
             graph.RemoveNode(root);
             graph.NestingRoot = null;
-        }
-
-        foreach (var edge in graph.Edges.ToArray())
-        {
-            if (edge.NestingEdge)
-            {
-                graph.RemoveEdge(edge);
-            }
         }
     }
 
@@ -273,14 +268,15 @@ internal static partial class LayeredLayout
 
     private static void RemoveEdgeLabelProxies(LayoutGraph graph)
     {
-        foreach (var node in graph.Nodes.ToArray())
+        foreach (var node in graph.Nodes)
         {
             if (node.Dummy is DummyKind.EdgeProxy)
             {
                 node.EdgeObject!.LabelRank = node.Rank;
-                graph.RemoveNode(node);
             }
         }
+
+        graph.RemoveLeafNodes(node => node.Dummy is DummyKind.EdgeProxy);
     }
 
     /// <summary>Removes the ranks that hold no node, except the ranks of the borders of the clusters.</summary>
@@ -402,6 +398,8 @@ internal static partial class LayeredLayout
 
     private static void Denormalize(LayoutGraph graph)
     {
+        // The dummy nodes are removed at the end, all at once: removing them one at a time is quadratic
+        var dummies = new HashSet<LayoutNode>();
         foreach (var start in graph.DummyChains)
         {
             var node = start;
@@ -417,7 +415,7 @@ internal static partial class LayeredLayout
                 }
 
                 var next = node.OutEdges.Count > 0 ? node.OutEdges[0].W : null;
-                graph.RemoveNode(node);
+                dummies.Add(node);
                 if (next is null)
                     break;
 
@@ -425,6 +423,7 @@ internal static partial class LayeredLayout
             }
         }
 
+        graph.RemoveLeafNodes(dummies.Contains);
         graph.DummyChains.Clear();
     }
 

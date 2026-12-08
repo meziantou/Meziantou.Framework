@@ -41,7 +41,7 @@ internal static class Pdf417Decoder
         correctedErrorCount = 0;
         var height = modules.GetLength(0);
         var width = modules.GetLength(1);
-        if ((width - 1) % Pdf417Patterns.CodewordWidth is not 0 || ((width - 1) / Pdf417Patterns.CodewordWidth) - 4 is < 1 or > 30)
+        if (!IsSymbolWidth(width))
             return $"A matrix {width} modules wide is not the width of a PDF417 symbol.";
 
         var columns = ((width - 1) / Pdf417Patterns.CodewordWidth) - 4;
@@ -65,6 +65,9 @@ internal static class Pdf417Decoder
 
         return TryDecodeRows(rows, columns, data, out correctedErrorCount);
     }
+
+    /// <summary>Gets whether a row of this many modules can be a row of a symbol: 1 to 30 data columns.</summary>
+    public static bool IsSymbolWidth(int width) => (width - 1) % Pdf417Patterns.CodewordWidth is 0 && ((width - 1) / Pdf417Patterns.CodewordWidth) - 4 is >= 1 and <= 30;
 
     /// <summary>Decodes the rows of modules of a symbol, 1 for dark, each from the start pattern to the stop pattern.</summary>
     public static string? TryDecodeRows(IReadOnlyList<int[]> rows, int columns, DecodedDataBuilder data, out int correctedErrorCount)

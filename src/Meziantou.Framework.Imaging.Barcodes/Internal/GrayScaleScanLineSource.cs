@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 
@@ -41,10 +42,30 @@ internal sealed class GrayScaleScanLineSource : ScanLineSource
             var samples = floats.AsSpan(0, count);
             var minimums = floats.AsSpan(count, count);
             var maximums = floats.AsSpan(count * 2, count);
-            for (var i = 0; i < count; i++)
+            // The coordinates of a sample in one vector, with the operations of the scalar code on each: the same values. Its
+            // pixel is the floor of the coordinates, in the range of an int for the lines of an image.
+            var bound = Math.Abs(start) + count + Math.Abs(offset) + 2;
+            if (bound < 1 << 30)
             {
-                var along = start + i + 0.5;
-                samples[i] = Sample((direction.X * along) + (normal.X * offset), (direction.Y * along) + (normal.Y * offset));
+                var directionVector = Vector128.Create(direction.X, direction.Y);
+                var offsetVector = Vector128.Create(normal.X * offset, normal.Y * offset);
+                var half = Vector128.Create(0.5);
+                for (var i = 0; i < count; i++)
+                {
+                    var along = start + i + 0.5;
+                    var point = ((directionVector * Vector128.Create(along)) + offsetVector) - half;
+                    var floor = Vector128.Floor(point);
+                    var fraction = point - floor;
+                    samples[i] = Sample((int)floor.GetElement(0), (int)floor.GetElement(1), (float)fraction.GetElement(0), (float)fraction.GetElement(1));
+                }
+            }
+            else
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    var along = start + i + 0.5;
+                    samples[i] = Sample((direction.X * along) + (normal.X * offset), (direction.Y * along) + (normal.Y * offset));
+                }
             }
 
             GetWindowExtremes(samples, minimums, maximums, floats.AsSpan(count * 3, count * 4));
@@ -93,9 +114,12 @@ internal sealed class GrayScaleScanLineSource : ScanLineSource
         y -= 0.5;
         var x0 = (int)Math.Floor(x);
         var y0 = (int)Math.Floor(y);
-        var fx = (float)(x - x0);
-        var fy = (float)(y - y0);
+        return Sample(x0, y0, (float)(x - x0), (float)(y - y0));
+    }
 
+    // The bilinear interpolation of the luminance from a pixel and the fractions of the point between it and the next ones
+    private float Sample(int x0, int y0, float fx, float fy)
+    {
         // The 4 pixels are in the image for most samples: they are read without testing each one
         float topLeft, topRight, bottomLeft, bottomRight;
         if ((uint)x0 < (uint)(Width - 1) && (uint)y0 < (uint)(Height - 1))

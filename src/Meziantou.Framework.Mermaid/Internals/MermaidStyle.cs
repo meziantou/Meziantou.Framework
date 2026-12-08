@@ -119,7 +119,7 @@ internal static class MermaidStyle
 
     private static double[]? ParseDashes(string value)
     {
-        if (value is "none" or "0")
+        if (value is "none")
             return [];
 
         var parts = value.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries);
@@ -134,6 +134,10 @@ internal static class MermaidStyle
 
             result[i] = length;
         }
+
+        // https://svgwg.org/svg2-draft/painting.html#StrokeDashing: dashes that sum to zero draw a solid outline, like none
+        if (result.All(length => length is 0))
+            return [];
 
         return result;
     }

@@ -1,0 +1,3 @@
+flowchart LR
+    id1(Start)-->id2(Stop)
+    style il:#3,sl:#bb–Óstroke:#f66,stroke-wi,color:#fff,stroke-dasharray: 0px,color:#fff,stroke-dasharray: 5t)-->id2(Stop 5

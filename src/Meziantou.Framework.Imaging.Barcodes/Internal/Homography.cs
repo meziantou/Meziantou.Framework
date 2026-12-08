@@ -7,18 +7,31 @@ namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 internal sealed class Homography
 {
     // x = (a u + b v + c) / (g u + h v + 1), y = (d u + e v + f) / (g u + h v + 1)
-    private readonly double[] _coefficients;
+    private readonly double _a;
+    private readonly double _b;
+    private readonly double _c;
+    private readonly double _d;
+    private readonly double _e;
+    private readonly double _f;
+    private readonly double _g;
+    private readonly double _h;
 
-    private Homography(double[] coefficients)
+    private Homography(ReadOnlySpan<double> coefficients)
     {
-        _coefficients = coefficients;
+        _a = coefficients[0];
+        _b = coefficients[1];
+        _c = coefficients[2];
+        _d = coefficients[3];
+        _e = coefficients[4];
+        _f = coefficients[5];
+        _g = coefficients[6];
+        _h = coefficients[7];
     }
 
     public PointD Transform(double u, double v)
     {
-        var c = _coefficients;
-        var w = (c[6] * u) + (c[7] * v) + 1;
-        return new PointD(((c[0] * u) + (c[1] * v) + c[2]) / w, ((c[3] * u) + (c[4] * v) + c[5]) / w);
+        var w = (_g * u) + (_h * v) + 1;
+        return new PointD(((_a * u) + (_b * v) + _c) / w, ((_d * u) + (_e * v) + _f) / w);
     }
 
     /// <summary>Gets the transform that maps the source points to the destination points, or <see langword="null"/> when they are degenerate.</summary>
@@ -53,7 +66,8 @@ internal sealed class Homography
             matrix[next + count] = y;
         }
 
-        var coefficients = new double[8];
+        Span<double> coefficients = stackalloc double[8];
+        coefficients.Clear();
         if (!Solve(matrix, count, coefficients))
             return null;
 
@@ -109,10 +123,13 @@ internal sealed class Homography
             return null;
 
         // H = D^-1 * Hn * S, where S and D are the normalizations: x = (xn / ds) + dx
-        double[] hn = [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1];
-        double[] sMatrix = [sourceScale, 0, -sourceScale * sourceX, 0, sourceScale, -sourceScale * sourceY, 0, 0, 1];
-        double[] dInverse = [1 / destinationScale, 0, destinationX, 0, 1 / destinationScale, destinationY, 0, 0, 1];
-        var result = Multiply(dInverse, Multiply(hn, sMatrix));
+        ReadOnlySpan<double> hn = [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1];
+        ReadOnlySpan<double> sMatrix = [sourceScale, 0, -sourceScale * sourceX, 0, sourceScale, -sourceScale * sourceY, 0, 0, 1];
+        ReadOnlySpan<double> dInverse = [1 / destinationScale, 0, destinationX, 0, 1 / destinationScale, destinationY, 0, 0, 1];
+        Span<double> normalized = stackalloc double[9];
+        Span<double> result = stackalloc double[9];
+        Multiply(hn, sMatrix, normalized);
+        Multiply(dInverse, normalized, result);
         if (Math.Abs(result[8]) < 1e-12)
             return null;
 
@@ -141,9 +158,9 @@ internal sealed class Homography
         return (distance < 1e-12 ? 1 : Math.Sqrt(2) / distance, x, y);
     }
 
-    private static double[] Multiply(double[] a, double[] b)
+    private static void Multiply(ReadOnlySpan<double> a, ReadOnlySpan<double> b, Span<double> result)
     {
-        var result = new double[9];
+        result.Clear();
         for (var r = 0; r < 3; r++)
         {
             for (var c = 0; c < 3; c++)
@@ -154,8 +171,6 @@ internal sealed class Homography
                 }
             }
         }
-
-        return result;
     }
 
     // Gaussian elimination with partial pivoting of an augmented matrix of `count` equations, stored by rows

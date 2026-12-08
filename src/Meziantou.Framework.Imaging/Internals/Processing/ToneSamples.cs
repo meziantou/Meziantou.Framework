@@ -675,6 +675,10 @@ internal static class ToneSamples
         {
             done = ComputeLuma24Vector(pixels, luma);
         }
+        else if (format == PixelFormat.Gray8 && Vector128.IsHardwareAccelerated && !Resampler.TestForceScalar && pixels.Length >= luma.Length)
+        {
+            done = CopyGray8Vector(pixels, luma);
+        }
 
         if (done < luma.Length)
         {
@@ -794,6 +798,23 @@ internal static class ToneSamples
             var low = PixelConverter.Luma8Vector(Vector128.Shuffle(Vector128.Create(pixels.Slice(3 * x, 16)), expand), bgr: false);
             var high = PixelConverter.Luma8Vector(Vector128.Shuffle(Vector128.Create(pixels.Slice((3 * x) + 12, 16)), expand), bgr: false);
             Vector128.Narrow(low, high).AsUInt16().CopyTo(luma[x..]);
+        }
+
+        return x;
+    }
+
+    /// <summary>
+    /// Copies the levels of the first <see cref="PixelFormat.Gray8"/> pixels of a row with vectors, which are their luma: the
+    /// weights of the luma add up to one, so a gray pixel keeps its level. Returns the number of pixels done.
+    /// </summary>
+    private static int CopyGray8Vector(ReadOnlySpan<byte> pixels, Span<ushort> luma)
+    {
+        var x = 0;
+        for (; x + 16 <= luma.Length; x += 16)
+        {
+            var (low, high) = Vector128.Widen(Vector128.Create(pixels.Slice(x, 16)));
+            low.CopyTo(luma[x..]);
+            high.CopyTo(luma[(x + 8)..]);
         }
 
         return x;

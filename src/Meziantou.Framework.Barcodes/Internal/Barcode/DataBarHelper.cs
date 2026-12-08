@@ -3,6 +3,21 @@ namespace Meziantou.Framework.Barcodes.Internal.Linear;
 // Shared parts of the GS1 DataBar symbologies (ISO/IEC 24724:2011)
 internal static class DataBarHelper
 {
+    /// <summary>Packs the 8 widths of a character, in modules, in a byte each: the first one in the lowest byte.</summary>
+    public static ulong PackWidths(ReadOnlySpan<int> widths)
+    {
+        var packed = 0UL;
+        for (var i = widths.Length - 1; i >= 0; i--)
+        {
+            packed = (packed << 8) | (byte)widths[i];
+        }
+
+        return packed;
+    }
+
+    /// <summary>Gets a width of <see cref="PackWidths"/>.</summary>
+    public static int GetPackedWidth(ulong widths, int index) => (int)((widths >> (8 * index)) & 0xFF);
+
     // ISO/IEC 24724:2011, Annex B: the widths of the elements of a character of the "n, k" family whose value is
     // `value`. The elements are `n` modules wide in total, each element is at most `maxWidth` modules wide, and at least
     // one element is 1 module wide unless `noNarrow` is set.

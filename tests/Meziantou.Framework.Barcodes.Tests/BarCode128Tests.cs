@@ -458,6 +458,67 @@ public class BarCode128Tests
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void FindBest_MatchesTheClosestPatternOfAllPatterns()
+    {
+        // Runs near the patterns, with noise: the sets of candidate patterns must keep the result of testing each pattern
+        var patterns = new Internal.Linear.PatternSet([.. Internal.Linear.Code128Encoder.Patterns.Take(106).Select(Internal.Linear.RunPatterns.FromDigits)]);
+        var random = new Random(42);
+        var matches = 0;
+        for (var iteration = 0; iteration < 2000; iteration++)
+        {
+            var runs = new int[60];
+            for (var i = 0; i < runs.Length; i += 6)
+            {
+                var pattern = patterns[random.Next(patterns.Length)];
+                for (var j = 0; j < 6; j++)
+                {
+                    runs[i + j] = Math.Max(1, (pattern[j] * 8) + random.Next(-6, 7));
+                }
+            }
+
+            var line = new Internal.Linear.ScanLine(runs);
+            for (var start = 0; start + 6 <= line.Count; start++)
+            {
+                var expected = FindBestReference(line, start, patterns);
+                Assert.Equal(expected, Internal.Linear.RunPatterns.FindBest(line, start, patterns, 11));
+                if (expected >= 0)
+                {
+                    matches++;
+                }
+            }
+        }
+
+        Assert.True(matches > 1000);
+
+        static int FindBestReference(Internal.Linear.ScanLine line, int start, Internal.Linear.PatternSet patterns)
+        {
+            var scale = 11 / line.GetWidth(start, 6);
+            var best = -1;
+            var bestError = double.MaxValue;
+            for (var p = 0; p < patterns.Length; p++)
+            {
+                var error = 0.0;
+                var isClose = true;
+                for (var i = 0; i < 6 && isClose; i++)
+                {
+                    var deviation = (line.Runs[start + i] * scale) - patterns[p][i];
+                    isClose = Math.Abs(deviation) <= 0.75;
+                    error += deviation * deviation;
+                }
+
+                if (isClose && error < bestError)
+                {
+                    bestError = error;
+                    best = p;
+                }
+            }
+
+            return best;
+        }
+    }
+
+    [Fact]
     public void Documentation_DecodeScanLines()
     {
         #region BarcodeDecoder_DecodeScanLines

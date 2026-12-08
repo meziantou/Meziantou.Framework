@@ -3,58 +3,54 @@ namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 /// <summary>Geometry helpers of the locators: convex hulls and minimum-area rectangles of pixel regions.</summary>
 internal static class Geometry
 {
-    /// <summary>Gets the convex hull of points, counterclockwise in the coordinates of the image (y down: clockwise on screen).</summary>
-    public static List<PointD> GetConvexHull(List<PointD> points)
+    /// <summary>
+    /// Gets the convex hull of distinct points sorted by X then Y (Andrew's monotone chain), counterclockwise in the
+    /// coordinates of the image (y down: clockwise on screen). The hull is written to <paramref name="hull"/>, twice as long
+    /// as the points: the callers reuse the buffers.
+    /// </summary>
+    /// <returns>The number of points of the hull.</returns>
+    public static int GetConvexHull(ReadOnlySpan<PointD> points, Span<PointD> hull)
     {
-        // The distinct points, by X then Y: equal points are the same, so the order of the sort among them does not matter
-        var sorted = new List<PointD>(points);
-        sorted.Sort(static (a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
-        var distinct = 0;
-        for (var i = 0; i < sorted.Count; i++)
+        if (points.Length < 3)
         {
-            if (distinct is 0 || !sorted[i].Equals(sorted[distinct - 1]))
-            {
-                sorted[distinct++] = sorted[i];
-            }
+            points.CopyTo(hull);
+            return points.Length;
         }
 
-        sorted.RemoveRange(distinct, sorted.Count - distinct);
-        if (sorted.Count < 3)
-            return sorted;
-
-        var hull = new List<PointD>(sorted.Count * 2);
+        var count = 0;
         foreach (var pass in (ReadOnlySpan<bool>)[false, true])
         {
-            var start = hull.Count;
-            var sequence = pass ? Enumerable.Reverse(sorted) : sorted;
-            foreach (var point in sequence)
+            var start = count;
+            for (var i = 0; i < points.Length; i++)
             {
-                while (hull.Count >= start + 2 && Cross(hull[^2], hull[^1], point) <= 0)
+                var point = points[pass ? points.Length - 1 - i : i];
+                while (count >= start + 2 && Cross(hull[count - 2], hull[count - 1], point) <= 0)
                 {
-                    hull.RemoveAt(hull.Count - 1);
+                    count--;
                 }
 
-                hull.Add(point);
+                hull[count++] = point;
             }
 
-            hull.RemoveAt(hull.Count - 1);
+            count--;
         }
 
-        return hull;
+        return count;
     }
 
     /// <summary>Gets the rectangle of minimum area that contains a convex polygon: its 4 corners, in order around it.</summary>
-    public static PointD[]? GetMinimumAreaRectangle(List<PointD> hull)
+    public static PointD[]? GetMinimumAreaRectangle(ReadOnlySpan<PointD> hull)
     {
-        if (hull.Count < 3)
+        if (hull.Length < 3)
             return null;
 
-        PointD[]? best = null;
+        // The edge of the smallest rectangle and its extents along the edge and across it: the corners are computed once
         var bestArea = double.MaxValue;
-        for (var i = 0; i < hull.Count; i++)
+        (PointD Origin, double Ux, double Uy, double MinU, double MaxU, double MinV, double MaxV)? best = null;
+        for (var i = 0; i < hull.Length; i++)
         {
             var a = hull[i];
-            var b = hull[(i + 1) % hull.Count];
+            var b = hull[(i + 1) % hull.Length];
             var length = a.DistanceTo(b);
             if (length < 1e-9)
                 continue;
@@ -76,12 +72,15 @@ internal static class Geometry
             if (area < bestArea)
             {
                 bestArea = area;
-                PointD At(double u, double v) => new(a.X + (u * ux) - (v * uy), a.Y + (u * uy) + (v * ux));
-                best = [At(minU, minV), At(maxU, minV), At(maxU, maxV), At(minU, maxV)];
+                best = (a, ux, uy, minU, maxU, minV, maxV);
             }
         }
 
-        return best;
+        if (best is not { } rectangle)
+            return null;
+
+        PointD At(double u, double v) => new(rectangle.Origin.X + (u * rectangle.Ux) - (v * rectangle.Uy), rectangle.Origin.Y + (u * rectangle.Uy) + (v * rectangle.Ux));
+        return [At(rectangle.MinU, rectangle.MinV), At(rectangle.MaxU, rectangle.MinV), At(rectangle.MaxU, rectangle.MaxV), At(rectangle.MinU, rectangle.MaxV)];
     }
 
     /// <summary>
@@ -93,8 +92,11 @@ internal static class Geometry
     /// <returns>The 4 corners, in the order of <paramref name="corners"/>, or <see langword="null"/> when an edge is not found.</returns>
     public static PointD[]? FitToEdges(BinaryImage image, PointD[] corners)
     {
-        var center = new PointD(corners.Average(corner => corner.X), corners.Average(corner => corner.Y));
+        var center = GetCenter(corners);
         var lines = new (PointD Point, PointD Direction)[4];
+        const int Rays = 40;
+        var points = new List<PointD>(Rays);
+        Span<double> residuals = stackalloc double[Rays];
         for (var side = 0; side < 4; side++)
         {
             var from = corners[side];
@@ -114,8 +116,7 @@ internal static class Geometry
 
             var outside = Math.Max(3, length * 0.05);
             var maximumDepth = outside + (length * 0.3);
-            var points = new List<PointD>();
-            const int Rays = 40;
+            points.Clear();
             for (var i = 0; i < Rays; i++)
             {
                 var start = Lerp(from, to, 0.08 + (0.84 * i / (Rays - 1)));
@@ -135,7 +136,7 @@ internal static class Geometry
                 }
             }
 
-            if (points.Count < Rays / 4 || FitOuterLine(points, normal) is not { } line)
+            if (points.Count < Rays / 4 || FitOuterLine(points, normal, residuals) is not { } line)
                 return null;
 
             lines[side] = line;
@@ -154,39 +155,78 @@ internal static class Geometry
     }
 
     // A line through the points, refitted without the points that are too far inside it (toward the normal) a few times:
-    // the points of the outer edge remain
-    private static (PointD Point, PointD Direction)? FitOuterLine(List<PointD> points, PointD normal)
+    // the points of the outer edge remain. The points that are too far inside are removed from the list.
+    private static (PointD Point, PointD Direction)? FitOuterLine(List<PointD> points, PointD normal, Span<double> residuals)
     {
-        var current = points;
         (PointD Point, PointD Direction) line = default;
         for (var iteration = 0; iteration < 4; iteration++)
         {
-            if (current.Count < 3)
+            if (points.Count < 3)
                 return null;
 
-            line = FitLine(current);
+            line = FitLine(points);
             var lineNormal = new PointD(-line.Direction.Y, line.Direction.X);
             if ((lineNormal.X * normal.X) + (lineNormal.Y * normal.Y) < 0)
             {
                 lineNormal = new PointD(-lineNormal.X, -lineNormal.Y);
             }
 
-            var residuals = current.Select(point => ((point.X - line.Point.X) * lineNormal.X) + ((point.Y - line.Point.Y) * lineNormal.Y)).ToList();
-            var spread = residuals.Average(Math.Abs);
+            // The mean of the absolute residuals, summed in the order of the points
+            var sum = 0.0;
+            for (var i = 0; i < points.Count; i++)
+            {
+                var residual = ((points[i].X - line.Point.X) * lineNormal.X) + ((points[i].Y - line.Point.Y) * lineNormal.Y);
+                residuals[i] = residual;
+                sum += Math.Abs(residual);
+            }
+
+            var spread = sum / points.Count;
             if (spread < 0.75)
                 break;
 
-            current = [.. current.Where((_, index) => residuals[index] <= Math.Max(0.75, spread * 0.5))];
+            var kept = 0;
+            for (var i = 0; i < points.Count; i++)
+            {
+                if (residuals[i] <= Math.Max(0.75, spread * 0.5))
+                {
+                    points[kept++] = points[i];
+                }
+            }
+
+            points.RemoveRange(kept, points.Count - kept);
         }
 
         return line;
     }
 
+    /// <summary>Gets the mean of points, summed in their order from the first one, as <c>Enumerable.Average</c> does.</summary>
+    public static PointD GetCenter(ReadOnlySpan<PointD> points)
+    {
+        var x = points[0].X;
+        var y = points[0].Y;
+        for (var i = 1; i < points.Length; i++)
+        {
+            x += points[i].X;
+            y += points[i].Y;
+        }
+
+        return new PointD(x / points.Length, y / points.Length);
+    }
+
     // The line through points, by principal component analysis: the direction of the largest variance
     public static (PointD Point, PointD Direction) FitLine(List<PointD> points)
     {
-        var meanX = points.Average(point => point.X);
-        var meanY = points.Average(point => point.Y);
+        // The means, summed in the order of the points from the first one, as Enumerable.Average does
+        var meanX = points[0].X;
+        var meanY = points[0].Y;
+        for (var i = 1; i < points.Count; i++)
+        {
+            meanX += points[i].X;
+            meanY += points[i].Y;
+        }
+
+        meanX /= points.Count;
+        meanY /= points.Count;
         double xx = 0, xy = 0, yy = 0;
         foreach (var point in points)
         {

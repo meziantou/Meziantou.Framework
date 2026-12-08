@@ -3,17 +3,31 @@ using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 
-/// <summary>The pixels of an image classified as dark or light, for the locators of the symbols.</summary>
-internal sealed class BinaryImage
+/// <summary>
+/// The pixels of an image classified as dark or light, for the locators of the symbols. The pixels are in a buffer of the
+/// shared pool, returned when the image is disposed: the readers classify the pixels of each image a few times.
+/// </summary>
+internal sealed class BinaryImage : IDisposable
 {
-    // 1 for a dark pixel, 0 for a light one: the runs and the inverse are found a vector of pixels at a time
-    private readonly byte[] _dark;
+    // 1 for a dark pixel, 0 for a light one: the runs and the inverse are found a vector of pixels at a time. The buffer can
+    // be longer than the pixels.
+    private byte[] _dark;
 
     private BinaryImage(int width, int height, byte[] dark)
     {
         Width = width;
         Height = height;
         _dark = dark;
+    }
+
+    // A buffer for the pixels of an image: each method that creates an image writes all its pixels
+    private static byte[] RentPixels(int width, int height) => ArrayPool<byte>.Shared.Rent(width * height);
+
+    public void Dispose()
+    {
+        var dark = _dark;
+        _dark = [];
+        ArrayPool<byte>.Shared.Return(dark);
     }
 
     public int Width { get; }
@@ -35,15 +49,16 @@ internal sealed class BinaryImage
     /// <summary>Gets the image with the dark and light pixels swapped, for symbols printed light on a dark background.</summary>
     public BinaryImage Invert()
     {
-        var dark = new byte[_dark.Length];
+        var length = Width * Height;
+        var dark = RentPixels(Width, Height);
         var ones = Vector128.Create((byte)1);
         var i = 0;
-        for (; i <= dark.Length - Vector128<byte>.Count; i += Vector128<byte>.Count)
+        for (; i <= length - Vector128<byte>.Count; i += Vector128<byte>.Count)
         {
             (Vector128.Create(_dark.AsSpan(i, Vector128<byte>.Count)) ^ ones).CopyTo(dark.AsSpan(i));
         }
 
-        for (; i < dark.Length; i++)
+        for (; i < length; i++)
         {
             dark[i] = (byte)(_dark[i] ^ 1);
         }
@@ -59,7 +74,7 @@ internal sealed class BinaryImage
     {
         var threshold = luminance.Image.Frames[0].ComputeHistogram(HistogramChannel.Luminance, cancellationToken).GetOtsuThreshold();
         var pixels = luminance.Pixels;
-        var dark = new byte[pixels.Length];
+        var dark = RentPixels(luminance.Width, luminance.Height);
         var level = (byte)Math.Min(threshold, byte.MaxValue);
         var i = 0;
         if (Vector128.IsHardwareAccelerated)
@@ -87,19 +102,20 @@ internal sealed class BinaryImage
         thresholded.Threshold(options, cancellationToken);
 
         // The levels below the middle are dark: 1, and the others 0
-        var dark = new byte[luminance.Pixels.Length];
-        thresholded.Frames[0].CopyPixelBytesTo(dark);
+        var length = luminance.Pixels.Length;
+        var dark = RentPixels(luminance.Width, luminance.Height);
+        thresholded.Frames[0].CopyPixelBytesTo(dark.AsSpan(0, length));
         var i = 0;
         if (Vector128.IsHardwareAccelerated)
         {
             var ones = Vector128.Create((byte)1);
-            for (; i <= dark.Length - Vector128<byte>.Count; i += Vector128<byte>.Count)
+            for (; i <= length - Vector128<byte>.Count; i += Vector128<byte>.Count)
             {
                 (Vector128.ShiftRightLogical(Vector128.Create(dark.AsSpan(i, Vector128<byte>.Count)), 7) ^ ones).CopyTo(dark.AsSpan(i));
             }
         }
 
-        for (; i < dark.Length; i++)
+        for (; i < length; i++)
         {
             dark[i] = dark[i] < 128 ? (byte)1 : (byte)0;
         }
@@ -167,7 +183,7 @@ internal sealed class BinaryImage
         }
 
         // Each pixel is dark when it is at most the mean of the black points of the 5x5 blocks around its block
-        var dark = new byte[width * height];
+        var dark = RentPixels(width, height);
         var ones = Vector128.Create((byte)1);
         for (var by = 0; by < blocksY; by++)
         {
@@ -290,64 +306,80 @@ internal sealed class BinaryImage
         return sum / count;
     }
 
-    /// <summary>Gets the runs of a row: alternating light and dark widths, starting with a light run (possibly 0 wide).</summary>
-    public int[] GetRowRuns(int y)
+    /// <summary>Gets the size of the buffers of <see cref="GetRowRuns"/> and <see cref="GetColumnRuns"/>: a run per pixel, plus the first light run.</summary>
+    public int RunBufferLength => Math.Max(Width, Height) + 1;
+
+    /// <summary>
+    /// Gets the runs of a row: alternating light and dark widths, starting with a light run (possibly 0 wide). The runs are
+    /// written to <paramref name="buffer"/>, of <see cref="RunBufferLength"/> at least: the callers read the rows one by one.
+    /// </summary>
+    public ReadOnlySpan<int> GetRowRuns(int y, Span<int> buffer)
     {
         if ((uint)y >= (uint)Height)
-            return [Width];
-
-        // The end of each run is found with a vectorized search for the other value
-        var row = _dark.AsSpan(y * Width, Width);
-        var buffer = ArrayPool<int>.Shared.Rent(Width + 1);
-        try
         {
-            var runs = new RunBuilder(buffer);
-            var dark = false;
-            var position = 0;
-            while (position < row.Length)
+            buffer[0] = Width;
+            return buffer[..1];
+        }
+
+        // The columns where the color changes, as for the columns: the runs of a photograph are a few pixels wide. A vector
+        // of pixels equal to the pixels before them has no change, the long runs of a printed symbol are skipped.
+        var row = _dark.AsSpan(y * Width, Width);
+        var changes = 0;
+        var previous = 0;
+        var i = 0;
+        while (i < row.Length)
+        {
+            var end = row.Length;
+            if (i > 0 && i + Vector128<byte>.Count <= row.Length)
             {
-                var length = row[position..].IndexOf(dark ? (byte)0 : (byte)1);
-                if (length < 0)
+                if (Vector128.Create(row.Slice(i, Vector128<byte>.Count)) == Vector128.Create(row.Slice(i - 1, Vector128<byte>.Count)))
                 {
-                    length = row.Length - position;
+                    i += Vector128<byte>.Count;
+                    continue;
                 }
 
-                runs.Extend(length);
-                position += length;
-                if (position < row.Length)
-                {
-                    runs.Toggle();
-                    dark = !dark;
-                }
+                end = i + Vector128<byte>.Count;
+            }
+            else if (i is 0)
+            {
+                end = 1;
             }
 
-            return runs.ToArray();
+            for (; i < end; i++)
+            {
+                var value = row[i] is not 0 ? 1 : 0;
+                buffer[changes] = i;
+                changes += value ^ previous;
+                previous = value;
+            }
         }
-        finally
-        {
-            ArrayPool<int>.Shared.Return(buffer);
-        }
+
+        return RunBuilder.FromChanges(buffer, changes, Width);
     }
 
-    /// <summary>Gets the runs of a column, from the top.</summary>
-    public int[] GetColumnRuns(int x) => (uint)x < (uint)Width ? GetRuns(x, Height, Width) : [Height];
 
-    private int[] GetRuns(int first, int length, int stride)
+    /// <summary>Gets the runs of a column, from the top, in <paramref name="buffer"/> (see <see cref="GetRowRuns"/>).</summary>
+    public ReadOnlySpan<int> GetColumnRuns(int x, Span<int> buffer)
     {
-        var buffer = ArrayPool<int>.Shared.Rent(length + 1);
-        try
+        if ((uint)x >= (uint)Width)
         {
-            var runs = new RunBuilder(buffer);
-            for (var i = 0; i < length; i++)
-            {
-                runs.Add(_dark[first + (i * stride)] is not 0, 1);
-            }
+            buffer[0] = Height;
+            return buffer[..1];
+        }
 
-            return runs.ToArray();
-        }
-        finally
+        // The rows where the color changes, from a light color before the first row, without a branch per pixel: each row is
+        // written, and kept when its color differs from the previous one
+        var dark = _dark;
+        var changes = 0;
+        var previous = 0;
+        for (int i = 0, index = x; i < Height; i++, index += Width)
         {
-            ArrayPool<int>.Shared.Return(buffer);
+            var value = dark[index] is not 0 ? 1 : 0;
+            buffer[changes] = i;
+            changes += value ^ previous;
+            previous = value;
         }
+
+        return RunBuilder.FromChanges(buffer, changes, Height);
     }
 }

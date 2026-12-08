@@ -39,5 +39,23 @@ internal ref struct RunBuilder
     /// <summary>Adds a width to the last run.</summary>
     public void Extend(int width) => _runs[_count - 1] += width;
 
+    /// <summary>Gets the runs, in the buffer.</summary>
+    public readonly ReadOnlySpan<int> Runs => _runs[.._count];
+
     public readonly int[] ToArray() => _runs[.._count].ToArray();
+
+    /// <summary>
+    /// Gets the runs from the positions where the color changes, from a light color before the first position, in place:
+    /// the distances between them, from the start to the end. The buffer has a position more than the changes.
+    /// </summary>
+    public static ReadOnlySpan<int> FromChanges(Span<int> buffer, int changes, int length)
+    {
+        buffer[changes] = length - (changes is 0 ? 0 : buffer[changes - 1]);
+        for (var i = changes - 1; i > 0; i--)
+        {
+            buffer[i] -= buffer[i - 1];
+        }
+
+        return buffer[..(changes + 1)];
+    }
 }

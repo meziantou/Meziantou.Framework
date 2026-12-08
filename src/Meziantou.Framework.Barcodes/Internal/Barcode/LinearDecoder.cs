@@ -19,48 +19,75 @@ internal static class LinearDecoder
 
     private const int MaximumCompensatedLines = 16;
 
-    private delegate LinearMatch? SymbolDecoder(ScanLine line, int start);
-
-    // The symbologies with the strongest check characters first: a weaker one can match the bars of another symbol
-    private static readonly SymbolDecoder[] Decoders =
-    [
-        LinearSymbolDecoders.TryDecodeCode128,
-        LinearSymbolDecoders.TryDecodeCode93,
-        DataBarDecoder.TryDecodeOmnidirectional,
-        DataBarDecoder.TryDecodeLimited,
-        EanUpcDecoder.TryDecode,
-        LinearSymbolDecoders.TryDecodeCode39,
-        LinearSymbolDecoders.TryDecodeCodabar,
-        LinearSymbolDecoders.TryDecodeItf,
-    ];
+    [ThreadStatic]
+    private static LineBuffers? s_lineBuffers;
 
     public static List<BarcodeDecodeResult> Decode(IReadOnlyList<int[]> scanLines)
     {
         var results = new List<BarcodeDecodeResult>();
-        var halves = new List<(DataBarDecoder.Half Half, int Line, long Start, long End)>();
-        var expandedRows = new List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)>();
 
-        // The lines are read one at a time: their buffers are reused from one line to the next
-        var forward = new ScanLine();
-        var backward = new ScanLine();
-        var compensated = new CompensatedLines();
+        // The lines are read one at a time: their buffers are reused from one line to the next, and by the next call on the
+        // thread, with the lists of the rows of the stacked symbols. A nested call, which takes them while they are in use,
+        // has its own.
+        var buffers = s_lineBuffers ?? new LineBuffers();
+        s_lineBuffers = null;
+        var (forward, backward, compensated, narrowest) = (buffers.Forward, buffers.Backward, buffers.Compensated, buffers.Narrowest);
+        var (halves, expandedRows, readings) = (buffers.Halves, buffers.ExpandedRows, buffers.Readings);
+
+        // The lines across the bars of a barcode are often the same as the previous one: what a line reads depends on its runs
+        // only, the readings of the previous line are added again for it
+        var previousRuns = default(int[]);
+        var (previousHalves, previousHalvesEnd, previousRows, previousRowsEnd) = (0, 0, 0, 0);
         for (var lineIndex = 0; lineIndex < scanLines.Count; lineIndex++)
         {
-            forward.Set(scanLines[lineIndex]);
-            if (forward.Count < 2)
-                continue;
+            var runs = scanLines[lineIndex];
+            var (halvesStart, rowsStart) = (halves.Count, expandedRows.Count);
+            if (previousRuns is not null && runs.AsSpan().SequenceEqual(previousRuns))
+            {
+                foreach (var reading in readings)
+                {
+                    AddResult(results, reading.Type, reading.Text, lineIndex, lineIndex, reading.Start, reading.End);
+                }
 
-            backward.SetReversed(forward);
-            var totalWidth = (long)Math.Round(forward.TotalWidth, MidpointRounding.AwayFromZero);
-            ScanLineSymbols(forward, isReversed: false, lineIndex, totalWidth, compensated, results, halves, expandedRows);
-            ScanLineSymbols(backward, isReversed: true, lineIndex, totalWidth, compensated, results, halves, expandedRows);
+                for (var i = previousHalves; i < previousHalvesEnd; i++)
+                {
+                    halves.Add(halves[i] with { Line = lineIndex });
+                }
+
+                for (var i = previousRows; i < previousRowsEnd; i++)
+                {
+                    expandedRows.Add(expandedRows[i] with { Line = lineIndex });
+                }
+            }
+            else
+            {
+                previousRuns = runs;
+                readings.Clear();
+                forward.Set(runs);
+                if (forward.Count >= 2)
+                {
+                    backward.SetReversed(forward);
+                    var totalWidth = (long)Math.Round(forward.TotalWidth, MidpointRounding.AwayFromZero);
+                    ScanLineSymbols(forward, isReversed: false, lineIndex, totalWidth, compensated, narrowest, results, readings, halves, expandedRows);
+                    ScanLineSymbols(backward, isReversed: true, lineIndex, totalWidth, compensated, narrowest, results, readings, halves, expandedRows);
+                }
+            }
+
+            (previousHalves, previousHalvesEnd, previousRows, previousRowsEnd) = (halvesStart, halves.Count, rowsStart, expandedRows.Count);
         }
+
+        readings.Clear();
 
         var resultCount = results.Count;
         AssembleStackedOmnidirectional(halves, results, scanLines.Count);
         var stacked = results[resultCount..];
         results.RemoveAll(result => IsWithoutCheckCharacter(result.Type) && stacked.Exists(symbol => symbol.FirstScanLine <= result.FirstScanLine && result.LastScanLine <= symbol.LastScanLine && symbol.Start <= result.Start && result.End <= symbol.End));
         AssembleExpanded(expandedRows, results);
+
+        // The lists keep their capacity, not their rows
+        halves.Clear();
+        expandedRows.Clear();
+        s_lineBuffers = buffers;
 
         // Barcodes do not overlap: a symbol read inside the bars of a symbol with a check character, on the same lines, is a
         // part of it that reads as another symbol (a GS1 DataBar in the characters of a Code 128 symbol read backward)
@@ -78,7 +105,7 @@ internal static class LinearDecoder
 
     private static bool IsWithoutCheckCharacter(BarcodeType type) => type is BarcodeType.Codabar or BarcodeType.Code39 or BarcodeType.Itf;
 
-    private static void ScanLineSymbols(ScanLine line, bool isReversed, int lineIndex, long totalWidth, CompensatedLines compensatedLines, List<BarcodeDecodeResult> results, List<(DataBarDecoder.Half Half, int Line, long Start, long End)> halves, List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)> expandedRows)
+    private static void ScanLineSymbols(ScanLine line, bool isReversed, int lineIndex, long totalWidth, CompensatedLines compensatedLines, NarrowestRuns narrowest, List<BarcodeDecodeResult> results, List<(BarcodeType Type, string Text, long Start, long End)> readings, List<(DataBarDecoder.Half Half, int Line, long Start, long End)> halves, List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)> expandedRows)
     {
         (long Start, long End) GetRange(int start, int end)
         {
@@ -96,22 +123,50 @@ internal static class LinearDecoder
         // The lines with the growth of the bars removed, by growth: the growth is estimated at each start, and is the same
         // along a symbol
         compensatedLines.Clear();
+        narrowest.Set(line);
         ScanLine? GetCompensated(int start)
         {
-            var growth = EstimateGrowth(line, start);
+            var growth = EstimateGrowth(narrowest, start);
             if (growth is not { } value)
                 return null;
 
             return compensatedLines.Get(line, value);
         }
 
+        LinearMatch? WithQuietZones(LinearMatch? match) => match is not null && HasQuietZones(match.Start, match.End, match.ModuleWidth, GetQuietZoneModules(match.Type)) ? match : null;
+
+        // The symbologies with the strongest check characters first: a weaker one can match the bars of another symbol. The
+        // decoders are called directly, the calls for each start of each line are many.
         LinearMatch? Decode(ScanLine candidate, int start)
         {
-            foreach (var decoder in Decoders)
+            if (WithQuietZones(LinearSymbolDecoders.TryDecodeCode128(candidate, start)) is { } code128)
+                return code128;
+
+            if (WithQuietZones(LinearSymbolDecoders.TryDecodeCode93(candidate, start)) is { } code93)
+                return code93;
+
+            if (WithQuietZones(DataBarDecoder.TryDecodeOmnidirectional(candidate, start)) is { } dataBar)
+                return dataBar;
+
+            if (WithQuietZones(DataBarDecoder.TryDecodeLimited(candidate, start)) is { } dataBarLimited)
+                return dataBarLimited;
+
+            if (WithQuietZones(EanUpcDecoder.TryDecode(candidate, start)) is { } eanUpc)
+                return eanUpc;
+
+            if (WithQuietZones(LinearSymbolDecoders.TryDecodeCode39(candidate, start)) is { } code39)
+                return code39;
+
+            if (WithQuietZones(LinearSymbolDecoders.TryDecodeCodabar(candidate, start)) is { } codabar)
+                return codabar;
+
+            // ITF last. Its symbol starts at the start, and its module is the narrow width of the start pattern: the quiet zone
+            // before it is tested before the digits are read, most starts have none.
+            var itfQuietZone = GetQuietZoneModules(BarcodeType.Itf);
+            if (start + 4 <= candidate.Count && line.Runs[start - 1] >= LinearSymbolDecoders.GetItfNarrowWidth(candidate, start) * itfQuietZone
+                && LinearSymbolDecoders.TryDecodeItf(candidate, start) is { } itf && HasQuietZones(itf.Start, itf.End, itf.ModuleWidth, itfQuietZone))
             {
-                var match = decoder(candidate, start);
-                if (match is not null && HasQuietZones(match.Start, match.End, match.ModuleWidth, GetQuietZoneModules(match.Type)))
-                    return match;
+                return itf;
             }
 
             return null;
@@ -141,6 +196,7 @@ internal static class LinearDecoder
             {
                 var (from, to) = GetRange(match.Start, match.End);
                 AddResult(results, match.Type, match.Text, lineIndex, lineIndex, from, to);
+                readings.Add((match.Type, match.Text, from, to));
 
                 // It can also read the bars of a row of a GS1 DataBar Stacked symbol (a Codabar in the top row): the half is a
                 // candidate too, and the stacked symbol, whose checksum matches, replaces the symbols read inside it
@@ -168,11 +224,94 @@ internal static class LinearDecoder
                     halves.Add((half, lineIndex, from, to));
                 }
 
-                if (DataBarExpandedDecoder.TryReadRow(candidate, start) is { } row)
+                if (DataBarExpandedDecoder.TryReadRow(candidate, start, isReversed) is { } row)
                 {
                     var (from, to) = GetRange(row.Start, row.End);
-                    expandedRows.Add((row with { IsReversed = isReversed }, lineIndex, from, to));
+                    expandedRows.Add((row, lineIndex, from, to));
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The narrowest bar and the narrowest space of the 24 runs from each start of a line (fewer at its end), computed once
+    /// for the line: the minimums of windows of 12 runs of each color (van Herk and Gil-Werman, the minimums from the
+    /// start and to the end of blocks of 12 runs). They are the minimums of the runs, whatever the order of the comparisons.
+    /// </summary>
+    // The lines that the decoder reads, whose buffers grow to the longest line, and the rows of the stacked symbols they read
+    private sealed class LineBuffers
+    {
+        public ScanLine Forward { get; } = new();
+
+        public ScanLine Backward { get; } = new();
+
+        public CompensatedLines Compensated { get; } = new();
+
+        public NarrowestRuns Narrowest { get; } = new();
+
+        public List<(DataBarDecoder.Half Half, int Line, long Start, long End)> Halves { get; } = [];
+
+        public List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)> ExpandedRows { get; } = [];
+
+        public List<(BarcodeType Type, string Text, long Start, long End)> Readings { get; } = [];
+    }
+
+    private sealed class NarrowestRuns
+    {
+        private const int Window = 12;
+
+        private readonly SlidingMinimum _bars = new();
+        private readonly SlidingMinimum _spaces = new();
+
+        public void Set(ScanLine line)
+        {
+            _bars.Set(line.Runs, first: 1);
+            _spaces.Set(line.Runs, first: 0);
+        }
+
+        /// <summary>Gets the narrowest bar and space of the runs from <paramref name="start"/> to <c>start + 24</c> excluded, <see cref="double.MaxValue"/> when there is none.</summary>
+        public (double Bar, double Space) Get(int start) => (_bars.Get(start / 2), _spaces.Get((start + 1) / 2));
+
+        // The minimums of windows of Window values: the runs of a color, every other run from the first one
+        private sealed class SlidingMinimum
+        {
+            private double[] _fromBlockStart = [];
+            private double[] _toBlockEnd = [];
+            private int _count;
+
+            public void Set(ReadOnlySpan<double> runs, int first)
+            {
+                _count = Math.Max(0, (runs.Length - first + 1) / 2);
+                if (_fromBlockStart.Length < _count)
+                {
+                    var length = Math.Max(_count, _fromBlockStart.Length * 2);
+                    _fromBlockStart = new double[length];
+                    _toBlockEnd = new double[length];
+                }
+
+                for (var i = 0; i < _count; i++)
+                {
+                    var value = runs[first + (2 * i)];
+                    _fromBlockStart[i] = i % Window is 0 ? value : Math.Min(_fromBlockStart[i - 1], value);
+                }
+
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    var value = runs[first + (2 * i)];
+                    _toBlockEnd[i] = i % Window == Window - 1 || i == _count - 1 ? value : Math.Min(_toBlockEnd[i + 1], value);
+                }
+            }
+
+            // The minimum of the values from index to index + Window - 1, the last one at most
+            public double Get(int index)
+            {
+                if (index >= _count)
+                    return double.MaxValue;
+
+                // In one block, the window goes to the end of the block; across two blocks, it is the end of the first one and
+                // the start of the second one
+                var last = Math.Min(index + Window - 1, _count - 1);
+                return index / Window == last / Window ? _toBlockEnd[index] : Math.Min(_toBlockEnd[index], _fromBlockStart[last]);
             }
         }
     }
@@ -218,21 +357,9 @@ internal static class LinearDecoder
     // The bars of a printed symbol spread, and a threshold that is not in the middle of the gray levels moves all the edges
     // the same way: the narrowest bar and the narrowest space of the start of a symbol are as wide, the difference is four
     // times the growth of each edge. Returns the growth, rounded to a quarter of a unit, or null when there is none to remove.
-    private static double? EstimateGrowth(ScanLine line, int start)
+    private static double? EstimateGrowth(NarrowestRuns narrowest, int start)
     {
-        var narrowestBar = double.MaxValue;
-        var narrowestSpace = double.MaxValue;
-        for (var i = start; i < Math.Min(line.Count, start + 24); i++)
-        {
-            if (ScanLine.IsDark(i))
-            {
-                narrowestBar = Math.Min(narrowestBar, line.Runs[i]);
-            }
-            else
-            {
-                narrowestSpace = Math.Min(narrowestSpace, line.Runs[i]);
-            }
-        }
+        var (narrowestBar, narrowestSpace) = narrowest.Get(start);
 
         if (narrowestBar == double.MaxValue || narrowestSpace == double.MaxValue || Math.Abs(narrowestBar - narrowestSpace) < (narrowestBar + narrowestSpace) / 8)
             return null;
@@ -261,31 +388,67 @@ internal static class LinearDecoder
 
     // The detections of the same row data that are near each other: one per row of each label, so that a label printed
     // twice gives two labels
-    private static List<List<T>> GroupNearby<T>(IEnumerable<T> items, Func<T, string> getKey, Func<T, int> getLine, Func<T, long> getStart, Func<T, long> getEnd)
+    private static List<List<T>> GroupNearby<T, TKey>(List<T> items, Func<T, TKey> getKey, Func<T, int> getLine, Func<T, long> getStart, Func<T, long> getEnd)
+        where TKey : notnull
     {
-        var groups = new List<List<T>>();
-        foreach (var sameKey in items.GroupBy(getKey, StringComparer.Ordinal))
+        // The groups of each key, in the order the keys first appear
+        var groupsByKey = new Dictionary<TKey, List<(List<T> Items, int LastLine, long Start, long End)>>();
+        var keyGroupsInOrder = new List<List<(List<T> Items, int LastLine, long Start, long End)>>();
+        var itemKeyGroups = new List<(List<T> Items, int LastLine, long Start, long End)>[items.Count];
+        var isSortedByLine = true;
+        for (var i = 0; i < items.Count; i++)
         {
-            var keyGroups = new List<(List<T> Items, int LastLine, long Start, long End)>();
-            foreach (var item in sameKey.OrderBy(getLine))
+            var key = getKey(items[i]);
+            if (!groupsByKey.TryGetValue(key, out var keyGroups))
             {
-                var line = getLine(item);
-                var start = getStart(item);
-                var end = getEnd(item);
-                var index = keyGroups.FindIndex(group => line - group.LastLine <= MaximumLineGap && start < group.End && group.Start < end);
-                if (index < 0)
+                keyGroups = [];
+                groupsByKey.Add(key, keyGroups);
+                keyGroupsInOrder.Add(keyGroups);
+            }
+
+            itemKeyGroups[i] = keyGroups;
+            isSortedByLine &= i is 0 || getLine(items[i - 1]) <= getLine(items[i]);
+        }
+
+        // The items of a key by line: the lines read the items in order, a stable sort is the fallback
+        var order = isSortedByLine ? Enumerable.Range(0, items.Count) : Enumerable.Range(0, items.Count).OrderBy(index => getLine(items[index]));
+        foreach (var itemIndex in order)
+        {
+            var item = items[itemIndex];
+            var keyGroups = itemKeyGroups[itemIndex];
+            var line = getLine(item);
+            var start = getStart(item);
+            var end = getEnd(item);
+            var index = -1;
+            for (var i = 0; i < keyGroups.Count; i++)
+            {
+                var candidate = keyGroups[i];
+                if (line - candidate.LastLine <= MaximumLineGap && start < candidate.End && candidate.Start < end)
                 {
-                    keyGroups.Add(([item], line, start, end));
-                }
-                else
-                {
-                    var group = keyGroups[index];
-                    group.Items.Add(item);
-                    keyGroups[index] = (group.Items, Math.Max(group.LastLine, line), Math.Min(group.Start, start), Math.Max(group.End, end));
+                    index = i;
+                    break;
                 }
             }
 
-            groups.AddRange(keyGroups.Select(group => group.Items));
+            if (index < 0)
+            {
+                keyGroups.Add(([item], line, start, end));
+            }
+            else
+            {
+                var group = keyGroups[index];
+                group.Items.Add(item);
+                keyGroups[index] = (group.Items, Math.Max(group.LastLine, line), Math.Min(group.Start, start), Math.Max(group.End, end));
+            }
+        }
+
+        var groups = new List<List<T>>();
+        foreach (var keyGroups in keyGroupsInOrder)
+        {
+            foreach (var group in keyGroups)
+            {
+                groups.Add(group.Items);
+            }
         }
 
         return groups;
@@ -302,8 +465,9 @@ internal static class LinearDecoder
         // A row read by a single line is mostly a pattern that looks like a half, when there are lines enough to cross a row
         // twice
         var minimumLines = lineCount > 4 ? 2 : 1;
-        var rows = GroupNearby(halves, item => (item.Half.IsTop ? "T" : "B") + string.Join(",", item.Half.Values), item => item.Line, item => item.Start, item => item.End)
-            .Where(group => group.Select(item => item.Line).Distinct().Count() >= minimumLines)
+        // The items of a group are in the order of the lines: a group read by 2 lines has a first and a last line
+        var rows = GroupNearby(halves, item => (item.Half.IsTop, item.Half.Values[0], item.Half.Values[1]), item => item.Line, item => item.Start, item => item.End)
+            .Where(group => minimumLines is 1 || group[0].Line != group[^1].Line)
             .Select(group => (group[0].Half, FirstLine: group.Min(item => item.Line), LastLine: group.Max(item => item.Line), Start: group.Min(item => item.Start), End: group.Max(item => item.End)))
             .ToList();
         var usedBottoms = new HashSet<int>();
@@ -348,16 +512,34 @@ internal static class LinearDecoder
         var budget = DataBarExpandedDecoder.MaximumAssemblySteps;
         var groupRows = groups.Select(group => group[0].Row with { FirstLine = group.Min(item => item.Line), LastLine = group.Max(item => item.Line), Left = group.Min(item => item.Start), Right = group.Max(item => item.End) }).ToList();
         var used = new bool[groups.Count];
+        var candidates = new List<int>();
+        var candidateRows = new List<DataBarExpandedDecoder.Row>();
         for (var i = 0; i < groups.Count; i++)
         {
             if (used[i])
                 continue;
 
-            // The rows of a symbol overlap horizontally
-            var candidates = Enumerable.Range(0, groups.Count)
-                .Where(other => !used[other] && groups[other].Any(item => groups[i].Any(first => item.Start < first.End && first.Start < item.End)))
-                .ToList();
-            var assembled = DataBarExpandedDecoder.TryAssemble([.. candidates.Select(index => groupRows[index])], ref budget);
+            // The rows of a symbol overlap horizontally. Two groups whose ranges do not overlap have no rows that overlap.
+            candidates.Clear();
+            for (var other = 0; other < groups.Count; other++)
+            {
+                if (!used[other] && groupRows[other].Left < groupRows[i].Right && groupRows[i].Left < groupRows[other].Right && HasOverlappingRows(groups[other], groups[i]))
+                {
+                    candidates.Add(other);
+                }
+            }
+
+            // No symbol without a first row: the rows are not copied for nothing
+            if (!candidates.Exists(index => DataBarExpandedDecoder.CanBeFirst(groupRows[index])))
+                continue;
+
+            candidateRows.Clear();
+            foreach (var index in candidates)
+            {
+                candidateRows.Add(groupRows[index]);
+            }
+
+            var assembled = DataBarExpandedDecoder.TryAssemble(candidateRows, ref budget);
             if (assembled is null)
                 continue;
 
@@ -372,5 +554,19 @@ internal static class LinearDecoder
             var type = orderedRows.Count > 1 ? BarcodeType.Gs1DataBarExpandedStacked : BarcodeType.Gs1DataBarExpanded;
             AddResult(results, type, text, members.Min(item => item.Line), members.Max(item => item.Line), members.Min(item => item.Start), members.Max(item => item.End));
         }
+    }
+
+    private static bool HasOverlappingRows(List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)> rows, List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)> others)
+    {
+        foreach (var item in rows)
+        {
+            foreach (var other in others)
+            {
+                if (item.Start < other.End && other.Start < item.End)
+                    return true;
+            }
+        }
+
+        return false;
     }
 }

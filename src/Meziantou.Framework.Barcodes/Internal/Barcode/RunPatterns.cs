@@ -10,15 +10,47 @@ internal static class RunPatterns
     /// Finds the pattern closest to the runs, once the runs are scaled to the modules of the patterns.
     /// </summary>
     /// <returns>The index of the pattern, or -1 when no pattern is close enough.</returns>
-    public static int FindBest(ScanLine line, int start, int[][] patterns, int modules)
+    public static int FindBest(ScanLine line, int start, PatternSet patterns, int modules)
     {
-        if (!TryGetScale(line, start, patterns[0].Length, modules, out var scale))
+        if (!TryGetScale(line, start, patterns.Elements, modules, out var scale) || !IsInBounds(line, start, patterns, scale))
             return -1;
 
+        // The patterns whose widths are each close enough to their run, with the test of TryGetError: the others fail it.
+        // A run is close enough to two widths at most: the whole widths from value - MaxDeviation to value + MaxDeviation.
+        // The bounds are exact for the values of runs (a few modules), and the subtractions of the test are exact then too.
+        var candidates = patterns.All;
+        var runs = line.Runs.Slice(start, patterns.Elements);
+        for (var i = 0; i < runs.Length; i++)
+        {
+            var value = runs[i] * scale;
+            var (first, last) = (patterns.Minimums[i], patterns.Maximums[i]);
+            if (double.IsFinite(value) && Math.Abs(value) < 1 << 20)
+            {
+                first = Math.Max(first, (int)Math.Ceiling(value - MaxDeviation));
+                last = Math.Min(last, (int)Math.Floor(value + MaxDeviation));
+            }
+
+            var accepted = UInt128.Zero;
+            for (var width = first; width <= last; width++)
+            {
+                if (!(Math.Abs(value - width) > MaxDeviation))
+                {
+                    accepted |= patterns.GetPatterns(i, width);
+                }
+            }
+
+            candidates &= accepted;
+            if (candidates == UInt128.Zero)
+                return -1;
+        }
+
+        // In the order of the patterns: the first of the closest ones wins
         var best = -1;
         var bestError = double.MaxValue;
-        for (var p = 0; p < patterns.Length; p++)
+        while (candidates != UInt128.Zero)
         {
+            var p = (int)UInt128.TrailingZeroCount(candidates);
+            candidates &= candidates - UInt128.One;
             if (TryGetError(line, start, patterns[p], scale, out var error) && error < bestError)
             {
                 bestError = error;
@@ -30,21 +62,42 @@ internal static class RunPatterns
     }
 
     /// <summary>
-    /// Gets whether one of the patterns <paramref name="first"/> to <paramref name="last"/> is close enough to the runs to be
-    /// the result of <see cref="FindBest"/>: a cheap test before it, when only these patterns are wanted.
+    /// Gets whether one of the patterns is close enough to the runs to be the result of <see cref="FindBest"/> on a set that
+    /// contains them: a cheap test before it, when only these patterns are wanted. Their own bounds are tighter than those
+    /// of the whole set.
     /// </summary>
-    public static bool IsAnyClose(ScanLine line, int start, int[][] patterns, int first, int last, int modules)
+    public static bool IsAnyClose(ScanLine line, int start, PatternSet patterns, int modules)
     {
-        if (!TryGetScale(line, start, patterns[0].Length, modules, out var scale))
+        if (!TryGetScale(line, start, patterns.Elements, modules, out var scale) || !IsInBounds(line, start, patterns, scale))
             return false;
 
-        for (var p = first; p <= last; p++)
+        for (var p = 0; p < patterns.Length; p++)
         {
             if (TryGetError(line, start, patterns[p], scale, out _))
                 return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Gets whether each run is close enough to the width of its element in one of the patterns at least: when it is not,
+    /// <see cref="TryGetError"/> fails for every pattern. A deviation from the narrowest width of an element bounds those
+    /// from the other widths, as the rounding of the subtraction keeps the order.
+    /// </summary>
+    private static bool IsInBounds(ScanLine line, int start, PatternSet patterns, double scale)
+    {
+        var runs = line.Runs.Slice(start, patterns.Elements);
+        var minimums = patterns.MinimumWidths.AsSpan(0, runs.Length);
+        var maximums = patterns.MaximumWidths.AsSpan(0, runs.Length);
+        for (var i = 0; i < runs.Length; i++)
+        {
+            var value = runs[i] * scale;
+            if (value - minimums[i] < -MaxDeviation || value - maximums[i] > MaxDeviation)
+                return false;
+        }
+
+        return true;
     }
 
     private static bool TryGetScale(ScanLine line, int start, int count, int modules, out double scale)

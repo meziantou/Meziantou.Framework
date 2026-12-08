@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Meziantou.Framework.Barcodes;
@@ -1686,5 +1687,118 @@ public sealed class ImageRendererTests
                 Assert.Fail($"Pixel ({i % actual.Width}, {i / actual.Width}) is {actualPixels[i]}; the PNG renderer gives {expectedPixels[i]}.");
             }
         }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void GrayScaleScanLineSource_WindowExtremes_MatchTheExtremesOfEachWindow()
+    {
+        var random = new Random(42);
+        for (var count = 0; count <= 120; count++)
+        {
+            for (var iteration = 0; iteration < 20; iteration++)
+            {
+                // Few distinct values: many ties
+                var samples = new float[count];
+                for (var i = 0; i < count; i++)
+                {
+                    samples[i] = random.Next(iteration % 2 is 0 ? 4 : 256);
+                }
+
+                var minimums = new float[count];
+                var maximums = new float[count];
+                Internal.GrayScaleScanLineSource.GetWindowExtremes(samples, minimums, maximums, new float[count * 4]);
+                for (var i = 0; i < count; i++)
+                {
+                    var first = Math.Max(0, i - Internal.GrayScaleScanLineSource.HalfWindow);
+                    var last = Math.Min(count - 1, i + Internal.GrayScaleScanLineSource.HalfWindow);
+                    var window = samples[first..(last + 1)];
+                    Assert.Equal((window.Min(), window.Max()), (minimums[i], maximums[i]));
+                }
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void BinaryImage_ColumnRuns_MatchThePixelsOfEachColumn()
+    {
+        var random = new Random(42);
+        foreach (var (width, height) in new[] { (1, 1), (3, 1), (1, 7), (17, 23), (40, 64), (5, 200) })
+        {
+            // Columns of each kind: light, dark, random, and runs of a few pixels
+            using var binary = CreateBinaryImage(width, height, (x, y) => (x % 4) switch
+            {
+                0 => false,
+                1 => true,
+                2 => random.Next(2) is 0,
+                _ => (y / (x + 1)) % 2 is 0,
+            });
+            var buffer = new int[binary.RunBufferLength];
+            for (var x = -1; x <= width; x++)
+            {
+                Assert.Equal(GetRuns(height, y => binary.IsDark(x, y)), binary.GetColumnRuns(x, buffer).ToArray());
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void BinaryImage_RowRuns_MatchThePixelsOfEachRow()
+    {
+        var random = new Random(42);
+        foreach (var (width, height) in new[] { (1, 1), (1, 3), (7, 1), (16, 5), (17, 9), (23, 17), (200, 12) })
+        {
+            // Rows of each kind: light, dark, random, and runs of a few pixels to more than a vector of pixels
+            using var binary = CreateBinaryImage(width, height, (x, y) => (y % 4) switch
+            {
+                0 => false,
+                1 => true,
+                2 => random.Next(2) is 0,
+                _ => (x / (y + 1)) % 2 is 1,
+            });
+            var buffer = new int[binary.RunBufferLength];
+            for (var y = -1; y <= height; y++)
+            {
+                Assert.Equal(GetRuns(width, x => binary.IsDark(x, y)), binary.GetRowRuns(y, buffer).ToArray());
+            }
+        }
+    }
+
+    // The runs of a line of pixels, from a light run (0 wide when the first pixel is dark)
+    private static List<int> GetRuns(int length, Func<int, bool> isDark)
+    {
+        var runs = new List<int> { 0 };
+        var dark = false;
+        for (var i = 0; i < length; i++)
+        {
+            if (isDark(i) != dark)
+            {
+                runs.Add(0);
+                dark = !dark;
+            }
+
+            runs[^1]++;
+        }
+
+        return runs;
+    }
+
+    private static Internal.BinaryImage CreateBinaryImage(int width, int height, Func<int, int, bool> isDark)
+    {
+        using var image = new Image<Rgba32>(width, height, Colors.White);
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                if (isDark(x, y))
+                {
+                    image.Frames[0][x, y] = Colors.Black;
+                }
+            }
+        }
+
+        using var luminance = Internal.Luminance.Create(image);
+        return Internal.BinaryImage.CreateOtsu(luminance, CancellationToken.None);
     }
 }

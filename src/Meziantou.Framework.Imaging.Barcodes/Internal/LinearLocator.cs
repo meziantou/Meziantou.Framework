@@ -15,6 +15,10 @@ internal static class LinearLocator
     {
         // A few hundred lines across the image: close enough for the rows of the stacked GS1 DataBar symbols
         var step = Math.Max(1, Math.Min(image.Width, image.Height) / 300.0);
+
+        // The lines of an angle are read before the next angle: the lists are reused
+        var offsets = new List<double>();
+        var lines = new List<int[]>();
         foreach (var degrees in angles)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -30,8 +34,8 @@ internal static class LinearLocator
             alongStart -= margin;
             alongEnd += margin;
 
-            var offsets = new List<double>();
-            var lines = new List<int[]>();
+            offsets.Clear();
+            lines.Clear();
             for (var offset = acrossStart + (step / 2); offset < acrossEnd; offset += step)
             {
                 offsets.Add(offset);

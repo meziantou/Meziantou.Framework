@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -134,9 +135,13 @@ public static partial class RobotsTxtFuzzTargets
         var rule = new RobotsRule(RobotsRuleKind.Disallow, pattern);
         _ = rule.ToString();
 
+        var utf8Buffer = new byte[RobotsPath.StackallocThreshold];
+        var tokenBuffer = new ushort[RobotsPath.StackallocThreshold];
         foreach (var line in lines.Skip(1).Take(MaxQueries))
         {
             var path = Truncate(line, MaxPathLength);
+            CheckPathTokens(path, utf8Buffer, tokenBuffer);
+
             var expected = ReferenceMatches(pattern, path);
             FuzzAssert.Equal(expected, rule.Matches(path), $"Matches(string) and the reference matcher disagree on {FuzzAssert.Format(pattern)} and {FuzzAssert.Format(path)}");
             FuzzAssert.Equal(expected, rule.Matches(path.AsSpan()), $"Matches(ReadOnlySpan<char>) and the reference matcher disagree on {FuzzAssert.Format(pattern)} and {FuzzAssert.Format(path)}");
@@ -169,6 +174,33 @@ public static partial class RobotsTxtFuzzTargets
             {
                 FuzzAssert.True(rule.Matches(path + "/z"), $"{FuzzAssert.Format(pattern)} matches {FuzzAssert.Format(path)} but not a path it prefixes");
             }
+        }
+    }
+
+    /// <summary>
+    /// The normalizations of a path into buffers on the stack and into pooled arrays produce the same tokens as the array
+    /// normalization, and the buffers on the stack are used whenever the UTF-8 text of the path fits in them.
+    /// </summary>
+    private static void CheckPathTokens(string path, byte[] utf8Buffer, ushort[] tokenBuffer)
+    {
+        var expected = RobotsPath.NormalizePath(path);
+
+        var bufferLength = RobotsPath.GetStackBufferLength(path);
+        var fits = Encoding.UTF8.GetByteCount(path) <= bufferLength;
+        FuzzAssert.Equal(fits, RobotsPath.TryNormalizePath(path, utf8Buffer.AsSpan(0, bufferLength), tokenBuffer.AsSpan(0, bufferLength), out var tokenCount), $"TryNormalizePath does not use the buffers on the stack exactly when {FuzzAssert.Format(path)} fits in them");
+        if (fits)
+        {
+            FuzzAssert.True(tokenBuffer.AsSpan(0, tokenCount).SequenceEqual(expected), $"The normalization of {FuzzAssert.Format(path)} into buffers on the stack differs from the array normalization");
+        }
+
+        var tokens = RobotsPath.RentNormalizedPath(path, out tokenCount);
+        try
+        {
+            FuzzAssert.True(tokens.AsSpan(0, tokenCount).SequenceEqual(expected), $"The normalization of {FuzzAssert.Format(path)} into pooled arrays differs from the array normalization");
+        }
+        finally
+        {
+            ArrayPool<ushort>.Shared.Return(tokens);
         }
     }
 

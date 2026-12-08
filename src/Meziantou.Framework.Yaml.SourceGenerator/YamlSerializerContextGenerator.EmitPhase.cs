@@ -18,19 +18,6 @@ public sealed partial class YamlSerializerContextGenerator
         return reader.ReadToEnd();
     }
 
-    private static bool EmitContext(SourceProductionContext context, Compilation compilation, ContextModel model)
-    {
-        var validationResult = ValidateContext(compilation, model);
-        if (validationResult.HasErrors)
-        {
-            return false;
-        }
-
-        var source = GenerateContextSource(compilation, model, validationResult.DerivedTypeMappings, validationResult.ResolvedTypes, validationResult.IndexByType);
-        context.AddSource(GetHintName(model.ContextSymbol), SourceText.From(source, Encoding.UTF8));
-        return true;
-    }
-
     private static string GenerateContextSource(
         Compilation compilation,
         ContextModel model,

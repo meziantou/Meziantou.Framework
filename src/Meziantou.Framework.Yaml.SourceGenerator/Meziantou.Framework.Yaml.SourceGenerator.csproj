@@ -17,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../Meziantou.Framework/Collections/ImmutableEquatableArray.cs" LinkBase="Collections" />
     <Compile Include="../Meziantou.Framework.Yaml/YamlKnownNamingPolicy.cs" Link="YamlKnownNamingPolicy.cs" />
     <Compile Include="../Meziantou.Framework.Yaml/YamlNamingPolicy.cs" Link="YamlNamingPolicy.cs" />
     <Compile Include="../Meziantou.Framework.Yaml/YamlCamelCaseNamingPolicy.cs" Link="YamlCamelCaseNamingPolicy.cs" />

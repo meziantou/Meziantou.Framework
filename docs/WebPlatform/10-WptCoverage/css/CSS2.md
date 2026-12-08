@@ -11,15 +11,14 @@ description: "The results of the web-platform-tests of css/CSS2, and why the tes
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 74 | 74 | 0 | 100% |
 | [Tentative](#tentative-tests) | 2 | 2 | 0 | 100% |
-| [Reftests](#reftests) | 6,239 | 6,305 | 0 | 99% |
+| [Reftests](#reftests) | 6,244 | 6,305 | 0 | 99% |
 | [Crash tests](#crash-tests) | 32 | 32 | 0 | 100% |
-| **All** | **6,347** | **6,413** | **0** | **99%** |
+| **All** | **6,352** | **6,413** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 5
 - **TEST BUG**: 59
 - **TEST RUNNER**: 2
 
@@ -1222,11 +1221,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`box/ltr-span-only.xht`](https://wpt.fyi/results/css/CSS2/box/ltr-span-only.xht) | Pass | 1 / 1 |  |  |
 | [`box/negative-margin-end-inline-block-no-wrap.html`](https://wpt.fyi/results/css/CSS2/box/negative-margin-end-inline-block-no-wrap.html) | Pass | 1 / 1 |  |  |
 | [`box/negative-margin-inline-001.html`](https://wpt.fyi/results/css/CSS2/box/negative-margin-inline-001.html) | Pass | 1 / 1 |  |  |
-| [`box/negative-margin-inline-002.html`](https://wpt.fyi/results/css/CSS2/box/negative-margin-inline-002.html) | Fail | 0 / 1 | BUG | the content of an inline box must fit on the line before its negative inline-end margin is applied (`InlineLayoutAlgorithm.LineBreaking.cs:283-291` and `:702-704`, written for the previous reference of css/css-grid/firefox-bug-1881495.html), so a negative `margin-inline-end` never makes room for the end of the box and its last word wraps to the next line; the test (new upstream, Gecko bug 1502610, as in Safari) expects the negative end margin to be part of the available space of the line on which the box ends: `dog.` goes to a second line instead of projecting 4ch past the 36ch container |
-| [`box/negative-margin-inline-003.html`](https://wpt.fyi/results/css/CSS2/box/negative-margin-inline-003.html) | Fail | 0 / 1 | BUG | the content of an inline box must fit on the line before its negative inline-end margin is applied (`InlineLayoutAlgorithm.LineBreaking.cs:283-291` and `:702-704`, written for the previous reference of css/css-grid/firefox-bug-1881495.html), so a negative `margin-inline-end` never makes room for the end of the box and its last word wraps to the next line; the test (new upstream, Gecko bug 1502610, as in Safari) expects the negative end margin to be part of the available space of the line on which the box ends: `dog.` (in `<u>`) goes to a second line instead of projecting 4ch past the 36ch container |
-| [`box/negative-margin-inline-004.html`](https://wpt.fyi/results/css/CSS2/box/negative-margin-inline-004.html) | Fail | 0 / 1 | BUG | the content of an inline box must fit on the line before its negative inline-end margin is applied (`InlineLayoutAlgorithm.LineBreaking.cs:283-291` and `:702-704`, written for the previous reference of css/css-grid/firefox-bug-1881495.html), so a negative `margin-inline-end` never makes room for the end of the box and its last word wraps to the next line; the test (new upstream, Gecko bug 1502610, as in Safari) expects the negative end margin to be part of the available space of the line on which the box ends: `dog.` goes to a fifth line instead of ending the fourth line 4ch past the 10ch container |
-| [`box/negative-margin-inline-005.html`](https://wpt.fyi/results/css/CSS2/box/negative-margin-inline-005.html) | Fail | 0 / 1 | BUG | the content of an inline box must fit on the line before its negative inline-end margin is applied (`InlineLayoutAlgorithm.LineBreaking.cs:283-291` and `:702-704`, written for the previous reference of css/css-grid/firefox-bug-1881495.html), so a negative `margin-inline-end` never makes room for the end of the box and its last word wraps to the next line; the test (new upstream, Gecko bug 1502610, as in Safari) expects the negative end margin to be part of the available space of the line on which the box ends: with -1ch on the paragraph and on the `<u>` spans, `lazy dog`, `brown fox` and `slowly.` wrap in the min-content, fit-content, 8ch and 21ch containers (their widths are right) |
-| [`box/negative-margin-inline-006.html`](https://wpt.fyi/results/css/CSS2/box/negative-margin-inline-006.html) | Fail | 0 / 1 | BUG | the content of an inline box must fit on the line before its negative inline-end margin is applied (`InlineLayoutAlgorithm.LineBreaking.cs:283-291` and `:702-704`, written for the previous reference of css/css-grid/firefox-bug-1881495.html), so a negative `margin-inline-end` never makes room for the end of the box and its last word wraps to the next line; the test (new upstream, Gecko bug 1502610, as in Safari) expects the negative end margin to be part of the available space of the line on which the box ends: the fit-content containers of the spans with a negative end margin wrap `expialidocious` (their 33ch and 31ch widths are right), and `li-docious` is broken in the min-content container of the `margin-inline: -2ch` span |
+| [`box/negative-margin-inline-002.html`](https://wpt.fyi/results/css/CSS2/box/negative-margin-inline-002.html) | Pass | 1 / 1 |  |  |
+| [`box/negative-margin-inline-003.html`](https://wpt.fyi/results/css/CSS2/box/negative-margin-inline-003.html) | Pass | 1 / 1 |  |  |
+| [`box/negative-margin-inline-004.html`](https://wpt.fyi/results/css/CSS2/box/negative-margin-inline-004.html) | Pass | 1 / 1 |  |  |
+| [`box/negative-margin-inline-005.html`](https://wpt.fyi/results/css/CSS2/box/negative-margin-inline-005.html) | Pass | 1 / 1 |  |  |
+| [`box/negative-margin-inline-006.html`](https://wpt.fyi/results/css/CSS2/box/negative-margin-inline-006.html) | Pass | 1 / 1 |  |  |
 | [`box/negative-margin-inline-007.html`](https://wpt.fyi/results/css/CSS2/box/negative-margin-inline-007.html) | Pass | 1 / 1 |  |  |
 | [`box/rtl-basic.xht`](https://wpt.fyi/results/css/CSS2/box/rtl-basic.xht) | Pass | 1 / 1 |  |  |
 | [`box/rtl-ib.xht`](https://wpt.fyi/results/css/CSS2/box/rtl-ib.xht) | Pass | 1 / 1 |  |  |

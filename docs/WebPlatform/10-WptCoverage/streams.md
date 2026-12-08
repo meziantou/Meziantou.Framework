@@ -9,24 +9,23 @@ description: "The results of the web-platform-tests of streams, and why the test
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 86 | 87 | 0 | 99% |
+| [Stable](#stable-tests) | 87 | 87 | 0 | 100% |
 | [Tentative](#tentative-tests) | 1 | 4 | 0 | 25% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 11 | 11 | 0 | 100% |
-| **All** | **98** | **102** | **0** | **96%** |
+| **All** | **99** | **102** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **NOT IMPLEMENTED**: 3
 
 ## Stable tests
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`callback-incumbent.html`](https://wpt.fyi/results/streams/callback-incumbent.html) | Fail | 1 / 5 | BUG | 4 of 5 subtests: `Streams.js` keeps the callbacks of the underlying sources, sinks, transformers and queuing strategies as plain functions (`convertCallback`) and calls them directly (`promiseCall(pull, ...)`), without the callback context of their conversion (https://webidl.spec.whatwg.org/#dfn-callback-context): a bound `postMessage()` callback gets the incumbent of the code that runs the stream operation, so `event.source` is not the window that constructed the stream |
+| [`callback-incumbent.html`](https://wpt.fyi/results/streams/callback-incumbent.html) | Pass | 5 / 5 |  |  |
 | [`idlharness.any.js`](https://wpt.fyi/results/streams/idlharness.any.js) | Pass | 684 / 684 |  |  |
 | [`piping/abort.any.js`](https://wpt.fyi/results/streams/piping/abort.any.js) | Pass | 99 / 99 |  |  |
 | [`piping/close-propagation-backward.any.js`](https://wpt.fyi/results/streams/piping/close-propagation-backward.any.js) | Pass | 48 / 48 |  |  |

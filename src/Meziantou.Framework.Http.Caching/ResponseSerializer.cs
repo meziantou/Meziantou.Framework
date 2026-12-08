@@ -60,20 +60,21 @@ internal static class ResponseSerializer
         return payload;
     }
 
-    /// <summary>Throws a <see cref="JsonException"/> when the payload cannot be turned back into a response.</summary>
+    /// <summary>Decodes the payload, or throws a <see cref="JsonException"/> when it cannot be turned back into a response.</summary>
     /// <remarks>
     /// Entries come from an external store and can be truncated or corrupted. Validating on read keeps the
     /// failure inside the cache lookup, where it is turned into a cache miss, instead of letting it escape
     /// from the message handler once the response is being built. Well-formed JSON is not enough: a corrupted
     /// byte can leave the payload well-formed while making the body invalid Base64 or the status code out of
-    /// range, which only fails once the response is built.
+    /// range, which only fails once the response is built. The decoded message can be given to
+    /// <see cref="Deserialize(SerializedResponseMessage, out byte[])"/>, so the payload is not decoded twice.
     /// </remarks>
-    public static void EnsureValid(ReadOnlySpan<byte> data)
+    public static SerializedResponseMessage DeserializeValidated(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
             throw new JsonException("The serialized response is empty");
 
-        _ = DeserializeMessage(data);
+        return DeserializeMessage(data);
     }
 
     public static HttpResponseMessage Deserialize(byte[] data)
@@ -84,7 +85,13 @@ internal static class ResponseSerializer
     /// <summary>Deserializes the response, and returns its body in <paramref name="content"/>.</summary>
     public static HttpResponseMessage Deserialize(byte[] data, out byte[]? content)
     {
-        var serialized = DeserializeMessage(data);
+        return Deserialize(DeserializeMessage(data), out content);
+    }
+
+    /// <summary>Builds the response from a message decoded by <see cref="DeserializeValidated"/>, and returns its body in <paramref name="content"/>.</summary>
+    /// <remarks>The response wraps the body of <paramref name="serialized"/> without copying it: build a single response from a message.</remarks>
+    public static HttpResponseMessage Deserialize(SerializedResponseMessage serialized, out byte[]? content)
+    {
         content = serialized.Content;
 
         var response = new HttpResponseMessage(serialized.HttpStatusCode)

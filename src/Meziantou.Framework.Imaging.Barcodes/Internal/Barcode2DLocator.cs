@@ -890,7 +890,15 @@ internal static class Barcode2DLocator
                 // first, then the start pattern reversed, from its first dark run (its 3 light modules come first)
                 var first = reversed ? Pdf417StopReversed : Pdf417Start;
                 var last = reversed ? Pdf417StartReversed : Pdf417Stop;
-                if (i + first.Length > runs.Length || !MatchesPattern(runs, i, first, out var moduleSize))
+                if (i + first.Length > runs.Length)
+                    continue;
+
+                // The wide run of the first pattern against a narrow one, with integers: the runs that match the pattern pass
+                // it (its tolerance is a module, or 0.6 module, at most), most others do not
+                if (reversed ? runs[i + 8] <= 2 * runs[i] : runs[i] <= 3 * runs[i + 1])
+                    continue;
+
+                if (!MatchesPattern(runs, i, first, out var moduleSize))
                     continue;
 
                 // The stop pattern of the same row, starting with a dark run: 17 modules per codeword, the module size of the start pattern

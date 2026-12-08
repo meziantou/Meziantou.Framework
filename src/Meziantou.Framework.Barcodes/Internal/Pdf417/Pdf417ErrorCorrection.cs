@@ -181,8 +181,36 @@ internal static class Pdf417ErrorCorrection
     // S_j = r(3^(j + 1)), and whether one of them is not zero
     private static bool ComputeSyndromes(ReadOnlySpan<int> codewords, Span<int> syndromes)
     {
+        // The codewords of a symbol are in the field: a step of Horner's rule is then one remainder, and four syndromes are
+        // evaluated together, their steps do not wait for each other
+        var isInField = true;
+        foreach (var codeword in codewords)
+        {
+            isInField &= (uint)codeword < Modulus;
+        }
+
         var hasError = false;
-        for (var j = 0; j < syndromes.Length; j++)
+        var j = 0;
+        if (isInField)
+        {
+            for (; j + 4 <= syndromes.Length; j += 4)
+            {
+                var (root0, root1, root2, root3) = (Power(3, j + 1), Power(3, j + 2), Power(3, j + 3), Power(3, j + 4));
+                int value0 = 0, value1 = 0, value2 = 0, value3 = 0;
+                foreach (var codeword in codewords)
+                {
+                    value0 = ((value0 * root0) + codeword) % Modulus;
+                    value1 = ((value1 * root1) + codeword) % Modulus;
+                    value2 = ((value2 * root2) + codeword) % Modulus;
+                    value3 = ((value3 * root3) + codeword) % Modulus;
+                }
+
+                (syndromes[j], syndromes[j + 1], syndromes[j + 2], syndromes[j + 3]) = (value0, value1, value2, value3);
+                hasError |= (value0 | value1 | value2 | value3) is not 0;
+            }
+        }
+
+        for (; j < syndromes.Length; j++)
         {
             var root = Power(3, j + 1);
             var value = 0;

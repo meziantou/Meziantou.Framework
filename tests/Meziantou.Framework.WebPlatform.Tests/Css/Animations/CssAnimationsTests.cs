@@ -153,6 +153,25 @@ public sealed class CssAnimationsTests : IDisposable
     }
 
     [Fact]
+    public void ChangingTheStyleOfTheOwningElement_UpdatesTheStyleOfTheRetargetedTarget()
+    {
+        // WPT css/css-animations/retarget-animation-style-update.html: the animation is updated by the style of its owning element,
+        // which invalidates the style of the element its effect targets
+        var document = Load("<style>@keyframes k { from { opacity: 0.25 } to { opacity: 0.75 } }</style><div id=owner style='animation: k 100s linear paused'></div><div id=target></div>");
+        var owner = (HtmlElement)document.GetElementById("owner")!;
+        var target = document.GetElementById("target")!;
+        var animation = Assert.Single(owner.GetAnimations());
+        ((KeyframeEffect)animation.Effect!).Target = target;
+        Assert.Equal("0.25", GetComputed(target, "opacity"));
+
+        owner.Style.SetProperty("animation-delay", "-50s");
+        Assert.Equal("0.5", GetComputed(target, "opacity"));
+
+        owner.Style.SetProperty("animation-name", "none");
+        Assert.Equal("1", GetComputed(target, "opacity"));
+    }
+
+    [Fact]
     public void PlayStateFollowsTheStyle()
     {
         var document = Load("<style>@keyframes a { to { width: 100px } } #target { animation: a 100s linear }</style><div id=target></div>");

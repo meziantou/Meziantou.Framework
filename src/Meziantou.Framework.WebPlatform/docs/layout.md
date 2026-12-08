@@ -859,7 +859,8 @@ the fragment. The contents of the box (the `foreignObject` boxes of an `svg`) ar
     the inline size transferred through the ratio, as in the browsers (they transfer the natural inline size whenever they
     have a ratio).
   - The images of the generated content (`content: url()`, `list-style-image`): the natural size of the image fetched by
-    `CssImageFetching` (recorded per URL in `Document.CssImageNaturalSizes`, 0 until it is fetched), none for a gradient; the
+    `CssImageFetching` (recorded per URL and request modifiers in `Document.CssImageNaturalSizes`, as the images are fetched: a `url()` whose
+    `integrity()` does not match is not the image of the same URL without it; 0 until it is fetched), none for a gradient; the
     image of an `image-set()` has the natural resolution of its option (an image of 100x50 image pixels at `0.5x` is
     200x100px), and a `cross-fade()` the weighted average of the natural dimensions of its images. The
     default object size of a list marker image is 1em square. As in Blink, the image without natural dimensions (no URL, e.g. a gradient) of a pseudo-element whose content is a
@@ -1080,9 +1081,10 @@ the fragment. The contents of the box (the `foreignObject` boxes of an `svg`) ar
   updated (no events, not finished; the computed styles still sample them, `DocumentAnimations`), and `scrollIntoView()` does
   not scroll to the skipped contents of `content-visibility: hidden` (`BoxGeneration.InSkippedContents`, also used by the
   focus). `hidden=until-found` is `content-visibility: hidden` (UA style sheet). An element of the top layer in the skipped
-  contents of an ancestor is skipped too: its box stays in the contents of the ancestor instead of being a child of the
-  viewport (`BoxTreeBuilder.BuildElement`), so it is not painted, and it has no `::backdrop` box (an ancestor with
-  `content-visibility: auto` is relevant to the user when it contains an element of the top layer).
+  contents of an ancestor does not generate any boxes, as if it were `display: none`
+  ([css-contain-2](https://drafts.csswg.org/css-contain-2/#cv-notes), `BoxTreeBuilder.BuildElementBoxes`): it is not laid
+  out (its `offsetWidth` is 0) nor painted, and it has no `::backdrop` box (an ancestor with `content-visibility: auto` is
+  relevant to the user when it contains an element of the top layer).
 - **content-visibility: auto** (`ContentRelevancy`, `LayoutEngine.ContentVisibility.cs`): the principal boxes are listed by
   `BoxTree.ContentVisibilityAutoBoxes` (`ContainerBox.IsContentVisibilityAuto`); before each layout pass, a box skips its
   contents when its element is not [relevant to the user](https://drafts.csswg.org/css-contain-2/#relevant-to-the-user): not
@@ -1636,11 +1638,12 @@ an atomic inline laid out while its parent collects its items rents another inst
   the inline boxes (also after a forced break) stay on the line, as in the browsers; an empty inline box (its content collapsed
   away, no inline margin, border nor padding) after collapsible spaces stays on the line with them. At the boundary of two
   inline boxes, the `overflow-wrap` of either character allows an emergency opportunity (which properties control the
-  opportunities at such a boundary "is undefined"; as in Safari, WPT `overflow-wrap-anywhere-inline-*.tentative`). The content of an inline box must fit
-  on the line before the negative inline-end margin (border, padding) of the box is applied: as in the browsers, the margin
-  does not bring back the content that overflows the line. The same holds for the content before an atomic inline with a
-  negative margin when the line can be broken at an earlier opportunity; content that overflows without such an opportunity
-  stays on the line when the negative margin of the atomic inline that follows it makes the line fit.
+  opportunities at such a boundary "is undefined"; as in Safari, WPT `overflow-wrap-anywhere-inline-*.tentative`). The negative inline-end margin of an inline
+  box is part of the available space of the line on which the box ends: it brings back on the line the content that
+  overflows it, which then projects past the end of the line (as in Gecko and WebKit, WPT
+  `css/CSS2/box/negative-margin-inline-*`). The content before an atomic inline with a negative margin must fit when the
+  line can be broken at an earlier opportunity; content that overflows without such an opportunity stays on the line when
+  the negative margin of the atomic inline that follows it makes the line fit.
   The collapsible spaces (U+0020) at the start of a line are skipped (phase II); a soft wrap opportunity after preserved spaces
   at the start of a line can be taken. The spacing at the edges of the line is measured with the content
   (`GetLineStartSpacing`/`GetLineEndSpacing`): the `letter-spacing` of the last character is not applied at the end of a line
@@ -2881,7 +2884,8 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     or when the break before it is forced. An item that overflows its track ends in the fragmentainer where the breaker
     placed its block-end edge (`FragmentSlicer`), not where its position in the strip is, in the content after the track.
   - The possible breaks of the flow of the container are the breaks between the tracks (class A; the `break-before` and
-    `break-after` values of the items of a track are propagated to it, and from the first and last tracks to the container)
+    `break-after` values of the items of a track are propagated to it, also the ones of all the items of a lane of a grid
+    lanes container whose lanes are rows, and from the first and last tracks to the container)
     and a break inside a track at the end of the fragmentainer, whose appeal is the worst one of the breaks of its items (an
     item with `break-inside: avoid` that is broken, monolithic content that overflows; not the `orphans`/`widows` of an item,
     as in Blink): a line or a row is pushed to the next fragmentainer when that violates fewer rules. An item that is offset
@@ -3179,7 +3183,8 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
   balanced) and are interrupted by the column spanners; the row gaps separate the rows of `column-wrap: wrap`. By default a
   column rule is painted between two columns that both have content.
 - **Baselines** of the fragments: a fragment of a broken box that does not contain the baselines of the box has the baselines of
-  its own content (its first and last line boxes).
+  its own content (its first and last line boxes). A fragment of a grid lanes container whose lanes are columns has the
+  highest first baseline and the lowest last baseline of its items in the fragment (the lanes are parallel flows).
 - **Baselines**: as in Blink ([csswg-drafts#7639](https://github.com/w3c/csswg-drafts/issues/7639)), the first baseline of the
   container is the highest first baseline of its columns and spanners, the last baseline the lowest last baseline.
 - **Intrinsic sizes** (as in the browsers, after the former [CSS Sizing 3 definition](https://www.w3.org/TR/2016/WD-css-sizing-3-20160510/#multicol-intrinsic),
@@ -3572,7 +3577,8 @@ the properties: the decorations take no space.
   `inset`/`outset` as `ridge`/`groove`), the column decorations first unless `rule-overlap: column-over-row`; in a scroll container
   they are clipped and scrolled with its contents.
 - **Fragmentation** ([§](https://drafts.csswg.org/css-gaps-1/#fragmentation)): "the gap disappears when it coincides with a
-  fragmentation break". The row gaps of a grid that no item spans across, the gaps between the lines of a row flex container
+  fragmentation break". The row gaps of a grid that no item spans across (also the gaps between the lanes of a grid lanes
+  container whose lanes are rows), the gaps between the lines of a row flex container
   and the gaps between the items of a column flex container (`GridContainerState.GetRowGaps`, `FlexContainerState`) are known
   to the fragmentation (`FragmentationFlow.SkipGap`): a fragmentainer that ends in such a gap, or right before it, is followed
   by the content after the gap (`ColumnBreaker`), and the gap is not content of the fragmentainer (the rows after it are
@@ -5332,7 +5338,7 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
   are computed as single-precision floats before being snapped (25.4mm is 96px).
 - **Backgrounds** (`Painter.Backgrounds.cs`, `PaintedImage`, `CssGradient`): the background color in the `background-clip`
   area of the bottom layer, then the layers from the bottom one. A layer resolves its `<image>` (`PaintedImage.Resolve`: a
-  `url()` fetched by `CssImageFetching`, whose encoded bytes are kept in `Document.CssPaintImages` when the document has a
+  `url()` fetched by `CssImageFetching`, whose encoded bytes are kept in `Document.CssPaintImages`, by URL and request modifiers, when the document has a
   rendering backend; the gradients; `image(color)`; the option of `image-set()` selected for the device pixel ratio, see
   below; `cross-fade()`), sizes its tiles (`background-size`
   with the natural size and ratio (an image with one natural dimension and a ratio, e.g. an SVG image with a `width` and a

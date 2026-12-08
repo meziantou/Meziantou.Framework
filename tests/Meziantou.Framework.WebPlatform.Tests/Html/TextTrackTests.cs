@@ -551,6 +551,29 @@ public sealed class TextTrackTests : IDisposable
     }
 
     [Fact]
+    public void Playback_ProcessesTheCuesWhenItReachesTheEnd()
+    {
+        // WPT html/semantics/embedded-content/media-elements/track/track-element/track-cues-end-time.html: the last advance of the
+        // playback runs the time marches on steps: the cue that ends at the end exits and the cue at the end is missed, then the
+        // steps of the end fire a single timeupdate event
+        var document = Load("<video src='/movie?duration=5'></video>");
+        var video = (HtmlVideoElement)document.QuerySelector("video")!;
+        var track = video.AddTextTrack(TextTrackKind.Metadata);
+        track.AddCue(new VttCue(4.5, 5, "") { Id = "end" });
+        track.AddCue(new VttCue(5, 5, "") { Id = "zero" });
+        WatchCues(track);
+        _ = video.Play();
+        Advance(4.9);
+        Assert.Equal(["enter end", "cuechange"], TakeEvents());
+
+        video.AddEventListener("timeupdate", _ => _events.Add("timeupdate"));
+        video.AddEventListener("ended", _ => _events.Add("ended"));
+        Advance(1);
+        Assert.Equal(["exit end", "enter zero", "exit zero", "cuechange", "timeupdate", "ended"], TakeEvents());
+        Assert.Empty(track.ActiveCues!);
+    }
+
+    [Fact]
     public void MediaResourceTextTracks_AreExposed()
     {
         var backend = new FakeMediaBackend

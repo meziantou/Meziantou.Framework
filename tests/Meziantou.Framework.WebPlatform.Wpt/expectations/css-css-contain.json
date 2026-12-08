@@ -1508,10 +1508,7 @@
     "total": 1
   },
   "css/css-contain/content-visibility/content-visibility-top-layer-detach-style-recalc-root.html": {
-    "total": 1,
-    "failures": {
-      "Slotting a top-layer element with a dirty child into a content-visibility: hidden subtree preserves subsequent style updates": "FAIL"
-    }
+    "total": 1
   },
   "css/css-contain/content-visibility/content-visibility-top-layer-movebefore-hide-crash.html": {
     "crashtest": "PASS"

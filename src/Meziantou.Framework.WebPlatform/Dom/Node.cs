@@ -510,8 +510,11 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
         return Clone(document: null, subtree, parent: null, fallbackRegistry: null);
     }
 
-    /// <summary>https://dom.spec.whatwg.org/#concept-node-clone</summary>
-    internal Node Clone(Document? document, bool subtree, Node? parent, CustomElementRegistry? fallbackRegistry)
+    /// <summary>
+    /// https://dom.spec.whatwg.org/#concept-node-clone: the descendants for which <paramref name="excludeDescendant"/> returns
+    /// <see langword="true"/> are not cloned (nor their descendants), in the shadow trees too.
+    /// </summary>
+    internal Node Clone(Document? document, bool subtree, Node? parent, CustomElementRegistry? fallbackRegistry, Func<Node, bool>? excludeDescendant = null)
     {
         document ??= NodeDocument;
         Node copy;
@@ -550,7 +553,10 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
         {
             for (var child = _firstChild; child is not null; child = child._nextSibling)
             {
-                child.Clone(document, subtree: true, copy, fallbackRegistry);
+                if (excludeDescendant is not null && excludeDescendant(child))
+                    continue;
+
+                child.Clone(document, subtree: true, copy, fallbackRegistry, excludeDescendant);
             }
         }
 
@@ -567,7 +573,10 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
             copyShadow.KeepCustomElementRegistryNull = shadowRoot.KeepCustomElementRegistryNull;
             for (var child = shadowRoot._firstChild; child is not null; child = child._nextSibling)
             {
-                child.Clone(document, subtree: true, copyShadow, fallbackRegistry: null);
+                if (excludeDescendant is not null && excludeDescendant(child))
+                    continue;
+
+                child.Clone(document, subtree: true, copyShadow, fallbackRegistry: null, excludeDescendant);
             }
         }
 

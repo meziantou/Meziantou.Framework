@@ -43,6 +43,7 @@
     'TextDecoder.ignoreBOM': textDecoderIgnoreBOM, 'TextDecoder.decode': textDecoderDecode,
   } = hooks.members;
   const addAbortAlgorithm = hooks.addAbortAlgorithm;
+  const bindCallbackContext = hooks.bindCallbackContext;
 
   // ------------------------------------------------------------------------------------------------------------------
   // Internal slots
@@ -225,9 +226,11 @@
 
   const getMember = (dictionary, key) => dictionary === undefined || dictionary === null ? undefined : dictionary[key];
 
+  // The callback keeps its callback context (https://webidl.spec.whatwg.org/#dfn-callback-context): the incumbent settings
+  // object of the conversion, which is the incumbent while it runs (e.g. the source of the messages of a bound postMessage)
   function convertCallback(value, context) {
     if (typeof value !== 'function') throw new TypeError_(`${context} is not a function`);
-    return value;
+    return bindCallbackContext(value);
   }
 
   const convertUnrestrictedDouble = (value) => +value;

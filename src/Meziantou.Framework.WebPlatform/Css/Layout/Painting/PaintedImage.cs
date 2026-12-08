@@ -66,10 +66,10 @@ internal abstract class PaintedImage
         {
             case CssPreservedToken { Type: CssTokenType.Url }:
             case CssFunction url when InfraAscii.EqualsIgnoreAsciiCase(url.Name, "url") || InfraAscii.EqualsIgnoreAsciiCase(url.Name, "src"):
-                return CssUrlModifiers.TryGetUrl(value, out var address, out _) ? ResolveUrl(document, style, address, painter, CssUrlModifiers.GetLinkParameters(value)) : null;
+                return CssUrlModifiers.TryGetUrl(value, out var address, out var modifiers) ? ResolveUrl(document, style, address, modifiers, painter, CssUrlModifiers.GetLinkParameters(value)) : null;
 
             case CssPreservedToken { Type: CssTokenType.String } text:
-                return ResolveUrl(document, style, text.Value, painter);
+                return ResolveUrl(document, style, text.Value, CssRequestModifiers.None, painter);
 
             case CssFunction function:
             {
@@ -138,15 +138,15 @@ internal abstract class PaintedImage
     }
 
     /// <summary>
-    /// Resolves the image of a URL: the image fetched for the computed values of the document. An SVG image gets the link parameters
+    /// Resolves the image of a URL: the image fetched for the computed values of the document with the same request modifiers. An SVG image gets the link parameters
     /// of the element, of the fragment of the URL and of the param() modifiers of the url() (https://drafts.csswg.org/css-link-params-1/#setting).
     /// </summary>
-    private static PaintedImage? ResolveUrl(Document document, ComputedStyle style, string url, Painter? painter, List<CssLinkParameter>? linkParameters = null)
+    private static PaintedImage? ResolveUrl(Document document, ComputedStyle style, string url, CssRequestModifiers modifiers, Painter? painter, List<CssLinkParameter>? linkParameters = null)
     {
         if (url.Length == 0 || document.CssPaintImages is not { } images || UrlParser.Parse(url, document.DocumentBaseUrl) is not { } parsed)
             return null;
 
-        if (!images.TryGetValue(parsed.Serialize(), out var image))
+        if (!images.TryGetValue((parsed.Serialize(), modifiers), out var image))
             return null;
 
         if (image.IsSvg)

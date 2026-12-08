@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of html/semantics, and why t
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,148 | 2,245 | 33 | 97% |
+| [Stable](#stable-tests) | 2,150 | 2,245 | 33 | 97% |
 | [Tentative](#tentative-tests) | 63 | 237 | 34 | 31% |
 | [Reftests](#reftests) | 336 | 441 | 69 | 90% |
 | [Crash tests](#crash-tests) | 145 | 147 | 2 | 100% |
-| **All** | **2,692** | **3,070** | **138** | **92%** |
+| **All** | **2,694** | **3,070** | **138** | **92%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 3
+- **BUG**: 1
 - **TEST BUG**: 61
 - **NOT IMPLEMENTED**: 310
 - **REQUIRES**: 1
@@ -378,7 +378,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`embedded-content/media-elements/track/track-element/track-cues-add-new-track.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/track/track-element/track-cues-add-new-track.html) | Pass | 1 / 1 |  |  |
 | [`embedded-content/media-elements/track/track-element/track-cues-cuechange-dynamically-created-track-element.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/track/track-element/track-cues-cuechange-dynamically-created-track-element.html) | Pass | 1 / 1 |  |  |
 | [`embedded-content/media-elements/track/track-element/track-cues-cuechange.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/track/track-element/track-cues-cuechange.html) | Pass | 1 / 1 |  |  |
-| [`embedded-content/media-elements/track/track-element/track-cues-end-time.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/track/track-element/track-cues-end-time.html) | Timeout | 1 / 2 | BUG | 1 of 2 subtests (harness TIMEOUT): the "time marches on" steps are not run for the last advance of normal playback, to the end of the media resource: `OnPlaybackPositionChanged` (`Html/Elements/MediaElements.Playback.cs`) calls `OnReachedEnd()` instead of `TimeMarchesOn(normalPlayback: true)` when the position reaches the duration, so the zero-length cue at the duration is never a missed cue (enter, then exit) and the cue that ends at the duration is not exited; the cue that the test adds and removes after `ended` runs the steps outside of normal playback (no missed cues), and the test waits for the `exit` event of the zero-length cue until it times out |
+| [`embedded-content/media-elements/track/track-element/track-cues-end-time.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/track/track-element/track-cues-end-time.html) | Pass | 2 / 2 |  |  |
 | [`embedded-content/media-elements/track/track-element/track-cues-enter-exit.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/track/track-element/track-cues-enter-exit.html) | Pass | 1 / 1 |  |  |
 | [`embedded-content/media-elements/track/track-element/track-cues-enter-seeking.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/track/track-element/track-cues-enter-seeking.html) | Pass | 1 / 1 |  |  |
 | [`embedded-content/media-elements/track/track-element/track-cues-missed-no-immediate-events.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/track/track-element/track-cues-missed-no-immediate-events.html) | Pass | 1 / 1 |  |  |
@@ -1286,7 +1286,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`forms/the-select-element/customizable-select/select-vertical-writing-mode-navigation.optional.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/select-vertical-writing-mode-navigation.optional.html) | Pass | 8 / 8 |  |  |
 | [`forms/the-select-element/customizable-select/selectedcontent-attribute-change.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent-attribute-change.html) | Pass | 7 / 7 |  |  |
 | [`forms/the-select-element/customizable-select/selectedcontent-custom-element-reactions.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent-custom-element-reactions.html) | Pass | 6 / 6 |  |  |
-| [`forms/the-select-element/customizable-select/selectedcontent-does-not-clone-omitted-subtrees.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent-does-not-clone-omitted-subtrees.html) | Fail | 0 / 3 | BUG | "clone an option's children" clones each child with the excludeDescendant algorithm "is excluded from a selectedcontent" (https://html.spec.whatwg.org/multipage/form-elements.html#clone-an-option's-children), so the `script`, `frame`, `iframe`, `embed` and `object` elements and their descendants are never cloned; `CloneOptionChildren` (`Html/Forms/HtmlSelectElement.cs`) clones the whole subtree, shadow trees included, then removes these elements, so the custom elements inside an `object` are cloned and constructed |
+| [`forms/the-select-element/customizable-select/selectedcontent-does-not-clone-omitted-subtrees.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent-does-not-clone-omitted-subtrees.html) | Pass | 3 / 3 |  |  |
 | [`forms/the-select-element/customizable-select/selectedcontent-insertion-removal.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent-insertion-removal.html) | Pass | 4 / 4 |  |  |
 | [`forms/the-select-element/customizable-select/selectedcontent-list-box-pick.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent-list-box-pick.html) | Pass | 1 / 1 |  |  |
 | [`forms/the-select-element/customizable-select/selectedcontent-movebefore.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent-movebefore.html) | Pass | 1 / 1 |  |  |

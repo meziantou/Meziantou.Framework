@@ -11,16 +11,16 @@ description: "The results of the web-platform-tests of css/css-text, and why the
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 351 | 360 | 0 | 98% |
 | [Tentative](#tentative-tests) | 18 | 18 | 0 | 100% |
-| [Reftests](#reftests) | 1,544 | 1,595 | 0 | 97% |
+| [Reftests](#reftests) | 1,545 | 1,595 | 0 | 97% |
 | [Crash tests](#crash-tests) | 43 | 43 | 0 | 100% |
-| **All** | **1,956** | **2,016** | **0** | **97%** |
+| **All** | **1,957** | **2,016** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 6
-- **TEST BUG**: 47
+- **TEST BUG**: 46
 - **NOT IMPLEMENTED**: 4
 - **TEST RUNNER**: 3
 
@@ -441,7 +441,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`hanging-punctuation/hanging-punctuation-block-bound-001.html`](https://wpt.fyi/results/css/css-text/hanging-punctuation/hanging-punctuation-block-bound-001.html) | Pass | 1 / 1 |  |  |
 | [`hanging-punctuation/hanging-punctuation-first-001.xht`](https://wpt.fyi/results/css/css-text/hanging-punctuation/hanging-punctuation-first-001.xht) | Pass | 1 / 1 |  |  |
 | [`hanging-punctuation/hanging-punctuation-first-002.html`](https://wpt.fyi/results/css/css-text/hanging-punctuation/hanging-punctuation-first-002.html) | Pass | 1 / 1 |  |  |
-| [`hanging-punctuation/hanging-punctuation-first-and-last-together.html`](https://wpt.fyi/results/css/css-text/hanging-punctuation/hanging-punctuation-first-and-last-together.html) | Fail | 0 / 1 | TEST BUG | the test is rendered as expected (the parentheses hang), but its reference emulates the hanging with an inline box that has negative margins and relies on the negative inline-end margin to bring back on the line the last word, which overflows it by 1em: as in Chrome and Firefox, the content of an inline box must fit on the line before its negative inline-end margin is applied (WPT css/css-grid/firefox-bug-1881495.html, which Safari fails), so the line of the reference is broken before the last word (Safari, the only browser with `hanging-punctuation`, is the only one that passes) |
+| [`hanging-punctuation/hanging-punctuation-first-and-last-together.html`](https://wpt.fyi/results/css/css-text/hanging-punctuation/hanging-punctuation-first-and-last-together.html) | Pass | 1 / 1 |  |  |
 | [`hanging-punctuation/hanging-punctuation-first-ascii-quote.html`](https://wpt.fyi/results/css/css-text/hanging-punctuation/hanging-punctuation-first-ascii-quote.html) | Pass | 1 / 1 |  |  |
 | [`hanging-punctuation/hanging-punctuation-first-rtl.html`](https://wpt.fyi/results/css/css-text/hanging-punctuation/hanging-punctuation-first-rtl.html) | Pass | 1 / 1 |  |  |
 | [`hanging-punctuation/hanging-punctuation-first-whitespace.html`](https://wpt.fyi/results/css/css-text/hanging-punctuation/hanging-punctuation-first-whitespace.html) | Pass | 1 / 1 |  |  |

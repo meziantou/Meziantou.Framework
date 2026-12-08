@@ -163,6 +163,50 @@ public sealed partial class JsEngine
     public JsScriptOrModule? GetActiveScriptOrModule() => JsInterpreter.GetActiveScriptOrModule(CurrentFrame) as JsScriptOrModule;
 
     /// <summary>
+    /// Gets the realm of the topmost script-having execution context (https://html.spec.whatwg.org/multipage/webappapis.html#topmost-script-having-execution-context):
+    /// the realm of the innermost running ECMAScript code (the code of an indirect <c>eval</c>, which has no script or module,
+    /// runs in the realm of the <c>eval</c> function, as in browsers), or the realm of the script or the module of an execution
+    /// context pushed by the host (<see cref="EnterActiveScriptOrModule"/>), or null. A host uses it to determine the incumbent
+    /// settings object.
+    /// </summary>
+    /// <param name="predicate">Returns whether the code of a script or a module is script-having, or null when it all is: a host skips the code of its implementation written in JavaScript, whose functions stand for built-in functions.</param>
+    /// <param name="depth">The <see cref="ExecutionContextDepth"/> when the context was the running one (0 when there is none): a host compares it with the depth of a callback it called (the contexts below are skipped when determining the incumbent).</param>
+    public JsRealm? GetTopmostScriptHavingRealm(Func<JsScriptOrModule, bool>? predicate, out int depth)
+    {
+        var contextIndex = _scriptContexts.Count - 1;
+        for (var i = _frames.Count - 1; i >= 0; i--)
+        {
+            // The contexts pushed after the frame was pushed are above it
+            for (; contextIndex >= 0 && _scriptContexts[contextIndex].FrameCount > i; contextIndex--)
+            {
+                if (_scriptContexts[contextIndex].Script is { } contextScript && (predicate is null || predicate(contextScript)))
+                {
+                    depth = _scriptContexts[contextIndex].FrameCount + contextIndex + 1;
+                    return contextScript.Realm;
+                }
+            }
+
+            if (_frames[i].Script is not { } script || predicate is null || (script is JsScriptOrModule value && predicate(value)))
+            {
+                depth = i + 1 + contextIndex + 1;
+                return _frames[i].Realm;
+            }
+        }
+
+        for (; contextIndex >= 0; contextIndex--)
+        {
+            if (_scriptContexts[contextIndex].Script is { } contextScript && (predicate is null || predicate(contextScript)))
+            {
+                depth = _scriptContexts[contextIndex].FrameCount + contextIndex + 1;
+                return contextScript.Realm;
+            }
+        }
+
+        depth = 0;
+        return null;
+    }
+
+    /// <summary>
     /// Gets the number of execution contexts on the stack: the frames of the running code and the script execution contexts
     /// pushed by the host (<see cref="EnterActiveScriptOrModule"/>). A host compares it with a value captured earlier to know
     /// whether code started running since then (e.g. the skip-when-determining-incumbent counter of the HTML Standard).

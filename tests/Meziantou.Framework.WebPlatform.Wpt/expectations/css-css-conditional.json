@@ -344,6 +344,9 @@
   "css/css-conditional/container-queries/container-for-shadow-dom.html": {
     "total": 21
   },
+  "css/css-conditional/container-queries/container-for-slot-descendants.html": {
+    "total": 8
+  },
   "css/css-conditional/container-queries/container-ident-function.html": {
     "total": 4
   },
@@ -361,6 +364,9 @@
   },
   "css/css-conditional/container-queries/container-name-computed.html": {
     "total": 10
+  },
+  "css/css-conditional/container-queries/container-name-host-nested-tree-scoped.html": {
+    "total": 2
   },
   "css/css-conditional/container-queries/container-name-host-slotted-tree-scoped.html": {
     "total": 2
@@ -535,6 +541,9 @@
     "crashtest": "PASS"
   },
   "css/css-conditional/container-queries/crashtests/chrome-bug-491994185-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-conditional/container-queries/crashtests/chrome-bug-589815788-crash.html": {
     "crashtest": "PASS"
   },
   "css/css-conditional/container-queries/crashtests/chrome-custom-highlight-crash.html": {
@@ -805,6 +814,9 @@
   },
   "css/css-conditional/container-queries/nested-query-containers.html": {
     "total": 32
+  },
+  "css/css-conditional/container-queries/nested-size-container-box-tree-changes.html": {
+    "total": 2
   },
   "css/css-conditional/container-queries/nested-size-style-container-invalidation.html": {
     "total": 2
@@ -1407,7 +1419,7 @@
     "reftest": "PASS"
   },
   "css/css-conditional/idlharness.html": {
-    "total": 45
+    "total": 46
   },
   "css/css-conditional/js/001.html": {
     "total": 10

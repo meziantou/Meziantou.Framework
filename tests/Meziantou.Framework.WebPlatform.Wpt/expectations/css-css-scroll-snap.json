@@ -149,6 +149,18 @@
   "css/css-scroll-snap/resnap-on-layout-is-immediate.html": {
     "total": 1
   },
+  "css/css-scroll-snap/resnap-on-layout-smooth-is-immediate.html": {
+    "total": 1
+  },
+  "css/css-scroll-snap/resnap-on-snap-alignment-change-smooth-advanced.html": {
+    "total": 2
+  },
+  "css/css-scroll-snap/resnap-on-snap-alignment-change-smooth-root.html": {
+    "total": 1
+  },
+  "css/css-scroll-snap/resnap-on-snap-alignment-change-smooth.html": {
+    "total": 3
+  },
   "css/css-scroll-snap/resnap-on-snap-alignment-change.html": {
     "total": 1
   },
@@ -530,6 +542,9 @@
     "total": 2
   },
   "css/css-scroll-snap/snap-area-capturing-remove-scroll-container.html": {
+    "total": 1
+  },
+  "css/css-scroll-snap/snap-area-clipped-by-ancestor.html": {
     "total": 1
   },
   "css/css-scroll-snap/snap-at-user-scroll-end.html": {

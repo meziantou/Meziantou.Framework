@@ -236,6 +236,9 @@
   "css/css-shapes/shape-outside/assorted/float-retry-push-xywh.html": {
     "reftest": "PASS"
   },
+  "css/css-shapes/shape-outside/assorted/float-shape-outside-removed.html": {
+    "reftest": "PASS"
+  },
   "css/css-shapes/shape-outside/assorted/float-should-push.html": {
     "reftest": "PASS"
   },
@@ -291,6 +294,9 @@
     "total": 2
   },
   "css/css-shapes/shape-outside/shape-box/shape-outside-border-box-shape-margin-with-margin.html": {
+    "reftest": "PASS"
+  },
+  "css/css-shapes/shape-outside/shape-box/shape-outside-border-box-vertical-lr-block-start-margin.html": {
     "reftest": "PASS"
   },
   "css/css-shapes/shape-outside/shape-box/shape-outside-border-box-with-block-start-margin.html": {
@@ -855,6 +861,9 @@
     "reftest": "PASS"
   },
   "css/css-shapes/shape-outside/supported-shapes/inset/shape-outside-inset-031.html": {
+    "reftest": "PASS"
+  },
+  "css/css-shapes/shape-outside/supported-shapes/inset/shape-outside-inset-asymmetric-rtl.html": {
     "reftest": "PASS"
   },
   "css/css-shapes/shape-outside/supported-shapes/inset/shape-outside-inset-refcrash.html": {

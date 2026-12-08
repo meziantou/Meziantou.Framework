@@ -140,6 +140,12 @@
   "css/css-color/color-mix-percents-02.html": {
     "reftest": "PASS"
   },
+  "css/css-color/color-mix-variadic-computed-integration.html": {
+    "total": 9
+  },
+  "css/css-color/color-mix-variadic-invalidation.html": {
+    "total": 5
+  },
   "css/css-color/color-svg-visited.html": {
     "reftest": "PASS"
   },
@@ -673,7 +679,13 @@
     "total": 170
   },
   "css/css-color/parsing/color-valid-color-mix-function.html": {
-    "total": 686
+    "total": 695,
+    "failures": {
+      "e.style['color'] = \"color-mix(in srgb, red 100%, blue 100%)\" should set the property value": "FAIL",
+      "e.style['color'] = \"color-mix(in srgb, red 40%, green 40%, blue 40%)\" should set the property value": "FAIL",
+      "e.style['color'] = \"color-mix(in srgb, red 70%, blue 70%)\" should set the property value": "FAIL",
+      "e.style['color'] = \"color-mix(in srgb, red 75%,       blue 75%)\" should set the property value": "FAIL"
+    }
   },
   "css/css-color/parsing/color-valid-contrast-color-function.html": {
     "total": 17

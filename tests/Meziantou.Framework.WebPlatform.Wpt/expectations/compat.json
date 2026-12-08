@@ -129,5 +129,26 @@
   },
   "compat/webkit-text-fill-color-property-006.html": {
     "reftest": "PASS"
+  },
+  "compat/webkit-text-stroke-colr-foreground-color-001.html": {
+    "reftest": "PASS"
+  },
+  "compat/webkit-text-stroke-colr-foreground-color-002.html": {
+    "reftest": "PASS"
+  },
+  "compat/webkit-text-stroke-colr-foreground-color-003.html": {
+    "reftest": "PASS"
+  },
+  "compat/webkit-text-stroke-colr-foreground-color-004.html": {
+    "reftest": "PASS"
+  },
+  "compat/webkit-text-stroke-colr-foreground-color-005.html": {
+    "reftest": "PASS"
+  },
+  "compat/webkit-text-stroke-colr-foreground-color-006.html": {
+    "reftest": "PASS"
+  },
+  "compat/webkit-text-stroke-colr-foreground-color-007.html": {
+    "reftest": "PASS"
   }
 }

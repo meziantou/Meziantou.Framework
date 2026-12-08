@@ -123,7 +123,13 @@
   "shadow-dom/crashtests/modify-style-element-in-disconnected-shadow-crash.html": {
     "crashtest": "PASS"
   },
+  "shadow-dom/crashtests/move-slot-cross-document-style-recalc.html": {
+    "crashtest": "PASS"
+  },
   "shadow-dom/crashtests/move-to-new-tree-1343016.html": {
+    "crashtest": "PASS"
+  },
+  "shadow-dom/crashtests/movebefore-host-or-slot-then-remove.html": {
     "crashtest": "PASS"
   },
   "shadow-dom/crashtests/scrollbar-pseudo-attach-shadow-crash.html": {
@@ -317,9 +323,11 @@
     }
   },
   "shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-clonenode.html": {
-    "total": 11,
+    "total": 13,
     "failures": {
       "Adopted stylesheets resolved from the cloned shadow root style the cloned tree.": "FAIL",
+      "Cloning after an iframe is removed preserves the attribute without resolving stylesheets.": "FAIL",
+      "Cloning in an inert document preserves the attribute without resolving stylesheets.": "FAIL",
       "cloneNode(true) followed by getHTML() round-trips the shadowrootadoptedstylesheets attribute.": "FAIL",
       "cloneNode(true) on a non-clonable host does not produce a shadow root regardless of shadowrootadoptedstylesheets.": "FAIL",
       "cloneNode(true) preserves order of multiple shadowrootadoptedstylesheets specifiers.": "FAIL",
@@ -443,6 +451,9 @@
       "getHTML() with an empty authored shadowrootadoptedstylesheets value is unaffected by script mutations.": "FAIL"
     }
   },
+  "shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-svg-use.html": {
+    "total": 2
+  },
   "shadow-dom/directionality-001.tentative.html": {
     "reftest": "PASS"
   },
@@ -551,6 +562,9 @@
   "shadow-dom/focus-navigation/focus-nested-slots.html": {
     "total": 1
   },
+  "shadow-dom/focus-navigation/focus-nested-unassignable-slots.html": {
+    "total": 7
+  },
   "shadow-dom/focus-navigation/focus-reverse-unassignable-slot.html": {
     "total": 1
   },
@@ -651,6 +665,96 @@
     "total": 1
   },
   "shadow-dom/focus-navigation/reading-flow/grid-lanes-column-reading-flow-021.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-auto-placement-column-fill-reverse-track-reverse.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-auto-placement-column-fill-reverse.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-auto-placement-column-track-reverse.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-auto-placement-column.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-auto-placement-row-fill-reverse-track-reverse.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-auto-placement-row-fill-reverse.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-auto-placement-row-track-reverse.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-auto-placement-row.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-dense-column-fill-reverse.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-dense-column.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-dense-row-fill-reverse.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-dense-row.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-fragmented-column.tentative.html": {
+    "total": 2
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-fragmented-row.tentative.html": {
+    "total": 2
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-full-width-column.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-full-width-row.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-initial-column-vertical-rl-rtl.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-initial-column.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-initial-row-vertical-rl-rtl.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-initial-row.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-negative-margin-column.tentative.html": {
+    "total": 1,
+    "failures": {
+      "A spanner is emitted through a non-owning lane before its owner: column, forward": "FAIL"
+    }
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-negative-margin-row.tentative.html": {
+    "total": 1,
+    "failures": {
+      "A spanner is emitted through a non-owning lane before its owner: row, forward": "FAIL"
+    }
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-non-focusable-column.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-non-focusable-row.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-non-owning-seed-column.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-non-owning-seed-row.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-overlapping-column.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-overlapping-row.tentative.html": {
     "total": 1
   },
   "shadow-dom/focus-navigation/reading-flow/grid-lanes-row-reading-flow-001.tentative.html": {
@@ -1208,6 +1312,9 @@
   "shadow-dom/shadow-style-invalidation-vw-units.html": {
     "reftest": "PASS"
   },
+  "shadow-dom/slot-assignment-node-moved-by-script-during-insertion.html": {
+    "total": 1
+  },
   "shadow-dom/slot-dir-attach-child-crash.html": {
     "crashtest": "PASS"
   },
@@ -1252,6 +1359,9 @@
   },
   "shadow-dom/slot-fallback-content-009.html": {
     "reftest": "PASS"
+  },
+  "shadow-dom/slot-moved-across-documents-style-recalc.html": {
+    "total": 3
   },
   "shadow-dom/slot-reassignment-with-pending-style-change.html": {
     "reftest": "PASS"

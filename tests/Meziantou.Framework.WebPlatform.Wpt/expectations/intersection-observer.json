@@ -449,6 +449,9 @@
   "intersection-observer/v2/scaled-target.html": {
     "total": 1
   },
+  "intersection-observer/v2/shared-reference-filter-occlusion.html": {
+    "total": 1
+  },
   "intersection-observer/v2/simple-effects.html": {
     "total": 5
   },
@@ -462,6 +465,9 @@
     "total": 1
   },
   "intersection-observer/v2/svg-foreign-object-filter-occlusion.html": {
+    "total": 1
+  },
+  "intersection-observer/v2/svg-foreign-object-reference-filter-occlusion.html": {
     "total": 1
   },
   "intersection-observer/v2/svg-group-filter-occlusion.html": {

@@ -1574,10 +1574,19 @@
   "css/css-text/letter-spacing/letter-spacing-cursive-002.html": {
     "reftest": "PASS"
   },
+  "css/css-text/letter-spacing/letter-spacing-cursive-003.html": {
+    "total": 3
+  },
   "css/css-text/letter-spacing/letter-spacing-end-of-line-001.html": {
     "reftest": "PASS"
   },
   "css/css-text/letter-spacing/letter-spacing-end-of-line-002.html": {
+    "reftest": "PASS"
+  },
+  "css/css-text/letter-spacing/letter-spacing-hyphen-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-text/letter-spacing/letter-spacing-hyphen-002.html": {
     "reftest": "PASS"
   },
   "css/css-text/letter-spacing/letter-spacing-ligatures-001.html": {
@@ -1607,11 +1616,47 @@
   "css/css-text/letter-spacing/letter-spacing-percent-001.html": {
     "reftest": "PASS"
   },
+  "css/css-text/letter-spacing/letter-spacing-trim-end-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-text/letter-spacing/letter-spacing-trim-end-002.html": {
+    "reftest": "PASS"
+  },
+  "css/css-text/letter-spacing/letter-spacing-trim-end-003.html": {
+    "reftest": "PASS"
+  },
+  "css/css-text/letter-spacing/letter-spacing-trim-end-004.html": {
+    "reftest": "PASS"
+  },
+  "css/css-text/letter-spacing/letter-spacing-trim-end-005.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-text/letter-spacing/letter-spacing-trim-end-006.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-text/letter-spacing/letter-spacing-trim-end-007.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-text/letter-spacing/letter-spacing-trim-end-008.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-text/letter-spacing/letter-spacing-trim-end-009.html": {
+    "reftest": "PASS"
+  },
+  "css/css-text/letter-spacing/letter-spacing-trim-end-010.html": {
+    "reftest": "PASS"
+  },
   "css/css-text/letter-spacing/letter-spacing-trim-start-001.html": {
     "reftest": "PASS"
   },
   "css/css-text/letter-spacing/letter-spacing-trim-start-002.html": {
     "total": 2
+  },
+  "css/css-text/letter-spacing/letter-spacing-trim-start-003.html": {
+    "reftest": "PASS"
+  },
+  "css/css-text/letter-spacing/letter-spacing-trim-start-004.html": {
+    "reftest": "PASS"
   },
   "css/css-text/line-break/line-break-anywhere-001.html": {
     "reftest": "PASS"
@@ -3939,6 +3984,9 @@
   "css/css-text/text-transform/crashtests/text-transform-full-width-capitalize-eszett-crash.html": {
     "crashtest": "PASS"
   },
+  "css/css-text/text-transform/first-line-text-transform-break-layout.html": {
+    "total": 1
+  },
   "css/css-text/text-transform/math/text-transform-math-auto-001.html": {
     "reftest": "PASS"
   },
@@ -4134,6 +4182,9 @@
   "css/css-text/text-transform/text-transform-uppercase-101.xht": {
     "reftest": "PASS"
   },
+  "css/css-text/text-transform/text-transform-uppercase-dynamic-001.html": {
+    "total": 1
+  },
   "css/css-text/text-transform/text-transform-uppercase-dynamic.html": {
     "reftest": "PASS"
   },
@@ -4285,6 +4336,9 @@
     "reftest": "PASS"
   },
   "css/css-text/text-wrap-style/crashtests/text-wrap-style-pretty-block-in-inline-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-text/text-wrap-style/crashtests/text-wrap-style-pretty-leading-floats-multicol-crash.html": {
     "crashtest": "PASS"
   },
   "css/css-text/white-space/append-whitespace-only-node-crash-001.html": {
@@ -5137,6 +5191,9 @@
     "reftest": "PASS"
   },
   "css/css-text/white-space/text-wrap-balance-float-006.html": {
+    "reftest": "PASS"
+  },
+  "css/css-text/white-space/text-wrap-balance-inline-block-001.html": {
     "reftest": "PASS"
   },
   "css/css-text/white-space/text-wrap-balance-line-clamp-001.html": {

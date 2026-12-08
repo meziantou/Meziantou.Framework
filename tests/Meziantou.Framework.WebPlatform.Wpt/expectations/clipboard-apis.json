@@ -1,15 +1,15 @@
 {
-  "clipboard-apis/async-clipboard-cached-getType-permission-revocation.tentative.https.html": {
+  "clipboard-apis/async-clipboard-cached-getType-permission-revocation.https.html": {
     "total": 1
   },
-  "clipboard-apis/async-clipboard-cached-getType-reject.tentative.https.html": {
+  "clipboard-apis/async-clipboard-cached-getType-reject.https.html": {
     "total": 1
   },
   "clipboard-apis/async-clipboard-read-unsanitized-null.https.html": {
     "total": 1
   },
-  "clipboard-apis/async-clipboard-stale-getType-reject.tentative.https.html": {
-    "total": 1
+  "clipboard-apis/async-clipboard-stale-getType-reject.https.html": {
+    "total": 3
   },
   "clipboard-apis/async-custom-formats-write-fail.tentative.https.html": {
     "total": 5

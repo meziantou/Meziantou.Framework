@@ -173,6 +173,9 @@
   "css/css-align/abspos/justify-self-static-position-001.html": {
     "reftest": "PASS"
   },
+  "css/css-align/abspos/justify-self-static-position-auto-width.html": {
+    "reftest": "PASS"
+  },
   "css/css-align/abspos/justify-self-static-position-dynamic-parent-width.html": {
     "reftest": "PASS"
   },
@@ -181,6 +184,12 @@
   },
   "css/css-align/abspos/justify-self-static-position-htb-rtl-htb.html": {
     "total": 14
+  },
+  "css/css-align/abspos/justify-self-static-position-parent-direction.html": {
+    "reftest": "PASS"
+  },
+  "css/css-align/abspos/justify-self-static-position-parent-not-containing-block.html": {
+    "reftest": "PASS"
   },
   "css/css-align/abspos/justify-self-static-position-top-layer.html": {
     "reftest": "FAIL"
@@ -371,6 +380,9 @@
   "css/css-align/blocks/align-content-block-012.html": {
     "reftest": "PASS"
   },
+  "css/css-align/blocks/align-content-block-and-update-baselines.html": {
+    "reftest": "PASS"
+  },
   "css/css-align/blocks/align-content-block-break-content-010.html": {
     "reftest": "PASS"
   },
@@ -385,6 +397,9 @@
   },
   "css/css-align/blocks/align-content-block-display-coverage.html": {
     "total": 8
+  },
+  "css/css-align/blocks/align-content-block-dynamic-change.html": {
+    "total": 3
   },
   "css/css-align/blocks/align-content-block-dynamic-content.html": {
     "reftest": "PASS"

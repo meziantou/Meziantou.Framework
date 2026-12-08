@@ -182,6 +182,9 @@
   "webmessaging/message-channels/cross-document.html": {
     "total": 1
   },
+  "webmessaging/message-channels/detach-iframe-during-serialization.window.js": {
+    "total": 1
+  },
   "webmessaging/message-channels/detached-iframe.window.js": {
     "total": 2
   },
@@ -220,6 +223,18 @@
   },
   "webmessaging/message-channels/transfer-from-closed-port.any.js#dedicatedworker": {
     "total": 5
+  },
+  "webmessaging/message-channels/transfer-source-port-during-serialization.any.js": {
+    "total": 2,
+    "failures": {
+      "A getter can transfer the sending port with structuredClone() during postMessage()": "FAIL"
+    }
+  },
+  "webmessaging/message-channels/transfer-source-port-during-serialization.any.js#dedicatedworker": {
+    "total": 2,
+    "failures": {
+      "A getter can transfer the sending port with structuredClone() during postMessage()": "FAIL"
+    }
   },
   "webmessaging/message-channels/user-activation.tentative.any.js": {
     "total": 1,

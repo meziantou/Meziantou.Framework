@@ -725,6 +725,9 @@
   "css/filter-effects/filter-external-002-test.html": {
     "reftest": "PASS"
   },
+  "css/filter-effects/filter-function-cross-origin-iframe-001.sub.html": {
+    "reftest": "PASS"
+  },
   "css/filter-effects/filter-function/filter-function-001.html": {
     "reftest": "PASS"
   },
@@ -864,6 +867,60 @@
     "reftest": "PASS"
   },
   "css/filter-effects/filter-unbounded-child-in-layer-plane.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/filter-url-cross-origin-iframe-001.tentative.sub.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/filter-url-cross-origin-iframe-002.tentative.sub.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/filter-url-cross-origin-iframe-003.tentative.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/filter-url-cross-origin-iframe-004.tentative.sub.html": {
+    "reftest": "FAIL"
+  },
+  "css/filter-effects/filter-url-cross-origin-iframe-005.tentative.sub.html": {
+    "reftest": "FAIL"
+  },
+  "css/filter-effects/filter-url-cross-origin-iframe-006.tentative.sub.html": {
+    "reftest": "FAIL"
+  },
+  "css/filter-effects/filter-url-cross-origin-iframe-007.tentative.sub.html": {
+    "reftest": "FAIL"
+  },
+  "css/filter-effects/filter-url-cross-origin-iframe-008.tentative.sub.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/filter-url-cross-origin-iframe-009.tentative.sub.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/filter-url-cross-origin-iframe-010.tentative.sub.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/filter-url-cross-origin-iframe-011.tentative.sub.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/filter-url-cross-origin-iframe-012.tentative.sub.html": {
+    "reftest": "FAIL"
+  },
+  "css/filter-effects/filter-url-cross-origin-iframe-013.tentative.sub.html": {
+    "reftest": "FAIL"
+  },
+  "css/filter-effects/filter-url-cross-origin-iframe-014.tentative.sub.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/filter-url-cross-origin-iframe-015.tentative.sub.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/filter-url-cross-origin-object-001.tentative.sub.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/filter-url-same-origin-iframe-001.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/filter-url-same-origin-iframe-002.sub.html": {
     "reftest": "PASS"
   },
   "css/filter-effects/filter-url-to-non-existent-filter-001.html": {

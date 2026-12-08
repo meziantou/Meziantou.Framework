@@ -1390,6 +1390,12 @@
   "content-security-policy/img-src/report-blocked-data-uri.sub.html": {
     "total": 1
   },
+  "content-security-policy/img-src/revalidated_image_reports_once.html": {
+    "total": 1,
+    "failures": {
+      "Revalidating a cached image from another document reports the violation once": "FAIL"
+    }
+  },
   "content-security-policy/img-src/shared-stylesheet-image-cache-bypass-strict-first.html": {
     "reftest": "PASS"
   },
@@ -1431,6 +1437,9 @@
   },
   "content-security-policy/inheritance/document-write-iframe.html": {
     "total": 3
+  },
+  "content-security-policy/inheritance/encoded-path-inheritance.sub.html": {
+    "total": 1
   },
   "content-security-policy/inheritance/frame-src-javascript-url.html": {
     "total": 1
@@ -2484,6 +2493,18 @@
   "content-security-policy/securitypolicyviolation/worklet-import-report-only.https.sub.html": {
     "total": 1
   },
+  "content-security-policy/strict-dynamic-url/tentative/strict-dynamic-url.https.window.js?header": {
+    "total": 1,
+    "failures": {
+      "strict-dynamic-url should allow script dynamically inserted by an inline script allowed by its hash": "FAIL"
+    }
+  },
+  "content-security-policy/strict-dynamic-url/tentative/strict-dynamic-url.https.window.js?metatag": {
+    "total": 1,
+    "failures": {
+      "strict-dynamic-url should allow script dynamically inserted by an inline script allowed by its hash": "FAIL"
+    }
+  },
   "content-security-policy/style-src-attr-elem/style-src-attr-allowed-src-blocked.html": {
     "total": 1
   },
@@ -2791,6 +2812,351 @@
   },
   "content-security-policy/unsafe-hashes/style_attribute_denied_wrong_hash.html": {
     "total": 1
+  },
+  "content-security-policy/url-hashes/tentative/base.https.window.js?header": {
+    "harness": "TIMEOUT",
+    "total": 11,
+    "failures": {
+      "url hashes should allow script despite a cross-origin base URL blocked by base-uri by its URL string": "NOTRUN",
+      "url hashes should allow script despite a same-origin base URL blocked by base-uri 'none' by its URL string": "NOTRUN",
+      "url hashes should allow script relative to a base URL of a parent directory by its URL string": "NOTRUN",
+      "url hashes should allow script relative to a same-origin base URL by its URL string": "TIMEOUT",
+      "url hashes should allow script relative to an injected base URL in a subdirectory of a base URL allowed by base-uri by its URL string": "NOTRUN",
+      "url hashes should allow script relative to an injected cross-origin base URL without base-uri by its URL string": "NOTRUN",
+      "url hashes should allow script relative to an injected same-origin base URL not blocked by base-uri 'self' by its URL string": "NOTRUN",
+      "url hashes should allow script relative to the document's own cross-origin base URL allowed by base-uri by its URL string": "NOTRUN",
+      "url hashes should not allow script relative to a cross-origin base URL by its absolute URL": "NOTRUN",
+      "url hashes should not allow script relative to a same-origin base URL by its URL relative to the document": "NOTRUN",
+      "url hashes should not allow script relative to a same-origin base URL by its absolute URL": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/base.https.window.js?metatag": {
+    "harness": "TIMEOUT",
+    "total": 11,
+    "failures": {
+      "url hashes should allow script despite a cross-origin base URL blocked by base-uri by its URL string": "NOTRUN",
+      "url hashes should allow script despite a same-origin base URL blocked by base-uri 'none' by its URL string": "NOTRUN",
+      "url hashes should allow script relative to a base URL of a parent directory by its URL string": "NOTRUN",
+      "url hashes should allow script relative to a same-origin base URL by its URL string": "TIMEOUT",
+      "url hashes should allow script relative to an injected base URL in a subdirectory of a base URL allowed by base-uri by its URL string": "NOTRUN",
+      "url hashes should allow script relative to an injected cross-origin base URL without base-uri by its URL string": "NOTRUN",
+      "url hashes should allow script relative to an injected same-origin base URL not blocked by base-uri 'self' by its URL string": "NOTRUN",
+      "url hashes should allow script relative to the document's own cross-origin base URL allowed by base-uri by its URL string": "NOTRUN",
+      "url hashes should not allow script relative to a cross-origin base URL by its absolute URL": "NOTRUN",
+      "url hashes should not allow script relative to a same-origin base URL by its URL relative to the document": "NOTRUN",
+      "url hashes should not allow script relative to a same-origin base URL by its absolute URL": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/header-and-meta.https.window.js": {
+    "harness": "TIMEOUT",
+    "total": 6,
+    "failures": {
+      "meta tag can restrict policy set by header": "NOTRUN",
+      "more lax meta tag should still allow script": "NOTRUN",
+      "multiple meta tags should apply most strict policy - both lax": "NOTRUN",
+      "multiple meta tags should apply most strict policy - lax first": "NOTRUN",
+      "multiple meta tags should apply most strict policy - strict first": "NOTRUN",
+      "url hash in meta tag should not relax policy set by header": "TIMEOUT"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/import-maps.https.window.js?header": {
+    "harness": "TIMEOUT",
+    "total": 10,
+    "failures": {
+      "url hashes should allow script imported with a static import of a bare specifier by the specifier": "TIMEOUT",
+      "url hashes should allow script imported with a static import of a bare specifier containing a number sign by the whole specifier": "NOTRUN",
+      "url hashes should allow script imported with a static import of a bare specifier starting with a number sign by the whole specifier": "NOTRUN",
+      "url hashes should allow script imported with import() of a bare specifier by the specifier": "NOTRUN",
+      "url hashes should allow script imported with import() of a bare specifier containing a number sign by the whole specifier": "NOTRUN",
+      "url hashes should allow script imported with import() of a bare specifier starting with a number sign by the whole specifier": "NOTRUN",
+      "url hashes should not allow script imported with a static import of a bare specifier by the address it's mapped to": "NOTRUN",
+      "url hashes should not allow script imported with a static import of a bare specifier containing a number sign by the part before it": "NOTRUN",
+      "url hashes should not allow script imported with import() of a bare specifier by the address it's mapped to": "NOTRUN",
+      "url hashes should not allow script imported with import() of a bare specifier containing a number sign by the part before it": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/import-maps.https.window.js?metatag": {
+    "harness": "TIMEOUT",
+    "total": 10,
+    "failures": {
+      "url hashes should allow script imported with a static import of a bare specifier by the specifier": "TIMEOUT",
+      "url hashes should allow script imported with a static import of a bare specifier containing a number sign by the whole specifier": "NOTRUN",
+      "url hashes should allow script imported with a static import of a bare specifier starting with a number sign by the whole specifier": "NOTRUN",
+      "url hashes should allow script imported with import() of a bare specifier by the specifier": "NOTRUN",
+      "url hashes should allow script imported with import() of a bare specifier containing a number sign by the whole specifier": "NOTRUN",
+      "url hashes should allow script imported with import() of a bare specifier starting with a number sign by the whole specifier": "NOTRUN",
+      "url hashes should not allow script imported with a static import of a bare specifier by the address it's mapped to": "NOTRUN",
+      "url hashes should not allow script imported with a static import of a bare specifier containing a number sign by the part before it": "NOTRUN",
+      "url hashes should not allow script imported with import() of a bare specifier by the address it's mapped to": "NOTRUN",
+      "url hashes should not allow script imported with import() of a bare specifier containing a number sign by the part before it": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/modules.https.window.js?header": {
+    "harness": "TIMEOUT",
+    "total": 9,
+    "failures": {
+      "url hashes should allow module script with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow module script with an absolute URL string by its URL string": "TIMEOUT",
+      "url hashes should allow script imported by a module script with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a module script with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported with import() by a module script with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported with import() by a module script with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should not allow module script with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script imported by a module script with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script imported with import() by a module script with a single-dot segment in its URL string by the URL string without it": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/modules.https.window.js?metatag": {
+    "harness": "TIMEOUT",
+    "total": 9,
+    "failures": {
+      "url hashes should allow module script with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow module script with an absolute URL string by its URL string": "TIMEOUT",
+      "url hashes should allow script imported by a module script with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a module script with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported with import() by a module script with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported with import() by a module script with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should not allow module script with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script imported by a module script with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script imported with import() by a module script with a single-dot segment in its URL string by the URL string without it": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/policy.https.window.js?header": {
+    "harness": "TIMEOUT",
+    "total": 7,
+    "failures": {
+      "a url hash should make host sources ignored": "NOTRUN",
+      "default-src should allow script by its url hash": "NOTRUN",
+      "script-src should allow script by its url hash": "TIMEOUT",
+      "script-src-elem should allow script by its url hash": "NOTRUN",
+      "url hashes should allow dynamically inserted script if allowed itself": "NOTRUN",
+      "url hashes should allow redirected scripts": "NOTRUN",
+      "url hashes should not allow dynamically inserted script transitively": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/policy.https.window.js?metatag": {
+    "harness": "TIMEOUT",
+    "total": 7,
+    "failures": {
+      "a url hash should make host sources ignored": "NOTRUN",
+      "default-src should allow script by its url hash": "NOTRUN",
+      "script-src should allow script by its url hash": "TIMEOUT",
+      "script-src-elem should allow script by its url hash": "NOTRUN",
+      "url hashes should allow dynamically inserted script if allowed itself": "NOTRUN",
+      "url hashes should allow redirected scripts": "NOTRUN",
+      "url hashes should not allow dynamically inserted script transitively": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/report.https.window.js": {
+    "harness": "TIMEOUT",
+    "total": 4,
+    "failures": {
+      "violation report should contain the url hash of a script blocked in a dedicated worker": "NOTRUN",
+      "violation report should contain the url hash of a script blocked in a document": "TIMEOUT",
+      "violation report should contain the url hash of a script blocked in a service worker": "NOTRUN",
+      "violation report should contain the url hash of a script blocked in a shared worker": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/strict-dynamic-url.https.window.js?header": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "strict-dynamic-url should allow script dynamically inserted by a script allowed by its url hash": "TIMEOUT"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/strict-dynamic-url.https.window.js?metatag": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "strict-dynamic-url should allow script dynamically inserted by a script allowed by its url hash": "TIMEOUT"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/svg.https.window.js?header": {
+    "harness": "TIMEOUT",
+    "total": 4,
+    "failures": {
+      "url hashes should allow SVG script by the URL string of its href attribute": "TIMEOUT",
+      "url hashes should allow SVG script by the URL string of its xlink:href attribute": "NOTRUN",
+      "url hashes should allow SVG script with both attributes by the URL string of its href attribute": "NOTRUN",
+      "url hashes should not allow SVG script with both attributes by the URL string of its xlink:href attribute": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/svg.https.window.js?metatag": {
+    "harness": "TIMEOUT",
+    "total": 4,
+    "failures": {
+      "url hashes should allow SVG script by the URL string of its href attribute": "TIMEOUT",
+      "url hashes should allow SVG script by the URL string of its xlink:href attribute": "NOTRUN",
+      "url hashes should allow SVG script with both attributes by the URL string of its href attribute": "NOTRUN",
+      "url hashes should not allow SVG script with both attributes by the URL string of its xlink:href attribute": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/url-strings.https.window.js?header": {
+    "harness": "TIMEOUT",
+    "total": 34,
+    "failures": {
+      "url hashes should allow cross-origin script with a scheme-relative URL string by its URL string": "NOTRUN",
+      "url hashes should allow cross-origin script with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow redirected script with a path-absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with a backslash in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with a character reference in its src attribute by the decoded URL string": "NOTRUN",
+      "url hashes should allow script with a double-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with a double-dot segment in its URL string in a document in another directory by its URL string": "NOTRUN",
+      "url hashes should allow script with a fragment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should allow script with a non-ASCII character in the query of its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with a path-absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with a path-absolute URL string with a query by its URL string": "NOTRUN",
+      "url hashes should allow script with a percent-encoded character in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with a relative URL string by its URL string": "TIMEOUT",
+      "url hashes should allow script with a relative URL string in a document in another directory by its URL string": "NOTRUN",
+      "url hashes should allow script with a relative URL string with a directory by its URL string": "NOTRUN",
+      "url hashes should allow script with a same-origin scheme-relative URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with a space in the query of its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with an empty query in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with an uppercase scheme and host in its absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with whitespace around its URL string by the URL string including it": "NOTRUN",
+      "url hashes should not allow cross-origin script by a relative URL string": "NOTRUN",
+      "url hashes should not allow script by its URL string with a fragment": "NOTRUN",
+      "url hashes should not allow script by its URL string with a percent-encoded character": "NOTRUN",
+      "url hashes should not allow script with a fragment in its URL string by its URL string": "NOTRUN",
+      "url hashes should not allow script with a fragment in its URL string by the URL string with another fragment": "NOTRUN",
+      "url hashes should not allow script with a path-absolute URL string by a path-relative URL string": "NOTRUN",
+      "url hashes should not allow script with a path-absolute URL string with a space in the query by its serialized absolute URL": "NOTRUN",
+      "url hashes should not allow script with a percent-encoded character in its URL string by the decoded URL string": "NOTRUN",
+      "url hashes should not allow script with a query in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script with a relative URL string by the URL string with a single-dot segment": "NOTRUN",
+      "url hashes should not allow script with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script with an absolute URL string by a relative URL string": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/url-strings.https.window.js?metatag": {
+    "harness": "TIMEOUT",
+    "total": 34,
+    "failures": {
+      "url hashes should allow cross-origin script with a scheme-relative URL string by its URL string": "NOTRUN",
+      "url hashes should allow cross-origin script with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow redirected script with a path-absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with a backslash in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with a character reference in its src attribute by the decoded URL string": "NOTRUN",
+      "url hashes should allow script with a double-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with a double-dot segment in its URL string in a document in another directory by its URL string": "NOTRUN",
+      "url hashes should allow script with a fragment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should allow script with a non-ASCII character in the query of its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with a path-absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with a path-absolute URL string with a query by its URL string": "NOTRUN",
+      "url hashes should allow script with a percent-encoded character in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with a relative URL string by its URL string": "TIMEOUT",
+      "url hashes should allow script with a relative URL string in a document in another directory by its URL string": "NOTRUN",
+      "url hashes should allow script with a relative URL string with a directory by its URL string": "NOTRUN",
+      "url hashes should allow script with a same-origin scheme-relative URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with a space in the query of its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with an empty query in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with an uppercase scheme and host in its absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script with whitespace around its URL string by the URL string including it": "NOTRUN",
+      "url hashes should not allow cross-origin script by a relative URL string": "NOTRUN",
+      "url hashes should not allow script by its URL string with a fragment": "NOTRUN",
+      "url hashes should not allow script by its URL string with a percent-encoded character": "NOTRUN",
+      "url hashes should not allow script with a fragment in its URL string by its URL string": "NOTRUN",
+      "url hashes should not allow script with a fragment in its URL string by the URL string with another fragment": "NOTRUN",
+      "url hashes should not allow script with a path-absolute URL string by a path-relative URL string": "NOTRUN",
+      "url hashes should not allow script with a path-absolute URL string with a space in the query by its serialized absolute URL": "NOTRUN",
+      "url hashes should not allow script with a percent-encoded character in its URL string by the decoded URL string": "NOTRUN",
+      "url hashes should not allow script with a query in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script with a relative URL string by the URL string with a single-dot segment": "NOTRUN",
+      "url hashes should not allow script with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script with an absolute URL string by a relative URL string": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/workers.https.window.js?header": {
+    "harness": "TIMEOUT",
+    "total": 45,
+    "failures": {
+      "url hashes should allow dedicated module worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow dedicated module worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow dedicated worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow dedicated worker with an absolute URL string by its URL string": "TIMEOUT",
+      "url hashes should allow script imported by a dedicated module worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a dedicated module worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a dedicated worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a dedicated worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a service module worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a service module worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a service worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a service worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a shared module worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a shared module worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a shared worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a shared worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported with import() by a dedicated module worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported with import() by a dedicated module worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported with import() by a shared module worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported with import() by a shared module worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow service module worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow service module worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow service worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow service worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow shared module worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow shared module worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow shared worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow shared worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should not allow dedicated module worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow dedicated worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script imported by a dedicated module worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script imported by a dedicated worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script imported by a service module worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script imported by a service worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script imported by a shared module worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script imported by a shared worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script imported with import() by a dedicated module worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script imported with import() by a shared module worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow service module worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow service worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow shared module worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow shared worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "worker-src should allow dedicated worker with an absolute URL string by its URL string": "NOTRUN",
+      "worker-src should allow service worker with an absolute URL string by its URL string": "NOTRUN",
+      "worker-src should allow shared worker with an absolute URL string by its URL string": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/workers.https.window.js?metatag": {
+    "harness": "TIMEOUT",
+    "total": 30,
+    "failures": {
+      "url hashes should allow dedicated module worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow dedicated module worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow dedicated worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow dedicated worker with an absolute URL string by its URL string": "TIMEOUT",
+      "url hashes should allow script imported by a dedicated module worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a dedicated module worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a service module worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a service module worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a shared module worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a shared module worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow service module worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow service module worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow service worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow service worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow shared module worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow shared module worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow shared worker with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow shared worker with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should not allow dedicated module worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow dedicated worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script imported by a dedicated module worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script imported by a service module worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow script imported by a shared module worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow service module worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow service worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow shared module worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow shared worker with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "worker-src should allow dedicated worker with an absolute URL string by its URL string": "NOTRUN",
+      "worker-src should allow service worker with an absolute URL string by its URL string": "NOTRUN",
+      "worker-src should allow shared worker with an absolute URL string by its URL string": "NOTRUN"
+    }
   },
   "content-security-policy/wasm-unsafe-eval/default-src-blocks-wasm-streaming.any.js": {
     "total": 2

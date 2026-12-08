@@ -309,6 +309,16 @@
       "navigator.preferences.reducedTransparency.value supported": "FAIL"
     }
   },
+  "css/mediaqueries/prefers-bold-text.html": {
+    "total": 22,
+    "failures": {
+      "Check that no-preference evaluates to false in the boolean context": "FAIL",
+      "Check that prefers-bold-text is ASCII case-insensitive": "FAIL",
+      "Should be known: '(prefers-bold-text)'": "FAIL",
+      "Should be known: '(prefers-bold-text: bold)'": "FAIL",
+      "Should be known: '(prefers-bold-text: no-preference)'": "FAIL"
+    }
+  },
   "css/mediaqueries/prefers-color-scheme-svg-as-image.html": {
     "reftest": "PASS"
   },

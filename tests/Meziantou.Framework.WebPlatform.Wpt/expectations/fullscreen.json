@@ -116,6 +116,12 @@
   "fullscreen/api/element-request-fullscreen-and-remove-iframe.html": {
     "total": 1
   },
+  "fullscreen/api/element-request-fullscreen-and-remove-in-beforetoggle.tentative.html": {
+    "total": 1,
+    "failures": {
+      "Element#requestFullscreen() with element removed in popover beforetoggle": "FAIL"
+    }
+  },
   "fullscreen/api/element-request-fullscreen-and-remove.html": {
     "total": 1
   },

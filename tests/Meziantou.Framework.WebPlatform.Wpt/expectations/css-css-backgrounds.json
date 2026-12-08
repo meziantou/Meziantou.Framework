@@ -68,6 +68,9 @@
   "css/css-backgrounds/animations/background-color-animation-three-keyframes3.html": {
     "reftest": "PASS"
   },
+  "css/css-backgrounds/animations/background-color-animation-update-delay-to-before-phase.html": {
+    "reftest": "PASS"
+  },
   "css/css-backgrounds/animations/background-color-animation-will-change-contents.html": {
     "reftest": "PASS"
   },
@@ -78,6 +81,9 @@
     "reftest": "PASS"
   },
   "css/css-backgrounds/animations/background-color-animation-with-mask.html": {
+    "reftest": "PASS"
+  },
+  "css/css-backgrounds/animations/background-color-animation-with-opacity-set-currenttime-negative.html": {
     "reftest": "PASS"
   },
   "css/css-backgrounds/animations/background-color-animation-with-table1.html": {

@@ -133,6 +133,12 @@
   "css/css-lists/counter-important.html": {
     "total": 1
   },
+  "css/css-lists/counter-increment-box-generated-before-counter.html": {
+    "reftest": "PASS"
+  },
+  "css/css-lists/counter-increment-box-generated-update.html": {
+    "reftest": "PASS"
+  },
   "css/css-lists/counter-increment-inside-display-contents.html": {
     "reftest": "PASS"
   },

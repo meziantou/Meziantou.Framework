@@ -131,6 +131,9 @@
   "navigation-api/navigate-event/cross-window/location-crossdocument-sameorigin.html": {
     "total": 1
   },
+  "navigation-api/navigate-event/cross-window/location-samedocument-crossorigin-detached-handler.tentative.html": {
+    "total": 1
+  },
   "navigation-api/navigate-event/cross-window/location-samedocument-crossorigin-sameorigindomain.sub.html": {
     "total": 1
   },
@@ -229,7 +232,10 @@
   },
   "navigation-api/navigate-event/defer/tentative/defer-restore-callback-abort.html": {
     "harness": "TIMEOUT",
-    "total": 0
+    "total": 1,
+    "failures": {
+      "\n  navigateEvent.deferPageSwap: deferring method should complete before\n  committing\n": "TIMEOUT"
+    }
   },
   "navigation-api/navigate-event/defer/tentative/defer-same-document.html": {
     "harness": "TIMEOUT",
@@ -300,6 +306,9 @@
   },
   "navigation-api/navigate-event/intercept-detach.html": {
     "total": 1
+  },
+  "navigation-api/navigate-event/intercept-handler-detached-iframe.tentative.html": {
+    "total": 4
   },
   "navigation-api/navigate-event/intercept-handler-null-or-undefined.html": {
     "total": 2
@@ -1466,6 +1475,15 @@
   },
   "navigation-api/precommit-handler/precommitHandler-traversal-commit-new-navigation-before-commit.html": {
     "total": 1
+  },
+  "navigation-api/precommit-handler/precommitHandler-traversal-disposed-before-commit.html": {
+    "harness": "TIMEOUT",
+    "total": 3,
+    "failures": {
+      "Forward history pruned by iframe pushState while precommitHandler is pending, then rejects": "NOTRUN",
+      "Forward history pruned by iframe pushState while precommitHandler is pending, then resolves": "TIMEOUT",
+      "Re-entrant navigation inside bEntry.ondispose commits cleanly without being aborted": "NOTRUN"
+    }
   },
   "navigation-api/precommit-handler/precommitHandler-traversal-window-stop-before-commit.html": {
     "total": 1

@@ -17,6 +17,12 @@
   "permissions-policy/dedicated-worker-permissions-policy-allow-option.https.tentative.html": {
     "total": 7
   },
+  "permissions-policy/dedicated-worker-permissions-policy-header.https.tentative.window.js": {
+    "total": 2,
+    "failures": {
+      "Nested DedicatedWorker cannot be created with 'allow' for a feature disabled by the parent worker's Permissions-Policy header": "FAIL"
+    }
+  },
   "permissions-policy/experimental-features/focus-without-user-activation-click-handler.tentative.html": {
     "total": 2,
     "failures": {

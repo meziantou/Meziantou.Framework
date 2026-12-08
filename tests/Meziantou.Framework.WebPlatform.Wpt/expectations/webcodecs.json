@@ -2037,10 +2037,10 @@
     "total": 10
   },
   "webcodecs/videoFrame-copyTo-rgb.any.js": {
-    "total": 354
+    "total": 561
   },
   "webcodecs/videoFrame-copyTo-rgb.any.js#dedicatedworker": {
-    "total": 354
+    "total": 561
   },
   "webcodecs/videoFrame-copyTo-rgbx.any.js": {
     "total": 14

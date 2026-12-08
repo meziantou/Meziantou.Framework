@@ -3335,6 +3335,30 @@
   "css/CSS2/box/ltr-span-only.xht": {
     "reftest": "PASS"
   },
+  "css/CSS2/box/negative-margin-end-inline-block-no-wrap.html": {
+    "reftest": "PASS"
+  },
+  "css/CSS2/box/negative-margin-inline-001.html": {
+    "reftest": "PASS"
+  },
+  "css/CSS2/box/negative-margin-inline-002.html": {
+    "reftest": "FAIL"
+  },
+  "css/CSS2/box/negative-margin-inline-003.html": {
+    "reftest": "FAIL"
+  },
+  "css/CSS2/box/negative-margin-inline-004.html": {
+    "reftest": "FAIL"
+  },
+  "css/CSS2/box/negative-margin-inline-005.html": {
+    "reftest": "FAIL"
+  },
+  "css/CSS2/box/negative-margin-inline-006.html": {
+    "reftest": "FAIL"
+  },
+  "css/CSS2/box/negative-margin-inline-007.html": {
+    "reftest": "PASS"
+  },
   "css/CSS2/box/rtl-basic.xht": {
     "reftest": "PASS"
   },
@@ -4775,6 +4799,18 @@
   "css/CSS2/floats/float-after-block-with-collapsed-margin-inside-inline.html": {
     "reftest": "PASS"
   },
+  "css/CSS2/floats/float-after-float-with-negative-margin-avoids-earlier-float.html": {
+    "reftest": "PASS"
+  },
+  "css/CSS2/floats/float-after-wrapped-out-of-flow-box.html": {
+    "reftest": "PASS"
+  },
+  "css/CSS2/floats/float-avoider-next-to-float-with-empty-margin-box.html": {
+    "reftest": "PASS"
+  },
+  "css/CSS2/floats/float-avoider-next-to-float-with-fractional-height.html": {
+    "reftest": "PASS"
+  },
   "css/CSS2/floats/float-avoids-float-with-margin-001.html": {
     "reftest": "PASS"
   },
@@ -4809,6 +4845,9 @@
     "reftest": "PASS"
   },
   "css/CSS2/floats/float-avoids-float-with-margin-012.html": {
+    "reftest": "PASS"
+  },
+  "css/CSS2/floats/float-below-float-with-fractional-height.html": {
     "reftest": "PASS"
   },
   "css/CSS2/floats/float-dynamic-formatting-context.html": {
@@ -4887,6 +4926,9 @@
     "reftest": "PASS"
   },
   "css/CSS2/floats/float-under-flatten-under-preserve-3d.html": {
+    "reftest": "PASS"
+  },
+  "css/CSS2/floats/float-wider-than-containing-block-next-to-float-taking-no-room.html": {
     "reftest": "PASS"
   },
   "css/CSS2/floats/float-wider-than-line-inside-inline-with-block.html": {
@@ -10943,6 +10985,12 @@
   "css/CSS2/normal-flow/max-height-percentage-003.xht": {
     "reftest": "PASS"
   },
+  "css/CSS2/normal-flow/max-height-separates-margin-dynamic.html": {
+    "reftest": "PASS"
+  },
+  "css/CSS2/normal-flow/max-height-separates-margin-min-content.html": {
+    "reftest": "PASS"
+  },
   "css/CSS2/normal-flow/max-height-separates-margin.html": {
     "reftest": "PASS"
   },
@@ -11457,6 +11505,9 @@
     "reftest": "PASS"
   },
   "css/CSS2/normal-flow/min-height-percentage-003.xht": {
+    "reftest": "PASS"
+  },
+  "css/CSS2/normal-flow/min-height-separates-margin-dynamic.html": {
     "reftest": "PASS"
   },
   "css/CSS2/normal-flow/min-height-separates-margin.html": {

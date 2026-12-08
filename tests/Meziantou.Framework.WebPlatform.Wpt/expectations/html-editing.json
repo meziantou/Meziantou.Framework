@@ -416,6 +416,9 @@
   "html/editing/dnd/drop/030.html?dropeffect=none&effectallowed=uninitialized": {
     "total": 1
   },
+  "html/editing/dnd/events/datatransfer-per-event-realm.html": {
+    "total": 3
+  },
   "html/editing/dnd/events/dragenter-dragleave-related-target.html": {
     "total": 1
   },
@@ -708,6 +711,14 @@
   },
   "html/editing/editing-0/making-entire-documents-editable-the-designmode-idl-attribute/user-interaction-editing-designMode.html": {
     "total": 3
+  },
+  "html/editing/editing-0/spelling-and-grammar-checking/spellcheck-default-behavior.html": {
+    "total": 5,
+    "failures": {
+      "inherit-by-default under an editing host": "FAIL",
+      "password input default behavior": "FAIL",
+      "true-by-default elements under a spellcheck=false ancestor": "FAIL"
+    }
   },
   "html/editing/editing-0/spelling-and-grammar-checking/spellcheck-enumerated-ascii-case-insensitive.html": {
     "total": 1

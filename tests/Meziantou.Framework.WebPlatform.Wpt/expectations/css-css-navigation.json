@@ -83,6 +83,12 @@
       ":navigation-source": "FAIL"
     }
   },
+  "css/css-navigation/tentative/navigation-source-nested-navigation.html": {
+    "total": 1,
+    "failures": {
+      "Nested navigation during focus reset invalidates previous :navigation-source": "FAIL"
+    }
+  },
   "css/css-navigation/tentative/parsing/link-to-invalid.html": {
     "total": 8
   },

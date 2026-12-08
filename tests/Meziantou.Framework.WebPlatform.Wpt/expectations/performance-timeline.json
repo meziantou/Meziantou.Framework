@@ -55,22 +55,13 @@
     "total": 1
   },
   "performance-timeline/idlharness.any.js": {
-    "total": 58,
-    "failures": {
-      "PerformanceEntry interface: attribute id": "FAIL"
-    }
+    "total": 57
   },
   "performance-timeline/idlharness.any.js#dedicatedworker": {
-    "total": 58,
-    "failures": {
-      "PerformanceEntry interface: attribute id": "FAIL"
-    }
+    "total": 57
   },
   "performance-timeline/idlharness.any.js#sharedworker": {
-    "total": 58,
-    "failures": {
-      "PerformanceEntry interface: attribute id": "FAIL"
-    }
+    "total": 57
   },
   "performance-timeline/multiple-buffered-flag-observers.any.js": {
     "total": 1

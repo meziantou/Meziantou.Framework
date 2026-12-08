@@ -113,6 +113,15 @@
   "html/cross-origin-embedder-policy/credentialless/service-worker-coep-none-proxy.https.window.js": {
     "total": 1
   },
+  "html/cross-origin-embedder-policy/credentialless/service-worker-race-network-and-fetch-handler.https.window.js": {
+    "total": 3
+  },
+  "html/cross-origin-embedder-policy/credentialless/service-worker-soft-update.https.window.js": {
+    "total": 1,
+    "failures": {
+      "A soft update keeps a credentialless service worker cross-origin isolated": "FAIL"
+    }
+  },
   "html/cross-origin-embedder-policy/credentialless/service-worker.https.window.js": {
     "total": 5
   },

@@ -378,31 +378,13 @@
     }
   },
   "webtransport/streams-close.https.any.js": {
-    "total": 10,
-    "failures": {
-      "Abort client-created bidirectional stream": "FAIL",
-      "Abort server-initiated bidirectional stream": "FAIL",
-      "Abort unidirectional stream with WebTransportError": "FAIL",
-      "Close and abort unidirectional stream": "FAIL"
-    }
+    "total": 10
   },
   "webtransport/streams-close.https.any.js#dedicatedworker": {
-    "total": 10,
-    "failures": {
-      "Abort client-created bidirectional stream": "FAIL",
-      "Abort server-initiated bidirectional stream": "FAIL",
-      "Abort unidirectional stream with WebTransportError": "FAIL",
-      "Close and abort unidirectional stream": "FAIL"
-    }
+    "total": 10
   },
   "webtransport/streams-close.https.any.js#sharedworker": {
-    "total": 10,
-    "failures": {
-      "Abort client-created bidirectional stream": "FAIL",
-      "Abort server-initiated bidirectional stream": "FAIL",
-      "Abort unidirectional stream with WebTransportError": "FAIL",
-      "Close and abort unidirectional stream": "FAIL"
-    }
+    "total": 10
   },
   "webtransport/streams-echo.https.any.js": {
     "total": 10
@@ -430,5 +412,29 @@
   },
   "webtransport/streams-stop-sending-bidi-keeps-reading.https.any.js#sharedworker": {
     "total": 1
+  },
+  "webtransport/webtransport-error.https.any.js": {
+    "total": 9,
+    "failures": {
+      "WebTransportError is serializable": "FAIL",
+      "WebTransportError serialization distinguishes streamErrorCode 0 from null": "FAIL",
+      "WebTransportError serialization preserves a null streamErrorCode": "FAIL"
+    }
+  },
+  "webtransport/webtransport-error.https.any.js#dedicatedworker": {
+    "total": 9,
+    "failures": {
+      "WebTransportError is serializable": "FAIL",
+      "WebTransportError serialization distinguishes streamErrorCode 0 from null": "FAIL",
+      "WebTransportError serialization preserves a null streamErrorCode": "FAIL"
+    }
+  },
+  "webtransport/webtransport-error.https.any.js#sharedworker": {
+    "total": 9,
+    "failures": {
+      "WebTransportError is serializable": "FAIL",
+      "WebTransportError serialization distinguishes streamErrorCode 0 from null": "FAIL",
+      "WebTransportError serialization preserves a null streamErrorCode": "FAIL"
+    }
   }
 }

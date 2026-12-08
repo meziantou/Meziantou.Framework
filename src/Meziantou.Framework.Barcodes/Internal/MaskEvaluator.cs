@@ -28,47 +28,58 @@ internal static class MaskEvaluator
     // The bits of the mask patterns for 192 columns, 3 words per row: mask by mask, then row modulo 12
     private static readonly ulong[] MaskPatterns = CreateMaskPatterns();
 
+    // The bit sets of the layouts have 3 words of 64 bits per row
+    private const int WordsPerRow = 3;
+
+    // The layout of each version (index 1 to 40), created on first use
+    private static readonly SymbolLayout?[] Layouts = new SymbolLayout?[41];
+
     /// <summary>
     /// Builds the QR code matrix using the mask pattern with the lowest penalty score among the 8 standard patterns.
     /// </summary>
     /// <remarks>
-    /// The function patterns and unmasked data are placed once, and copied to bit sets. Each candidate mask is applied to
-    /// the bit sets and scored with its format information, and only the matrix of the best mask is written. When several
+    /// The data is placed in bit sets, next to the function patterns of the version. Each candidate mask is applied to the
+    /// bit sets and scored with its format information, and only the matrix of the best mask is written. When several
     /// masks have the same penalty, the lowest mask number wins.
     /// </remarks>
     public static bool[,] BuildMatrix(byte[] codewords, int version, ErrorCorrectionLevel ecLevel)
     {
-        var builder = new MatrixBuilder(version);
-        builder.PlaceFunctionPatternsAndData(codewords);
-        return builder.Size switch
+        var layout = GetLayout(version);
+        return layout.Size switch
         {
-            <= 64 => BuildMatrix<Row64>(builder, ecLevel),
-            <= 128 => BuildMatrix<Row128>(builder, ecLevel),
-            _ => BuildMatrix<Row192>(builder, ecLevel),
+            <= 64 => BuildMatrix<Row64>(layout, codewords, ecLevel),
+            <= 128 => BuildMatrix<Row128>(layout, codewords, ecLevel),
+            _ => BuildMatrix<Row192>(layout, codewords, ecLevel),
         };
     }
 
-    private static bool[,] BuildMatrix<TRow>(MatrixBuilder builder, ErrorCorrectionLevel ecLevel)
+    private static bool[,] BuildMatrix<TRow>(SymbolLayout layout, byte[] codewords, ErrorCorrectionLevel ecLevel)
         where TRow : unmanaged, IRow<TRow>
     {
-        var size = builder.Size;
-        var matrix = builder.Modules;
-        var isReserved = builder.IsReserved;
+        var size = layout.Size;
+        Span<ulong> words = stackalloc ulong[size * WordsPerRow];
+        layout.FunctionModules.CopyTo(words);
+        var placer = new DataBitPlacer(words, layout.ReservedModules, codewords);
+        MatrixBuilder.VisitDataModules(size, ref placer);
+
         var valid = FirstBits<TRow>(size);
         Span<TRow> modules = stackalloc TRow[size];
         Span<TRow> maskable = stackalloc TRow[size];
         Span<TRow> masked = stackalloc TRow[size];
         for (var row = 0; row < size; row++)
         {
-            modules[row] = FromModules<TRow>(matrix, row, size);
-            maskable[row] = ~FromModules<TRow>(isReserved, row, size) & valid;
+            modules[row] = CreateRow<TRow>(words, row);
+            maskable[row] = ~CreateRow<TRow>(layout.ReservedModules, row) & valid;
         }
+
+        Span<MatrixBuilder.FormatInfoModule> formatInfoModules = stackalloc MatrixBuilder.FormatInfoModule[MatrixBuilder.FormatInfoModuleCount];
+        MatrixBuilder.GetFormatInfoModules(size, formatInfoModules);
 
         var bestMask = 0;
         var bestPenalty = int.MaxValue;
         for (var mask = 0; mask < 8; mask++)
         {
-            MaskRows(builder, ecLevel, mask, modules, maskable, masked);
+            MaskRows(ecLevel, mask, formatInfoModules, modules, maskable, masked);
             var penalty = EvaluatePenalty<TRow>(masked);
             if (penalty < bestPenalty)
             {
@@ -77,8 +88,8 @@ internal static class MaskEvaluator
             }
         }
 
-        // Write the masked modules: the reserved modules keep their value, except the format information of the mask
-        MaskRows(builder, ecLevel, bestMask, modules, maskable, masked);
+        MaskRows(ecLevel, bestMask, formatInfoModules, modules, maskable, masked);
+        var matrix = new bool[size, size];
         for (var row = 0; row < size; row++)
         {
             CopyTo(masked[row], matrix, row, size);
@@ -87,31 +98,41 @@ internal static class MaskEvaluator
         return matrix;
     }
 
-    private static void MaskRows<TRow>(MatrixBuilder builder, ErrorCorrectionLevel ecLevel, int mask, Span<TRow> modules, ReadOnlySpan<TRow> maskable, Span<TRow> masked)
+    // Applies the mask to the data modules, and sets the format information of the mask, which is in reserved modules
+    private static void MaskRows<TRow>(ErrorCorrectionLevel ecLevel, int mask, ReadOnlySpan<MatrixBuilder.FormatInfoModule> formatInfoModules, Span<TRow> modules, ReadOnlySpan<TRow> maskable, Span<TRow> masked)
         where TRow : unmanaged, IRow<TRow>
     {
-        // The format information is in row 8 and column 8 only, in reserved modules that no mask changes
-        var size = modules.Length;
-        var matrix = builder.Modules;
-        builder.PlaceFormatInfo(ecLevel, mask);
-        modules[8] = FromModules<TRow>(matrix, 8, size);
-        var column8 = TRow.Create(1UL << 8, 0, 0);
-        for (var row = 0; row < size; row++)
+        var formatInfo = FormatInfo.GetFormatInfo(ecLevel, mask);
+        foreach (var module in formatInfoModules)
         {
-            modules[row] = matrix[row, 8] ? modules[row] | column8 : modules[row] & ~column8;
+            var bit = SingleBit<TRow>(module.Column);
+            modules[module.Row] = ((formatInfo >> module.Bit) & 1) is not 0 ? modules[module.Row] | bit : modules[module.Row] & ~bit;
         }
 
         Span<TRow> patterns = stackalloc TRow[MaskRowPeriod];
-        var maskPatterns = MaskPatterns.AsSpan(mask * MaskRowPeriod * 3, MaskRowPeriod * 3);
+        var maskPatterns = MaskPatterns.AsSpan(mask * MaskRowPeriod * WordsPerRow, MaskRowPeriod * WordsPerRow);
         for (var row = 0; row < patterns.Length; row++)
         {
-            patterns[row] = TRow.Create(maskPatterns[row * 3], maskPatterns[(row * 3) + 1], maskPatterns[(row * 3) + 2]);
+            patterns[row] = CreateRow<TRow>(maskPatterns, row);
         }
 
-        for (var row = 0; row < size; row++)
+        for (var row = 0; row < modules.Length; row++)
         {
             masked[row] = modules[row] ^ (patterns[row % MaskRowPeriod] & maskable[row]);
         }
+    }
+
+    private static SymbolLayout GetLayout(int version)
+    {
+        // Two threads may create the layout of a version at the same time: they get equal layouts
+        var layout = Volatile.Read(ref Layouts[version]);
+        if (layout is null)
+        {
+            layout = SymbolLayout.Create(version);
+            Volatile.Write(ref Layouts[version], layout);
+        }
+
+        return layout;
     }
 
     /// <summary>
@@ -221,7 +242,7 @@ internal static class MaskEvaluator
 
     private static ulong[] CreateMaskPatterns()
     {
-        var result = new ulong[8 * MaskRowPeriod * 3];
+        var result = new ulong[8 * MaskRowPeriod * WordsPerRow];
         for (var mask = 0; mask < 8; mask++)
         {
             for (var row = 0; row < MaskRowPeriod; row++)
@@ -230,13 +251,27 @@ internal static class MaskEvaluator
                 {
                     if (MatrixBuilder.IsMasked(mask, row, col))
                     {
-                        result[(((mask * MaskRowPeriod) + row) * 3) + (col >> 6)] |= 1UL << col;
+                        result[(((mask * MaskRowPeriod) + row) * WordsPerRow) + (col >> 6)] |= 1UL << col;
                     }
                 }
             }
         }
 
         return result;
+    }
+
+    private static TRow CreateRow<TRow>(ReadOnlySpan<ulong> words, int row)
+        where TRow : unmanaged, IRow<TRow>
+    {
+        var rowWords = words.Slice(row * WordsPerRow, WordsPerRow);
+        return TRow.Create(rowWords[0], rowWords[1], rowWords[2]);
+    }
+
+    private static TRow SingleBit<TRow>(int index)
+        where TRow : unmanaged, IRow<TRow>
+    {
+        var bit = 1UL << index;
+        return TRow.Create(index < 64 ? bit : 0, index is >= 64 and < 128 ? bit : 0, index >= 128 ? bit : 0);
     }
 
     /// <summary>Gets the set of the first <paramref name="count"/> bits.</summary>
@@ -283,6 +318,76 @@ internal static class MaskEvaluator
             {
                 modules[row, col] = ((bits >> col) & 1) is not 0;
             }
+        }
+    }
+
+    /// <summary>
+    /// The modules of a version that do not depend on the data, as bit sets of <see cref="WordsPerRow"/> words per row: the
+    /// reserved modules, and the dark modules of the function patterns and of the version information. The modules of the
+    /// format information are reserved and light.
+    /// </summary>
+    private sealed class SymbolLayout
+    {
+        private SymbolLayout(int size, ulong[] reservedModules, ulong[] functionModules)
+        {
+            Size = size;
+            ReservedModules = reservedModules;
+            FunctionModules = functionModules;
+        }
+
+        public int Size { get; }
+
+        public ulong[] ReservedModules { get; }
+
+        public ulong[] FunctionModules { get; }
+
+        public static SymbolLayout Create(int version)
+        {
+            var builder = new MatrixBuilder(version);
+            builder.PlaceFunctionPatternsAndData([]);
+            var size = builder.Size;
+            var reserved = new ulong[size * WordsPerRow];
+            var function = new ulong[size * WordsPerRow];
+            for (var row = 0; row < size; row++)
+            {
+                for (var col = 0; col < size; col++)
+                {
+                    var index = (row * WordsPerRow) + (col >> 6);
+                    reserved[index] |= (builder.IsReserved[row, col] ? 1UL : 0UL) << col;
+                    function[index] |= (builder.Modules[row, col] ? 1UL : 0UL) << col;
+                }
+            }
+
+            return new SymbolLayout(size, reserved, function);
+        }
+    }
+
+    // Places the bits of the codewords in the data modules of bit sets of WordsPerRow words per row
+    private ref struct DataBitPlacer : MatrixBuilder.IDataModuleVisitor
+    {
+        private readonly Span<ulong> _modules;
+        private readonly ReadOnlySpan<ulong> _reservedModules;
+        private readonly byte[] _codewords;
+        private int _bitIndex;
+
+        public DataBitPlacer(Span<ulong> modules, ReadOnlySpan<ulong> reservedModules, byte[] codewords)
+        {
+            _modules = modules;
+            _reservedModules = reservedModules;
+            _codewords = codewords;
+        }
+
+        public readonly bool IsReserved(int row, int col) => ((_reservedModules[(row * WordsPerRow) + (col >> 6)] >> col) & 1) is not 0;
+
+        public bool Visit(int row, int col)
+        {
+            if (_bitIndex >= _codewords.Length * 8)
+                return false;
+
+            var bit = (ulong)((_codewords[_bitIndex >> 3] >> (7 - (_bitIndex & 7))) & 1);
+            _modules[(row * WordsPerRow) + (col >> 6)] |= bit << col;
+            _bitIndex++;
+            return true;
         }
     }
 

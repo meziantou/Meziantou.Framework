@@ -74,11 +74,20 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
             // https://dom.spec.whatwg.org/#abortsignal-add: returns a function that removes the algorithm
             // (https://dom.spec.whatwg.org/#abortsignal-remove). The exceptions of the algorithm are thrown by abort().
+            // (as in Chromium, the algorithm runs with the incumbent settings object of the code that added it, e.g. the
+            // subscribe() call whose abort closes the iterator of Observable.from(), which the Observable specification does
+            // not define; the scripts of the implementation are not script-having)
             Adapter.Set(hooks, Key("addAbortAlgorithm"), adapter.CreateFunction("addAbortAlgorithm", 2, (_, args) =>
             {
                 var signal = (AbortSignal)Unwrap(args[0])!;
                 var callback = args[1];
-                void Algorithm() => adapter.Call(callback, adapter.Undefined, []);
+                var callbackContext = GetIncumbentGlobal();
+                void Algorithm()
+                {
+                    using var scope = PrepareToRunCallback(callbackContext);
+                    adapter.Call(callback, adapter.Undefined, []);
+                }
+
                 signal.AddAbortAlgorithm(Algorithm);
                 return adapter.CreateFunction("removeAbortAlgorithm", 0, (_, _) =>
                 {

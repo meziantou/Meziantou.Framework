@@ -9,15 +9,19 @@ public partial class Document
     /// <summary>Returns the layout of the document (it is created on first use; creating it does not lay out the document).</summary>
     internal LayoutEngine GetLayoutEngine() => _layoutEngine ??= new LayoutEngine(this);
 
-    /// <summary>The natural sizes of the images fetched for the computed values (see <c>CssImageFetching</c>) by URL, null for a response that is not an image.</summary>
-    internal Dictionary<string, ImageNaturalSize?>? CssImageNaturalSizes { get; set; }
+    /// <summary>
+    /// The natural sizes of the images fetched for the computed values (see <c>CssImageFetching</c>) by URL and request modifiers
+    /// (e.g. a <c>url()</c> whose <c>integrity()</c> does not match is not the image of the same URL without it), null for a
+    /// response that is not an image.
+    /// </summary>
+    internal Dictionary<(string Url, Css.Values.CssRequestModifiers Modifiers), ImageNaturalSize?>? CssImageNaturalSizes { get; set; }
 
     /// <summary>
-    /// The images fetched for the computed values (see <c>CssImageFetching</c>) by URL, for the painting (the background images,
+    /// The images fetched for the computed values (see <c>CssImageFetching</c>) by URL and request modifiers, for the painting (the background images,
     /// the border images, the generated content and the list markers): only when the document has a rendering backend, which
     /// decodes them (without a backend, nothing is painted and the encoded bytes are not kept).
     /// </summary>
-    internal Dictionary<string, Rendering.PaintImage>? CssPaintImages { get; set; }
+    internal Dictionary<(string Url, Css.Values.CssRequestModifiers Modifiers), Rendering.PaintImage>? CssPaintImages { get; set; }
 
     /// <summary>The layout of the document when something used it, else null.</summary>
     internal LayoutEngine? LayoutEngineOrNull => _layoutEngine;

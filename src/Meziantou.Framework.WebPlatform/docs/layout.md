@@ -859,7 +859,8 @@ the fragment. The contents of the box (the `foreignObject` boxes of an `svg`) ar
     the inline size transferred through the ratio, as in the browsers (they transfer the natural inline size whenever they
     have a ratio).
   - The images of the generated content (`content: url()`, `list-style-image`): the natural size of the image fetched by
-    `CssImageFetching` (recorded per URL in `Document.CssImageNaturalSizes`, 0 until it is fetched), none for a gradient; the
+    `CssImageFetching` (recorded per URL and request modifiers in `Document.CssImageNaturalSizes`, as the images are fetched: a `url()` whose
+    `integrity()` does not match is not the image of the same URL without it; 0 until it is fetched), none for a gradient; the
     image of an `image-set()` has the natural resolution of its option (an image of 100x50 image pixels at `0.5x` is
     200x100px), and a `cross-fade()` the weighted average of the natural dimensions of its images. The
     default object size of a list marker image is 1em square. As in Blink, the image without natural dimensions (no URL, e.g. a gradient) of a pseudo-element whose content is a
@@ -5336,7 +5337,7 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
   are computed as single-precision floats before being snapped (25.4mm is 96px).
 - **Backgrounds** (`Painter.Backgrounds.cs`, `PaintedImage`, `CssGradient`): the background color in the `background-clip`
   area of the bottom layer, then the layers from the bottom one. A layer resolves its `<image>` (`PaintedImage.Resolve`: a
-  `url()` fetched by `CssImageFetching`, whose encoded bytes are kept in `Document.CssPaintImages` when the document has a
+  `url()` fetched by `CssImageFetching`, whose encoded bytes are kept in `Document.CssPaintImages`, by URL and request modifiers, when the document has a
   rendering backend; the gradients; `image(color)`; the option of `image-set()` selected for the device pixel ratio, see
   below; `cross-fade()`), sizes its tiles (`background-size`
   with the natural size and ratio (an image with one natural dimension and a ratio, e.g. an SVG image with a `width` and a

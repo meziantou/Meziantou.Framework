@@ -1,8 +1,12 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.Barcodes.Internal;
 
 internal static class DataAnalyzer
 {
     private const string AlphanumericChars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+
+    private static readonly SearchValues<char> AlphanumericSearchValues = SearchValues.Create(AlphanumericChars);
 
     private static readonly Encoding ShiftJis = GetShiftJisEncoding();
 
@@ -95,7 +99,7 @@ internal static class DataAnalyzer
         return data.Length > 0;
     }
 
-    public static bool IsAlphanumeric(char c) => AlphanumericChars.Contains(c, StringComparison.Ordinal);
+    public static bool IsAlphanumeric(char c) => AlphanumericSearchValues.Contains(c);
 
     /// <summary>
     /// Checks if a text without an ECI designator can be split into segments: its byte segments hold UTF-8 that readers
@@ -146,7 +150,8 @@ internal static class DataAnalyzer
     /// </remarks>
     public static bool IsKanji(char c)
     {
-        if (char.IsSurrogate(c))
+        // Shift JIS encodes ASCII characters in a single byte
+        if (char.IsAscii(c) || char.IsSurrogate(c))
         {
             return false;
         }

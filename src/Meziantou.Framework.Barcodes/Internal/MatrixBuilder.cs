@@ -245,11 +245,10 @@ internal sealed class MatrixBuilder
                 col--;
             }
 
-            // Process two columns at a time
+            // Process two columns at a time, upward or downward
+            var isUpward = (((_size - 1 - col) / 2) % 2) == 0;
             for (var row = 0; row < _size; row++)
             {
-                // Determine actual row based on direction (upward or downward)
-                var isUpward = (((_size - 1 - col) / 2) % 2) == 0;
                 var actualRow = isUpward ? _size - 1 - row : row;
 
                 // Right column of the pair
@@ -338,6 +337,23 @@ internal sealed class MatrixBuilder
             case 7: ApplyMask<Mask7>(); break;
             default: throw new ArgumentOutOfRangeException(nameof(maskPattern));
         }
+    }
+
+    /// <summary>Gets whether the mask pattern flips the data module at the position.</summary>
+    public static bool IsMasked(int maskPattern, int row, int col)
+    {
+        return maskPattern switch
+        {
+            0 => Mask0.ShouldApply(row, col),
+            1 => Mask1.ShouldApply(row, col),
+            2 => Mask2.ShouldApply(row, col),
+            3 => Mask3.ShouldApply(row, col),
+            4 => Mask4.ShouldApply(row, col),
+            5 => Mask5.ShouldApply(row, col),
+            6 => Mask6.ShouldApply(row, col),
+            7 => Mask7.ShouldApply(row, col),
+            _ => throw new ArgumentOutOfRangeException(nameof(maskPattern)),
+        };
     }
 
     private void ApplyMask<TMask>()

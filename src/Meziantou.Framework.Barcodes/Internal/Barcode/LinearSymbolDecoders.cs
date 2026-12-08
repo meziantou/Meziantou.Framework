@@ -328,6 +328,59 @@ internal static class LinearSymbolDecoders
     /// elements are the widest ones exactly when the narrowest of them is at least 1.2 times the widest of the others, which
     /// is positive, and the threshold between them then classifies each element as the pattern does.
     /// </summary>
+    // IsWidePattern of the 4 start characters: the extremes of their wide and narrow elements, without testing the bits
+    private static bool IsAnyCodabarStart(ReadOnlySpan<double> widths)
+    {
+        // An element is wide in every start character, and another is narrow in each: the narrowest wide element and the
+        // widest narrow one of each character are bounded by them, most starts fail this test
+        if (!(widths[CodabarStartWideElement] >= widths[CodabarStartNarrowElement] * 1.2))
+            return false;
+
+        var elements = CodabarStartElements;
+        for (var p = 0; p < 4; p++)
+        {
+            var e = elements.AsSpan(p * 7, 7);
+            var narrowestWide = Math.Min(Math.Min(widths[e[0]], widths[e[1]]), widths[e[2]]);
+            var widestNarrow = Math.Max(Math.Max(Math.Max(widths[e[3]], widths[e[4]]), widths[e[5]]), widths[e[6]]);
+            if (widestNarrow > 0 && narrowestWide >= widestNarrow * 1.2)
+                return true;
+        }
+
+        return false;
+    }
+
+    // For each start character, its 3 wide elements then its 4 narrow ones
+    private static readonly int[] CodabarStartElements = CreateCodabarStartElements();
+    private static readonly int CodabarStartWideElement = GetCodabarStartElement(wide: true);
+    private static readonly int CodabarStartNarrowElement = GetCodabarStartElement(wide: false);
+
+    private static int GetCodabarStartElement(bool wide)
+    {
+        for (var i = 0; i < 7; i++)
+        {
+            if (CodabarStarts.All(start => ((start & (1 << (6 - i))) is not 0) == wide))
+                return i;
+        }
+
+        throw new InvalidOperationException("The Codabar start characters have a common wide element and a common narrow element.");
+    }
+
+    private static int[] CreateCodabarStartElements()
+    {
+        var elements = new List<int>();
+        foreach (var wide in CodabarStarts)
+        {
+            var wideElements = Enumerable.Range(0, 7).Where(i => (wide & (1 << (6 - i))) is not 0).ToArray();
+            if (wideElements.Length is not 3)
+                throw new InvalidOperationException("A Codabar start character has 3 wide elements.");
+
+            elements.AddRange(wideElements);
+            elements.AddRange(Enumerable.Range(0, 7).Where(i => (wide & (1 << (6 - i))) is 0));
+        }
+
+        return [.. elements];
+    }
+
     private static bool IsWidePattern(ReadOnlySpan<double> widths, int wide)
     {
         var narrowestWide = double.MaxValue;
@@ -365,7 +418,7 @@ internal static class LinearSymbolDecoders
             return null;
 
         var startWidths = line.Runs.Slice(start, 7);
-        if (!IsWidePattern(startWidths, CodabarStarts[0]) && !IsWidePattern(startWidths, CodabarStarts[1]) && !IsWidePattern(startWidths, CodabarStarts[2]) && !IsWidePattern(startWidths, CodabarStarts[3]))
+        if (!IsAnyCodabarStart(startWidths))
             return null;
 
         var first = ReadCodabarCharacter(line, start);

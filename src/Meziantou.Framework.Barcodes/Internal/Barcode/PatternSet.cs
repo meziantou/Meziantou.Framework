@@ -22,7 +22,32 @@ internal sealed class PatternSet
                 Maximums[i] = Math.Max(Maximums[i], pattern[i]);
             }
         }
+
+        if (patterns.Length > 128)
+            throw new ArgumentException("A set has 128 patterns at most.", nameof(patterns));
+
+        All = patterns.Length is 128 ? UInt128.MaxValue : (UInt128.One << patterns.Length) - 1;
+        _offsets = new int[Elements];
+        var count = 0;
+        for (var i = 0; i < Elements; i++)
+        {
+            _offsets[i] = count;
+            count += Maximums[i] - Minimums[i] + 1;
+        }
+
+        _widthPatterns = new UInt128[count];
+        for (var p = 0; p < patterns.Length; p++)
+        {
+            for (var i = 0; i < Elements; i++)
+            {
+                _widthPatterns[_offsets[i] + patterns[p][i] - Minimums[i]] |= UInt128.One << p;
+            }
+        }
     }
+
+    // The patterns whose element has a width, for each element and each of its widths from the narrowest one
+    private readonly UInt128[] _widthPatterns;
+    private readonly int[] _offsets;
 
     public int[][] Patterns { get; }
 
@@ -35,4 +60,10 @@ internal sealed class PatternSet
     public int Length => Patterns.Length;
 
     public int[] this[int index] => Patterns[index];
+
+    /// <summary>Gets the set of all the patterns: bit <c>p</c> is pattern <c>p</c>.</summary>
+    public UInt128 All { get; }
+
+    /// <summary>Gets the set of the patterns whose element is <paramref name="width"/> modules wide, between the narrowest and the widest width of the element.</summary>
+    public UInt128 GetPatterns(int element, int width) => _widthPatterns[_offsets[element] + width - Minimums[element]];
 }

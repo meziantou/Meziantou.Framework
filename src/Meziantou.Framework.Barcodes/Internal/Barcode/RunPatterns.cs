@@ -15,10 +15,34 @@ internal static class RunPatterns
         if (!TryGetScale(line, start, patterns.Elements, modules, out var scale) || !IsInBounds(line, start, patterns, scale))
             return -1;
 
+        // The patterns whose widths are each close enough to their run, with the test of TryGetError: the others fail it.
+        // A run is close enough to two widths at most.
+        var candidates = patterns.All;
+        var runs = line.Runs.Slice(start, patterns.Elements);
+        for (var i = 0; i < runs.Length; i++)
+        {
+            var value = runs[i] * scale;
+            var accepted = UInt128.Zero;
+            for (var width = patterns.Minimums[i]; width <= patterns.Maximums[i]; width++)
+            {
+                if (!(Math.Abs(value - width) > MaxDeviation))
+                {
+                    accepted |= patterns.GetPatterns(i, width);
+                }
+            }
+
+            candidates &= accepted;
+            if (candidates == UInt128.Zero)
+                return -1;
+        }
+
+        // In the order of the patterns: the first of the closest ones wins
         var best = -1;
         var bestError = double.MaxValue;
-        for (var p = 0; p < patterns.Length; p++)
+        while (candidates != UInt128.Zero)
         {
+            var p = (int)UInt128.TrailingZeroCount(candidates);
+            candidates &= candidates - UInt128.One;
             if (TryGetError(line, start, patterns[p], scale, out var error) && error < bestError)
             {
                 bestError = error;

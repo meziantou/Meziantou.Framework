@@ -130,6 +130,11 @@ internal static class DataBarDecoder
         if (line.Runs[start - 1] < module * 0.75 || (start + 45 < line.Count && line.Runs[start + 45] < module * 4))
             return null;
 
+        // The check character first: its narrow elements reject most positions, for less than reading the characters
+        var check = RunPatterns.FindBest(line, start + 15, LimitedCheckPatterns, 18);
+        if (check < 0)
+            return null;
+
         Span<int> widths = stackalloc int[28];
         if (!TryReadLimitedCharacter(line, start + 1, widths[..14], out var left) || !TryReadLimitedCharacter(line, start + 29, widths[14..], out var right))
             return null;
@@ -140,7 +145,7 @@ internal static class DataBarDecoder
             checksum += DataBarHelper.GetChecksumWeight(i, 89) * widths[i];
         }
 
-        if (RunPatterns.FindBest(line, start + 15, LimitedCheckPatterns, 18) != checksum % 89)
+        if (check != checksum % 89)
             return null;
 
         var value = ((long)left * 2013571) + right;

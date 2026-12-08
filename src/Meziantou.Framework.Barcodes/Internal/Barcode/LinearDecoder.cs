@@ -19,22 +19,8 @@ internal static class LinearDecoder
 
     private const int MaximumCompensatedLines = 16;
 
-    private delegate LinearMatch? SymbolDecoder(ScanLine line, int start);
-
-    // The symbologies with the strongest check characters first: a weaker one can match the bars of another symbol
     [ThreadStatic]
     private static LineBuffers? s_lineBuffers;
-
-    private static readonly SymbolDecoder[] Decoders =
-    [
-        LinearSymbolDecoders.TryDecodeCode128,
-        LinearSymbolDecoders.TryDecodeCode93,
-        DataBarDecoder.TryDecodeOmnidirectional,
-        DataBarDecoder.TryDecodeLimited,
-        EanUpcDecoder.TryDecode,
-        LinearSymbolDecoders.TryDecodeCode39,
-        LinearSymbolDecoders.TryDecodeCodabar,
-    ];
 
     public static List<BarcodeDecodeResult> Decode(IReadOnlyList<int[]> scanLines)
     {
@@ -114,14 +100,32 @@ internal static class LinearDecoder
             return compensatedLines.Get(line, value);
         }
 
+        LinearMatch? WithQuietZones(LinearMatch? match) => match is not null && HasQuietZones(match.Start, match.End, match.ModuleWidth, GetQuietZoneModules(match.Type)) ? match : null;
+
+        // The symbologies with the strongest check characters first: a weaker one can match the bars of another symbol. The
+        // decoders are called directly, the calls for each start of each line are many.
         LinearMatch? Decode(ScanLine candidate, int start)
         {
-            foreach (var decoder in Decoders)
-            {
-                var match = decoder(candidate, start);
-                if (match is not null && HasQuietZones(match.Start, match.End, match.ModuleWidth, GetQuietZoneModules(match.Type)))
-                    return match;
-            }
+            if (WithQuietZones(LinearSymbolDecoders.TryDecodeCode128(candidate, start)) is { } code128)
+                return code128;
+
+            if (WithQuietZones(LinearSymbolDecoders.TryDecodeCode93(candidate, start)) is { } code93)
+                return code93;
+
+            if (WithQuietZones(DataBarDecoder.TryDecodeOmnidirectional(candidate, start)) is { } dataBar)
+                return dataBar;
+
+            if (WithQuietZones(DataBarDecoder.TryDecodeLimited(candidate, start)) is { } dataBarLimited)
+                return dataBarLimited;
+
+            if (WithQuietZones(EanUpcDecoder.TryDecode(candidate, start)) is { } eanUpc)
+                return eanUpc;
+
+            if (WithQuietZones(LinearSymbolDecoders.TryDecodeCode39(candidate, start)) is { } code39)
+                return code39;
+
+            if (WithQuietZones(LinearSymbolDecoders.TryDecodeCodabar(candidate, start)) is { } codabar)
+                return codabar;
 
             // ITF last. Its symbol starts at the start, and its module is the narrow width of the start pattern: the quiet zone
             // before it is tested before the digits are read, most starts have none.

@@ -210,6 +210,8 @@ internal static partial class LayeredLayout
         private readonly HashSet<(LayoutNode, LayoutNode)> _set = [];
         private readonly Dictionary<LayoutNode, List<int>> _edgesFrom = [];
 
+        public bool IsEmpty => _edges.Count is 0;
+
         public void Add(LayoutNode v, LayoutNode w)
         {
             if (_set.Add((v, w)))
@@ -313,9 +315,11 @@ internal static partial class LayeredLayout
 
         public int InDegree { get; set; }
 
-        public List<Entry> In { get; } = [];
+        /// <summary>Gets or sets the entries already placed that must be on the left of this one, or <see langword="null"/> for none.</summary>
+        public List<Entry>? In { get; set; }
 
-        public List<Entry> Out { get; } = [];
+        /// <summary>Gets or sets the entries that must be on the right of this one, or <see langword="null"/> for none.</summary>
+        public List<Entry>? Out { get; set; }
 
         public bool Merged { get; set; }
     }
@@ -399,46 +403,64 @@ internal static partial class LayeredLayout
 
     private static List<Entry> ResolveConflicts(List<Entry> entries, ConstraintGraph constraints)
     {
-        var mapped = new Dictionary<LayoutNode, Entry>(entries.Count);
-        foreach (var entry in entries)
+        // Without constraints (no cluster in the rank yet), no entry has a constraint edge
+        if (!constraints.IsEmpty)
         {
-            mapped[entry.Node] = entry;
-        }
-
-        foreach (var (v, w) in constraints.GetEdgesBetween(mapped))
-        {
-            if (mapped.TryGetValue(v, out var entryV) && mapped.TryGetValue(w, out var entryW))
+            var mapped = new Dictionary<LayoutNode, Entry>(entries.Count);
+            foreach (var entry in entries)
             {
-                entryW.InDegree++;
-                entryV.Out.Add(entryW);
+                mapped[entry.Node] = entry;
+            }
+
+            foreach (var (v, w) in constraints.GetEdgesBetween(mapped))
+            {
+                if (mapped.TryGetValue(v, out var entryV) && mapped.TryGetValue(w, out var entryW))
+                {
+                    entryW.InDegree++;
+                    (entryV.Out ??= []).Add(entryW);
+                }
             }
         }
 
-        var sources = new List<Entry>(entries.Where(entry => entry.InDegree == 0));
-        var result = new List<Entry>();
+        var sources = new List<Entry>(entries.Count);
+        foreach (var entry in entries)
+        {
+            if (entry.InDegree == 0)
+            {
+                sources.Add(entry);
+            }
+        }
+
+        var result = new List<Entry>(entries.Count);
         while (sources.Count > 0)
         {
             var entry = sources[^1];
             sources.RemoveAt(sources.Count - 1);
             result.Add(entry);
-            for (var i = entry.In.Count - 1; i >= 0; i--)
+            if (entry.In is { } inEntries)
             {
-                var uEntry = entry.In[i];
-                if (uEntry.Merged)
-                    continue;
-
-                if (uEntry.Barycenter is null || entry.Barycenter is null || uEntry.Barycenter >= entry.Barycenter)
+                for (var i = inEntries.Count - 1; i >= 0; i--)
                 {
-                    MergeEntries(entry, uEntry);
+                    var uEntry = inEntries[i];
+                    if (uEntry.Merged)
+                        continue;
+
+                    if (uEntry.Barycenter is null || entry.Barycenter is null || uEntry.Barycenter >= entry.Barycenter)
+                    {
+                        MergeEntries(entry, uEntry);
+                    }
                 }
             }
 
-            foreach (var wEntry in entry.Out)
+            if (entry.Out is { } outEntries)
             {
-                wEntry.In.Add(entry);
-                if (--wEntry.InDegree == 0)
+                foreach (var wEntry in outEntries)
                 {
-                    sources.Add(wEntry);
+                    (wEntry.In ??= []).Add(entry);
+                    if (--wEntry.InDegree == 0)
+                    {
+                        sources.Add(wEntry);
+                    }
                 }
             }
         }
@@ -452,7 +474,9 @@ internal static partial class LayeredLayout
             }
         }
 
-        return [.. result.Where(entry => !entry.Merged)];
+        // Remove the merged entries, keeping the order of the others
+        result.RemoveAll(entry => entry.Merged);
+        return result;
     }
 
     private static void MergeEntries(Entry target, Entry source)
@@ -480,8 +504,17 @@ internal static partial class LayeredLayout
 
     private static SortResult Sort(List<Entry> entries, bool biasRight)
     {
-        var sortable = entries.Where(entry => entry.Barycenter is not null).ToList();
-        var unsortable = entries.Where(entry => entry.Barycenter is null).OrderByDescending(entry => entry.Index).ToList();
+        var sortable = new List<Entry>(entries.Count);
+        var unsortable = new List<Entry>();
+        var nodeCount = 0;
+        foreach (var entry in entries)
+        {
+            (entry.Barycenter is null ? unsortable : sortable).Add(entry);
+            nodeCount += entry.Nodes.Count;
+        }
+
+        // The indices of the entries are distinct, so the order does not depend on the stability of the sort
+        unsortable.Sort((a, b) => b.Index.CompareTo(a.Index));
         sortable.Sort((a, b) =>
         {
             var comparison = a.Barycenter!.Value.CompareTo(b.Barycenter!.Value);
@@ -491,7 +524,7 @@ internal static partial class LayeredLayout
             return biasRight ? b.Index.CompareTo(a.Index) : a.Index.CompareTo(b.Index);
         });
 
-        var nodes = new List<LayoutNode>();
+        var nodes = new List<LayoutNode>(nodeCount);
         var sum = 0.0;
         var weight = 0.0;
         var index = ConsumeUnsortable(nodes, unsortable, 0);

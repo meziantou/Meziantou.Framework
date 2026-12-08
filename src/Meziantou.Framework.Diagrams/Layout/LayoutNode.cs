@@ -57,6 +57,9 @@ internal sealed class LayoutNode(int id)
 
     internal List<LayoutEdge>? SelfEdges { get; set; }
 
+    /// <summary>Gets or sets the index of the node in the layer matrix of the coordinate assignment, or -1 when it is not in it.</summary>
+    internal int PositionIndex { get; set; }
+
     public bool IsDummy => Dummy is not DummyKind.None;
 
     public override string ToString() => $"{Id} ({Dummy}) r={Rank} o={Order} x={X} y={Y}";

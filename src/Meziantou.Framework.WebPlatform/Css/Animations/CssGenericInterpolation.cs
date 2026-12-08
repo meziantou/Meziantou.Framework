@@ -385,7 +385,7 @@ internal static class CssGenericInterpolation
         // Colors
         if (IsColor(a) && IsColor(b))
         {
-            if (CssColorInterpolation.Combine(context, property, a, b, operation, progress) is not { } color)
+            if (CssColorInterpolation.Combine(context, property, a, b, operation, progress, keepCurrentColor: topLevel) is not { } color)
                 return false;
 
             builder.Append(color);
@@ -494,7 +494,7 @@ internal static class CssGenericInterpolation
     /// currentcolor, https://drafts.csswg.org/css-color-5/#resolving-mix): it is resolved when it is combined (see CssColorInterpolation).
     /// </summary>
     private static bool IsColorDependingOnCurrentColor(CssFunction function)
-        => InfraAscii.ToAsciiLowercase(function.Name) is "color-mix" or "rgb" or "rgba" or "hsl" or "hsla" or "hwb" or "lab" or "lch" or "oklab" or "oklch" or "color"
+        => InfraAscii.ToAsciiLowercase(function.Name) is "color-mix" or CssColorInterpolation.CurrentColorMixFunctionName or "rgb" or "rgba" or "hsl" or "hsla" or "hwb" or "lab" or "lch" or "oklab" or "oklch" or "color"
             && CssSerializer.SerializeValue([function], property: null).Contains("currentcolor", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>

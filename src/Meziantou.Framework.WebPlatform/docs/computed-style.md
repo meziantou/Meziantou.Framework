@@ -1566,7 +1566,12 @@ The computed values include the effects of the CSS animations, the CSS transitio
   iteration composite operation); the values out of the range of the property (e.g. an accumulated color channel above
   255) are clamped once interpolated. `stroke-dasharray` is not additive. The interpolation of a percentage and a dimension keeps both
   terms (`100%` to `0px` at 30% is `calc(70% + 0px)`), and a color that depends on `currentcolor` (`color-mix()`, a relative
-  color) is interpolated with the color that `currentcolor` stands for.
+  color) is interpolated with the color that `currentcolor` stands for. The interpolation of a color with `currentcolor` (or
+  of two such interpolations) keeps `currentcolor` in the computed value of the properties other than `color`
+  ([CSS Color 4](https://drafts.csswg.org/css-color-4/#resolving-other-colors)): it is an internal
+  `-internal-color-mix(currentcolor W%, C)` value, resolved with the `color` of each element, so a child that inherits the
+  animated value resolves it with its own color; its resolved value (`getComputedStyle()`) is the used color, and
+  `commitStyles()` writes it as a `color-mix()`.
 - **CSS animations** ([CSS Animations](https://drafts.csswg.org/css-animations-1/)): the `@keyframes` rules (tree-scoped,
   the last one of the highest cascade layer wins) with their `animation-timing-function` and `animation-composition`
   declarations, the implicit keyframes at `0%` and `100%` (the underlying value), the animation properties (the matching

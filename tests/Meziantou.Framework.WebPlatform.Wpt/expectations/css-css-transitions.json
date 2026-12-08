@@ -147,13 +147,7 @@
     "total": 1
   },
   "css/css-transitions/currentcolor-interrupted-transition.html": {
-    "total": 4,
-    "failures": {
-      "1 interrupted transition(s) involving currentcolor resolve correctly": "FAIL",
-      "2 interrupted transition(s) involving currentcolor resolve correctly": "FAIL",
-      "3 interrupted transition(s) involving currentcolor resolve correctly": "FAIL",
-      "60 interrupted transition(s) involving currentcolor resolve correctly": "FAIL"
-    }
+    "total": 4
   },
   "css/css-transitions/custom-property-and-allow-discrete.html": {
     "total": 2

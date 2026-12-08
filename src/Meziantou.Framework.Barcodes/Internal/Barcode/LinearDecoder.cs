@@ -31,7 +31,6 @@ internal static class LinearDecoder
         EanUpcDecoder.TryDecode,
         LinearSymbolDecoders.TryDecodeCode39,
         LinearSymbolDecoders.TryDecodeCodabar,
-        LinearSymbolDecoders.TryDecodeItf,
     ];
 
     public static List<BarcodeDecodeResult> Decode(IReadOnlyList<int[]> scanLines)
@@ -114,6 +113,15 @@ internal static class LinearDecoder
                 var match = decoder(candidate, start);
                 if (match is not null && HasQuietZones(match.Start, match.End, match.ModuleWidth, GetQuietZoneModules(match.Type)))
                     return match;
+            }
+
+            // ITF last. Its symbol starts at the start, and its module is the narrow width of the start pattern: the quiet zone
+            // before it is tested before the digits are read, most starts have none.
+            var itfQuietZone = GetQuietZoneModules(BarcodeType.Itf);
+            if (start + 4 <= candidate.Count && line.Runs[start - 1] >= LinearSymbolDecoders.GetItfNarrowWidth(candidate, start) * itfQuietZone
+                && LinearSymbolDecoders.TryDecodeItf(candidate, start) is { } itf && HasQuietZones(itf.Start, itf.End, itf.ModuleWidth, itfQuietZone))
+            {
+                return itf;
             }
 
             return null;

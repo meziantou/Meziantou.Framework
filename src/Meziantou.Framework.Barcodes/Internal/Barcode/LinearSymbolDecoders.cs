@@ -426,7 +426,7 @@ internal static class LinearSymbolDecoders
         if (start + 4 > line.Count)
             return null;
 
-        var narrow = line.GetWidth(start, 4) / 4;
+        var narrow = GetItfNarrowWidth(line, start);
         for (var i = 0; i < 4; i++)
         {
             if (line.Runs[start + i] > narrow * 1.5)
@@ -468,6 +468,9 @@ internal static class LinearSymbolDecoders
 
         return new LinearMatch(BarcodeType.Itf, text, start, position + 3, narrow);
     }
+
+    /// <summary>Gets the width of the narrow elements of the start pattern of ITF: the module width of its symbol.</summary>
+    public static double GetItfNarrowWidth(ScanLine line, int start) => line.GetWidth(start, 4) / 4;
 
     // A digit of ITF: 5 elements of the same color, every other run from the start
     private static int ReadItfDigit(ScanLine line, int start)

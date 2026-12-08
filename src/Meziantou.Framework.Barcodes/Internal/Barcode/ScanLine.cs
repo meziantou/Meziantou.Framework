@@ -2,81 +2,109 @@ namespace Meziantou.Framework.Barcodes.Internal.Linear;
 
 /// <summary>
 /// The runs of a scan line across linear barcodes: alternating light and dark widths, the first one light (possibly 0
-/// wide), in any unit.
+/// wide), in any unit. A line can be set again with other runs: the decoder reuses its buffers from one line to the next.
 /// </summary>
 internal sealed class ScanLine
 {
-    private readonly double[] _positions;
+    private double[] _runs = [];
+    private double[] _positions = [0];
+    private int _count;
+
+    public ScanLine()
+    {
+    }
 
     public ScanLine(ReadOnlySpan<int> runs)
-        : this(ToDouble(runs))
     {
+        Set(runs);
     }
 
-    private ScanLine(double[] runs)
-    {
-        Runs = runs;
-        _positions = new double[Runs.Length + 1];
-        for (var i = 0; i < Runs.Length; i++)
-        {
-            _positions[i + 1] = _positions[i] + Math.Max(0, Runs[i]);
-        }
-    }
+    public ReadOnlySpan<double> Runs => _runs.AsSpan(0, _count);
 
-    public double[] Runs { get; }
+    public int Count => _count;
 
-    public int Count => Runs.Length;
-
-    public double TotalWidth => _positions[^1];
+    public double TotalWidth => _positions[_count];
 
     /// <summary>Gets the position of the start of a run, or of the end of the line for <see cref="Count"/>.</summary>
-    public double GetPosition(int run) => _positions[run];
+    public double GetPosition(int run) => _positions.AsSpan(0, _count + 1)[run];
 
-    public double GetWidth(int start, int count) => _positions[start + count] - _positions[start];
+    public double GetWidth(int start, int count)
+    {
+        var positions = _positions.AsSpan(0, _count + 1);
+        return positions[start + count] - positions[start];
+    }
 
     /// <summary>Gets whether the run is dark: the runs at odd indices.</summary>
     public static bool IsDark(int run) => (run & 1) is 1;
 
+    /// <summary>Sets the runs of the line.</summary>
+    public void Set(ReadOnlySpan<int> runs)
+    {
+        var target = Prepare(runs.Length);
+        for (var i = 0; i < runs.Length; i++)
+        {
+            target[i] = runs[i];
+        }
+
+        UpdatePositions();
+    }
+
     /// <summary>
-    /// Gets the line with the bars <paramref name="growth"/> narrower on each side and the spaces as much wider: the
-    /// correction of the ink spread of a printed symbol, or of a threshold that is not in the middle of the gray levels.
+    /// Sets the runs of the line to those of <paramref name="source"/> with the bars <paramref name="growth"/> narrower on
+    /// each side and the spaces as much wider: the correction of the ink spread of a printed symbol, or of a threshold
+    /// that is not in the middle of the gray levels.
     /// </summary>
-    public ScanLine Compensate(double growth)
+    public void SetCompensated(ScanLine source, double growth)
     {
-        var runs = new double[Runs.Length];
+        var runs = source.Runs;
+        var target = Prepare(runs.Length);
         for (var i = 0; i < runs.Length; i++)
         {
-            runs[i] = Math.Max(0.01, Runs[i] + (IsDark(i) ? -2 * growth : 2 * growth));
+            target[i] = Math.Max(0.01, runs[i] + (IsDark(i) ? -2 * growth : 2 * growth));
         }
 
-        return new ScanLine(runs);
+        UpdatePositions();
     }
 
-    /// <summary>Gets the same line read from the other end: its runs reversed, starting with a light run.</summary>
-    public ScanLine Reverse()
+    /// <summary>Sets the runs of the line to those of <paramref name="source"/> read from the other end, starting with a light run.</summary>
+    public void SetReversed(ScanLine source)
     {
-        var reversed = new List<double>(Runs.Length + 1);
-        if (IsDark(Runs.Length - 1))
+        var runs = source.Runs;
+        var padding = IsDark(runs.Length - 1) ? 1 : 0;
+        var target = Prepare(runs.Length + padding);
+        if (padding is 1)
         {
-            reversed.Add(0);
+            target[0] = 0;
         }
 
-        for (var i = Runs.Length - 1; i >= 0; i--)
-        {
-            reversed.Add(Runs[i]);
-        }
-
-        return new ScanLine(reversed.ToArray());
-    }
-
-    private static double[] ToDouble(ReadOnlySpan<int> runs)
-    {
-        var result = new double[runs.Length];
         for (var i = 0; i < runs.Length; i++)
         {
-            result[i] = runs[i];
+            target[padding + i] = runs[runs.Length - 1 - i];
         }
 
-        return result;
+        UpdatePositions();
+    }
+
+    private Span<double> Prepare(int count)
+    {
+        if (_runs.Length < count)
+        {
+            _runs = new double[count];
+            _positions = new double[count + 1];
+        }
+
+        _count = count;
+        return _runs.AsSpan(0, count);
+    }
+
+    private void UpdatePositions()
+    {
+        var runs = Runs;
+        var positions = _positions.AsSpan(0, runs.Length + 1);
+        positions[0] = 0;
+        for (var i = 0; i < runs.Length; i++)
+        {
+            positions[i + 1] = positions[i] + Math.Max(0, runs[i]);
+        }
     }
 }

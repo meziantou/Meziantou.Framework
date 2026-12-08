@@ -12,34 +12,14 @@ internal static class RunPatterns
     /// <returns>The index of the pattern, or -1 when no pattern is close enough.</returns>
     public static int FindBest(ScanLine line, int start, int[][] patterns, int modules)
     {
-        var count = patterns[0].Length;
-        if (start + count > line.Count)
-            return -1;
-
-        var scale = modules / line.GetWidth(start, count);
-        if (double.IsInfinity(scale))
+        if (!TryGetScale(line, start, patterns[0].Length, modules, out var scale))
             return -1;
 
         var best = -1;
         var bestError = double.MaxValue;
         for (var p = 0; p < patterns.Length; p++)
         {
-            var pattern = patterns[p];
-            var error = 0d;
-            var isClose = true;
-            for (var i = 0; i < count; i++)
-            {
-                var deviation = (line.Runs[start + i] * scale) - pattern[i];
-                if (Math.Abs(deviation) > MaxDeviation)
-                {
-                    isClose = false;
-                    break;
-                }
-
-                error += deviation * deviation;
-            }
-
-            if (isClose && error < bestError)
+            if (TryGetError(line, start, patterns[p], scale, out var error) && error < bestError)
             {
                 bestError = error;
                 best = p;
@@ -49,8 +29,53 @@ internal static class RunPatterns
         return best;
     }
 
+    /// <summary>
+    /// Gets whether one of the patterns <paramref name="first"/> to <paramref name="last"/> is close enough to the runs to be
+    /// the result of <see cref="FindBest"/>: a cheap test before it, when only these patterns are wanted.
+    /// </summary>
+    public static bool IsAnyClose(ScanLine line, int start, int[][] patterns, int first, int last, int modules)
+    {
+        if (!TryGetScale(line, start, patterns[0].Length, modules, out var scale))
+            return false;
+
+        for (var p = first; p <= last; p++)
+        {
+            if (TryGetError(line, start, patterns[p], scale, out _))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryGetScale(ScanLine line, int start, int count, int modules, out double scale)
+    {
+        scale = 0;
+        if (start + count > line.Count)
+            return false;
+
+        scale = modules / line.GetWidth(start, count);
+        return !double.IsInfinity(scale);
+    }
+
+    // The squared deviation of the runs from a pattern, or false when a run is too far from its width
+    private static bool TryGetError(ScanLine line, int start, ReadOnlySpan<int> pattern, double scale, out double error)
+    {
+        var runs = line.Runs.Slice(start, pattern.Length);
+        error = 0;
+        for (var i = 0; i < runs.Length; i++)
+        {
+            var deviation = (runs[i] * scale) - pattern[i];
+            if (Math.Abs(deviation) > MaxDeviation)
+                return false;
+
+            error += deviation * deviation;
+        }
+
+        return true;
+    }
+
     /// <summary>Gets whether the runs match one pattern.</summary>
-    public static bool Matches(ScanLine line, int start, int[] pattern)
+    public static bool Matches(ScanLine line, int start, ReadOnlySpan<int> pattern)
     {
         var modules = 0;
         foreach (var width in pattern)
@@ -58,7 +83,7 @@ internal static class RunPatterns
             modules += width;
         }
 
-        return FindBest(line, start, [pattern], modules) is 0;
+        return TryGetScale(line, start, pattern.Length, modules, out var scale) && TryGetError(line, start, pattern, scale, out _);
     }
 
     /// <summary>
@@ -68,49 +93,71 @@ internal static class RunPatterns
     /// <returns><see langword="false"/> when a run is less than half a module, or the runs are far from whole modules.</returns>
     public static bool TryRound(ScanLine line, int start, int count, int modules, Span<int> result)
     {
-        if (start + count > line.Count)
+        if (!TryGetScale(line, start, count, modules, out var scale))
             return false;
 
-        var scale = modules / line.GetWidth(start, count);
-        if (double.IsInfinity(scale))
-            return false;
-
+        // A rounded run is at most half a module over its width, and a run of less than half a module rounds up to one
+        // module: only a negative run is more than a module off here. The modules are then either all added or all
+        // removed, so each remainder moves one way: a run more than a module off stays so, and fails at once.
+        var runs = line.Runs.Slice(start, count);
+        result = result[..count];
         Span<double> remainders = stackalloc double[count];
         var total = 0;
-        for (var i = 0; i < count; i++)
+        for (var i = 0; i < runs.Length; i++)
         {
-            var value = line.Runs[start + i] * scale;
+            var value = runs[i] * scale;
             var rounded = Math.Max(1, (int)Math.Round(value, MidpointRounding.AwayFromZero));
+            var remainder = value - rounded;
+            if (Math.Abs(remainder) > 1)
+                return false;
+
             result[i] = rounded;
-            remainders[i] = value - rounded;
+            remainders[i] = remainder;
             total += rounded;
         }
 
-        while (total != modules)
+        if (total < modules)
         {
-            // Add a module where the run is the most under its width, or remove one where it is the most over it
-            var index = -1;
-            for (var i = 0; i < count; i++)
+            // Add a module where the run is the most under its width
+            for (; total < modules; total++)
             {
-                if (total < modules ? index < 0 || remainders[i] > remainders[index] : result[i] > 1 && (index < 0 || remainders[i] < remainders[index]))
+                var index = 0;
+                for (var i = 1; i < remainders.Length; i++)
                 {
-                    index = i;
+                    if (remainders[i] > remainders[index])
+                    {
+                        index = i;
+                    }
                 }
+
+                result[index]++;
+                remainders[index]--;
+                if (remainders[index] < -1)
+                    return false;
             }
-
-            if (index < 0)
-                return false;
-
-            var delta = total < modules ? 1 : -1;
-            result[index] += delta;
-            remainders[index] -= delta;
-            total += delta;
         }
-
-        for (var i = 0; i < count; i++)
+        else
         {
-            if (Math.Abs(remainders[i]) > 1)
-                return false;
+            // Remove a module where the run is the most over its width
+            for (; total > modules; total--)
+            {
+                var index = -1;
+                for (var i = 0; i < remainders.Length; i++)
+                {
+                    if (result[i] > 1 && (index < 0 || remainders[i] < remainders[index]))
+                    {
+                        index = i;
+                    }
+                }
+
+                if (index < 0)
+                    return false;
+
+                result[index]--;
+                remainders[index]++;
+                if (remainders[index] > 1)
+                    return false;
+            }
         }
 
         return true;

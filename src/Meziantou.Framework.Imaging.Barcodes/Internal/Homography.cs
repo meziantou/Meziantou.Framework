@@ -25,35 +25,38 @@ internal sealed class Homography
     public static Homography? Create(ReadOnlySpan<PointD> source, ReadOnlySpan<PointD> destination)
     {
         var count = source.Length is 3 ? 6 : 8;
-        var matrix = new double[count, count + 1];
+        var stride = count + 1;
+        Span<double> matrix = stackalloc double[8 * 9];
+        matrix = matrix[..(count * stride)];
+        matrix.Clear();
         for (var i = 0; i < source.Length; i++)
         {
             var (u, v) = source[i];
             var (x, y) = destination[i];
-            var row = 2 * i;
-            matrix[row, 0] = u;
-            matrix[row, 1] = v;
-            matrix[row, 2] = 1;
-            matrix[row + 1, 3] = u;
-            matrix[row + 1, 4] = v;
-            matrix[row + 1, 5] = 1;
+            var row = 2 * i * stride;
+            var next = row + stride;
+            matrix[row] = u;
+            matrix[row + 1] = v;
+            matrix[row + 2] = 1;
+            matrix[next + 3] = u;
+            matrix[next + 4] = v;
+            matrix[next + 5] = 1;
             if (count is 8)
             {
-                matrix[row, 6] = -u * x;
-                matrix[row, 7] = -v * x;
-                matrix[row + 1, 6] = -u * y;
-                matrix[row + 1, 7] = -v * y;
+                matrix[row + 6] = -u * x;
+                matrix[row + 7] = -v * x;
+                matrix[next + 6] = -u * y;
+                matrix[next + 7] = -v * y;
             }
 
-            matrix[row, count] = x;
-            matrix[row + 1, count] = y;
+            matrix[row + count] = x;
+            matrix[next + count] = y;
         }
 
-        if (Solve(matrix, count) is not { } solution)
+        var coefficients = new double[8];
+        if (!Solve(matrix, count, coefficients))
             return null;
 
-        var coefficients = new double[8];
-        solution.CopyTo(coefficients, 0);
         return new Homography(coefficients);
     }
 
@@ -71,7 +74,8 @@ internal sealed class Homography
         var (destinationScale, destinationX, destinationY) = GetNormalization(destination);
 
         // The normal equations of the 2 linear equations of each pair, h33 being 1
-        var normal = new double[8, 9];
+        Span<double> normal = stackalloc double[8 * 9];
+        normal.Clear();
         Span<double> row = stackalloc double[9];
         for (var i = 0; i < source.Length; i++)
         {
@@ -94,13 +98,14 @@ internal sealed class Homography
                 {
                     for (var c = 0; c < 9; c++)
                     {
-                        normal[r, c] += row[r] * row[c];
+                        normal[(r * 9) + c] += row[r] * row[c];
                     }
                 }
             }
         }
 
-        if (Solve(normal, 8) is not { } h)
+        Span<double> h = stackalloc double[8];
+        if (!Solve(normal, 8, h))
             return null;
 
         // H = D^-1 * Hn * S, where S and D are the normalizations: x = (xn / ds) + dx
@@ -153,26 +158,32 @@ internal sealed class Homography
         return result;
     }
 
-    // Gaussian elimination with partial pivoting of an augmented matrix of `count` equations
-    private static double[]? Solve(double[,] matrix, int count)
+    // Gaussian elimination with partial pivoting of an augmented matrix of `count` equations, stored by rows
+    private static bool Solve(Span<double> matrix, int count, Span<double> solution)
     {
+        var stride = count + 1;
         for (var column = 0; column < count; column++)
         {
             var pivot = column;
             for (var row = column + 1; row < count; row++)
             {
-                if (Math.Abs(matrix[row, column]) > Math.Abs(matrix[pivot, column]))
+                if (Math.Abs(matrix[(row * stride) + column]) > Math.Abs(matrix[(pivot * stride) + column]))
                 {
                     pivot = row;
                 }
             }
 
-            if (Math.Abs(matrix[pivot, column]) < 1e-12)
-                return null;
+            if (Math.Abs(matrix[(pivot * stride) + column]) < 1e-12)
+                return false;
 
-            for (var k = 0; k <= count; k++)
+            var columnRow = matrix.Slice(column * stride, stride);
+            if (pivot != column)
             {
-                (matrix[column, k], matrix[pivot, k]) = (matrix[pivot, k], matrix[column, k]);
+                var pivotRow = matrix.Slice(pivot * stride, stride);
+                for (var k = 0; k <= count; k++)
+                {
+                    (columnRow[k], pivotRow[k]) = (pivotRow[k], columnRow[k]);
+                }
             }
 
             for (var row = 0; row < count; row++)
@@ -180,20 +191,20 @@ internal sealed class Homography
                 if (row == column)
                     continue;
 
-                var factor = matrix[row, column] / matrix[column, column];
+                var current = matrix.Slice(row * stride, stride);
+                var factor = current[column] / columnRow[column];
                 for (var k = column; k <= count; k++)
                 {
-                    matrix[row, k] -= factor * matrix[column, k];
+                    current[k] -= factor * columnRow[k];
                 }
             }
         }
 
-        var solution = new double[count];
         for (var i = 0; i < count; i++)
         {
-            solution[i] = matrix[i, count] / matrix[i, i];
+            solution[i] = matrix[(i * stride) + count] / matrix[(i * stride) + i];
         }
 
-        return solution;
+        return true;
     }
 }

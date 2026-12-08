@@ -15,7 +15,7 @@ internal static class BinarizationPasses
     /// <param name="cancellationToken">A token to cancel the reading.</param>
     public static void Run(Image image, bool tryInverted, Func<BinaryImage, bool> locate, CancellationToken cancellationToken)
     {
-        using var luminance = BinaryImage.GetLuminance(image);
+        using var luminance = Luminance.Create(image);
         Run(luminance, tryInverted, locate, cancellationToken);
     }
 
@@ -25,7 +25,7 @@ internal static class BinarizationPasses
     /// <param name="locate">Searches a binary image and returns whether the results have a symbol.</param>
     /// <param name="cancellationToken">A token to cancel the reading.</param>
     /// <param name="includeSauvola">Whether the threshold of Sauvola is tried last.</param>
-    public static void Run(Image<Gray8> luminance, bool tryInverted, Func<BinaryImage, bool> locate, CancellationToken cancellationToken, bool includeSauvola = true)
+    public static void Run(Luminance luminance, bool tryInverted, Func<BinaryImage, bool> locate, CancellationToken cancellationToken, bool includeSauvola = true)
     {
         // The local threshold first: it follows the shadows and the gradients of photographs. The threshold of the whole
         // image is for the symbols whose modules are larger than the blocks of the local threshold, and Sauvola for the
@@ -45,13 +45,13 @@ internal static class BinarizationPasses
         }
     }
 
-    private static BinaryImage Create(Image<Gray8> luminance, BinarizationMethod method, CancellationToken cancellationToken)
+    private static BinaryImage Create(Luminance luminance, BinarizationMethod method, CancellationToken cancellationToken)
     {
         if (method is BinarizationMethod.LocalBlocks)
             return BinaryImage.CreateLocalBlocks(luminance, cancellationToken);
 
         if (method is BinarizationMethod.Otsu)
-            return BinaryImage.Create(luminance, new ThresholdOptions { Method = ThresholdMethod.Otsu }, cancellationToken);
+            return BinaryImage.CreateOtsu(luminance, cancellationToken);
 
         // The window spans a few modules of any reasonable size
         var window = Math.Clamp((Math.Min(luminance.Width, luminance.Height) / 8) | 1, 15, 201);

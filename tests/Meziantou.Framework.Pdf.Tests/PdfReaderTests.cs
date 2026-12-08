@@ -1,6 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
 using System.Text;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Parsing;
+using Meziantou.Framework.Pdf.Security;
 
 namespace Meziantou.Framework.Pdf.Tests;
 
@@ -449,6 +452,147 @@ public sealed class PdfReaderTests
         Assert.Equal("Secret title", read.Information.Title);
         Assert.Single(read.Pages);
         Assert.Equal("Secret title", PdfDocument.Open(read.ToByteArray(), new PdfReadOptions { Password = "user" }).Information.Title);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(16)]
+    [InlineData(31)]
+    public void AesDataShorterThanAnInitializationVectorAndOneBlockIsEmpty(int length)
+    {
+        using var aes = CreateTestAes();
+
+        Assert.Empty(SecurityHandler.DecryptAes(aes, new byte[length]));
+    }
+
+    [Fact]
+    public void AesDataOfExactlyOneBlockDropsItsPadding()
+    {
+        using var aes = CreateTestAes();
+
+        Assert.Equal("Hello world"u8.ToArray(), SecurityHandler.DecryptAes(aes, EncryptTestBlocks(aes, [.. "Hello world"u8, 5, 5, 5, 5, 5])));
+        Assert.Equal([0x42], SecurityHandler.DecryptAes(aes, EncryptTestBlocks(aes, [0x42, .. Enumerable.Repeat((byte)15, 15)])));
+        Assert.Empty(SecurityHandler.DecryptAes(aes, EncryptTestBlocks(aes, [.. Enumerable.Repeat((byte)16, 16)])));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(17)]
+    [InlineData(255)]
+    public void AesDataWithAnInvalidPaddingValueIsKeptWhole(byte padding)
+    {
+        using var aes = CreateTestAes();
+        byte[] plain = [.. "0123456789ABCDEF"u8, .. "0123456789ABCDE"u8, padding];
+
+        Assert.Equal(plain, SecurityHandler.DecryptAes(aes, EncryptTestBlocks(aes, plain)));
+    }
+
+    [Fact]
+    public void AesDataWithPaddingBytesThatDifferIsKeptWhole()
+    {
+        using var aes = CreateTestAes();
+        byte[] plain = [.. "0123456789AB"u8, 4, 4, 3, 4];
+
+        Assert.Equal(plain, SecurityHandler.DecryptAes(aes, EncryptTestBlocks(aes, plain)));
+    }
+
+    [Fact]
+    public void AesDataAtTheBoundaryOfTwoBlocks()
+    {
+        using var aes = CreateTestAes();
+        byte[] first = [.. "0123456789ABCDEF"u8];
+
+        // 32 bytes are the initialization vector and one block; 48 bytes two blocks, the second one being all padding
+        var data = EncryptTestBlocks(aes, [.. first, .. Enumerable.Repeat((byte)16, 16)]);
+        Assert.HasCount(48, data);
+        Assert.Equal(first, SecurityHandler.DecryptAes(aes, data));
+        Assert.Equal(first, SecurityHandler.DecryptAes(aes, data.AsSpan(0, 32)));
+
+        // The bytes after the last whole block are ignored
+        Assert.Equal(first, SecurityHandler.DecryptAes(aes, [.. data, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]));
+        Assert.Equal(first, SecurityHandler.DecryptAes(aes, [.. data[..32], .. data[32..47]]));
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void AesDataIsDecryptedAsTheReferenceImplementation()
+    {
+        using var aes = CreateTestAes();
+        var random = new Random(42);
+        // Up to the data decrypted in two parts, after 256 bytes of blocks
+        for (var length = 0; length < 320; length++)
+        {
+            for (var padding = 0; padding <= 17; padding++)
+            {
+                var data = new byte[length];
+                random.NextBytes(data);
+                if (length >= 32)
+                {
+                    // A plaintext whose padding is the given value, so that both the valid and the invalid paddings are decrypted
+                    var blocks = (length - 16) / 16 * 16;
+                    var plain = data.AsSpan(16, blocks).ToArray();
+                    plain.AsSpan(Math.Max(0, blocks - padding)).Fill((byte)padding);
+                    aes.EncryptCbc(plain, data.AsSpan(0, 16), PaddingMode.None).CopyTo(data, 16);
+                }
+
+                Assert.Equal(DecryptAesReference(aes.Key, data), SecurityHandler.DecryptAes(aes, data));
+            }
+        }
+
+        // The data decrypted before the decryption of the last block was separated from the others
+        static byte[] DecryptAesReference(byte[] key, byte[] data)
+        {
+            if (data.Length < 32)
+                return [];
+
+            var length = (data.Length - 16) / 16 * 16;
+            using var aes = Aes.Create();
+            aes.Key = key;
+            var plain = aes.DecryptCbc(data.AsSpan(16, length), data.AsSpan(0, 16), PaddingMode.None);
+            var padding = plain[^1];
+            if (padding is >= 1 and <= 16 && padding <= plain.Length && plain.AsSpan(plain.Length - padding).IndexOfAnyExcept(padding) < 0)
+                return plain[..^padding];
+
+            return plain;
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(255)]
+    [InlineData(256)]
+    [InlineData(1000)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void AesDataEncryptedIsDecrypted(int length)
+    {
+        using var aes = CreateTestAes();
+        var plain = new byte[length];
+        new Random(length).NextBytes(plain);
+
+        var encrypted = SecurityHandler.EncryptAes(aes, plain);
+
+        Assert.HasCount(16 + ((length / 16) + 1) * 16, encrypted);
+        Assert.Equal(plain, SecurityHandler.DecryptAes(aes, encrypted));
+        Assert.NotEqual(encrypted.AsSpan(0, 16).ToArray(), SecurityHandler.EncryptAes(aes, plain).AsSpan(0, 16).ToArray());
+    }
+
+    private static Aes CreateTestAes()
+    {
+        var aes = Aes.Create();
+        aes.Key = [.. Enumerable.Range(1, 16).Select(value => (byte)value)];
+        return aes;
+    }
+
+    /// <summary>The blocks encrypted after an initialization vector, without padding.</summary>
+    private static byte[] EncryptTestBlocks(Aes aes, byte[] blocks)
+    {
+        byte[] iv = [.. Enumerable.Range(100, 16).Select(value => (byte)value)];
+        return [.. iv, .. aes.EncryptCbc(blocks, iv, PaddingMode.None)];
     }
 
     [Fact]

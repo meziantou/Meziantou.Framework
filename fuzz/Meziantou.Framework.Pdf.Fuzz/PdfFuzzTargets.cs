@@ -180,6 +180,7 @@ public static partial class PdfFuzzTargets
         .. DocumentTargets,
         .. TextSearchTargets,
         .. SigningTargets,
+        .. SecurityTargets,
     ];
 
     /// <summary>

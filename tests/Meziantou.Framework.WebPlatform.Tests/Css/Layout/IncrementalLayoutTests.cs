@@ -289,6 +289,13 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Fact]
+    public void Layout_NestedRubyAnnotationsInRightToLeftText()
+    {
+        var document = Parse("<rt id=rt dir=rtl><rt><rt>abc</rt></rt>def</rt>");
+        AssertIncremental(document, () => ((HtmlElement)Find(document, "#rt")).Style.SetProperty("padding-top", "3px"), patched: null);
+    }
+
+    [Fact]
     public void Layout_Framesets()
     {
         // Only the frame and frameset children of a frameset are rendered, in the grid of its rows and cols attributes

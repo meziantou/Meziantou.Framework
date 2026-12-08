@@ -403,6 +403,135 @@ public sealed class PdfFilterTests
         Assert.Equal(data, Predictor.Decode(encoded, predictor.CreateParameters(), Limit));
     }
 
+    // PdfVectorizedFallbackTests runs this class again with instruction sets turned off: each setting must turn off what it
+    // is meant to, otherwise that run silently tests the default paths a second time
+    [Fact]
+    public void InstructionSetsTurnedOffByTheEnvironmentAreOff()
+    {
+        if (Environment.GetEnvironmentVariable("DOTNET_EnableHWIntrinsic") is "0")
+        {
+            Assert.False(System.Runtime.Intrinsics.Vector128.IsHardwareAccelerated);
+            Assert.False(System.Numerics.Vector.IsHardwareAccelerated);
+        }
+
+        if (Environment.GetEnvironmentVariable("DOTNET_EnableAVX2") is "0")
+        {
+            Assert.False(System.Runtime.Intrinsics.X86.Avx2.IsSupported);
+            Assert.False(System.Runtime.Intrinsics.Vector256.IsHardwareAccelerated);
+        }
+
+        if (Environment.GetEnvironmentVariable("DOTNET_EnableAVX512") is "0")
+        {
+            Assert.False(System.Runtime.Intrinsics.Vector512.IsHardwareAccelerated);
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(12)]
+    [InlineData(16)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void PngUnfilterMatchesTheScalarReference(int bytesPerPixel)
+    {
+        // The rows of a truncated last row are shorter than a row: every length around the vectors and the pixels
+        var random = new Random(bytesPerPixel);
+        int[] lengths = [0, 1, bytesPerPixel - 1, bytesPerPixel, bytesPerPixel + 1, 15, 16, 17, 31, 32, 33, 47, 48, 49, 63, 64, 65, 100, 239, 240, 241, 255, 256, 257, 271, 480, 481, 495, 496, 1000, 4099];
+        byte[] filters = [0, 1, 2, 3, 4, 5, 255];
+        foreach (var length in lengths.Distinct())
+        {
+            for (var round = 0; round < 5; round++)
+            {
+                var source = new byte[length];
+                var previous = new byte[length];
+                random.NextBytes(source);
+                random.NextBytes(previous);
+                if (round == 1)
+                {
+                    // A smooth gradient: small differences, many ties of the Paeth predictor
+                    for (var i = 0; i < length; i++)
+                    {
+                        source[i] = (byte)(i % 3);
+                        previous[i] = (byte)((i / 7) + (i % 3));
+                    }
+                }
+                else if (round == 2)
+                {
+                    Array.Fill(source, (byte)255);
+                    Array.Fill(previous, (byte)255);
+                }
+                else if (round == 3)
+                {
+                    Array.Clear(previous);
+                }
+
+                foreach (var filter in filters)
+                {
+                    // The first row has no row above (an empty span)
+                    foreach (var above in (byte[][])[previous, []])
+                    {
+                        var expected = new byte[length];
+                        var actual = new byte[length];
+                        Predictor.UnfilterScalar(filter, source, expected, above, bytesPerPixel);
+                        Predictor.Unfilter(filter, source, actual, above, bytesPerPixel);
+                        Assert.True(expected.AsSpan().SequenceEqual(actual), $"Filter {filter}, {bytesPerPixel} bytes per pixel, {length} bytes, round {round}, first row: {above.Length == 0}");
+                    }
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(6)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void PngPredictorDecodesLikeTheScalarReference(int colors)
+    {
+        // Rows of every filter type, an odd number of columns, and a truncated last row of each length
+        const int Columns = 41;
+        var rowLength = Columns * colors;
+        var random = new Random(colors);
+        var parameters = new PdfDictionary
+        {
+            [PdfNames.Predictor] = PdfInteger.Get(15),
+            [PdfNames.Colors] = PdfInteger.Get(colors),
+            [PdfNames.Columns] = PdfInteger.Get(Columns),
+        };
+        var filtered = new byte[(rowLength + 1) * 7];
+        random.NextBytes(filtered);
+        for (var row = 0; row < 7; row++)
+        {
+            filtered[row * (rowLength + 1)] = (byte)((row + 1) % 5);
+        }
+
+        for (var length = filtered.Length - rowLength - 1; length <= filtered.Length; length++)
+        {
+            var data = filtered.AsSpan(0, length);
+            var expected = new byte[((length / (rowLength + 1)) * rowLength) + Math.Max(0, (length % (rowLength + 1)) - 1)];
+            for (var offset = 0; offset + 1 < length; offset += rowLength + 1)
+            {
+                var row = offset / (rowLength + 1);
+                var available = Math.Min(rowLength, length - offset - 1);
+                var previous = row > 0 ? expected.AsSpan((row - 1) * rowLength, available) : [];
+                Predictor.UnfilterScalar(data[offset], data.Slice(offset + 1, available), expected.AsSpan(row * rowLength, available), previous, colors);
+            }
+
+            Assert.Equal(expected, Predictor.Decode(data.ToArray(), parameters, Limit));
+        }
+    }
+
     [Fact]
     public void TiffPredictorTruncatedLastRowDecodesItsCompleteSamples()
     {

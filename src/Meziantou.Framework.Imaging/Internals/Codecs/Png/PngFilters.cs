@@ -7,7 +7,13 @@ using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
 
+// Compiled into Meziantou.Framework.Imaging and Meziantou.Framework.Pdf (the PNG predictors of FlateDecode and LZWDecode),
+// internal to each. The copy of Pdf is in its namespace, so that Pdf does not depend on the internals of Imaging.
+#if MEZIANTOU_FRAMEWORK_PDF
+namespace Meziantou.Framework.Pdf.Filters;
+#else
 namespace Meziantou.Framework.Imaging.Internals;
+#endif
 
 /// <summary>
 /// Applies and reverses the five PNG filter types of filter method 0 (W3C PNG specification, section 7.3 and 9): None, Sub,
@@ -23,11 +29,10 @@ internal static class PngFilters
     public const byte Paeth = 4;
 
     /// <summary>Reconstructs a filtered scanline in place.</summary>
-    /// <param name="filterType">The filter type byte of the scanline.</param>
+    /// <param name="filterType">The filter type byte of the scanline: another value than 0 to 4 throws <c>InvalidImageContentException</c> (<c>InvalidPdfContentException</c> in the copy of Pdf).</param>
     /// <param name="row">The filtered bytes (filter byte excluded); reconstructed in place.</param>
     /// <param name="previous">The reconstructed previous scanline of the same pass (all zero for the first one), same length as <paramref name="row"/>.</param>
     /// <param name="bytesPerPixel">The number of bytes per complete pixel, at least 1.</param>
-    /// <exception cref="InvalidImageContentException">The filter type is not 0 to 4.</exception>
     /// <remarks>
     /// With 128-bit hardware vector support, Up adds whole vectors; Sub reconstructs 16 bytes per step as a prefix sum
     /// inside the vector (modulo 256 additions are associative); Average and Paeth reconstruct one pixel per step for
@@ -158,7 +163,11 @@ internal static class PngFilters
             }
 
             default:
+#if MEZIANTOU_FRAMEWORK_PDF
+                throw new InvalidPdfContentException(string.Create(CultureInfo.InvariantCulture, $"The PNG filter type {filterType} is invalid (0 to 4)."));
+#else
                 throw new InvalidImageContentException(string.Create(CultureInfo.InvariantCulture, $"The PNG filter type {filterType} is invalid (0 to 4)."), ImageFormat.Png);
+#endif
         }
     }
 

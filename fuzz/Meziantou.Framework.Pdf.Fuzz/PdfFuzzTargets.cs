@@ -178,6 +178,7 @@ public static partial class PdfFuzzTargets
         new("pdf-pdfa-output-profile", PdfAOutputProfile) { Seeds = GetOutputProfileSeeds, Dictionary = ["acsp", "prtr", "mntr", "RGB ", "CMYK", "GRAY", "XYZ ", "Lab ", "A2B0", "kTRC"] },
         new("pdf-image-samples", ImageSamples) { Seeds = GetImageSamplesSeeds, Dictionary = ImageTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         .. DocumentTargets,
+        .. PredictorTargets,
         .. TextSearchTargets,
         .. SigningTargets,
     ];

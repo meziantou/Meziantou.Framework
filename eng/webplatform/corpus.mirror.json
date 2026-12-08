@@ -51,6 +51,13 @@
       ],
       "snapshot": "f00c65f41b54accbadfd7f5640708a8fb6004004"
     },
+    "webgpu-cts": {
+      "pin": [
+        "gpuweb/cts@e20f713c2afeb239e3e961dcaf3e6736d1ffafe1",
+        "out-wpt"
+      ],
+      "snapshot": "5e43c74a9f66470052f31e27193e936dddc28437"
+    },
     "wpt": {
       "pin": [
         "web-platform-tests/wpt@77889c948cfaee768a59a901275acebc3f0ff3fe",

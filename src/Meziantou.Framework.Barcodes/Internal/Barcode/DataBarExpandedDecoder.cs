@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Meziantou.Framework.Barcodes.Internal.Linear;
 
 /// <summary>
@@ -43,16 +45,46 @@ internal static class DataBarExpandedDecoder
         /// <summary>Gets the position of the right edge of the row, from the left of the scan lines, when the caller knows it.</summary>
         public long Right { get; init; }
 
-        public string Signature => string.Join(";", Pairs.Select(pair => FormattableString.Invariant($"{pair.Finder},{pair.IsOddPair},{pair.LeftValue},{pair.RightValue}"))) + (IsReversed ? ";R" : "");
+        /// <summary>Gets the values of the pairs and the direction of the row, as text: the rows that read the same data have the same signature.</summary>
+        public string Signature
+        {
+            get
+            {
+                var signature = new DefaultInterpolatedStringHandler(literalLength: 0, formattedCount: 0, CultureInfo.InvariantCulture, stackalloc char[128]);
+                for (var i = 0; i < Pairs.Length; i++)
+                {
+                    var pair = Pairs[i];
+                    if (i > 0)
+                    {
+                        signature.AppendLiteral(";");
+                    }
+
+                    signature.AppendFormatted(pair.Finder);
+                    signature.AppendLiteral(",");
+                    signature.AppendFormatted(pair.IsOddPair);
+                    signature.AppendLiteral(",");
+                    signature.AppendFormatted(pair.LeftValue);
+                    signature.AppendLiteral(",");
+                    signature.AppendFormatted(pair.RightValue);
+                }
+
+                if (IsReversed)
+                {
+                    signature.AppendLiteral(";R");
+                }
+
+                return signature.ToStringAndClear();
+            }
+        }
     }
 
-    /// <summary>Reads the pairs of a row, from the dark run of its left guard.</summary>
-    public static Row? TryReadRow(ScanLine line, int start)
+    /// <summary>Reads the pairs of a row, from the dark run of its left guard. <paramref name="isReversed"/> is the <see cref="Row.IsReversed"/> of the row.</summary>
+    public static Row? TryReadRow(ScanLine line, int start, bool isReversed = false)
     {
         // The left guard is a light and a dark module before a light element, or a dark and a light module before a dark one
         foreach (var offset in (ReadOnlySpan<int>)[1, 2])
         {
-            var row = TryReadRow(line, start, start + offset);
+            var row = TryReadPairs(line, start, start + offset, pairs: null, isReversed);
             if (row is not null)
                 return row;
         }
@@ -60,14 +92,9 @@ internal static class DataBarExpandedDecoder
         return null;
     }
 
-    private static Row? TryReadRow(ScanLine line, int start, int position)
-    {
-        return TryReadPairs(line, start, position, pairs: null);
-    }
-
     // Reads the pairs from a position: a pair has a right character unless it ends the row (and the symbol)
     // The list of pairs is created with the first one: most positions start no row
-    private static Row? TryReadPairs(ScanLine line, int start, int position, List<Pair>? pairs)
+    private static Row? TryReadPairs(ScanLine line, int start, int position, List<Pair>? pairs, bool isReversed)
     {
         if (pairs?.Count >= 11)
             return null;
@@ -85,12 +112,12 @@ internal static class DataBarExpandedDecoder
             pairs ??= [];
             pairs.Add(new Pair(finder % 6, finder >= 6, leftValue, leftWidths, rightValue, rightWidths));
             var next = afterFinder + 8;
-            var row = TryReadPairs(line, start, next, pairs);
+            var row = TryReadPairs(line, start, next, pairs, isReversed);
             if (row is not null)
                 return row;
 
             if (TryGetEnd(line, next, moduleWidth) is { } end)
-                return CreateRow(line, pairs, start, end);
+                return CreateRow(line, pairs, start, end, isReversed);
 
             pairs.RemoveAt(pairs.Count - 1);
         }
@@ -99,13 +126,13 @@ internal static class DataBarExpandedDecoder
         {
             pairs ??= [];
             pairs.Add(new Pair(finder % 6, finder >= 6, leftValue, leftWidths, -1, 0));
-            return CreateRow(line, pairs, start, endAfterFinder);
+            return CreateRow(line, pairs, start, endAfterFinder, isReversed);
         }
 
         return null;
     }
 
-    private static Row CreateRow(ScanLine line, List<Pair> pairs, int start, int end)
+    private static Row CreateRow(ScanLine line, List<Pair> pairs, int start, int end, bool isReversed)
     {
         var modules = 0;
         foreach (var pair in pairs)
@@ -113,7 +140,7 @@ internal static class DataBarExpandedDecoder
             modules += CharacterModules + FinderModules + (pair.HasRight ? CharacterModules : 0);
         }
 
-        return new Row([.. pairs], start, end, line.GetWidth(start, end - start) / (modules + 2));
+        return new Row([.. pairs], start, end, line.GetWidth(start, end - start) / (modules + 2)) { IsReversed = isReversed };
     }
 
     // The right guard: a dark module, or a light and a dark module, then the quiet zone

@@ -178,10 +178,10 @@ internal static class LinearDecoder
                     halves.Add((half, lineIndex, from, to));
                 }
 
-                if (DataBarExpandedDecoder.TryReadRow(candidate, start) is { } row)
+                if (DataBarExpandedDecoder.TryReadRow(candidate, start, isReversed) is { } row)
                 {
                     var (from, to) = GetRange(row.Start, row.End);
-                    expandedRows.Add((row with { IsReversed = isReversed }, lineIndex, from, to));
+                    expandedRows.Add((row, lineIndex, from, to));
                 }
             }
         }
@@ -335,7 +335,17 @@ internal static class LinearDecoder
                 var line = getLine(item);
                 var start = getStart(item);
                 var end = getEnd(item);
-                var index = keyGroups.FindIndex(group => line - group.LastLine <= MaximumLineGap && start < group.End && group.Start < end);
+                var index = -1;
+                for (var i = 0; i < keyGroups.Count; i++)
+                {
+                    var candidate = keyGroups[i];
+                    if (line - candidate.LastLine <= MaximumLineGap && start < candidate.End && candidate.Start < end)
+                    {
+                        index = i;
+                        break;
+                    }
+                }
+
                 if (index < 0)
                 {
                     keyGroups.Add(([item], line, start, end));

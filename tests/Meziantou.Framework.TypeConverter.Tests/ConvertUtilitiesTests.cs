@@ -62,9 +62,11 @@ public sealed class ConvertUtilitiesTests
         Assert.Equal(DayOfWeek.Friday, ConvertUtilities.ChangeType(5, defaultValue: DayOfWeek.Sunday, culture));
         Assert.Equal(FileAccess.ReadWrite, ConvertUtilities.ChangeType("Read, Write", defaultValue: FileAccess.Read, culture));
 
-        // Nullable types: an empty string is null
+        // Nullable types: an empty string is null, other values are converted to the underlying type
         Assert.Null(ConvertUtilities.ChangeType<int?>("", defaultValue: 0, culture));
         Assert.Equal(12, ConvertUtilities.ChangeType<int?>("12", defaultValue: null, culture));
+        Assert.Equal(12L, ConvertUtilities.ChangeType<long?>(12, defaultValue: null, culture));
+        Assert.Equal(DayOfWeek.Tuesday, ConvertUtilities.ChangeType<DayOfWeek?>(2, defaultValue: null, culture));
 
         // Guid, TimeSpan, DateTimeOffset
         Assert.Equal(new Guid("1c7a7a4e-0f43-4a3f-9d5b-6a7cb4b1f2d3"), ConvertUtilities.ChangeType("1c7a7a4e-0f43-4a3f-9d5b-6a7cb4b1f2d3", defaultValue: Guid.Empty, culture));

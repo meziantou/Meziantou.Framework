@@ -115,7 +115,11 @@ public sealed class GenericFormTests
 
         public static string NamePrompt => IsFrench ? "Votre nom" : "Your name";
 
-        internal static bool IsFrench => CultureInfo.CurrentUICulture.Name == "fr-FR";
+        // CI also runs these tests in invariant globalization mode, where named cultures such as fr-FR do not exist.
+        // A clone of the invariant culture is a distinct UI culture in every mode, and is recognized by reference.
+        internal static CultureInfo French { get; } = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+
+        internal static bool IsFrench => ReferenceEquals(CultureInfo.CurrentUICulture, French);
     }
 
     [AttributeUsage(AttributeTargets.Property)]
@@ -144,13 +148,13 @@ public sealed class GenericFormTests
         var previousUICulture = CultureInfo.CurrentUICulture;
         try
         {
-            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+            CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
             var html = await RenderAsync(new LocalizedModel());
             Assert.Contains(">Name</label>", html);
             Assert.Contains(">City</label>", html);
             Assert.Contains("placeholder=\"Your name\"", html);
 
-            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("fr-FR");
+            CultureInfo.CurrentUICulture = LocalizedLabels.French;
             html = await RenderAsync(new LocalizedModel());
             Assert.Contains(">Nom</label>", html);
             Assert.Contains(">Ville</label>", html);

@@ -560,6 +560,123 @@ public sealed class DnsWireFormatTests
     }
 
     [Fact]
+    public void ReadDomainName_LongestNameWithEveryOctetEscaped_IsDecoded()
+    {
+        // 3 labels of 63 bytes, 1 label of 61 bytes and the root label: 255 bytes, and 4 characters per octet once escaped.
+        // A compression pointer to the name follows it, then a UInt16, to check the position after each read.
+        var data = new List<byte>();
+        foreach (var length in new[] { 63, 63, 63, 61 })
+        {
+            data.Add((byte)length);
+            data.AddRange(Enumerable.Repeat((byte)0x00, length));
+        }
+
+        data.Add(0);
+        data.AddRange([0xC0, 0x00, 0xAB, 0xCD]);
+
+        var expected = string.Join('.', new[] { 63, 63, 63, 61 }.Select(length => string.Concat(Enumerable.Repeat(@"\000", length))));
+        var reader = new DnsWireReader([.. data]);
+        Assert.Equal(expected, reader.ReadDomainName());
+        Assert.Equal(255, reader.Position);
+        Assert.Equal(expected, reader.ReadDomainName());
+        Assert.Equal(257, reader.Position);
+        Assert.Equal(0xABCD, reader.ReadUInt16());
+    }
+
+    [Fact]
+    public void ReadDomainName_LongEscapedNameFollowedByAnInvalidLabel_ThrowsDnsProtocolException()
+    {
+        // The escaped labels do not fit in the stack buffer, so the name is read a second time before the error is found
+        var data = new List<byte>();
+        for (var i = 0; i < 3; i++)
+        {
+            data.Add(63);
+            data.AddRange(Enumerable.Repeat((byte)0xFF, 63));
+        }
+
+        data.Add(0x80);
+
+        var exception = Assert.Throws<DnsProtocolException>(() =>
+        {
+            var reader = new DnsWireReader([.. data]);
+            return reader.ReadDomainName();
+        });
+        Assert.Equal("Invalid label type: 0x80.", exception.Message);
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void ReadDomainName_MatchesTheReferenceEscaping()
+    {
+        // Labels of every kind of octet, for names whose presentation crosses the size of the stack buffer
+        var random = new Random(Seed: 42);
+        for (var iteration = 0; iteration < 2000; iteration++)
+        {
+            var data = new List<byte>();
+            var expected = new StringBuilder();
+            var encodedLength = 1;
+            while (true)
+            {
+                var length = random.Next(1, 64);
+                if (encodedLength + length + 1 > 255)
+                    break;
+
+                var label = new byte[length];
+                var kind = random.Next(4);
+                for (var i = 0; i < label.Length; i++)
+                {
+                    label[i] = kind switch
+                    {
+                        0 => (byte)random.Next(0x61, 0x7B),
+                        1 => (byte)random.Next(0, 256),
+                        2 => (byte)"\\.a"[random.Next(3)],
+                        _ => (byte)random.Next(0x80, 0x100),
+                    };
+                }
+
+                data.Add((byte)length);
+                data.AddRange(label);
+                encodedLength += length + 1;
+
+                if (expected.Length > 0)
+                {
+                    expected.Append('.');
+                }
+
+                AppendEscapedLabel(expected, label);
+                if (random.Next(4) is 0)
+                    break;
+            }
+
+            data.Add(0);
+            data.AddRange([0x12, 0x34]);
+
+            var reader = new DnsWireReader([.. data]);
+            Assert.Equal(expected.ToString(), reader.ReadDomainName());
+            Assert.Equal(0x1234, reader.ReadUInt16());
+        }
+
+        static void AppendEscapedLabel(StringBuilder builder, byte[] label)
+        {
+            foreach (var b in label)
+            {
+                if (b is (byte)'.' or (byte)'\\')
+                {
+                    builder.Append('\\').Append((char)b);
+                }
+                else if (b is >= 0x21 and <= 0x7E)
+                {
+                    builder.Append((char)b);
+                }
+                else
+                {
+                    builder.Append('\\').Append(b.ToString("D3", CultureInfo.InvariantCulture));
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void WriteDomainName_RoundTripsEscapedLabels()
     {
         var writer = new DnsWireWriter();

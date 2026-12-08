@@ -203,20 +203,21 @@ public sealed class IconifySourceGeneratorTests
         Assert.Empty(result.Sources);
     }
 
+    // Roslyn reuses the metadata and the assembly symbols only when the compilations share the same reference instances
+    private static readonly Lazy<MetadataReference[]> References = new(() => ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+        .Split(Path.PathSeparator)
+        .Where(path => Path.GetFileName(path).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(path) is "netstandard.dll" or "mscorlib.dll")
+        .Select(path => MetadataReference.CreateFromFile(path))
+        .Append(MetadataReference.CreateFromFile(typeof(Iconify).Assembly.Location))
+        .ToArray());
+
     private static GenerationResult Generate((string Path, string Content, Dictionary<string, string>? Metadata)[] files, string source, string? visibility = null)
     {
         var parseOptions = new CSharpParseOptions(LanguageVersion.Preview);
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator)
-            .Where(path => Path.GetFileName(path).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(path) is "netstandard.dll" or "mscorlib.dll")
-            .Select(path => MetadataReference.CreateFromFile(path))
-            .Append(MetadataReference.CreateFromFile(typeof(Iconify).Assembly.Location))
-            .ToArray();
-
         var compilation = CSharpCompilation.Create(
             "compilation",
             [CSharpSyntaxTree.ParseText(source, parseOptions)],
-            references,
+            References.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 
         var additionalTexts = files.Select(file => (AdditionalText)new TestAdditionalText(file.Path, file.Content)).ToImmutableArray();

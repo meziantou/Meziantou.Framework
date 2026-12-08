@@ -258,7 +258,8 @@ public sealed class BencodeReader : IAsyncDisposable
                 {
                     try
                     {
-                        ((BencodeDictionary)parent).Add(pendingKey!, completed);
+                        // The key wraps the bytes ReadStringAsync allocated for its token, which the reader does not reuse
+                        ((BencodeDictionary)parent).AddOwned(pendingKey!, completed);
                     }
                     catch (ArgumentException ex)
                     {

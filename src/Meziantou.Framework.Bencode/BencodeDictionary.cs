@@ -49,13 +49,17 @@ public sealed class BencodeDictionary : BencodeValue, IReadOnlyDictionary<Bencod
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(value);
 
-        var normalizedKey = new BencodeString(key.Value.ToArray());
+        // The caller may own the bytes of the key, or the key may be a slice of a larger buffer, so the dictionary keeps its own copy
+        AddOwned(new BencodeString(key.Value.ToArray()), value);
+    }
 
-        if (_lookup.ContainsKey(normalizedKey))
+    /// <summary>Adds an entry whose key wraps bytes that nothing else references, such as a key a decoder copied from its input, so it is not copied again.</summary>
+    internal void AddOwned(BencodeString key, BencodeValue value)
+    {
+        if (!_lookup.TryAdd(key, value))
             throw new ArgumentException("An entry with the same key already exists.", nameof(key));
 
-        _lookup.Add(normalizedKey, value);
-        _entries.Add(new KeyValuePair<BencodeString, BencodeValue>(normalizedKey, value));
+        _entries.Add(new KeyValuePair<BencodeString, BencodeValue>(key, value));
     }
 
     public bool ContainsKey(BencodeString key)

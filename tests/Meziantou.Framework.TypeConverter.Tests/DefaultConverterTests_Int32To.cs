@@ -54,6 +54,89 @@ public class DefaultConverterTests_Int32To
     }
 
     [Fact]
+    public void TryConvert_Int32ToNullableInt64()
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+        var converted = converter.TryChangeType(12, typeof(long?), cultureInfo, out var value);
+        Assert.True(converted);
+        Assert.IsType<long>(value);
+        Assert.Equal(12L, value);
+    }
+
+    [Fact]
+    public void TryConvert_Int32ToNullableInt64_Generic()
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+        var converted = converter.TryChangeType(12, cultureInfo, out long? value);
+        Assert.True(converted);
+        Assert.Equal(12L, value);
+    }
+
+    [Fact]
+    public void TryConvert_Int32ToNullableEnum()
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+        var converted = converter.TryChangeType(2, typeof(DayOfWeek?), cultureInfo, out var value);
+        Assert.True(converted);
+        Assert.IsType<DayOfWeek>(value);
+        Assert.Equal(DayOfWeek.Tuesday, value);
+    }
+
+    [Fact]
+    public void TryConvert_Int32ToNullableInt32()
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+        var converted = converter.TryChangeType(42, typeof(int?), cultureInfo, out var value);
+        Assert.True(converted);
+        Assert.IsType<int>(value);
+        Assert.Equal(42, value);
+
+        Assert.True(converter.TryChangeType(value, cultureInfo, out int roundTrip));
+        Assert.Equal(42, roundTrip);
+    }
+
+    [Theory]
+    [InlineData(typeof(DayOfWeek))]
+    [InlineData(typeof(DayOfWeek?))]
+    public void TryConvert_DoubleToEnum_ReturnsEnum(Type conversionType)
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+        var converted = converter.TryChangeType(1.5d, conversionType, cultureInfo, out var value);
+        Assert.True(converted);
+        Assert.IsType<DayOfWeek>(value);
+        Assert.Equal(DayOfWeek.Tuesday, value);
+    }
+
+    [Theory]
+    [InlineData(300, typeof(byte?))]
+    [InlineData(-1, typeof(uint?))]
+    [InlineData(1, typeof(Guid?))]
+    [InlineData(1, typeof(DateTime?))]
+    public void TryConvert_Int32ToNullable_InvalidValue(int input, Type conversionType)
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+        var converted = converter.TryChangeType(input, conversionType, cultureInfo, out var value);
+        Assert.False(converted);
+        Assert.Null(value);
+    }
+
+    [Fact]
+    public void TryConvert_ObjectToNullableInt32_InvalidValue()
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+        var converted = converter.TryChangeType(new object(), typeof(int?), cultureInfo, out var value);
+        Assert.False(converted);
+        Assert.Null(value);
+    }
+
+    [Fact]
     public void TryConvert_Int32ToByteArray()
     {
         var converter = new DefaultConverter();

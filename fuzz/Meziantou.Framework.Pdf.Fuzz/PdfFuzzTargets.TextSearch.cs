@@ -34,9 +34,12 @@ public static partial class PdfFuzzTargets
     private static void TextSearch(ReadOnlySpan<byte> data)
     {
         PdfDocument document;
+        int pageCount;
         try
         {
+            // The objects are read when they are first used: the page tree can exceed a limit of the read options
             document = PdfDocument.Open(data.ToArray(), ReadOptions);
+            pageCount = Math.Min(document.Pages.Count, MaxSearchedPages);
         }
         catch (PdfException)
         {
@@ -46,7 +49,7 @@ public static partial class PdfFuzzTargets
         // The options the input gives, and the opposite ones
         foreach (var options in (PdfTextSearchOptions[])[GetTextSearchOptions(data, 0), GetTextSearchOptions(data, 0x3F)])
         {
-            for (var i = 0; i < Math.Min(document.Pages.Count, MaxSearchedPages); i++)
+            for (var i = 0; i < pageCount; i++)
             {
                 try
                 {

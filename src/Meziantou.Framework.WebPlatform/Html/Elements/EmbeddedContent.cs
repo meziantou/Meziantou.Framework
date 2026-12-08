@@ -60,15 +60,17 @@ public partial class HtmlCanvasElement : ICanvasHost
     public object? GetContext(string contextId, object? options = null)
     {
         ArgumentNullException.ThrowIfNull(contextId);
-        if (IsPlaceholder)
-            throw new DomException("The canvas has transferred its control to an OffscreenCanvas", "InvalidStateError");
 
-        // The options are converted by every call, also when the context exists (their getters are called each time)
+        // The options are converted by every call, also when the context exists (their getters are called each time), before
+        // the context mode is checked: their getters may change it (https://github.com/whatwg/html/pull/13305)
         var operations = GetScriptValueOperations();
         var isWebGL = contextId is "webgl" or "experimental-webgl" or "webgl2";
         var value = operations.IsNullOrUndefined(options) ? null : options;
         var settings = isWebGL ? null : operations.ToCanvasRenderingContext2DSettings(value);
         var attributes = isWebGL ? operations.ToWebGLContextAttributes(value) : null;
+        if (IsPlaceholder)
+            throw new DomException("The canvas has transferred its control to an OffscreenCanvas", "InvalidStateError");
+
         switch (RenderingContext)
         {
             case null when contextId == "2d":

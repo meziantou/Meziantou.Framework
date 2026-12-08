@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-gaps, and why the
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 75 | 75 | 0 | 100% |
 | [Tentative](#tentative-tests) | 2 | 2 | 0 | 100% |
-| [Reftests](#reftests) | 567 | 578 | 0 | 98% |
+| [Reftests](#reftests) | 568 | 578 | 0 | 98% |
 | [Crash tests](#crash-tests) | 21 | 21 | 0 | 100% |
-| **All** | **665** | **676** | **0** | **98%** |
+| **All** | **666** | **676** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 5
+- **BUG**: 4
 - **TEST BUG**: 4
 - **NOT IMPLEMENTED**: 2
 
@@ -234,7 +234,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`flex/fragmentation/flex-gap-decorations-fragmentation-033.html`](https://wpt.fyi/results/css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-033.html) | Pass | 1 / 1 |  |  |
 | [`flex/fragmentation/flex-gap-decorations-fragmentation-034.html`](https://wpt.fyi/results/css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-034.html) | Pass | 1 / 1 |  |  |
 | [`flex/fragmentation/flex-gap-decorations-fragmentation-035.html`](https://wpt.fyi/results/css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-035.html) | Pass | 1 / 1 |  |  |
-| [`flex/fragmentation/flex-gap-decorations-fragmentation-overlap-join.html`](https://wpt.fyi/results/css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-overlap-join.html) | Fail | 0 / 1 | BUG | `column-rule-inset-junction-end: overlap-join` in a row flex container broken in two columns: `GapGeometry.Slice` keeps the index of the crossing row gap in the whole container for the last intersection of a column gap (`GapGeometry.cs:283-287`; only the middle ones are remapped, `:267`), so in the second fragment the index (2) is out of range of its single row gap and the column rule ends at the center of the gap (60px) instead of 8px further (half the 16px row rule, 68px); in the first fragment the junction with the row gap that disappears at the break is kept as the end of the column gap of the second line, so the column rule runs 10px past the end of the fragment (130px instead of 120px) |
+| [`flex/fragmentation/flex-gap-decorations-fragmentation-overlap-join.html`](https://wpt.fyi/results/css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-overlap-join.html) | Pass | 1 / 1 |  |  |
 | [`flex/webkit-box.tentative.html`](https://wpt.fyi/results/css/css-gaps/flex/webkit-box.tentative.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/column-gap-decorations-001.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-001.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/column-gap-decorations-002.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/column-gap-decorations-002.html) | Pass | 1 / 1 |  |  |

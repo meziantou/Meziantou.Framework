@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of webaudio, and why the tes
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 289 | 301 | 0 | 96% |
+| [Stable](#stable-tests) | 291 | 301 | 0 | 97% |
 | [Tentative](#tentative-tests) | 2 | 5 | 0 | 40% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 9 | 9 | 0 | 100% |
-| **All** | **300** | **315** | **0** | **95%** |
+| **All** | **302** | **315** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2
 - **TEST BUG**: 4
 - **NOT IMPLEMENTED**: 4
 - **REQUIRES**: 3
@@ -284,7 +283,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`the-audio-api/the-offlineaudiocontext-interface/current-time-block-size.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-offlineaudiocontext-interface/current-time-block-size.html) | Pass | 1 / 1 |  |  |
 | [`the-audio-api/the-offlineaudiocontext-interface/decodeAudioData-oversized-resample.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-offlineaudiocontext-interface/decodeAudioData-oversized-resample.html) | Pass | 1 / 1 |  |  |
 | [`the-audio-api/the-offlineaudiocontext-interface/offlineaudiocontext-close.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-offlineaudiocontext-interface/offlineaudiocontext-close.html) | Pass | 5 / 5 |  |  |
-| [`the-audio-api/the-offlineaudiocontext-interface/offlineaudiocontext-closed-on-unload.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-offlineaudiocontext-interface/offlineaudiocontext-closed-on-unload.html) | Fail | 0 / 1 | BUG | only the realtime `AudioContext` objects are registered with their document (`Document.RegisterAudioContext`) and closed when it is destroyed: an `OfflineAudioContext` of a removed iframe stays `suspended`, while the unloading document cleanup steps close the `AudioContext` and `OfflineAudioContext` objects (https://webaudio.github.io/web-audio-api/#unloading-a-document) |
+| [`the-audio-api/the-offlineaudiocontext-interface/offlineaudiocontext-closed-on-unload.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-offlineaudiocontext-interface/offlineaudiocontext-closed-on-unload.html) | Pass | 1 / 1 |  |  |
 | [`the-audio-api/the-offlineaudiocontext-interface/offlineaudiocontext-detached-execution-context.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-offlineaudiocontext-interface/offlineaudiocontext-detached-execution-context.html) | Pass | 7 / 7 |  |  |
 | [`the-audio-api/the-offlineaudiocontext-interface/offlineaudiocontext-incremental-rendering-data-integrity.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-offlineaudiocontext-interface/offlineaudiocontext-incremental-rendering-data-integrity.html) | Pass | 1 / 1 |  |  |
 | [`the-audio-api/the-offlineaudiocontext-interface/offlineaudiocontext-incremental-rendering.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-offlineaudiocontext-interface/offlineaudiocontext-incremental-rendering.html) | Pass | 8 / 8 |  |  |
@@ -317,7 +316,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`the-audio-api/the-pannernode-interface/pannernode-setposition-throws.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-pannernode-interface/pannernode-setposition-throws.html) | Pass | 15 / 15 |  |  |
 | [`the-audio-api/the-pannernode-interface/test-pannernode-automation.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-pannernode-interface/test-pannernode-automation.html) | Pass | 1 / 1 |  |  |
 | [`the-audio-api/the-periodicwave-interface/createPeriodicWaveInfiniteValuesThrows.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-periodicwave-interface/createPeriodicWaveInfiniteValuesThrows.html) | Pass | 2 / 2 |  |  |
-| [`the-audio-api/the-periodicwave-interface/periodicWave.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-periodicwave-interface/periodicWave.html) | Fail | 6 / 7 | BUG | 1 of 7 subtests: a `PeriodicWave` of more than 64 partials is rendered from a wavetable whose number of partials is rounded down to a third of an octave (`PeriodicWave.GetTable`), even when all the partials are below the Nyquist frequency: the 99th harmonic of the 19 Hz wave (1881 Hz) is dropped (bucket of 80 partials), so the first sample is 0.4 instead of 1 (the migrated test now connects the merger to the destination) |
+| [`the-audio-api/the-periodicwave-interface/periodicWave.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-periodicwave-interface/periodicWave.html) | Pass | 7 / 7 |  |  |
 | [`the-audio-api/the-scriptprocessornode-interface/scriptprocessor-rendersizehint.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-scriptprocessornode-interface/scriptprocessor-rendersizehint.https.html) | Pass | 5 / 5 |  |  |
 | [`the-audio-api/the-scriptprocessornode-interface/simple-input-output.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-scriptprocessornode-interface/simple-input-output.html) | Pass | 1 / 1 |  |  |
 | [`the-audio-api/the-stereopanner-interface/ctor-stereopanner.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-stereopanner-interface/ctor-stereopanner.html) | Pass | 51 / 51 |  |  |

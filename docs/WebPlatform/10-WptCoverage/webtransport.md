@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of webtransport, and why the
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 41 | 44 | 0 | 93% |
+| [Stable](#stable-tests) | 42 | 44 | 0 | 95% |
 | [Tentative](#tentative-tests) | 0 | 2 | 0 | 0% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **42** | **47** | **0** | **89%** |
+| **All** | **43** | **47** | **0** | **91%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **TEST BUG**: 1
 - **NOT IMPLEMENTED**: 3
 
@@ -70,7 +69,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`streams-echo.https.any.js`](https://wpt.fyi/results/webtransport/streams-echo.https.any.js) | Pass | 30 / 30 |  |  |
 | [`streams-reset-bidi-keeps-writing.https.any.js`](https://wpt.fyi/results/webtransport/streams-reset-bidi-keeps-writing.https.any.js) | Pass | 3 / 3 |  |  |
 | [`streams-stop-sending-bidi-keeps-reading.https.any.js`](https://wpt.fyi/results/webtransport/streams-stop-sending-bidi-keeps-reading.https.any.js) | Pass | 3 / 3 |  |  |
-| [`webtransport-error.https.any.js`](https://wpt.fyi/results/webtransport/webtransport-error.https.any.js) | Fail | 18 / 27 | BUG | 3 of 9 subtests: `WebTransportError` is `[Serializable]` (https://w3c.github.io/webtransport/#web-transport-error-serialization) but inherits the serialization steps of `DomException`, which create a `DOMException` (`DomException.CloneForStructuredSerialization`): the clone is not a `WebTransportError` and has no `source` or `streamErrorCode` |
+| [`webtransport-error.https.any.js`](https://wpt.fyi/results/webtransport/webtransport-error.https.any.js) | Pass | 27 / 27 |  |  |
 
 ## Tentative tests
 

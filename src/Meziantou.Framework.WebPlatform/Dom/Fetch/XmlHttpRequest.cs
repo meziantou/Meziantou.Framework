@@ -326,7 +326,8 @@ public sealed class XmlHttpRequest : XmlHttpRequestEventTarget
             }
         }
 
-        if (Upload.HasEventListeners)
+        // Only an asynchronous request with a body has upload events, so only it can force a CORS-preflight request
+        if (!_synchronous && _requestBody is not null && Upload.HasEventListeners)
         {
             _uploadListener = true;
         }

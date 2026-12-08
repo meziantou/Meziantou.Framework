@@ -299,7 +299,7 @@ internal static class LinkPreload
                 {
                     var sheet = new CssStyleSheet(document, text, responseUrl, link.GetParameter("media"), link.GetParameter("title"), alternate, sameOrigin)
                     {
-                        ResourceReferrer = CssResourceReferrer.Create(responseUrl, resource),
+                        ResourceReferrer = CssResourceReferrer.Create(url.Serialize(), responseUrl, resource),
                     };
                     sheets[index] = sheet;
                     CssStyleVersion.Increment(document);

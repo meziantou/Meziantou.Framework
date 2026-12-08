@@ -52,14 +52,14 @@ public partial class Document
     // The audio worklets of the audio contexts of the window of the document
     private List<Worklet>? _audioWorklets;
 
-    // The realtime audio contexts of the window of the document, closed with the document
-    private List<WeakReference<WebAudio.AudioContext>>? _audioContexts;
+    // The audio contexts (realtime and offline) of the window of the document, closed with the document
+    private List<WeakReference<WebAudio.BaseAudioContext>>? _audioContexts;
 
     /// <summary>Registers the audio worklet of an audio context, terminated with the document.</summary>
     internal void RegisterAudioWorklet(Worklet worklet) => (_audioWorklets ??= []).Add(worklet);
 
-    /// <summary>Registers a realtime audio context, closed when the document is destroyed.</summary>
-    internal void RegisterAudioContext(WebAudio.AudioContext context)
+    /// <summary>Registers an audio context (realtime or offline), closed when the document is destroyed.</summary>
+    internal void RegisterAudioContext(WebAudio.BaseAudioContext context)
     {
         var contexts = _audioContexts ??= [];
         if (contexts.Count >= 16 && (contexts.Count & (contexts.Count - 1)) == 0)
@@ -67,10 +67,10 @@ public partial class Document
             contexts.RemoveAll(reference => !reference.TryGetTarget(out _));
         }
 
-        contexts.Add(new WeakReference<WebAudio.AudioContext>(context));
+        contexts.Add(new WeakReference<WebAudio.BaseAudioContext>(context));
     }
 
-    /// <summary>Closes the realtime audio contexts of the document, when it is destroyed.</summary>
+    /// <summary>Closes the audio contexts of the document, when it is destroyed.</summary>
     internal void CloseAudioContexts()
     {
         if (_audioContexts is not { } contexts)

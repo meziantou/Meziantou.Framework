@@ -63,17 +63,7 @@
     "total": 1
   },
   "html/canvas/element/canvas-context/getContext-options-reentrancy.window.js": {
-    "total": 40,
-    "failures": {
-      "getContext(\"2d\") converts options before checking placeholder context mode": "FAIL",
-      "getContext(\"2d\") whose options getter calls transferControlToOffscreen()": "FAIL",
-      "getContext(\"bitmaprenderer\") converts options before checking placeholder context mode": "FAIL",
-      "getContext(\"bitmaprenderer\") whose options getter calls transferControlToOffscreen()": "FAIL",
-      "getContext(\"webgl\") converts options before checking placeholder context mode": "FAIL",
-      "getContext(\"webgl\") whose options getter calls transferControlToOffscreen()": "FAIL",
-      "getContext(\"webgl2\") converts options before checking placeholder context mode": "FAIL",
-      "getContext(\"webgl2\") whose options getter calls transferControlToOffscreen()": "FAIL"
-    }
+    "total": 40
   },
   "html/canvas/element/canvas-host/2d.canvas.host.initial.color.html": {
     "total": 1
@@ -5669,30 +5659,10 @@
     "crashtest": "PASS"
   },
   "html/canvas/offscreen/canvas-context/getContext-options-reentrancy.any.js": {
-    "total": 40,
-    "failures": {
-      "getContext(\"2d\") converts options before checking detached context mode": "FAIL",
-      "getContext(\"2d\") whose options getter transfers the OffscreenCanvas": "FAIL",
-      "getContext(\"bitmaprenderer\") converts options before checking detached context mode": "FAIL",
-      "getContext(\"bitmaprenderer\") whose options getter transfers the OffscreenCanvas": "FAIL",
-      "getContext(\"webgl\") converts options before checking detached context mode": "FAIL",
-      "getContext(\"webgl\") whose options getter transfers the OffscreenCanvas": "FAIL",
-      "getContext(\"webgl2\") converts options before checking detached context mode": "FAIL",
-      "getContext(\"webgl2\") whose options getter transfers the OffscreenCanvas": "FAIL"
-    }
+    "total": 40
   },
   "html/canvas/offscreen/canvas-context/getContext-options-reentrancy.any.js#dedicatedworker": {
-    "total": 40,
-    "failures": {
-      "getContext(\"2d\") converts options before checking detached context mode": "FAIL",
-      "getContext(\"2d\") whose options getter transfers the OffscreenCanvas": "FAIL",
-      "getContext(\"bitmaprenderer\") converts options before checking detached context mode": "FAIL",
-      "getContext(\"bitmaprenderer\") whose options getter transfers the OffscreenCanvas": "FAIL",
-      "getContext(\"webgl\") converts options before checking detached context mode": "FAIL",
-      "getContext(\"webgl\") whose options getter transfers the OffscreenCanvas": "FAIL",
-      "getContext(\"webgl2\") converts options before checking detached context mode": "FAIL",
-      "getContext(\"webgl2\") whose options getter transfers the OffscreenCanvas": "FAIL"
-    }
+    "total": 40
   },
   "html/canvas/offscreen/canvas-host/2d.canvas.host.initial.color.html": {
     "total": 1

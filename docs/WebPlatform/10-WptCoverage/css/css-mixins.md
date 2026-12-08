@@ -19,7 +19,6 @@ description: "The results of the web-platform-tests of css/css-mixins, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **TEST BUG**: 4
 - **NOT IMPLEMENTED**: 4
 
@@ -84,7 +83,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|
 | [`functions/dashed-function-named-arg.tentative.html`](https://wpt.fyi/results/css/css-mixins/functions/dashed-function-named-arg.tentative.html) | Pass | 15 / 15 |  |  |
 | [`functions/function-parameter-types.tentative.html`](https://wpt.fyi/results/css/css-mixins/functions/function-parameter-types.tentative.html) | Pass | 8 / 8 |  |  |
-| [`mixins/mixin-cssom.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-cssom.tentative.html) | Fail | 31 / 37 | BUG, TEST BUG | 1 of 37 subtests: a parameter of `@function` and `@mixin` with an empty default value (`--empty: `) makes the rule invalid (`CssRuleParser.ParseFunctionParameters`), while `<default-value>` is `<declaration-value>?` (https://drafts.csswg.org/css-mixins-1/#typedef-function-parameter); 1 of 37 subtests: a URL token left open at the end of the style sheet whose last character is an escaped `)` (`url(red\)`) is not closed (`CssStyleDeclaration.FixupEndOfFile` checks that the text ends with `)` without counting the backslashes, as it does for a bad URL), so the `@apply` argument serializes as `url(red\)`; 4 of 37 subtests: the tentative test expects the Chromium serialization of the `@apply` arguments (`{--custom: red}` kept in braces, the unclosed string `'red` as `"red"`, the URL of `url(https://example.test/red` escaped); an argument is serialized "as if it had been the specified value of a custom property", "exactly as written", and only wrapped in `{}` when it contains a top-level comma or `{}` block (https://drafts.csswg.org/css-mixins-1/#serialize-a-function-argument) |
+| [`mixins/mixin-cssom.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-cssom.tentative.html) | Fail | 33 / 37 | TEST BUG | 4 of 37 subtests: the tentative test expects the Chromium serialization of the `@apply` arguments (`{--custom: red}` kept in braces, the unclosed string `'red` as `"red"`, the URL of `url(https://example.test/red` escaped); an argument is serialized "as if it had been the specified value of a custom property", "exactly as written", and only wrapped in `{}` when it contains a top-level comma or `{}` block (https://drafts.csswg.org/css-mixins-1/#serialize-a-function-argument) |
 | [`mixins/mixin-cycle.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-cycle.tentative.html) | Pass | 1 / 1 |  |  |
 | [`mixins/mixin-invalidation.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-invalidation.tentative.html) | Pass | 3 / 3 |  |  |
 | [`mixins/mixin-parameter-inheritance.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-parameter-inheritance.tentative.html) | Pass | 17 / 17 |  |  |

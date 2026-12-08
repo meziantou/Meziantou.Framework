@@ -260,7 +260,10 @@ public partial class MediaStreamTrack : EventTarget
     [IdlMember("getConstraints", "https://w3c.github.io/mediacapture-main/#dom-mediastreamtrack-getconstraints")]
     public MediaTrackConstraints GetConstraints() => _constraints;
 
-    /// <summary>Returns the current settings of the constrainable properties of the track (https://w3c.github.io/mediacapture-main/#dom-mediastreamtrack-getsettings).</summary>
+    /// <summary>
+    /// Returns the current settings of the constrainable properties of the track (https://w3c.github.io/mediacapture-main/#dom-mediastreamtrack-getsettings):
+    /// an ended track only returns its inherent properties (<c>deviceId</c>, <c>facingMode</c> and <c>groupId</c>).
+    /// </summary>
     /// <seealso href="https://w3c.github.io/mediacapture-main/#dom-mediastreamtrack-getsettings"/>
     [IdlMember("getSettings", "https://w3c.github.io/mediacapture-main/#dom-mediastreamtrack-getsettings")]
     public MediaTrackSettings GetSettings()
@@ -268,6 +271,11 @@ public partial class MediaStreamTrack : EventTarget
         if (ReadyState == MediaStreamTrackState.Live)
         {
             Source.UpdateSettings(_settings);
+        }
+        else
+        {
+            // https://w3c.github.io/mediacapture-main/#list-of-inherent-constrainable-track-properties
+            return MediaTrackConstrainableProperty.CreateSettings(_settings.Where(pair => pair.Key is "deviceId" or "facingMode" or "groupId").ToDictionary(StringComparer.Ordinal));
         }
 
         if (HidesPanTiltZoom && _settings.Keys.Any(IsPanTiltZoom))

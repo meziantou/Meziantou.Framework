@@ -411,6 +411,12 @@ public abstract class BaseAudioContext : EventTarget
         return Destination.GetOutputBus(0);
     }
 
+    /// <summary>
+    /// The unloading document cleanup steps (https://webaudio.github.io/web-audio-api/#unloading-a-document): the
+    /// <c>AudioContext</c> and <c>OfflineAudioContext</c> objects of the document are closed, without <c>statechange</c> event.
+    /// </summary>
+    internal virtual void OnDocumentDestroyed() => SetStateSilently(AudioContextState.Closed);
+
     /// <summary>Called when a source node is started (an <c>AudioContext</c> that is allowed to start then starts rendering).</summary>
     internal virtual void OnSourceStarted()
     {

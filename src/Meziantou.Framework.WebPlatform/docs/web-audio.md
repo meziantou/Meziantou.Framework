@@ -19,7 +19,9 @@ const buffer = await context.startRendering();
 - **Where the graph is rendered**: on the thread of the event loop of the window of the context, never concurrently with
   its scripts. An `OfflineAudioContext` renders from tasks of the event loop, by slices of 16384 frames, so that the other
   tasks (e.g. a call of `close()`, or the events of the nodes) run during a long rendering. A context created by .NET code
-  without window renders synchronously: the task returned by `StartRendering()` is completed when it returns.
+  without window renders synchronously: the task returned by `StartRendering()` is completed when it returns. When the
+  document of its window is destroyed (e.g. its iframe is removed), an `OfflineAudioContext` is closed at once, without
+  event, as an `AudioContext` (https://webaudio.github.io/web-audio-api/#unloading-a-document).
 - **The realtime context**: an `AudioContext` renders from timer tasks of the event loop, at the pace of its clock
   (`DomEventLoop.TimeProvider`, a fake clock in tests): each task renders the render quanta whose time has elapsed, every
   half `baseLatency` (from 5 ms to 50 ms). The audio is discarded: there is no audio device. See
@@ -50,7 +52,7 @@ const buffer = await context.startRendering();
 |---|---|
 | `AudioBufferSourceNode` | Loops with sub-sample loop points, playback rate and detune (k-rate), negative rates, `duration` |
 | `ConstantSourceNode`, `GainNode` | |
-| `OscillatorNode`, `PeriodicWave` | The waveforms are band-limited to the Nyquist frequency: summed directly up to 64 partials, else interpolated from wavetables of 4096 points (one per third of an octave); the normalization of the specification |
+| `OscillatorNode`, `PeriodicWave` | The waveforms are band-limited to the Nyquist frequency: summed directly up to 64 partials, else interpolated from wavetables of 4096 points (one per third of an octave, rounded down, or of all the partials when they are all below the Nyquist frequency); the normalization of the specification |
 | `DelayNode` | Linear interpolation; the output has the channels of the delayed input |
 | `BiquadFilterNode` | The coefficients of the Audio EQ Cookbook with the edge cases of the browsers, computed per frame when a parameter is automated; `getFrequencyResponse()` |
 | `IIRFilterNode` | Up to 20 coefficients; `getFrequencyResponse()` |

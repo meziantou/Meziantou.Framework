@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of xhr, and why the tests th
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 328 | 332 | 0 | 99% |
+| [Stable](#stable-tests) | 329 | 332 | 0 | 99% |
 | [Tentative](#tentative-tests) | 2 | 2 | 0 | 100% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **330** | **334** | **0** | **99%** |
+| **All** | **331** | **334** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **TEST BUG**: 3
 
 ## Stable tests
@@ -104,7 +103,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`content-type-unmodified.any.js`](https://wpt.fyi/results/xhr/content-type-unmodified.any.js) | Pass | 2 / 2 |  |  |
 | [`cookies.http.html`](https://wpt.fyi/results/xhr/cookies.http.html) | Pass | 1 / 1 |  |  |
 | [`cors-expose-star.sub.any.js`](https://wpt.fyi/results/xhr/cors-expose-star.sub.any.js) | Pass | 6 / 6 |  |  |
-| [`cors-upload-listener-preflight.any.js`](https://wpt.fyi/results/xhr/cors-upload-listener-preflight.any.js) | Fail | 4 / 12 | BUG | 4 of 6 subtests: `send()` sets the upload listener flag (and so the use-CORS-preflight flag of the request) whenever the upload object has event listeners (`if (Upload.HasEventListeners)` in `XmlHttpRequest.Send`); the specification now sets it only when the request is asynchronous and its body is not null (https://xhr.spec.whatwg.org/#the-send()-method), so a cross-origin `GET`, a `POST` without body and a synchronous request with upload listeners get an unexpected `OPTIONS` preflight |
+| [`cors-upload-listener-preflight.any.js`](https://wpt.fyi/results/xhr/cors-upload-listener-preflight.any.js) | Pass | 12 / 12 |  |  |
 | [`cors-upload-listener-timing.any.js`](https://wpt.fyi/results/xhr/cors-upload-listener-timing.any.js) | Pass | 12 / 12 |  |  |
 | [`cors-upload.any.js`](https://wpt.fyi/results/xhr/cors-upload.any.js) | Pass | 4 / 4 |  |  |
 | [`data-uri.htm`](https://wpt.fyi/results/xhr/data-uri.htm) | Pass | 10 / 10 |  |  |

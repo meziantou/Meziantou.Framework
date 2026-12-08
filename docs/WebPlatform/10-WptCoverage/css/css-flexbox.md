@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of css/css-flexbox, and why 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 385 | 387 | 0 | 99% |
+| [Stable](#stable-tests) | 386 | 387 | 0 | 99.7% |
 | [Tentative](#tentative-tests) | 6 | 6 | 0 | 100% |
 | [Reftests](#reftests) | 1,024 | 1,028 | 0 | 99.6% |
 | [Crash tests](#crash-tests) | 29 | 29 | 0 | 100% |
-| **All** | **1,444** | **1,450** | **0** | **99.5%** |
+| **All** | **1,445** | **1,450** | **0** | **99.6%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **TEST BUG**: 5
 
 ## Stable tests
@@ -278,7 +277,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`getcomputedstyle/flexbox_computedstyle_justify-content-flex-start.html`](https://wpt.fyi/results/css/css-flexbox/getcomputedstyle/flexbox_computedstyle_justify-content-flex-start.html) | Pass | 1 / 1 |  |  |
 | [`getcomputedstyle/flexbox_computedstyle_justify-content-space-around.html`](https://wpt.fyi/results/css/css-flexbox/getcomputedstyle/flexbox_computedstyle_justify-content-space-around.html) | Pass | 1 / 1 |  |  |
 | [`getcomputedstyle/flexbox_computedstyle_justify-content-space-between.html`](https://wpt.fyi/results/css/css-flexbox/getcomputedstyle/flexbox_computedstyle_justify-content-space-between.html) | Pass | 1 / 1 |  |  |
-| [`getcomputedstyle/flexbox_computedstyle_min-auto-size-animated.html`](https://wpt.fyi/results/css/css-flexbox/getcomputedstyle/flexbox_computedstyle_min-auto-size-animated.html) | Fail | 1 / 3 | BUG | 2 of 3 subtests: the resolved value of `min-width`/`min-height: auto` is `auto` for an absolutely positioned or `display: contents` child of a flex container, which is not a flex item (also without animation): `ComputedStyle.IsFlexOrGridItem` only checks the display of the parent box, not that the element itself is an in-flow box (https://drafts.csswg.org/css-sizing-3/#valdef-width-auto) |
+| [`getcomputedstyle/flexbox_computedstyle_min-auto-size-animated.html`](https://wpt.fyi/results/css/css-flexbox/getcomputedstyle/flexbox_computedstyle_min-auto-size-animated.html) | Pass | 3 / 3 |  |  |
 | [`getcomputedstyle/flexbox_computedstyle_min-auto-size.html`](https://wpt.fyi/results/css/css-flexbox/getcomputedstyle/flexbox_computedstyle_min-auto-size.html) | Pass | 4 / 4 |  |  |
 | [`getcomputedstyle/flexbox_computedstyle_min-height-auto.html`](https://wpt.fyi/results/css/css-flexbox/getcomputedstyle/flexbox_computedstyle_min-height-auto.html) | Pass | 1 / 1 |  |  |
 | [`getcomputedstyle/flexbox_computedstyle_min-width-auto.html`](https://wpt.fyi/results/css/css-flexbox/getcomputedstyle/flexbox_computedstyle_min-width-auto.html) | Pass | 1 / 1 |  |  |

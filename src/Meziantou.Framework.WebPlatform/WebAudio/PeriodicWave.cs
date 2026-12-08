@@ -213,10 +213,13 @@ public sealed class PeriodicWave
         return sum;
     }
 
-    /// <summary>The normalized wavetable of a number of partials, rounded down to a third of an octave (the tables are cached).</summary>
+    /// <summary>
+    /// The normalized wavetable of a number of partials, rounded down to a third of an octave (the tables are cached), or
+    /// of all the partials when they are all below the Nyquist frequency: no partial of the wave is then dropped.
+    /// </summary>
     private float[] GetTable(int partials)
     {
-        var bucket = (int)Math.Floor(Math.Pow(2, Math.Floor(Math.Log2(partials) * 3) / 3));
+        var bucket = partials >= PartialCount ? PartialCount : (int)Math.Floor(Math.Pow(2, Math.Floor(Math.Log2(partials) * 3) / 3));
         bucket = Math.Clamp(bucket, 1, PartialCount);
         if (!_tables.TryGetValue(bucket, out var table))
         {

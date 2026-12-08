@@ -333,22 +333,10 @@
     "total": 3
   },
   "xhr/cors-upload-listener-preflight.any.js": {
-    "total": 6,
-    "failures": {
-      "Asynchronous GET with an ignored body and upload listeners does not force a CORS-preflight request": "FAIL",
-      "Asynchronous GET with upload listeners does not force a CORS-preflight request": "FAIL",
-      "Asynchronous POST without a body and upload listeners does not force a CORS-preflight request": "FAIL",
-      "Synchronous POST with a body and upload listeners does not force a CORS-preflight request": "FAIL"
-    }
+    "total": 6
   },
   "xhr/cors-upload-listener-preflight.any.js#dedicatedworker": {
-    "total": 6,
-    "failures": {
-      "Asynchronous GET with an ignored body and upload listeners does not force a CORS-preflight request": "FAIL",
-      "Asynchronous GET with upload listeners does not force a CORS-preflight request": "FAIL",
-      "Asynchronous POST without a body and upload listeners does not force a CORS-preflight request": "FAIL",
-      "Synchronous POST with a body and upload listeners does not force a CORS-preflight request": "FAIL"
-    }
+    "total": 6
   },
   "xhr/cors-upload-listener-timing.any.js": {
     "total": 6

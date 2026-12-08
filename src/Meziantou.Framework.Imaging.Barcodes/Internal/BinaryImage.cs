@@ -321,29 +321,52 @@ internal sealed class BinaryImage : IDisposable
             return buffer[..1];
         }
 
-        // The end of each run is found with a vectorized search for the other value
+        // The columns where the color changes, as for the columns: the runs of a photograph are a few pixels wide. A vector
+        // of pixels equal to the pixels before them has no change, the long runs of a printed symbol are skipped.
         var row = _dark.AsSpan(y * Width, Width);
-        var runs = new RunBuilder(buffer);
-        var dark = false;
-        var position = 0;
-        while (position < row.Length)
+        var changes = 0;
+        var previous = 0;
+        var i = 0;
+        while (i < row.Length)
         {
-            var length = row[position..].IndexOf(dark ? (byte)0 : (byte)1);
-            if (length < 0)
+            var end = row.Length;
+            if (i > 0 && i + Vector128<byte>.Count <= row.Length)
             {
-                length = row.Length - position;
+                if (Vector128.Create(row.Slice(i, Vector128<byte>.Count)) == Vector128.Create(row.Slice(i - 1, Vector128<byte>.Count)))
+                {
+                    i += Vector128<byte>.Count;
+                    continue;
+                }
+
+                end = i + Vector128<byte>.Count;
+            }
+            else if (i is 0)
+            {
+                end = 1;
             }
 
-            runs.Extend(length);
-            position += length;
-            if (position < row.Length)
+            for (; i < end; i++)
             {
-                runs.Toggle();
-                dark = !dark;
+                var value = row[i] is not 0 ? 1 : 0;
+                buffer[changes] = i;
+                changes += value ^ previous;
+                previous = value;
             }
         }
 
-        return runs.Runs;
+        return ToRuns(buffer, changes, Width);
+    }
+
+    // The runs from the positions where the color changes, in place: the distances between them, from the start to the end
+    private static ReadOnlySpan<int> ToRuns(Span<int> buffer, int changes, int length)
+    {
+        buffer[changes] = length - (changes is 0 ? 0 : buffer[changes - 1]);
+        for (var i = changes - 1; i > 0; i--)
+        {
+            buffer[i] -= buffer[i - 1];
+        }
+
+        return buffer[..(changes + 1)];
     }
 
     /// <summary>Gets the runs of a column, from the top, in <paramref name="buffer"/> (see <see cref="GetRowRuns"/>).</summary>
@@ -368,13 +391,6 @@ internal sealed class BinaryImage : IDisposable
             previous = value;
         }
 
-        // The runs are the distances between the changes, from the first row to the last one
-        buffer[changes] = Height - (changes is 0 ? 0 : buffer[changes - 1]);
-        for (var i = changes - 1; i > 0; i--)
-        {
-            buffer[i] -= buffer[i - 1];
-        }
-
-        return buffer[..(changes + 1)];
+        return ToRuns(buffer, changes, Height);
     }
 }

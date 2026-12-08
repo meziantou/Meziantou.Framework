@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Text;
 using System.Text;
 
 namespace Meziantou.Framework.Email.Internals;
@@ -7,6 +8,11 @@ namespace Meziantou.Framework.Email.Internals;
 internal static class MimeEncoding
 {
     private const string HexDigits = "0123456789ABCDEF";
+
+    private static readonly SearchValues<byte> Base64Whitespace = SearchValues.Create(" \t\r\n"u8);
+
+    // The bytes quoted-printable writes as they are: printable ASCII except '=', the space and the tab
+    private static readonly SearchValues<byte> QuotedPrintableLiterals = SearchValues.Create("\t !\"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"u8);
 
     /// <summary>Returns the encoding of a charset name, or <see langword="null"/> when .NET does not know it.</summary>
     public static Encoding? GetCharset(string? name)
@@ -63,7 +69,87 @@ internal static class MimeEncoding
     /// <summary>Decodes base64, ignoring the characters that are not part of the alphabet (line breaks, spaces, garbage).</summary>
     public static byte[] DecodeBase64(ReadOnlySpan<byte> data)
     {
-        var output = new byte[(data.Length * 3 / 4) + 3];
+        if (data.IsEmpty)
+        {
+            return [];
+        }
+
+        var buffer = ArrayPool<byte>.Shared.Rent(GetMaxDecodedBase64Length(data.Length));
+        try
+        {
+            if (!TryDecodeBase64Lines(data, buffer, out var length))
+            {
+                length = DecodeBase64Lenient(data, buffer);
+            }
+
+            return buffer.AsSpan(0, length).ToArray();
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    /// <summary>Decodes base64 one character at a time, as <see cref="DecodeBase64"/> does when its fast path rejects the input.</summary>
+    public static byte[] DecodeBase64Lenient(ReadOnlySpan<byte> data)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(GetMaxDecodedBase64Length(data.Length));
+        try
+        {
+            var length = DecodeBase64Lenient(data, buffer);
+            return buffer.AsSpan(0, length).ToArray();
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    // A group of 4 characters gives 3 bytes, and the last incomplete group at most 2
+    private static int GetMaxDecodedBase64Length(int length) => (length / 4 * 3) + 3;
+
+    /// <summary>
+    /// Decodes the runs of characters between the whitespace (the lines) with the vectorized decoder of the BCL. Each run must be
+    /// complete groups of 4 characters of the standard alphabet, with padding only at its end. The lenient decoder starts a new
+    /// group after such a run, so decoding the runs separately gives the same bytes. Returns <see langword="false"/> for anything
+    /// else (another character, an incomplete group, padding inside a run), which the lenient decoder handles.
+    /// </summary>
+    private static bool TryDecodeBase64Lines(ReadOnlySpan<byte> data, Span<byte> output, out int length)
+    {
+        length = 0;
+        while (true)
+        {
+            var start = data.IndexOfAnyExcept(Base64Whitespace);
+            if (start < 0)
+            {
+                return true;
+            }
+
+            data = data[start..];
+            var end = data.IndexOfAny(Base64Whitespace);
+            var run = end < 0 ? data : data[..end];
+            if (run.Length % 4 != 0)
+            {
+                return false;
+            }
+
+            if (Base64.DecodeFromUtf8(run, output[length..], out var consumed, out var written, isFinalBlock: true) != OperationStatus.Done || consumed != run.Length)
+            {
+                return false;
+            }
+
+            length += written;
+            if (end < 0)
+            {
+                return true;
+            }
+
+            data = data[end..];
+        }
+    }
+
+    private static int DecodeBase64Lenient(ReadOnlySpan<byte> data, Span<byte> output)
+    {
         var length = 0;
         var buffer = 0;
         var bits = 0;
@@ -112,114 +198,211 @@ internal static class MimeEncoding
             }
         }
 
-        return output.AsSpan(0, length).ToArray();
+        return length;
     }
 
-    /// <summary>Encodes base64 in lines of 76 characters separated by CRLF.</summary>
+    /// <summary>Encodes base64 in lines of 76 characters, each followed by CRLF.</summary>
     public static byte[] EncodeBase64(ReadOnlySpan<byte> data)
     {
-        var text = Convert.ToBase64String(data, Base64FormattingOptions.InsertLineBreaks);
-        return Encoding.ASCII.GetBytes(text.Length == 0 ? "" : text + "\r\n");
+        if (data.IsEmpty)
+        {
+            return [];
+        }
+
+        const int BytesPerLine = 57; // 76 characters
+        var lineCount = (data.Length + BytesPerLine - 1) / BytesPerLine;
+        var output = new byte[checked(Base64.GetMaxEncodedToUtf8Length(data.Length) + (lineCount * 2))];
+        var destination = output.AsSpan();
+        while (!data.IsEmpty)
+        {
+            var line = data[..Math.Min(BytesPerLine, data.Length)];
+            Base64.EncodeToUtf8(line, destination, out _, out var written);
+            destination[written] = (byte)'\r';
+            destination[written + 1] = (byte)'\n';
+            destination = destination[(written + 2)..];
+            data = data[line.Length..];
+        }
+
+        return output;
     }
 
     /// <summary>Decodes quoted-printable: soft line breaks are removed, invalid escapes are kept as they are.</summary>
     public static byte[] DecodeQuotedPrintable(ReadOnlySpan<byte> data, bool encodedWord = false)
     {
-        var output = new byte[data.Length];
-        var length = 0;
-        for (var i = 0; i < data.Length; i++)
+        if (data.IsEmpty)
         {
-            var c = data[i];
-            if (c == '=')
+            return [];
+        }
+
+        var buffer = ArrayPool<byte>.Shared.Rent(data.Length);
+        try
+        {
+            var output = buffer.AsSpan(0, data.Length);
+            var length = 0;
+            var literals = 0;
+            for (var i = 0; i < data.Length; i++)
             {
-                if (i + 2 < data.Length && IsHex(data[i + 1]) && IsHex(data[i + 2]))
+                var c = data[i];
+                if (c == '=')
                 {
-                    output[length++] = (byte)((HexValue(data[i + 1]) << 4) | HexValue(data[i + 2]));
-                    i += 2;
-                    continue;
-                }
+                    literals = 0;
+                    if (i + 2 < data.Length && IsHex(data[i + 1]) && IsHex(data[i + 2]))
+                    {
+                        output[length++] = (byte)((HexValue(data[i + 1]) << 4) | HexValue(data[i + 2]));
+                        i += 2;
+                        continue;
+                    }
 
-                // Soft line break: '=' followed by optional spaces and a line break
-                var j = i + 1;
-                while (j < data.Length && data[j] is (byte)' ' or (byte)'\t')
-                {
-                    j++;
-                }
-
-                if (j < data.Length && data[j] is (byte)'\r' or (byte)'\n')
-                {
-                    if (data[j] == '\r' && j + 1 < data.Length && data[j + 1] == '\n')
+                    // Soft line break: '=' followed by optional spaces and a line break
+                    var j = i + 1;
+                    while (j < data.Length && data[j] is (byte)' ' or (byte)'\t')
                     {
                         j++;
                     }
 
-                    i = j;
+                    if (j < data.Length && data[j] is (byte)'\r' or (byte)'\n')
+                    {
+                        if (data[j] == '\r' && j + 1 < data.Length && data[j + 1] == '\n')
+                        {
+                            j++;
+                        }
+
+                        i = j;
+                        continue;
+                    }
+
+                    if (j == data.Length)
+                    {
+                        break;
+                    }
+                }
+                else if (encodedWord && c == '_')
+                {
+                    literals = 0;
+                    output[length++] = (byte)' ';
                     continue;
                 }
 
-                if (j == data.Length)
+                output[length++] = c;
+
+                // The escapes of an accented text are a few bytes apart, and a vectorized search only pays off on the long runs
+                // of ASCII text: after a few literal bytes, copy the rest of the run at once
+                if (++literals == 16)
                 {
-                    break;
+                    literals = 0;
+                    var remaining = data[(i + 1)..];
+                    var run = encodedWord ? remaining.IndexOfAny((byte)'=', (byte)'_') : remaining.IndexOf((byte)'=');
+                    if (run < 0)
+                    {
+                        run = remaining.Length;
+                    }
+
+                    remaining[..run].CopyTo(output[length..]);
+                    length += run;
+                    i += run;
                 }
             }
-            else if (encodedWord && c == '_')
-            {
-                output[length++] = (byte)' ';
-                continue;
-            }
 
-            output[length++] = c;
+            return output[..length].ToArray();
         }
-
-        return output.AsSpan(0, length).ToArray();
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     /// <summary>Encodes quoted-printable with CRLF line breaks and lines of at most 76 characters.</summary>
     public static byte[] EncodeQuotedPrintable(ReadOnlySpan<byte> data)
     {
-        var output = new ArrayBufferWriter<byte>(Math.Max(16, data.Length + (data.Length / 3)));
-        var lineLength = 0;
-        for (var i = 0; i < data.Length; i++)
+        if (data.IsEmpty)
         {
-            var c = data[i];
-            if (c == '\r' && i + 1 < data.Length && data[i + 1] == '\n')
-            {
-                WriteBytes(output, "\r\n"u8);
-                lineLength = 0;
-                i++;
-                continue;
-            }
-
-            if (c == '\n')
-            {
-                WriteBytes(output, "\r\n"u8);
-                lineLength = 0;
-                continue;
-            }
-
-            // A space or a tab at the end of a line must be encoded
-            var isLineEnd = i + 1 == data.Length || data[i + 1] is (byte)'\r' or (byte)'\n';
-            var literal = (c is >= 33 and <= 126 && c != '=') || (c is (byte)' ' or (byte)'\t' && !isLineEnd);
-            var size = literal ? 1 : 3;
-            if (lineLength + size > 75)
-            {
-                WriteBytes(output, "=\r\n"u8);
-                lineLength = 0;
-            }
-
-            if (literal)
-            {
-                WriteBytes(output, [c]);
-            }
-            else
-            {
-                WriteBytes(output, [(byte)'=', (byte)HexDigits[c >> 4], (byte)HexDigits[c & 0xF]]);
-            }
-
-            lineLength += size;
+            return [];
         }
 
-        return output.WrittenSpan.ToArray();
+        var buffer = ArrayPool<byte>.Shared.Rent(Math.Max(16, data.Length + (data.Length / 3)));
+        try
+        {
+            var length = 0;
+            var lineLength = 0;
+            var i = 0;
+            while (i < data.Length)
+            {
+                // Copy the bytes written as they are at once, except a space or a tab at the end of a line, which must be encoded
+                var run = data[i..].IndexOfAnyExcept(QuotedPrintableLiterals);
+                var end = run < 0 ? data.Length : i + run;
+                if (end > i && data[end - 1] is (byte)' ' or (byte)'\t' && (end == data.Length || data[end] is (byte)'\r' or (byte)'\n'))
+                {
+                    end--;
+                }
+
+                while (i < end)
+                {
+                    if (lineLength >= 75)
+                    {
+                        Write(ref buffer, ref length, "=\r\n"u8);
+                        lineLength = 0;
+                    }
+
+                    var count = Math.Min(end - i, 75 - lineLength);
+                    Write(ref buffer, ref length, data.Slice(i, count));
+                    lineLength += count;
+                    i += count;
+                }
+
+                if (i == data.Length)
+                {
+                    break;
+                }
+
+                var c = data[i];
+                if (c == '\r' && i + 1 < data.Length && data[i + 1] == '\n')
+                {
+                    Write(ref buffer, ref length, "\r\n"u8);
+                    lineLength = 0;
+                    i += 2;
+                    continue;
+                }
+
+                if (c == '\n')
+                {
+                    Write(ref buffer, ref length, "\r\n"u8);
+                    lineLength = 0;
+                    i++;
+                    continue;
+                }
+
+                // Any other byte is encoded
+                if (lineLength + 3 > 75)
+                {
+                    Write(ref buffer, ref length, "=\r\n"u8);
+                    lineLength = 0;
+                }
+
+                Write(ref buffer, ref length, [(byte)'=', (byte)HexDigits[c >> 4], (byte)HexDigits[c & 0xF]]);
+                lineLength += 3;
+                i++;
+            }
+
+            return buffer.AsSpan(0, length).ToArray();
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+
+        static void Write(ref byte[] buffer, ref int length, ReadOnlySpan<byte> bytes)
+        {
+            if (buffer.Length - length < bytes.Length)
+            {
+                var newBuffer = ArrayPool<byte>.Shared.Rent(Math.Max(checked(length + bytes.Length), (int)Math.Min(Array.MaxLength, buffer.Length * 2L)));
+                buffer.AsSpan(0, length).CopyTo(newBuffer);
+                ArrayPool<byte>.Shared.Return(buffer);
+                buffer = newBuffer;
+            }
+
+            bytes.CopyTo(buffer.AsSpan(length));
+            length += bytes.Length;
+        }
     }
 
     /// <summary>Decodes the encoded words of a header value ([RFC 2047]). Whitespace between two encoded words is removed.</summary>
@@ -358,6 +541,4 @@ internal static class MimeEncoding
     private static bool IsHex(byte c) => c is (>= (byte)'0' and <= (byte)'9') or (>= (byte)'A' and <= (byte)'F') or (>= (byte)'a' and <= (byte)'f');
 
     private static int HexValue(byte c) => c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10;
-
-    private static void WriteBytes(ArrayBufferWriter<byte> writer, ReadOnlySpan<byte> bytes) => writer.Write(bytes);
 }

@@ -1,0 +1,21 @@
+<Project Sdk="Meziantou.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The scalar implementations of base64 and quoted-printable, the baseline of the benchmarks -->
+    <Compile Include="..\..\fuzz\Meziantou.Framework.Email.Fuzz\MimeEncodingReference.cs" Link="MimeEncodingReference.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Meziantou.Framework.Email/Meziantou.Framework.Email.csproj" />
+  </ItemGroup>
+
+</Project>

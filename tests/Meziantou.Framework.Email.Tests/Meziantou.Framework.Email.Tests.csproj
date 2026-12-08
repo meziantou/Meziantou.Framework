@@ -10,6 +10,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The implementations of base64 and quoted-printable that MimeEncoding must match -->
+    <Compile Include="..\..\fuzz\Meziantou.Framework.Email.Fuzz\MimeEncodingReference.cs" Link="MimeEncodingReference.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Meziantou.Framework.Email.Calendar" />
     <Using Include="Meziantou.Framework.Email.Contacts" />
     <Using Include="Meziantou.Framework.Email.Mapi" />

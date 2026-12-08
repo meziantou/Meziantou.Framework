@@ -416,6 +416,9 @@ Assert.Equal(4_999.5, values[^1].Y); // The objects are in the order of the reco
   unless the calling thread takes the batch first because no task has started it. A batch does not copy the records:
   it reads them where the calling thread read and split them, in a buffer that is not reused until the batch is
   converted, or in the data when it is already in memory (a string or a memory block).
+- The calling thread reads one batch ahead per thread. When the oldest batch is not converted yet, it keeps reading, up
+  to four batches per thread, so that a thread stopped by the garbage collector does not stop the others. The memory
+  used for a stream is bounded by these batches, not by the size of the stream.
 - The objects are returned in the order of the records, and the exceptions are the ones reading the records one by one
   throws: the records before an error are returned first by [DeserializeEnumerable](cref:Meziantou.Framework.Csv.Serialization.CsvSerializer.DeserializeEnumerable) and
   [DeserializeAsyncEnumerable](cref:Meziantou.Framework.Csv.Serialization.CsvSerializer.DeserializeAsyncEnumerable), which read a few batches ahead of the objects they return.

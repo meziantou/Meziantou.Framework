@@ -39,5 +39,8 @@ internal ref struct RunBuilder
     /// <summary>Adds a width to the last run.</summary>
     public void Extend(int width) => _runs[_count - 1] += width;
 
+    /// <summary>Gets the runs, in the buffer.</summary>
+    public readonly ReadOnlySpan<int> Runs => _runs[.._count];
+
     public readonly int[] ToArray() => _runs[.._count].ToArray();
 }

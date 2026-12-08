@@ -13,12 +13,13 @@ internal static class PatternFinder
         var modules = ratios.Sum();
         var centers = new List<PatternCenter>();
         Span<int> counts = stackalloc int[5];
+        var buffer = new int[image.RunBufferLength];
         for (var y = 0; y < image.Height; y++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             // The last 5 runs of the row, the last one dark
-            var runs = image.GetRowRuns(y);
+            var runs = image.GetRowRuns(y, buffer);
             var x = 0;
             for (var i = 0; i < runs.Length; i++)
             {

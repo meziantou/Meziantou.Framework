@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
@@ -290,64 +289,61 @@ internal sealed class BinaryImage
         return sum / count;
     }
 
-    /// <summary>Gets the runs of a row: alternating light and dark widths, starting with a light run (possibly 0 wide).</summary>
-    public int[] GetRowRuns(int y)
+    /// <summary>Gets the size of the buffers of <see cref="GetRowRuns"/> and <see cref="GetColumnRuns"/>: a run per pixel, plus the first light run.</summary>
+    public int RunBufferLength => Math.Max(Width, Height) + 1;
+
+    /// <summary>
+    /// Gets the runs of a row: alternating light and dark widths, starting with a light run (possibly 0 wide). The runs are
+    /// written to <paramref name="buffer"/>, of <see cref="RunBufferLength"/> at least: the callers read the rows one by one.
+    /// </summary>
+    public ReadOnlySpan<int> GetRowRuns(int y, Span<int> buffer)
     {
         if ((uint)y >= (uint)Height)
-            return [Width];
+        {
+            buffer[0] = Width;
+            return buffer[..1];
+        }
 
         // The end of each run is found with a vectorized search for the other value
         var row = _dark.AsSpan(y * Width, Width);
-        var buffer = ArrayPool<int>.Shared.Rent(Width + 1);
-        try
+        var runs = new RunBuilder(buffer);
+        var dark = false;
+        var position = 0;
+        while (position < row.Length)
         {
-            var runs = new RunBuilder(buffer);
-            var dark = false;
-            var position = 0;
-            while (position < row.Length)
+            var length = row[position..].IndexOf(dark ? (byte)0 : (byte)1);
+            if (length < 0)
             {
-                var length = row[position..].IndexOf(dark ? (byte)0 : (byte)1);
-                if (length < 0)
-                {
-                    length = row.Length - position;
-                }
-
-                runs.Extend(length);
-                position += length;
-                if (position < row.Length)
-                {
-                    runs.Toggle();
-                    dark = !dark;
-                }
+                length = row.Length - position;
             }
 
-            return runs.ToArray();
+            runs.Extend(length);
+            position += length;
+            if (position < row.Length)
+            {
+                runs.Toggle();
+                dark = !dark;
+            }
         }
-        finally
-        {
-            ArrayPool<int>.Shared.Return(buffer);
-        }
+
+        return runs.Runs;
     }
 
-    /// <summary>Gets the runs of a column, from the top.</summary>
-    public int[] GetColumnRuns(int x) => (uint)x < (uint)Width ? GetRuns(x, Height, Width) : [Height];
-
-    private int[] GetRuns(int first, int length, int stride)
+    /// <summary>Gets the runs of a column, from the top, in <paramref name="buffer"/> (see <see cref="GetRowRuns"/>).</summary>
+    public ReadOnlySpan<int> GetColumnRuns(int x, Span<int> buffer)
     {
-        var buffer = ArrayPool<int>.Shared.Rent(length + 1);
-        try
+        if ((uint)x >= (uint)Width)
         {
-            var runs = new RunBuilder(buffer);
-            for (var i = 0; i < length; i++)
-            {
-                runs.Add(_dark[first + (i * stride)] is not 0, 1);
-            }
+            buffer[0] = Height;
+            return buffer[..1];
+        }
 
-            return runs.ToArray();
-        }
-        finally
+        var runs = new RunBuilder(buffer);
+        for (var i = 0; i < Height; i++)
         {
-            ArrayPool<int>.Shared.Return(buffer);
+            runs.Add(_dark[x + (i * Width)] is not 0, 1);
         }
+
+        return runs.Runs;
     }
 }

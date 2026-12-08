@@ -561,10 +561,12 @@ internal static class Barcode2DLocator
     private static List<(PointD Center, double ModuleSize, bool IsFullRange)> FindBullseyes(BinaryImage image, CancellationToken cancellationToken)
     {
         var found = new List<(PointD Center, double ModuleSize, bool IsFullRange, int Count)>();
+        var rowBuffer = new int[image.RunBufferLength];
+        var columnBuffer = new int[image.RunBufferLength];
         for (var y = 0; y < image.Height; y++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var runs = image.GetRowRuns(y);
+            var runs = image.GetRowRuns(y, rowBuffer);
 
             // A dark center run with 3 runs of the same width on each side, then the outer dark ring, which can merge with the
             // dark modules of the mode message around it. The position of the center run is the sum of the runs before it.
@@ -582,7 +584,7 @@ internal static class Barcode2DLocator
                 var isFullRange = IsBullseye(runs, c, 5);
                 var centerX = position + (runs[c] / 2.0);
                 var moduleSize = SumRuns(runs, c - 3, 7) / 7.0;
-                var column = image.GetColumnRuns((int)centerX);
+                var column = image.GetColumnRuns((int)centerX, columnBuffer);
                 var row = FindRun(column, y);
                 if (!ScanLineIsDark(row) || !IsBullseye(column, row, 3))
                     continue;
@@ -627,7 +629,7 @@ internal static class Barcode2DLocator
     }
 
     // The sum of `count` runs from `start` (from the first run when it is negative), up to the end of the runs
-    private static int SumRuns(int[] runs, int start, int count)
+    private static int SumRuns(ReadOnlySpan<int> runs, int start, int count)
     {
         var sum = 0;
         var first = Math.Max(0, start);
@@ -640,7 +642,7 @@ internal static class Barcode2DLocator
     }
 
     // The center run and the rings around it: `rings` runs on each side of the same width, then a dark run at least as wide
-    private static bool IsBullseye(int[] runs, int center, int rings)
+    private static bool IsBullseye(ReadOnlySpan<int> runs, int center, int rings)
     {
         if (center - rings - 1 < 1 || center + rings + 1 >= runs.Length || !AreEqualRuns(runs, center - rings, (2 * rings) + 1))
             return false;
@@ -649,7 +651,7 @@ internal static class Barcode2DLocator
         return runs[center - rings - 1] >= mean * 0.6 && runs[center + rings + 1] >= mean * 0.6;
     }
 
-    private static int FindRun(int[] runs, int position)
+    private static int FindRun(ReadOnlySpan<int> runs, int position)
     {
         var total = 0;
         for (var i = 0; i < runs.Length; i++)
@@ -662,7 +664,7 @@ internal static class Barcode2DLocator
         return -1;
     }
 
-    private static bool AreEqualRuns(int[] runs, int start, int count)
+    private static bool AreEqualRuns(ReadOnlySpan<int> runs, int start, int count)
     {
         if (start < 1 || start + count > runs.Length)
             return false;
@@ -742,6 +744,7 @@ internal static class Barcode2DLocator
     private static void LocatePdf417(BinaryImage image, List<Barcode2DImageResult> results, int maximumResults, CancellationToken cancellationToken)
     {
         // The rows of the symbol are rows of the image, or its columns for a turned symbol
+        var buffer = new int[image.RunBufferLength];
         foreach (var vertical in (ReadOnlySpan<bool>)[false, true])
         {
             var lines = vertical ? image.Width : image.Height;
@@ -749,7 +752,7 @@ internal static class Barcode2DLocator
             for (var line = 0; line < lines; line++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var runs = vertical ? image.GetColumnRuns(line) : image.GetRowRuns(line);
+                var runs = vertical ? image.GetColumnRuns(line, buffer) : image.GetRowRuns(line, buffer);
                 FindPdf417Rows(image, runs, line, vertical, rows);
             }
 
@@ -818,7 +821,7 @@ internal static class Barcode2DLocator
     }
 
     // The rows of a line: a start pattern, then a stop pattern, in either direction, sampled as modules
-    private static void FindPdf417Rows(BinaryImage image, int[] runs, int line, bool vertical, List<(int Line, double Start, double End, int Columns, bool[] Modules)> rows)
+    private static void FindPdf417Rows(BinaryImage image, ReadOnlySpan<int> runs, int line, bool vertical, List<(int Line, double Start, double End, int Columns, bool[] Modules)> rows)
     {
         var buffer = ArrayPool<double>.Shared.Rent(runs.Length + 1);
         try
@@ -838,7 +841,7 @@ internal static class Barcode2DLocator
         }
     }
 
-    private static void FindPdf417Rows(BinaryImage image, int[] runs, ReadOnlySpan<double> positions, int line, bool vertical, List<(int Line, double Start, double End, int Columns, bool[] Modules)> rows)
+    private static void FindPdf417Rows(BinaryImage image, ReadOnlySpan<int> runs, ReadOnlySpan<double> positions, int line, bool vertical, List<(int Line, double Start, double End, int Columns, bool[] Modules)> rows)
     {
         for (var i = 1; i + 8 <= runs.Length; i += 2)
         {
@@ -886,7 +889,7 @@ internal static class Barcode2DLocator
         }
     }
 
-    private static bool MatchesPattern(int[] runs, int start, int[] pattern, out double moduleSize)
+    private static bool MatchesPattern(ReadOnlySpan<int> runs, int start, int[] pattern, out double moduleSize)
     {
         var total = 0;
         var modules = 0;

@@ -94,6 +94,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     private bool _rowIsPlain;
     private bool _rowIsAscii; // See RowEntry.IsAscii
     private int _rowSimpleQuotedColumns; // The quoted values of the columns before this index have no escaped quote: see RowEntry.FirstComplexQuoteColumn
+    private int _rowSimpleTrimmedQuotedColumns; // The same, when the values are trimmed: the quoted values only open and close once their outer spaces are removed
     private long _lineNumber;
     private long _recordIndex = -1;
     private int _expectedColumnCount = -1;
@@ -120,11 +121,23 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     private int _rowVersion;
     private UnescapedValue[] _unescapedValues = [];
 
-    // Batch mode (see CreateBatch): the records copied from another parser, whose data is in _buffer and whose columns are in _columnEnds
-    private BatchRow[] _batchRows = [];
+    // The buffer, and the arrays of the scanned records, are lent to batches, which read their records from them (see AppendRows): they are not reused
+    // anymore, and go back to the pool once no batch reads them
+    private BufferLease? _bufferLease;
+    private RecordsLease? _recordsLease;
+
+    // Batch mode (see CreateBatch): runs of records of another parser, read from the arrays of that parser
+    private readonly bool _isBatch;
+    private readonly bool _sharesData; // The records of the batch are in the data of the parser that created it
+    private BatchRun[] _runs = [];
+    private int _runCount;
     private int _batchRowCount;
     private int _batchLength;
-    private readonly bool _sharesData; // The records of the batch are in the data of the parser that created it
+    private int _run; // The run of the current record, and the index in the batch of the first record of that run
+    private int _runStart;
+    private readonly List<Lease> _leases = []; // The buffers and the arrays the records of the batch are in
+    private BufferLease? _lastBufferLease;
+    private RecordsLease? _lastRecordsLease;
 
     public CsvParser(CsvReaderOptions options, CsvSource<T>? source, ReadOnlyMemory<T> data)
     {
@@ -152,7 +165,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         _maxRowLength = options.MaxRowLength;
         _vectorSize = CsvSimd.Resolve(options.VectorSize);
         _columnNameComparer = options.ColumnNameComparer;
-        _stringPool = options.PoolStrings ? new CsvStringPool() : null;
+        _stringPool = options.PoolStrings ? new CsvStringPool(options.MaxPooledStringLength) : null;
         FormatProvider = options.FormatProvider ?? CultureInfo.InvariantCulture;
         IsInvariantFormat = InvariantNumbers.IsInvariant(FormatProvider);
 
@@ -192,8 +205,10 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     // A batch of records with the options of another parser: see CreateBatch
     private CsvParser(CsvParser<T> owner)
     {
+        // The records and their columns are read from the arrays of the owner (see MoveToRow)
+        _isBatch = true;
         _rows = [];
-        _columnEnds = ArrayPool<int>.Shared.Rent(256);
+        _columnEnds = [];
         if (owner._source is null)
         {
             // The data is in memory and does not change: the records are read from it, without copying them
@@ -204,12 +219,6 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
             _string = owner._string;
             _stringOffset = owner._stringOffset;
             _dataEnd = owner._dataEnd;
-        }
-        else
-        {
-            _buffer = ArrayPool<T>.Shared.Rent(4096);
-            _data = _buffer;
-            _array = _buffer;
         }
 
         _endOfData = true;
@@ -229,7 +238,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         _maxRowLength = owner._maxRowLength;
         _vectorSize = owner._vectorSize;
         _columnNameComparer = owner._columnNameComparer;
-        _stringPool = owner._stringPool is null ? null : new CsvStringPool(); // A pool is not thread-safe
+        _stringPool = owner._stringPool?.CreateShared(); // Each batch is read by one thread at a time: the batches share the strings of the parser
         FormatProvider = owner.FormatProvider;
         IsInvariantFormat = owner.IsInvariantFormat;
         _header = owner._header;
@@ -254,16 +263,33 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     }
 
     // The state at the end of a block for ScanRecords: its last element is a closing quote, is a separator or a line terminator outside the quoted
-    // values, or is in a quoted value
+    // values (or a space after one, when the values are trimmed), is in a quoted value, or is a space after a closing quote (when the values are trimmed)
     private const ulong CarryClosingQuote = 1;
     private const ulong CarryValueStart = 2;
     private const ulong CarryQuoted = 4;
+    private const ulong CarryTrailingSpaces = 8;
 
     private enum ParseStatus
     {
         Record,
         NeedMoreData,
         EndOfData,
+    }
+
+    // The type arguments of ScanRecords: the JIT compiles a method for each value, without the code of the trimmed quoted values in the other one
+    private interface IScanMode
+    {
+        static abstract bool TrimQuotes { get; }
+    }
+
+    private readonly struct DefaultScanMode : IScanMode
+    {
+        public static bool TrimQuotes => false;
+    }
+
+    private readonly struct TrimQuotesScanMode : IScanMode
+    {
+        public static bool TrimQuotes => true;
     }
 
     private static ReadOnlySpan<char> SeparatorCandidates => [',', ';', '\t', '|'];
@@ -311,6 +337,9 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
 
     // The current record is UTF-8 data whose bytes are all ASCII: see RowEntry.IsAscii
     public bool RowIsAscii => _rowIsAscii;
+
+    // The strings of the values come from a pool: see CsvReaderOptions.PoolStrings
+    public bool PoolsStrings => _stringPool is not null;
 
     // -1, then the end of each column of the current record, relative to the start of the record: column i is between ends[i] + 1 and ends[i + 1]
     public ReadOnlySpan<int> RowColumnEnds => new(_columnEnds, _rowColumnStart, _columnCount + 1);
@@ -423,7 +452,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
             for (var i = 0; i < names.Length; i++)
             {
                 GetField(i, out var value, out _, out _);
-                names[i] = GetString(value);
+                names[i] = GetString(value, columnIndex: -1);
             }
 
             _header = new CsvHeader(names, _columnNameComparer);
@@ -463,7 +492,11 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         // Every record of the batch is read: the columns of the record being scanned move to the start of the array
         _batchIndex = 0;
         _batchCount = 0;
-        if (_scanState is ScanState.Scanning && _scanColumnStart > 0)
+        if (_recordsLease is not null)
+        {
+            ScanIntoNewArrays();
+        }
+        else if (_scanState is ScanState.Scanning && _scanColumnStart > 0)
         {
             var count = _columnTotal - _scanColumnStart;
             Array.Copy(_columnEnds, _scanColumnStart, _columnEnds, 0, count);
@@ -520,16 +553,18 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         _rowIsPlain = !row.HasQuote && !_trimOuter;
         _rowIsAscii = row.IsAscii;
         _rowSimpleQuotedColumns = row.HasQuote && !_trimOuter && !_trimInside ? row.FirstComplexQuoteColumn : 0;
+        _rowSimpleTrimmedQuotedColumns = row.HasQuote && _trimOuter ? row.FirstComplexQuoteColumn : 0;
         _rowVersion++;
         _scratchUsed = 0;
     }
 
     /// <summary>Creates an empty batch of records with the options and the header of this parser, to read its records on another thread.</summary>
     /// <remarks>
-    /// The records are added by <see cref="AppendRow"/>, once accepted by this parser: the batch is not scanned again. The records are copied, unless the
-    /// data is in memory: the batch then reads them from the data, which does not change, and copies only where their columns end. <see cref="MoveToRow"/> makes a
-    /// record of the batch the current record, with the position, the line number and the index it had in this parser, so that the values and the
-    /// exceptions are the same as when reading the record from this parser.
+    /// The records are added by <see cref="AppendRows"/>, once accepted by this parser: the batch is not scanned again, and the records are not copied.
+    /// The batch reads them from the arrays where this parser scanned them, and from the data in memory, which does not change, or from the buffer of
+    /// this parser. The arrays and the buffer are then lent to the batch: this parser scans the next records into new arrays, and reads more data into a
+    /// new buffer. <see cref="MoveToRow"/> makes a record of the batch the current record, with the position, the line number and the index it had in
+    /// this parser, so that the values and the exceptions are the same as when reading the record from this parser.
     /// </remarks>
     public CsvParser<T> CreateBatch() => new(this);
 
@@ -538,83 +573,194 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     // The number of elements of the records of the batch
     public int BatchLength => _batchLength;
 
-    /// <summary>Adds the current record of the parser that created the batch at the end of the batch.</summary>
-    public void AppendRow(CsvParser<T> source)
+    /// <summary>Adds the current record of the parser that created the batch, and the next records it has scanned, at the end of the batch.</summary>
+    /// <remarks>
+    /// The next records are added when <see cref="Read"/> would return them without checking them: the header row is read and the number of columns is
+    /// not validated. They are then read from the parser, as if <see cref="Read"/> returned each of them.
+    /// </remarks>
+    /// <returns>The number of records added, from 1 to <paramref name="maxRows"/>.</returns>
+    public int AppendRows(CsvParser<T> source, int maxRows)
     {
-        var columnEnds = source.RowColumnEnds;
-        var columnStart = _columnTotal;
-        if (_columnEnds.Length - columnStart < columnEnds.Length)
+        // The current record is the last one PopRow returned
+        var start = source._batchIndex - 1;
+        Debug.Assert(start >= 0);
+        var count = 1;
+        if (!source._validateColumnCount && (source._header is not null || !source._hasHeaderRow))
         {
-            Grow(_columnEnds, columnStart + columnEnds.Length);
+            count = Math.Max(1, Math.Min(source._batchCount - start, maxRows));
         }
 
-        if (_batchRowCount == _batchRows.Length)
+        var rows = source._rows;
+        var recordIndex = source._recordIndex;
+        var bufferOffset = source._bufferOffset;
+        var array = BorrowBuffer(source);
+        var columnEnds = BorrowRecords(source);
+        if (_runCount > 0)
         {
-            Array.Resize(ref _batchRows, Math.Max(_batchRows.Length * 2, 64));
+            // The records read one by one form one run, when the parser accepts each of them
+            ref var last = ref _runs[_runCount - 1];
+            if (last.Rows == rows && last.Start + last.Count == start && last.FirstRecordIndex + last.Count == recordIndex && last.Array == array && last.BufferOffset == bufferOffset)
+            {
+                last = last with { Count = last.Count + count };
+                return Added(source, rows, start, count);
+            }
         }
 
-        columnEnds.CopyTo(_columnEnds.AsSpan(columnStart));
-        _columnTotal = columnStart + columnEnds.Length;
-        var rowLength = source._rowLength;
-        _batchLength += rowLength;
-        int dataStart;
-        if (_sharesData)
+        if (_runCount == _runs.Length)
         {
-            dataStart = source._rowStart;
-        }
-        else
-        {
-            dataStart = _dataEnd;
-            CopyRow(source.RowSpan, dataStart);
-            _dataEnd = dataStart + rowLength;
+            var runs = ArrayPool<BatchRun>.Shared.Rent(Math.Max(16, _runs.Length * 2));
+            _runs.AsSpan(0, _runCount).CopyTo(runs);
+            ReturnRuns();
+            _runs = runs;
         }
 
-        _batchRows[_batchRowCount++] = new BatchRow(dataStart, rowLength, columnStart, source._columnCount, source._lineNumber, source._recordIndex, source.Position, source._rowIsPlain, source._rowIsAscii, source._rowSimpleQuotedColumns);
+        _runs[_runCount++] = new BatchRun(rows, columnEnds, array, start, count, recordIndex, bufferOffset);
+        return Added(source, rows, start, count);
     }
 
-    private void CopyRow(ReadOnlySpan<T> row, int dataStart)
+    private int Added(CsvParser<T> source, RowEntry[] rows, int start, int count)
     {
-        if (_buffer!.Length - dataStart < row.Length)
+        ref readonly var first = ref rows[start];
+        ref readonly var last = ref rows[start + count - 1];
+        _batchLength += last.Start + last.Length - first.Start;
+        _batchRowCount += count;
+        source._batchIndex = start + count;
+        source._recordIndex += count - 1;
+        return count;
+    }
+
+    // The records of a batch come one after the other: a buffer is added to the list of the batch once
+    private T[]? BorrowBuffer(CsvParser<T> source)
+    {
+        if (_sharesData)
+            return null;
+
+        var lease = source._bufferLease ??= new BufferLease(source._buffer!);
+        if (lease != _lastBufferLease)
         {
-            var newBuffer = ArrayPool<T>.Shared.Rent(Math.Max(_buffer.Length * 2, dataStart + row.Length));
-            _buffer.AsSpan(0, dataStart).CopyTo(newBuffer);
-            ArrayPool<T>.Shared.Return(_buffer);
-            _buffer = newBuffer;
-            _data = newBuffer;
-            _array = newBuffer;
+            lease.AddReference();
+            _leases.Add(lease);
+            _lastBufferLease = lease;
         }
 
-        row.CopyTo(_buffer.AsSpan(dataStart));
+        return lease.Array;
+    }
+
+    private int[] BorrowRecords(CsvParser<T> source)
+    {
+        var lease = source._recordsLease ??= new RecordsLease(source._rows, source._columnEnds);
+        if (lease != _lastRecordsLease)
+        {
+            lease.AddReference();
+            _leases.Add(lease);
+            _lastRecordsLease = lease;
+        }
+
+        return lease.ColumnEnds;
     }
 
     /// <summary>Makes a record of the batch the current record.</summary>
+    /// <remarks>The records are read in order: the run of the record is found from the run of the previous one.</remarks>
     public void MoveToRow(int index)
     {
-        ref readonly var row = ref _batchRows[index];
+        if (index < _runStart)
+        {
+            _run = 0;
+            _runStart = 0;
+        }
+
+        while (index - _runStart >= _runs[_run].Count)
+        {
+            _runStart += _runs[_run].Count;
+            _run++;
+        }
+
+        ref readonly var run = ref _runs[_run];
+        var offset = index - _runStart;
+        if (!_sharesData && run.Array != _array)
+        {
+            _array = run.Array;
+            _data = run.Array;
+        }
+
+        // The same values as PopRow, with the index and the position the record had in the parser
+        _columnEnds = run.ColumnEnds;
+        _recordIndex = run.FirstRecordIndex + offset;
+        _bufferOffset = run.BufferOffset;
+        ref readonly var row = ref run.Rows[run.Start + offset];
         _rowStart = row.Start;
         _rowLength = row.Length;
         _rowColumnStart = row.ColumnStart;
         _columnCount = row.ColumnCount;
         _lineNumber = row.LineNumber;
-        _recordIndex = row.RecordIndex;
-        _bufferOffset = row.Position - row.Start;
-        _rowIsPlain = row.IsPlain;
+        _rowIsPlain = !row.HasQuote && !_trimOuter;
         _rowIsAscii = row.IsAscii;
-        _rowSimpleQuotedColumns = row.SimpleQuotedColumns;
+        _rowSimpleQuotedColumns = row.HasQuote && !_trimOuter && !_trimInside ? row.FirstComplexQuoteColumn : 0;
+        _rowSimpleTrimmedQuotedColumns = row.HasQuote && _trimOuter ? row.FirstComplexQuoteColumn : 0;
         _rowVersion++;
         _scratchUsed = 0;
     }
 
-    /// <summary>Removes the records of the batch, keeping its buffers.</summary>
+    /// <summary>Removes the records of the batch, and gives back the buffers and the arrays they were in.</summary>
     public void ClearBatch()
     {
+        _runs.AsSpan(0, _runCount).Clear();
+        _runCount = 0;
+        _run = 0;
+        _runStart = 0;
         _batchRowCount = 0;
         _batchLength = 0;
-        _columnTotal = 0;
+        ReleaseLeases();
+    }
+
+    private void ReleaseLeases()
+    {
+        foreach (var lease in _leases)
+        {
+            lease.Release();
+        }
+
+        _leases.Clear();
+        _lastBufferLease = null;
+        _lastRecordsLease = null;
+        _columnEnds = [];
         if (!_sharesData)
         {
-            _dataEnd = 0;
+            _array = null;
+            _data = default;
         }
+    }
+
+    private void ReturnRuns()
+    {
+        if (_runs.Length > 0)
+        {
+            ArrayPool<BatchRun>.Shared.Return(_runs, clearArray: true);
+            _runs = [];
+        }
+    }
+
+    // Batches read the records of the arrays: the next records are scanned into new arrays, with the columns of the record being scanned
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ScanIntoNewArrays()
+    {
+        var lease = _recordsLease!;
+        _recordsLease = null;
+        var columnEnds = ArrayPool<int>.Shared.Rent(_columnEnds.Length);
+        if (_scanState is ScanState.Scanning)
+        {
+            var count = _columnTotal - _scanColumnStart;
+            Array.Copy(_columnEnds, _scanColumnStart, columnEnds, 0, count);
+            _columnTotal = count;
+        }
+        else
+        {
+            _columnTotal = 0;
+        }
+
+        _columnEnds = columnEnds;
+        _rows = ArrayPool<RowEntry>.Shared.Rent(MaxBatchRows);
+        lease.Release();
     }
 
     private bool TrySkipByteOrderMark(ReadOnlySpan<T> data)
@@ -779,7 +925,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
 
     /// <summary>Scans the records of the buffer, from the saved scan state, until the batch is full or more data is needed.</summary>
     /// <remarks>
-    /// The records go through <see cref="ScanRecords"/>, a loop that only reads regular records, as long as it can. The others go through
+    /// The records go through <see cref="ScanRecords{TMode}"/>, a loop that only reads regular records, as long as it can. The others go through
     /// <see cref="ScanAny"/>, which reads any data, from their start. They are separate methods: the JIT keeps the state of each loop in registers.
     /// </remarks>
     private void ScanBatch(ReadOnlySpan<T> data)
@@ -799,7 +945,15 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                     ScanPlainRecords(data);
                 }
 
-                ScanRecords(data);
+                // Without a quote character, the trimmed values are only read differently, not scanned differently
+                if (_trimOuter && _hasQuote)
+                {
+                    ScanRecords<TrimQuotesScanMode>(data);
+                }
+                else
+                {
+                    ScanRecords<DefaultScanMode>(data);
+                }
             }
 
             if (!ScanAny(data, returnAfterRecord: true))
@@ -812,11 +966,11 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     /// <para>
     /// The separators of a block are stored at once, from the comparison of the block. In the block of a line terminator, the
     /// separators before it are stored, and the next record is read from its start, in a new block: no state goes from a record to the next one, and
-    /// the few locals of the loop stay in registers, unlike the ones of <see cref="ScanRecords"/>, which resolves the quotes of the blocks.
+    /// the few locals of the loop stay in registers, unlike the ones of <see cref="ScanRecords{TMode}"/>, which resolves the quotes of the blocks.
     /// </para>
     /// <para>
     /// It stops at the start of a record: when the batch is full, at a comment, at a quote, near the end of the data, or when the record is too long.
-    /// <see cref="ScanRecords"/> then continues from there.
+    /// <see cref="ScanRecords{TMode}"/> then continues from there.
     /// </para>
     /// </remarks>
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -952,11 +1106,13 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     /// </para>
     /// <para>
     /// It stops at the start of a record: when the batch is full, at a comment, or when a block of the record is not regular, does not fit in the
-    /// data, or makes the record too long. Then, <see cref="ScanAny"/> scans the record from its start, and reports its errors. The values are not
-    /// resolved when they are trimmed: spaces can be around their quotes.
+    /// data, or makes the record too long. Then, <see cref="ScanAny"/> scans the record from its start, and reports its errors. When the values are
+    /// trimmed (<see cref="CsvTrimOptions.Outer"/>), spaces can also be before an opening quote, and between a closing quote and the next separator or
+    /// line terminator.
     /// </para>
     /// </remarks>
-    private void ScanRecords(ReadOnlySpan<T> data)
+    private void ScanRecords<TMode>(ReadOnlySpan<T> data)
+        where TMode : struct, IScanMode
     {
         var end = data.Length;
         ref var dataRef = ref unsafe(MemoryMarshal.GetReference(data));
@@ -990,6 +1146,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         ulong pendingSpecials = 0;
         var pendingBase = -1;
         var storePositions = CsvSimd.IsStorePositionsSupported && _vectorSize == 64;
+        var trimQuotes = TMode.TrimQuotes;
         while (true)
         {
             if (events == 0)
@@ -1045,7 +1202,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                 }
 
                 var lastBit = vectorSize - 1;
-                if (((quotes & _quoteFilter) | (carry & CarryQuoted)) == 0)
+                if (((quotes & _quoteFilter) | (carry & CarryQuoted)) == 0 && !trimQuotes)
                 {
                     // A closing quote at the end of the previous block is followed by a separator or a line terminator
                     if ((carry & CarryClosingQuote & ~specials) != 0)
@@ -1058,25 +1215,51 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                 }
                 else
                 {
-                    if (_trimOuter)
-                        goto Restart;
-
                     var quoted = CsvSimd.PrefixXor(quotes) ^ (0UL - ((carry >> 2) & 1));
                     var opening = quotes & quoted;
                     var closing = quotes & ~quoted;
                     var delimiters = specials & ~quotes & ~quoted;
                     var afterClosing = (closing << 1) | (carry & CarryClosingQuote);
                     var escaped = opening & afterClosing;
-                    var unexpected = (specials & ~blockSeparators & ~quotes & quoted) // A line terminator in a quoted value
-                        | (afterClosing & ~specials & (ulong.MaxValue >> (64 - vectorSize))) // A closing quote followed by another character
-                        | (opening & ~escaped & ~((delimiters << 1) | ((carry >> 1) & 1))); // A quote that is not at the start of a value
-                    if (unexpected != 0)
-                        goto Restart;
+                    var valueStarts = (delimiters << 1) | ((carry >> 1) & 1);
+                    var blockMask = ulong.MaxValue >> (64 - vectorSize);
+                    if (!trimQuotes)
+                    {
+                        var unexpected = (specials & ~blockSeparators & ~quotes & quoted) // A line terminator in a quoted value
+                            | (afterClosing & ~specials & blockMask) // A closing quote followed by another character
+                            | (opening & ~escaped & ~valueStarts); // A quote that is not at the start of a value
+                        if (unexpected != 0)
+                            goto Restart;
 
-                    events = delimiters | escaped;
+                        events = delimiters | escaped;
+                        carry = ((closing >> lastBit) & 1) | (((delimiters >> lastBit) & 1) << 1) | (((quoted >> lastBit) & 1) << 2);
+                    }
+                    else
+                    {
+                        // The spaces before an opening quote and after a closing quote are around the quoted value (see CsvTrimOptions.Outer). Adding the
+                        // start of a run of spaces to the mask of the spaces carries the bit to the first other element, and clears the bits of the run.
+                        // The leading runs start at the start of the values, the trailing runs after the closing quotes. A run can continue in the next block.
+                        var spaces = CsvSimd.GetSpaces(ref unsafe(Unsafe.Add(ref dataRef, blockStart)), vectorSize) & ~quoted;
+                        var leadingSum = valueStarts + spaces;
+                        var leading = spaces & ~leadingSum;
+                        var trailingSum = (afterClosing & spaces) + ((carry & CarryTrailingSpaces) >> 3) + spaces;
+                        var trailing = spaces & ~trailingSum;
+                        var unexpected = (specials & ~blockSeparators & ~quotes & quoted) // A line terminator in a quoted value
+                            | (afterClosing & ~specials & ~spaces & blockMask) // A closing quote followed by another character than a space
+                            | (trailingSum & ~spaces & ~delimiters & blockMask) // Spaces after a closing quote followed by another character than a separator or a line terminator
+                            | (opening & ~escaped & ~(leadingSum & ~spaces)); // A quote that is not at the start of a value, after its spaces
+                        if (unexpected != 0)
+                            goto Restart;
+
+                        // ScanAny reports the column of a space after a closing quote as not only quoted (see SetComplexQuote), but the quoted values of
+                        // the records are not read from the scan when they are trimmed (see PopRow): the spaces are not events, which would interleave with
+                        // the separators
+                        events = delimiters | escaped;
+                        carry = ((closing >> lastBit) & 1) | ((((delimiters | leading) >> lastBit) & 1) << 1) | (((quoted >> lastBit) & 1) << 2) | (((trailing >> lastBit) & 1) << 3);
+                    }
+
                     separators = blockSeparators & ~quoted;
                     _scanOpeningQuotes = opening;
-                    carry = ((closing >> lastBit) & 1) | (((delimiters >> lastBit) & 1) << 1) | (((quoted >> lastBit) & 1) << 2);
                 }
 
                 continue;
@@ -1194,7 +1377,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
 
     /// <summary>Scans any record, from the saved scan state, until the batch is full or more data is needed.</summary>
     /// <param name="data">The data.</param>
-    /// <param name="returnAfterRecord">Whether to stop at the start of a record after a record, for <see cref="ScanRecords"/>.</param>
+    /// <param name="returnAfterRecord">Whether to stop at the start of a record after a record, for <see cref="ScanRecords{TMode}"/>.</param>
     /// <returns><see langword="true"/> when it stopped at the start of a record because of <paramref name="returnAfterRecord"/>.</returns>
     /// <remarks>
     /// The outer loop starts the records and skips the comment lines; the inner loop goes through the special characters of a record. Only the state
@@ -1704,6 +1887,25 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         if (IsPendingRecordTooLong(pending))
             throw CreateScanException($"The record is longer than the maximum row length ({_maxRowLength.ToString(CultureInfo.InvariantCulture)}).", shift, _nextLineNumber, columnIndex: null);
 
+        if (_bufferLease is { } lease)
+        {
+            // Batches read records from the buffer: the data that is not read yet moves to a new buffer, and the last batch returns the old one
+            var size = pending == buffer.Length ? Math.Max((int)Math.Min((long)buffer.Length * 2, Array.MaxLength), buffer.Length + 1) : buffer.Length;
+            var newBuffer = ArrayPool<T>.Shared.Rent(size);
+            buffer.AsSpan(shift, pending).CopyTo(newBuffer);
+            _bufferLease = null;
+            lease.Release();
+            _buffer = newBuffer;
+            _data = newBuffer;
+            _array = newBuffer;
+            _bufferOffset += shift;
+            _dataEnd = pending;
+            _scanRowStart = 0;
+            _scanPosition -= shift;
+            _rowStart -= shift;
+            return true;
+        }
+
         if (shift > 0)
         {
             buffer.AsSpan(shift, pending).CopyTo(buffer);
@@ -1819,16 +2021,28 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         var span = raw;
         if (_trimOuter)
         {
-            span = span.Trim(Space);
+            span = TrimSpaces(span);
         }
 
         if (_hasQuote && !span.IsEmpty && span[0] == _quote)
         {
             isQuoted = true;
-            value = Unescape(index, span);
+            if (index < _rowSimpleTrimmedQuotedColumns)
+            {
+                // The scan found that the quotes only open and close the value, around its outer spaces
+                value = span[1..^1];
+            }
+            else
+            {
+                // Most quoted values only open and close: the value is between the quotes, without a call to Unescape
+                var content = span[1..];
+                var quoteIndex = content.IndexOf(_quote);
+                value = quoteIndex >= 0 && quoteIndex == content.Length - 1 ? content[..quoteIndex] : Unescape(index, content, quoteIndex);
+            }
+
             if (_trimInside)
             {
-                value = value.Trim(Space);
+                value = TrimSpaces(value);
             }
         }
         else
@@ -1838,16 +2052,29 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         }
     }
 
-    private ReadOnlySpan<T> Unescape(int index, ReadOnlySpan<T> value)
+    private static ReadOnlySpan<T> TrimSpaces(ReadOnlySpan<T> value)
+    {
+        var start = 0;
+        while (start < value.Length && value[start] == Space)
+        {
+            start++;
+        }
+
+        var end = value.Length;
+        while (end > start && value[end - 1] == Space)
+        {
+            end--;
+        }
+
+        return value[start..end];
+    }
+
+    // The content is the value after its opening quote, and the quote index is the index of the first quote in the content
+    private ReadOnlySpan<T> Unescape(int index, ReadOnlySpan<T> content, int quoteIndex)
     {
         var quote = _quote;
-        var content = value[1..];
-        var quoteIndex = content.IndexOf(quote);
         if (quoteIndex < 0)
             return content; // Not closed
-
-        if (quoteIndex == content.Length - 1)
-            return content[..quoteIndex];
 
         if ((uint)index < (uint)_unescapedValues.Length && _unescapedValues[index].Version == _rowVersion)
         {
@@ -1919,10 +2146,14 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     // The values of the records known to be ASCII (see RowEntry.IsAscii) are not validated. The string pool is in another method: its stack buffer
     // prevents the inlining of this one in the callers.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public string GetString(ReadOnlySpan<T> value)
+    public string GetString(ReadOnlySpan<T> value) => GetString(value, columnIndex: -1);
+
+    // The column index lets the pool compare the value with the last string of its column first (see CsvStringPool). -1 when unknown.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public string GetString(ReadOnlySpan<T> value, int columnIndex)
     {
         if (_stringPool is not null)
-            return GetPooledString(_stringPool, value);
+            return GetPooledString(_stringPool, value, columnIndex);
 
         if (typeof(T) == typeof(char))
             return new string(unsafe(MemoryMarshal.Cast<T, char>(value)));
@@ -1931,17 +2162,18 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         return _rowIsAscii ? Utf8Transcoder.GetAsciiString(bytes) : Utf8Transcoder.GetString(bytes);
     }
 
-    private string GetPooledString(CsvStringPool stringPool, ReadOnlySpan<T> value)
+    private string GetPooledString(CsvStringPool stringPool, ReadOnlySpan<T> value, int columnIndex)
     {
         if (typeof(T) == typeof(char))
-            return stringPool.GetOrAdd(unsafe(MemoryMarshal.Cast<T, char>(value)));
+            return stringPool.GetOrAdd(unsafe(MemoryMarshal.Cast<T, char>(value)), columnIndex);
 
+        // A UTF-8 value has at least as many bytes as characters
         var bytes = unsafe(MemoryMarshal.Cast<T, byte>(value));
-        if (bytes.Length <= CsvStringPool.MaxLength)
+        if (bytes.Length <= stringPool.MaxLength)
         {
-            Span<char> buffer = unsafe(stackalloc char[CsvStringPool.MaxLength]);
+            Span<char> buffer = unsafe(stackalloc char[CsvStringPool.MaxMaxLength]);
             Utf8.ToUtf16(bytes, buffer, out _, out var charsWritten, replaceInvalidSequences: true);
-            return stringPool.GetOrAdd(buffer[..charsWritten]);
+            return stringPool.GetOrAdd(buffer[..charsWritten], columnIndex);
         }
 
         return _rowIsAscii ? Utf8Transcoder.GetAsciiString(bytes) : Utf8Transcoder.GetString(bytes);
@@ -2060,23 +2292,42 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     {
         if (_buffer is not null)
         {
-            ArrayPool<T>.Shared.Return(_buffer);
+            if (_bufferLease is { } lease)
+            {
+                // The batches that read the buffer return it
+                _bufferLease = null;
+                lease.Release();
+            }
+            else
+            {
+                ArrayPool<T>.Shared.Return(_buffer);
+            }
+
             _buffer = null;
             _array = null;
             _data = default;
         }
 
-        ArrayPool<int>.Shared.Return(_columnEnds);
-        _columnEnds = [];
-
-        // A batch has no array of scanned records
-        if (_rows.Length > 0)
+        if (_isBatch)
         {
+            // The arrays of the records are those of the parser that created the batch
+            ClearBatch();
+            ReturnRuns();
+        }
+        else if (_recordsLease is { } recordsLease)
+        {
+            // The batches that read the arrays return them
+            _recordsLease = null;
+            recordsLease.Release();
+        }
+        else
+        {
+            ArrayPool<int>.Shared.Return(_columnEnds);
             ArrayPool<RowEntry>.Shared.Return(_rows);
-            _rows = [];
         }
 
-        _batchRowCount = 0;
+        _columnEnds = [];
+        _rows = [];
 
         if (_scratch is not null)
         {
@@ -2115,8 +2366,52 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         public int FirstComplexQuoteColumn { get; } = firstComplexQuoteColumn;
     }
 
+    /// <summary>Arrays of a parser read by batches: they go back to the pool when the parser and every batch have released them.</summary>
+    /// <remarks>The parser and the batches release them on the thread that reads the records: the count is not shared between threads.</remarks>
+    private abstract class Lease
+    {
+        private int _references = 1;
+
+        public void AddReference() => _references++;
+
+        public void Release()
+        {
+            if (--_references == 0)
+            {
+                Return();
+            }
+        }
+
+        protected abstract void Return();
+    }
+
+    private sealed class BufferLease(T[] array) : Lease
+    {
+        public T[] Array { get; } = array;
+
+        protected override void Return() => ArrayPool<T>.Shared.Return(Array);
+    }
+
+    private sealed class RecordsLease(RowEntry[] rows, int[] columnEnds) : Lease
+    {
+        public RowEntry[] Rows { get; } = rows;
+
+        public int[] ColumnEnds { get; } = columnEnds;
+
+        protected override void Return()
+        {
+            ArrayPool<RowEntry>.Shared.Return(Rows);
+            ArrayPool<int>.Shared.Return(ColumnEnds);
+        }
+    }
+
+    /// <summary>Records of a batch, scanned one after the other by the parser that created it.</summary>
+    /// <remarks>
+    /// <paramref name="Rows"/> and <paramref name="ColumnEnds"/> are the arrays where the parser scanned them, and <paramref name="Array"/> its buffer,
+    /// or null when the data is in memory. The records have consecutive indexes, from <paramref name="FirstRecordIndex"/>.
+    /// </remarks>
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct BatchRow(int Start, int Length, int ColumnStart, int ColumnCount, long LineNumber, long RecordIndex, long Position, bool IsPlain, bool IsAscii, int SimpleQuotedColumns);
+    private readonly record struct BatchRun(RowEntry[] Rows, int[] ColumnEnds, T[]? Array, int Start, int Count, long FirstRecordIndex, long BufferOffset);
 
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct UnescapedValue(int Version, int Start, int Length);

@@ -18,14 +18,15 @@ internal abstract class CsvPropertyInfo<TDeclaring> : CsvPropertyInfo
     public abstract CsvArgumentSlot CreateArgumentSlot(bool hasDefaultValue, object? defaultValue);
 
     // converted is set once the value is converted, before the setter is called: an exception of the setter is not reported to the error handler
-    public abstract void ReadAndSet(ref TDeclaring obj, ReadOnlySpan<char> value, ref bool converted);
+    // The parser is the one of the current record, and the column the one of the value: a string can come from the pool of the parser, and a UTF-8
+    // string from a record whose bytes are all ASCII (see CsvParser<T>.RowIsAscii) is not validated
+    public abstract void ReadAndSet(ref TDeclaring obj, ReadOnlySpan<char> value, CsvParser<char> parser, int column, ref bool converted);
 
-    // isAscii: the value is from a record whose bytes are all ASCII (see CsvParser<T>.RowIsAscii), which a string does not need to validate
-    public abstract void ReadAndSet(ref TDeclaring obj, ReadOnlySpan<byte> utf8Value, bool isAscii, ref bool converted);
+    public abstract void ReadAndSet(ref TDeclaring obj, ReadOnlySpan<byte> utf8Value, CsvParser<byte> parser, int column, ref bool converted);
 
-    public abstract void ReadInto(CsvArgumentSlot slot, ReadOnlySpan<char> value);
+    public abstract void ReadInto(CsvArgumentSlot slot, ReadOnlySpan<char> value, CsvParser<char> parser, int column);
 
-    public abstract void ReadInto(CsvArgumentSlot slot, ReadOnlySpan<byte> utf8Value, bool isAscii);
+    public abstract void ReadInto(CsvArgumentSlot slot, ReadOnlySpan<byte> utf8Value, CsvParser<byte> parser, int column);
 
     public abstract void Write(CsvWriterCore<char> writer, TDeclaring obj);
 

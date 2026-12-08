@@ -57,6 +57,11 @@ public static partial class CsvFuzzTargets
 
     private static readonly FuzzCsvContext ErrorHandlerCsvContext = new(new CsvSerializerOptions { DeserializationErrorHandler = OnDeserializationError });
 
+    // Shared for the same reason: the strings of the values up to 8 characters come from a pool
+    private static readonly CsvSerializerOptions PooledSerializerOptions = new() { PoolStrings = true, MaxPooledStringLength = 8 };
+
+    private static readonly FuzzCsvContext PooledCsvContext = new(new CsvSerializerOptions { PoolStrings = true, MaxPooledStringLength = 8 });
+
     [ThreadStatic]
     private static DeserializeErrorState? s_deserializeErrorState;
 
@@ -87,9 +92,10 @@ public static partial class CsvFuzzTargets
     /// <summary>
     /// <c>dialect, chunks, text</c>: <c>dialect</c> picks the separator (bits 0-2), the quote (bits 3-5), and whether the first row is a header
     /// (bit 6), and whether <c>#</c> starts comment lines (bit 7); <c>chunks</c> gives the size of the buffer and the number of elements each read returns,
-    /// and bit 7 pools the strings of the values. Every SIMD path, a <see cref="TextReader"/> read in chunks, a stream decoded to UTF-16, and the UTF-8 reader
-    /// over a stream read in chunks give the same records, read synchronously or asynchronously (the reads of the chunks complete asynchronously), and
-    /// with and without pooling the strings. Without a header row, they are the records of the reference parser.
+    /// bit 6 changes the maximum length of the pooled strings, and bit 7 pools the strings of the values. Every SIMD path, a <see cref="TextReader"/> read
+    /// in chunks, a stream decoded to UTF-16, and the UTF-8 reader over a stream read in chunks give the same records, read synchronously or
+    /// asynchronously (the reads of the chunks complete asynchronously), and with and without pooling the strings. Without a header row, they are the
+    /// records of the reference parser.
     /// </summary>
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "ReadUtf16 and ReadUtf8 dispose the readers")]
     private static void Reader(ReadOnlySpan<byte> data)
@@ -103,6 +109,12 @@ public static partial class CsvFuzzTargets
         char? comment = (dialect & 0x80) != 0 ? '#' : null;
         var poolStrings = (chunks & 0x80) != 0;
         var options = new CsvReaderOptions { Separator = separator, Quote = quote, HasHeaderRow = hasHeaderRow, CommentCharacter = comment, BufferSize = 1 + (chunks % 17), PoolStrings = poolStrings };
+        if ((chunks & 0x40) != 0)
+        {
+            // The longest pooled strings: 1024 characters, the maximum, or a few characters
+            options = options with { MaxPooledStringLength = (chunks & 0x01) == 0 ? 1024 : 1 + ((chunks >> 1) & 0x07) };
+        }
+
 
         if (separator is '\r' or '\n' || quote is '\r' or '\n' || quote == separator)
         {
@@ -654,7 +666,8 @@ public static partial class CsvFuzzTargets
     /// <c>mode, text</c>: converting the records on the thread pool, in batches of 1 to 8 records (bits 0-2 of <c>mode</c>) with 1 to 4 pending batches
     /// (bits 3-4), from UTF-16 or UTF-8 (bit 5), returns the records that converting them one by one returns, in the same order, then throws the same
     /// exception. With a deserialization error handler that ignores the errors or skips the records (bits 6-7), it reports the same errors, in any order.
-    /// The public overloads give the same result.
+    /// Reading the data from a stream in chunks, into a small buffer that the batches borrow, gives the same result. The public overloads give the same
+    /// result, pooling the strings when bit 0 is set.
     /// </summary>
     private static void DeserializeParallel(ReadOnlySpan<byte> data)
     {
@@ -673,14 +686,15 @@ public static partial class CsvFuzzTargets
         var bytes = Encoding.UTF8.GetBytes(text);
         var expected = Read(parallel: false);
         FuzzAssert.Equal(expected, Read(parallel: true), "Converting the records in parallel gives other records, errors or exceptions");
+        FuzzAssert.Equal(expected, Read(parallel: true, chunked: true), "Converting the records of a stream in parallel gives other records, errors or exceptions");
 
-        // The public overloads, with the default size of the batches
-        var options = new CsvSerializerOptions { MaxDegreeOfParallelism = maxPendingBatches + 1 };
+        // The public overloads, with the default size of the batches, pooling the strings when bit 0 is set: the batches share the pool
+        var options = new CsvSerializerOptions { MaxDegreeOfParallelism = maxPendingBatches + 1, PoolStrings = (mode & 1) != 0 };
         var expectedRecords = TryDeserialize(() => utf8 ? CsvSerializer.Deserialize(new MemoryStream(bytes), FuzzCsvContext.Default.FuzzRecord) : CsvSerializer.Deserialize(text, FuzzCsvContext.Default.FuzzRecord));
         var actualRecords = TryDeserialize(() => utf8 ? CsvSerializer.Deserialize(new MemoryStream(bytes), new FuzzCsvContext(options).FuzzRecord) : CsvSerializer.Deserialize(text, new FuzzCsvContext(options).FuzzRecord));
         FuzzAssert.Equal(expectedRecords, actualRecords, "Deserialize with MaxDegreeOfParallelism gives other records");
 
-        string Read(bool parallel)
+        string Read(bool parallel, bool chunked = false)
         {
             var errors = new List<string>();
             var serializerOptions = new CsvSerializerOptions
@@ -702,16 +716,24 @@ public static partial class CsvFuzzTargets
             var typeInfo = new FuzzCsvContext(serializerOptions).FuzzRecord;
             var records = new List<string>();
             var exception = "";
+
+            // A buffer of a few records: the parser reads the next records into a new buffer while the batches read the previous ones
+            var readerOptions = chunked ? serializerOptions.ReaderOptions with { BufferSize = 1 + (maxBatchRows * 3) } : serializerOptions.ReaderOptions;
+#pragma warning disable CA2000 // The parser disposes its source
             try
             {
                 if (utf8)
                 {
-                    using var parser = new CsvParser<byte>(serializerOptions.ReaderOptions, source: null, bytes);
+                    using var parser = chunked
+                        ? new CsvParser<byte>(readerOptions, new StreamCsvSource(new ChunkedStream(bytes, new ChunkSizer(mode)), leaveOpen: false), default)
+                        : new CsvParser<byte>(readerOptions, source: null, bytes);
                     ReadRecords(parser, typeInfo, parallel, maxPendingBatches, maxBatchRows, records);
                 }
                 else
                 {
-                    using var parser = new CsvParser<char>(serializerOptions.ReaderOptions, source: null, text.AsMemory());
+                    using var parser = chunked
+                        ? new CsvParser<char>(readerOptions, new TextReaderCsvSource(new ChunkedTextReader(text, new ChunkSizer(mode)), leaveOpen: false), default)
+                        : new CsvParser<char>(readerOptions, source: null, text.AsMemory());
                     ReadRecords(parser, typeInfo, parallel, maxPendingBatches, maxBatchRows, records);
                 }
             }
@@ -719,6 +741,7 @@ public static partial class CsvFuzzTargets
             {
                 exception = string.Create(CultureInfo.InvariantCulture, $"{ex.Message} {ex.RowIndex} {ex.LineNumber} {ex.Position} {ex.ColumnIndex}");
             }
+#pragma warning restore CA2000
 
             errors.Sort(StringComparer.Ordinal);
             return string.Join("\n", records) + "\n" + exception + "\n" + string.Join("\n", errors);
@@ -1445,8 +1468,9 @@ public static partial class CsvFuzzTargets
 
     /// <summary>
     /// <c>text</c>: the serializer reads the text as <see cref="FuzzRecord"/> records with the generated metadata and with reflection, as UTF-16 and as
-    /// UTF-8. It throws only <see cref="CsvException"/>, and the four readings give the same records or all throw. The overloads that read a
-    /// <see cref="TextReader"/> or a <see cref="Stream"/>, synchronously and asynchronously, agree (see <see cref="CheckDeserializeOverloads"/>).
+    /// UTF-8, with and without pooling the strings. It throws only <see cref="CsvException"/>, and the readings give the same records or all throw. The
+    /// overloads that read a <see cref="TextReader"/> or a <see cref="Stream"/>, synchronously and asynchronously, agree (see
+    /// <see cref="CheckDeserializeOverloads"/>).
     /// </summary>
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
@@ -1456,11 +1480,15 @@ public static partial class CsvFuzzTargets
         var generated = TryDeserialize(() => CsvSerializer.Deserialize(text, FuzzCsvContext.Default.FuzzRecord));
         var reflection = TryDeserialize(() => CsvSerializer.Deserialize<FuzzRecord>(text));
         FuzzAssert.Equal(generated, reflection, "The generated metadata and the reflection read different records");
+        FuzzAssert.Equal(generated, TryDeserialize(() => CsvSerializer.Deserialize(text, PooledCsvContext.FuzzRecord)), "Pooling the strings with the generated metadata reads different records");
+        FuzzAssert.Equal(reflection, TryDeserialize(() => CsvSerializer.Deserialize<FuzzRecord>(text, PooledSerializerOptions)), "Pooling the strings with the reflection reads different records");
 
         var bytes = Encoding.UTF8.GetBytes(text);
         var expectedUtf8 = TryDeserialize(() => CsvSerializer.Deserialize(Encoding.UTF8.GetString(bytes), FuzzCsvContext.Default.FuzzRecord));
         var actualUtf8 = TryDeserialize(() => CsvSerializer.Deserialize(new MemoryStream(bytes), FuzzCsvContext.Default.FuzzRecord));
         FuzzAssert.Equal(expectedUtf8, actualUtf8, "Reading UTF-8 data gives different records");
+        FuzzAssert.Equal(actualUtf8, TryDeserialize(() => CsvSerializer.Deserialize(new MemoryStream(bytes), PooledCsvContext.FuzzRecord)), "Pooling the strings of UTF-8 data reads different records");
+        FuzzAssert.Equal(actualUtf8, TryDeserialize(() => CsvSerializer.Deserialize<FuzzRecord>(bytes, PooledSerializerOptions)), "Pooling the strings of UTF-8 data with the reflection reads different records");
 
         CheckDeserializeOverloads(text, (byte)text.Length, FuzzCsvContext.Default.FuzzRecord);
     }
@@ -1982,6 +2010,15 @@ public static partial class CsvFuzzTargets
         yield return FuzzSeed.FromText("pooled-strings", [0x00, 0x80], pooled);
         yield return FuzzSeed.FromText("pooled-strings-header-chunks", [0x40, 0x93], pooled);
         yield return FuzzSeed.FromText("pooled-strings-chunks", [0x00, 0xA5], pooled);
+
+        // Strings pooled up to 1024 characters, the maximum: paths, and values around 1024 characters and 1024 UTF-8 bytes. Then up to 6 characters.
+        var path = "/usr/share/dotnet/sdk/11.0.100/Sdks/Microsoft.NET.Sdk/targets/";
+        var longPooled = string.Concat(Enumerable.Repeat(path + "a.targets," + path + "b.props,\"" + path + "\"\n", 3))
+            + new string('x', 1024) + "," + new string('x', 1025) + "," + new string('é', 512) + "," + new string('é', 513) + "\n"
+            + new string('x', 1024) + "," + new string('é', 512) + "\n";
+        yield return FuzzSeed.FromText("pooled-strings-long", [0x00, 0xC0], longPooled);
+        yield return FuzzSeed.FromText("pooled-strings-long-chunks", [0x40, 0xD2], longPooled);
+        yield return FuzzSeed.FromText("pooled-strings-short", [0x00, 0xCB], pooled);
     }
 
     private static IEnumerable<FuzzSeed> GetReaderBadDataSeeds()
@@ -1995,6 +2032,15 @@ public static partial class CsvFuzzTargets
             yield return FuzzSeed.FromText("bad-data-" + name, [dialect, chunks], text);
             index++;
         }
+
+        // Trimmed values: spaces around the quotes, in runs longer than a block, and characters after a closing quote and its spaces
+        var spaces = new string(' ', 70);
+        var trimmed = " \"a\" , \"b,c\" ,d\n  \"x\"\"y\"  ,  \" z \"  ,\"\"\n" + spaces + "\"a\"" + spaces + ",b\n\"c\"" + spaces + spaces + "\n";
+        var trimmedErrors = "\"a\" b,c\na \"b,c\",d\n\"a\" \"b\"\n \"a\nb\" ,c\n\"a\"" + spaces + "b\n";
+        yield return FuzzSeed.FromText("bad-data-trimmed", [0x00, 0x80], trimmed);
+        yield return FuzzSeed.FromText("bad-data-trimmed-chunks", [0x40, 0xD3], trimmed);
+        yield return FuzzSeed.FromText("bad-data-trimmed-errors", [0x00, 0x80], trimmedErrors);
+        yield return FuzzSeed.FromText("bad-data-trimmed-errors-chunks", [0x00, 0x93], trimmed + trimmedErrors + trimmed);
     }
 
     private static IEnumerable<FuzzSeed> GetRoundTripSeeds()
@@ -2071,6 +2117,7 @@ public static partial class CsvFuzzTargets
     {
         yield return FuzzSeed.FromText("valid", [], "Text,Number,Ratio,Kind,Date,Flag,bytes\r\nabc,1,1.5,First,2026-11-21,true,AQID\r\n,0,,None,,false,\r\n");
         yield return FuzzSeed.FromText("invalid-number", [], "Text,Number\nabc,x");
+        yield return FuzzSeed.FromText("pooled-strings", [], "Text,Number\nabc,1\nabc,2\n\"abc\",3\nabcdefghij,4\nabcdefghij,5\né,6\n,7\né,8\n\"a\"\"b\",9\n\"a\"\"b\",10");
         yield return FuzzSeed.FromText("reordered", [], "Flag,Text,Unknown\n1,\"a,b\",z\n0,c,");
         foreach (var (name, text) in GetTexts())
         {

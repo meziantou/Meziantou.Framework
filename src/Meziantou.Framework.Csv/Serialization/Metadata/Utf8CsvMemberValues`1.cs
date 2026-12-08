@@ -13,7 +13,6 @@ public ref struct Utf8CsvMemberValues<T>
     private readonly ReadOnlySpan<int> _columnEnds;
     private readonly int[] _memberColumns;
     private readonly CsvPropertyInfo<T>[] _members;
-    private readonly bool _isAscii;
 
     internal Utf8CsvMemberValues(CsvParser<byte> parser, int[] memberColumns, CsvPropertyInfo<T>[] members)
     {
@@ -22,7 +21,6 @@ public ref struct Utf8CsvMemberValues<T>
         _columnEnds = parser.RowColumnEnds;
         _memberColumns = memberColumns;
         _members = members;
-        _isAscii = parser.RowIsAscii;
         Member = -1;
     }
 
@@ -55,7 +53,7 @@ public ref struct Utf8CsvMemberValues<T>
         Member = memberIndex;
         var start = _columnEnds[column] + 1;
         _parser.GetValue(column, _row[start.._columnEnds[column + 1]], out var text, out _);
-        value = property.Read(text, _isAscii);
+        value = property.Read(text, _parser, column);
         return true;
     }
 }

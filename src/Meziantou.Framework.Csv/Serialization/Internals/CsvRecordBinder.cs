@@ -299,11 +299,11 @@ internal sealed class CsvRecordBinder<T>
                     var slot = arguments.GetSlot(property.ParameterIndex);
                     if (typeof(TChar) == typeof(char))
                     {
-                        property.ReadInto(slot, unsafe(MemoryMarshal.Cast<TChar, char>(value)));
+                        property.ReadInto(slot, unsafe(MemoryMarshal.Cast<TChar, char>(value)), (CsvParser<char>)(object)parser, column);
                     }
                     else
                     {
-                        property.ReadInto(slot, unsafe(MemoryMarshal.Cast<TChar, byte>(value)), parser.RowIsAscii);
+                        property.ReadInto(slot, unsafe(MemoryMarshal.Cast<TChar, byte>(value)), (CsvParser<byte>)(object)parser, column);
                     }
                 }
                 catch (Exception ex) when (IsConversionException(ex))
@@ -419,11 +419,11 @@ internal sealed class CsvRecordBinder<T>
             {
                 if (typeof(TChar) == typeof(char))
                 {
-                    property.ReadAndSet(ref obj, unsafe(MemoryMarshal.Cast<TChar, char>(value)), ref converted);
+                    property.ReadAndSet(ref obj, unsafe(MemoryMarshal.Cast<TChar, char>(value)), (CsvParser<char>)(object)parser, column, ref converted);
                 }
                 else
                 {
-                    property.ReadAndSet(ref obj, unsafe(MemoryMarshal.Cast<TChar, byte>(value)), parser.RowIsAscii, ref converted);
+                    property.ReadAndSet(ref obj, unsafe(MemoryMarshal.Cast<TChar, byte>(value)), (CsvParser<byte>)(object)parser, column, ref converted);
                 }
             }
             catch (Exception ex) when (IsConversionException(ex))

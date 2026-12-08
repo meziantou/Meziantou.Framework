@@ -136,11 +136,12 @@ internal static partial class ConformanceWriter
             change($"Set the version of the document to PDF {text}");
         }
 
-        // PDF/A-2 and PDF/A-3 keep a version of the catalog of PDF 1.7 at most: the version of the document is the later one
+        // PDF/A-2 and PDF/A-3 keep a version of the catalog of PDF 1.7 at most: the version of the document is the later one.
+        // PDF/A-4 keeps only a version 2.0: a later one (2.7) would be the version of the document when it is read back
         var removeCatalogVersion = part switch
         {
             1 => true,
-            4 => document.Catalog.GetResolved(PdfNames.Version) is not PdfName name || !name.Value.StartsWith("2.", StringComparison.Ordinal),
+            4 => !HasPdf20CatalogVersion(document),
             _ => changed,
         };
         if (removeCatalogVersion && document.Catalog.ContainsKey(PdfNames.Version))

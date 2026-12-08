@@ -776,12 +776,21 @@ internal static class Barcode2DLocator
                 FindPdf417Rows(image, runs, line, vertical, rows);
             }
 
-            // The rows of a symbol have the same columns and start at the same place
+            // The rows of a symbol have the same columns and start at the same place. Each row has its own modules: the rows
+            // are split in one pass between the group of the first one and the others.
+            var others = new List<(int Line, double Start, double End, int Columns, bool[] Modules)>();
             while (rows.Count > 0 && results.Count < maximumResults)
             {
                 var first = rows[0];
-                var group = rows.Where(row => row.Columns == first.Columns && Math.Abs(row.Start - first.Start) < (first.End - first.Start) * 0.1 && Math.Abs(row.End - first.End) < (first.End - first.Start) * 0.1).ToList();
-                rows.RemoveAll(group.Contains);
+                var group = new List<(int Line, double Start, double End, int Columns, bool[] Modules)>();
+                others.Clear();
+                foreach (var row in rows)
+                {
+                    var isInGroup = row.Columns == first.Columns && Math.Abs(row.Start - first.Start) < (first.End - first.Start) * 0.1 && Math.Abs(row.End - first.End) < (first.End - first.Start) * 0.1;
+                    (isInGroup ? group : others).Add(row);
+                }
+
+                (rows, others) = (others, rows);
 
                 // Labels printed above each other at the same place are separated by their quiet zones: the lines of a
                 // label are contiguous, except where a line is unreadable

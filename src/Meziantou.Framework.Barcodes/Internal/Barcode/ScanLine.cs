@@ -40,13 +40,18 @@ internal sealed class ScanLine
     /// <summary>Sets the runs of the line.</summary>
     public void Set(ReadOnlySpan<int> runs)
     {
+        // The positions of the runs are summed in the same pass, from the start of the line
         var target = Prepare(runs.Length);
+        var positions = _positions.AsSpan(0, runs.Length + 1);
+        var position = 0.0;
+        positions[0] = position;
         for (var i = 0; i < runs.Length; i++)
         {
-            target[i] = runs[i];
+            double run = runs[i];
+            target[i] = run;
+            position += Math.Max(0, run);
+            positions[i + 1] = position;
         }
-
-        UpdatePositions();
     }
 
     /// <summary>
@@ -56,14 +61,21 @@ internal sealed class ScanLine
     /// </summary>
     public void SetCompensated(ScanLine source, double growth)
     {
+        // The positions of the runs are summed in the same pass, from the start of the line
         var runs = source.Runs;
         var target = Prepare(runs.Length);
+        var positions = _positions.AsSpan(0, runs.Length + 1);
+        var lightGrowth = 2 * growth;
+        var darkGrowth = -2 * growth;
+        var position = 0.0;
+        positions[0] = position;
         for (var i = 0; i < runs.Length; i++)
         {
-            target[i] = Math.Max(0.01, runs[i] + (IsDark(i) ? -2 * growth : 2 * growth));
+            var run = Math.Max(0.01, runs[i] + (IsDark(i) ? darkGrowth : lightGrowth));
+            target[i] = run;
+            position += Math.Max(0, run);
+            positions[i + 1] = position;
         }
-
-        UpdatePositions();
     }
 
     /// <summary>Sets the runs of the line to those of <paramref name="source"/> read from the other end, starting with a light run.</summary>
@@ -77,12 +89,22 @@ internal sealed class ScanLine
             target[0] = 0;
         }
 
-        for (var i = 0; i < runs.Length; i++)
+        // The positions of the runs are summed in the same pass, from the start of the line
+        var positions = _positions.AsSpan(0, target.Length + 1);
+        var position = 0.0;
+        positions[0] = position;
+        if (padding is 1)
         {
-            target[padding + i] = runs[runs.Length - 1 - i];
+            positions[1] = position;
         }
 
-        UpdatePositions();
+        for (var i = 0; i < runs.Length; i++)
+        {
+            var run = runs[runs.Length - 1 - i];
+            target[padding + i] = run;
+            position += Math.Max(0, run);
+            positions[padding + i + 1] = position;
+        }
     }
 
     private Span<double> Prepare(int count)
@@ -97,16 +119,5 @@ internal sealed class ScanLine
 
         _count = count;
         return _runs.AsSpan(0, count);
-    }
-
-    private void UpdatePositions()
-    {
-        var runs = Runs;
-        var positions = _positions.AsSpan(0, runs.Length + 1);
-        positions[0] = 0;
-        for (var i = 0; i < runs.Length; i++)
-        {
-            positions[i + 1] = positions[i] + Math.Max(0, runs[i]);
-        }
     }
 }

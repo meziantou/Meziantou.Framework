@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 
 /// <summary>The pixels of an image classified as dark or light, for the locators of the symbols.</summary>
@@ -187,27 +189,27 @@ internal sealed class BinaryImage
     }
 
     /// <summary>Gets the runs of a row: alternating light and dark widths, starting with a light run (possibly 0 wide).</summary>
-    public int[] GetRowRuns(int y) => GetRuns(Width, x => IsDark(x, y));
+    public int[] GetRowRuns(int y) => (uint)y < (uint)Height ? GetRuns(y * Width, Width, stride: 1) : [Width];
 
     /// <summary>Gets the runs of a column, from the top.</summary>
-    public int[] GetColumnRuns(int x) => GetRuns(Height, y => IsDark(x, y));
+    public int[] GetColumnRuns(int x) => (uint)x < (uint)Width ? GetRuns(x, Height, Width) : [Height];
 
-    private static int[] GetRuns(int length, Func<int, bool> isDark)
+    private int[] GetRuns(int first, int length, int stride)
     {
-        var runs = new List<int> { 0 };
-        var dark = false;
-        for (var i = 0; i < length; i++)
+        var buffer = ArrayPool<int>.Shared.Rent(length + 1);
+        try
         {
-            var value = isDark(i);
-            if (value != dark)
+            var runs = new RunBuilder(buffer);
+            for (var i = 0; i < length; i++)
             {
-                runs.Add(0);
-                dark = value;
+                runs.Add(_dark[first + (i * stride)], 1);
             }
 
-            runs[^1]++;
+            return runs.ToArray();
         }
-
-        return [.. runs];
+        finally
+        {
+            ArrayPool<int>.Shared.Return(buffer);
+        }
     }
 }

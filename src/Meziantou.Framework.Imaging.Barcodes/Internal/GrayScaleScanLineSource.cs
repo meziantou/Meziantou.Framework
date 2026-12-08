@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 
 /// <summary>
@@ -40,44 +42,58 @@ internal sealed class GrayScaleScanLineSource : ScanLineSource
     public override int[] GetRuns(PointD direction, PointD normal, double offset, double start, double end)
     {
         var count = Math.Max(0, (int)Math.Ceiling(end - start));
-        var samples = new float[count];
-        for (var i = 0; i < count; i++)
-        {
-            var along = start + i + 0.5;
-            samples[i] = Sample((direction.X * along) + (normal.X * offset), (direction.Y * along) + (normal.Y * offset));
-        }
 
-        var (minimums, maximums) = GetWindowExtremes(samples, HalfWindow);
-        var runs = new List<int> { 0 };
-        var dark = false;
-        var lastEdge = 0;
-        for (var i = 0; i < count; i++)
+        // The buffers of a line: its samples, their window extremes, the queues that find them and the runs
+        var floats = ArrayPool<float>.Shared.Rent(count * 3);
+        var ints = ArrayPool<int>.Shared.Rent((count * 3) + 1);
+        try
         {
-            var contrast = maximums[i] - minimums[i];
-            var threshold = (maximums[i] + minimums[i]) / 2;
-            var isDark = contrast >= MinimumContrast && samples[i] < threshold;
-            if (isDark == dark)
-                continue;
-
-            // The edge between the previous sample and this one, where the luminance crosses the threshold
-            var position = (double)i;
-            if (i > 0)
+            var samples = floats.AsSpan(0, count);
+            var minimums = floats.AsSpan(count, count);
+            var maximums = floats.AsSpan(count * 2, count);
+            for (var i = 0; i < count; i++)
             {
-                var previous = samples[i - 1];
-                var difference = previous - samples[i];
-                var fraction = Math.Abs(difference) > 1e-3 ? Math.Clamp((previous - threshold) / difference, 0, 1) : 0.5;
-                position = i - 1 + fraction;
+                var along = start + i + 0.5;
+                samples[i] = Sample((direction.X * along) + (normal.X * offset), (direction.Y * along) + (normal.Y * offset));
             }
 
-            var edge = Math.Max(lastEdge, (int)Math.Round(position * Units, MidpointRounding.AwayFromZero));
-            runs[^1] += edge - lastEdge;
-            runs.Add(0);
-            lastEdge = edge;
-            dark = isDark;
-        }
+            GetWindowExtremes(samples, HalfWindow, minimums, maximums, ints.AsSpan(0, count), ints.AsSpan(count, count));
+            var runs = new RunBuilder(ints.AsSpan(count * 2, count + 1));
+            var dark = false;
+            var lastEdge = 0;
+            for (var i = 0; i < count; i++)
+            {
+                var contrast = maximums[i] - minimums[i];
+                var threshold = (maximums[i] + minimums[i]) / 2;
+                var isDark = contrast >= MinimumContrast && samples[i] < threshold;
+                if (isDark == dark)
+                    continue;
 
-        runs[^1] += (count * Units) - lastEdge;
-        return [.. runs];
+                // The edge between the previous sample and this one, where the luminance crosses the threshold
+                var position = (double)i;
+                if (i > 0)
+                {
+                    var previous = samples[i - 1];
+                    var difference = previous - samples[i];
+                    var fraction = Math.Abs(difference) > 1e-3 ? Math.Clamp((previous - threshold) / difference, 0, 1) : 0.5;
+                    position = i - 1 + fraction;
+                }
+
+                var edge = Math.Max(lastEdge, (int)Math.Round(position * Units, MidpointRounding.AwayFromZero));
+                runs.Extend(edge - lastEdge);
+                runs.Toggle();
+                lastEdge = edge;
+                dark = isDark;
+            }
+
+            runs.Extend((count * Units) - lastEdge);
+            return runs.ToArray();
+        }
+        finally
+        {
+            ArrayPool<float>.Shared.Return(floats);
+            ArrayPool<int>.Shared.Return(ints);
+        }
     }
 
     // The bilinear interpolation of the luminance; outside the image, white
@@ -97,12 +113,8 @@ internal sealed class GrayScaleScanLineSource : ScanLineSource
     private float Get(int x, int y) => (uint)x < (uint)Width && (uint)y < (uint)Height ? _luminance[(y * Width) + x] : 255;
 
     // The minimum and the maximum of the samples in a window around each sample (monotonic queues)
-    private static (float[] Minimums, float[] Maximums) GetWindowExtremes(float[] samples, int halfWindow)
+    private static void GetWindowExtremes(ReadOnlySpan<float> samples, int halfWindow, Span<float> minimums, Span<float> maximums, Span<int> minQueue, Span<int> maxQueue)
     {
-        var minimums = new float[samples.Length];
-        var maximums = new float[samples.Length];
-        var minQueue = new int[samples.Length];
-        var maxQueue = new int[samples.Length];
         int minHead = 0, minTail = 0, maxHead = 0, maxTail = 0;
         var next = 0;
         for (var i = 0; i < samples.Length; i++)
@@ -137,7 +149,5 @@ internal sealed class GrayScaleScanLineSource : ScanLineSource
             minimums[i] = samples[minQueue[minHead]];
             maximums[i] = samples[maxQueue[maxHead]];
         }
-
-        return (minimums, maximums);
     }
 }

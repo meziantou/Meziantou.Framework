@@ -93,49 +93,71 @@ internal static class RunPatterns
     /// <returns><see langword="false"/> when a run is less than half a module, or the runs are far from whole modules.</returns>
     public static bool TryRound(ScanLine line, int start, int count, int modules, Span<int> result)
     {
-        if (start + count > line.Count)
+        if (!TryGetScale(line, start, count, modules, out var scale))
             return false;
 
-        var scale = modules / line.GetWidth(start, count);
-        if (double.IsInfinity(scale))
-            return false;
-
+        // A rounded run is at most half a module over its width, and a run of less than half a module rounds up to one
+        // module: only a negative run is more than a module off here. The modules are then either all added or all
+        // removed, so each remainder moves one way: a run more than a module off stays so, and fails at once.
+        var runs = line.Runs.Slice(start, count);
+        result = result[..count];
         Span<double> remainders = stackalloc double[count];
         var total = 0;
-        for (var i = 0; i < count; i++)
+        for (var i = 0; i < runs.Length; i++)
         {
-            var value = line.Runs[start + i] * scale;
+            var value = runs[i] * scale;
             var rounded = Math.Max(1, (int)Math.Round(value, MidpointRounding.AwayFromZero));
+            var remainder = value - rounded;
+            if (Math.Abs(remainder) > 1)
+                return false;
+
             result[i] = rounded;
-            remainders[i] = value - rounded;
+            remainders[i] = remainder;
             total += rounded;
         }
 
-        while (total != modules)
+        if (total < modules)
         {
-            // Add a module where the run is the most under its width, or remove one where it is the most over it
-            var index = -1;
-            for (var i = 0; i < count; i++)
+            // Add a module where the run is the most under its width
+            for (; total < modules; total++)
             {
-                if (total < modules ? index < 0 || remainders[i] > remainders[index] : result[i] > 1 && (index < 0 || remainders[i] < remainders[index]))
+                var index = 0;
+                for (var i = 1; i < remainders.Length; i++)
                 {
-                    index = i;
+                    if (remainders[i] > remainders[index])
+                    {
+                        index = i;
+                    }
                 }
+
+                result[index]++;
+                remainders[index]--;
+                if (remainders[index] < -1)
+                    return false;
             }
-
-            if (index < 0)
-                return false;
-
-            var delta = total < modules ? 1 : -1;
-            result[index] += delta;
-            remainders[index] -= delta;
-            total += delta;
         }
-
-        for (var i = 0; i < count; i++)
+        else
         {
-            if (Math.Abs(remainders[i]) > 1)
-                return false;
+            // Remove a module where the run is the most over its width
+            for (; total > modules; total--)
+            {
+                var index = -1;
+                for (var i = 0; i < remainders.Length; i++)
+                {
+                    if (result[i] > 1 && (index < 0 || remainders[i] < remainders[index]))
+                    {
+                        index = i;
+                    }
+                }
+
+                if (index < 0)
+                    return false;
+
+                result[index]--;
+                remainders[index]++;
+                if (remainders[index] > 1)
+                    return false;
+            }
         }
 
         return true;

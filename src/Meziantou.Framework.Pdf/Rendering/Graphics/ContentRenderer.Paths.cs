@@ -198,7 +198,15 @@ internal sealed partial class ContentRenderer
         var previous = _state.Clip;
         if (previous is not null && previous.Depth >= MaxClipDepth)
         {
-            // Too many nested clips: the new path is intersected with the innermost one
+            // Too many nested clips: the new path is intersected with the innermost one. Paths whose boxes do not overlap
+            // have nothing in common, nor has a path and the empty one an earlier intersection left: the intersection is
+            // empty without combining them, which costs up to the square of the number of segments of the new path
+            if (!previous.Path.Bounds.IntersectsWith(devicePath.Bounds))
+            {
+                _state.Clip = new ClipPath(EmptyPath, FillRule.NonZero, previous.Previous);
+                return;
+            }
+
             try
             {
                 var merged = previous.Path.Combine(devicePath, PathCombineMode.Intersect, fillRule);

@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.DnsClient.Protocol;
@@ -6,6 +8,9 @@ namespace Meziantou.Framework.DnsClient.Protocol;
 [StructLayout(LayoutKind.Auto)]
 internal ref struct DnsWireReader
 {
+    /// <summary>The length of the stack buffer that holds a name in presentation format; longer names use a pooled buffer.</summary>
+    private const int StackNameBufferLength = 256;
+
     private readonly ReadOnlySpan<byte> _message;
     private int _position;
 
@@ -101,9 +106,26 @@ internal ref struct DnsWireReader
 
     public string ReadDomainName()
     {
-        var sb = new StringBuilder(64);
-        ReadDomainNameCore(sb, _message, ref _position, maxPointers: DnsName.MaxLabels);
-        return sb.ToString();
+        // Most names fit on the stack. An escaped name can reach about 4 characters per byte: when the stack buffer
+        // is too small, the name is read again from the same position into a buffer that fits any name.
+        var startPosition = _position;
+        Span<char> buffer = stackalloc char[StackNameBufferLength];
+        var length = ReadDomainNameCore(buffer, _message, ref _position, maxPointers: DnsName.MaxLabels);
+        if (length >= 0)
+            return new string(buffer[..length]);
+
+        _position = startPosition;
+        var rented = ArrayPool<char>.Shared.Rent(DnsName.MaxPresentationLength);
+        try
+        {
+            length = ReadDomainNameCore(rented, _message, ref _position, maxPointers: DnsName.MaxLabels);
+            Debug.Assert(length >= 0);
+            return new string(rented, 0, length);
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(rented);
+        }
     }
 
     private void EnsureAvailable(int count, string what)
@@ -112,8 +134,10 @@ internal ref struct DnsWireReader
             throw new DnsProtocolException($"Unexpected end of DNS message while reading {what}.");
     }
 
-    private static void ReadDomainNameCore(StringBuilder sb, ReadOnlySpan<byte> message, ref int position, int maxPointers)
+    /// <returns>The number of characters written to <paramref name="buffer"/>, or -1 when the name does not fit in it.</returns>
+    private static int ReadDomainNameCore(Span<char> buffer, ReadOnlySpan<byte> message, ref int position, int maxPointers)
     {
+        var charsWritten = 0;
         var jumped = false;
         var originalPosition = -1;
         var pointerCount = 0;
@@ -168,12 +192,18 @@ internal ref struct DnsWireReader
             if (nameLength > DnsName.MaxLength)
                 throw new DnsProtocolException($"Domain name exceeds the maximum length of {DnsName.MaxLength} bytes.");
 
-            if (sb.Length > 0)
+            if (charsWritten > 0)
             {
-                sb.Append('.');
+                if (charsWritten >= buffer.Length)
+                    return -1;
+
+                buffer[charsWritten++] = '.';
             }
 
-            DnsName.AppendLabel(sb, message.Slice(position, length));
+            if (!DnsName.TryWriteLabel(message.Slice(position, length), buffer[charsWritten..], out var labelCharsWritten))
+                return -1;
+
+            charsWritten += labelCharsWritten;
             position += length;
         }
 
@@ -181,5 +211,7 @@ internal ref struct DnsWireReader
         {
             position = originalPosition;
         }
+
+        return charsWritten;
     }
 }

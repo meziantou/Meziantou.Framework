@@ -21,33 +21,64 @@ internal static class DnsName
     /// <summary>The maximum number of labels a name can have, given <see cref="MaxLength"/>.</summary>
     public const int MaxLabels = MaxLength / 2;
 
-    /// <summary>Appends a wire-format label to <paramref name="builder"/> in presentation format.</summary>
-    public static void AppendLabel(StringBuilder builder, ReadOnlySpan<byte> label)
+    /// <summary>
+    /// The maximum length of a name in presentation format, when every octet of its labels is escaped as <c>\DDD</c>:
+    /// the labels of a <see cref="MaxLength"/>-byte name hold at most 253 octets, which take 1012 characters, and the
+    /// dots between them fewer characters than the length octets they replace.
+    /// </summary>
+    public const int MaxPresentationLength = 4 * MaxLength;
+
+    /// <summary>Writes a wire-format label to <paramref name="destination"/> in presentation format.</summary>
+    /// <returns><see langword="false"/> when <paramref name="destination"/> is too small to hold the label.</returns>
+    public static bool TryWriteLabel(ReadOnlySpan<byte> label, Span<char> destination, out int charsWritten)
     {
+        var count = 0;
         foreach (var b in label)
         {
+            var remaining = destination[count..];
             switch (b)
             {
-                case (byte)'.':
-                    builder.Append("\\.");
-                    break;
+                case (byte)'.' or (byte)'\\':
+                    if (remaining.Length < 2)
+                    {
+                        charsWritten = 0;
+                        return false;
+                    }
 
-                case (byte)'\\':
-                    builder.Append("\\\\");
+                    remaining[0] = '\\';
+                    remaining[1] = (char)b;
+                    count += 2;
                     break;
 
                 case >= 0x21 and <= 0x7E:
-                    builder.Append((char)b);
+                    if (remaining.IsEmpty)
+                    {
+                        charsWritten = 0;
+                        return false;
+                    }
+
+                    remaining[0] = (char)b;
+                    count++;
                     break;
 
                 default:
-                    builder.Append('\\')
-                        .Append((char)('0' + (b / 100)))
-                        .Append((char)('0' + (b / 10 % 10)))
-                        .Append((char)('0' + (b % 10)));
+                    if (remaining.Length < 4)
+                    {
+                        charsWritten = 0;
+                        return false;
+                    }
+
+                    remaining[0] = '\\';
+                    remaining[1] = (char)('0' + (b / 100));
+                    remaining[2] = (char)('0' + (b / 10 % 10));
+                    remaining[3] = (char)('0' + (b % 10));
+                    count += 4;
                     break;
             }
         }
+
+        charsWritten = count;
+        return true;
     }
 
     /// <summary>Decodes a presentation-format label into wire-format octets, resolving <c>\\</c> escapes.</summary>

@@ -90,7 +90,19 @@ internal static class DnsMessageEncoder
         }
 
         var writer = new DnsWireWriter(512);
+        try
+        {
+            WriteResponse(ref writer, message, responseCode, edns);
+            return writer.ToArray();
+        }
+        finally
+        {
+            writer.Dispose();
+        }
+    }
 
+    private static void WriteResponse(ref DnsWireWriter writer, DnsMessage message, ushort responseCode, DnsEdnsOptions? edns)
+    {
         writer.WriteUInt16(message.Id);
 
         ushort flags = 0;
@@ -142,8 +154,6 @@ internal static class DnsMessageEncoder
             writer.WriteUInt32(ttl);
             writer.WriteUInt16(0); // RDLENGTH
         }
-
-        return writer.ToArray();
     }
 
     /// <summary>
@@ -216,11 +226,11 @@ internal static class DnsMessageEncoder
         switch (data)
         {
             case DnsARecordData a:
-                writer.WriteBytes(a.Address.GetAddressBytes());
+                writer.WriteIPAddress(a.Address);
                 break;
 
             case DnsAaaaRecordData aaaa:
-                writer.WriteBytes(aaaa.Address.GetAddressBytes());
+                writer.WriteIPAddress(aaaa.Address);
                 break;
 
             case DnsCnameRecordData cname:

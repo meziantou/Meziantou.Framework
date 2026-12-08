@@ -5164,6 +5164,51 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void ObjectGraphListsEachContainerOnceInTheOrderItIsReached()
+    {
+        var document = new PdfDocument();
+        var value = new PdfDictionary();
+        var reference = document.Objects.Add(value);
+        var holders = new PdfArray();
+        for (var i = 0; i < 20; i++)
+        {
+            // The value is reached a second time from the same container after it is reached from another one
+            holders.Add(new PdfDictionary
+            {
+                [PdfName.Create("A")] = reference,
+                [PdfName.Create("E")] = new PdfDictionary { [PdfName.Create("V")] = reference },
+                [PdfName.Create("B")] = reference,
+            });
+        }
+
+        var pair = new PdfDictionary { [PdfName.Create("V")] = reference };
+        document.Catalog[PdfName.Create("Holders")] = holders;
+        document.Catalog[PdfName.Create("Pair")] = new PdfArray(reference, pair, reference);
+
+        var graph = Optimization.ObjectGraph.Build(document);
+
+        var pairArray = (PdfArray)document.Catalog[PdfName.Create("Pair")]!;
+        PdfObject[] expected =
+        [
+            pairArray,
+            pair,
+            .. Enumerable.Range(0, 20).Reverse().SelectMany(i =>
+            {
+                var holder = (PdfDictionary)holders[i];
+                return new PdfObject[] { holder, holder[PdfName.Create("E")]! };
+            }),
+        ];
+        var containers = graph.GetContainers(value);
+        Assert.Equal(expected.Length, containers.Count);
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.Same(expected[i], containers[i]);
+        }
+
+        Assert.Same(holders, Assert.Single(graph.GetContainers(holders[0])));
+    }
+
+    [Fact]
     public void OptimizerPrunesUnusedResources()
     {
         var document = new PdfDocument();

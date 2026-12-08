@@ -36,12 +36,16 @@ internal static class BinarizationPasses
             if (!includeSauvola && method is BinarizationMethod.Sauvola)
                 continue;
 
-            var binary = Create(luminance, method, cancellationToken);
+            using var binary = Create(luminance, method, cancellationToken);
             if (locate(binary))
                 return;
 
-            if (tryInverted && locate(binary.Invert()))
-                return;
+            if (tryInverted)
+            {
+                using var inverted = binary.Invert();
+                if (locate(inverted))
+                    return;
+            }
         }
     }
 

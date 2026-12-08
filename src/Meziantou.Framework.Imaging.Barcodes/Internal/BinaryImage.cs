@@ -1,18 +1,33 @@
+using System.Buffers;
 using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 
-/// <summary>The pixels of an image classified as dark or light, for the locators of the symbols.</summary>
-internal sealed class BinaryImage
+/// <summary>
+/// The pixels of an image classified as dark or light, for the locators of the symbols. The pixels are in a buffer of the
+/// shared pool, returned when the image is disposed: the readers classify the pixels of each image a few times.
+/// </summary>
+internal sealed class BinaryImage : IDisposable
 {
-    // 1 for a dark pixel, 0 for a light one: the runs and the inverse are found a vector of pixels at a time
-    private readonly byte[] _dark;
+    // 1 for a dark pixel, 0 for a light one: the runs and the inverse are found a vector of pixels at a time. The buffer can
+    // be longer than the pixels.
+    private byte[] _dark;
 
     private BinaryImage(int width, int height, byte[] dark)
     {
         Width = width;
         Height = height;
         _dark = dark;
+    }
+
+    // A buffer for the pixels of an image: each method that creates an image writes all its pixels
+    private static byte[] RentPixels(int width, int height) => ArrayPool<byte>.Shared.Rent(width * height);
+
+    public void Dispose()
+    {
+        var dark = _dark;
+        _dark = [];
+        ArrayPool<byte>.Shared.Return(dark);
     }
 
     public int Width { get; }
@@ -34,15 +49,16 @@ internal sealed class BinaryImage
     /// <summary>Gets the image with the dark and light pixels swapped, for symbols printed light on a dark background.</summary>
     public BinaryImage Invert()
     {
-        var dark = new byte[_dark.Length];
+        var length = Width * Height;
+        var dark = RentPixels(Width, Height);
         var ones = Vector128.Create((byte)1);
         var i = 0;
-        for (; i <= dark.Length - Vector128<byte>.Count; i += Vector128<byte>.Count)
+        for (; i <= length - Vector128<byte>.Count; i += Vector128<byte>.Count)
         {
             (Vector128.Create(_dark.AsSpan(i, Vector128<byte>.Count)) ^ ones).CopyTo(dark.AsSpan(i));
         }
 
-        for (; i < dark.Length; i++)
+        for (; i < length; i++)
         {
             dark[i] = (byte)(_dark[i] ^ 1);
         }
@@ -58,7 +74,7 @@ internal sealed class BinaryImage
     {
         var threshold = luminance.Image.Frames[0].ComputeHistogram(HistogramChannel.Luminance, cancellationToken).GetOtsuThreshold();
         var pixels = luminance.Pixels;
-        var dark = new byte[pixels.Length];
+        var dark = RentPixels(luminance.Width, luminance.Height);
         var level = (byte)Math.Min(threshold, byte.MaxValue);
         var i = 0;
         if (Vector128.IsHardwareAccelerated)
@@ -86,19 +102,20 @@ internal sealed class BinaryImage
         thresholded.Threshold(options, cancellationToken);
 
         // The levels below the middle are dark: 1, and the others 0
-        var dark = new byte[luminance.Pixels.Length];
-        thresholded.Frames[0].CopyPixelBytesTo(dark);
+        var length = luminance.Pixels.Length;
+        var dark = RentPixels(luminance.Width, luminance.Height);
+        thresholded.Frames[0].CopyPixelBytesTo(dark.AsSpan(0, length));
         var i = 0;
         if (Vector128.IsHardwareAccelerated)
         {
             var ones = Vector128.Create((byte)1);
-            for (; i <= dark.Length - Vector128<byte>.Count; i += Vector128<byte>.Count)
+            for (; i <= length - Vector128<byte>.Count; i += Vector128<byte>.Count)
             {
                 (Vector128.ShiftRightLogical(Vector128.Create(dark.AsSpan(i, Vector128<byte>.Count)), 7) ^ ones).CopyTo(dark.AsSpan(i));
             }
         }
 
-        for (; i < dark.Length; i++)
+        for (; i < length; i++)
         {
             dark[i] = dark[i] < 128 ? (byte)1 : (byte)0;
         }
@@ -166,7 +183,7 @@ internal sealed class BinaryImage
         }
 
         // Each pixel is dark when it is at most the mean of the black points of the 5x5 blocks around its block
-        var dark = new byte[width * height];
+        var dark = RentPixels(width, height);
         var ones = Vector128.Create((byte)1);
         for (var by = 0; by < blocksY; by++)
         {

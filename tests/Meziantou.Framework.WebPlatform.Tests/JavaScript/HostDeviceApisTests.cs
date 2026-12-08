@@ -6101,6 +6101,15 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task GetSettings_AnEndedTrackOnlyReturnsTheInherentProperties()
+    {
+        var document = Load("<script>" + GetUserMediaScript + "</script>", new BrowsingContextOptions { MediaCapture = new SolidColorCamera(), Permissions = GrantedPermissions("camera") });
+        await RunAsync(document, "go({ video: true })");
+
+        Assert.Equal("deviceId,facingMode,groupId true", await RunAsync(document, "const t = stream.getVideoTracks()[0]; const live = t.getSettings(); t.stop(); const ended = t.getSettings(); document.title = Object.keys(ended).sort().join() + ' ' + (ended.deviceId === live.deviceId)"));
+    }
+
+    [Fact]
     public async Task MediaStream_ConstructorsAndClone()
     {
         var document = Load("<script>" + GetUserMediaScript + "</script>", new BrowsingContextOptions { MediaCapture = new SolidColorCamera(), Permissions = GrantedPermissions("camera") });

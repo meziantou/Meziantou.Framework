@@ -1114,10 +1114,18 @@ internal sealed partial class HtmlTreeBuilder
         // Custom element constructors run synchronously, except for the fragment parsing algorithm (but when streaming)
         var willExecuteScript = (ContextElement is null || IsStreaming) && registry is { HasAnyDefinition: true } && CustomElementRegistry.LookUpDefinition(registry, @namespace, token.Name, isValue) is not null;
         var scope = default(CEReactionsScope);
+        // The parser's Document differs from the document of the element when the intended parent was moved to another document
+        var otherParserDocument = ReferenceEquals(_document, document) ? null : _document;
         if (willExecuteScript)
         {
-            // document.open()/write()/close() throw while the custom element constructor runs
+            // document.open()/write()/close() throw while the custom element constructor runs, on the document of the element and
+            // on the parser's Document (https://html.spec.whatwg.org/multipage/parsing.html#create-an-element-for-the-token)
             document.ThrowOnDynamicMarkupInsertionCounter++;
+            if (otherParserDocument is not null)
+            {
+                otherParserDocument.ThrowOnDynamicMarkupInsertionCounter++;
+            }
+
             document.EventLoop?.PerformMicrotaskCheckpointBeforeCustomElementConstruction();
             scope = CEReactionsScope.EnterAndPush();
         }
@@ -1149,6 +1157,11 @@ internal sealed partial class HtmlTreeBuilder
             scope.Dispose();
             if (willExecuteScript)
             {
+                if (otherParserDocument is not null)
+                {
+                    otherParserDocument.ThrowOnDynamicMarkupInsertionCounter--;
+                }
+
                 document.ThrowOnDynamicMarkupInsertionCounter--;
             }
         }

@@ -472,7 +472,11 @@ public abstract partial class GlobalScope : EventTarget
     {
         var transfer = options?.Transfer ?? [];
         if (ScriptEngine is { } engine)
+        {
+            // The objects transferred to the clone are not the ones of a message being posted (a getter of its value may call structuredClone())
+            using var transfers = Scripting.StructuredClone.CollectTransfers();
             return engine.StructuredDeserialize(this, engine.StructuredSerialize(this, value, transfer));
+        }
 
         if (transfer.Count > 0)
             throw new DomException("Transferring objects is not supported", "DataCloneError");

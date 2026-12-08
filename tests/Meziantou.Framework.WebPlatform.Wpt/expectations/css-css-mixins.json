@@ -125,11 +125,9 @@
   "css/css-mixins/mixins/mixin-cssom.tentative.html": {
     "total": 37,
     "failures": {
-      "@function and @mixin serialize parameters consistently: --empty: ": "FAIL",
       "serialization of @apply round-trips argument \"'red\"": "FAIL",
       "serialization of @apply round-trips argument \"'red\\\\\"": "FAIL",
       "serialization of @apply round-trips argument \"url(https://example.test/red\"": "FAIL",
-      "serialization of @apply round-trips argument \"url(red\\\\)\"": "FAIL",
       "serialization of @apply round-trips argument \"{--custom: red}\"": "FAIL"
     }
   },

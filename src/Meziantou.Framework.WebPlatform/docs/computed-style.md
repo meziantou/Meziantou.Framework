@@ -391,6 +391,9 @@ As specified by [fetch an @import](https://drafts.csswg.org/css-cascade-5/#fetch
 
 - The URL is resolved against the URL of the style sheet that contains the rule (the base URL of the document for a
   `style` element), and the relative URLs of an imported style sheet (`url()`, nested `@import`) against its response URL.
+  The URL of a fetched style sheet is the referrer of the requests of its resources: its response URL, or the URL of its
+  request when the response is not CORS-same-origin (the target of a cross-origin redirect of a no-cors style sheet is
+  not exposed).
   A style sheet that imports itself (directly or not) is not fetched again.
 - The style sheets of the constructed style sheets are never fetched, nor the ones whose `supports()` condition is false.
   The style sheets are fetched whatever their media queries: the media queries are evaluated by the cascade.

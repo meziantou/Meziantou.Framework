@@ -7,7 +7,7 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// </summary>
 /// <seealso href="https://w3c.github.io/webtransport/#webtransporterror"/>
 [IdlInterface("WebTransportError", "https://w3c.github.io/webtransport/#webtransporterror")]
-public sealed class WebTransportError : DomException
+public sealed class WebTransportError : DomException, Scripting.IStructuredSerializable
 {
     /// <summary>Creates an error of a stream, with an empty message and without error code.</summary>
     /// <seealso href="https://w3c.github.io/webtransport/#dom-webtransporterror-webtransporterror"/>
@@ -47,6 +47,9 @@ public sealed class WebTransportError : DomException
     {
         Name = "WebTransportError";
     }
+
+    /// <summary>The serialization steps (https://w3c.github.io/webtransport/#web-transport-error-serialization): the message, the source and the error code of the stream.</summary>
+    object Scripting.IStructuredSerializable.CloneForStructuredSerialization() => new WebTransportError(Message, new WebTransportErrorOptions { Source = ErrorSource, StreamErrorCode = StreamErrorCode });
 
     /// <summary>Gets whether the session or a stream failed (the <c>source</c> attribute: <see cref="Exception.Source"/> is another member).</summary>
     /// <seealso href="https://w3c.github.io/webtransport/#dom-webtransporterror-source"/>

@@ -128,16 +128,18 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
     [IdlMember("getContext", "https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreencanvas-getcontext")]
     public object? GetContext(OffscreenRenderingContextId contextId, object? options = null)
     {
-        if (IsDetached)
-            throw new DomException("The OffscreenCanvas is detached", "InvalidStateError");
-
         var global = RelevantGlobal ?? GlobalScope.Current;
         var operations = global?.ScriptEngine?.GetScriptValueOperations(global) ?? Scripting.DotNetScriptValueOperations.Instance;
-        // The options are converted by every call, also when the context exists (their getters are called each time)
+
+        // The options are converted by every call, also when the context exists (their getters are called each time), before
+        // the context mode is checked: their getters may change it (https://github.com/whatwg/html/pull/13305)
         var isWebGL = contextId is OffscreenRenderingContextId.WebGL or OffscreenRenderingContextId.WebGL2;
         var value = operations.IsNullOrUndefined(options) ? null : options;
         var settings = isWebGL ? null : operations.ToCanvasRenderingContext2DSettings(value);
         var attributes = isWebGL ? operations.ToWebGLContextAttributes(value) : null;
+        if (IsDetached)
+            throw new DomException("The OffscreenCanvas is detached", "InvalidStateError");
+
         switch (RenderingContext)
         {
             case null when contextId == OffscreenRenderingContextId.TwoD:

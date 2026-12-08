@@ -537,7 +537,7 @@ internal sealed partial class HtmlTreeBuilder
         }
         else
         {
-            ContentPatching.RemoveContentBetweenMarkers(start, end);
+            ContentPatching.RemoveContentBetweenMarkers(start, end, _document);
         }
 
         AttributeMutationsToActiveTemplate();
@@ -641,7 +641,7 @@ internal sealed partial class HtmlTreeBuilder
 
         if (patch.StartMarker is { ParentNode: { } target } start)
         {
-            ContentPatching.RemoveContentBetweenMarkers(start, patch.EndMarker);
+            ContentPatching.RemoveContentBetweenMarkers(start, patch.EndMarker, _document);
             var end = patch.EndMarker is { } endMarker && ReferenceEquals(endMarker.ParentNode, target) ? endMarker : null;
             target.InsertBefore(template.TemplateContents, end);
             start.RemoveFromParent();

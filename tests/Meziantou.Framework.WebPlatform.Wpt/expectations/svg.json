@@ -2036,13 +2036,13 @@
     "reftest": "PASS"
   },
   "svg/linking/reftests/svgview-spaces-around-semicolon.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "svg/linking/reftests/svgview-spaces-between-viewbox-parameters.html": {
     "reftest": "PASS"
   },
   "svg/linking/reftests/svgview-spaces.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "svg/linking/reftests/svgview-timesegment.html": {
     "reftest": "PASS"
@@ -4849,13 +4849,7 @@
     "total": 5
   },
   "svg/types/scripted/SVGList-reflected-attribute-synchronize.html": {
-    "total": 81,
-    "failures": {
-      "SVGTransformList (gradientTransform): a trailing comma after an unchanged transform function detaches every item, which keeps its old value": "FAIL",
-      "SVGTransformList (gradientTransform): a trailing comma makes a shrinking value unparsable": "FAIL",
-      "SVGTransformList (transform): a trailing comma after an unchanged transform function detaches every item, which keeps its old value": "FAIL",
-      "SVGTransformList (transform): a trailing comma makes a shrinking value unparsable": "FAIL"
-    }
+    "total": 81
   },
   "svg/types/scripted/SVGMatrix.html": {
     "total": 9

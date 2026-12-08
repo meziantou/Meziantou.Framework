@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-grid, and why the
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 737 | 742 | 0 | 99% |
 | [Tentative](#tentative-tests) | 32 | 36 | 0 | 89% |
-| [Reftests](#reftests) | 1,792 | 1,825 | 0 | 98% |
+| [Reftests](#reftests) | 1,794 | 1,825 | 0 | 98% |
 | [Crash tests](#crash-tests) | 49 | 49 | 0 | 100% |
-| **All** | **2,610** | **2,652** | **0** | **98%** |
+| **All** | **2,612** | **2,652** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 8
+- **BUG**: 6
 - **TEST BUG**: 31
 - **NOT IMPLEMENTED**: 2
 - **TEST RUNNER**: 1
@@ -1155,8 +1155,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-container-as-flex-item-002.html`](https://wpt.fyi/results/css/css-grid/grid-container-as-flex-item-002.html) | Pass | 1 / 1 |  |  |
 | [`grid-container-as-flex-item-003.html`](https://wpt.fyi/results/css/css-grid/grid-container-as-flex-item-003.html) | Pass | 1 / 1 |  |  |
 | [`grid-container-auto-fill-max-width-percentage-orthogonal-001.html`](https://wpt.fyi/results/css/css-grid/grid-container-auto-fill-max-width-percentage-orthogonal-001.html) | Pass | 1 / 1 |  |  |
-| [`grid-container-auto-fill-max-width-stretch-orthogonal-002.html`](https://wpt.fyi/results/css/css-grid/grid-container-auto-fill-max-width-stretch-orthogonal-002.html) | Fail | 0 / 1 | BUG | `max-width: stretch` does not give the number of repetitions of `repeat(auto-fill, 50px)` in an orthogonal grid container whose inline size is its max-content size: the definite limits passed to its intrinsic sizing only resolve `<length-percentage>` (`IntrinsicSizing.cs:715`, `ResolveLimit`, used at `:683-684`), not `stretch` (500px, the width of the vertical-rl containing block), so the grid has 1 column of 50px instead of 10 |
-| [`grid-container-auto-fill-max-width-stretch-orthogonal-003.html`](https://wpt.fyi/results/css/css-grid/grid-container-auto-fill-max-width-stretch-orthogonal-003.html) | Fail | 0 / 1 | BUG | `max-width: stretch` does not give the number of repetitions of `repeat(auto-fill, 50px)` in an orthogonal grid container (in a floated vertical-rl containing block) whose inline size is its max-content size: the definite limits passed to its intrinsic sizing only resolve `<length-percentage>` (`IntrinsicSizing.cs:715`, `ResolveLimit`, used at `:683-684`), not `stretch` (500px), so the grid has 1 column of 50px instead of 10 |
+| [`grid-container-auto-fill-max-width-stretch-orthogonal-002.html`](https://wpt.fyi/results/css/css-grid/grid-container-auto-fill-max-width-stretch-orthogonal-002.html) | Pass | 1 / 1 |  |  |
+| [`grid-container-auto-fill-max-width-stretch-orthogonal-003.html`](https://wpt.fyi/results/css/css-grid/grid-container-auto-fill-max-width-stretch-orthogonal-003.html) | Pass | 1 / 1 |  |  |
 | [`grid-container-auto-fill-min-width-stretch-orthogonal-002.html`](https://wpt.fyi/results/css/css-grid/grid-container-auto-fill-min-width-stretch-orthogonal-002.html) | Pass | 1 / 1 |  |  |
 | [`grid-container-baseline-synthesized-001.html`](https://wpt.fyi/results/css/css-grid/grid-container-baseline-synthesized-001.html) | Pass | 1 / 1 |  |  |
 | [`grid-container-baseline-synthesized-002.html`](https://wpt.fyi/results/css/css-grid/grid-container-baseline-synthesized-002.html) | Pass | 1 / 1 |  |  |

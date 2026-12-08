@@ -847,7 +847,10 @@ the fragment. The contents of the box (the `foreignObject` boxes of an `svg`) ar
     block itself), measured after the `DOMContentLoaded` event, after the `load` event of the window and by
     `window.requestResize()` (a `NotAllowedError` when the window is not the one of an `iframe` or its document did not opt
     in). The document locks the size of its initial containing block at its first layout once the flag is set (the locked
-    embedded ICB size: the percentages of the root resolve against it, the viewport units against the viewport). A new
+    embedded ICB size: the percentages of the root resolve against it, and so do the viewport units in the axis that
+    `frame-sizing` sizes, as they are relative to the size of the initial containing block,
+    https://drafts.csswg.org/css-values-4/#viewport-relative-lengths; in the other axis, which the embedder can still resize,
+    they use the viewport). A new
     document forgets the size of the `iframe` when its flag is set.
   - The outermost `svg` element: its `width`/`height` attributes when they are numbers or absolute lengths (not `em`, `ex`
     or the other relative lengths, w3c/csswg-drafts#14117) and the ratio of width/height, else of the `viewBox` (`ImageHeaders.GetSvgNaturalSize`, also used for the SVG images and documents);

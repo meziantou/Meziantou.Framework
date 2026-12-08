@@ -398,7 +398,7 @@ public sealed class AudioContext : BaseAudioContext
     [IdlMember("createMediaStreamDestination", "https://webaudio.github.io/web-audio-api/#dom-audiocontext-createmediastreamdestination")]
     public MediaStreamAudioDestinationNode CreateMediaStreamDestination() => new(this);
 
-    internal void OnDocumentDestroyed()
+    internal override void OnDocumentDestroyed()
     {
         _controlState = ControlState.Closed;
         StopRendering();

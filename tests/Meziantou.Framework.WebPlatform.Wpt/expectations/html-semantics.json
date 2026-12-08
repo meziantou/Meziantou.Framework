@@ -3167,7 +3167,6 @@
       "An environment-change fetch aborted by a mutation of an img whose current request is broken doesn't stay pending": "NOTRUN",
       "Environment change does not re-fetch a broken 2x srcset candidate": "TIMEOUT",
       "Re-selecting a partially available current request drops the pending request": "FAIL",
-      "Updating selected pixel density for an in-flight pending request with the same URL updates natural dimensions on swap": "FAIL",
       "Updating selected pixel density via sizes while same-URL w-descriptor current request is partially available updates natural dimensions": "FAIL",
       "Updating selected pixel density via source x-descriptor while same-URL current request is partially available updates natural dimensions": "FAIL"
     }
@@ -10172,20 +10171,12 @@
     "failures": {
       "Moving scope to a third document during the removal loop keeps guarding scope's original node document": "FAIL",
       "document.close() on scope's node document throws InvalidStateError in pagehide when patch target moved to another document": "FAIL",
-      "document.close() throws InvalidStateError on both parser and target Documents in attributeChangedCallback inside cross-document <template for>": "FAIL",
-      "document.close() throws InvalidStateError on both parser and target Documents in constructor inside cross-document <template for>": "FAIL",
       "document.close() throws InvalidStateError on scope's node document (and not the initial document) during streamAppendHTMLUnsafe() after cross-document move": "FAIL",
       "document.open() on scope's node document throws InvalidStateError in pagehide when patch target moved to another document": "FAIL",
-      "document.open() throws InvalidStateError on both parser and target Documents in attributeChangedCallback inside cross-document <template for>": "FAIL",
-      "document.open() throws InvalidStateError on both parser and target Documents in constructor inside cross-document <template for>": "FAIL",
       "document.open() throws InvalidStateError on scope's node document (and not the initial document) during streamAppendHTMLUnsafe() after cross-document move": "FAIL",
       "document.write() on scope's node document throws InvalidStateError in pagehide when patch target moved to another document": "FAIL",
-      "document.write() throws InvalidStateError on both parser and target Documents in attributeChangedCallback inside cross-document <template for>": "FAIL",
-      "document.write() throws InvalidStateError on both parser and target Documents in constructor inside cross-document <template for>": "FAIL",
       "document.write() throws InvalidStateError on scope's node document (and not the initial document) during streamAppendHTMLUnsafe() after cross-document move": "FAIL",
       "document.writeln() on scope's node document throws InvalidStateError in pagehide when patch target moved to another document": "FAIL",
-      "document.writeln() throws InvalidStateError on both parser and target Documents in attributeChangedCallback inside cross-document <template for>": "FAIL",
-      "document.writeln() throws InvalidStateError on both parser and target Documents in constructor inside cross-document <template for>": "FAIL",
       "document.writeln() throws InvalidStateError on scope's node document (and not the initial document) during streamAppendHTMLUnsafe() after cross-document move": "FAIL"
     }
   },
@@ -10289,17 +10280,7 @@
     "total": 1
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-navigateerror-dynamic-markup-insertion.html": {
-    "total": 9,
-    "failures": {
-      "document.close() in navigateerror throws InvalidStateError during prepare content patching": "FAIL",
-      "document.close() in navigateerror throws InvalidStateError on the parser's Document and scope's node document when the patch target moved to another document": "FAIL",
-      "document.open() in navigateerror throws InvalidStateError during prepare content patching": "FAIL",
-      "document.open() in navigateerror throws InvalidStateError on the parser's Document and scope's node document when the patch target moved to another document": "FAIL",
-      "document.write() in navigateerror throws InvalidStateError during prepare content patching": "FAIL",
-      "document.write() in navigateerror throws InvalidStateError on the parser's Document and scope's node document when the patch target moved to another document": "FAIL",
-      "document.writeln() in navigateerror throws InvalidStateError during prepare content patching": "FAIL",
-      "document.writeln() in navigateerror throws InvalidStateError on the parser's Document and scope's node document when the patch target moved to another document": "FAIL"
-    }
+    "total": 9
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-nested-patch.html": {
     "total": 3

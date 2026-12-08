@@ -388,10 +388,11 @@ internal static class LinearDecoder
 
     // The detections of the same row data that are near each other: one per row of each label, so that a label printed
     // twice gives two labels
-    private static List<List<T>> GroupNearby<T>(List<T> items, Func<T, string> getKey, Func<T, int> getLine, Func<T, long> getStart, Func<T, long> getEnd)
+    private static List<List<T>> GroupNearby<T, TKey>(List<T> items, Func<T, TKey> getKey, Func<T, int> getLine, Func<T, long> getStart, Func<T, long> getEnd)
+        where TKey : notnull
     {
         // The groups of each key, in the order the keys first appear
-        var groupsByKey = new Dictionary<string, List<(List<T> Items, int LastLine, long Start, long End)>>(StringComparer.Ordinal);
+        var groupsByKey = new Dictionary<TKey, List<(List<T> Items, int LastLine, long Start, long End)>>();
         var keyGroupsInOrder = new List<List<(List<T> Items, int LastLine, long Start, long End)>>();
         var itemKeyGroups = new List<(List<T> Items, int LastLine, long Start, long End)>[items.Count];
         var isSortedByLine = true;
@@ -464,8 +465,9 @@ internal static class LinearDecoder
         // A row read by a single line is mostly a pattern that looks like a half, when there are lines enough to cross a row
         // twice
         var minimumLines = lineCount > 4 ? 2 : 1;
-        var rows = GroupNearby(halves, item => (item.Half.IsTop ? "T" : "B") + string.Join(",", item.Half.Values), item => item.Line, item => item.Start, item => item.End)
-            .Where(group => group.Select(item => item.Line).Distinct().Count() >= minimumLines)
+        // The items of a group are in the order of the lines: a group read by 2 lines has a first and a last line
+        var rows = GroupNearby(halves, item => (item.Half.IsTop, item.Half.Values[0], item.Half.Values[1]), item => item.Line, item => item.Start, item => item.End)
+            .Where(group => minimumLines is 1 || group[0].Line != group[^1].Line)
             .Select(group => (group[0].Half, FirstLine: group.Min(item => item.Line), LastLine: group.Max(item => item.Line), Start: group.Min(item => item.Start), End: group.Max(item => item.End)))
             .ToList();
         var usedBottoms = new HashSet<int>();

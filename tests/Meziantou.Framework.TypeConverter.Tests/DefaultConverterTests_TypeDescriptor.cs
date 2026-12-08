@@ -51,6 +51,31 @@ public sealed class DefaultConverterTests_TypeDescriptor
         public override string ToString() => "fallback";
     }
 
+    // Returns no value, to exercise the conversion to Nullable<T> of a null value
+    private sealed class LooseTypeConverter : TypeConverter
+    {
+        public override bool CanConvertFrom(ITypeDescriptorContext? context, Type sourceType) => sourceType == typeof(string);
+
+        public override object? ConvertFrom(ITypeDescriptorContext? context, CultureInfo? culture, object value) => null;
+    }
+
+    [TypeConverter(typeof(LooseTypeConverter))]
+    private struct LooseStruct
+    {
+        public int Value { get; set; }
+    }
+
+    [Fact]
+    public void TryConvert_TypeConverter_NullValueToNullable_IsDefault()
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+        var converted = converter.TryChangeType("abc", typeof(LooseStruct?), cultureInfo, out var value);
+        Assert.True(converted);
+        Assert.IsType<LooseStruct>(value);
+        Assert.Equal(default(LooseStruct), value);
+    }
+
     [Fact]
     public void TryConvert_TypeConverter_ConvertTo()
     {

@@ -66,6 +66,7 @@ internal static class FuzzProjects
         ("Meziantou.Framework.Templating.Fuzz", Templating.Fuzz.TemplatingFuzzTargets.All),
         ("Meziantou.Framework.TextDiff.Fuzz", TextDiffFuzz.TextDiffFuzzTargets.All),
         ("Meziantou.Framework.Toml.Fuzz", Toml.Fuzz.TomlFuzzTargets.All),
+        ("Meziantou.Framework.TypeConverter.Fuzz", TypeConverterFuzz.TypeConverterFuzzTargets.All),
         ("Meziantou.Framework.Unicode.Dictionaries.Fuzz", UnicodeDictionariesFuzz.UnicodeDictionariesFuzzTargets.All),
         ("Meziantou.Framework.Unicode.Fuzz", UnicodeFuzz.UnicodeFuzzTargets.All),
         ("Meziantou.Framework.Uri.Fuzz", UriFuzz.UriFuzzTargets.All),

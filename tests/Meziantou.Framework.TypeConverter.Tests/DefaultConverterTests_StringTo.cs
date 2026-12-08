@@ -154,6 +154,60 @@ public class DefaultConverterTests_StringTo
         Assert.Null(empty);
     }
 
+    // A boxed Nullable<T> that has a value is a boxed T
+    [Theory]
+    [InlineData("42", typeof(int?), 42)]
+    [InlineData("-1", typeof(int?), -1)]
+    [InlineData("3000000000", typeof(long?), 3000000000L)]
+    [InlineData("255", typeof(byte?), (byte)255)]
+    [InlineData("true", typeof(bool?), true)]
+    [InlineData("1.5", typeof(double?), 1.5d)]
+    [InlineData("x", typeof(char?), 'x')]
+    [InlineData("Option2", typeof(SampleEnum?), SampleEnum.Option2)]
+    [InlineData("Option1, Option3", typeof(SampleEnum?), SampleEnum.Option1 | SampleEnum.Option3)]
+    [InlineData("4", typeof(SampleEnum?), SampleEnum.Option3)]
+    [InlineData("Friday", typeof(DayOfWeek?), DayOfWeek.Friday)]
+    public void TryConvert_StringToNullable_ReturnsBoxedUnderlyingValue(string text, Type conversionType, object expected)
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+
+        Assert.True(converter.TryChangeType(text, conversionType, cultureInfo, out var value));
+        Assert.NotNull(value);
+        Assert.Equal(Nullable.GetUnderlyingType(conversionType), value.GetType());
+        Assert.Equal(expected, value);
+    }
+
+    [Theory]
+    [InlineData(typeof(int?))]
+    [InlineData(typeof(SampleEnum?))]
+    [InlineData(typeof(DayOfWeek?))]
+    [InlineData(typeof(Guid?))]
+    public void TryConvert_StringToNullable_NullOrWhiteSpaceIsNull(Type conversionType)
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+
+        foreach (var text in new[] { null, "", " ", "\t" })
+        {
+            Assert.True(converter.TryChangeType(text, conversionType, cultureInfo, out var value));
+            Assert.Null(value);
+        }
+    }
+
+    [Theory]
+    [InlineData("abc", typeof(int?))]
+    [InlineData("Option9", typeof(SampleEnum?))]
+    [InlineData("300", typeof(byte?))]
+    public void TryConvert_StringToNullable_InvalidValue(string text, Type conversionType)
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+
+        Assert.False(converter.TryChangeType(text, conversionType, cultureInfo, out var value));
+        Assert.Null(value);
+    }
+
     [Fact]
     public void TryConvert_StringToNullableLong()
     {

@@ -9,6 +9,7 @@
     <Project Path="benchmarks/Meziantou.Framework.Compression.Benchmarks/Meziantou.Framework.Compression.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Csv.Benchmarks/Meziantou.Framework.Csv.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.DependencyScanning.Benchmarks/Meziantou.Framework.DependencyScanning.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.Diagrams.Benchmarks/Meziantou.Framework.Diagrams.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.FastEnumGenerator.Benchmarks/Meziantou.Framework.FastEnumGenerator.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Geo.Benchmarks/Meziantou.Framework.Geo.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Globbing.Benchmarks/Meziantou.Framework.Globbing.Benchmarks.csproj" />
@@ -20,7 +21,9 @@
     <Project Path="benchmarks/Meziantou.Framework.Imaging.Benchmarks/Meziantou.Framework.Imaging.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.JavaScriptEngine.Benchmarks/Meziantou.Framework.JavaScriptEngine.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.JsonPath.Benchmarks/Meziantou.Framework.JsonPath.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.Language.Benchmarks/Meziantou.Framework.Language.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Markdown.Benchmarks/Meziantou.Framework.Markdown.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.MediaTags.Benchmarks/Meziantou.Framework.MediaTags.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Pdf.Benchmarks/Meziantou.Framework.Pdf.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.PublicApiGenerator.Benchmarks/Meziantou.Framework.PublicApiGenerator.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.SimpleQueryLanguage.Benchmarks/Meziantou.Framework.SimpleQueryLanguage.Benchmarks.csproj" />

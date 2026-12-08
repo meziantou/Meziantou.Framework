@@ -180,15 +180,28 @@ internal static class OggPacketUtilities
         return serialNumber;
     }
 
-    public static List<OggPacketInfo> ReadPackets(IReadOnlyList<OggPage> pages)
+    /// <summary>
+    /// Splits the pages into packets.
+    /// </summary>
+    /// <param name="pages">The pages of the stream.</param>
+    /// <param name="packetPrefix">
+    /// The prefix of the packet to replace. The data of a packet is only needed up to the first packet that starts
+    /// a page after the first packet with this prefix, where <see cref="ReplacePacket"/> stops rewriting. The
+    /// packets after it get no data rather than a copy of the audio they carry, but they are still read so that a
+    /// malformed stream is reported the same way.
+    /// </param>
+    private static List<OggPacketInfo> ReadPackets(IReadOnlyList<OggPage> pages, ReadOnlySpan<byte> packetPrefix)
     {
         var emptyPacketCount = 0;
         var packets = new List<OggPacketInfo>();
         using var currentPacket = new MemoryStream();
 
         var hasCurrentPacket = false;
+        var currentPacketIsEmpty = true;
         var packetStartPageIndex = 0;
         var packetStartsAtPageStart = false;
+        var prefixFound = false;
+        var copyData = true;
 
         for (var pageIndex = 0; pageIndex < pages.Count; pageIndex++)
         {
@@ -203,11 +216,19 @@ internal static class OggPacketUtilities
                     hasCurrentPacket = true;
                     packetStartPageIndex = pageIndex;
                     packetStartsAtPageStart = segmentIndex == 0 && (page.HeaderType & OggPage.HeaderTypeContinued) == 0;
+                    if (prefixFound && packetStartsAtPageStart)
+                    {
+                        copyData = false;
+                    }
                 }
 
                 if (segmentLength > 0)
                 {
-                    currentPacket.Write(page.Data, dataOffset, segmentLength);
+                    currentPacketIsEmpty = false;
+                    if (copyData)
+                    {
+                        currentPacket.Write(page.Data, dataOffset, segmentLength);
+                    }
                 }
 
                 dataOffset += segmentLength;
@@ -217,12 +238,18 @@ internal static class OggPacketUtilities
                     // A page can declare 255 zero-length segments for 282 bytes of input, so without a bound
                     // a small file can force an arbitrarily large object graph. The number of other packets is bounded by
                     // their content: audio packets can be a few bytes long.
-                    if (currentPacket.Length == 0 && ++emptyPacketCount > MaxEmptyPacketCount)
+                    if (currentPacketIsEmpty && ++emptyPacketCount > MaxEmptyPacketCount)
                         throw new InvalidDataException("The file declares more OGG packets than it has room for.");
+
+                    byte[] data = copyData ? currentPacket.ToArray() : [];
+                    if (data.AsSpan().StartsWith(packetPrefix))
+                    {
+                        prefixFound = true;
+                    }
 
                     packets.Add(new OggPacketInfo
                     {
-                        Data = currentPacket.ToArray(),
+                        Data = data,
                         StartPageIndex = packetStartPageIndex,
                         EndPageIndex = pageIndex,
                         StartsAtPageStart = packetStartsAtPageStart,
@@ -232,6 +259,7 @@ internal static class OggPacketUtilities
 
                     currentPacket.SetLength(0);
                     hasCurrentPacket = false;
+                    currentPacketIsEmpty = true;
                 }
             }
         }
@@ -247,7 +275,7 @@ internal static class OggPacketUtilities
         ReadOnlySpan<byte> packetPrefix,
         Func<byte[], byte[]> replace)
     {
-        var packets = ReadPackets(pages);
+        var packets = ReadPackets(pages, packetPrefix);
         var packetIndexToReplace = FindPacketIndex(packets, packetPrefix);
         if (packetIndexToReplace < 0)
             throw new InvalidDataException("Target OGG packet not found.");

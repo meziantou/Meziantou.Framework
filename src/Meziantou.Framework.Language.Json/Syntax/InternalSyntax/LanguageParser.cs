@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Language.InternalSyntax;
 using Meziantou.Framework.Language.Json.Internals;
 using GreenToken = Meziantou.Framework.Language.InternalSyntax.SyntaxToken;
@@ -33,6 +34,7 @@ internal sealed class LanguageParser
     private readonly Lexer _lexer;
     private readonly Blender? _blender;
     private readonly List<PendingDiagnostic> _pending = [];
+    private readonly Stack<List<GreenNode?>> _lists = new();
     private GreenToken _current;
     private int _currentFullStart;
     private int _previousTokenTextEnd;
@@ -92,7 +94,7 @@ internal sealed class LanguageParser
             AddErrorForMissingToken(JsonDiagnosticDescriptors.ExpectedValue);
         }
 
-        var node = new JsonDocumentSyntax(SyntaxFactory.List(values.ToArray()), EatToken());
+        var node = new JsonDocumentSyntax(SyntaxFactory.List(CollectionsMarshal.AsSpan(values)), EatToken());
 
         return (JsonDocumentSyntax)Finish(node, nodeFullStart: 0, mark);
     }
@@ -199,7 +201,7 @@ internal sealed class LanguageParser
             tokens.Add(EatToken());
         }
 
-        var node = new JsonSkippedTextSyntax(SyntaxFactory.ListNode(tokens.ToArray()));
+        var node = new JsonSkippedTextSyntax(SyntaxFactory.ListNode(CollectionsMarshal.AsSpan(tokens)));
 
         return (JsonSkippedTextSyntax)Finish(node, start, mark);
     }
@@ -217,7 +219,7 @@ internal sealed class LanguageParser
             tokens.Add(EatToken());
         }
 
-        var node = new JsonSkippedTextSyntax(SyntaxFactory.ListNode(tokens.ToArray()));
+        var node = new JsonSkippedTextSyntax(SyntaxFactory.ListNode(CollectionsMarshal.AsSpan(tokens)));
 
         return (JsonSkippedTextSyntax)Finish(node, start, mark);
     }
@@ -227,7 +229,7 @@ internal sealed class LanguageParser
         var mark = _pending.Count;
         var start = _currentFullStart;
         var openBrace = EatToken(SyntaxKind.OpenBraceToken, JsonDiagnosticDescriptors.ExpectedCharacter, "{");
-        var members = new List<GreenNode?>();
+        var members = RentList();
         var closers = TerminatorState.EndOfFile | TerminatorState.CloseBrace | (outerTerminators & TerminatorState.Closers);
 
         while (!IsTerminator(CurrentKind, closers))
@@ -256,7 +258,8 @@ internal sealed class LanguageParser
         ReportDuplicateNames(start + openBrace.FullWidth, members);
 
         var closeBrace = EatToken(SyntaxKind.CloseBraceToken, JsonDiagnosticDescriptors.ExpectedCharacter, "}");
-        var node = new JsonObjectSyntax(openBrace, SyntaxFactory.ListNode(members.ToArray()), closeBrace);
+        var node = new JsonObjectSyntax(openBrace, SyntaxFactory.ListNode(CollectionsMarshal.AsSpan(members)), closeBrace);
+        ReturnList(members);
 
         return (JsonObjectSyntax)Finish(node, start, mark);
     }
@@ -300,7 +303,7 @@ internal sealed class LanguageParser
         var mark = _pending.Count;
         var start = _currentFullStart;
         var openBracket = EatToken(SyntaxKind.OpenBracketToken, JsonDiagnosticDescriptors.ExpectedCharacter, "[");
-        var elements = new List<GreenNode?>();
+        var elements = RentList();
         var closers = TerminatorState.EndOfFile | TerminatorState.CloseBracket | (outerTerminators & TerminatorState.Closers);
 
         while (!IsTerminator(CurrentKind, closers))
@@ -327,9 +330,23 @@ internal sealed class LanguageParser
         }
 
         var closeBracket = EatToken(SyntaxKind.CloseBracketToken, JsonDiagnosticDescriptors.ExpectedCharacter, "]");
-        var node = new JsonArraySyntax(openBracket, SyntaxFactory.ListNode(elements.ToArray()), closeBracket);
+        var node = new JsonArraySyntax(openBracket, SyntaxFactory.ListNode(CollectionsMarshal.AsSpan(elements)), closeBracket);
+        ReturnList(elements);
 
         return (JsonArraySyntax)Finish(node, start, mark);
+    }
+
+    /// <summary>Gets an empty list to collect the children of an object or an array, reusing one a sibling returned.</summary>
+    /// <remarks>
+    /// The children are copied into their node, so the list, and the array it grew, serve the next object or array.
+    /// Nested constructs each rent their own, which bounds the pool by the depth of the document.
+    /// </remarks>
+    private List<GreenNode?> RentList() => _lists.TryPop(out var list) ? list : [];
+
+    private void ReturnList(List<GreenNode?> list)
+    {
+        list.Clear();
+        _lists.Push(list);
     }
 
     /// <summary>Takes the node the previous tree already has here, and moves the lexer past its text.</summary>

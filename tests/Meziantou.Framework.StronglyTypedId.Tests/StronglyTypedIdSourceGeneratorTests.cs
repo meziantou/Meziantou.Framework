@@ -18,19 +18,21 @@ public sealed class StronglyTypedIdSourceGeneratorTests
 
     public sealed record NuGetReference(string Name, string Version, string ReferencePath);
 
+    // Roslyn reuses the metadata and the assembly symbols only when the compilations share the same reference instances
+    private static readonly MetadataReference AnnotationsReference = MetadataReference.CreateFromFile(typeof(StronglyTypedIdAttribute).Assembly.Location);
+
     private static async Task<Compilation> CreateCompilation(string sourceText, NuGetReference[] nuGetReferences, bool referenceAnnotations = true)
     {
-        var dlls = new List<string>();
-        foreach (var nuGetReference in nuGetReferences)
+        var references = new List<MetadataReference>();
+        if (referenceAnnotations)
         {
-            dlls.AddRange(await NuGetHelpers.GetNuGetReferences(nuGetReference.Name, nuGetReference.Version, nuGetReference.ReferencePath));
+            references.Add(AnnotationsReference);
         }
 
-        MetadataReference[] references =
-        [
-            .. referenceAnnotations ? [MetadataReference.CreateFromFile(typeof(StronglyTypedIdAttribute).Assembly.Location)] : Array.Empty<MetadataReference>(),
-            .. dlls.Select(loc => MetadataReference.CreateFromFile(loc)),
-        ];
+        foreach (var nuGetReference in nuGetReferences)
+        {
+            references.AddRange(await NuGetHelpers.GetNuGetMetadataReferences(nuGetReference.Name, nuGetReference.Version, nuGetReference.ReferencePath));
+        }
 
         return CSharpCompilation.Create("compilation",
             [CSharpSyntaxTree.ParseText(sourceText)],

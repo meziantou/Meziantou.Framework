@@ -12,6 +12,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </summary>
 internal sealed class Thresholder : IDisposable
 {
+    /// <summary>2^52: the integers below it, and their sums and differences below it, are exact in <see cref="double"/>.</summary>
+    private const ulong ExactDoubleLimit = 1UL << 52;
+
     private readonly ThresholdOptions _options;
     private readonly PixelFormat _format;
     private readonly int _width;
@@ -304,6 +307,43 @@ internal sealed class Thresholder : IDisposable
         }
     }
 
+    /// <summary>
+    /// Replaces the lumas of a row by those of another one in the sums and the sums of squares of each column: the result of
+    /// <see cref="RemoveRow"/> followed by <see cref="AddRow"/>, in one pass over the sums.
+    /// </summary>
+    private static void ReplaceRow(ReadOnlySpan<ushort> leaving, ReadOnlySpan<ushort> entering, Span<long> columnSums, Span<long> columnSquares)
+    {
+        var x = 0;
+        if (Vector128.IsHardwareAccelerated && !Resampler.TestForceScalar)
+        {
+            ref var leavingValues = ref unsafe(MemoryMarshal.GetReference(leaving[..entering.Length]));
+            ref var enteringValues = ref unsafe(MemoryMarshal.GetReference(entering));
+            ref var sums = ref unsafe(MemoryMarshal.GetReference(columnSums[..entering.Length]));
+            ref var squares = ref unsafe(MemoryMarshal.GetReference(columnSquares[..entering.Length]));
+            for (; x + 4 <= entering.Length; x += 4)
+            {
+                // The differences of the values fit in 32 bits, and each square in 32 unsigned bits
+                var removed = Vector128.WidenLower(unsafe(Vector128.CreateScalarUnsafe(unsafe(Unsafe.ReadUnaligned<ulong>(ref Unsafe.As<ushort, byte>(ref Unsafe.Add(ref leavingValues, x)))))).AsUInt16());
+                var added = Vector128.WidenLower(unsafe(Vector128.CreateScalarUnsafe(unsafe(Unsafe.ReadUnaligned<ulong>(ref Unsafe.As<ushort, byte>(ref Unsafe.Add(ref enteringValues, x)))))).AsUInt16());
+                var (differenceLow, differenceHigh) = Vector128.Widen((added - removed).AsInt32());
+                var (removedLow, removedHigh) = Vector128.Widen(removed * removed);
+                var (addedLow, addedHigh) = Vector128.Widen(added * added);
+                unsafe { (Vector128.LoadUnsafe(ref sums, (nuint)x) + differenceLow).StoreUnsafe(ref sums, (nuint)x); }
+                unsafe { (Vector128.LoadUnsafe(ref sums, (nuint)(x + 2)) + differenceHigh).StoreUnsafe(ref sums, (nuint)(x + 2)); }
+                unsafe { (Vector128.LoadUnsafe(ref squares, (nuint)x) + (addedLow - removedLow).AsInt64()).StoreUnsafe(ref squares, (nuint)x); }
+                unsafe { (Vector128.LoadUnsafe(ref squares, (nuint)(x + 2)) + (addedHigh - removedHigh).AsInt64()).StoreUnsafe(ref squares, (nuint)(x + 2)); }
+            }
+        }
+
+        for (; x < entering.Length; x++)
+        {
+            long removed = leaving[x];
+            long added = entering[x];
+            columnSums[x] += added - removed;
+            columnSquares[x] += (added * added) - (removed * removed);
+        }
+    }
+
     /// <summary>Stores the colors of the first pixels of a row with vectors; returns the number of pixels stored.</summary>
     private int StoreColorsVector(ReadOnlySpan<ushort> mask, Span<byte> row)
     {
@@ -446,6 +486,10 @@ internal sealed class Thresholder : IDisposable
             K = options.SauvolaK,
             Range = options.SauvolaR * _max,
             ExactInt64 = (UInt128)(ulong)area * (ulong)area * _max * _max <= long.MaxValue,
+            Reciprocals = options.Method == ThresholdMethod.Sauvola && (UInt128)(ulong)area * (ulong)area * _max * _max < ExactDoubleLimit && !Resampler.TestForceScalar,
+            InverseArea = 1 / (double)area,
+            InverseAreaSquared = 1 / ((double)area * area),
+            InverseRange = 1 / (options.SauvolaR * _max),
         };
         var mask = ToneSamples.GetLuma(_row, _width);
         for (var j = -radius; j <= radius; j++)
@@ -467,13 +511,16 @@ internal sealed class Thresholder : IDisposable
             if (y > 0)
             {
                 var leavingRow = ConvolutionPlan.MapIndex(y - 1 - radius, _height, edgeMode);
-                if (leavingRow >= 0)
+                var enteringRow = ConvolutionPlan.MapIndex(y + radius, _height, edgeMode);
+                if (leavingRow >= 0 && enteringRow >= 0)
+                {
+                    ReplaceRow(luma.Slice(leavingRow * _width, _width), luma.Slice(enteringRow * _width, _width), columnSums, columnSquares);
+                }
+                else if (leavingRow >= 0)
                 {
                     RemoveRow(luma.Slice(leavingRow * _width, _width), columnSums, columnSquares);
                 }
-
-                var enteringRow = ConvolutionPlan.MapIndex(y + radius, _height, edgeMode);
-                if (enteringRow >= 0)
+                else if (enteringRow >= 0)
                 {
                     AddRow(luma.Slice(enteringRow * _width, _width), columnSums, columnSquares);
                 }
@@ -511,7 +558,7 @@ internal sealed class Thresholder : IDisposable
         var x = 0;
         for (; x < interiorStart; x++)
         {
-            mask[x] = Compare(lumaRow[x], sum, squares, window);
+            mask[x] = window.Reciprocals ? CompareSauvola(lumaRow[x], sum, squares, window) : Compare(lumaRow[x], sum, squares, window);
             MoveWindow(x, width, columnSums, columnSquares, window, ref sum, ref squares);
         }
 
@@ -531,9 +578,14 @@ internal sealed class Thresholder : IDisposable
         }
         else
         {
+            if (window.Reciprocals && Vector128.IsHardwareAccelerated && BitConverter.IsLittleEndian)
+            {
+                x = CompareSauvolaRow(lumaRow, sums, squareSums, mask, window, x, interiorEnd, ref sum, ref squares);
+            }
+
             for (; x < interiorEnd; x++)
             {
-                mask[x] = Compare(lumaRow[x], sum, squares, window);
+                mask[x] = window.Reciprocals ? CompareSauvola(lumaRow[x], sum, squares, window) : Compare(lumaRow[x], sum, squares, window);
                 sum += sums[x + radius + 1] - sums[x - radius];
                 squares += squareSums[x + radius + 1] - squareSums[x - radius];
             }
@@ -541,7 +593,7 @@ internal sealed class Thresholder : IDisposable
 
         for (; x < width; x++)
         {
-            mask[x] = Compare(lumaRow[x], sum, squares, window);
+            mask[x] = window.Reciprocals ? CompareSauvola(lumaRow[x], sum, squares, window) : Compare(lumaRow[x], sum, squares, window);
             MoveWindow(x, width, columnSums, columnSquares, window, ref sum, ref squares);
         }
     }
@@ -566,6 +618,155 @@ internal sealed class Thresholder : IDisposable
         }
 
         return luma > threshold ? (ushort)0xFFFF : (ushort)0;
+    }
+
+    /// <summary>
+    /// Compares the lumas of the interior of a row to the threshold of Sauvola of their windows, 4 at a time, from the pixel
+    /// <paramref name="x"/> to at most <paramref name="end"/>, with the result of <see cref="Compare"/>: the computation of
+    /// <see cref="CompareSauvola(ushort, long, long, in AdaptiveWindow)"/> in vectors. Returns the next pixel;
+    /// <paramref name="windowSum"/> and <paramref name="windowSquares"/> are then the sums of its window.
+    /// </summary>
+    /// <remarks>
+    /// The integers are below 2^52 (<see cref="AdaptiveWindow.Reciprocals"/>): they are converted exactly by adding their bits
+    /// to those of 2^52.
+    /// </remarks>
+    private static int CompareSauvolaRow(ReadOnlySpan<ushort> lumaRow, ReadOnlySpan<long> sums, ReadOnlySpan<long> squareSums, Span<ushort> mask, in AdaptiveWindow window, int x, int end, ref long windowSum, ref long windowSquares)
+    {
+        var radius = window.Radius;
+        var constants = new SauvolaConstants
+        {
+            Area = Vector128.Create((double)window.Area),
+            InverseArea = Vector128.Create(window.InverseArea),
+            InverseAreaSquared = Vector128.Create(window.InverseAreaSquared),
+            K = Vector128.Create(window.K),
+            InverseRange = Vector128.Create(window.InverseRange),
+        };
+        var exponent = Vector128.Create(0x4330000000000000UL);
+        var offset = Vector128.Create(4503599627370496.0);
+
+        // Locals: the sums would otherwise go through memory at each step
+        var sum = windowSum;
+        var squares = windowSquares;
+        for (; x + 4 <= end; x += 4)
+        {
+            var sum0 = sum;
+            var squares0 = squares;
+            sum += sums[x + radius + 1] - sums[x - radius];
+            squares += squareSums[x + radius + 1] - squareSums[x - radius];
+            var sum1 = sum;
+            var squares1 = squares;
+            sum += sums[x + radius + 2] - sums[x - radius + 1];
+            squares += squareSums[x + radius + 2] - squareSums[x - radius + 1];
+            var sum2 = sum;
+            var squares2 = squares;
+            sum += sums[x + radius + 3] - sums[x - radius + 2];
+            squares += squareSums[x + radius + 3] - squareSums[x - radius + 2];
+            var sum3 = sum;
+            var squares3 = squares;
+            sum += sums[x + radius + 4] - sums[x - radius + 3];
+            squares += squareSums[x + radius + 4] - squareSums[x - radius + 3];
+
+            var lumas = Vector128.WidenLower(Vector128.CreateScalar(BinaryPrimitives.ReadUInt64LittleEndian(unsafe(MemoryMarshal.AsBytes(lumaRow.Slice(x, 4))))).AsUInt16());
+            var (lumaLow, lumaHigh) = Vector128.Widen(lumas);
+            var sumLow = Vector128.Create(sum0, sum1);
+            var sumHigh = Vector128.Create(sum2, sum3);
+            var squaresLow = Vector128.Create(squares0, squares1);
+            var squaresHigh = Vector128.Create(squares2, squares3);
+            var (greaterLow, decidedLow) = CompareSauvolaVector(
+                (exponent | lumaLow).AsDouble() - offset,
+                (exponent | sumLow.AsUInt64()).AsDouble() - offset,
+                (exponent | squaresLow.AsUInt64()).AsDouble() - offset,
+                constants);
+            var (greaterHigh, decidedHigh) = CompareSauvolaVector(
+                (exponent | lumaHigh).AsDouble() - offset,
+                (exponent | sumHigh.AsUInt64()).AsDouble() - offset,
+                (exponent | squaresHigh.AsUInt64()).AsDouble() - offset,
+                constants);
+            var greater = Vector128.Narrow(greaterLow.AsInt64(), greaterHigh.AsInt64());
+            BinaryPrimitives.WriteUInt64LittleEndian(unsafe(MemoryMarshal.AsBytes(mask.Slice(x, 4))), Vector128.Narrow(greater, greater).AsUInt64().ToScalar());
+
+            var decided = Vector128.Narrow(decidedLow.AsInt64(), decidedHigh.AsInt64());
+            if (decided != Vector128<int>.AllBitsSet)
+            {
+                for (var i = 0; i < 4; i++)
+                {
+                    if (decided.GetElement(i) == 0)
+                    {
+                        var (lumaSum, lumaSquares) = i < 2 ? (sumLow.GetElement(i), squaresLow.GetElement(i)) : (sumHigh.GetElement(i - 2), squaresHigh.GetElement(i - 2));
+                        mask[x + i] = Compare(lumaRow[x + i], lumaSum, lumaSquares, window);
+                    }
+                }
+            }
+        }
+
+        windowSum = sum;
+        windowSquares = squares;
+        return x;
+    }
+
+    /// <summary>
+    /// Compares two lumas with the threshold of Sauvola computed with reciprocals, as
+    /// <see cref="CompareSauvola(ushort, long, long, in AdaptiveWindow)"/> does: whether each luma is greater, and whether it
+    /// is beyond the margin around the threshold, where the comparison is the one of <see cref="Compare"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static (Vector128<double> Greater, Vector128<double> Decided) CompareSauvolaVector(Vector128<double> luma, Vector128<double> sum, Vector128<double> squares, in SauvolaConstants constants)
+    {
+        var one = Vector128<double>.One;
+        var mean = sum * constants.InverseArea;
+        var deviation = Vector128.Sqrt(((squares * constants.Area) - (sum * sum)) * constants.InverseAreaSquared) * constants.InverseRange;
+        var threshold = mean * (one + (constants.K * (deviation - one)));
+        var margin = ((mean * (one + (constants.K * (deviation + one)))) + one) * Vector128.Create(1e-12);
+        var difference = luma - threshold;
+        var greater = Vector128.GreaterThan(difference, margin);
+        return (greater, greater | Vector128.LessThan(difference, -margin));
+    }
+
+    /// <summary>The constants of <see cref="CompareSauvolaVector(Vector128{double}, Vector128{double}, Vector128{double}, in SauvolaConstants)"/>.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly struct SauvolaConstants
+    {
+        public Vector128<double> Area { get; init; }
+
+        public Vector128<double> InverseArea { get; init; }
+
+        public Vector128<double> InverseAreaSquared { get; init; }
+
+        public Vector128<double> K { get; init; }
+
+        public Vector128<double> InverseRange { get; init; }
+    }
+
+    /// <summary>
+    /// Compares a luma with the threshold of Sauvola of its window, with the result of <see cref="Compare"/>, but without its
+    /// divisions, which bound its speed: the threshold computed with their reciprocals decides the comparison of the lumas
+    /// that are not within a margin of it, and <see cref="Compare"/> decides the others.
+    /// </summary>
+    /// <remarks>
+    /// Both computations are within about 20 units of roundoff of the exact threshold, relative to
+    /// <c>m * (1 + k * (s / R + 1)) + 1</c>: each operation adds at most one unit of its result, and the operands of the
+    /// formula (the mean, the deviation, the factor) are bounded by its terms. The margin is 10^-12 of it, 10^4 times more
+    /// than both errors together, so a luma beyond the margin is on the same side of both thresholds. Not a number and the
+    /// infinities (a tiny <c>R</c>) are not beyond any margin. The numerator of the variance is the exact integer: its terms
+    /// are below 2^52 (<see cref="AdaptiveWindow.Reciprocals"/>).
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ushort CompareSauvola(ushort luma, long sum, long squares, in AdaptiveWindow window)
+    {
+        double windowSum = sum;
+        double windowSquares = squares;
+        var mean = windowSum * window.InverseArea;
+        var deviation = Math.Sqrt(((windowSquares * window.Area) - (windowSum * windowSum)) * window.InverseAreaSquared) * window.InverseRange;
+        var threshold = mean * (1 + (window.K * (deviation - 1)));
+        var margin = ((mean * (1 + (window.K * (deviation + 1)))) + 1) * 1e-12;
+        var difference = luma - threshold;
+        if (difference > margin)
+            return 0xFFFF;
+
+        if (difference < -margin)
+            return 0;
+
+        return Compare(luma, sum, squares, window);
     }
 
     /// <summary>Moves the window of the pixel <paramref name="x"/> one column to the right, mapping the columns outside the frame.</summary>
@@ -611,5 +812,18 @@ internal sealed class Thresholder : IDisposable
 
         /// <summary>Gets a value indicating whether the numerator of the variance always fits in 64 bits.</summary>
         public bool ExactInt64 { get; init; }
+
+        /// <summary>
+        /// Gets a value indicating whether the threshold of Sauvola is computed with reciprocals (<see cref="CompareSauvola(ushort, long, long, in AdaptiveWindow)"/>):
+        /// the sums, the sums of squares and the terms of the numerator of the variance are below <see cref="ExactDoubleLimit"/>,
+        /// so their <see cref="double"/> values and products are exact.
+        /// </summary>
+        public bool Reciprocals { get; init; }
+
+        public double InverseArea { get; init; }
+
+        public double InverseAreaSquared { get; init; }
+
+        public double InverseRange { get; init; }
     }
 }

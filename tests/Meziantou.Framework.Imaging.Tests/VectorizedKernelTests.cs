@@ -12451,6 +12451,82 @@ public sealed class VectorizedKernelTests
         }
     }
 
+    public static TheoryData<PixelFormat, ThresholdMethod> AdaptiveThresholdCases()
+    {
+        var data = new TheoryData<PixelFormat, ThresholdMethod>();
+        foreach (var format in new[] { PixelFormat.Gray8, PixelFormat.Rgba32, PixelFormat.Rgb24, PixelFormat.Gray16, PixelFormat.Rgba64 })
+        {
+            foreach (var method in new[] { ThresholdMethod.Sauvola, ThresholdMethod.Mean, ThresholdMethod.Bradley })
+            {
+                data.Add(format, method);
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(AdaptiveThresholdCases))]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void AdaptiveThresholdsMatchTheScalarReference(PixelFormat format, ThresholdMethod method)
+    {
+        // Random pixels, and pixels of a few levels: their uniform windows put lumas exactly at the threshold of Sauvola
+        // (black ones), where the threshold computed with reciprocals leaves the comparison to the exact one. A tiny dynamic
+        // range makes the reciprocal infinite.
+        var random = new Random(((int)format * 10) + (int)method);
+        (int Width, int Height)[] sizes = [(37, 23), (64, 5), (5, 64), (1, 9), (101, 77)];
+        (int WindowSize, double K, double R)[] windows = [(3, 0.2, 0.5), (5, 0, 0.5), (15, 1, 0.25), (31, 0.5, 1), (41, 0.2, 1e-300)];
+        var bytesPerPixel = PixelFormats.GetBytesPerPixel(format);
+        foreach (var (width, height) in sizes)
+        {
+            foreach (var fewLevels in new[] { false, true })
+            {
+                var bytes = new byte[width * height * bytesPerPixel];
+                random.NextBytes(bytes);
+                if (fewLevels)
+                {
+                    for (var i = 0; i < bytes.Length; i++)
+                    {
+                        bytes[i] = bytes[i] switch
+                        {
+                            < 128 => 0,
+                            < 192 => 100,
+                            _ => 255,
+                        };
+                    }
+                }
+
+                MakeOpaque(format, bytes);
+                foreach (var (windowSize, k, r) in windows)
+                {
+                    foreach (var edgeMode in new[] { ConvolutionEdgeMode.Clamp, ConvolutionEdgeMode.Mirror, ConvolutionEdgeMode.Wrap, ConvolutionEdgeMode.Zero })
+                    {
+                        var options = new ThresholdOptions { Method = method, WindowSize = windowSize, EdgeMode = edgeMode, SauvolaK = k, SauvolaR = r };
+                        Assert.Equal(Threshold(bytes, width, height, options, forceScalar: true), Threshold(bytes, width, height, options, forceScalar: false));
+                    }
+                }
+            }
+        }
+
+        byte[] Threshold(byte[] source, int width, int height, ThresholdOptions options, bool forceScalar)
+        {
+            using var image = ImportBytes(format, source, width, height);
+            Resampler.TestForceScalar = forceScalar;
+            try
+            {
+                image.Threshold(options);
+            }
+            finally
+            {
+                Resampler.TestForceScalar = false;
+            }
+
+            var result = new byte[source.Length];
+            image.Frames[0].CopyPixelBytesTo(result);
+            return result;
+        }
+    }
+
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void OilPaintMostFrequentLevelIsTheFirstLargestCount()

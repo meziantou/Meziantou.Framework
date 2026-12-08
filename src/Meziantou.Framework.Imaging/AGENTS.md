@@ -1924,6 +1924,13 @@ thin public types over its `FontFace`.
   translucent pixels in `Encoded` space take the integer path (`FixedPointResampler`): it is not correctly rounded (about
   0.2% of the samples one unit off, within 0.02 of a boundary), so the reference comparisons accept either neighbor within
   `ReferenceFilterResult.FixedPointTieWindow` for them; `Resampler.TestDisableFixedPoint` keeps the double path in a test.
+- Divisions and square roots of `double` are no faster per element in `Vector128` than in scalar code on Arm64 (Apple
+  M series): vectorizing a formula bound by them gains nothing. The threshold of Sauvola (`Thresholder.CompareSauvola`)
+  is computed with the reciprocals of its divisions instead: a luma more than 10^-12 of the magnitude of the formula away
+  from that threshold is decided by it, and the others by the exact formula, so the masks are bit-identical
+  (`AdaptiveThresholdsMatchTheScalarReference`, and the brute-force formula of the `Threshold` fuzz target). It needs
+  the numerator of the variance exact in `double`, so `area^2 * max^2` below 2^52; otherwise the exact formula runs. Measured on the 883 images of the barcode samples (Gray8, windows of 15 to 201): 7.7 to 5.3 G instructions,
+  1.5 to 0.9 G cycles, with the row update in one pass and the luma of gray pixels copied.
 - A kernel that only has an `AdvSimd` path runs its scalar reference on x64. The AV1 vector kernels use `Av1Simd` for
   what `Vector128` does not express: each operation has an `AdvSimd` and an SSE branch, so the x64 branch only runs on
   x64 (the Windows and Linux CI legs, or an x64 machine). The inverse transform kernels are written once over

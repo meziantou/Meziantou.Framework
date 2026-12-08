@@ -3181,7 +3181,8 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
   balanced) and are interrupted by the column spanners; the row gaps separate the rows of `column-wrap: wrap`. By default a
   column rule is painted between two columns that both have content.
 - **Baselines** of the fragments: a fragment of a broken box that does not contain the baselines of the box has the baselines of
-  its own content (its first and last line boxes).
+  its own content (its first and last line boxes). A fragment of a grid lanes container whose lanes are columns has the
+  highest first baseline and the lowest last baseline of its items in the fragment (the lanes are parallel flows).
 - **Baselines**: as in Blink ([csswg-drafts#7639](https://github.com/w3c/csswg-drafts/issues/7639)), the first baseline of the
   container is the highest first baseline of its columns and spanners, the last baseline the lowest last baseline.
 - **Intrinsic sizes** (as in the browsers, after the former [CSS Sizing 3 definition](https://www.w3.org/TR/2016/WD-css-sizing-3-20160510/#multicol-intrinsic),

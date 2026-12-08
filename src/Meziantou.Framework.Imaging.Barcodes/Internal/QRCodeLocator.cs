@@ -534,6 +534,7 @@ internal static class QRCodeLocator
     /// </summary>
     private static PointD? FindSquarePattern(BinaryImage image, Homography transform, double column, double row, int searchModules)
     {
+        const int MinimumScore = 23;
         var origin = transform.Transform(column, row);
         var right = transform.Transform(column + 1, row);
         var down = transform.Transform(column, row + 1);
@@ -547,18 +548,25 @@ internal static class QRCodeLocator
             for (var du = -searchModules * 4; du <= searchModules * 4; du++)
             {
                 var center = new PointD(origin.X + (du / 4.0 * ux.X) + (dv / 4.0 * uy.X), origin.Y + (du / 4.0 * ux.Y) + (dv / 4.0 * uy.Y));
-                var score = 0;
-                for (var b = -2; b <= 2; b++)
+
+                // Only a position that scores at least 23, and at least the best score, can be the result: the others are
+                // left as soon as they miss too many modules
+                var maximumMisses = 25 - Math.Max(MinimumScore, best);
+                var misses = 0;
+                for (var b = -2; b <= 2 && misses <= maximumMisses; b++)
                 {
                     for (var a = -2; a <= 2; a++)
                     {
                         var expected = Math.Abs(a) == 2 || Math.Abs(b) == 2 || (a == 0 && b == 0);
-                        if (image.IsDark(center.X + (a * ux.X) + (b * uy.X), center.Y + (a * ux.Y) + (b * uy.Y)) == expected)
-                        {
-                            score++;
-                        }
+                        if (image.IsDark(center.X + (a * ux.X) + (b * uy.X), center.Y + (a * ux.Y) + (b * uy.Y)) != expected && ++misses > maximumMisses)
+                            break;
                     }
                 }
+
+                if (misses > maximumMisses)
+                    continue;
+
+                var score = 25 - misses;
 
                 var distance = (du * du) + (dv * dv);
                 if (score > best || (score == best && distance < bestDistance))
@@ -570,7 +578,7 @@ internal static class QRCodeLocator
             }
         }
 
-        return best >= 23 ? bestPosition : null;
+        return best >= MinimumScore ? bestPosition : null;
     }
 
     private static bool[,] Sample(BinaryImage image, Homography transform, int height, int width)

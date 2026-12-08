@@ -28,6 +28,12 @@ internal sealed class EvaluationNavigator<TValue> : JsonPathNavigator<TValue>
 
     public Dictionary<FunctionCallExpression, double> Counts { get; } = [];
 
+    /// <summary>The results of the <c>value()</c> calls over a query that only depends on the root.</summary>
+    public Dictionary<FunctionCallExpression, (bool Found, TValue? Node)> Values => field ??= [];
+
+    /// <summary>The results of the existence tests of a query that only depends on the root.</summary>
+    public Dictionary<ExistenceTestExpression, bool> Existences => field ??= [];
+
     public override bool IsPure => _inner.IsPure;
 
     internal override JsonPathNavigator<TValue> CreateEvaluationNavigator()

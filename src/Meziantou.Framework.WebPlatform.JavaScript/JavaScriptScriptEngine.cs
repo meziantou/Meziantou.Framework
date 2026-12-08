@@ -498,13 +498,16 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
     /// </summary>
     internal GlobalScope? GetIncumbentGlobal()
     {
-        // The execution contexts that were on the stack when the topmost callback was prepared are skipped: no code has
+        // (the code of the implementation written in JavaScript runs as built-in functions, which have no script)
+        var scriptRealm = Engine.GetTopmostScriptHavingRealm(static script => !ReferenceEquals(script.HostDefined, JavaScriptAdapter.BuiltInScriptHostDefined), out var depth);
+
+        // The execution contexts that were on the stack when the topmost callback was prepared are skipped: no script has
         // run since, so the incumbent is the one of the callback (e.g. a built-in function such as a bound postMessage
         // used as an event listener)
-        if (BackupIncumbentGlobals.TryPeek(out var backup) && backup.Global is not null && Engine.ExecutionContextDepth <= backup.Depth)
+        if (BackupIncumbentGlobals.TryPeek(out var backup) && backup.Global is not null && depth <= backup.Depth)
             return backup.Global;
 
-        if (Engine.GetActiveScriptOrModule() is { } script && Agent.GetRealm(script.Realm) is { } realm)
+        if (scriptRealm is not null && Agent.GetRealm(scriptRealm) is { } realm)
             return realm.GlobalScope;
 
         if (backup.Global is not null)

@@ -1383,6 +1383,40 @@ public sealed class PdfDocumentTests
     }
 
     [Theory]
+    [InlineData(PdfAConformance.PdfA1B, "/2.7", "1.4")]
+    [InlineData(PdfAConformance.PdfA2B, "/2.7", "1.7")]
+    [InlineData(PdfAConformance.PdfA2B, "/1.9", "1.7")]
+    [InlineData(PdfAConformance.PdfA3B, "/2.0", "1.7")]
+    [InlineData(PdfAConformance.PdfA4, "/2.7", "2.0")]
+    [InlineData(PdfAConformance.PdfA4, "/2.0", "2.0")]
+    [InlineData(PdfAConformance.PdfA4E, "/9.9", "2.0")]
+    [InlineData(PdfAConformance.PdfA4, "/2.x", "2.0")]
+    public void ConvertToPdfA_LowersALaterVersionOfTheCatalog(PdfAConformance conformance, string catalogVersion, string expectedVersion)
+    {
+        var document = OpenForPdfA(catalogEntries: "/Version " + catalogVersion);
+
+        var result = document.ConvertToPdfA(conformance);
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal(expectedVersion, read.Version.ToString());
+        Assert.True(read.Catalog[PdfNames.Version] is null or PdfName { Value: "1.4" or "1.7" or "2.0" });
+    }
+
+    [Fact]
+    public void PdfA4_SavesALaterVersionOfTheCatalogAsPdf20()
+    {
+        var document = OpenForPdfA(catalogEntries: "/Version /2.7");
+        Assert.True(document.ConvertToPdfA(PdfAConformance.PdfA4).Succeeded);
+        document.Catalog[PdfNames.Version] = PdfName.Create("2.7");
+
+        var read = PdfDocument.Open(document.ToByteArray());
+
+        Assert.Equal(PdfVersion.Pdf20, read.Version);
+        Assert.Null(read.Catalog[PdfNames.Version]);
+    }
+
+    [Theory]
     [InlineData(PdfAConformance.PdfA4, false, false)]
     [InlineData(PdfAConformance.PdfA4E, true, false)]
     [InlineData(PdfAConformance.PdfA4F, true, true)]

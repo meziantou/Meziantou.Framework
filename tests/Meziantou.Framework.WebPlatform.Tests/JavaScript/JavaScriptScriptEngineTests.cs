@@ -1275,6 +1275,32 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void CustomElements_InTheOmittedSubtreesOfAnOption_AreNotClonedIntoSelectedContent()
+    {
+        // https://html.spec.whatwg.org/multipage/form-elements.html#clone-an-option's-children: the object elements (and the other
+        // elements excluded from a selectedcontent) are not cloned, so the custom elements they contain, in the shadow trees too,
+        // are not created
+        var document = Load("""
+            <body><script>
+              const log = [];
+              customElements.define('x-item', class extends HTMLElement {
+                constructor() { super(); log.push('constructed ' + this.id); }
+              });
+              const div = document.createElement('div');
+              div.setHTMLUnsafe('<select><button><selectedcontent></selectedcontent></button><option>'
+                + '<object><x-item id=a></x-item></object>'
+                + '<span><template shadowrootmode=open shadowrootclonable><object><x-item id=b></x-item></object><b>shadow</b></template>text</span>'
+                + '</option></select>');
+              document.body.append(div);
+              const selectedContent = div.querySelector('selectedcontent');
+              setTimeout(() => document.title = log.join() + '|' + selectedContent.querySelector('object') + '|' + selectedContent.querySelector('span').shadowRoot.innerHTML, 0);
+            </script>
+            """);
+        Assert.Equal("constructed a,constructed b|null|<b>shadow</b>", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public void Observable_OperatorsTransformTheValues()
     {
         var document = Load("""
@@ -1380,6 +1406,25 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
             </script>
             """);
         Assert.Equal("true|2", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
+    public void EventTarget_When_CreatesTheObservableInTheRelevantRealmOfThis()
+    {
+        // https://wicg.github.io/observable/#dom-eventtarget-when: the Observable is created in the relevant realm of this, and the
+        // errors of the conversion of the arguments are thrown in the realm of the function
+        var document = Load("""
+            <iframe></iframe><iframe></iframe>
+            <script>
+              const when = frames[0].EventTarget.prototype.when;
+              const observable = when.call(frames[1], 'click');
+              let error;
+              try { when.call(frames[1]); } catch (e) { error = e; }
+              document.title = (Object.getPrototypeOf(observable) === frames[1].Observable.prototype) + '|' + (error instanceof frames[0].TypeError);
+            </script>
+            """);
+        Assert.Equal("true|true", document.Title);
         Assert.Empty(_errors);
     }
 

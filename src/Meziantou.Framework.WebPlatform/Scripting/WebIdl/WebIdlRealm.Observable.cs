@@ -34,13 +34,20 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         DefineOperation(prototype, "when", 1, static (realm, thisValue, arguments) =>
         {
             var target = realm.This<EventTarget>(thisValue, Generated.Binding_EventTarget<TAdapter, TValue>.Binding);
+
+            // The Observable is created in the relevant realm of this, determined before the arguments are converted: their
+            // conversion may navigate the window, whose WindowProxy then refers to another Window. The conversion errors are
+            // thrown in the current realm.
+            var relevantRealm = realm.GetOwnerRealm(target, thisValue);
             var adapter = realm.Adapter;
-            var when = adapter.Get(realm.GetObservables(), realm.Key("when"));
-            return adapter.Call(when, adapter.Undefined, [realm.Wrap(target), realm.CreateArray(arguments.ToArray())]);
+            var convert = adapter.Get(realm.GetObservables(), realm.Key("whenArguments"));
+            var converted = adapter.Call(convert, adapter.Undefined, [realm.CreateArray(arguments.ToArray())]);
+            var create = adapter.Get(relevantRealm.GetObservables(), relevantRealm.Key("createWhenObservable"));
+            return adapter.Call(create, adapter.Undefined, [relevantRealm.Wrap(target), converted]);
         });
     }
 
-    /// <summary>Returns the object returned by Observable.js in this realm: the interface objects and the steps of when().</summary>
+    /// <summary>Returns the object returned by Observable.js in this realm: the interface objects and the steps of when() (the conversion of its arguments and the creation of its Observable).</summary>
     private TValue GetObservables()
     {
         if (_observables is { } observables)
@@ -67,11 +74,20 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
             // https://dom.spec.whatwg.org/#abortsignal-add: returns a function that removes the algorithm
             // (https://dom.spec.whatwg.org/#abortsignal-remove). The exceptions of the algorithm are thrown by abort().
+            // (as in Chromium, the algorithm runs with the incumbent settings object of the code that added it, e.g. the
+            // subscribe() call whose abort closes the iterator of Observable.from(), which the Observable specification does
+            // not define; the scripts of the implementation are not script-having)
             Adapter.Set(hooks, Key("addAbortAlgorithm"), adapter.CreateFunction("addAbortAlgorithm", 2, (_, args) =>
             {
                 var signal = (AbortSignal)Unwrap(args[0])!;
                 var callback = args[1];
-                void Algorithm() => adapter.Call(callback, adapter.Undefined, []);
+                var callbackContext = GetIncumbentGlobal();
+                void Algorithm()
+                {
+                    using var scope = PrepareToRunCallback(callbackContext);
+                    adapter.Call(callback, adapter.Undefined, []);
+                }
+
                 signal.AddAbortAlgorithm(Algorithm);
                 return adapter.CreateFunction("removeAbortAlgorithm", 0, (_, _) =>
                 {

@@ -149,11 +149,171 @@ public static class BarcodesFuzzTargets
         new("barcodes-payload", PayloadTarget) { Seeds = GetPayloadSeeds, Dictionary = Tokens },
         new("barcodes-2d", Barcode2DTarget) { Seeds = () => Enumerable.Range(0, 3).SelectMany(type => Barcode2DSeedTexts.SelectMany((text, index) => new[] { 0, 0x5A, 0xA5 }.Select(options => FuzzSeed.FromText($"2d-{type}-{index}-{options}", [(byte)type, (byte)options, (byte)index], text)))), Dictionary = [.. Tokens, .. Barcode2DTokens] },
         new("barcodes-draw", DrawTarget) { Seeds = () => Enumerable.Range(0, 12).Select(kind => new FuzzSeed($"draw-{kind}", (byte[])[(byte)kind, (byte)(kind % 8), (byte)(kind * 37), (byte)(kind * 11), (byte)(kind % 3), .. FuzzText.Encode(kind < 3 ? "HELLO" : "12345678")])), Dictionary = Tokens },
+        new("barcodes-qrcode-mask-penalty", MaskPenaltyTarget) { Seeds = GetMaskPenaltySeeds, Dictionary = ["\x5D", "\xBA", "\x05\xD0", "\x0B\xA0", "\x00\x00", "\xFF\xFF", "\x55", "\xAA"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("barcodes-reed-solomon-remainder", ReedSolomonRemainderTarget) { Seeds = () => Enumerable.Range(0, 8).Select(index => new FuzzSeed($"reed-solomon-{index}", (byte[])[(byte)(index * 9), (byte)(index % 3), .. Encoding.ASCII.GetBytes("HELLO WORLD 0123456789")])), Dictionary = ["\x00", "\xFF", "\x01"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         .. Gs1FuzzTargets.All,
         .. QRSegmentFuzzTargets.All,
         .. QRDecodeFuzzTargets.All,
         .. RenderFuzzTargets.All,
     ];
+
+    // The first byte selects the size of the square matrix, from 1 to 177; the next bytes are the modules, row by row, 8 per
+    // byte, repeated when the input is shorter than the matrix. The penalty must be the one of the straightforward rules,
+    // and must not change when the matrix is transposed or mirrored (the rules treat rows and columns the same way, and the
+    // two finder-like patterns are the reverse of each other).
+    private static void MaskPenaltyTarget(ReadOnlySpan<byte> data)
+    {
+        var size = 1 + (FuzzInput.ReadByte(ref data) % 177);
+        var modules = new bool[size, size];
+        var transposed = new bool[size, size];
+        var mirrored = new bool[size, size];
+        for (var i = 0; i < size * size && !data.IsEmpty; i++)
+        {
+            var bit = i % (data.Length * 8);
+            var value = (data[bit / 8] & (0x80 >> (bit % 8))) is not 0;
+            var (row, column) = (i / size, i % size);
+            modules[row, column] = value;
+            transposed[column, row] = value;
+            mirrored[row, size - 1 - column] = value;
+        }
+
+        var penalty = MaskEvaluator.EvaluatePenalty(modules, size);
+        FuzzAssert.Equal(GetReferenceMaskPenalty(modules, size), penalty, "The penalty of the matrix");
+        FuzzAssert.Equal(penalty, MaskEvaluator.EvaluatePenalty(transposed, size), "The penalty of the transposed matrix");
+        FuzzAssert.Equal(penalty, MaskEvaluator.EvaluatePenalty(mirrored, size), "The penalty of the mirrored matrix");
+    }
+
+    private static IEnumerable<FuzzSeed> GetMaskPenaltySeeds()
+    {
+        string[] texts = ["HELLO WORLD", "https://www.meziantou.net/", "日本語", new string('7', 300), string.Concat(Enumerable.Repeat("The quick brown fox jumps over the lazy dog. ", 40))];
+        for (var index = 0; index < texts.Length; index++)
+        {
+            var qr = QRCode.Create(texts[index], ErrorCorrectionLevel.M);
+            var bytes = new byte[1 + (((qr.Size * qr.Size) + 7) / 8)];
+            bytes[0] = (byte)(qr.Size - 1);
+            for (var i = 0; i < qr.Size * qr.Size; i++)
+            {
+                if (qr[i / qr.Size, i % qr.Size])
+                {
+                    bytes[1 + (i / 8)] |= (byte)(0x80 >> (i % 8));
+                }
+            }
+
+            yield return new FuzzSeed($"mask-penalty-{index}", bytes);
+        }
+
+        // Finder-like patterns (10111010000 and 00001011101) in rows of 11 and 22 modules
+        yield return new FuzzSeed("mask-penalty-finder-like", (byte[])[10, 0b1011_1010, 0b0000_0000, 0b1011_1010]);
+        yield return new FuzzSeed("mask-penalty-finder-like-reversed", (byte[])[21, 0b0000_1011, 0b1010_0000, 0b0101_1101]);
+    }
+
+    // ISO/IEC 18004, 7.8.3, as the specification describes it
+    private static int GetReferenceMaskPenalty(bool[,] modules, int size)
+    {
+        var penalty = 0;
+        var darkCount = 0;
+        for (var i = 0; i < size; i++)
+        {
+            var rowRun = 1;
+            var columnRun = 1;
+            for (var j = 1; j <= size; j++)
+            {
+                if (j < size && modules[i, j] == modules[i, j - 1])
+                {
+                    rowRun++;
+                }
+                else
+                {
+                    penalty += rowRun >= 5 ? rowRun - 2 : 0;
+                    rowRun = 1;
+                }
+
+                if (j < size && modules[j, i] == modules[j - 1, i])
+                {
+                    columnRun++;
+                }
+                else
+                {
+                    penalty += columnRun >= 5 ? columnRun - 2 : 0;
+                    columnRun = 1;
+                }
+            }
+
+            for (var j = 0; j < size; j++)
+            {
+                darkCount += modules[i, j] ? 1 : 0;
+                if (i < size - 1 && j < size - 1 && modules[i, j] == modules[i, j + 1] && modules[i, j] == modules[i + 1, j] && modules[i, j] == modules[i + 1, j + 1])
+                {
+                    penalty += 3;
+                }
+
+                foreach (var pattern in (ReadOnlySpan<string>)["10111010000", "00001011101"])
+                {
+                    if (j + pattern.Length <= size && MatchesPattern(pattern, k => modules[i, j + k]))
+                    {
+                        penalty += 40;
+                    }
+
+                    if (i + pattern.Length <= size && MatchesPattern(pattern, k => modules[i + k, j]))
+                    {
+                        penalty += 40;
+                    }
+                }
+            }
+        }
+
+        var darkPercent = darkCount * 100 / (size * size);
+        var previousMultiple = darkPercent - (darkPercent % 5);
+        return penalty + (Math.Min(Math.Abs(previousMultiple - 50), Math.Abs(previousMultiple + 5 - 50)) / 5 * 10);
+
+        static bool MatchesPattern(string pattern, Func<int, bool> module)
+        {
+            for (var k = 0; k < pattern.Length; k++)
+            {
+                if (module(k) != (pattern[k] is '1'))
+                    return false;
+            }
+
+            return true;
+        }
+    }
+
+    // The first byte selects the degree of the generator (0 to 68, the most error correction codewords of a QR code block),
+    // the second whether to use the QR code generator or the bytes after the degree as the polynomial; the rest is the
+    // data. The remainder must be the one of the polynomial long division.
+    private static void ReedSolomonRemainderTarget(ReadOnlySpan<byte> data)
+    {
+        var degree = FuzzInput.ReadByte(ref data) % 69;
+        var useInput = (FuzzInput.ReadByte(ref data) & 1) is not 0 && data.Length >= degree;
+        byte[] generator;
+        if (useInput)
+        {
+            generator = [1, .. data[..degree]];
+            data = data[degree..];
+        }
+        else
+        {
+            generator = GaloisField.GenerateGeneratorPolynomial(degree);
+        }
+
+        var expected = new byte[degree];
+        foreach (var value in data)
+        {
+            if (degree is 0)
+                break;
+
+            var factor = (byte)(value ^ expected[0]);
+            Array.Copy(expected, 1, expected, 0, degree - 1);
+            expected[^1] = 0;
+            for (var j = 0; j < degree; j++)
+            {
+                expected[j] ^= GaloisField.Multiply(generator[j + 1], factor);
+            }
+        }
+
+        var remainder = GaloisField.ComputeRemainder(data, generator);
+        FuzzAssert.True(expected.AsSpan().SequenceEqual(remainder), "The remainder of the division by the generator");
+    }
 
     private static void QRCodeTarget(ReadOnlySpan<byte> data)
     {

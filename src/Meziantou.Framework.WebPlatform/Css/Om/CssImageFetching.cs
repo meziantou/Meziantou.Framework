@@ -252,12 +252,12 @@ internal static class CssImageFetching
 
                 // https://drafts.csswg.org/css-values-4/#fetch-a-style-resource: the request URL modifiers apply to the request
                 var cors = modifiers.IsCors(defaultCors);
-                if (!fetchedImages.Add((parsedUrl.Serialize(), cors, modifiers)))
+                var key = parsedUrl.Serialize();
+                if (!fetchedImages.Add((key, cors, modifiers)))
                     continue;
 
                 var request = SubresourceFetching.CreateRequest(document, parsedUrl, RequestDestination.Image, cors, modifiers.ReferrerPolicy, initiator: element, useCredentials: modifiers.UsesCredentials, integrity: modifiers.IntegrityMetadata);
                 referrer?.Apply(request, modifiers.ReferrerPolicy);
-                var key = parsedUrl.Serialize();
                 // https://drafts.csswg.org/css-images-3/#valdef-image-orientation-none: the orientation of the images that are not
                 // CORS-same-origin is always applied (a CORS request fails when the response is not shared)
                 var corsSameOrigin = cors || parsedUrl.Scheme == "data" || (!document.Origin.IsOpaque && OriginRecord.IsSameOrigin(document.Origin, OriginRecord.FromUrl(parsedUrl)));
@@ -278,7 +278,7 @@ internal static class CssImageFetching
                         (document.SvgResourceDocuments ??= new SvgResourceDocumentCache()).AddFetchedForProperty(parsedUrl, modifiers, resource);
                     }
 
-                    OnImageFetched(document, key, resource, corsSameOrigin);
+                    OnImageFetched(document, key, modifiers, resource, corsSameOrigin);
                     if (delaysLoadEvent)
                     {
                         document.CssImagesDelayingTheLoadEvent--;
@@ -303,9 +303,11 @@ internal static class CssImageFetching
 
     /// <summary>
     /// Records the natural size of a fetched image (read from its header, see <see cref="ImageHeaders"/>), used by the layout
-    /// of the generated content and of the list markers, and marks the layout of the document as out of date.
+    /// of the generated content and of the list markers, and marks the layout of the document as out of date. The images are
+    /// recorded by URL and request modifiers, as they are fetched: the image of a <c>url()</c> whose <c>integrity()</c> does not
+    /// match the response is not the image of the URL without modifier.
     /// </summary>
-    private static void OnImageFetched(Document document, string url, DocumentResource? resource, bool corsSameOrigin)
+    private static void OnImageFetched(Document document, string url, CssRequestModifiers modifiers, DocumentResource? resource, bool corsSameOrigin)
     {
         ImageNaturalSize? naturalSize = null;
         if (resource is not null && ImageHeaders.TryGetImageInfo(EmbeddedResources.GetBytes(resource), resource.MimeType?.Essence ?? "", out var size))
@@ -318,13 +320,13 @@ internal static class CssImageFetching
             // The encoded bytes are kept for the painting when the document has a rendering backend (without one, the image is
             // painted into the display list without its bytes, for the paint timing)
             var bytes = resource.ContentBytes ?? System.Text.Encoding.UTF8.GetBytes(resource.Content ?? "");
-            (document.CssPaintImages ??= new(StringComparer.Ordinal))[url] = document.CreatePaintImage(url, size, bytes, resource.MimeType?.Essence, corsSameOrigin);
+            (document.CssPaintImages ??= [])[(url, modifiers)] = document.CreatePaintImage(url, size, bytes, resource.MimeType?.Essence, corsSameOrigin);
 
             // https://w3c.github.io/paint-timing/#sec-modifications-CSS: the image requests of the CSS images finished loading
             document.ProcessCssImageThatFinishedLoading(url, size, bytes.Length);
         }
 
-        (document.CssImageNaturalSizes ??= new(StringComparer.Ordinal))[url] = naturalSize;
+        (document.CssImageNaturalSizes ??= [])[(url, modifiers)] = naturalSize;
 
         // The marker of a list item whose list-style-image is not a valid image is the one of its list-style-type (see
         // IsInvalidImage): the boxes are built again
@@ -344,7 +346,7 @@ internal static class CssImageFetching
         var devicePixelRatio = document.GetStyleEngine().Environment.DevicePixelRatio;
         var urls = new List<(string Url, CssRequestModifiers Modifiers)>();
         CollectUrls(ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(image)), urls, devicePixelRatio);
-        return urls.Count > 0 && UrlParser.Parse(urls[0].Url, document.DocumentBaseUrl) is { } url && sizes.TryGetValue(url.Serialize(), out var naturalSize) && naturalSize is null;
+        return urls.Count > 0 && UrlParser.Parse(urls[0].Url, document.DocumentBaseUrl) is { } url && sizes.TryGetValue((url.Serialize(), urls[0].Modifiers), out var naturalSize) && naturalSize is null;
     }
 
     /// <summary>
@@ -363,7 +365,7 @@ internal static class CssImageFetching
         if (urls.Count == 0)
             return default;
 
-        if (UrlParser.Parse(urls[0].Url, document.DocumentBaseUrl) is { } url && document.CssImageNaturalSizes is { } sizes && sizes.TryGetValue(url.Serialize(), out var naturalSize) && naturalSize is { } size)
+        if (UrlParser.Parse(urls[0].Url, document.DocumentBaseUrl) is { } url && document.CssImageNaturalSizes is { } sizes && sizes.TryGetValue((url.Serialize(), urls[0].Modifiers), out var naturalSize) && naturalSize is { } size)
             return size.Scale(1 / resolution);
 
         return new ImageNaturalSize(0, 0, null);

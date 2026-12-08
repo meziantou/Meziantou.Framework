@@ -273,7 +273,7 @@ internal static class CssTransitionUpdater
         }
         else
         {
-            running.IsCancellationPending = true;
+            running.SetCancellationPending();
             (changes.PendingCancellations ??= []).Add(running);
         }
     }

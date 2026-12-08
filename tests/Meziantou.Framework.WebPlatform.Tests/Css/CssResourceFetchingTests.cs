@@ -15,6 +15,9 @@ public sealed class CssResourceFetchingTests : IDisposable
     private const string BaseUrl = "https://example.com/dir/page.html";
     private static readonly byte[] FontData = TestFonts.Ahem;
 
+    // A transparent GIF of 1x1 pixel
+    private static readonly byte[] GifData = Convert.FromBase64String("R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==");
+
     private readonly BrowsingContextScope _contexts = new();
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
     private readonly Loader _loader = new();
@@ -52,6 +55,7 @@ public sealed class CssResourceFetchingTests : IDisposable
                 },
                 _ when request.Url.EndsWith(".css", StringComparison.Ordinal) => DocumentResource.Create("#target { color: green }", "text/css"),
                 _ when request.Url.EndsWith(".png", StringComparison.Ordinal) => DocumentResource.Create(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, "image/png"),
+                "https://example.com/dir/a.gif" => DocumentResource.Create(GifData, "image/gif"),
                 _ when request.Url.EndsWith(".woff", StringComparison.Ordinal) => new DocumentResource(FontData),
                 _ when request.Url.EndsWith(".icc", StringComparison.Ordinal) => new DocumentResource(CreateIdentityColorProfile()),
                 _ => null,
@@ -276,6 +280,20 @@ public sealed class CssResourceFetchingTests : IDisposable
         Load("<div style=\"background-image: url(a.png), url('a.png' referrer-policy(origin))\"></div>");
 
         Assert.Equal(["strict-origin-when-cross-origin", "origin"], _loader.Requests.Select(request => request.ReferrerPolicy));
+    }
+
+    [Fact]
+    public void ImagesWithDifferentModifiers_AreRecordedSeparately()
+    {
+        // WPT css/css-values/urls/integrity/url-image-integrity-style-image-cache.html: the image of a url() whose integrity() does
+        // not match is not the image fetched for the same URL without modifier
+        var document = Load("<div style=\"background-image: url(a.gif)\"></div><div style=\"background-image: url('a.gif' integrity('sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='))\"></div>");
+
+        Assert.Equal(2, _loader.Requests.Count(request => request.Url == "https://example.com/dir/a.gif"));
+        Assert.Equal((double?)1, CssImageFetching.GetNaturalSize(document, "url(\"a.gif\")").Width);
+        Assert.False(CssImageFetching.IsInvalidImage(document, "url(\"a.gif\")"));
+        Assert.True(CssImageFetching.IsInvalidImage(document, "url(\"a.gif\" integrity(\"sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"))"));
+        Assert.Equal((double?)0, CssImageFetching.GetNaturalSize(document, "url(\"a.gif\" integrity(\"sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"))").Width);
     }
 
     [Fact]

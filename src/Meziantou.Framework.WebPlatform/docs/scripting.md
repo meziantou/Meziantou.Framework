@@ -64,13 +64,19 @@ Console.WriteLine(document.Body!.InnerHtml); // <ul id="list"><li>a</li><li>b</l
   `HostEnqueueGenericJob`, `HostEnqueueTimeoutJob`), the module loading and `import.meta`. The functions of the WebIDL bindings run in the
   realm of their caller.
 - The incumbent settings object (https://html.spec.whatwg.org/multipage/webappapis.html#incumbent) is the realm of the
-  topmost running script, else the top of the backup incumbent settings object stack. A callback (an event listener, an
+  topmost running script (the realm of the code of an indirect `eval` is the realm of the `eval` function, as in browsers),
+  else the top of the backup incumbent settings object stack. A callback (an event listener, an
   event handler set by its IDL attribute, a `NodeFilter`, an `XPathNSResolver`) records the incumbent when the value is
   converted (its callback context), and calling it pushes the callback context onto the stack: the scripts that were
   running below the callback are skipped (the skip-when-determining-incumbent counter, implemented with the depth of the
   execution context stack of the engine). A built-in function used as a listener (e.g. a bound `postMessage`) then posts
-  with the global object that called `addEventListener()` as its source. The other callback functions (timers,
-  `requestAnimationFrame()`, ...) do not record their callback context yet.
+  with the global object that called `addEventListener()` as its source. The callbacks of the underlying sources, sinks,
+  transformers and queuing strategies of the streams record their callback context too (`hooks.bindCallbackContext` of
+  `Streams.js`), and the abort algorithms of `Observable.js` run with the incumbent of the code that added them (as in
+  Chromium: the abort of a subscription closes the iterator of `Observable.from()` with the incumbent of `subscribe()`).
+  The scripts of the implementation (`Streams.js`, `Observable.js`, ...) are not script-having: their functions stand for
+  built-in functions, so the incumbent is the script that calls them. The other callback functions
+  (timers, `requestAnimationFrame()`, ...) do not record their callback context yet.
 - The `console` namespace of the [Console Standard](https://console.spec.whatwg.org/) is implemented by the WebIDL
   bindings (`Scripting/WebIdl/WebIdlRealm.Console.cs`): its formatter works on the JavaScript values. The messages are
   given to `BrowsingContextOptions.ConsoleMessage` (a `ConsoleMessage`: the method, the level, the formatted text, the
@@ -375,7 +381,9 @@ and abort signals:
 
 - `Observable` (the constructor, `subscribe()` and `Observable.from()` for the observables, the async iterables, the
   iterables and the promises), `Subscriber` (`next()`, `error()`, `complete()`, `addTeardown()`, `active`, `signal`), and
-  `EventTarget.prototype.when()`, whose subscriptions add an event listener removed when the subscription ends.
+  `EventTarget.prototype.when()`, whose subscriptions add an event listener removed when the subscription ends. Its
+  Observable is created in the relevant realm of `this` (determined before its arguments are converted, which may navigate
+  a window), and nothing is returned when the global object of that realm is a window whose document is not fully active.
 - The operators that return an observable (`takeUntil()`, `map()`, `filter()`, `take()`, `drop()`, `flatMap()`,
   `switchMap()`, `inspect()`, `catch()`, `finally()`) and those that return a promise (`toArray()`, `forEach()`,
   `every()`, `first()`, `last()`, `find()`, `some()`, `reduce()`).

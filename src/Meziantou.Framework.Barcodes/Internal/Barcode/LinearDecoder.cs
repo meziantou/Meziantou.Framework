@@ -39,17 +39,21 @@ internal static class LinearDecoder
         var results = new List<BarcodeDecodeResult>();
         var halves = new List<(DataBarDecoder.Half Half, int Line, long Start, long End)>();
         var expandedRows = new List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)>();
+
+        // The lines are read one at a time: their buffers are reused from one line to the next
+        var forward = new ScanLine();
+        var backward = new ScanLine();
+        var compensated = new CompensatedLines();
         for (var lineIndex = 0; lineIndex < scanLines.Count; lineIndex++)
         {
-            var forward = new ScanLine(scanLines[lineIndex]);
+            forward.Set(scanLines[lineIndex]);
             if (forward.Count < 2)
                 continue;
 
-            var backward = forward.Reverse();
-            foreach (var (line, isReversed) in new[] { (forward, false), (backward, true) })
-            {
-                ScanLineSymbols(line, isReversed, lineIndex, (long)Math.Round(forward.TotalWidth, MidpointRounding.AwayFromZero), results, halves, expandedRows);
-            }
+            backward.SetReversed(forward);
+            var totalWidth = (long)Math.Round(forward.TotalWidth, MidpointRounding.AwayFromZero);
+            ScanLineSymbols(forward, isReversed: false, lineIndex, totalWidth, compensated, results, halves, expandedRows);
+            ScanLineSymbols(backward, isReversed: true, lineIndex, totalWidth, compensated, results, halves, expandedRows);
         }
 
         var resultCount = results.Count;
@@ -74,7 +78,7 @@ internal static class LinearDecoder
 
     private static bool IsWithoutCheckCharacter(BarcodeType type) => type is BarcodeType.Codabar or BarcodeType.Code39 or BarcodeType.Itf;
 
-    private static void ScanLineSymbols(ScanLine line, bool isReversed, int lineIndex, long totalWidth, List<BarcodeDecodeResult> results, List<(DataBarDecoder.Half Half, int Line, long Start, long End)> halves, List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)> expandedRows)
+    private static void ScanLineSymbols(ScanLine line, bool isReversed, int lineIndex, long totalWidth, CompensatedLines compensatedLines, List<BarcodeDecodeResult> results, List<(DataBarDecoder.Half Half, int Line, long Start, long End)> halves, List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)> expandedRows)
     {
         (long Start, long End) GetRange(int start, int end)
         {
@@ -91,23 +95,14 @@ internal static class LinearDecoder
 
         // The lines with the growth of the bars removed, by growth: the growth is estimated at each start, and is the same
         // along a symbol
-        var compensatedLines = new Dictionary<double, ScanLine>();
+        compensatedLines.Clear();
         ScanLine? GetCompensated(int start)
         {
             var growth = EstimateGrowth(line, start);
             if (growth is not { } value)
                 return null;
 
-            if (compensatedLines.TryGetValue(value, out var compensated))
-                return compensated;
-
-            // A line with fine widths (sub-pixel edges) has many estimates: beyond a few lines, the nearest one is close enough
-            if (compensatedLines.Count >= MaximumCompensatedLines)
-                return compensatedLines.MinBy(item => Math.Abs(item.Key - value)).Value;
-
-            compensated = line.Compensate(value);
-            compensatedLines[value] = compensated;
-            return compensated;
+            return compensatedLines.Get(line, value);
         }
 
         LinearMatch? Decode(ScanLine candidate, int start)
@@ -179,6 +174,44 @@ internal static class LinearDecoder
                     expandedRows.Add((row with { IsReversed = isReversed }, lineIndex, from, to));
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// The lines with the growth of the bars removed, by growth, for the line being read: their buffers are reused by the
+    /// next lines.
+    /// </summary>
+    private sealed class CompensatedLines
+    {
+        private readonly double[] _growths = new double[MaximumCompensatedLines];
+        private readonly ScanLine?[] _lines = new ScanLine?[MaximumCompensatedLines];
+        private int _count;
+
+        public void Clear() => _count = 0;
+
+        public ScanLine Get(ScanLine line, double growth)
+        {
+            var nearest = -1;
+            for (var i = 0; i < _count; i++)
+            {
+                if (_growths[i] == growth)
+                    return _lines[i]!;
+
+                if (nearest < 0 || Math.Abs(_growths[i] - growth) < Math.Abs(_growths[nearest] - growth))
+                {
+                    nearest = i;
+                }
+            }
+
+            // A line with fine widths (sub-pixel edges) has many estimates: beyond a few lines, the nearest one is close enough
+            if (_count >= MaximumCompensatedLines)
+                return _lines[nearest]!;
+
+            var compensated = _lines[_count] ??= new ScanLine();
+            compensated.SetCompensated(line, growth);
+            _growths[_count] = growth;
+            _count++;
+            return compensated;
         }
     }
 

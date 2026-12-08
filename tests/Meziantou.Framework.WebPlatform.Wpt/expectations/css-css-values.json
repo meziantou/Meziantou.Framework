@@ -1446,7 +1446,7 @@
     "reftest": "PASS"
   },
   "css/css-values/urls/integrity/url-image-integrity-style-image-cache.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-values/urls/integrity/url-image-integrity.sub.html": {
     "reftest": "PASS"

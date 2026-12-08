@@ -85,6 +85,20 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                     return adapter.Undefined;
                 });
             }));
+            // https://webidl.spec.whatwg.org/#dfn-callback-context: the callback converted now runs with the incumbent settings object
+            // of the conversion (prepare to run a callback), not the one of the code that runs the stream operation
+            Adapter.Set(hooks, Key("bindCallbackContext"), adapter.CreateFunction("bindCallbackContext", 1, (_, args) =>
+            {
+                var callback = args[0];
+                if (GetIncumbentGlobal() is not { } callbackContext)
+                    return callback;
+
+                return adapter.CreateFunction("", 0, (thisValue, arguments) =>
+                {
+                    using var scope = PrepareToRunCallback(callbackContext);
+                    return adapter.Call(callback, thisValue, arguments);
+                });
+            }));
             Adapter.Set(hooks, Key("createCompressionContext"), adapter.CreateFunction("createCompressionContext", 2, (_, args) => CreateCompressionContext(CompressionFormats.Parse(Adapter.ToString(args[0]))!.Value, Adapter.ToBoolean(args[1]))));
             Adapter.Set(hooks, Key("structuredClone"), adapter.CreateFunction("structuredClone", 1, (_, args) => StructuredDeserialize(StructuredSerialize(args[0], transferList: null))));
             Adapter.Set(hooks, Key("crossRealm"), CreateCrossRealmHooks());

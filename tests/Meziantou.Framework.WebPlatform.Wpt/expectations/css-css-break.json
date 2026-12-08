@@ -2058,10 +2058,10 @@
     "total": 4
   },
   "css/css-break/grid/grid-lanes/column-fragmented-baselines-001.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-break/grid/grid-lanes/column-fragmented-baselines-002.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-break/grid/grid-lanes/column-grid-lanes-oof-fragmentation-001.html": {
     "reftest": "PASS"
@@ -2337,7 +2337,7 @@
     "reftest": "PASS"
   },
   "css/css-break/grid/grid-lanes/row-breaks-013.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-break/grid/grid-lanes/row-breaks-014.html": {
     "reftest": "PASS"

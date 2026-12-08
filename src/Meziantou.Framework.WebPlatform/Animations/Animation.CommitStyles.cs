@@ -43,7 +43,7 @@ public partial class Animation
             var physical = CssPropertyRegistry.IsCustomProperty(property) ? property : LogicalProperties.GetPhysicalProperty(property, style) ?? property;
             if (style.ComputeCommittedValue(physical, this) is { } value)
             {
-                values.Add((physical, physical == "transform" ? Css.Animations.CssTransformInterpolation.SerializeCommitted(value) : value));
+                values.Add((physical, physical == "transform" ? Css.Animations.CssTransformInterpolation.SerializeCommitted(value) : Css.Animations.CssColorInterpolation.ToColorMix(value)));
             }
         }
 

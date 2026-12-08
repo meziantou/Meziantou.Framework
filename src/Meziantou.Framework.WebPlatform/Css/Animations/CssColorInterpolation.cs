@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Css.Values;
@@ -11,12 +12,45 @@ namespace Meziantou.Framework.WebPlatform.Css.Animations;
 /// </summary>
 internal static class CssColorInterpolation
 {
-    public static string? Combine(CssInterpolationContext context, string property, CssComponentValue a, CssComponentValue b, CssCombineOperation operation, double progress)
+    /// <summary>
+    /// The name of the function of the interpolated values that keep <c>currentcolor</c>: <c>-internal-color-mix(currentcolor W%, C)</c>
+    /// is the mix of the weight W of currentcolor and of the color C, interpolated as the colors are (the legacy colors in sRGB,
+    /// the other ones in Oklab), resolved when currentcolor is (see <c>CssValueComputer.ResolveColor</c>).
+    /// </summary>
+    public const string CurrentColorMixFunctionName = "-internal-color-mix";
+
+    /// <param name="keepCurrentColor">
+    /// Whether the result of the interpolation with currentcolor keeps it (https://drafts.csswg.org/css-color-4/#interpolation:
+    /// the result is a mix of currentcolor, resolved with the color of the element that uses the value, e.g. a child that inherits it),
+    /// else currentcolor is resolved with the color of the animated element.
+    /// </param>
+    public static string? Combine(CssInterpolationContext context, string property, CssComponentValue a, CssComponentValue b, CssCombineOperation operation, double progress, bool keepCurrentColor = false)
     {
         var currentColorA = IsCurrentColor(a);
         var currentColorB = IsCurrentColor(b);
         if (currentColorA && currentColorB)
             return "currentcolor";
+
+        // The value is a weight of currentcolor and one other color, so the repeated interpolations of the interrupted
+        // transitions do not nest the mixes. The color property, whose currentcolor is the color of the parent, the custom
+        // properties, the highlight pseudo-elements, the extrapolations and the additions resolve currentcolor.
+        if (keepCurrentColor && operation == CssCombineOperation.Interpolate && progress is >= 0 and <= 1 && property != "color" && !property.StartsWith("--", StringComparison.Ordinal)
+            && context.Style is not { IsHighlight: true } && GetCurrentColorMix(a) is { } mixA && GetCurrentColorMix(b) is { } mixB && (mixA.Weight > 0 || mixB.Weight > 0))
+        {
+            var weight = CssGenericInterpolation.Lerp(mixA.Weight, mixB.Weight, progress);
+            if (weight >= 1)
+                return "currentcolor";
+
+            if (weight > 0)
+            {
+                // (1 - w) C = (1 - p) (1 - wA) CA + p (1 - wB) CB, i.e. C is CA interpolated with CB at p (1 - wB) / (1 - w)
+                var other = mixA.Color is null ? mixB.Color!.Serialize()
+                    : mixB.Color is null ? mixA.Color.Serialize()
+                    : Combine(mixA.Color, mixB.Color, operation, progress * (1 - mixB.Weight) / (1 - weight));
+                if (other is not null)
+                    return CurrentColorMixFunctionName + "(currentcolor " + CssGenericInterpolation.FormatNumber(weight * 100) + "%, " + other + ")";
+            }
+        }
 
         if (Resolve(context, property, a, currentColorA) is not { } colorA || Resolve(context, property, b, currentColorB) is not { } colorB)
             return null;
@@ -116,6 +150,48 @@ internal static class CssColorInterpolation
 
         return CssGenericInterpolation.Parse(currentColor) is [var component] ? CssColor.Parse(component) : null;
     }
+
+    /// <summary>
+    /// Returns the weight of currentcolor and the other color of a value: 1 for currentcolor, 0 for a color, the weight and the
+    /// color of a <see cref="CurrentColorMixFunctionName"/> function; null for another value (e.g. a color-mix() of the author).
+    /// </summary>
+    private static (double Weight, CssColor? Color)? GetCurrentColorMix(CssComponentValue value)
+    {
+        if (IsCurrentColor(value))
+            return (1, null);
+
+        if (TryParseCurrentColorMix(value, out var weight, out var currentColor, out var color))
+            return IsCurrentColor(currentColor) && CssColor.Parse(color) is { } other ? (weight, other) : null;
+
+        return CssColor.Parse(value) is { } parsed ? (0, parsed) : null;
+    }
+
+    /// <summary>
+    /// Parses a <see cref="CurrentColorMixFunctionName"/> function: the weight (between 0 and 1) of its first color (currentcolor, or
+    /// the color that replaced it in a resolved value) and the other color.
+    /// </summary>
+    public static bool TryParseCurrentColorMix(CssComponentValue value, out double weight, [NotNullWhen(true)] out CssComponentValue? currentColor, [NotNullWhen(true)] out CssComponentValue? color)
+    {
+        weight = 0;
+        currentColor = null;
+        color = null;
+        if (value is not CssFunction function || !InfraAscii.EqualsIgnoreAsciiCase(function.Name, CurrentColorMixFunctionName)
+            || CssValueComputer.SplitArguments(function.Value) is not [[var first, CssPreservedToken { Type: CssTokenType.Percentage } percentage], [var other]])
+        {
+            return false;
+        }
+
+        weight = Math.Clamp(percentage.NumericValue / 100, 0, 1);
+        currentColor = first;
+        color = other;
+        return true;
+    }
+
+    /// <summary>
+    /// Replaces the <see cref="CurrentColorMixFunctionName"/> functions of a computed value with the equivalent color-mix() functions,
+    /// for the values written in a declaration (https://drafts.csswg.org/web-animations-1/#dom-animation-commitstyles).
+    /// </summary>
+    public static string ToColorMix(string value) => value.Replace(CurrentColorMixFunctionName + "(", "color-mix(in srgb, ", StringComparison.Ordinal);
 
     private static bool IsCurrentColor(CssComponentValue value) => value is CssPreservedToken { Type: CssTokenType.Ident } ident && InfraAscii.EqualsIgnoreAsciiCase(ident.Value, "currentcolor");
 

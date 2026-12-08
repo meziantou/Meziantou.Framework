@@ -47,6 +47,9 @@ Assert.Equal("""["Al"]""", Select("$[?count(@.tags[?@ == 'a' || @ == 'b']) == 2]
   A root-only query such as `count($[*])` is reused within one evaluation, not across documents or calls.
   Predicates inside that absolute query have their own candidate: `count($.items[?@.enabled])` is still root-only.
   Candidate-dependent queries such as `count(@.items[*])` are evaluated for each candidate.
+  The same goes for `value()` of a root-only query, as in `$.items[?search(@, value($..pattern))]`, and for a filter
+  that tests whether a root-only query selects a node, as in `$.items[?$..enabled]`: a filter over an array then costs
+  the length of the array plus one evaluation of the query, not their product.
   Built-in navigators permit this reuse; custom navigators must opt in with
   [IsPure](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.IsPure), promising side-effect-free navigation and
   values that remain stable throughout the evaluation.

@@ -205,6 +205,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public Meziantou.Framework.JavaScriptEngine.JsScriptOrModule? GetActiveScriptOrModule() => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsSourceLocation? GetCurrentLocation() => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsSymbol GetRegisteredSymbol(string key) => throw null;
+        public Meziantou.Framework.JavaScriptEngine.JsRealm? GetTopmostScriptHavingRealm(System.Func<Meziantou.Framework.JavaScriptEngine.JsScriptOrModule, bool>? predicate, out int depth) => throw null;
         public bool IsArray(Meziantou.Framework.JavaScriptEngine.JsValue value) => throw null;
         public bool Post(System.Action action, Meziantou.Framework.JavaScriptEngine.JsRealm? realm = null) => throw null;
         public bool RemoveRealm(Meziantou.Framework.JavaScriptEngine.JsRealm realm) => throw null;

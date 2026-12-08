@@ -350,10 +350,16 @@ internal readonly struct JavaScriptAdapter(JavaScriptAdapterState state) : IJsAd
         }
     }
 
+    /// <summary>
+    /// The [[HostDefined]] of the scripts of the implementation (<see cref="EvaluateBuiltIn"/>): their functions are built-in
+    /// functions, whose execution contexts are not script-having (they are skipped when determining the incumbent).
+    /// </summary>
+    internal static readonly object BuiltInScriptHostDefined = new();
+
     public object EvaluateBuiltIn(object realm, string code)
     {
         var script = BuiltInScripts.GetOrAdd(code, static code => JsPreparedScript.Parse(code));
-        return ToObject(((JsRealm)realm).Execute(script, hostDefined: null));
+        return ToObject(((JsRealm)realm).Execute(script, BuiltInScriptHostDefined));
     }
 
     public object GetWellKnownSymbol(JsWellKnownSymbol symbol) => symbol switch

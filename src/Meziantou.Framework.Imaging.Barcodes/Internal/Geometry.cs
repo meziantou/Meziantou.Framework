@@ -6,7 +6,19 @@ internal static class Geometry
     /// <summary>Gets the convex hull of points, counterclockwise in the coordinates of the image (y down: clockwise on screen).</summary>
     public static List<PointD> GetConvexHull(List<PointD> points)
     {
-        var sorted = points.Distinct().OrderBy(point => point.X).ThenBy(point => point.Y).ToList();
+        // The distinct points, by X then Y: equal points are the same, so the order of the sort among them does not matter
+        var sorted = new List<PointD>(points);
+        sorted.Sort(static (a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
+        var distinct = 0;
+        for (var i = 0; i < sorted.Count; i++)
+        {
+            if (distinct is 0 || !sorted[i].Equals(sorted[distinct - 1]))
+            {
+                sorted[distinct++] = sorted[i];
+            }
+        }
+
+        sorted.RemoveRange(distinct, sorted.Count - distinct);
         if (sorted.Count < 3)
             return sorted;
 

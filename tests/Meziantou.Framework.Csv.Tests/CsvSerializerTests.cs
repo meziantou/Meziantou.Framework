@@ -1808,7 +1808,7 @@ public class CsvSerializerTests
     {
         CsvBadDataHandler badDataHandler = _ => CsvBadDataAction.Skip;
         CsvDeserializationErrorHandler errorHandler = _ => CsvDeserializationErrorAction.Ignore;
-        var options = new CsvSerializerOptions { Separator = ';', PropertyNameCaseInsensitive = true, Converters = [new PointConverter()], BadDataHandler = badDataHandler, DeserializationErrorHandler = errorHandler, MaxDegreeOfParallelism = 3 };
+        var options = new CsvSerializerOptions { Separator = ';', PropertyNameCaseInsensitive = true, Converters = [new PointConverter()], BadDataHandler = badDataHandler, DeserializationErrorHandler = errorHandler, MaxDegreeOfParallelism = 3, PoolStrings = true, MaxPooledStringLength = 100 };
         var copy = new CsvSerializerOptions(options) { NewLine = "\n" };
         Assert.Same(badDataHandler, copy.BadDataHandler);
         Assert.Same(errorHandler, copy.DeserializationErrorHandler);
@@ -1817,6 +1817,75 @@ public class CsvSerializerTests
         Assert.Single(copy.Converters);
         Assert.Equal("\n", copy.NewLine);
         Assert.Equal(3, copy.MaxDegreeOfParallelism);
+        Assert.True(copy.PoolStrings);
+        Assert.Equal(100, copy.MaxPooledStringLength);
+    }
+
+    [Fact]
+    public void PoolStrings()
+    {
+        #region CsvSerializer_PoolStrings
+        var csv = "Id,Name,Price\n1,Keyboard,25\n2,Mouse,10\n3,Keyboard,30";
+
+        // The string members with the default converter reuse the strings of the values that repeat
+        var options = new CsvSerializerOptions { PoolStrings = true };
+        var products = CsvSerializer.Deserialize<Product>(csv, options);
+
+        Assert.Same(products[0].Name, products[2].Name);
+        #endregion
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task PoolStrings_AllPaths(int degreeOfParallelism)
+    {
+        // Constructor parameters and setters, with reflection and with a generated context, UTF-16 and UTF-8 data, quoted, empty, non-ASCII and long
+        // values: the values are the values without pooling, and the values that repeat are the same strings
+        var longName = new string('n', 40);
+        var names = new[] { "Alice", "\"Bob, Jr\"", "", "Zoë", "\"Quoted \"\"name\"\"\"", longName };
+        var products = new StringBuilder("Id,Name,Price\n");
+        var people = new StringBuilder("Name,Age\n");
+        for (var i = 0; i < 1_000; i++)
+        {
+            var name = names[i % names.Length];
+            products.Append(CultureInfo.InvariantCulture, $"{i},{name},1.5\n");
+            people.Append(CultureInfo.InvariantCulture, $"{name},{i}\n");
+        }
+
+        var productsText = products.ToString();
+        var peopleText = people.ToString();
+        var withoutPool = new CsvSerializerOptions { MaxDegreeOfParallelism = degreeOfParallelism };
+        var withPool = new CsvSerializerOptions(withoutPool) { PoolStrings = true, MaxPooledStringLength = 64 };
+        var context = new TestCsvContext(withPool);
+
+        var expectedProducts = CsvSerializer.Deserialize<Product>(productsText, withoutPool);
+        var expectedPeople = CsvSerializer.Deserialize<Person>(peopleText, withoutPool).Select(p => p.Name).ToList();
+        AssertPooled(expectedProducts.Select(p => p.Name).ToList(), CsvSerializer.Deserialize<Product>(productsText, withPool).Select(p => p.Name).ToList());
+        AssertPooled(expectedProducts.Select(p => p.Name).ToList(), CsvSerializer.Deserialize<Product>(Encoding.UTF8.GetBytes(productsText), withPool).Select(p => p.Name).ToList());
+        AssertPooled(expectedProducts.Select(p => p.Name).ToList(), CsvSerializer.Deserialize(productsText, context.Product).Select(p => p.Name).ToList());
+        AssertPooled(expectedPeople, CsvSerializer.Deserialize<Person>(peopleText, withPool).Select(p => p.Name).ToList());
+        AssertPooled(expectedPeople, CsvSerializer.Deserialize<Person>(Encoding.UTF8.GetBytes(peopleText), withPool).Select(p => p.Name).ToList());
+        AssertPooled(expectedPeople, CsvSerializer.Deserialize(peopleText, context.Person).Select(p => p.Name).ToList());
+        AssertPooled(expectedPeople, CsvSerializer.Deserialize(Encoding.UTF8.GetBytes(peopleText), context.Person).Select(p => p.Name).ToList());
+        AssertPooled(expectedPeople, (await CsvSerializer.DeserializeAsync<Person>(new MemoryStream(Encoding.UTF8.GetBytes(peopleText)), withPool)).Select(p => p.Name).ToList());
+
+        void AssertPooled(IReadOnlyList<string?> expected, IReadOnlyList<string?> actual)
+        {
+            Assert.Equal(expected, actual);
+
+            // The threads share the pool: a value gets the same string in every batch
+            Assert.HasCount(names.Length, actual.Distinct(ReferenceEqualityComparer.Instance));
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1025)]
+    public void PoolStrings_InvalidMaxPooledStringLength(int maxLength)
+    {
+        var options = new CsvSerializerOptions { PoolStrings = true, MaxPooledStringLength = maxLength };
+        Assert.Throws<ArgumentOutOfRangeException>(() => CsvSerializer.Deserialize<Product>("Id,Name,Price\n1,a,1", options));
     }
 
     [Fact]
@@ -1981,7 +2050,7 @@ public class CsvSerializerTests
     [InlineData(5_000, -1)]
     public async Task Parallel_MatchesSequential(int count, int degreeOfParallelism)
     {
-        // Quoted values, escaped quotes and line terminators in values: the positions, the line numbers and the unescaped values come from the copies of the records
+        // Quoted values, escaped quotes and line terminators in values: the positions, the line numbers and the unescaped values come from the records of the batches
         var csv = new StringBuilder("Id,Name,Price\n");
         var peopleCsv = new StringBuilder("Name,Age\n");
         for (var i = 0; i < count; i++)
@@ -2021,6 +2090,12 @@ public class CsvSerializerTests
         Assert.Equal(expected, CsvSerializer.DeserializeEnumerable<Product>(new MemoryStream(bytes), parallel).ToList());
         Assert.Equal(expected, await ToListAsync(CsvSerializer.DeserializeAsyncEnumerable<Product>(new StringReader(text), parallel)));
         Assert.Equal(expected, await ToListAsync(CsvSerializer.DeserializeAsyncEnumerable<Product>(new MemoryStream(bytes), parallel)));
+
+        // Without a header row, the first record is converted too
+        var headerless = text[(text.IndexOf('\n', StringComparison.Ordinal) + 1)..];
+        var headerlessOptions = new CsvSerializerOptions { HasHeaderRow = false, MaxDegreeOfParallelism = degreeOfParallelism };
+        Assert.Equal(expected, CsvSerializer.Deserialize<Product>(headerless, headerlessOptions));
+        Assert.Equal(expected, CsvSerializer.Deserialize<Product>(new StringReader(headerless), headerlessOptions));
 
         // A type with setters, and a generated context
         var context = new TestCsvContext(new CsvSerializerOptions { MaxDegreeOfParallelism = degreeOfParallelism });

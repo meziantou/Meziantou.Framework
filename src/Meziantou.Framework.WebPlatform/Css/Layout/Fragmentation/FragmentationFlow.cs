@@ -1429,7 +1429,7 @@ internal sealed class FragmentationFlow
                     }
                     else
                     {
-                        AddBreakBetween(previous, child, top, previousBottom, breakContext, endsWithContent: parent?.Box.Kind == ContainerBoxKind.TableWrapper, isAfterRepeatedHeader);
+                        AddBreakBetween(previous, child, top, previousBottom, breakContext, endsWithContent: parent?.Box.Kind == ContainerBoxKind.TableWrapper, isAfterRepeatedHeader, parent);
                     }
                 }
 
@@ -2086,8 +2086,16 @@ internal sealed class FragmentationFlow
             ContentEnd = subtreeEnd;
         }
 
-        // The gutters between the rows of a grid container that no item spans across
-        if (box.Box.LayoutState is GridContainerState grid && box.Box.Display.Inside == DisplayInside.Grid)
+        if (box.Box.Display.Inside == DisplayInside.GridLanes)
+        {
+            _root._hasGridLanes = true;
+        }
+
+        // The gutters between the rows of a grid container that no item spans across, and between the lanes of a grid lanes
+        // container whose lanes are rows (its grid axis is the block axis): they disappear at a break
+        // (https://drafts.csswg.org/css-gaps-1/#fragmentation)
+        if (box.Box.LayoutState is GridContainerState grid && (box.Box.Display.Inside == DisplayInside.Grid
+            || (box.Box.Display.Inside == DisplayInside.GridLanes && GridLayoutAlgorithm.GetLaneAxis(box.Box.Style.Layout) == GridAxis.Rows)))
         {
             foreach (var (gapStart, gapEnd) in grid.GetRowGaps())
             {
@@ -2107,11 +2115,6 @@ internal sealed class FragmentationFlow
                     (_gaps ??= []).Add((top + gapStart, top + gapEnd));
                 }
             }
-        }
-
-        else if (box.Box.Display.Inside == DisplayInside.GridLanes)
-        {
-            _root._hasGridLanes = true;
         }
         else if (box.Box.LayoutState is FlexContainerState flex)
         {
@@ -2558,10 +2561,12 @@ internal sealed class FragmentationFlow
 
     /// <summary>Adds the class A break opportunity between two in-flow sibling boxes (https://drafts.csswg.org/css-break-3/#possible-breaks).</summary>
     /// <param name="endsWithContent">Whether the boxes broken there end with the content before the break (see <see cref="BreakCandidate.EndsWithContent"/>).</param>
-    private void AddBreakBetween(Fragment previous, Fragment next, double nextTop, double previousBottom, VisitContext context, bool endsWithContent = false, bool isAfterRepeatedHeader = false)
+    /// <param name="parent">The box whose children <paramref name="previous"/> and <paramref name="next"/> are, or null.</param>
+    private void AddBreakBetween(Fragment previous, Fragment next, double nextTop, double previousBottom, VisitContext context, bool endsWithContent = false, bool isAfterRepeatedHeader = false, BoxFragment? parent = null)
     {
         var after = GetBreakAfter(previous);
         var before = GetBreakBefore(next);
+        CombineLanesRowBreaks(parent, next, ref after, ref before);
         if (IsForcedBreak(after) || IsForcedBreak(before) || PageBreakRules.Current?.IsNameBreak(previous, next) == true)
         {
             // (the header of a table is not separated from the section after it by a forced break)
@@ -2580,6 +2585,38 @@ internal sealed class FragmentationFlow
             + (next is BoxFragment followingBox ? Math.Max(0, followingBox.Margin.Get(_writingDirection.BlockStart)) : 0);
         var avoid = context.Avoid || IsAvoidBreak(after) || IsAvoidBreak(before);
         AddCandidate(new BreakCandidate(nextTop, previousBottom, avoid ? BreakAppeal.Avoid : BreakAppeal.Perfect) { IsBetweenMargins = nextTop - previousBottom <= margins + Epsilon, EndsWithContent = endsWithContent, IsAfterRepeatedHeader = isAfterRepeatedHeader }, context);
+    }
+
+    /// <summary>
+    /// The break values of the items of a grid lanes container whose lanes are rows (visited as block siblings when it has no
+    /// parallel group) are propagated to its rows, as the ones of the items of a grid (https://drafts.csswg.org/css-grid-2/#pagination):
+    /// the break between the items that end at a row and the items that start at the next row combines the values of all of
+    /// them, not only the ones of the two items that follow each other in the flow.
+    /// </summary>
+    private void CombineLanesRowBreaks(BoxFragment? parent, Fragment next, ref BreakBetween after, ref BreakBetween before)
+    {
+        if (parent is not { Box: { Display.Inside: DisplayInside.GridLanes, LayoutState: GridContainerState { LanesItemRows: { } itemRows } } }
+            || next is not BoxFragment nextItem || !itemRows.TryGetValue(nextItem.Box, out var nextRows))
+        {
+            return;
+        }
+
+        var siblings = parent.ChildrenSpan;
+        for (var i = 0; i < parent.InFlowChildCount && i < siblings.Length; i++)
+        {
+            if (siblings[i] is not BoxFragment item || !itemRows.TryGetValue(item.Box, out var rows))
+                continue;
+
+            if (rows.Start == nextRows.Start)
+            {
+                before = Combine(before, GetBreakBefore(item));
+            }
+
+            if (rows.End == nextRows.Start)
+            {
+                after = Combine(after, GetBreakAfter(item));
+            }
+        }
     }
 
     /// <summary>

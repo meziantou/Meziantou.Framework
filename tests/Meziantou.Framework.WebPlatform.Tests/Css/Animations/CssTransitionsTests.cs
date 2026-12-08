@@ -220,6 +220,26 @@ public sealed class CssTransitionsTests : IDisposable
     }
 
     [Fact]
+    public void TransitionFromCurrentColor_IsResolvedWithTheColorOfTheElementThatInheritsIt()
+    {
+        // WPT css/css-transitions/currentcolor-interrupted-transition.html: the interpolated value keeps currentcolor, so a child
+        // that inherits it resolves it with its own color, also when the transition is interrupted
+        var document = Load("<div id=target style='color: rgb(0, 0, 255); border-top-color: currentcolor'><div id=child style='color: rgb(255, 255, 0); border-top-color: inherit'></div></div>");
+        var target = (HtmlElement)document.GetElementById("target")!;
+        var child = document.GetElementById("child")!;
+        GetComputed(target, "border-top-color");
+        target.Style.SetProperty("transition", "border-top-color 10s -5s linear");
+        target.Style.SetProperty("border-top-color", "red");
+        Assert.Equal("rgb(128, 0, 128)", GetComputed(target, "border-top-color"));
+        Assert.Equal("rgb(255, 128, 0)", GetComputed(child, "border-top-color"));
+
+        // The interrupted transition starts from the mix: 1/4 of currentcolor, 1/4 of red and 1/2 of lime
+        target.Style.SetProperty("border-top-color", "lime");
+        Assert.Equal("rgb(64, 128, 64)", GetComputed(target, "border-top-color"));
+        Assert.Equal("rgb(128, 191, 0)", GetComputed(child, "border-top-color"));
+    }
+
+    [Fact]
     public void ImportantDeclarationsDoNotWinOverTransitions()
     {
         var document = Load("<div id=target style='width: 0px !important; transition: width 100s linear -50s'></div>");
@@ -241,6 +261,24 @@ public sealed class CssTransitionsTests : IDisposable
         Assert.Empty(target.GetAnimations());
         Assert.Equal(AnimationPlayState.Idle, transition.PlayState);
         Assert.Equal("100px", GetComputed(target, "width"));
+    }
+
+    [Fact]
+    public void CancelingARetargetedTransition_UpdatesTheStyleOfItsTarget()
+    {
+        // WPT css/css-animations/retarget-animation-style-update.html: the transition canceled by the style of its owning element no
+        // longer applies to the element its effect was retargeted to
+        var document = Load("<div id=owner style='color: rgb(0, 0, 0); transition: color 100s steps(1, end)'></div><div id=target style='color: rgb(0, 128, 0)'></div>");
+        var owner = (HtmlElement)document.GetElementById("owner")!;
+        var target = document.GetElementById("target")!;
+        GetComputed(owner, "color");
+        owner.Style.SetProperty("color", "rgb(10, 20, 30)");
+        var transition = Assert.Single(owner.GetAnimations());
+        ((KeyframeEffect)transition.Effect!).Target = target;
+        Assert.Equal("rgb(0, 0, 0)", GetComputed(target, "color"));
+
+        owner.Style.SetProperty("transition-property", "none");
+        Assert.Equal("rgb(0, 128, 0)", GetComputed(target, "color"));
     }
 
     [Fact]

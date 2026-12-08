@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 
 /// <summary>The runs of the lines of a binary image, one sample per pixel.</summary>
@@ -5,20 +7,21 @@ internal sealed class BinaryScanLineSource(BinaryImage image) : ScanLineSource(i
 {
     public override int[] GetRuns(PointD direction, PointD normal, double offset, double start, double end)
     {
-        var runs = new List<int> { 0 };
-        var dark = false;
-        for (var along = start + 0.5; along < end; along++)
+        // One sample per pixel: a run per sample at most, and the first light run
+        var buffer = ArrayPool<int>.Shared.Rent(Math.Max(0, (int)Math.Ceiling(end - start)) + 2);
+        try
         {
-            var isDark = image.IsDark((direction.X * along) + (normal.X * offset), (direction.Y * along) + (normal.Y * offset));
-            if (isDark != dark)
+            var runs = new RunBuilder(buffer);
+            for (var along = start + 0.5; along < end; along++)
             {
-                runs.Add(0);
-                dark = isDark;
+                runs.Add(image.IsDark((direction.X * along) + (normal.X * offset), (direction.Y * along) + (normal.Y * offset)), 1);
             }
 
-            runs[^1]++;
+            return runs.ToArray();
         }
-
-        return [.. runs];
+        finally
+        {
+            ArrayPool<int>.Shared.Return(buffer);
+        }
     }
 }

@@ -183,6 +183,38 @@ public sealed class GapDecorationsTests : IDisposable
     }
 
     [Fact]
+    public void Fragmentation_TheGapsOfARowGridLanesContainerAfterABreakAreNotInTheFragmentBeforeIt()
+    {
+        // WPT css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-003.html and -008.html: the column gap of the
+        // second lane starts at the end of the row gap the break is in, so no part of its rule is painted in the first fragment
+        var document = Parse("""
+            <div style='columns: 2; column-fill: auto; column-gap: 10px; width: 210px; height: 60px'>
+              <div id=c style='display: grid-lanes; grid-template-rows: 40px 40px; gap: 20px; column-rule: 2px solid; column-rule-inset-junction: -10px'>
+                <div style='grid-row: 1; width: 40px'></div><div style='grid-row: 1; width: 40px'></div>
+                <div style='grid-row: 2; width: 40px'></div><div style='grid-row: 2; width: 40px'></div>
+              </div>
+            </div>
+            """);
+        var decorations = GetDecorations(document);
+        Assert.Equal(2, decorations.Length);
+        Assert.Equal([Rect(49, 0, 2, 40)], decorations[0]);
+        Assert.Equal([Rect(49, 0, 2, 40)], decorations[1]);
+
+        document = Parse("""
+            <div style='columns: 2; column-fill: auto; column-gap: 10px; width: 210px; height: 100px'>
+              <div id=c style='display: grid-lanes; grid-template-rows: 40px 40px; gap: 20px; column-rule: 2px solid'>
+                <div style='grid-row: 1; width: 40px'></div><div style='grid-row: 1; width: 40px'></div>
+                <div style='grid-row: 2; width: 40px'></div><div style='grid-row: 2; width: 40px; break-before: column'></div>
+              </div>
+            </div>
+            """);
+        decorations = GetDecorations(document);
+        Assert.Equal(2, decorations.Length);
+        Assert.Equal([Rect(49, 0, 2, 40)], decorations[0]);
+        Assert.Equal([Rect(49, 0, 2, 40)], decorations[1]);
+    }
+
+    [Fact]
     public void Fragmentation_TheGapsFollowTheItemsOfTheLinesOfAColumnFlexContainer()
     {
         // The two lines of the column container are parallel flows: the second item of the first line is monolithic and pushed

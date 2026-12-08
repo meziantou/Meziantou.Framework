@@ -580,6 +580,24 @@ public sealed class JsonSyntaxTreeTests
     }
 
     [Fact]
+    public void EvaluateJsonPath_JsonSyntaxTree_RootQueriesOfAFilterAreEvaluatedOnce()
+    {
+        // Fuzz regression: a query from the root in a filter was evaluated again for every node the filter tests, so the
+        // filter cost the size of the document times the number of values (and more in a checked build, which checked
+        // the whole array each time it read one of its values)
+        const int Count = 2_000;
+        var tree = JsonSyntaxTree.ParseText("{\"regex\": \"b.?b\", \"values\": [" + string.Join(",", Enumerable.Repeat("\"abba\"", Count)) + ",,,]}");
+        var array = Assert.IsType<JsonArraySyntax>(((JsonObjectSyntax)tree.GetRoot().Value!).Members[1].Value);
+        Assert.Equal(array.Elements, JsonPath.Parse("$.values[*]").Evaluate(tree).Select(match => match.Value));
+
+        var options = new JsonPathEvaluationOptions { MaximumWork = 50 * Count };
+        Assert.Equal(Count, JsonPath.Parse("$.values[?search(@, value($..['regex']))]").Evaluate(tree, options).Count);
+        Assert.Equal(array.Elements.Count, JsonPath.Parse("$.values[?$..regex]").Evaluate(tree, options).Count);
+        Assert.Empty(JsonPath.Parse("$.values[?$..missing]").Evaluate(tree, options));
+        Assert.Empty(JsonPath.Parse("$.values[?value($..values[*]) == 1]").Evaluate(tree, options));
+    }
+
+    [Fact]
     public void EvaluateJsonPath_JsonSyntaxTree_CanEvaluateFromRoot()
     {
         var tree = CreateJsonPathSyntaxTree();

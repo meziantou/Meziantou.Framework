@@ -1,3 +1,4 @@
+using System.Buffers;
 using Meziantou.Framework.Barcodes;
 
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
@@ -219,60 +220,132 @@ internal static class Barcode2DLocator
     // The convex hull of each region of connected dark pixels (8-connectivity) large enough to be a symbol
     private static IEnumerable<List<PointD>> FindComponentHulls(BinaryImage image, CancellationToken cancellationToken)
     {
-        var labels = new int[image.Width * image.Height];
-        var stack = new Stack<int>();
-        var label = 0;
-        for (var start = 0; start < labels.Length; start++)
+        var width = image.Width;
+        var length = width * image.Height;
+        var labels = ArrayPool<int>.Shared.Rent(length);
+        try
         {
-            if (labels[start] is not 0 || !image.IsDark(start % image.Width, start / image.Width))
-                continue;
-
-            cancellationToken.ThrowIfCancellationRequested();
-            label++;
-            labels[start] = label;
-            stack.Push(start);
-            var extremes = new Dictionary<int, (int Min, int Max)>();
-            var count = 0;
-            while (stack.Count > 0)
+            Array.Clear(labels, 0, length);
+            var component = new Component(image.Height);
+            var label = 0;
+            for (var start = 0; start < length; start++)
             {
-                var index = stack.Pop();
-                var x = index % image.Width;
-                var y = index / image.Width;
-                count++;
-                extremes[y] = extremes.TryGetValue(y, out var extreme) ? (Math.Min(extreme.Min, x), Math.Max(extreme.Max, x)) : (x, x);
-                for (var dy = -1; dy <= 1; dy++)
-                {
-                    for (var dx = -1; dx <= 1; dx++)
-                    {
-                        var nx = x + dx;
-                        var ny = y + dy;
-                        if ((uint)nx >= (uint)image.Width || (uint)ny >= (uint)image.Height)
-                            continue;
+                if (labels[start] is not 0 || !image.IsDarkAt(start))
+                    continue;
 
-                        var neighbor = (ny * image.Width) + nx;
-                        if (labels[neighbor] is 0 && image.IsDark(nx, ny))
+                cancellationToken.ThrowIfCancellationRequested();
+                label++;
+                component.Fill(image, labels, start, label);
+                if (component.Count < 30 || component.Rows.Count < 6)
+                    continue;
+
+                // The hull of the pixels: the corners of the first and last pixel of each row
+                var points = new List<PointD>(component.Rows.Count * 4);
+                foreach (var y in component.Rows)
+                {
+                    var (min, max) = (component.Minimums[y], component.Maximums[y]);
+                    points.Add(new PointD(min, y));
+                    points.Add(new PointD(min, y + 1));
+                    points.Add(new PointD(max + 1, y));
+                    points.Add(new PointD(max + 1, y + 1));
+                }
+
+                yield return Geometry.GetConvexHull(points);
+            }
+        }
+        finally
+        {
+            ArrayPool<int>.Shared.Return(labels);
+        }
+    }
+
+    /// <summary>
+    /// A region of connected dark pixels: its size, and the first and last pixel of each of its rows. The buffers are reused
+    /// from one region to the next: most regions of an image are a few pixels of noise.
+    /// </summary>
+    private sealed class Component(int imageHeight)
+    {
+        private readonly Stack<int> _stack = new();
+        private readonly int[] _rowLabels = new int[imageHeight];
+
+        public int[] Minimums { get; } = new int[imageHeight];
+
+        public int[] Maximums { get; } = new int[imageHeight];
+
+        /// <summary>Gets the rows of the region, in the order the fill reaches them.</summary>
+        public List<int> Rows { get; } = [];
+
+        public int Count { get; private set; }
+
+        /// <summary>
+        /// Labels the region of a pixel, a run of a row at a time: the runs of the rows above and below that touch a run, by a
+        /// side or a corner, are in the region too.
+        /// </summary>
+        public void Fill(BinaryImage image, int[] labels, int start, int label)
+        {
+            var width = image.Width;
+            var height = image.Height;
+            Rows.Clear();
+            Count = 0;
+            _stack.Push(start);
+            while (_stack.Count > 0)
+            {
+                var seed = _stack.Pop();
+                if (labels[seed] is not 0)
+                    continue;
+
+                var y = seed / width;
+                var rowStart = y * width;
+                var left = seed - rowStart;
+                var right = left;
+                while (left > 0 && labels[rowStart + left - 1] is 0 && image.IsDarkAt(rowStart + left - 1))
+                {
+                    left--;
+                }
+
+                while (right < width - 1 && labels[rowStart + right + 1] is 0 && image.IsDarkAt(rowStart + right + 1))
+                {
+                    right++;
+                }
+
+                labels.AsSpan(rowStart + left, right - left + 1).Fill(label);
+                Count += right - left + 1;
+                if (_rowLabels[y] != label)
+                {
+                    _rowLabels[y] = label;
+                    Minimums[y] = left;
+                    Maximums[y] = right;
+                    Rows.Add(y);
+                }
+                else
+                {
+                    Minimums[y] = Math.Min(Minimums[y], left);
+                    Maximums[y] = Math.Max(Maximums[y], right);
+                }
+
+                // A seed per run of unlabeled dark pixels next to the run, diagonals included
+                var from = Math.Max(0, left - 1);
+                var to = Math.Min(width - 1, right + 1);
+                foreach (var ny in (ReadOnlySpan<int>)[y - 1, y + 1])
+                {
+                    if ((uint)ny >= (uint)height)
+                        continue;
+
+                    var neighborRow = ny * width;
+                    var inRun = false;
+                    for (var x = from; x <= to; x++)
+                    {
+                        var index = neighborRow + x;
+                        var isCandidate = labels[index] is 0 && image.IsDarkAt(index);
+                        if (isCandidate && !inRun)
                         {
-                            labels[neighbor] = label;
-                            stack.Push(neighbor);
+                            _stack.Push(index);
                         }
+
+                        inRun = isCandidate;
                     }
                 }
             }
-
-            if (count < 30 || extremes.Count < 6)
-                continue;
-
-            // The hull of the pixels: the corners of the first and last pixel of each row
-            var points = new List<PointD>(extremes.Count * 4);
-            foreach (var (y, (min, max)) in extremes)
-            {
-                points.Add(new PointD(min, y));
-                points.Add(new PointD(min, y + 1));
-                points.Add(new PointD(max + 1, y));
-                points.Add(new PointD(max + 1, y + 1));
-            }
-
-            yield return Geometry.GetConvexHull(points);
         }
     }
 
@@ -328,9 +401,8 @@ internal static class Barcode2DLocator
                 if (transform is null)
                     continue;
 
-                var modules = Sample(image, transform, size, size);
-                if (HasBullseye(modules) && (compact || HasReferenceGrid(modules)) && Barcode2DDecoder.TryDecode(modules, Barcode2DType.Aztec, out var result))
-                    return new Barcode2DImageResult(result, OrderCorners([transform.Transform(0, 0), transform.Transform(size, 0), transform.Transform(size, size), transform.Transform(0, size)]));
+                if (TryDecodeAztec(image, transform, size, compact) is { } result)
+                    return result;
 
                 if (layers > 2 && scale is 1 && size * moduleSize * 0.01 < 0.25)
                     break;
@@ -365,10 +437,23 @@ internal static class Barcode2DLocator
             if (transform is null)
                 return null;
 
-            var modules = Sample(image, transform, size, size);
-            if (HasBullseye(modules) && (compact || HasReferenceGrid(modules)) && Barcode2DDecoder.TryDecode(modules, Barcode2DType.Aztec, out var result))
-                return new Barcode2DImageResult(result, OrderCorners([transform.Transform(0, 0), transform.Transform(size, 0), transform.Transform(size, size), transform.Transform(0, size)]));
+            if (TryDecodeAztec(image, transform, size, compact) is { } result)
+                return result;
         }
+
+        return null;
+    }
+
+    // Samples and decodes the modules of a symbol, once its bullseye is where the transform puts it: most sizes and scales
+    // tried are wrong, and the bullseye is checked on 81 modules rather than on the whole symbol
+    private static Barcode2DImageResult? TryDecodeAztec(BinaryImage image, Homography transform, int size, bool compact)
+    {
+        if (!HasBullseye(image, transform, size))
+            return null;
+
+        var modules = Sample(image, transform, size, size);
+        if ((compact || HasReferenceGrid(modules)) && Barcode2DDecoder.TryDecode(modules, Barcode2DType.Aztec, out var result))
+            return new Barcode2DImageResult(result, OrderCorners([transform.Transform(0, 0), transform.Transform(size, 0), transform.Transform(size, size), transform.Transform(0, size)]));
 
         return null;
     }
@@ -379,25 +464,24 @@ internal static class Barcode2DLocator
     /// of another symbol, whose modules only look like a bullseye along a row and a column, can be read as an Aztec symbol
     /// that has few error correction codewords. A fifth of the modules can be wrong: the bullseye can be damaged.
     /// </summary>
-    private static bool HasBullseye(bool[,] modules)
+    private static bool HasBullseye(BinaryImage image, Homography transform, int size)
     {
         const int Radius = 4;
         const int MaximumErrors = ((2 * Radius) + 1) * ((2 * Radius) + 1) / 5;
-        var center = modules.GetLength(0) / 2;
+        var center = size / 2;
         var errors = 0;
         for (var y = -Radius; y <= Radius; y++)
         {
             for (var x = -Radius; x <= Radius; x++)
             {
                 var isDark = Math.Max(Math.Abs(x), Math.Abs(y)) % 2 is 0;
-                if (modules[center + y, center + x] != isDark)
-                {
-                    errors++;
-                }
+                var point = transform.Transform(center + x + 0.5, center + y + 0.5);
+                if (image.IsDark(point.X, point.Y) != isDark && ++errors > MaximumErrors)
+                    return false;
             }
         }
 
-        return errors <= MaximumErrors;
+        return true;
     }
 
     /// <summary>
@@ -477,22 +561,23 @@ internal static class Barcode2DLocator
         {
             cancellationToken.ThrowIfCancellationRequested();
             var runs = image.GetRowRuns(y);
-            var positions = new int[runs.Length + 1];
-            for (var i = 0; i < runs.Length; i++)
-            {
-                positions[i + 1] = positions[i] + runs[i];
-            }
 
             // A dark center run with 3 runs of the same width on each side, then the outer dark ring, which can merge with the
-            // dark modules of the mode message around it
-            for (var c = 5; c + 4 < runs.Length; c += 2)
+            // dark modules of the mode message around it. The position of the center run is the sum of the runs before it.
+            var position = 0;
+            for (var i = 0; i < 5 && i < runs.Length; i++)
+            {
+                position += runs[i];
+            }
+
+            for (var c = 5; c + 4 < runs.Length; position += runs[c] + runs[c + 1], c += 2)
             {
                 if (!IsBullseye(runs, c, 3))
                     continue;
 
                 var isFullRange = IsBullseye(runs, c, 5);
-                var centerX = positions[c] + (runs[c] / 2.0);
-                var moduleSize = (positions[c + 4] - positions[c - 3]) / 7.0;
+                var centerX = position + (runs[c] / 2.0);
+                var moduleSize = SumRuns(runs, c - 3, 7) / 7.0;
                 var column = image.GetColumnRuns((int)centerX);
                 var row = FindRun(column, y);
                 if (!ScanLineIsDark(row) || !IsBullseye(column, row, 3))
@@ -505,12 +590,21 @@ internal static class Barcode2DLocator
                 }
 
                 var centerY = columnPositions + (column[row] / 2.0);
-                var verticalModule = column.Skip(row - 3).Take(7).Sum() / 7.0;
+                var verticalModule = SumRuns(column, row - 3, 7) / 7.0;
                 if (Math.Abs(verticalModule - moduleSize) > moduleSize * 0.4)
                     continue;
 
                 var center = new PointD(centerX, centerY);
-                var index = found.FindIndex(item => item.Center.DistanceTo(center) < item.ModuleSize * 2);
+                var index = -1;
+                for (var i = 0; i < found.Count; i++)
+                {
+                    if (found[i].Center.DistanceTo(center) < found[i].ModuleSize * 2)
+                    {
+                        index = i;
+                        break;
+                    }
+                }
+
                 if (index < 0)
                 {
                     found.Add((center, (moduleSize + verticalModule) / 2, isFullRange, 1));
@@ -526,6 +620,19 @@ internal static class Barcode2DLocator
         return [.. found.Select(item => (item.Center, item.ModuleSize, item.IsFullRange))];
 
         static bool ScanLineIsDark(int run) => (run & 1) is 1;
+    }
+
+    // The sum of `count` runs from `start` (from the first run when it is negative), up to the end of the runs
+    private static int SumRuns(int[] runs, int start, int count)
+    {
+        var sum = 0;
+        var first = Math.Max(0, start);
+        for (var i = first; i < Math.Min(runs.Length, first + count); i++)
+        {
+            sum = checked(sum + runs[i]);
+        }
+
+        return sum;
     }
 
     // The center run and the rings around it: `rings` runs on each side of the same width, then a dark run at least as wide
@@ -639,10 +746,7 @@ internal static class Barcode2DLocator
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var runs = vertical ? image.GetColumnRuns(line) : image.GetRowRuns(line);
-                foreach (var row in FindPdf417Rows(image, runs, line, vertical))
-                {
-                    rows.Add(row);
-                }
+                FindPdf417Rows(image, runs, line, vertical, rows);
             }
 
             // The rows of a symbol have the same columns and start at the same place
@@ -710,17 +814,31 @@ internal static class Barcode2DLocator
     }
 
     // The rows of a line: a start pattern, then a stop pattern, in either direction, sampled as modules
-    private static IEnumerable<(int Line, double Start, double End, int Columns, bool[] Modules)> FindPdf417Rows(BinaryImage image, int[] runs, int line, bool vertical)
+    private static void FindPdf417Rows(BinaryImage image, int[] runs, int line, bool vertical, List<(int Line, double Start, double End, int Columns, bool[] Modules)> rows)
     {
-        var positions = new double[runs.Length + 1];
-        for (var i = 0; i < runs.Length; i++)
+        var buffer = ArrayPool<double>.Shared.Rent(runs.Length + 1);
+        try
         {
-            positions[i + 1] = positions[i] + runs[i];
-        }
+            var positions = buffer.AsSpan(0, runs.Length + 1);
+            positions[0] = 0;
+            for (var i = 0; i < runs.Length; i++)
+            {
+                positions[i + 1] = positions[i] + runs[i];
+            }
 
+            FindPdf417Rows(image, runs, positions, line, vertical, rows);
+        }
+        finally
+        {
+            ArrayPool<double>.Shared.Return(buffer);
+        }
+    }
+
+    private static void FindPdf417Rows(BinaryImage image, int[] runs, ReadOnlySpan<double> positions, int line, bool vertical, List<(int Line, double Start, double End, int Columns, bool[] Modules)> rows)
+    {
         for (var i = 1; i + 8 <= runs.Length; i += 2)
         {
-            foreach (var reversed in new[] { false, true })
+            foreach (var reversed in (ReadOnlySpan<bool>)[false, true])
             {
                 // Read from the left: the start pattern, then the stop pattern. Read from the right: the stop pattern reversed
                 // first, then the start pattern reversed, from its first dark run (its 3 light modules come first)
@@ -757,7 +875,7 @@ internal static class Barcode2DLocator
                         Array.Reverse(row);
                     }
 
-                    yield return (line, start, end, columns, row);
+                    rows.Add((line, start, end, columns, row));
                     break;
                 }
             }

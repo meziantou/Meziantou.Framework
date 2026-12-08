@@ -59,7 +59,7 @@ public static class BarcodeImageReader
         // The edges of the bars in the grayscale image first, at every angle: they keep the widths of the narrow bars of a
         // blurred photograph. Then the binary images of the local and global thresholds (and their inverse for the barcodes
         // printed light on dark), at every angle too, for the bars that the grayscale lines cannot separate.
-        using var luminance = BinaryImage.GetLuminance(image);
+        using var luminance = Luminance.Create(image);
         if (Locate(GrayScaleScanLineSource.Create(luminance)))
             return results;
 

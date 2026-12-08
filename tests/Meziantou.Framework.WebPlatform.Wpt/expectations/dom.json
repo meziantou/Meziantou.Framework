@@ -2548,9 +2548,7 @@
     "total": 4,
     "failures": {
       "EventTarget.prototype.when on a detached iframe Window preserves the receiver realm": "FAIL",
-      "EventTarget.prototype.when preserves pre-navigation realm when type toString navigates receiver to about:blank": "FAIL",
-      "EventTarget.prototype.when preserves receiver realm when receiver iframe is detached in options getter": "FAIL",
-      "EventTarget.prototype.when.call creates Observable in the receiver Window's realm": "FAIL"
+      "EventTarget.prototype.when preserves receiver realm when receiver iframe is detached in options getter": "FAIL"
     }
   },
   "dom/observable/tentative/observable-event-target.any.js": {
@@ -2608,12 +2606,7 @@
     "total": 2
   },
   "dom/observable/tentative/observable-from-iterable-abort-incumbent.html": {
-    "total": 4,
-    "failures": {
-      "Detached subscribing incumbent does not fall back to aborting or target frame on iterable abort": "FAIL",
-      "Same-origin multi-realm Observable.from(asyncIterable) abort preserves subscribing incumbent": "FAIL",
-      "Same-origin multi-realm Observable.from(syncIterable) abort preserves subscribing incumbent": "FAIL"
-    }
+    "total": 4
   },
   "dom/observable/tentative/observable-from.any.js": {
     "total": 48

@@ -118,7 +118,7 @@ internal static class CssAnimationUpdater
             }
             else
             {
-                animation.IsCancellationPending = true;
+                animation.SetCancellationPending();
                 (changes.PendingCancellations ??= []).Add(animation);
             }
 

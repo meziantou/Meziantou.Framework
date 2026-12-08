@@ -109,6 +109,7 @@ namespace Meziantou.Framework.Csv
         public static Meziantou.Framework.Csv.CsvReaderOptions Default { get => throw null; }
         public System.IFormatProvider? FormatProvider { get => throw null; init { } }
         public bool HasHeaderRow { get => throw null; init { } }
+        public int MaxPooledStringLength { get => throw null; init { } }
         public int MaxRowLength { get => throw null; init { } }
         public bool PoolStrings { get => throw null; init { } }
         public char? Quote { get => throw null; init { } }
@@ -528,9 +529,11 @@ namespace Meziantou.Framework.Csv.Serialization
         public bool HasHeaderRow { get => throw null; init { } }
         public bool IncludeFields { get => throw null; init { } }
         public int MaxDegreeOfParallelism { get => throw null; init { } }
+        public int MaxPooledStringLength { get => throw null; init { } }
         public int MaxRowLength { get => throw null; init { } }
         public Meziantou.Framework.Csv.Serialization.CsvMissingColumnHandling MissingColumnHandling { get => throw null; init { } }
         public string NewLine { get => throw null; init { } }
+        public bool PoolStrings { get => throw null; init { } }
         public bool PropertyNameCaseInsensitive { get => throw null; init { } }
         public Meziantou.Framework.Csv.Serialization.CsvNamingPolicy? PropertyNamingPolicy { get => throw null; init { } }
         public char? Quote { get => throw null; init { } }

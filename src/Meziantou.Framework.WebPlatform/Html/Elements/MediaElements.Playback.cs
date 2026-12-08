@@ -638,6 +638,7 @@ public partial class HtmlMediaElement
         }
         else
         {
+            var previous = _currentPlaybackPosition;
             UpdateCurrentPlaybackPosition();
 
             // The position can reach the end of the media resource before the timer of the playback is due (the timer is
@@ -649,6 +650,12 @@ public partial class HtmlMediaElement
             player.Pause();
             if (reachedEnd)
             {
+                // (the last advance of the normal playback processes the cues: see OnPlaybackPositionChanged)
+                if (_currentPlaybackPosition != previous)
+                {
+                    TimeMarchesOn(normalPlayback: true, fireTimeUpdate: false);
+                }
+
                 OnReachedEnd();
             }
         }
@@ -680,19 +687,19 @@ public partial class HtmlMediaElement
             var remaining = IsPlayingForwards ? _duration - _currentPlaybackPosition : _currentPlaybackPosition - EarliestPossiblePosition;
             if (remaining >= 0 && remaining / rate < delay.TotalSeconds)
             {
-                delay = TimeSpan.FromSeconds(remaining / rate);
+                delay = ToTimerDelay(remaining / rate);
             }
 
             // The playback of a media source stops at the end of the buffered data
             if (IsPlayingForwards && _player is MediaSourcePlayer { TimeToBufferedEnd: { } buffered } && buffered >= 0 && buffered / rate < delay.TotalSeconds)
             {
-                delay = TimeSpan.FromSeconds(buffered / rate);
+                delay = ToTimerDelay(buffered / rate);
             }
 
             // The cue events are fired as close as possible to the position of the cues on the media timeline
             if (IsPlayingForwards && GetTimeToNextCueBoundary(_currentPlaybackPosition) is { } boundary && boundary / rate < delay.TotalSeconds)
             {
-                delay = TimeSpan.FromSeconds(boundary / rate);
+                delay = ToTimerDelay(boundary / rate);
             }
         }
         else
@@ -713,6 +720,10 @@ public partial class HtmlMediaElement
                 SchedulePlaybackTimer();
             }
         });
+
+        // (the delay is rounded up to a whole tick of the clock, so that the position reaches the end of the resource or the cue
+        // boundary: a delay rounded down to zero would not move the clock, and the timer would be scheduled again forever)
+        static TimeSpan ToTimerDelay(double seconds) => TimeSpan.FromTicks(Math.Max(1, (long)Math.Ceiling(seconds * TimeSpan.TicksPerSecond)));
     }
 
     /// <summary>The current playback position changed during normal playback: the time marches on, and the playback may have reached the end of the resource.</summary>
@@ -753,6 +764,14 @@ public partial class HtmlMediaElement
 
         if (IsPlayingForwards && position >= _duration)
         {
+            // The last advance of the normal playback runs the time marches on steps: the cues that end at the end of the media
+            // resource exit, and the cues at the end are missed cues; the timeupdate event is the one fired by the steps of the
+            // end of the media resource
+            if (position != previous)
+            {
+                TimeMarchesOn(normalPlayback: true, fireTimeUpdate: false);
+            }
+
             OnReachedEnd();
         }
         else if (!IsPlayingForwards && position <= EarliestPossiblePosition)
@@ -820,10 +839,12 @@ public partial class HtmlMediaElement
     /// https://html.spec.whatwg.org/multipage/media.html#time-marches-on: a <c>timeupdate</c> event is fired when the time
     /// was reached through the usual monotonic increase of the current playback position (the timer of the playback limits
     /// the events to one every 250ms), then the cues of the text tracks are processed (see <see cref="ProcessCues"/>).
+    /// <paramref name="fireTimeUpdate"/> is false when the end of the media resource is reached: the steps of the end fire the
+    /// <c>timeupdate</c> event.
     /// </summary>
-    private void TimeMarchesOn(bool normalPlayback)
+    private void TimeMarchesOn(bool normalPlayback, bool fireTimeUpdate = true)
     {
-        if (normalPlayback)
+        if (normalPlayback && fireTimeUpdate)
         {
             QueueMediaEvent("timeupdate");
         }

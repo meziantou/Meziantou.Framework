@@ -119,6 +119,14 @@ internal static class QRSegmentOptimizer
         return optimized;
     }
 
+    // The number of bytes of a code point in UTF-8: a lone surrogate is encoded as U+FFFD, in 3 bytes
+    internal static int GetUtf8ByteCount(char c, int length) => length is 2 ? 4 : c switch
+    {
+        < '\u0080' => 1,
+        < '\u0800' => 2,
+        _ => 3,
+    };
+
     /// <summary>
     /// Finds the segmentation with the fewest bits by dynamic programming over the code points.
     /// </summary>
@@ -169,7 +177,7 @@ internal static class QRSegmentOptimizer
 
             if (previousCosts[2] < Unreachable)
             {
-                costs[2] = previousCosts[2] + (Encoding.UTF8.GetByteCount(data.AsSpan(index, length)) * 48);
+                costs[2] = previousCosts[2] + (GetUtf8ByteCount(c, length) * 48);
                 modes[2] = 2;
             }
 

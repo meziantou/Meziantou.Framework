@@ -38,7 +38,7 @@ public readonly ref struct Utf8CsvField
 
     /// <summary>Gets the value as a string. Invalid UTF-8 sequences are replaced with U+FFFD.</summary>
     /// <returns>The value.</returns>
-    public override string ToString() => _parser is null ? "" : _parser.GetString(Utf8Span);
+    public override string ToString() => _parser is null ? "" : _parser.GetString(Utf8Span, ColumnIndex);
 
     /// <summary>Parses the UTF-8 bytes of the value with <see cref="CsvReaderOptions.FormatProvider"/>.</summary>
     /// <typeparam name="T">The type to parse the value to.</typeparam>

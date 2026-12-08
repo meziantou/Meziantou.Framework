@@ -56,40 +56,45 @@ internal sealed class CsvPropertyInfo<TDeclaring, TValue> : CsvPropertyInfo<TDec
         return new CsvArgumentSlot<TValue>(value);
     }
 
-    public override void ReadAndSet(ref TDeclaring obj, ReadOnlySpan<char> value, ref bool converted)
+    public override void ReadAndSet(ref TDeclaring obj, ReadOnlySpan<char> value, CsvParser<char> parser, int column, ref bool converted)
     {
-        var result = Read(value);
+        var result = Read(value, parser, column);
         converted = true;
         _setter!(ref obj, result);
     }
 
-    public override void ReadAndSet(ref TDeclaring obj, ReadOnlySpan<byte> utf8Value, bool isAscii, ref bool converted)
+    public override void ReadAndSet(ref TDeclaring obj, ReadOnlySpan<byte> utf8Value, CsvParser<byte> parser, int column, ref bool converted)
     {
-        var result = Read(utf8Value, isAscii);
+        var result = Read(utf8Value, parser, column);
         converted = true;
         _setter!(ref obj, result);
     }
 
-    public override void ReadInto(CsvArgumentSlot slot, ReadOnlySpan<char> value) => ((CsvArgumentSlot<TValue>)slot).Value = Read(value);
+    public override void ReadInto(CsvArgumentSlot slot, ReadOnlySpan<char> value, CsvParser<char> parser, int column) => ((CsvArgumentSlot<TValue>)slot).Value = Read(value, parser, column);
 
-    public override void ReadInto(CsvArgumentSlot slot, ReadOnlySpan<byte> utf8Value, bool isAscii) => ((CsvArgumentSlot<TValue>)slot).Value = Read(utf8Value, isAscii);
+    public override void ReadInto(CsvArgumentSlot slot, ReadOnlySpan<byte> utf8Value, CsvParser<byte> parser, int column) => ((CsvArgumentSlot<TValue>)slot).Value = Read(utf8Value, parser, column);
 
-    internal TValue Read(ReadOnlySpan<char> value)
+    internal TValue Read(ReadOnlySpan<char> value, CsvParser<char> parser, int column)
     {
         if (value.IsEmpty && default(TValue) is null && !_converter.HandleNull)
             return default!;
 
+        // The strings of the default converter come from the pool of the parser, when it has one (see CsvSerializerOptions.PoolStrings)
+        if (_isDefaultString && parser.PoolsStrings)
+            return (TValue)(object)parser.GetString(value, column);
+
         return _converter.Read(value, _context);
     }
 
-    internal TValue Read(ReadOnlySpan<byte> utf8Value, bool isAscii)
+    internal TValue Read(ReadOnlySpan<byte> utf8Value, CsvParser<byte> parser, int column)
     {
         if (utf8Value.IsEmpty && default(TValue) is null && !_converter.HandleNull)
             return default!;
 
-        // The default converter of strings validates the value: the values of the records whose bytes are all ASCII are widened without it
-        if (_isDefaultString && isAscii)
-            return (TValue)(object)(utf8Value.IsEmpty ? "" : Utf8Transcoder.GetAsciiString(utf8Value));
+        // The default converter of strings validates the value: the values of the records whose bytes are all ASCII are widened without it, and the
+        // parser reuses the strings of its pool
+        if (_isDefaultString && (parser.PoolsStrings || parser.RowIsAscii))
+            return (TValue)(object)parser.GetString(utf8Value, column);
 
         return _converter.Read(utf8Value, _context);
     }

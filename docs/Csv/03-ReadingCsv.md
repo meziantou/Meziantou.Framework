@@ -58,6 +58,25 @@ Assert.Equal(30.75m, total);
 - [RawSpan](cref:Meziantou.Framework.Csv.CsvField.RawSpan) is the value as it is in the data, and [IsQuoted](cref:Meziantou.Framework.Csv.CsvField.IsQuoted) says whether it is quoted.
 - [ToStringArray](cref:Meziantou.Framework.Csv.CsvRecord.ToStringArray) gives all the values of a record as strings.
 
+When the data repeats the same values, such as categories, flags or paths, set [PoolStrings](cref:Meziantou.Framework.Csv.CsvReaderOptions.PoolStrings) to
+get the same string for the same value instead of a new string each time. The reader pools the values of up to 32 characters:
+[MaxPooledStringLength](cref:Meziantou.Framework.Csv.CsvReaderOptions.MaxPooledStringLength) raises the limit, up to 1024, for longer values that repeat:
+
+<!-- ref:../../tests/Meziantou.Framework.Csv.Tests/CsvReaderTests.cs;region=CsvReader_PoolStrings;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The paths are longer than the default limit of 32 characters
+var options = new CsvReaderOptions { PoolStrings = true, MaxPooledStringLength = 100 };
+using var reader = CsvReader.CreateFromString("Path\n/usr/share/dotnet/sdk/11.0.100/Sdks\n/usr/share/dotnet/sdk/11.0.100/Sdks", options);
+var paths = new List<string>();
+while (reader.Read())
+{
+    paths.Add(reader.Current["Path"].ToString());
+}
+
+Assert.Same(paths[0], paths[1]);
+```
+<!-- endref -->
+
 ## Parse values
 
 [Parse](cref:Meziantou.Framework.Csv.CsvField.Parse) and [TryParse](cref:Meziantou.Framework.Csv.CsvField.TryParse) parse a value as any type that implements `ISpanParsable<T>`, such as numbers, dates

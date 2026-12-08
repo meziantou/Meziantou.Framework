@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of css/css-transitions, and 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 101 | 110 | 0 | 92% |
+| [Stable](#stable-tests) | 102 | 110 | 0 | 93% |
 | [Tentative](#tentative-tests) | 19 | 20 | 0 | 95% |
 | [Reftests](#reftests) | 6 | 6 | 0 | 100% |
 | [Crash tests](#crash-tests) | 15 | 15 | 0 | 100% |
-| **All** | **141** | **151** | **0** | **93%** |
+| **All** | **142** | **151** | **0** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **TEST BUG**: 9
 - **NOT IMPLEMENTED**: 1
 
@@ -48,7 +47,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`changing-while-transition-003.html`](https://wpt.fyi/results/css/css-transitions/changing-while-transition-003.html) | Pass | 1 / 1 |  |  |
 | [`changing-while-transition-004.html`](https://wpt.fyi/results/css/css-transitions/changing-while-transition-004.html) | Pass | 1 / 1 |  |  |
 | [`currentcolor-animation-001.html`](https://wpt.fyi/results/css/css-transitions/currentcolor-animation-001.html) | Pass | 1 / 1 |  |  |
-| [`currentcolor-interrupted-transition.html`](https://wpt.fyi/results/css/css-transitions/currentcolor-interrupted-transition.html) | Fail | 0 / 4 | BUG | the interpolation of a color with `currentcolor` (a transition of `border-top-color` from `currentcolor`) resolves `currentcolor` to the color of the animated element (`CssColorInterpolation.Combine`), so a child that inherits the animated value does not resolve it with its own `color`: the result must keep `currentcolor` (a `color-mix()`, https://drafts.csswg.org/css-color-4/#resolving-other-colors) |
+| [`currentcolor-interrupted-transition.html`](https://wpt.fyi/results/css/css-transitions/currentcolor-interrupted-transition.html) | Pass | 4 / 4 |  |  |
 | [`custom-property-and-allow-discrete.html`](https://wpt.fyi/results/css/css-transitions/custom-property-and-allow-discrete.html) | Pass | 2 / 2 |  |  |
 | [`disconnected-element-001.html`](https://wpt.fyi/results/css/css-transitions/disconnected-element-001.html) | Pass | 6 / 6 |  |  |
 | [`display-none-no-animations.html`](https://wpt.fyi/results/css/css-transitions/display-none-no-animations.html) | Pass | 1 / 1 |  |  |

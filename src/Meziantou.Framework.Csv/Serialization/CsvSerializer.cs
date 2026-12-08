@@ -522,10 +522,13 @@ public static class CsvSerializer
     }
 
     private static CsvParser<char> CreateParser<T>(TextReader reader, CsvTypeInfo<T> typeInfo)
-        => new(typeInfo.Options.ReaderOptions, new TextReaderCsvSource(reader, leaveOpen: true), default);
+        => new(GetReaderOptions(typeInfo), new TextReaderCsvSource(reader, leaveOpen: true), default);
 
     private static CsvParser<byte> CreateParser<T>(Stream stream, CsvTypeInfo<T> typeInfo)
-        => new(typeInfo.Options.ReaderOptions, new StreamCsvSource(stream, leaveOpen: true), default);
+        => new(GetReaderOptions(typeInfo), new StreamCsvSource(stream, leaveOpen: true), default);
+
+    private static CsvReaderOptions GetReaderOptions<T>(CsvTypeInfo<T> typeInfo)
+        => GetDegreeOfParallelism(typeInfo) > 1 ? typeInfo.Options.ParallelReaderOptions : typeInfo.Options.ReaderOptions;
 
     // The number of threads that convert the records, or 1 to convert them on the calling thread
     private static int GetDegreeOfParallelism<T>(CsvTypeInfo<T> typeInfo)
@@ -549,10 +552,7 @@ public static class CsvSerializer
             using var deserializer = new CsvParallelDeserializer<T, TChar>(typeInfo, degreeOfParallelism);
             while (deserializer.MoveNext(parser))
             {
-                foreach (var item in deserializer.Current)
-                {
-                    result.Add(item);
-                }
+                result.AddRange(deserializer.Current);
             }
 
             return result.ToList();
@@ -585,10 +585,7 @@ public static class CsvSerializer
                 {
                     while (await deserializer.MoveNextAsync(parser, cancellationToken).ConfigureAwait(false))
                     {
-                        foreach (var item in deserializer.Current)
-                        {
-                            result.Add(item);
-                        }
+                        result.AddRange(deserializer.Current);
                     }
                 }
 

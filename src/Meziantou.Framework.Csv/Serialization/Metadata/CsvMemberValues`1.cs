@@ -53,7 +53,7 @@ public ref struct CsvMemberValues<T>
         Member = memberIndex;
         var start = _columnEnds[column] + 1;
         _parser.GetValue(column, _row[start.._columnEnds[column + 1]], out var text, out _);
-        value = property.Read(text);
+        value = property.Read(text, _parser, column);
         return true;
     }
 }

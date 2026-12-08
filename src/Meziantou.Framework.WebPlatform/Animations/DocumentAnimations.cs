@@ -88,10 +88,43 @@ internal sealed class DocumentAnimations
         RequestFrame();
     }
 
+    /// <summary>The effect of an animation no longer applies (its cancellation is pending): the style of its target is invalidated.</summary>
+    public void OnAnimationEffectRemoved(Animation animation) => InvalidateStyles(animation);
+
+    /// <summary>
+    /// Whether a CSS animation or a CSS transition of an element has an effect retargeted to another element (<c>effect.target</c>):
+    /// when the style of the element is discarded, it is computed again before the styles are read, so that the changes of the
+    /// animation by the new style invalidate the style of the target.
+    /// </summary>
+    public bool HasRetargetedDeclarativeAnimations(Element owner)
+    {
+        if (GetCssAnimations(owner, pseudoElement: null) is { } animations)
+        {
+            foreach (var animation in animations)
+            {
+                if (IsRetargeted(animation, owner))
+                    return true;
+            }
+        }
+
+        if (GetTransitions(owner, pseudoElement: null) is { } transitions)
+        {
+            foreach (var transition in transitions.Running.Values)
+            {
+                if (IsRetargeted(transition, owner))
+                    return true;
+            }
+        }
+
+        return false;
+
+        static bool IsRetargeted(Animation animation, Element owner) => animation.EffectValue is KeyframeEffect { TargetElement: { } target } && !ReferenceEquals(target, owner);
+    }
+
     /// <summary>Invalidates all the computed styles that depend on the animations.</summary>
     public void InvalidateStyles()
     {
-        if (_invalidationSuppression == 0)
+        if (_invalidationSuppression == 0 && _invalidationOwner is null)
         {
             _stylesInvalidatedAll = true;
             _invalidatedTargets.Clear();
@@ -115,7 +148,9 @@ internal sealed class DocumentAnimations
     /// <summary>Invalidates the computed style of an element (or of one of its pseudo-elements) that an effect targets.</summary>
     private void InvalidateStyles(Element target, string? pseudoElement)
     {
-        if (_invalidationSuppression != 0)
+        // (the styles are invalidated per element: the effects of the element whose style is computed that target it or one of its
+        // pseudo-elements do not invalidate it)
+        if (_invalidationSuppression != 0 || ReferenceEquals(_invalidationOwner, target))
             return;
 
         if (!_stylesInvalidatedAll)
@@ -159,12 +194,36 @@ internal sealed class DocumentAnimations
     public InvalidationSuppressionScope SuppressInvalidation()
     {
         _invalidationSuppression++;
-        return new InvalidationSuppressionScope(this);
+        return new InvalidationSuppressionScope(this, isFull: true, _invalidationOwner);
     }
 
-    public readonly struct InvalidationSuppressionScope(DocumentAnimations animations) : IDisposable
+    /// <summary>
+    /// Suppresses the invalidation of the style of an element (and of its pseudo-elements) while the style of the element or of
+    /// one of its pseudo-elements is computed: the declarative animations it creates or updates affect the element and its
+    /// descendants, which are computed after it, but an effect that was retargeted to another element (<c>effect.target</c>)
+    /// still invalidates the style of that element.
+    /// </summary>
+    public InvalidationSuppressionScope SuppressInvalidation(Element owner)
     {
-        public void Dispose() => animations._invalidationSuppression--;
+        var previous = _invalidationOwner;
+        _invalidationOwner = owner;
+        return new InvalidationSuppressionScope(this, isFull: false, previous);
+    }
+
+    /// <summary>The element whose style is computed, whose invalidation is suppressed (see <see cref="SuppressInvalidation(Element)"/>).</summary>
+    private Element? _invalidationOwner;
+
+    public readonly struct InvalidationSuppressionScope(DocumentAnimations animations, bool isFull, Element? previousOwner) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (isFull)
+            {
+                animations._invalidationSuppression--;
+            }
+
+            animations._invalidationOwner = previousOwner;
+        }
     }
 
     /// <summary>Whether the elements of the document have CSS animations or transitions.</summary>

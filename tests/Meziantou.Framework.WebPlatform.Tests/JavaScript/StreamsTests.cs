@@ -239,4 +239,34 @@ public sealed class StreamsTests : IDisposable
         Assert.Empty(_errors);
         Assert.Equal("frame true", document.Title);
     }
+
+    [Fact]
+    public void Callbacks_RunWithTheIncumbentOfTheirConversion()
+    {
+        // WPT streams/callback-incumbent.html: the pull callback is a bound postMessage converted by the code of the first frame,
+        // and called when the top-level document reads the stream: the source of the message is the first frame
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+
+        var document = context.Navigate("https://example.com/", _ => """
+            <iframe></iframe><iframe></iframe>
+            <script>
+              window.onload = () => {
+                const creator = frames[0];
+                const target = frames[1];
+                target.addEventListener('message', e => { document.title = e.data + ' ' + (e.source === creator) + ' ' + (e.source === window); });
+                creator.target = target;
+                const stream = creator.eval("new parent.ReadableStream({ pull: target.postMessage.bind(target, 'pull', '*', []) }, { highWaterMark: 0 })");
+                stream.getReader().read();
+              };
+            </script>
+            """);
+        _contexts.EventLoop.RunUntilIdle();
+
+        Assert.Empty(_errors);
+        Assert.Equal("pull true false", document.Title);
+    }
 }

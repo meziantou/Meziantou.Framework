@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of css/css-animations, and w
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 104 | 106 | 0 | 98% |
+| [Stable](#stable-tests) | 105 | 106 | 0 | 99% |
 | [Tentative](#tentative-tests) | 29 | 29 | 0 | 100% |
 | [Reftests](#reftests) | 37 | 37 | 0 | 100% |
 | [Crash tests](#crash-tests) | 47 | 47 | 0 | 100% |
-| **All** | **217** | **219** | **0** | **99%** |
+| **All** | **218** | **219** | **0** | **99.5%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **NOT IMPLEMENTED**: 1
 
 ## Stable tests
@@ -122,7 +121,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`responsive/column-width-001.html`](https://wpt.fyi/results/css/css-animations/responsive/column-width-001.html) | Pass | 3 / 3 |  |  |
 | [`responsive/fill-forwards-viewport-units.html`](https://wpt.fyi/results/css/css-animations/responsive/fill-forwards-viewport-units.html) | Pass | 1 / 1 |  |  |
 | [`responsive/line-height.html`](https://wpt.fyi/results/css/css-animations/responsive/line-height.html) | Pass | 1 / 1 |  |  |
-| [`retarget-animation-style-update.html`](https://wpt.fyi/results/css/css-animations/retarget-animation-style-update.html) | Fail | 2 / 5 | BUG | 3 of 5 subtests: a change of a CSS animation or transition by the style of its owning element (a new `animation-delay`, a transition canceled by `transition-property`) does not invalidate the style of the element its effect was retargeted to (`effect.target`), which keeps the old animated value until its own style changes: `StyleEngine.ComputeStyle` updates the declarative animations of the owning element with the animation invalidations suppressed (`SuppressInvalidation()` around `CssTransitionUpdater.Update` and `CssAnimationUpdater.Update`), as `CommitPendingCancellations` does |
+| [`retarget-animation-style-update.html`](https://wpt.fyi/results/css/css-animations/retarget-animation-style-update.html) | Pass | 5 / 5 |  |  |
 | [`revert-rule-keyframes-dynamic.html`](https://wpt.fyi/results/css/css-animations/revert-rule-keyframes-dynamic.html) | Pass | 2 / 2 |  |  |
 | [`revert-rule-keyframes.html`](https://wpt.fyi/results/css/css-animations/revert-rule-keyframes.html) | Pass | 2 / 2 |  |  |
 | [`sample-on-last-keyframe.html`](https://wpt.fyi/results/css/css-animations/sample-on-last-keyframe.html) | Pass | 1 / 1 |  |  |

@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of css/css-contain, and why 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 103 | 107 | 0 | 96% |
+| [Stable](#stable-tests) | 104 | 107 | 0 | 97% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 437 | 442 | 0 | 99% |
 | [Crash tests](#crash-tests) | 71 | 71 | 0 | 100% |
-| **All** | **611** | **620** | **0** | **99%** |
+| **All** | **612** | **620** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **TEST BUG**: 2
 - **NOT IMPLEMENTED**: 6
 
@@ -114,7 +113,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`content-visibility/content-visibility-svg-text.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-svg-text.html) | Pass | 5 / 5 |  |  |
 | [`content-visibility/content-visibility-svg-textpath.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-svg-textpath.html) | Pass | 2 / 2 |  |  |
 | [`content-visibility/content-visibility-svg.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-svg.html) | Pass | 1 / 1 |  |  |
-| [`content-visibility/content-visibility-top-layer-detach-style-recalc-root.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-top-layer-detach-style-recalc-root.html) | Fail | 0 / 1 | BUG | an element of the top layer (an open popover) with a `content-visibility: hidden` ancestor still generates a box in the skipped contents of that ancestor (`BoxTreeBuilder.BuildElementBoxes`), which `offsetWidth` lays out (46px); it does not generate any boxes, as if it were `display: none` (https://drafts.csswg.org/css-contain-2/#cv-notes, item 11) |
+| [`content-visibility/content-visibility-top-layer-detach-style-recalc-root.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-top-layer-detach-style-recalc-root.html) | Pass | 1 / 1 |  |  |
 | [`content-visibility/content-visibility-vs-scrollIntoView-003.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-vs-scrollIntoView-003.html) | Pass | 1 / 1 |  |  |
 | [`content-visibility/content-visibility-web-animation-in-auto-subtree.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-web-animation-in-auto-subtree.html) | Pass | 1 / 1 |  |  |
 | [`content-visibility/content-visibility-with-popover-top-layer-006.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-with-popover-top-layer-006.html) | Pass | 1 / 1 |  |  |

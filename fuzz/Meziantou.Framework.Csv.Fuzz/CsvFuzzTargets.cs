@@ -666,7 +666,8 @@ public static partial class CsvFuzzTargets
     /// <c>mode, text</c>: converting the records on the thread pool, in batches of 1 to 8 records (bits 0-2 of <c>mode</c>) with 1 to 4 pending batches
     /// (bits 3-4), from UTF-16 or UTF-8 (bit 5), returns the records that converting them one by one returns, in the same order, then throws the same
     /// exception. With a deserialization error handler that ignores the errors or skips the records (bits 6-7), it reports the same errors, in any order.
-    /// The public overloads give the same result, pooling the strings when bit 0 is set.
+    /// Reading the data from a stream in chunks, into a small buffer that the batches borrow, gives the same result. The public overloads give the same
+    /// result, pooling the strings when bit 0 is set.
     /// </summary>
     private static void DeserializeParallel(ReadOnlySpan<byte> data)
     {
@@ -685,14 +686,15 @@ public static partial class CsvFuzzTargets
         var bytes = Encoding.UTF8.GetBytes(text);
         var expected = Read(parallel: false);
         FuzzAssert.Equal(expected, Read(parallel: true), "Converting the records in parallel gives other records, errors or exceptions");
+        FuzzAssert.Equal(expected, Read(parallel: true, chunked: true), "Converting the records of a stream in parallel gives other records, errors or exceptions");
 
-        // The public overloads, with the default size of the batches, pooling the strings when bit 0 is set: each batch has its own pool
+        // The public overloads, with the default size of the batches, pooling the strings when bit 0 is set: the batches share the pool
         var options = new CsvSerializerOptions { MaxDegreeOfParallelism = maxPendingBatches + 1, PoolStrings = (mode & 1) != 0 };
         var expectedRecords = TryDeserialize(() => utf8 ? CsvSerializer.Deserialize(new MemoryStream(bytes), FuzzCsvContext.Default.FuzzRecord) : CsvSerializer.Deserialize(text, FuzzCsvContext.Default.FuzzRecord));
         var actualRecords = TryDeserialize(() => utf8 ? CsvSerializer.Deserialize(new MemoryStream(bytes), new FuzzCsvContext(options).FuzzRecord) : CsvSerializer.Deserialize(text, new FuzzCsvContext(options).FuzzRecord));
         FuzzAssert.Equal(expectedRecords, actualRecords, "Deserialize with MaxDegreeOfParallelism gives other records");
 
-        string Read(bool parallel)
+        string Read(bool parallel, bool chunked = false)
         {
             var errors = new List<string>();
             var serializerOptions = new CsvSerializerOptions
@@ -714,16 +716,24 @@ public static partial class CsvFuzzTargets
             var typeInfo = new FuzzCsvContext(serializerOptions).FuzzRecord;
             var records = new List<string>();
             var exception = "";
+
+            // A buffer of a few records: the parser reads the next records into a new buffer while the batches read the previous ones
+            var readerOptions = chunked ? serializerOptions.ReaderOptions with { BufferSize = 1 + (maxBatchRows * 3) } : serializerOptions.ReaderOptions;
+#pragma warning disable CA2000 // The parser disposes its source
             try
             {
                 if (utf8)
                 {
-                    using var parser = new CsvParser<byte>(serializerOptions.ReaderOptions, source: null, bytes);
+                    using var parser = chunked
+                        ? new CsvParser<byte>(readerOptions, new StreamCsvSource(new ChunkedStream(bytes, new ChunkSizer(mode)), leaveOpen: false), default)
+                        : new CsvParser<byte>(readerOptions, source: null, bytes);
                     ReadRecords(parser, typeInfo, parallel, maxPendingBatches, maxBatchRows, records);
                 }
                 else
                 {
-                    using var parser = new CsvParser<char>(serializerOptions.ReaderOptions, source: null, text.AsMemory());
+                    using var parser = chunked
+                        ? new CsvParser<char>(readerOptions, new TextReaderCsvSource(new ChunkedTextReader(text, new ChunkSizer(mode)), leaveOpen: false), default)
+                        : new CsvParser<char>(readerOptions, source: null, text.AsMemory());
                     ReadRecords(parser, typeInfo, parallel, maxPendingBatches, maxBatchRows, records);
                 }
             }
@@ -731,6 +741,7 @@ public static partial class CsvFuzzTargets
             {
                 exception = string.Create(CultureInfo.InvariantCulture, $"{ex.Message} {ex.RowIndex} {ex.LineNumber} {ex.Position} {ex.ColumnIndex}");
             }
+#pragma warning restore CA2000
 
             errors.Sort(StringComparer.Ordinal);
             return string.Join("\n", records) + "\n" + exception + "\n" + string.Join("\n", errors);

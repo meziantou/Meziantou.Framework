@@ -1874,16 +1874,8 @@ public class CsvSerializerTests
         {
             Assert.Equal(expected, actual);
 
-            // Each thread has its own pool: the strings repeat at least within a batch of records
-            var distinct = actual.Distinct(ReferenceEqualityComparer.Instance).Count();
-            if (degreeOfParallelism == 1)
-            {
-                Assert.Equal(names.Length, distinct);
-            }
-            else
-            {
-                Assert.True(distinct < actual.Count / 2, $"{distinct} distinct strings");
-            }
+            // The threads share the pool: a value gets the same string in every batch
+            Assert.HasCount(names.Length, actual.Distinct(ReferenceEqualityComparer.Instance));
         }
     }
 
@@ -2058,7 +2050,7 @@ public class CsvSerializerTests
     [InlineData(5_000, -1)]
     public async Task Parallel_MatchesSequential(int count, int degreeOfParallelism)
     {
-        // Quoted values, escaped quotes and line terminators in values: the positions, the line numbers and the unescaped values come from the copies of the records
+        // Quoted values, escaped quotes and line terminators in values: the positions, the line numbers and the unescaped values come from the records of the batches
         var csv = new StringBuilder("Id,Name,Price\n");
         var peopleCsv = new StringBuilder("Name,Age\n");
         for (var i = 0; i < count; i++)
@@ -2098,6 +2090,12 @@ public class CsvSerializerTests
         Assert.Equal(expected, CsvSerializer.DeserializeEnumerable<Product>(new MemoryStream(bytes), parallel).ToList());
         Assert.Equal(expected, await ToListAsync(CsvSerializer.DeserializeAsyncEnumerable<Product>(new StringReader(text), parallel)));
         Assert.Equal(expected, await ToListAsync(CsvSerializer.DeserializeAsyncEnumerable<Product>(new MemoryStream(bytes), parallel)));
+
+        // Without a header row, the first record is converted too
+        var headerless = text[(text.IndexOf('\n', StringComparison.Ordinal) + 1)..];
+        var headerlessOptions = new CsvSerializerOptions { HasHeaderRow = false, MaxDegreeOfParallelism = degreeOfParallelism };
+        Assert.Equal(expected, CsvSerializer.Deserialize<Product>(headerless, headerlessOptions));
+        Assert.Equal(expected, CsvSerializer.Deserialize<Product>(new StringReader(headerless), headerlessOptions));
 
         // A type with setters, and a generated context
         var context = new TestCsvContext(new CsvSerializerOptions { MaxDegreeOfParallelism = degreeOfParallelism });

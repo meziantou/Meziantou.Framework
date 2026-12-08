@@ -12,8 +12,12 @@ namespace Meziantou.Framework.Csv.Serialization;
 /// </remarks>
 public sealed class CsvSerializerOptions
 {
+    // 32K characters stay below the size of the arrays of the large object heap
+    private const int ParallelBufferSize = 32 * 1024;
+
     private readonly ConcurrentDictionary<Type, CsvTypeInfo> _typeInfos = new();
     private CsvReaderOptions? _readerOptions;
+    private CsvReaderOptions? _parallelReaderOptions;
     private CsvWriterOptions? _writerOptions;
 
     /// <summary>Initializes a new instance of the <see cref="CsvSerializerOptions"/> class with the default values.</summary>
@@ -169,7 +173,7 @@ public sealed class CsvSerializerOptions
     /// <summary>Gets a value indicating whether the <see cref="string"/> members with the default converter reuse the strings of the values that repeat. Default is <see langword="false"/>.</summary>
     /// <remarks>
     /// See <see cref="CsvReaderOptions.PoolStrings"/>. This reduces the allocations when the data repeats the same values, such as categories, flags or paths.
-    /// When <see cref="MaxDegreeOfParallelism"/> is larger than 1, the threads that convert the records do not share their strings.
+    /// When <see cref="MaxDegreeOfParallelism"/> is larger than 1, the threads that convert the records share the pool: a value converted by two threads gets the same string.
     /// </remarks>
     public bool PoolStrings { get; init; }
 
@@ -225,6 +229,9 @@ public sealed class CsvSerializerOptions
         PoolStrings = PoolStrings,
         MaxPooledStringLength = MaxPooledStringLength,
     };
+
+    // The parallel deserialization reads larger blocks: the calling thread, which splits the data into records, hands fewer blocks to the batches
+    internal CsvReaderOptions ParallelReaderOptions => _parallelReaderOptions ??= ReaderOptions with { BufferSize = Math.Max(BufferSize, ParallelBufferSize) };
 
     internal CsvWriterOptions WriterOptions => _writerOptions ??= new CsvWriterOptions
     {

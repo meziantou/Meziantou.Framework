@@ -379,7 +379,7 @@ Assert.Same(products[0].Name, products[2].Name);
 - The values of up to 32 characters are pooled. [MaxPooledStringLength](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.MaxPooledStringLength) raises the limit, up to 1024, for
   longer values that repeat.
 - Only the members that use the default converter of `string` are pooled: a custom converter gets the span of the value.
-- When the records are converted in parallel, each thread has its own pool: the threads do not share their strings.
+- When the records are converted in parallel, the threads share the pool: a value converted by two threads gets the same string.
 
 ## Convert the records in parallel
 
@@ -411,10 +411,11 @@ Assert.Equal(4_999.5, values[^1].Y); // The objects are in the order of the reco
 <!-- endref -->
 
 - The data is still split into records on the calling thread: whether a line terminator ends a record depends on the
-  quotes before it, so the data cannot be split anywhere else. The records are grouped in batches of a few hundred, and
-  a task of the thread pool converts each batch, unless the calling thread takes the batch first because no task has
-  started it. A batch copies the records read from a stream or a text reader, but refers to the data when it is
-  already in memory (a string or a memory block).
+  quotes before it, so the data cannot be split anywhere else. The records are grouped in batches, from 64 records for
+  the first one, so that the first objects come quickly, to 1,024, and a task of the thread pool converts each batch,
+  unless the calling thread takes the batch first because no task has started it. A batch does not copy the records:
+  it reads them where the calling thread read and split them, in a buffer that is not reused until the batch is
+  converted, or in the data when it is already in memory (a string or a memory block).
 - The objects are returned in the order of the records, and the exceptions are the ones reading the records one by one
   throws: the records before an error are returned first by [DeserializeEnumerable](cref:Meziantou.Framework.Csv.Serialization.CsvSerializer.DeserializeEnumerable) and
   [DeserializeAsyncEnumerable](cref:Meziantou.Framework.Csv.Serialization.CsvSerializer.DeserializeAsyncEnumerable), which read a few batches ahead of the objects they return.
@@ -429,6 +430,7 @@ Assert.Equal(4_999.5, values[^1].Y); // The objects are in the order of the reco
   enumeration before objects that were already converted are returned: fewer objects can be returned than with `1`.
 
 The gain is largest when the values take time to convert, such as numbers and dates. When most values are strings,
-allocating them is the limit and adding threads helps less, unless the application uses the server garbage collector.
+allocating them is the limit and adding threads helps less, unless the application uses the server garbage collector,
+or the values repeat and [PoolStrings](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.PoolStrings) reuses their strings.
 Splitting the data on one thread limits the gain to a few times, whatever the number of processors: measure with your
 data before choosing a value, and a few threads are often as fast as every processor.

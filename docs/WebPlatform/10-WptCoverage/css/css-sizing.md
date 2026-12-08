@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of css/css-sizing, and why t
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 215 | 218 | 0 | 99% |
+| [Stable](#stable-tests) | 216 | 218 | 0 | 99% |
 | [Tentative](#tentative-tests) | 7 | 7 | 0 | 100% |
 | [Reftests](#reftests) | 613 | 615 | 0 | 99.6% |
 | [Crash tests](#crash-tests) | 8 | 8 | 0 | 100% |
-| **All** | **843** | **848** | **0** | **99%** |
+| **All** | **844** | **848** | **0** | **99.5%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **TEST BUG**: 2
 - **NOT IMPLEMENTED**: 1
 - **REQUIRES**: 1
@@ -188,7 +187,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`responsive-iframe/responsive-iframe-navigation.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-navigation.html) | Fail | 1 / 2 | TEST BUG | the cross-origin variant expects a `ResizeObserver` observation of the 150px height the iframe gets when it navigates to another origin, before the new document is measured (400px); this requires a rendering update while the new document is parsed, between its first script and the end of `slow.js` (a script that blocks for 0.5 s), which HTML leaves to the user agent (Chromium's parser yields to rendering after a time budget); the library renders once the document is parsed: `[200, 400]` instead of `[200, 150, 400]` |
 | [`responsive-iframe/responsive-iframe-request-resize-error.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-request-resize-error.html) | Pass | 2 / 2 |  |  |
 | [`responsive-iframe/responsive-iframe-value.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-value.html) | Pass | 14 / 14 |  |  |
-| [`responsive-iframe/responsive-iframe-zoom.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-zoom.html) | Fail | 0 / 1 | BUG | the viewport-percentage lengths of a document that opted into responsive embedded sizing use the size of the viewport (`StyleEngine.GetViewportUnitSize`), not its locked embedded ICB size (https://drafts.csswg.org/css-sizing-4/#responsive-iframes): `100vh` is the current 200px height of the iframe instead of the locked 150px ("relative to the size of the initial containing block", https://drafts.csswg.org/css-values-4/#viewport-relative-lengths), also without zoom |
+| [`responsive-iframe/responsive-iframe-zoom.html`](https://wpt.fyi/results/css/css-sizing/responsive-iframe/responsive-iframe-zoom.html) | Pass | 1 / 1 |  |  |
 | [`stretch/abspos-inline-containing-block.html`](https://wpt.fyi/results/css/css-sizing/stretch/abspos-inline-containing-block.html) | Pass | 2 / 2 |  |  |
 | [`stretch/aspect-ratio-1.html`](https://wpt.fyi/results/css/css-sizing/stretch/aspect-ratio-1.html) | Pass | 4 / 4 |  |  |
 | [`stretch/aspect-ratio-2.html`](https://wpt.fyi/results/css/css-sizing/stretch/aspect-ratio-2.html) | Pass | 18 / 18 |  |  |

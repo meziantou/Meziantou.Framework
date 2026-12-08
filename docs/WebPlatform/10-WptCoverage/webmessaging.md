@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of webmessaging, and why the
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 136 | 137 | 0 | 99% |
+| [Stable](#stable-tests) | 137 | 137 | 0 | 100% |
 | [Tentative](#tentative-tests) | 1 | 3 | 0 | 33% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **137** | **140** | **0** | **98%** |
+| **All** | **138** | **140** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **NOT IMPLEMENTED**: 2
 
 ## Stable tests
@@ -75,7 +74,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`message-channels/messageerror-listener-gc.html`](https://wpt.fyi/results/webmessaging/message-channels/messageerror-listener-gc.html) | Pass | 2 / 2 |  |  |
 | [`message-channels/no-start.any.js`](https://wpt.fyi/results/webmessaging/message-channels/no-start.any.js) | Pass | 2 / 2 |  |  |
 | [`message-channels/transfer-from-closed-port.any.js`](https://wpt.fyi/results/webmessaging/message-channels/transfer-from-closed-port.any.js) | Pass | 10 / 10 |  |  |
-| [`message-channels/transfer-source-port-during-serialization.any.js`](https://wpt.fyi/results/webmessaging/message-channels/transfer-source-port-during-serialization.any.js) | Fail | 2 / 4 | BUG | 1 of 2 subtests: the state of the `postMessage()` being serialized (`MessagePort.s_posting`) is still set while a getter of the message runs, so a `structuredClone(port, {transfer: [port]})` of the sending port called by the getter is checked as a transfer of that `postMessage()` (`IStructuredTransferable.ValidateTransfer`) and throws a `DataCloneError` ("The source port cannot be transferred"); the source port check only applies to the transfer list of the `postMessage()` itself |
+| [`message-channels/transfer-source-port-during-serialization.any.js`](https://wpt.fyi/results/webmessaging/message-channels/transfer-source-port-during-serialization.any.js) | Pass | 4 / 4 |  |  |
 | [`message-channels/worker-post-after-close.any.js`](https://wpt.fyi/results/webmessaging/message-channels/worker-post-after-close.any.js) | Pass | 2 / 2 |  |  |
 | [`message-channels/worker.any.js`](https://wpt.fyi/results/webmessaging/message-channels/worker.any.js) | Pass | 2 / 2 |  |  |
 | [`messageerror.html`](https://wpt.fyi/results/webmessaging/messageerror.html) | Pass | 3 / 3 |  |  |

@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-color, and why th
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 69 | 71 | 0 | 97% |
+| [Stable](#stable-tests) | 70 | 71 | 0 | 99% |
 | [Tentative](#tentative-tests) | 0 | 3 | 0 | 0% |
 | [Reftests](#reftests) | 315 | 321 | 0 | 98% |
 | [Crash tests](#crash-tests) | 3 | 3 | 0 | 100% |
-| **All** | **387** | **398** | **0** | **97%** |
+| **All** | **388** | **398** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2
+- **BUG**: 1
 - **TEST BUG**: 6
 - **NOT IMPLEMENTED**: 3
 
@@ -77,7 +77,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`parsing/color-mix-out-of-gamut.html`](https://wpt.fyi/results/css/css-color/parsing/color-mix-out-of-gamut.html) | Pass | 18 / 18 |  |  |
 | [`parsing/color-valid-color-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-color-function.html) | Pass | 340 / 340 |  |  |
 | [`parsing/color-valid-color-layers-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-color-layers-function.html) | Pass | 170 / 170 |  |  |
-| [`parsing/color-valid-color-mix-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-color-mix-function.html) | Fail | 691 / 695 | BUG | 4 of 695 subtests: the percentages of `color-mix()` are only omitted when they are equal and sum to 100% (`CssSerializer.NormalizeMixPercentages`); the serialization now also omits them when they are all equal and greater than 100% / N (https://drafts.csswg.org/css-color-5/#serial-color-mix: `color-mix(in srgb, red 75%, blue 75%)` serializes as `color-mix(in srgb, red, blue)`) |
+| [`parsing/color-valid-color-mix-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-color-mix-function.html) | Pass | 695 / 695 |  |  |
 | [`parsing/color-valid-contrast-color-function.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-contrast-color-function.html) | Pass | 17 / 17 |  |  |
 | [`parsing/color-valid-hsl.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-hsl.html) | Pass | 60 / 60 |  |  |
 | [`parsing/color-valid-hwb.html`](https://wpt.fyi/results/css/css-color/parsing/color-valid-hwb.html) | Pass | 39 / 39 |  |  |

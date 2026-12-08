@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of custom-elements, and why 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 211 | 215 | 0 | 98% |
+| [Stable](#stable-tests) | 212 | 215 | 0 | 99% |
 | [Tentative](#tentative-tests) | 3 | 7 | 0 | 43% |
 | [Reftests](#reftests) | 2 | 4 | 0 | 50% |
 | [Crash tests](#crash-tests) | 9 | 9 | 0 | 100% |
-| **All** | **225** | **235** | **0** | **96%** |
+| **All** | **226** | **235** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **TEST BUG**: 3
 - **NOT IMPLEMENTED**: 6
 
@@ -231,7 +230,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`state/state-pseudo-class.html`](https://wpt.fyi/results/custom-elements/state/state-pseudo-class.html) | Pass | 8 / 8 |  |  |
 | [`throw-on-dynamic-markup-insertion-counter-construct-xml-parser.xhtml`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-construct-xml-parser.xhtml) | Pass | 11 / 11 |  |  |
 | [`throw-on-dynamic-markup-insertion-counter-construct.html`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-construct.html) | Pass | 11 / 11 |  |  |
-| [`throw-on-dynamic-markup-insertion-counter-cross-document.html`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-cross-document.html) | Fail | 16 / 24 | BUG | 8 of 24 subtests: when the parser creates a custom element in another document than its own (the intended parent was moved to another document), `CreateElementForToken` (`Html/Parsing/HtmlTreeBuilder.cs`) increments the throw-on-dynamic-markup-insertion counter of the document of the element only, not the one of the parser's `Document` (https://html.spec.whatwg.org/multipage/parsing.html#create-an-element-for-the-token: "If parserDocument is not document, then increment parserDocument's throw-on-dynamic-markup-insertion counter"), so `document.open()`, `write()`, `writeln()` and `close()` on the parser's document do not throw in the constructor and in `attributeChangedCallback` |
+| [`throw-on-dynamic-markup-insertion-counter-cross-document.html`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-cross-document.html) | Pass | 24 / 24 |  |  |
 | [`throw-on-dynamic-markup-insertion-counter-reactions-xml-parser.xhtml`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-reactions-xml-parser.xhtml) | Pass | 11 / 11 |  |  |
 | [`throw-on-dynamic-markup-insertion-counter-reactions.html`](https://wpt.fyi/results/custom-elements/throw-on-dynamic-markup-insertion-counter-reactions.html) | Pass | 11 / 11 |  |  |
 | [`upgrading.html`](https://wpt.fyi/results/custom-elements/upgrading.html) | Pass | 28 / 28 |  |  |

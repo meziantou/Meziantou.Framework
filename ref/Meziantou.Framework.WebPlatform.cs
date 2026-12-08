@@ -664,7 +664,6 @@ namespace Meziantou.Framework.WebPlatform.Css.Om
         public Meziantou.Framework.WebPlatform.Css.Om.CssFontFeatureValuesMap Annotation { get => throw null; }
         public Meziantou.Framework.WebPlatform.Css.Om.CssFontFeatureValuesMap CharacterVariant { get => throw null; }
         public string FontFamily { get => throw null; set { } }
-        public Meziantou.Framework.WebPlatform.Css.Om.CssFontFeatureValuesMap HistoricalForms { get => throw null; }
         public Meziantou.Framework.WebPlatform.Css.Om.CssFontFeatureValuesMap Ornaments { get => throw null; }
         public Meziantou.Framework.WebPlatform.Css.Om.CssFontFeatureValuesMap Styleset { get => throw null; }
         public Meziantou.Framework.WebPlatform.Css.Om.CssFontFeatureValuesMap Stylistic { get => throw null; }
@@ -1204,6 +1203,7 @@ namespace Meziantou.Framework.WebPlatform.Css.Om
         public string D { get => throw null; set { } }
         public string Direction { get => throw null; set { } }
         public string Display { get => throw null; set { } }
+        public string DisplayVisibility { get => throw null; set { } }
         public string DominantBaseline { get => throw null; set { } }
         public string DynamicRangeLimit { get => throw null; set { } }
         public string EmptyCells { get => throw null; set { } }
@@ -10202,7 +10202,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
     public sealed class LargestContentfulPaint : Meziantou.Framework.WebPlatform.Dom.PerformanceEntry
     {
         public Meziantou.Framework.WebPlatform.Dom.Element? Element { get => throw null; }
-        public new string Id { get => throw null; }
+        public string Id { get => throw null; }
         public double LoadTime { get => throw null; }
         public double PaintTime { get => throw null; }
         public double? PresentationTime { get => throw null; }
@@ -11521,7 +11521,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class ModelContextRegisterToolOptions
     {
-        public System.Collections.Generic.IReadOnlyList<string>? ExposedTo { get => throw null; init { } }
+        public System.Collections.Generic.IReadOnlyList<string> ExposedTo { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.AbortSignal? Signal { get => throw null; init { } }
     }
 
@@ -12918,7 +12918,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
     public sealed class PerformanceElementTiming : Meziantou.Framework.WebPlatform.Dom.PerformanceEntry
     {
         public Meziantou.Framework.WebPlatform.Dom.Element? Element { get => throw null; }
-        public new string Id { get => throw null; }
+        public string Id { get => throw null; }
         public string Identifier { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.DomRectReadOnly IntersectionRect { get => throw null; }
         public double LoadTime { get => throw null; }
@@ -12934,7 +12934,6 @@ namespace Meziantou.Framework.WebPlatform.Dom
     {
         public double Duration { get => throw null; }
         public string EntryType { get => throw null; }
-        public ulong Id { get => throw null; }
         public string Name { get => throw null; }
         public ulong NavigationId { get => throw null; }
         public double StartTime { get => throw null; }

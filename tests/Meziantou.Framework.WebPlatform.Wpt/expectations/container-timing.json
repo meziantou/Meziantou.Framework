@@ -87,10 +87,7 @@
     "total": 1
   },
   "container-timing/tentative/containertiming-tojson.html": {
-    "total": 1,
-    "failures": {
-      "PerformanceContainerTiming.toJSON() serializes its data correctly": "FAIL"
-    }
+    "total": 1
   },
   "container-timing/tentative/containertiming-two-overlapping-imgs.html": {
     "total": 1

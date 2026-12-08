@@ -48,8 +48,8 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,596 | 30,391 | 78 | 94% |
-| [Tentative](#tentative-tests) | 1,821 | 3,153 | 173 | 61% |
+| [Stable](#stable-tests) | 28,595 | 30,391 | 78 | 94% |
+| [Tentative](#tentative-tests) | 1,822 | 3,153 | 173 | 61% |
 | [Reftests](#reftests) | 29,147 | 29,987 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,189 | 2,201 | 2 | 99.5% |
 | **All** | **61,753** | **65,732** | **323** | **94%** |
@@ -132,7 +132,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/css-exclusions`](css/css-exclusions.md) | 7 | 8 | 0 | 88% |
 | [`css/css-flexbox`](css/css-flexbox.md) | 386 | 387 | 0 | 99.7% |
 | [`css/css-font-loading`](css/css-font-loading.md) | 27 | 28 | 0 | 96% |
-| [`css/css-fonts`](css/css-fonts.md) | 164 | 173 | 0 | 95% |
+| [`css/css-fonts`](css/css-fonts.md) | 163 | 173 | 0 | 94% |
 | [`css/css-forced-color-adjust`](css/css-forced-color-adjust.md) | 4 | 4 | 0 | 100% |
 | [`css/css-forms`](css/css-forms.md) | 6 | 9 | 0 | 67% |
 | [`css/css-gaps`](css/css-gaps.md) | 75 | 75 | 0 | 100% |
@@ -413,7 +413,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 329 | 332 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 13 | 0 | 92% |
-| **Total (341 sections)** | **28,596** | **30,391** | **78** | **94%** |
+| **Total (341 sections)** | **28,595** | **30,391** | **78** | **94%** |
 
 ## Tentative tests
 
@@ -427,7 +427,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`compression`](compression.md#tentative-tests) | 0 | 1 | 0 | 0% |
 | [`connection-allowlist`](connection-allowlist.md#tentative-tests) | 75 | 91 | 0 | 82% |
 | [`console`](console.md#tentative-tests) | 1 | 1 | 0 | 100% |
-| [`container-timing`](container-timing.md#tentative-tests) | 50 | 51 | 0 | 98% |
+| [`container-timing`](container-timing.md#tentative-tests) | 51 | 51 | 0 | 100% |
 | [`content-security-policy`](content-security-policy.md#tentative-tests) | 8 | 26 | 0 | 31% |
 | [`cookies`](cookies.md#tentative-tests) | 12 | 13 | 0 | 92% |
 | [`cookiestore`](cookiestore.md#tentative-tests) | 1 | 1 | 0 | 100% |
@@ -586,7 +586,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 3 | 8 | 0 | 38% |
 | [`xhr`](xhr.md#tentative-tests) | 2 | 2 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 2 | 2 | 0 | 100% |
-| **Total (167 sections)** | **1,821** | **3,153** | **173** | **61%** |
+| **Total (167 sections)** | **1,822** | **3,153** | **173** | **61%** |
 
 ## Reftests
 

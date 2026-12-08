@@ -27,7 +27,6 @@ internal static class Binding_CSSFontFeatureValuesRule<TAdapter, TValue> where T
     private static TValue Get_swash(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssFontFeatureValuesRule>(t, Binding); return r.WrapFor(o, t, o.Swash); }
     private static TValue Get_characterVariant(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssFontFeatureValuesRule>(t, Binding); return r.WrapFor(o, t, o.CharacterVariant); }
     private static TValue Get_styleset(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssFontFeatureValuesRule>(t, Binding); return r.WrapFor(o, t, o.Styleset); }
-    private static TValue Get_historicalForms(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssFontFeatureValuesRule>(t, Binding); return r.WrapFor(o, t, o.HistoricalForms); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "fontFamily", Get_fontFamily, Set_fontFamily);
@@ -37,6 +36,5 @@ internal static class Binding_CSSFontFeatureValuesRule<TAdapter, TValue> where T
         r.DefineAttribute(instanceTarget, "swash", Get_swash, null);
         r.DefineAttribute(instanceTarget, "characterVariant", Get_characterVariant, null);
         r.DefineAttribute(instanceTarget, "styleset", Get_styleset, null);
-        r.DefineAttribute(instanceTarget, "historicalForms", Get_historicalForms, null);
     }
 }

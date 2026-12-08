@@ -1809,7 +1809,7 @@ internal sealed partial class CssRuleParser
     /// </summary>
     private static bool IsSupportedAtRule(string name) => InfraAscii.ToAsciiLowercase(name) is "import" or "namespace" or "media" or "supports" or "container" or "layer"
         or "custom-media" or "scope" or "starting-style" or "font-face" or "keyframes" or "-webkit-keyframes" or "page" or "property" or "counter-style" or "font-feature-values" or "font-palette-values" or "color-profile" or "function" or "position-try" or "view-transition"
-        or "stylistic" or "historical-forms" or "styleset" or "character-variant" or "swash" or "ornaments" or "annotation"
+        or "stylistic" or "styleset" or "character-variant" or "swash" or "ornaments" or "annotation"
         or "top-left-corner" or "top-left" or "top-center" or "top-right" or "top-right-corner" or "bottom-left-corner" or "bottom-left" or "bottom-center"
         or "bottom-right" or "bottom-right-corner" or "left-top" or "left-middle" or "left-bottom" or "right-top" or "right-middle" or "right-bottom";
 

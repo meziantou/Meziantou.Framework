@@ -109,11 +109,11 @@ public sealed class ModelContextRegisterToolOptions
 {
     /// <summary>
     /// Gets the origins of the documents of the frame tree, other than the documents same origin with the document of the tool,
-    /// that can discover and execute the tool, or null. Each origin must be a potentially trustworthy URL (e.g. https).
+    /// that can discover and execute the tool (none by default). Each origin must be a potentially trustworthy URL (e.g. https).
     /// </summary>
     /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-modelcontextregistertooloptions-exposedto"/>
     [IdlMember("exposedTo", "https://webmachinelearning.github.io/webmcp/#dom-modelcontextregistertooloptions-exposedto")]
-    public IReadOnlyList<string>? ExposedTo { get; init; }
+    public IReadOnlyList<string> ExposedTo { get; init; } = [];
 
     /// <summary>Gets the signal that unregisters the tool when it is aborted, or null.</summary>
     /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-modelcontextregistertooloptions-signal"/>

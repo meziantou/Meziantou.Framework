@@ -1047,7 +1047,7 @@ family of the list is used meanwhile.
 
 The [`@font-feature-values`](https://drafts.csswg.org/css-fonts-4/#font-feature-values) rules are parsed
 (`CssFontFeatureValuesRule`): their feature value blocks (`@stylistic`, `@styleset`, `@character-variant`, `@swash`,
-`@ornaments`, `@annotation`, `@historical-forms`) are merged by type into `CssFontFeatureValuesMap` objects (a name and
+`@ornaments`, `@annotation`) are merged by type into `CssFontFeatureValuesMap` objects (a name and
 its non-negative integers; the declarations whose number of values is not valid for the type are ignored, and
 `Set()` throws an `InvalidAccessError` for them), serialized in the order of their first block. The feature values of the
 rules that apply give the features of `font-variant-alternates` (the strongest cascade layer wins, see

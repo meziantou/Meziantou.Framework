@@ -194,11 +194,32 @@
       "value": "[features-opentype | features-aat | features-graphite]",
       "values": [
         {
-          "name": "avar2",
-          "prose": "The avar2 tech refers to support for version 2 of OpenType axis variations [avar2], for flexible variation axis remapping.",
-          "href": "https://drafts.csswg.org/css-fonts-5/#valdef-font-features-tech-avar2",
+          "name": "variations-avarv2",
+          "prose": "The variations-avarv2 tech refers to support for version 2 of OpenType axis variations [variations-avarv2], for flexible variation axis remapping.",
+          "href": "https://drafts.csswg.org/css-fonts-5/#valdef-font-features-tech-variations-avarv2",
           "type": "value",
-          "value": "avar2"
+          "value": "variations-avarv2"
+        },
+        {
+          "name": "variations-varcv1",
+          "prose": "The variations-varcv1 tech refers to support for enabling components to take advantage of variations [variations-varcv1], drastically reducing the filesize of variation fonts which are built from reusable components.",
+          "href": "https://drafts.csswg.org/css-fonts-5/#valdef-font-features-tech-variations-varcv1",
+          "type": "value",
+          "value": "variations-varcv1"
+        },
+        {
+          "name": "cubic-glyf",
+          "prose": "The cubic-glyf tech refers to support for cubic curves in glyf outlines [cubic-glyf]. Previously, design tools which used cubic curves internally were required to approximate them as quadratic curves on export, reducing quality and increasing font size.",
+          "href": "https://drafts.csswg.org/css-fonts-5/#valdef-font-features-tech-cubic-glyf",
+          "type": "value",
+          "value": "cubic-glyf"
+        },
+        {
+          "name": "glyph-id-24bit",
+          "prose": "The glyph-id-24bit tech refers to support for 24-bit glyph indices [glyph-id-24bit]. Previously, only 16-bit indices could be used, limiting the total number of glyphs to 64k and requiring larger designs to be exported as multiple fonts.",
+          "href": "https://drafts.csswg.org/css-fonts-5/#valdef-font-features-tech-glyph-id-24bit",
+          "type": "value",
+          "value": "glyph-id-24bit"
         }
       ]
     },

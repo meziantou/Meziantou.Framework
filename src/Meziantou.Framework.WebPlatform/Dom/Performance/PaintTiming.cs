@@ -94,7 +94,7 @@ public sealed class LargestContentfulPaint : PerformanceEntry
     /// <summary>Gets the id of the element when the entry was created.</summary>
     /// <seealso href="https://w3c.github.io/largest-contentful-paint/#dom-largestcontentfulpaint-id"/>
     [IdlMember("id", "https://w3c.github.io/largest-contentful-paint/#dom-largestcontentfulpaint-id")]
-    public new string Id { get; }
+    public string Id { get; }
 
     /// <summary>Gets the URL of the image, or the empty string for a text.</summary>
     /// <seealso href="https://w3c.github.io/largest-contentful-paint/#dom-largestcontentfulpaint-url"/>
@@ -185,7 +185,7 @@ public sealed class PerformanceElementTiming : PerformanceEntry
     /// <summary>Gets the id of the element when the entry was created.</summary>
     /// <seealso href="https://w3c.github.io/element-timing/#dom-performanceelementtiming-id"/>
     [IdlMember("id", "https://w3c.github.io/element-timing/#dom-performanceelementtiming-id")]
-    public new string Id { get; }
+    public string Id { get; }
 
     /// <summary>Gets the element, or null when it is no longer exposed for paint timing (it was removed from its document).</summary>
     /// <seealso href="https://w3c.github.io/element-timing/#dom-performanceelementtiming-element"/>

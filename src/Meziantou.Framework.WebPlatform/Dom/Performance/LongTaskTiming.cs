@@ -90,8 +90,7 @@ public sealed class PerformanceLongTaskTiming : PerformanceEntry
             var entry = new PerformanceLongTaskTiming(destination, name, startTime, duration, attribution);
             destination.Performance.QueueLongTaskEntry(entry);
 
-            // The attribution is not queued: it gets the identifiers of the entries of the timeline when it is created
-            attribution.Id = destination.Performance.GenerateEntryId();
+            // The attribution is not queued: it gets the navigation id of the entry when it is created
             attribution.NavigationId = entry.NavigationId;
         }
     }

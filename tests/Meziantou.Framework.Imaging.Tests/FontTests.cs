@@ -4748,6 +4748,55 @@ public sealed class FontTests
         Assert.Equal(5.25, layout.InkBounds.Right, 1e-9);
     }
 
+    [Theory]
+    [InlineData(0x64)]
+    [InlineData(0x65)]
+    public void TheAbsoluteValueAndTheNegationOfTheSmallestIntegerWrapAround(byte opcode)
+    {
+        // PUSHW -32768 16384, MUL, PUSHW 16384, MUL: -2^31. As in FreeType, ABS and NEG leave it negative, so the
+        // points are rounded only when LT says it is below 0.
+        var font = LoadHinted([0xB9, 0x80, 0x00, 0x40, 0x00, 0x63, 0xB8, 0x40, 0x00, 0x63, opcode, 0xB0, 0, 0x50, 0x58, 0x01, 0xB3, 0, 1, 2, 3, 0x2F, 0x2F, 0x2F, 0x2F, 0x59]);
+        var layout = TextLayout.Create("B", new TextStyle(font, 12), new TextLayoutOptions { Hinting = TextHinting.Full });
+        Assert.Equal(1, layout.InkBounds.Left);
+        Assert.Equal(5, layout.InkBounds.Right);
+    }
+
+    [Fact]
+    public void TheIntersectionOfLinesWhoseProductsDoNotFitInALongIsComputed()
+    {
+        // Twilight point 1 is moved to (-2^31, -2^31) with SHPIX, so that the differences of the coordinates of the
+        // lines of ISECT, between twilight points 1 and 0, are all -2^31: the sum of their products is 2^63.
+        byte[] minimum = [0xB9, 0x80, 0x00, 0x40, 0x00, 0x63, 0xB8, 0x40, 0x00, 0x63];
+        byte[] instructions =
+        [
+            0xB0, 0, 0x16,
+            0xB0, 1, .. minimum, 0x05, 0x38,
+            0xB0, 1, .. minimum, 0x04, 0x38,
+            0xB4, 0, 1, 0, 1, 0, 0x0F,
+            0xB0, 1, 0x16,
+            0x01, 0xB3, 0, 1, 2, 3, 0x2F, 0x2F, 0x2F, 0x2F,
+        ];
+
+        var layout = TextLayout.Create("B", new TextStyle(LoadHinted(instructions, twilight: 2), 12), new TextLayoutOptions { Hinting = TextHinting.Full });
+        Assert.Equal(1, layout.InkBounds.Left);
+        Assert.Equal(5, layout.InkBounds.Right);
+    }
+
+    [Theory]
+    [InlineData(10, 20, 3, 67)]
+    [InlineData(-10, 20, 3, -67)]
+    [InlineData(long.MinValue, 1, 1, int.MinValue)]
+    [InlineData(long.MinValue, -1, 1, int.MaxValue)]
+    [InlineData(long.MaxValue, long.MaxValue, 1, int.MaxValue)]
+    [InlineData(long.MinValue, long.MinValue, long.MinValue, int.MinValue)]
+    [InlineData(3, long.MaxValue, long.MaxValue, 3)]
+    [InlineData(long.MinValue, long.MinValue, 0, int.MaxValue)]
+    [InlineData(long.MinValue, long.MaxValue, 0, int.MinValue)]
+    public void MultiplyDivideSaturatesWhenTheProductDoesNotFitInALong(long a, long b, long c, int expected)
+    {
+        Assert.Equal(expected, Fonts.TrueTypeInterpreter.MultiplyDivide(a, b, c));
+    }
+
     [Fact]
     public void TheStorageOfTheInstructionsIsChargedToTheAllocationLimit()
     {

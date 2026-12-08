@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of css/css-fonts, and why th
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 164 | 173 | 0 | 95% |
+| [Stable](#stable-tests) | 163 | 173 | 0 | 94% |
 | [Tentative](#tentative-tests) | 6 | 6 | 0 | 100% |
 | [Reftests](#reftests) | 365 | 390 | 0 | 94% |
 | [Crash tests](#crash-tests) | 12 | 12 | 0 | 100% |
-| **All** | **547** | **581** | **0** | **94%** |
+| **All** | **546** | **581** | **0** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 1
-- **TEST BUG**: 21
+- **TEST BUG**: 22
 - **NOT IMPLEMENTED**: 6
 - **TEST RUNNER**: 6
 
@@ -88,7 +88,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`generic-family-keywords-002.html`](https://wpt.fyi/results/css/css-fonts/generic-family-keywords-002.html) | Fail | 18 / 22 | TEST BUG | the `-webkit-generic()` subtests fail in every browser: the function is not a valid `<family-name>`, so the declaration is invalid |
 | [`generic-family-keywords-003.html`](https://wpt.fyi/results/css/css-fonts/generic-family-keywords-003.html) | Pass | 15 / 15 |  |  |
 | [`getComputedStyle-fontFamily.html`](https://wpt.fyi/results/css/css-fonts/getComputedStyle-fontFamily.html) | Pass | 2 / 2 |  |  |
-| [`idlharness.html`](https://wpt.fyi/results/css/css-fonts/idlharness.html) | Pass | 97 / 97 |  |  |
+| [`idlharness.html`](https://wpt.fyi/results/css/css-fonts/idlharness.html) | Fail | 96 / 97 | TEST BUG | 1 subtest: `interfaces/css-fonts.idl` still has `CSSFontFeatureValuesRule.historicalForms`, which was removed from CSS Fonts 4 with `@historical-forms` (w3c/csswg-drafts#13826) |
 | [`inheritance.html`](https://wpt.fyi/results/css/css-fonts/inheritance.html) | Pass | 39 / 39 |  |  |
 | [`matching/font-unicode-PUA.html`](https://wpt.fyi/results/css/css-fonts/matching/font-unicode-PUA.html) | Pass | 3 / 3 |  |  |
 | [`matching/notdef-shape-cache.html`](https://wpt.fyi/results/css/css-fonts/matching/notdef-shape-cache.html) | Pass | 1 / 1 |  |  |

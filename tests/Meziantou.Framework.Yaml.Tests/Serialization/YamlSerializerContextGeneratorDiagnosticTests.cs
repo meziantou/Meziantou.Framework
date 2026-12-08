@@ -722,6 +722,94 @@ public class YamlSerializerContextGeneratorDiagnosticTests
     }
 
     [Fact]
+    public void Generator_ContextDeclaredInSeveralPartialDeclarations_IsGeneratedOnce()
+    {
+        // The helpers shared by the contexts use the implicit usings of the project
+        const string Source = """
+            global using System;
+            global using System.Collections.Generic;
+            using Meziantou.Framework.Yaml.Serialization;
+
+            namespace Sample;
+
+            public sealed class First { public int Value { get; set; } }
+            public sealed class Second { public int Value { get; set; } }
+
+            [YamlSerializable(typeof(First))]
+            internal partial class AppContext : YamlSerializerContext { }
+
+            [YamlSerializable(typeof(Second))]
+            internal partial class AppContext { }
+            """;
+
+        var compilation = CreateCompilation(Source);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create([new YamlSerializerContextGenerator().AsSourceGenerator()], parseOptions: (CSharpParseOptions)compilation.SyntaxTrees[0].Options);
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var generatorDiagnostics);
+
+        Assert.Empty(generatorDiagnostics);
+        Assert.DoesNotContain(outputCompilation.GetDiagnostics(), static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        var result = Assert.Single(driver.GetRunResult().Results);
+        var context = Assert.Single(result.GeneratedSources, static source => source.HintName.Contains("AppContext", StringComparison.Ordinal));
+        Assert.Contains("global::Sample.First", context.SourceText.ToString(), StringComparison.Ordinal);
+        Assert.Contains("global::Sample.Second", context.SourceText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Generator_UnrelatedEdit_KeepsTheGeneratedOutput()
+    {
+        const string Source = """
+            using Meziantou.Framework.Yaml.Serialization;
+
+            namespace Sample;
+
+            public sealed class Item { public int Value { get; set; } }
+
+            [YamlSerializable(typeof(Item))]
+            internal partial class FirstContext : YamlSerializerContext { }
+
+            public static partial class Outer
+            {
+                [YamlSerializable(typeof(Item))]
+                internal partial class NestedContext : YamlSerializerContext { }
+            }
+
+            // Not partial: reported by the analyzer, and not generated
+            [YamlSerializable(typeof(Item))]
+            internal class InvalidContext : YamlSerializerContext { }
+
+            [YamlSerializable(typeof(Item))]
+            internal partial class LastContext : YamlSerializerContext { }
+            """;
+
+        var compilation = CreateCompilation(Source);
+        var parseOptions = (CSharpParseOptions)compilation.SyntaxTrees[0].Options;
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            [new YamlSerializerContextGenerator().AsSourceGenerator()],
+            parseOptions: parseOptions,
+            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
+        driver = driver.RunGenerators(compilation);
+        var firstResult = Assert.Single(driver.GetRunResult().Results);
+        Assert.Equal(
+            ["Sample.FirstContext.g.cs", "Sample.Outer+NestedContext.g.cs", "Sample.LastContext.g.cs", "YamlThrowHelper.g.cs", "YamlMergeKey.g.cs", "Microsoft.CodeAnalysis.EmbeddedAttribute.cs"],
+            firstResult.GeneratedSources.Select(static source => source.HintName));
+
+        driver = driver.RunGenerators(compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText("public sealed class Other { }", parseOptions)));
+
+        var result = Assert.Single(driver.GetRunResult().Results);
+        var outputs = result.TrackedSteps["YamlContextOutputs"].SelectMany(static step => step.Outputs);
+        Assert.All(outputs, output => Assert.True(output.Reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged, output.Reason.ToString()));
+        var sourceOutputs = result.TrackedOutputSteps.SelectMany(static step => step.Value).SelectMany(static step => step.Outputs);
+        Assert.All(sourceOutputs, output => Assert.Equal(IncrementalStepRunReason.Cached, output.Reason));
+
+        // The driver parses the generated sources again on every run, but the source output step is not run again, so the texts are the same instances
+        Assert.HasCount(firstResult.GeneratedSources.Length, result.GeneratedSources);
+        for (var i = 0; i < result.GeneratedSources.Length; i++)
+        {
+            Assert.Same(firstResult.GeneratedSources[i].SourceText, result.GeneratedSources[i].SourceText);
+        }
+    }
+
+    [Fact]
     public void AnalyzerReportsErrorForUnsupportedExtensionDataMember()
     {
         const string Source = """

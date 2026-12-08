@@ -261,6 +261,58 @@ public sealed class WasmComponentTests
             """));
     }
 
+    [Theory]
+    [InlineData("utf8")]
+    [InlineData("utf16")]
+    [InlineData("latin1+utf16")]
+    public void Values_StringEncodings(string encoding)
+    {
+        using var runtime = new WasmRuntime();
+        var component = runtime.CompileComponent(WasmRuntime.WatToWasm($$"""
+            (component
+              (core module $M
+                (memory (export "memory") 4)
+                (global $heap (mut i32) (i32.const 1024))
+                (func (export "realloc") (param i32 i32 i32 i32) (result i32)
+                  (local $pointer i32)
+                  ;; Aligned on 8 bytes, the content of the previous allocation copied
+                  (local.set $pointer (i32.and (i32.add (global.get $heap) (i32.const 7)) (i32.const -8)))
+                  (global.set $heap (i32.add (local.get $pointer) (local.get 3)))
+                  (memory.copy (local.get $pointer) (local.get 0) (select (local.get 1) (local.get 3) (i32.lt_u (local.get 1) (local.get 3))))
+                  (local.get $pointer))
+                (func (export "echo") (param i32 i32) (result i32)
+                  (i32.store (i32.const 0) (local.get 0))
+                  (i32.store (i32.const 4) (local.get 1))
+                  (i32.const 0))
+                (func (export "length") (param i32 i32) (result i32)
+                  (local.get 1)))
+              (core instance $m (instantiate $M))
+              (func (export "echo") (param "value" string) (result string)
+                (canon lift (core func $m "echo") (memory (core memory $m "memory")) (realloc (core func $m "realloc")) string-encoding={{encoding}}))
+              (func (export "length") (param "value" string) (result u32)
+                (canon lift (core func $m "length") (memory (core memory $m "memory")) (realloc (core func $m "realloc")) string-encoding={{encoding}})))
+            """));
+
+        using var store = runtime.CreateStore();
+        var instance = store.InstantiateComponent(component);
+        var echo = instance.GetFunction("echo")!;
+        var length = instance.GetFunction("length")!;
+        var longAscii = new string('a', 100);
+        foreach (var value in new[] { "", "hello", longAscii, "héllo", longAscii + "é", "héllo ☃", longAscii + "é" + longAscii + "☃" + longAscii, "😀", longAscii + "😀", "é😀" })
+        {
+            // The guest receives the number of code units of the encoding (for latin1+utf16, tagged when the string is UTF-16)
+            var expectedLength = encoding switch
+            {
+                "utf8" => (uint)Encoding.UTF8.GetByteCount(value),
+                "utf16" => (uint)value.Length,
+                _ => value.AsSpan().ContainsAnyExceptInRange('\0', 'ÿ') ? (uint)value.Length | 0x8000_0000 : (uint)value.Length,
+            };
+
+            Assert.Equal(value, echo.Call(ComponentValue.FromString(value))?.AsString());
+            Assert.Equal(expectedLength, length.Call(ComponentValue.FromString(value))?.AsU32());
+        }
+    }
+
     [Fact]
     public void Values_HostValueOfTheWrongType()
     {

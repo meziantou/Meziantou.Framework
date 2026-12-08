@@ -1,0 +1,25 @@
+<Project Sdk="Meziantou.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Meziantou.Framework.HtmlToMarkdown/Meziantou.Framework.HtmlToMarkdown.csproj" />
+    <ProjectReference Include="../../src/Meziantou.Framework.Markdown/Meziantou.Framework.Markdown.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Documents, rendered to HTML by the benchmark: the readme of the repository (a large GFM table, many links and
+         paragraphs) and the pages of two sections of the documentation (prose, code blocks, lists, tables, links) -->
+    <EmbeddedResource Include="../../README.md" LogicalName="Readme.md" Link="Documents/Readme.md" />
+    <EmbeddedResource Include="../../docs/Markdown/*.md" LogicalName="Docs/Markdown/%(Filename)%(Extension)" Link="Documents/Docs/Markdown/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../docs/HtmlToMarkdown/*.md" LogicalName="Docs/HtmlToMarkdown/%(Filename)%(Extension)" Link="Documents/Docs/HtmlToMarkdown/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

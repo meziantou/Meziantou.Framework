@@ -3466,6 +3466,55 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void ASubsetWritesTheAccentedCffGlyphsWhoseAccentIsFarFromTheBase()
+    {
+        // Glyph 2 is made of A (code 65) and grave (code 193), moved by (20000, 200). The move from the end of A to the
+        // start of the accent and the line that closes the accent are longer than a number of a charstring can describe:
+        // they are written as several moves and lines.
+        var cff = new FontCffWriter();
+        for (var i = 0; i < 125; i++)
+        {
+            cff.CharStrings.Add(i switch
+            {
+                2 => new FontCharstring().Op(FontCharstring.EndChar, 250, 20000, 200, 65, 193).ToArray(),
+                34 => new FontCharstring().Op(FontCharstring.RMoveTo, 10, 0).Op(FontCharstring.RLineTo, 500, 0, 0, 600, -500, 0).Op(FontCharstring.EndChar).ToArray(),
+                124 => new FontCharstring().Op(FontCharstring.RMoveTo, 20000, 700).Op(FontCharstring.RLineTo, 100, 0, 0, 100, -20000, 0, -20000, 0).Op(FontCharstring.EndChar).ToArray(),
+                _ => new FontCharstring().Op(FontCharstring.EndChar).ToArray(),
+            });
+        }
+
+        var builder = new FontBuilder { CmapFormats = FontCmapFormats.Format4, UnitsPerEm = 1000 };
+        for (var i = 0; i < cff.CharStrings.Count; i++)
+        {
+            builder.AddGlyph(FontGlyph.Empty(500));
+        }
+
+        cff.Apply(builder);
+        var face = Font.Load(builder.Build()).Face;
+        Assert.True(face.TryGetTable(FontTags.Cff, out var original));
+
+        var table = FontSubsetter.SubsetCff(face, [2], "Subset");
+        Assert.Equal(GetCffBounds(CffFont.Load(original.Span), 2), GetCffBounds(CffFont.Load(table), 2));
+        Assert.Equal("M10,0L510,0L510,600L10,600L10,0ZM40000,900L40100,900L40100,1000L20100,1000L100,1000L20050,950L40000,900Z", GetCffOutline(CffFont.Load(table), 2));
+
+        static (double MinX, double MinY, double MaxX, double MaxY) GetCffBounds(CffFont font, int glyph)
+        {
+            var sink = new GlyphBoundsSink();
+            var budget = new GlyphBudget(FontResourceLimits.Default);
+            font.DecodeOutline(glyph, sink, ref budget);
+            return (sink.MinX, sink.MinY, sink.MaxX, sink.MaxY);
+        }
+
+        static string GetCffOutline(CffFont font, int glyph)
+        {
+            var sink = new FontTestSupport.SvgPathSink();
+            var budget = new GlyphBudget(FontResourceLimits.Default);
+            font.DecodeOutline(glyph, sink, ref budget);
+            return sink.ToString();
+        }
+    }
+
+    [Fact]
     public void ASubsetWithoutHintingRemovesTheInstructionsOfTheCompositeGlyphs()
     {
         // Glyph 3 of the sample is a composite glyph with instructions: its two components, then 3 bytes of instructions
@@ -4075,7 +4124,14 @@ public sealed class FontTests
         Assert.Throws<InvalidFontException>(() => Load(WithGlyph(20, 600, "hsbw", "pop", "endchar")));
         Assert.Throws<InvalidFontException>(() => Load(WithGlyph(20, 600, "hsbw", 50, 150, 120, 65, 1, "seac")));
         Assert.Throws<InvalidFontException>(() => Load(WithGlyph(20, 600, "hsbw", 0, 1, "callothersubr", 0, 0, "rlineto", "endchar")));
-        Assert.Throws<InvalidFontException>(() => Load(WithGlyph(20, 600, "hsbw", 40000, 0, "rlineto", -40000, 0, "rlineto", "endchar")));
+
+        // A line longer than a number of a CFF charstring can describe is not malformed: it is written as two lines
+        var far = Load(WithGlyph(20, 600, "hsbw", 40000, 0, "rlineto", -40000, 0, "rlineto", "endchar"));
+        using var scratch = new GlyphScratch(environment.CreateAllocator("type1"));
+        var budget = new GlyphBudget(far.Data.Limits);
+        var sink = new SvgPathSink();
+        far.DecodeOutline(2, sink, scratch, ref budget);
+        Assert.Equal("M20 0L20020 0L40020 0L20020 0L20 0Z", sink.ToString());
 
         // A subroutine that calls itself
         var recursive = FontType1Writer.Sample();

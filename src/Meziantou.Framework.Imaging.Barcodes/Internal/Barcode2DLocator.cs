@@ -239,6 +239,7 @@ internal static class Barcode2DLocator
         var points = ArrayPool<PointD>.Shared.Rent(4 * image.Height);
         var keys = ArrayPool<long>.Shared.Rent(4 * image.Height);
         var hull = ArrayPool<PointD>.Shared.Rent(8 * image.Height);
+        var columnCounts = ArrayPool<int>.Shared.Rent(width + 2);
         try
         {
             Array.Clear(labels, 0, length);
@@ -258,17 +259,7 @@ internal static class Barcode2DLocator
                 // The hull of the pixels: the corners of the first and last pixel of each row. The coordinates are whole and
                 // positive: a key of X then Y sorts them as numbers, without comparing points. The buffers are reused: the
                 // caller is done with a hull when it asks for the next one.
-                var count = 0;
-                foreach (var y in component.Rows)
-                {
-                    var (min, max) = (component.Minimums[y], component.Maximums[y]);
-                    keys[count++] = GetPointKey(min, y);
-                    keys[count++] = GetPointKey(min, y + 1);
-                    keys[count++] = GetPointKey(max + 1, y);
-                    keys[count++] = GetPointKey(max + 1, y + 1);
-                }
-
-                keys.AsSpan(0, count).Sort();
+                var count = GetSortedCornerKeys(component, keys, columnCounts);
                 var distinct = 0;
                 for (var i = 0; i < count; i++)
                 {
@@ -288,7 +279,64 @@ internal static class Barcode2DLocator
             ArrayPool<PointD>.Shared.Return(points);
             ArrayPool<long>.Shared.Return(keys);
             ArrayPool<PointD>.Shared.Return(hull);
+            ArrayPool<int>.Shared.Return(columnCounts);
         }
+    }
+
+    // The keys of the corners of the first and last pixel of each row of a region, sorted. The rows of a connected region
+    // are contiguous: listed from its first row, the keys of a column come in the order of the rows, and a counting sort by
+    // column keeps that order, which is the order of the keys.
+    private static int GetSortedCornerKeys(Component component, long[] keys, int[] columnCounts)
+    {
+        var (firstRow, lastRow, firstColumn, lastColumn) = (int.MaxValue, int.MinValue, int.MaxValue, int.MinValue);
+        foreach (var y in component.Rows)
+        {
+            (firstRow, lastRow) = (Math.Min(firstRow, y), Math.Max(lastRow, y));
+            (firstColumn, lastColumn) = (Math.Min(firstColumn, component.Minimums[y]), Math.Max(lastColumn, component.Maximums[y] + 1));
+        }
+
+        var count = 0;
+        if (lastRow - firstRow + 1 != component.Rows.Count)
+        {
+            foreach (var y in component.Rows)
+            {
+                var (min, max) = (component.Minimums[y], component.Maximums[y]);
+                keys[count++] = GetPointKey(min, y);
+                keys[count++] = GetPointKey(min, y + 1);
+                keys[count++] = GetPointKey(max + 1, y);
+                keys[count++] = GetPointKey(max + 1, y + 1);
+            }
+
+            keys.AsSpan(0, count).Sort();
+            return count;
+        }
+
+        // The start of each column in the keys, from the number of keys of the columns before it
+        var starts = columnCounts.AsSpan(0, lastColumn - firstColumn + 2);
+        starts.Clear();
+        for (var y = firstRow; y <= lastRow; y++)
+        {
+            starts[component.Minimums[y] - firstColumn + 1] += 2;
+            starts[component.Maximums[y] + 1 - firstColumn + 1] += 2;
+        }
+
+        for (var i = 1; i < starts.Length; i++)
+        {
+            starts[i] += starts[i - 1];
+        }
+
+        for (var y = firstRow; y <= lastRow; y++)
+        {
+            var (min, max) = (component.Minimums[y], component.Maximums[y]);
+            ref var minStart = ref starts[min - firstColumn];
+            keys[minStart++] = GetPointKey(min, y);
+            keys[minStart++] = GetPointKey(min, y + 1);
+            ref var maxStart = ref starts[max + 1 - firstColumn];
+            keys[maxStart++] = GetPointKey(max + 1, y);
+            keys[maxStart++] = GetPointKey(max + 1, y + 1);
+        }
+
+        return 4 * component.Rows.Count;
     }
 
     private static long GetPointKey(int x, int y) => ((long)x << 32) | (uint)y;

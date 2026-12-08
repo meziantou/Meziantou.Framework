@@ -1255,6 +1255,32 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void CustomElements_InTheOmittedSubtreesOfAnOption_AreNotClonedIntoSelectedContent()
+    {
+        // https://html.spec.whatwg.org/multipage/form-elements.html#clone-an-option's-children: the object elements (and the other
+        // elements excluded from a selectedcontent) are not cloned, so the custom elements they contain, in the shadow trees too,
+        // are not created
+        var document = Load("""
+            <body><script>
+              const log = [];
+              customElements.define('x-item', class extends HTMLElement {
+                constructor() { super(); log.push('constructed ' + this.id); }
+              });
+              const div = document.createElement('div');
+              div.setHTMLUnsafe('<select><button><selectedcontent></selectedcontent></button><option>'
+                + '<object><x-item id=a></x-item></object>'
+                + '<span><template shadowrootmode=open shadowrootclonable><object><x-item id=b></x-item></object><b>shadow</b></template>text</span>'
+                + '</option></select>');
+              document.body.append(div);
+              const selectedContent = div.querySelector('selectedcontent');
+              setTimeout(() => document.title = log.join() + '|' + selectedContent.querySelector('object') + '|' + selectedContent.querySelector('span').shadowRoot.innerHTML, 0);
+            </script>
+            """);
+        Assert.Equal("constructed a,constructed b|null|<b>shadow</b>", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public void Observable_OperatorsTransformTheValues()
     {
         var document = Load("""

@@ -621,7 +621,7 @@
         "href": "https://webmachinelearning.github.io/webmcp/#callbackdef-toolexecutecallback"
       },
       "ModelContextRegisterToolOptions": {
-        "fragment": "dictionary ModelContextRegisterToolOptions {\n  sequence<USVString> exposedTo;\n  AbortSignal signal;\n};",
+        "fragment": "dictionary ModelContextRegisterToolOptions {\n  sequence<USVString> exposedTo = [];\n  AbortSignal signal;\n};",
         "type": "dictionary",
         "name": "ModelContextRegisterToolOptions",
         "inheritance": null,
@@ -647,7 +647,10 @@
                 }
               ]
             },
-            "default": null,
+            "default": {
+              "type": "sequence",
+              "value": []
+            },
             "required": false,
             "href": "https://webmachinelearning.github.io/webmcp/#dom-modelcontextregistertooloptions-exposedto"
           },

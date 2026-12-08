@@ -10,16 +10,10 @@ description: "The results of the web-platform-tests of container-timing, and why
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | Stable | 0 | 0 | 0 | – |
-| [Tentative](#tentative-tests) | 50 | 51 | 0 | 98% |
+| [Tentative](#tentative-tests) | 51 | 51 | 0 | 100% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **50** | **51** | **0** | **98%** |
-
-## Failure reasons
-
-The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
-
-- **TEST BUG**: 1
+| **All** | **51** | **51** | **0** | **100%** |
 
 ## Tentative tests
 
@@ -54,7 +48,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`tentative/containertiming-stop-after-scroll.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-stop-after-scroll.html) | Pass | 1 / 1 |  |  |
 | [`tentative/containertiming-svg-and-mathml-not-root.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-svg-and-mathml-not-root.html) | Pass | 2 / 2 |  |  |
 | [`tentative/containertiming-text-itself.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-text-itself.html) | Pass | 1 / 1 |  |  |
-| [`tentative/containertiming-tojson.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-tojson.html) | Fail | 0 / 1 | TEST BUG | the test expects the keys of `toJSON()` without `id`, but `PerformanceContainerTiming` inherits the `id` attribute of `PerformanceEntry` (https://w3c.github.io/performance-timeline/#dom-performanceentry-id), which the default `toJSON()` includes |
+| [`tentative/containertiming-tojson.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-tojson.html) | Pass | 1 / 1 |  |  |
 | [`tentative/containertiming-two-overlapping-imgs.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-two-overlapping-imgs.html) | Pass | 1 / 1 |  |  |
 | [`tentative/containertiming-with-child-ignore-and-child-img.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-with-child-ignore-and-child-img.html) | Pass | 1 / 1 |  |  |
 | [`tentative/containertiming-with-child-img.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-with-child-img.html) | Pass | 1 / 1 |  |  |

@@ -25,7 +25,7 @@
         },
         {
           "name": "nearest",
-          "prose": "The element is potentially an initial scroll target for its nearest scroll container ancestor.",
+          "prose": "The element is potentially an initial scroll target for its nearest scroll container.",
           "href": "https://drafts.csswg.org/css-scroll-snap-2/#valdef-scroll-initial-target-nearest",
           "type": "value",
           "value": "nearest"

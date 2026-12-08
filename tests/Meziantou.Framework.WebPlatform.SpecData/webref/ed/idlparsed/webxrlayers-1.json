@@ -20,6 +20,7 @@
           "XRCylinderLayer",
           "XREquirectLayer",
           "XRCubeLayer",
+          "XRFisheyeLayer",
           "XRSubImage",
           "XRWebGLSubImage",
           "XRRenderState",
@@ -771,6 +772,355 @@
         ],
         "partial": false,
         "href": "https://immersive-web.github.io/layers/#xrcubelayer"
+      },
+      "XRFisheyeLayer": {
+        "fragment": "[Exposed=Window] interface XRFisheyeLayer : XRCompositionLayer {\n  attribute XRSpace space;\n  attribute XRRigidTransform transform;\n\n  attribute float visibleFieldOfView;\n\n  // Events\n  attribute EventHandler onredraw;\n};",
+        "type": "interface",
+        "name": "XRFisheyeLayer",
+        "inheritance": "XRCompositionLayer",
+        "members": [
+          {
+            "type": "attribute",
+            "name": "space",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "XRSpace"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": false,
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyelayer-space"
+          },
+          {
+            "type": "attribute",
+            "name": "transform",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "XRRigidTransform"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": false,
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyelayer-transform"
+          },
+          {
+            "type": "attribute",
+            "name": "visibleFieldOfView",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "float"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": false,
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyelayer-visiblefieldofview"
+          },
+          {
+            "type": "attribute",
+            "name": "onredraw",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "EventHandler"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": false,
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyelayer-onredraw"
+          }
+        ],
+        "extAttrs": [
+          {
+            "type": "extended-attribute",
+            "name": "Exposed",
+            "rhs": {
+              "type": "identifier",
+              "value": "Window"
+            },
+            "arguments": []
+          }
+        ],
+        "partial": false,
+        "href": "https://immersive-web.github.io/layers/#xrfisheyelayer"
+      },
+      "XRFisheyeModel": {
+        "fragment": "enum XRFisheyeModel {\n  \"equidistant\",\n  \"equisolid\",\n  \"polynomial\",\n  \"omnidirectional\"\n};",
+        "type": "enum",
+        "name": "XRFisheyeModel",
+        "values": [
+          {
+            "type": "enum-value",
+            "value": "equidistant",
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyemodel-equidistant"
+          },
+          {
+            "type": "enum-value",
+            "value": "equisolid",
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyemodel-equisolid"
+          },
+          {
+            "type": "enum-value",
+            "value": "polynomial",
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyemodel-polynomial"
+          },
+          {
+            "type": "enum-value",
+            "value": "omnidirectional",
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyemodel-omnidirectional"
+          }
+        ],
+        "extAttrs": [],
+        "href": "https://immersive-web.github.io/layers/#enumdef-xrfisheyemodel"
+      },
+      "XRFisheyeLens": {
+        "fragment": "dictionary XRFisheyeLens {\n  XRFisheyeModel model = \"equidistant\";\n  required float fieldOfView;\n\n  float focalX;\n  float focalY;\n  float centerX = 0.5;\n  float centerY = 0.5;\n  float skew = 0.0;\n\n  sequence<float> coefficients = [];\n\n  float xi;\n  sequence<float> radialDistortion = [];\n  sequence<float> tangentialDistortion = [];\n};",
+        "type": "dictionary",
+        "name": "XRFisheyeLens",
+        "inheritance": null,
+        "members": [
+          {
+            "type": "field",
+            "name": "model",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "XRFisheyeModel"
+            },
+            "default": {
+              "type": "string",
+              "value": "equidistant"
+            },
+            "required": false,
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyelens-model"
+          },
+          {
+            "type": "field",
+            "name": "fieldOfView",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "float"
+            },
+            "default": null,
+            "required": true,
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyelens-fieldofview"
+          },
+          {
+            "type": "field",
+            "name": "focalX",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "float"
+            },
+            "default": null,
+            "required": false,
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyelens-focalx"
+          },
+          {
+            "type": "field",
+            "name": "focalY",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "float"
+            },
+            "default": null,
+            "required": false,
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyelens-focaly"
+          },
+          {
+            "type": "field",
+            "name": "centerX",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "float"
+            },
+            "default": {
+              "type": "number",
+              "value": "0.5"
+            },
+            "required": false,
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyelens-centerx"
+          },
+          {
+            "type": "field",
+            "name": "centerY",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "float"
+            },
+            "default": {
+              "type": "number",
+              "value": "0.5"
+            },
+            "required": false,
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyelens-centery"
+          },
+          {
+            "type": "field",
+            "name": "skew",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "float"
+            },
+            "default": {
+              "type": "number",
+              "value": "0.0"
+            },
+            "required": false,
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyelens-skew"
+          },
+          {
+            "type": "field",
+            "name": "coefficients",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "sequence",
+              "nullable": false,
+              "union": false,
+              "idlType": [
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "float"
+                }
+              ]
+            },
+            "default": {
+              "type": "sequence",
+              "value": []
+            },
+            "required": false,
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyelens-coefficients"
+          },
+          {
+            "type": "field",
+            "name": "xi",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "float"
+            },
+            "default": null,
+            "required": false,
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyelens-xi"
+          },
+          {
+            "type": "field",
+            "name": "radialDistortion",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "sequence",
+              "nullable": false,
+              "union": false,
+              "idlType": [
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "float"
+                }
+              ]
+            },
+            "default": {
+              "type": "sequence",
+              "value": []
+            },
+            "required": false,
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyelens-radialdistortion"
+          },
+          {
+            "type": "field",
+            "name": "tangentialDistortion",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "sequence",
+              "nullable": false,
+              "union": false,
+              "idlType": [
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "float"
+                }
+              ]
+            },
+            "default": {
+              "type": "sequence",
+              "value": []
+            },
+            "required": false,
+            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyelens-tangentialdistortion"
+          }
+        ],
+        "extAttrs": [],
+        "partial": false,
+        "href": "https://immersive-web.github.io/layers/#dictdef-xrfisheyelens"
       },
       "XRSubImage": {
         "fragment": "[Exposed=Window] interface XRSubImage {\n  [SameObject] readonly attribute XRViewport viewport;\n};",
@@ -2013,7 +2363,7 @@
         "href": "https://immersive-web.github.io/layers/#xrwebglbinding"
       },
       "XRMediaLayerInit": {
-        "fragment": "dictionary XRMediaLayerInit {\n  required XRSpace space;\n  XRLayerLayout layout = \"mono\";\n  boolean invertStereo = false;\n};",
+        "fragment": "dictionary XRMediaLayerInit {\n  required XRSpace space;\n  XRLayerLayout layout = \"mono\";\n  boolean invertStereo = false;\n  boolean allowSyntheticStereo = false;\n};",
         "type": "dictionary",
         "name": "XRMediaLayerInit",
         "inheritance": null,
@@ -2071,6 +2421,25 @@
             },
             "required": false,
             "href": "https://immersive-web.github.io/layers/#dom-xrmedialayerinit-invertstereo"
+          },
+          {
+            "type": "field",
+            "name": "allowSyntheticStereo",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "boolean"
+            },
+            "default": {
+              "type": "boolean",
+              "value": false
+            },
+            "required": false,
+            "href": "https://immersive-web.github.io/layers/#dom-xrmedialayerinit-allowsyntheticstereo"
           }
         ],
         "extAttrs": [],
@@ -2320,8 +2689,83 @@
         "partial": false,
         "href": "https://immersive-web.github.io/layers/#dictdef-xrmediaequirectlayerinit"
       },
+      "XRMediaFisheyeLayerInit": {
+        "fragment": "dictionary XRMediaFisheyeLayerInit : XRMediaLayerInit {\n  XRRigidTransform? transform;\n  required XRFisheyeLens lens;\n  XRFisheyeLens rightLens;\n  float visibleFieldOfView;\n};",
+        "type": "dictionary",
+        "name": "XRMediaFisheyeLayerInit",
+        "inheritance": "XRMediaLayerInit",
+        "members": [
+          {
+            "type": "field",
+            "name": "transform",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": true,
+              "union": false,
+              "idlType": "XRRigidTransform"
+            },
+            "default": null,
+            "required": false,
+            "href": "https://immersive-web.github.io/layers/#dom-xrmediafisheyelayerinit-transform"
+          },
+          {
+            "type": "field",
+            "name": "lens",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "XRFisheyeLens"
+            },
+            "default": null,
+            "required": true,
+            "href": "https://immersive-web.github.io/layers/#dom-xrmediafisheyelayerinit-lens"
+          },
+          {
+            "type": "field",
+            "name": "rightLens",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "XRFisheyeLens"
+            },
+            "default": null,
+            "required": false,
+            "href": "https://immersive-web.github.io/layers/#dom-xrmediafisheyelayerinit-rightlens"
+          },
+          {
+            "type": "field",
+            "name": "visibleFieldOfView",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "float"
+            },
+            "default": null,
+            "required": false,
+            "href": "https://immersive-web.github.io/layers/#dom-xrmediafisheyelayerinit-visiblefieldofview"
+          }
+        ],
+        "extAttrs": [],
+        "partial": false,
+        "href": "https://immersive-web.github.io/layers/#dictdef-xrmediafisheyelayerinit"
+      },
       "XRMediaBinding": {
-        "fragment": "[Exposed=Window] interface XRMediaBinding {\n  constructor(XRSession session);\n\n  XRQuadLayer createQuadLayer(HTMLVideoElement video, optional XRMediaQuadLayerInit init = {});\n  XRCylinderLayer createCylinderLayer(HTMLVideoElement video, optional XRMediaCylinderLayerInit init = {});\n  XREquirectLayer createEquirectLayer(HTMLVideoElement video, optional XRMediaEquirectLayerInit init = {});\n};",
+        "fragment": "[Exposed=Window] interface XRMediaBinding {\n  constructor(XRSession session);\n\n  XRQuadLayer createQuadLayer(HTMLVideoElement video, optional XRMediaQuadLayerInit init = {});\n  XRCylinderLayer createCylinderLayer(HTMLVideoElement video, optional XRMediaCylinderLayerInit init = {});\n  XREquirectLayer createEquirectLayer(HTMLVideoElement video, optional XRMediaEquirectLayerInit init = {});\n  XRFisheyeLayer createFisheyeLayer(HTMLVideoElement video, XRMediaFisheyeLayerInit init);\n};",
         "type": "interface",
         "name": "XRMediaBinding",
         "inheritance": null,
@@ -2501,6 +2945,55 @@
             "extAttrs": [],
             "special": "",
             "href": "https://immersive-web.github.io/layers/#dom-xrmediabinding-createequirectlayer"
+          },
+          {
+            "type": "operation",
+            "name": "createFisheyeLayer",
+            "idlType": {
+              "type": "return-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "XRFisheyeLayer"
+            },
+            "arguments": [
+              {
+                "type": "argument",
+                "name": "video",
+                "extAttrs": [],
+                "idlType": {
+                  "type": "argument-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "HTMLVideoElement"
+                },
+                "default": null,
+                "optional": false,
+                "variadic": false
+              },
+              {
+                "type": "argument",
+                "name": "init",
+                "extAttrs": [],
+                "idlType": {
+                  "type": "argument-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "XRMediaFisheyeLayerInit"
+                },
+                "default": null,
+                "optional": false,
+                "variadic": false
+              }
+            ],
+            "extAttrs": [],
+            "special": "",
+            "href": "https://immersive-web.github.io/layers/#dom-xrmediabinding-createfisheyelayer"
           }
         ],
         "extAttrs": [
@@ -2742,6 +3235,7 @@
         "XRCylinderLayer",
         "XREquirectLayer",
         "XRCubeLayer",
+        "XRFisheyeLayer",
         "XRSubImage",
         "XRWebGLSubImage",
         "XRWebGLBinding",
@@ -2784,6 +3278,15 @@
         "XRSpace",
         "DOMPointReadOnly",
         "EventHandler"
+      ],
+      "XRFisheyeLayer": [
+        "XRCompositionLayer",
+        "XRSpace",
+        "XRRigidTransform",
+        "EventHandler"
+      ],
+      "XRFisheyeLens": [
+        "XRFisheyeModel"
       ],
       "XRSubImage": [
         "XRViewport"
@@ -2854,6 +3357,11 @@
         "XRMediaLayerInit",
         "XRRigidTransform"
       ],
+      "XRMediaFisheyeLayerInit": [
+        "XRMediaLayerInit",
+        "XRRigidTransform",
+        "XRFisheyeLens"
+      ],
       "XRMediaBinding": [
         "XRSession",
         "XRQuadLayer",
@@ -2862,7 +3370,9 @@
         "XRCylinderLayer",
         "XRMediaCylinderLayerInit",
         "XREquirectLayer",
-        "XRMediaEquirectLayerInit"
+        "XRMediaEquirectLayerInit",
+        "XRFisheyeLayer",
+        "XRMediaFisheyeLayerInit"
       ],
       "XRLayerEvent": [
         "Event",

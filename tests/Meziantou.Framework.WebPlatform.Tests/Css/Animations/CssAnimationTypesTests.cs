@@ -24,6 +24,7 @@ public sealed class CssAnimationTypesTests
     [InlineData("background-size", "RepeatableList")]
     [InlineData("visibility", "Visibility")]
     [InlineData("display", "Display")]
+    [InlineData("display-visibility", "Display")]
     [InlineData("transform", "TransformList")]
     [InlineData("box-shadow", "ShadowList")]
     [InlineData("text-shadow", "ShadowList")]

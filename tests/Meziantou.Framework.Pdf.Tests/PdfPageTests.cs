@@ -1456,6 +1456,29 @@ public sealed class PdfPageTests
         Assert.Equal("Account owner:\nsince 2020", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText().Replace(" \n", "\n", StringComparison.Ordinal).TrimStart().Replace("\n ", "\n", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void RedactText_KeepsASmallerTextThatStartsAtTheSameOriginAndIsNotMatched()
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+
+        // The layout joins the two texts in a line, "Annual reportAnnual report": the second word is not a whole word
+        page.CreateContentBuilder()
+            .DrawText("Annual report", PdfFont.GetStandardFont(PdfStandardFont.HelveticaBold), 20, 72, 720)
+            .DrawText("Annual report", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 11, 72, 720);
+        var options = new PdfTextSearchOptions { WholeWord = true, ReadingOrder = PdfTextReadingOrder.Layout };
+
+        var result = document.RedactText("Annual", options, new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(1, result.MatchCount);
+        Assert.Equal(6, result.RemovedGlyphCount);
+        var matched = result.Matches[0].Glyphs[0];
+        var kept = PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractTextLayout(new PdfTextExtractionOptions { ReadingOrder = PdfTextReadingOrder.Layout }).Lines.SelectMany(line => line.Glyphs).Where(glyph => glyph.Text == "A").ToList();
+        var glyph = Assert.Single(kept);
+        Assert.Equal(matched.Origin, glyph.Origin);
+        Assert.True(glyph.Bounds.Height < matched.Bounds.Height);
+    }
+
     [Theory]
     [InlineData(0, 90)]
     [InlineData(90, 0)]

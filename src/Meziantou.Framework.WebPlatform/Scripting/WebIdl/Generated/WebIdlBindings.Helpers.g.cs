@@ -3575,7 +3575,7 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static TValue FromDictionary_Dom_ModelContextRegisterToolOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.ModelContextRegisterToolOptions value)
     {
         var result = r.CreateObject();
-        if (value.ExposedTo is not null) r.SetMember(result, "exposedTo", r.FromSequence(value.ExposedTo, static (r, e) => r.FromString(e)));
+        r.SetMember(result, "exposedTo", r.FromSequence(value.ExposedTo, static (r, e) => r.FromString(e)));
         if (value.Signal is not null) r.SetMember(result, "signal", r.Wrap(value.Signal));
         return result;
     }
@@ -13911,14 +13911,13 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     {
         r.CheckDictionary(value, "ModelContextRegisterToolOptions");
         var m0_value = r.GetDictionaryMember(value, "exposedTo");
-        var m0_present = !r.Adapter.IsUndefined(m0_value);
-        var m0 = m0_present ? (global::System.Collections.Generic.List<string>?)r.ToSequence<string>(m0_value, static (r, e) => r.ToUsvString(e)) : default;
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (global::System.Collections.Generic.List<string>)new global::System.Collections.Generic.List<string>() : r.ToSequence<string>(m0_value, static (r, e) => r.ToUsvString(e));
         var m1_value = r.GetDictionaryMember(value, "signal");
         var m1_present = !r.Adapter.IsUndefined(m1_value);
         var m1 = m1_present ? (global::Meziantou.Framework.WebPlatform.Dom.AbortSignal?)r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.AbortSignal>(m1_value, "AbortSignal") : default;
         return new global::Meziantou.Framework.WebPlatform.Dom.ModelContextRegisterToolOptions
         {
-            ExposedTo = m0_present ? m0 : Defaults_Dom_ModelContextRegisterToolOptions.ExposedTo,
+            ExposedTo = m0,
             Signal = m1_present ? m1 : Defaults_Dom_ModelContextRegisterToolOptions.Signal,
         };
     }

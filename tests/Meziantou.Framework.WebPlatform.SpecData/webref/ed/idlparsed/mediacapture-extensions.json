@@ -48,7 +48,7 @@
         "href": "https://w3c.github.io/mediacapture-extensions/#dom-getusermediasemantics"
       },
       "MediaStreamTrackAudioStats": {
-        "fragment": "[Exposed=(Window,DedicatedWorker)]\ninterface MediaStreamTrackAudioStats {\n  readonly attribute DOMHighResTimeStamp latency;\n  readonly attribute DOMHighResTimeStamp averageLatency;\n  readonly attribute DOMHighResTimeStamp minimumLatency;\n  readonly attribute DOMHighResTimeStamp maximumLatency;\n  undefined resetLatency();\n  [Default] object toJSON();\n};",
+        "fragment": "[Exposed=(Window,DedicatedWorker)]\ninterface MediaStreamTrackAudioStats {\n  readonly attribute DOMHighResTimeStamp latency;\n  readonly attribute DOMHighResTimeStamp averageLatency;\n  readonly attribute DOMHighResTimeStamp minimumLatency;\n  readonly attribute DOMHighResTimeStamp maximumLatency;\n  undefined resetLatency();\n  readonly attribute double? voiceIsolationEffort;\n  readonly attribute double? averageVoiceIsolationEffort;\n  readonly attribute double? minimumVoiceIsolationEffort;\n  readonly attribute double? maximumVoiceIsolationEffort;\n  undefined resetVoiceIsolationEffort();\n  [Default] object toJSON();\n};",
         "type": "interface",
         "name": "MediaStreamTrackAudioStats",
         "inheritance": null,
@@ -132,6 +132,86 @@
             "extAttrs": [],
             "special": "",
             "href": "https://w3c.github.io/mediacapture-extensions/#dom-mediastreamtrackaudiostats-resetlatency"
+          },
+          {
+            "type": "attribute",
+            "name": "voiceIsolationEffort",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": true,
+              "union": false,
+              "idlType": "double"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": true,
+            "href": "https://w3c.github.io/mediacapture-extensions/#dom-mediastreamtrackaudiostats-voiceisolationeffort"
+          },
+          {
+            "type": "attribute",
+            "name": "averageVoiceIsolationEffort",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": true,
+              "union": false,
+              "idlType": "double"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": true,
+            "href": "https://w3c.github.io/mediacapture-extensions/#dom-mediastreamtrackaudiostats-averagevoiceisolationeffort"
+          },
+          {
+            "type": "attribute",
+            "name": "minimumVoiceIsolationEffort",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": true,
+              "union": false,
+              "idlType": "double"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": true,
+            "href": "https://w3c.github.io/mediacapture-extensions/#dom-mediastreamtrackaudiostats-minimumvoiceisolationeffort"
+          },
+          {
+            "type": "attribute",
+            "name": "maximumVoiceIsolationEffort",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": true,
+              "union": false,
+              "idlType": "double"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": true,
+            "href": "https://w3c.github.io/mediacapture-extensions/#dom-mediastreamtrackaudiostats-maximumvoiceisolationeffort"
+          },
+          {
+            "type": "operation",
+            "name": "resetVoiceIsolationEffort",
+            "idlType": {
+              "type": "return-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "undefined"
+            },
+            "arguments": [],
+            "extAttrs": [],
+            "special": "",
+            "href": "https://w3c.github.io/mediacapture-extensions/#dom-mediastreamtrackaudiostats-resetvoiceisolationeffort"
           },
           {
             "type": "operation",

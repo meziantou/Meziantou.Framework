@@ -143,8 +143,10 @@ public static partial class PdfFuzzTargets
                 var left = read.Pages[group.Key].ExtractTextLayout(new PdfTextExtractionOptions { ExpandLigatures = options.ExpandLigatures, ReadingOrder = options.ReadingOrder }).Lines.SelectMany(line => line.Glyphs).ToList();
                 foreach (var glyph in removed)
                 {
+                    // A glyph of the match has the same origin and box: another glyph that starts at the same origin, such
+                    // as a smaller text drawn over the match that the search does not find, is not redacted
                     FuzzAssert.False(
-                        left.Any(item => item.Text == glyph.Text && item.Bounds.Width > 0.5 && item.Bounds.Height > 0.5 && Math.Abs(item.Origin.X - glyph.Origin.X) < 0.001 && Math.Abs(item.Origin.Y - glyph.Origin.Y) < 0.001),
+                        left.Any(item => item.Text == glyph.Text && item.Bounds.Width > 0.5 && item.Bounds.Height > 0.5 && Math.Abs(item.Origin.X - glyph.Origin.X) < 0.001 && Math.Abs(item.Origin.Y - glyph.Origin.Y) < 0.001 && IsSameBox(item.Bounds, glyph.Bounds)),
                         string.Create(CultureInfo.InvariantCulture, $"The glyph '{glyph.Text}' of a match at {glyph.Origin} is not redacted"));
                 }
             }
@@ -157,6 +159,9 @@ public static partial class PdfFuzzTargets
             // A displacement of a removed glyph beyond the numbers of a file
         }
     }
+
+    /// <summary>Compares the boxes of a glyph before and after it is written again, with the rounding of the numbers of a file.</summary>
+    private static bool IsSameBox(PdfRectangle a, PdfRectangle b) => Math.Abs(a.Left - b.Left) < 0.01 && Math.Abs(a.Bottom - b.Bottom) < 0.01 && Math.Abs(a.Right - b.Right) < 0.01 && Math.Abs(a.Top - b.Top) < 0.01;
 
     private static void CheckMatch(PdfTextMatch match, int pageIndex)
     {

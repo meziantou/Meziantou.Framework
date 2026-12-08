@@ -16,7 +16,7 @@
     },
     "idlNames": {
       "CSSFontFeatureValuesRule": {
-        "fragment": "[Exposed=Window]\ninterface CSSFontFeatureValuesRule : CSSRule {\n  attribute CSSOMString fontFamily;\n  readonly attribute CSSFontFeatureValuesMap annotation;\n  readonly attribute CSSFontFeatureValuesMap ornaments;\n  readonly attribute CSSFontFeatureValuesMap stylistic;\n  readonly attribute CSSFontFeatureValuesMap swash;\n  readonly attribute CSSFontFeatureValuesMap characterVariant;\n  readonly attribute CSSFontFeatureValuesMap styleset;\n  readonly attribute CSSFontFeatureValuesMap historicalForms;\n};",
+        "fragment": "[Exposed=Window]\ninterface CSSFontFeatureValuesRule : CSSRule {\n  attribute CSSOMString fontFamily;\n  readonly attribute CSSFontFeatureValuesMap annotation;\n  readonly attribute CSSFontFeatureValuesMap ornaments;\n  readonly attribute CSSFontFeatureValuesMap stylistic;\n  readonly attribute CSSFontFeatureValuesMap swash;\n  readonly attribute CSSFontFeatureValuesMap characterVariant;\n  readonly attribute CSSFontFeatureValuesMap styleset;\n};",
         "type": "interface",
         "name": "CSSFontFeatureValuesRule",
         "inheritance": "CSSRule",
@@ -132,22 +132,6 @@
             "special": "",
             "readonly": true,
             "href": "https://drafts.csswg.org/css-fonts-4/#dom-cssfontfeaturevaluesrule-styleset"
-          },
-          {
-            "type": "attribute",
-            "name": "historicalForms",
-            "idlType": {
-              "type": "attribute-type",
-              "extAttrs": [],
-              "generic": "",
-              "nullable": false,
-              "union": false,
-              "idlType": "CSSFontFeatureValuesMap"
-            },
-            "extAttrs": [],
-            "special": "",
-            "readonly": true,
-            "href": "https://drafts.csswg.org/css-fonts-4/#dom-cssfontfeaturevaluesrule-historicalforms"
           }
         ],
         "extAttrs": [

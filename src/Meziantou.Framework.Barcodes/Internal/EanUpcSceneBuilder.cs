@@ -131,31 +131,13 @@ internal static class EanUpcSceneBuilder
             scene.Root.Add(new SceneRectangle(0, 0, width, height) { Fill = content.LightPaint });
         }
 
-        // The bars of a run of dark modules end where the bars of their part of the symbol end
-        var builder = new PathBuilder();
-        var hasDarkModule = false;
-        var column = 0;
-        while (column < columns)
+        // The bars are counted first: the builder then holds exactly their commands, and gives them to the path without
+        // growing or copying them
+        var barCount = AddBars(builder: null);
+        if (barCount > 0)
         {
-            if (!modules[0, column])
-            {
-                column++;
-                continue;
-            }
-
-            var start = column;
-            var (top, bottom) = GetBarExtent(start);
-            while (column < columns && modules[0, column] && GetBarExtent(column) == (top, bottom))
-            {
-                column++;
-            }
-
-            builder.AddRectangle(left + (start * moduleWidth), top, (column - start) * moduleWidth, bottom - top);
-            hasDarkModule = true;
-        }
-
-        if (hasDarkModule)
-        {
+            var builder = new PathBuilder(checked(barCount * 5));
+            AddBars(builder);
             scene.Root.Add(new ScenePath(builder.Build()) { Fill = content.DarkPaint });
         }
 
@@ -165,6 +147,33 @@ internal static class EanUpcSceneBuilder
         }
 
         return scene;
+
+        // The bars of a run of dark modules end where the bars of their part of the symbol end
+        int AddBars(PathBuilder? builder)
+        {
+            var count = 0;
+            var column = 0;
+            while (column < columns)
+            {
+                if (!modules[0, column])
+                {
+                    column++;
+                    continue;
+                }
+
+                var start = column;
+                var (top, bottom) = GetBarExtent(start);
+                while (column < columns && modules[0, column] && GetBarExtent(column) == (top, bottom))
+                {
+                    column++;
+                }
+
+                builder?.AddRectangle(left + (start * moduleWidth), top, (column - start) * moduleWidth, bottom - top);
+                count++;
+            }
+
+            return count;
+        }
 
         (double Top, double Bottom) GetBarExtent(int module)
         {

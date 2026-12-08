@@ -15,6 +15,32 @@ public sealed class PathBuilder
     private PathCommand[] _commands = [];
     private int _count;
 
+    /// <summary>Initializes a new instance of the <see cref="PathBuilder"/> class.</summary>
+    public PathBuilder()
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="PathBuilder"/> class, with room for a number of commands.</summary>
+    /// <param name="capacity">
+    /// The number of commands the builder holds before it allocates more memory. When the path has exactly this number of
+    /// commands, <see cref="Build"/> does not copy them.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="capacity"/> is negative.</exception>
+    /// <remarks>
+    /// <see cref="MoveTo"/>, <see cref="LineTo"/>, <see cref="CubicTo"/>, <see cref="QuadraticTo"/>, <see cref="ArcTo"/>
+    /// and <see cref="Close"/> add one command. <see cref="AddRectangle"/> adds 5 commands, <see cref="AddCircle"/> 4,
+    /// <see cref="AddEllipse"/> 6, <see cref="AddRoundedRectangle"/> 10 (5 when the corners are not rounded),
+    /// <see cref="AddPolygon"/> one more than its points (none when there are no points), and <see cref="Append"/> the
+    /// commands of the path.
+    /// </remarks>
+    public PathBuilder(int capacity)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(capacity);
+
+        // The commands past _count are never read: Reserve gives them to be written
+        _commands = capacity is 0 ? [] : unsafe(GC.AllocateUninitializedArray<PathCommand>(capacity));
+    }
+
     /// <summary>Gets a value that indicates whether no command was added.</summary>
     public bool IsEmpty => _count is 0 && _fullChunksCount is 0;
 
@@ -169,6 +195,11 @@ public sealed class PathBuilder
     /// <returns>The path.</returns>
     public PathData Build()
     {
+        // The commands fill the only chunk: it is the path. The builder never writes to a full chunk again, it allocates
+        // a new one
+        if (_fullChunks is null && _count == _commands.Length)
+            return new(_commands);
+
         // Every command of the array is copied: it does not need to be cleared first
         var commands = unsafe(GC.AllocateUninitializedArray<PathCommand>(_fullChunksCount + _count));
         var position = 0;

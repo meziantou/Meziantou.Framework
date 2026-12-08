@@ -361,11 +361,15 @@ public static partial class VectorGraphicsFuzzTargets
     /// pick its numbers from <see cref="PathValues"/>; the last bytes give an offset and a transform. Each shape adds the
     /// expected commands and, when its numbers are finite, stays in its bounds. <see cref="PathData.Translate"/> moves
     /// every point and keeps the arcs, <see cref="PathBuilder.Append"/> concatenates the commands, and
-    /// <see cref="SceneTransform.Then"/> agrees with applying the two transforms one after the other.
+    /// <see cref="SceneTransform.Then"/> agrees with applying the two transforms one after the other. A builder created
+    /// with a capacity (from the length of the input) gives the same commands, and the paths it builds after each shape
+    /// do not change when it adds the next ones.
     /// </summary>
     private static void PathTarget(ReadOnlySpan<byte> data)
     {
         var builder = new PathBuilder();
+        var sized = new PathBuilder(data.Length % 64);
+        var sizedPaths = new List<(PathData Path, int Count)>();
         var count = 0;
         while (data.Length > 8 && count++ < 50)
         {
@@ -382,6 +386,7 @@ public static partial class VectorGraphicsFuzzTargets
                         }
 
                         builder.AddPolygon(points);
+                        sized.AddPolygon(points);
                         var added = builder.Build().Commands.Skip(before).ToArray();
                         FuzzAssert.Equal(points.Length is 0 ? 0 : points.Length + 1, added.Length, "AddPolygon added a wrong number of commands");
                         for (var i = 0; i < points.Length; i++)
@@ -401,6 +406,7 @@ public static partial class VectorGraphicsFuzzTargets
                     {
                         var (centerX, centerY, radiusX, radiusY) = (ReadPathValue(ref data), ReadPathValue(ref data), ReadPathValue(ref data), ReadPathValue(ref data));
                         builder.AddEllipse(centerX, centerY, radiusX, radiusY);
+                        sized.AddEllipse(centerX, centerY, radiusX, radiusY);
                         var added = builder.Build().Commands.Skip(before).ToArray();
                         FuzzAssert.Equal("MoveTo CubicTo CubicTo CubicTo CubicTo Close", string.Join(' ', added.Select(command => command.Kind)), "The commands of the ellipse are wrong");
                         FuzzAssert.Equal((added[0].X, added[0].Y), (added[4].X, added[4].Y), "The ellipse does not end at its start");
@@ -412,6 +418,7 @@ public static partial class VectorGraphicsFuzzTargets
                     {
                         var (x, y, width, height, radius) = (ReadPathValue(ref data), ReadPathValue(ref data), ReadPathValue(ref data), ReadPathValue(ref data), ReadPathValue(ref data));
                         builder.AddRoundedRectangle(x, y, width, height, radius);
+                        sized.AddRoundedRectangle(x, y, width, height, radius);
                         var added = builder.Build().Commands.Skip(before).ToArray();
                         if (!(Math.Min(radius, Math.Min(width, height)) > 0))
                         {
@@ -428,9 +435,17 @@ public static partial class VectorGraphicsFuzzTargets
                         break;
                     }
             }
+
+            sizedPaths.Add((sized.Build(), builder.Build().Commands.Count));
         }
 
         var path = builder.Build();
+        FuzzAssert.True(sized.Build().Commands.SequenceEqual(path.Commands), "A builder with a capacity gives other commands");
+        foreach (var (sizedPath, commandCount) in sizedPaths)
+        {
+            FuzzAssert.True(sizedPath.Commands.SequenceEqual(path.Commands.Take(commandCount)), "Adding commands changed a path built before");
+        }
+
         var (offsetX, offsetY) = (ReadPathValue(ref data), ReadPathValue(ref data));
         var moved = path.Translate(offsetX, offsetY);
         FuzzAssert.Equal(path.Commands.Count, moved.Commands.Count, "Translate changed the number of commands");

@@ -306,6 +306,43 @@ public sealed class SvgSceneRendererTests
     }
 
     [Fact]
+    public void PathBuilder_Capacity()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("capacity", () => new PathBuilder(-1));
+
+        // Each capacity is below, at and above the number of commands, and the paths built at every step must not change
+        // when the builder adds commands after them
+        for (var capacity = 0; capacity <= 12; capacity++)
+        {
+            var builder = new PathBuilder(capacity);
+            Assert.True(builder.IsEmpty);
+            var expected = new List<PathCommand>();
+            var paths = new List<(PathData Path, int Count)> { (builder.Build(), 0) };
+            for (var i = 0; i < 15; i++)
+            {
+                builder.LineTo(capacity, i);
+                expected.Add(new PathCommand(PathCommandKind.LineTo, capacity, i));
+                paths.Add((builder.Build(), expected.Count));
+            }
+
+            Assert.Equal(expected, builder.Build().Commands);
+            foreach (var (path, count) in paths)
+            {
+                Assert.Equal(expected.Take(count), path.Commands);
+            }
+        }
+
+        // The numbers of commands of the shapes, as documented by the constructor
+        Assert.Equal(5, new PathBuilder().AddRectangle(0, 0, 1, 1).Build().Commands.Count);
+        Assert.Equal(4, new PathBuilder().AddCircle(0, 0, 1).Build().Commands.Count);
+        Assert.Equal(6, new PathBuilder().AddEllipse(0, 0, 1, 2).Build().Commands.Count);
+        Assert.Equal(10, new PathBuilder().AddRoundedRectangle(0, 0, 10, 4, 1).Build().Commands.Count);
+        Assert.Equal(5, new PathBuilder().AddRoundedRectangle(0, 0, 10, 4, 0).Build().Commands.Count);
+        Assert.Equal(4, new PathBuilder().AddPolygon((0, 0), (1, 0), (1, 1)).Build().Commands.Count);
+        Assert.Equal(0, new PathBuilder().AddPolygon().Build().Commands.Count);
+    }
+
+    [Fact]
     public void ImagesClipPathsAndRadialGradients()
     {
         #region VectorGraphics_ImagesAndClipping

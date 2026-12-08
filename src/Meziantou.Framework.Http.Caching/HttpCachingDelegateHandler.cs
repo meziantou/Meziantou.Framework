@@ -568,7 +568,7 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
 
     private HttpResponseMessage CreateCachedResponse(HttpRequestMessage request, CacheEntry entry, TimeSpan currentAge, string? warningHeaders = null)
     {
-        var response = ResponseSerializer.Deserialize(entry.SerializedResponse, out var content);
+        var response = entry.CreateResponse(out var content);
 
         // RFC 9111 Section 4.3.2: evaluate the preconditions of the request, before Range (RFC 9110 Section 13.2.2). Only the
         // requests with only-if-cached have some: the others are forwarded to the origin.

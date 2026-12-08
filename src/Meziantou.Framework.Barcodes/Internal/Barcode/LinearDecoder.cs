@@ -39,14 +39,14 @@ internal static class LinearDecoder
     public static List<BarcodeDecodeResult> Decode(IReadOnlyList<int[]> scanLines)
     {
         var results = new List<BarcodeDecodeResult>();
-        var halves = new List<(DataBarDecoder.Half Half, int Line, long Start, long End)>();
-        var expandedRows = new List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)>();
 
         // The lines are read one at a time: their buffers are reused from one line to the next, and by the next call on the
-        // thread. A nested call, which takes them while they are in use, has its own.
+        // thread, with the lists of the rows of the stacked symbols. A nested call, which takes them while they are in use,
+        // has its own.
         var buffers = s_lineBuffers ?? new LineBuffers();
         s_lineBuffers = null;
         var (forward, backward, compensated, narrowest) = (buffers.Forward, buffers.Backward, buffers.Compensated, buffers.Narrowest);
+        var (halves, expandedRows) = (buffers.Halves, buffers.ExpandedRows);
         for (var lineIndex = 0; lineIndex < scanLines.Count; lineIndex++)
         {
             forward.Set(scanLines[lineIndex]);
@@ -59,13 +59,16 @@ internal static class LinearDecoder
             ScanLineSymbols(backward, isReversed: true, lineIndex, totalWidth, compensated, narrowest, results, halves, expandedRows);
         }
 
-        s_lineBuffers = buffers;
-
         var resultCount = results.Count;
         AssembleStackedOmnidirectional(halves, results, scanLines.Count);
         var stacked = results[resultCount..];
         results.RemoveAll(result => IsWithoutCheckCharacter(result.Type) && stacked.Exists(symbol => symbol.FirstScanLine <= result.FirstScanLine && result.LastScanLine <= symbol.LastScanLine && symbol.Start <= result.Start && result.End <= symbol.End));
         AssembleExpanded(expandedRows, results);
+
+        // The lists keep their capacity, not their rows
+        halves.Clear();
+        expandedRows.Clear();
+        s_lineBuffers = buffers;
 
         // Barcodes do not overlap: a symbol read inside the bars of a symbol with a check character, on the same lines, is a
         // part of it that reads as another symbol (a GS1 DataBar in the characters of a Code 128 symbol read backward)
@@ -197,7 +200,7 @@ internal static class LinearDecoder
     /// for the line: the minimums of windows of 12 runs of each color (van Herk and Gil-Werman, the minimums from the
     /// start and to the end of blocks of 12 runs). They are the minimums of the runs, whatever the order of the comparisons.
     /// </summary>
-    // The lines that the decoder reads, whose buffers grow to the longest line
+    // The lines that the decoder reads, whose buffers grow to the longest line, and the rows of the stacked symbols they read
     private sealed class LineBuffers
     {
         public ScanLine Forward { get; } = new();
@@ -207,6 +210,10 @@ internal static class LinearDecoder
         public CompensatedLines Compensated { get; } = new();
 
         public NarrowestRuns Narrowest { get; } = new();
+
+        public List<(DataBarDecoder.Half Half, int Line, long Start, long End)> Halves { get; } = [];
+
+        public List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)> ExpandedRows { get; } = [];
     }
 
     private sealed class NarrowestRuns

@@ -94,8 +94,27 @@ internal sealed class GrayScaleScanLineSource : ScanLineSource
         var y0 = (int)Math.Floor(y);
         var fx = (float)(x - x0);
         var fy = (float)(y - y0);
-        var top = (Get(x0, y0) * (1 - fx)) + (Get(x0 + 1, y0) * fx);
-        var bottom = (Get(x0, y0 + 1) * (1 - fx)) + (Get(x0 + 1, y0 + 1) * fx);
+
+        // The 4 pixels are in the image for most samples: they are read without testing each one
+        float topLeft, topRight, bottomLeft, bottomRight;
+        if ((uint)x0 < (uint)(Width - 1) && (uint)y0 < (uint)(Height - 1))
+        {
+            var pixels = _luminance.AsSpan((y0 * Width) + x0);
+            topLeft = pixels[0];
+            topRight = pixels[1];
+            bottomLeft = pixels[Width];
+            bottomRight = pixels[Width + 1];
+        }
+        else
+        {
+            topLeft = Get(x0, y0);
+            topRight = Get(x0 + 1, y0);
+            bottomLeft = Get(x0, y0 + 1);
+            bottomRight = Get(x0 + 1, y0 + 1);
+        }
+
+        var top = (topLeft * (1 - fx)) + (topRight * fx);
+        var bottom = (bottomLeft * (1 - fx)) + (bottomRight * fx);
         return (top * (1 - fy)) + (bottom * fy);
     }
 

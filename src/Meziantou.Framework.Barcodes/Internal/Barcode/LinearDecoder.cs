@@ -32,18 +32,51 @@ internal static class LinearDecoder
         var buffers = s_lineBuffers ?? new LineBuffers();
         s_lineBuffers = null;
         var (forward, backward, compensated, narrowest) = (buffers.Forward, buffers.Backward, buffers.Compensated, buffers.Narrowest);
-        var (halves, expandedRows) = (buffers.Halves, buffers.ExpandedRows);
+        var (halves, expandedRows, readings) = (buffers.Halves, buffers.ExpandedRows, buffers.Readings);
+
+        // The lines across the bars of a barcode are often the same as the previous one: what a line reads depends on its runs
+        // only, the readings of the previous line are added again for it
+        var previousRuns = default(int[]);
+        var (previousHalves, previousHalvesEnd, previousRows, previousRowsEnd) = (0, 0, 0, 0);
         for (var lineIndex = 0; lineIndex < scanLines.Count; lineIndex++)
         {
-            forward.Set(scanLines[lineIndex]);
-            if (forward.Count < 2)
-                continue;
+            var runs = scanLines[lineIndex];
+            var (halvesStart, rowsStart) = (halves.Count, expandedRows.Count);
+            if (previousRuns is not null && runs.AsSpan().SequenceEqual(previousRuns))
+            {
+                foreach (var reading in readings)
+                {
+                    AddResult(results, reading.Type, reading.Text, lineIndex, lineIndex, reading.Start, reading.End);
+                }
 
-            backward.SetReversed(forward);
-            var totalWidth = (long)Math.Round(forward.TotalWidth, MidpointRounding.AwayFromZero);
-            ScanLineSymbols(forward, isReversed: false, lineIndex, totalWidth, compensated, narrowest, results, halves, expandedRows);
-            ScanLineSymbols(backward, isReversed: true, lineIndex, totalWidth, compensated, narrowest, results, halves, expandedRows);
+                for (var i = previousHalves; i < previousHalvesEnd; i++)
+                {
+                    halves.Add(halves[i] with { Line = lineIndex });
+                }
+
+                for (var i = previousRows; i < previousRowsEnd; i++)
+                {
+                    expandedRows.Add(expandedRows[i] with { Line = lineIndex });
+                }
+            }
+            else
+            {
+                previousRuns = runs;
+                readings.Clear();
+                forward.Set(runs);
+                if (forward.Count >= 2)
+                {
+                    backward.SetReversed(forward);
+                    var totalWidth = (long)Math.Round(forward.TotalWidth, MidpointRounding.AwayFromZero);
+                    ScanLineSymbols(forward, isReversed: false, lineIndex, totalWidth, compensated, narrowest, results, readings, halves, expandedRows);
+                    ScanLineSymbols(backward, isReversed: true, lineIndex, totalWidth, compensated, narrowest, results, readings, halves, expandedRows);
+                }
+            }
+
+            (previousHalves, previousHalvesEnd, previousRows, previousRowsEnd) = (halvesStart, halves.Count, rowsStart, expandedRows.Count);
         }
+
+        readings.Clear();
 
         var resultCount = results.Count;
         AssembleStackedOmnidirectional(halves, results, scanLines.Count);
@@ -72,7 +105,7 @@ internal static class LinearDecoder
 
     private static bool IsWithoutCheckCharacter(BarcodeType type) => type is BarcodeType.Codabar or BarcodeType.Code39 or BarcodeType.Itf;
 
-    private static void ScanLineSymbols(ScanLine line, bool isReversed, int lineIndex, long totalWidth, CompensatedLines compensatedLines, NarrowestRuns narrowest, List<BarcodeDecodeResult> results, List<(DataBarDecoder.Half Half, int Line, long Start, long End)> halves, List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)> expandedRows)
+    private static void ScanLineSymbols(ScanLine line, bool isReversed, int lineIndex, long totalWidth, CompensatedLines compensatedLines, NarrowestRuns narrowest, List<BarcodeDecodeResult> results, List<(BarcodeType Type, string Text, long Start, long End)> readings, List<(DataBarDecoder.Half Half, int Line, long Start, long End)> halves, List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)> expandedRows)
     {
         (long Start, long End) GetRange(int start, int end)
         {
@@ -163,6 +196,7 @@ internal static class LinearDecoder
             {
                 var (from, to) = GetRange(match.Start, match.End);
                 AddResult(results, match.Type, match.Text, lineIndex, lineIndex, from, to);
+                readings.Add((match.Type, match.Text, from, to));
 
                 // It can also read the bars of a row of a GS1 DataBar Stacked symbol (a Codabar in the top row): the half is a
                 // candidate too, and the stacked symbol, whose checksum matches, replaces the symbols read inside it
@@ -218,6 +252,8 @@ internal static class LinearDecoder
         public List<(DataBarDecoder.Half Half, int Line, long Start, long End)> Halves { get; } = [];
 
         public List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)> ExpandedRows { get; } = [];
+
+        public List<(BarcodeType Type, string Text, long Start, long End)> Readings { get; } = [];
     }
 
     private sealed class NarrowestRuns

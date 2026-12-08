@@ -1,3 +1,6 @@
+using System.Buffers;
+using System.Diagnostics;
+
 namespace Meziantou.Framework.RobotsTxt;
 
 /// <summary>
@@ -14,11 +17,65 @@ internal static class RobotsPath
     private const ushort EncodedFlag = 0x100;
     private const ushort EitherFlag = 0x200;
 
+    /// <summary>The largest number of UTF-8 octets that are converted using buffers on the stack.</summary>
+    public const int StackallocThreshold = 256;
+
+    /// <summary>
+    /// Gets the length of the buffers on the stack that hold the octets and the tokens of a path: large enough for any
+    /// path whose UTF-8 text fits in <see cref="StackallocThreshold"/> octets, and no larger than the path can need,
+    /// so short paths do not pay for clearing the whole buffer.
+    /// </summary>
+    public static int GetStackBufferLength(ReadOnlySpan<char> path)
+    {
+        // A UTF-16 code unit is at most 3 UTF-8 octets: a surrogate pair is 4 octets, and a lone surrogate becomes U+FFFD
+        const int MaxBytesPerChar = 3;
+        return path.Length <= StackallocThreshold / MaxBytesPerChar ? path.Length * MaxBytesPerChar : StackallocThreshold;
+    }
+
     /// <summary>Converts a pattern. The unencoded <c>*</c> are wildcards.</summary>
     public static ushort[] NormalizePattern(ReadOnlySpan<char> pattern) => Normalize(pattern, isPattern: true);
 
     /// <summary>Converts the path and the optional query of a URL.</summary>
     public static ushort[] NormalizePath(ReadOnlySpan<char> path) => Normalize(path, isPattern: false);
+
+    /// <summary>
+    /// Converts the path and the optional query of a URL into <paramref name="destination"/>, using
+    /// <paramref name="utf8Buffer"/> as scratch space. Both buffers have the same length.
+    /// </summary>
+    /// <returns><see langword="false"/> when the UTF-8 text of <paramref name="path"/> does not fit in the buffers.</returns>
+    public static bool TryNormalizePath(ReadOnlySpan<char> path, Span<byte> utf8Buffer, Span<ushort> destination, out int tokenCount)
+    {
+        Debug.Assert(utf8Buffer.Length == destination.Length);
+        if (!Encoding.UTF8.TryGetBytes(path, utf8Buffer, out var byteCount))
+        {
+            tokenCount = 0;
+            return false;
+        }
+
+        // An escape is the only construct that produces fewer tokens than octets
+        tokenCount = Normalize(utf8Buffer[..byteCount], destination, isPattern: false);
+        return true;
+    }
+
+    /// <summary>
+    /// Converts the path and the optional query of a URL into an array rented from <see cref="ArrayPool{T}.Shared"/>,
+    /// which the caller returns.
+    /// </summary>
+    public static ushort[] RentNormalizedPath(ReadOnlySpan<char> path, out int tokenCount)
+    {
+        var bytes = ArrayPool<byte>.Shared.Rent(Encoding.UTF8.GetByteCount(path));
+        try
+        {
+            var byteCount = Encoding.UTF8.GetBytes(path, bytes);
+            var tokens = ArrayPool<ushort>.Shared.Rent(byteCount);
+            tokenCount = Normalize(bytes.AsSpan(0, byteCount), tokens, isPattern: false);
+            return tokens;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(bytes);
+        }
+    }
 
     public static bool TokenEquals(ushort patternToken, ushort pathToken)
     {
@@ -30,10 +87,32 @@ internal static class RobotsPath
 
     private static ushort[] Normalize(ReadOnlySpan<char> text, bool isPattern)
     {
-        var bytes = new byte[Encoding.UTF8.GetByteCount(text)];
-        Encoding.UTF8.GetBytes(text, bytes);
+        var byteCount = Encoding.UTF8.GetByteCount(text);
+        byte[]? rentedBytes = null;
+        var bytes = byteCount <= StackallocThreshold
+            ? stackalloc byte[StackallocThreshold]
+            : (rentedBytes = ArrayPool<byte>.Shared.Rent(byteCount));
 
-        var tokens = new ushort[bytes.Length];
+        try
+        {
+            bytes = bytes[..Encoding.UTF8.GetBytes(text, bytes)];
+
+            // An escape is the only construct that produces fewer tokens than octets
+            var tokens = new ushort[bytes.Length];
+            var count = Normalize(bytes, tokens, isPattern);
+            return count == tokens.Length ? tokens : tokens[..count];
+        }
+        finally
+        {
+            if (rentedBytes is not null)
+            {
+                ArrayPool<byte>.Shared.Return(rentedBytes);
+            }
+        }
+    }
+
+    private static int Normalize(ReadOnlySpan<byte> bytes, Span<ushort> tokens, bool isPattern)
+    {
         var count = 0;
         var inQuery = false;
         for (var i = 0; i < bytes.Length; i++)
@@ -70,7 +149,7 @@ internal static class RobotsPath
             tokens[count++] = token;
         }
 
-        return tokens[..count];
+        return count;
     }
 
     private static int HexValue(byte digit) => char.IsAsciiDigit((char)digit) ? digit - '0' : (digit | 0x20) - 'a' + 10;

@@ -11,36 +11,21 @@ internal static class ErrorCorrectionEncoder
         var (group1Blocks, group1DataCW, group2Blocks, group2DataCW) = QRCodeVersion.GetBlockInfo(version, ecLevel);
 
         var totalBlocks = group1Blocks + group2Blocks;
-        var dataBlocks = new byte[totalBlocks][];
-        var ecBlocks = new byte[totalBlocks][];
-        var generator = GaloisField.GenerateGeneratorPolynomial(ecCodewordsPerBlock);
-
-        var dataIndex = 0;
-
-        // Split data into blocks
-        for (var i = 0; i < group1Blocks; i++)
-        {
-            dataBlocks[i] = new byte[group1DataCW];
-            Array.Copy(dataCodewords, dataIndex, dataBlocks[i], 0, group1DataCW);
-            dataIndex += group1DataCW;
-        }
-
-        for (var i = 0; i < group2Blocks; i++)
-        {
-            dataBlocks[group1Blocks + i] = new byte[group2DataCW];
-            Array.Copy(dataCodewords, dataIndex, dataBlocks[group1Blocks + i], 0, group2DataCW);
-            dataIndex += group2DataCW;
-        }
-
-        if (dataIndex != dataCodewords.Length)
+        if ((group1Blocks * group1DataCW) + (group2Blocks * group2DataCW) != dataCodewords.Length)
         {
             throw new InvalidOperationException("The data is too long to be encoded in a QR code.");
         }
 
-        // Compute EC for each block
+        // The blocks of data are consecutive: the blocks of group 1, then the longer blocks of group 2
+        var blockStarts = new int[totalBlocks];
+        var ecBlocks = new byte[totalBlocks][];
+        var dataIndex = 0;
         for (var i = 0; i < totalBlocks; i++)
         {
-            ecBlocks[i] = GaloisField.ComputeRemainder(dataBlocks[i], generator);
+            var length = i < group1Blocks ? group1DataCW : group2DataCW;
+            blockStarts[i] = dataIndex;
+            ecBlocks[i] = GaloisField.ComputeRemainder(dataCodewords.AsSpan(dataIndex, length), ecCodewordsPerBlock);
+            dataIndex += length;
         }
 
         // Interleave data codewords
@@ -53,14 +38,14 @@ internal static class ErrorCorrectionEncoder
         {
             for (var block = 0; block < totalBlocks; block++)
             {
-                if (col < dataBlocks[block].Length)
+                if (col < (block < group1Blocks ? group1DataCW : group2DataCW))
                 {
                     if (resultIndex >= result.Length)
                     {
                         throw new InvalidOperationException("The data is too long to be encoded in a QR code.");
                     }
 
-                    result[resultIndex++] = dataBlocks[block][col];
+                    result[resultIndex++] = dataCodewords[blockStarts[block] + col];
                 }
             }
         }

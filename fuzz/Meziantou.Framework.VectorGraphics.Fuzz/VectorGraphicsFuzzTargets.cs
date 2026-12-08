@@ -228,7 +228,8 @@ public static partial class VectorGraphicsFuzzTargets
     /// <summary>
     /// The input is a list of elements: a byte selects the kind of element (rectangle, circle, line, path, text, group,
     /// end of group, image) and its options, and the text up to the next NUL byte gives its text, tooltip, CSS class, hyperlink or
-    /// data attribute. The SVG is a well-formed XML document whose root is <c>svg</c>, and rendering twice gives the same text.
+    /// data attribute. The SVG is a well-formed XML document whose root is <c>svg</c>, rendering twice gives the same text, and
+    /// the title is the text of the scene without the characters XML forbids.
     /// </summary>
     private static void SvgTarget(ReadOnlySpan<byte> data)
     {
@@ -332,6 +333,27 @@ public static partial class VectorGraphicsFuzzTargets
         }
 
         FuzzAssert.Equal("svg", document.DocumentElement?.LocalName, "The root of the SVG is not svg");
+
+        // The title is its text without the characters XML forbids, whose line ends the parser normalizes
+        if (!string.IsNullOrEmpty(scene.Title))
+        {
+            var title = document.DocumentElement!.ChildNodes.OfType<XmlElement>().FirstOrDefault(element => element.LocalName is "title");
+            var expected = new StringBuilder();
+            for (var i = 0; i < scene.Title.Length; i++)
+            {
+                var c = scene.Title[i];
+                if (char.IsHighSurrogate(c) && i + 1 < scene.Title.Length && char.IsLowSurrogate(scene.Title[i + 1]))
+                {
+                    expected.Append(c).Append(scene.Title[++i]);
+                }
+                else if (c is '\t' or '\n' or '\r' || (c >= 0x20 && !char.IsSurrogate(c) && c is not '\uFFFE' and not '\uFFFF'))
+                {
+                    expected.Append(c);
+                }
+            }
+
+            FuzzAssert.Equal(expected.Replace("\r\n", "\n").Replace('\r', '\n').ToString(), title?.InnerText, "The title of the SVG is not the text of the scene");
+        }
     }
 
     /// <summary>
@@ -580,8 +602,9 @@ public static partial class VectorGraphicsFuzzTargets
 
     private static IEnumerable<FuzzSeed> GetNumberSeeds()
     {
-        // The values of the unit tests: midpoints, binary approximations, 15 and 16 significant digits, and the limits
-        double[] values = [0, -0.0, 0.5, -1.5, 1.005, 1.125, 2.675, 369.825, 0.1 + 0.2, 1e-7, 99999.995, 999_999_999_999_999, 1e15, 1e22, double.MaxValue, double.Epsilon, double.NaN];
+        // The values of the unit tests: midpoints, binary approximations, 15 and 16 significant digits, the limits, and
+        // integers (the coordinates of a barcode)
+        double[] values = [0, -0.0, 0.5, -1.5, 1.005, 1.125, 2.675, 369.825, 0.1 + 0.2, 1e-7, 99999.995, 999_999_999_999_999, 1e15, 1e22, double.MaxValue, double.Epsilon, double.NaN, 40, -730, 1e9];
         byte[] precisions = [0, 2, 3, 6, 15];
         for (var i = 0; i < values.Length; i++)
         {

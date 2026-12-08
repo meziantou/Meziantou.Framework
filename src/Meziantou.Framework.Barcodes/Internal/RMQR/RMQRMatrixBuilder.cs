@@ -329,9 +329,7 @@ internal sealed class RMQRMatrixBuilder
                         continue;
                     }
 
-                    var dataBit = TryReadBit(codewords, ref codewordIndex, ref bitPosition);
-                    var maskedBit = GetMaskBit(xx, y) ? !dataBit : dataBit;
-                    _modules[y, xx] = maskedBit;
+                    _modules[y, xx] = TryReadBit(codewords, ref codewordIndex, ref bitPosition) ^ GetMaskBit(xx, y);
                 }
             }
 
@@ -406,7 +404,8 @@ internal sealed class RMQRMatrixBuilder
     private static bool GetMaskBit(int x, int y)
     {
         // rMQR uses fixed mask pattern 4
-        return ((y / 2) + (x / 3)) % 2 == 0;
+        // The coordinates are not negative: y / 2 is a shift, and the parity of the sum is its lowest bit
+        return ((((uint)y >> 1) + ((uint)x / 3)) & 1) == 0;
     }
 
     private static bool TryReadBit(byte[] codewords, ref int codewordIndex, ref int bitPosition)

@@ -142,6 +142,12 @@ internal sealed class CoverageRasterizer : IDisposable
 
     // The edges are a rectangle of whole pixels: every row of the sweep is the same run of full coverage
     private bool _isRectangle;
+
+    // Every edge is vertical, on a whole column, between whole rows: the centers of the pixels decide their coverage
+    // (ProcessAliasedRow), and a row whose edges did not change is the previous row
+    private bool _isWholePixelGrid;
+    private bool _hasPreviousRow;
+    private bool _previousRowIsCovered;
     private int _edgeCount;
     private int _firstRow;
     private int _lastRow;
@@ -228,7 +234,7 @@ internal sealed class CoverageRasterizer : IDisposable
     } = MaxPiecesPerRow;
 
     /// <summary>Gets a value indicating whether <see cref="RecordPieces"/> applies to the shape: antialiased, and not a rectangle of whole pixels.</summary>
-    public bool CanRecordPieces => !_isAliased && !_isRectangle;
+    public bool CanRecordPieces => !_isAliased && !_isRectangle && !_isWholePixelGrid;
 
     /// <summary>
     /// Gets the pieces of boundary of the current row when <see cref="HasPieces"/> is <see langword="true"/>: for each, the
@@ -249,6 +255,13 @@ internal sealed class CoverageRasterizer : IDisposable
     /// cannot change (see <see cref="Walk"/>): the coverages are the same, bit for bit, which the tests check.
     /// </summary>
     internal bool WalksEveryEdge { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the edges that are all vertical, on whole columns and between whole rows, are
+    /// swept like the others instead of being crossed at the centers of the pixels (see <see cref="IsWholePixelGrid"/>):
+    /// the coverages are the same, which the tests check.
+    /// </summary>
+    internal bool SweepsWholePixelGrids { get; set; }
 
     private Span<double> Accumulation
     {
@@ -506,6 +519,8 @@ internal sealed class CoverageRasterizer : IDisposable
 
         _row = _firstRow;
         _isRectangle = false;
+        _isWholePixelGrid = false;
+        _hasPreviousRow = false;
         if (_edgeCount == 0)
             return false;
 
@@ -518,6 +533,9 @@ internal sealed class CoverageRasterizer : IDisposable
             CoverageRow[rectangleLeft..rectangleRight].Fill(FullCoverage);
             return true;
         }
+
+        // The area of a pixel is 0 or 1, and its center is inside exactly when the pixel is
+        _isWholePixelGrid = !isAliased && !SweepsWholePixelGrids && IsWholePixelGrid(list);
 
         var active = 0;
         var maxActive = 0;
@@ -576,7 +594,7 @@ internal sealed class CoverageRasterizer : IDisposable
                 return true;
             }
 
-            if (_isAliased)
+            if (_isAliased || _isWholePixelGrid)
             {
                 if (ProcessAliasedRow(row))
                     return true;
@@ -689,6 +707,22 @@ internal sealed class CoverageRasterizer : IDisposable
         static bool IsWhole(double value) => Math.Floor(value) == value;
     }
 
+    /// <summary>
+    /// Gets whether every edge is vertical, on a whole column, from a whole row to a whole row. Then each pixel is entirely
+    /// inside or entirely outside: its area is 1 when its center is inside and 0 otherwise, which is what the crossings at
+    /// the centers of the pixels compute (<see cref="ProcessAliasedRow"/>).
+    /// </summary>
+    private static bool IsWholePixelGrid(ReadOnlySpan<DrawingEdge> edges)
+    {
+        foreach (ref readonly var edge in edges)
+        {
+            if (edge.X0 != edge.X1 || Math.Floor(edge.X0) != edge.X0 || Math.Floor(edge.Y0) != edge.Y0 || Math.Floor(edge.Y1) != edge.Y1)
+                return false;
+        }
+
+        return true;
+    }
+
     /// <summary>Gets the first row of the frame an edge is on.</summary>
     private static int GetFirstRow(in DrawingEdge edge) => edge.Y0 > 0 ? (int)edge.Y0 : 0;
 
@@ -749,6 +783,8 @@ internal sealed class CoverageRasterizer : IDisposable
         // The edges that ended leave the active ones (in the slots of the sweep line), then those that start in the row
         // join them: there are never more than the edges of one row
         var active = SlotEdge;
+        var lineCount = _lineCount;
+        var nextEdge = _nextEdge;
         for (var i = 0; i < _lineCount; i++)
         {
             if (edges[active[i]].Y1 < center)
@@ -763,6 +799,29 @@ internal sealed class CoverageRasterizer : IDisposable
             active[_lineCount++] = order[_nextEdge++];
         }
 
+        // The crossings of vertical edges do not depend on the height: the row is the previous one when no edge started
+        // or ended (an edge that ended and another that started would change the count or the next edge)
+        if (_isWholePixelGrid)
+        {
+            if (_hasPreviousRow && lineCount == _lineCount && nextEdge == _nextEdge)
+            {
+                Y = row;
+                return _previousRowIsCovered;
+            }
+
+            _hasPreviousRow = true;
+            _previousRowIsCovered = ComputeAliasedRow(row, center);
+            return _previousRowIsCovered;
+        }
+
+        return ComputeAliasedRow(row, center);
+    }
+
+    /// <summary>Covers the pixels of a row whose centers are inside, from the edges of the sweep line.</summary>
+    private bool ComputeAliasedRow(int row, double center)
+    {
+        var edges = EdgeList;
+        var active = SlotEdge;
         var positions = SinceY;
         var directions = SlotSign;
         var count = 0;

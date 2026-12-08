@@ -17,12 +17,8 @@ internal static class DataMatrixEncoder
         var shape = options?.Shape ?? DataMatrixShape.Square;
         var height = options?.Height;
         var width = options?.Width;
-        var sizes = DataMatrixSymbolSize.All
-            .Where(size => size.Matches(shape, height, width))
-            .OrderBy(size => size.Rows * size.Columns)
-            .ThenBy(size => size.IsSquare ? 0 : 1)
-            .ToList();
-        if (sizes.Count == 0)
+        var sizes = height is null && width is null && (uint)shape < (uint)SizesByShape.Length ? SizesByShape[(int)shape] : GetSizes(shape, height, width);
+        if (sizes.Length == 0)
             throw new ArgumentException($"No Data Matrix size is {height?.ToString(CultureInfo.InvariantCulture) ?? "any height"} × {width?.ToString(CultureInfo.InvariantCulture) ?? "any width"} modules.", nameof(options));
 
         // The end of the data is encoded according to the space the symbol has left, so the data is encoded for each size
@@ -39,6 +35,18 @@ internal static class DataMatrixEncoder
         }
 
         throw new InvalidOperationException($"The data does not fit in a Data Matrix symbol of the allowed sizes (the largest one holds {sizes[^1].DataCodewords.ToString(CultureInfo.InvariantCulture)} codewords).");
+    }
+
+    // The sizes of each shape, without a height or a width, which most symbols use
+    private static readonly DataMatrixSymbolSize[][] SizesByShape = [GetSizes(DataMatrixShape.Square, null, null), GetSizes(DataMatrixShape.Rectangle, null, null), GetSizes(DataMatrixShape.Any, null, null)];
+
+    // The sizes that match the options, from the smallest
+    private static DataMatrixSymbolSize[] GetSizes(DataMatrixShape shape, int? height, int? width)
+    {
+        return [.. DataMatrixSymbolSize.All
+            .Where(size => size.Matches(shape, height, width))
+            .OrderBy(size => size.Rows * size.Columns)
+            .ThenBy(size => size.IsSquare ? 0 : 1)];
     }
 
     private static bool[,] BuildMatrix(DataMatrixSymbolSize size, List<int> dataCodewords)
@@ -77,12 +85,11 @@ internal static class DataMatrixEncoder
                     }
                 }
 
+                // The rows of the region are contiguous in both matrices
                 for (var row = 0; row < size.RegionRows; row++)
                 {
-                    for (var column = 0; column < size.RegionColumns; column++)
-                    {
-                        matrix[top + 1 + row, left + 1 + column] = mapping[(regionRow * size.RegionRows) + row, (regionColumn * size.RegionColumns) + column];
-                    }
+                    var source = unsafe(MemoryMarshal.CreateSpan(ref mapping[(regionRow * size.RegionRows) + row, regionColumn * size.RegionColumns], size.RegionColumns));
+                    source.CopyTo(unsafe(MemoryMarshal.CreateSpan(ref matrix[top + 1 + row, left + 1], size.RegionColumns)));
                 }
             }
         }

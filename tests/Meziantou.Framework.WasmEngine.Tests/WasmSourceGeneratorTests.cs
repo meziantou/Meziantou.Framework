@@ -413,6 +413,38 @@ public sealed partial class WasmSourceGeneratorTests
     }
 
     [Fact]
+    public void Generator_Imports_UnrelatedEdit_IsCached()
+    {
+        var parseOptions = new CSharpParseOptions(LanguageVersion.Latest);
+        var compilation = CreateCompilation("""
+            using Meziantou.Framework.WasmEngine;
+
+            public sealed partial class Host
+            {
+                [WasmImport("env", "log")]
+                public static void Log(int value) { }
+            }
+            """, parseOptions);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create([new WasmImportGenerator().AsSourceGenerator()], parseOptions: parseOptions, driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
+        driver = driver.RunGenerators(compilation);
+        var before = Assert.Single(Assert.Single(driver.GetRunResult().Results).GeneratedSources);
+
+        driver = driver.RunGenerators(compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText("public sealed class Other { }", parseOptions)));
+
+        var result = Assert.Single(driver.GetRunResult().Results);
+        Assert.Empty(result.Diagnostics);
+        var after = Assert.Single(result.GeneratedSources);
+
+        // The action that adds the sources does not run again, so the source texts are the same instances.
+        // Roslyn still parses them into new syntax trees: it reuses the trees of pre-compilation outputs only.
+        Assert.Same(before.SourceText, after.SourceText);
+        var importOutputs = result.TrackedSteps["WasmImportOutputs"].SelectMany(step => step.Outputs);
+        Assert.All(importOutputs, output => Assert.True(output.Reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged, output.Reason.ToString()));
+        var sourceOutput = Assert.Single(result.TrackedOutputSteps[WellKnownGeneratorOutputs.SourceOutput], step => step.Inputs.Any(input => input.Source.Name == "WasmImportOutputs"));
+        Assert.All(sourceOutput.Outputs, output => Assert.Equal(IncrementalStepRunReason.Cached, output.Reason));
+    }
+
+    [Fact]
     public void Generator_TextModule_CompilesWithoutWarnings()
     {
         var result = RunGenerator(
@@ -574,7 +606,8 @@ public sealed partial class WasmSourceGeneratorTests
         return new GeneratorResult(generatorDiagnostics, sources);
     }
 
-    private static CSharpCompilation CreateCompilation(string source, CSharpParseOptions parseOptions)
+    // Roslyn reuses the metadata and the assembly symbols only when the compilations share the same reference instances
+    private static readonly Lazy<MetadataReference[]> References = new(() =>
     {
         var references = new List<MetadataReference>();
         var paths = new HashSet<string>(StringComparer.Ordinal);
@@ -592,10 +625,15 @@ public sealed partial class WasmSourceGeneratorTests
             }
         }
 
+        return references.ToArray();
+    });
+
+    private static CSharpCompilation CreateCompilation(string source, CSharpParseOptions parseOptions)
+    {
         return CSharpCompilation.Create(
             assemblyName: "Meziantou.Framework.WasmEngine.SourceGeneration.Tests.Input",
             syntaxTrees: [CSharpSyntaxTree.ParseText(source, parseOptions)],
-            references: references,
+            references: References.Value,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
     }
 

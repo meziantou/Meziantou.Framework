@@ -1951,7 +1951,7 @@ public class QRCodeTests
                 if (firstRoot is 0)
                 {
                     var bytes = codewords[..dataCount].Select(value => (byte)value).ToArray();
-                    GaloisField.ComputeRemainder(bytes, GaloisField.GenerateGeneratorPolynomial(ecCount)).Select(value => (int)value).ToArray().CopyTo(codewords, dataCount);
+                    GaloisField.ComputeRemainder(bytes, ecCount).Select(value => (int)value).ToArray().CopyTo(codewords, dataCount);
                 }
                 else
                 {
@@ -2028,6 +2028,24 @@ public class QRCodeTests
                 }
             }
         }
+
+        // Matrices of a single color, whose sets of modules have as many bits as the rows
+        for (var size = 1; size <= 177; size++)
+        {
+            foreach (var isDark in new[] { false, true })
+            {
+                var modules = new bool[size, size];
+                for (var row = 0; row < size; row++)
+                {
+                    for (var column = 0; column < size; column++)
+                    {
+                        modules[row, column] = isDark;
+                    }
+                }
+
+                Assert.Equal(ReferencePenalty.Evaluate(modules, size), MaskEvaluator.EvaluatePenalty(modules, size));
+            }
+        }
     }
 
     [Fact]
@@ -2045,6 +2063,11 @@ public class QRCodeTests
                     random.NextBytes(codewords);
                     Assert.Equal(ReferencePenalty.BuildMatrix(codewords, version, ecLevel), MaskEvaluator.BuildMatrix(codewords, version, ecLevel));
                 }
+
+                // Fewer codewords than the symbol holds: the data modules after the last bit stay light
+                var partial = new byte[random.Next(QRCodeVersion.GetTotalCodewords(version))];
+                random.NextBytes(partial);
+                Assert.Equal(ReferencePenalty.BuildMatrix(partial, version, ecLevel), MaskEvaluator.BuildMatrix(partial, version, ecLevel));
             }
         }
     }
@@ -2079,25 +2102,14 @@ public class QRCodeTests
     public void GaloisField_ComputeRemainder_MatchesPolynomialDivision()
     {
         var random = new Random(5);
-        for (var iteration = 0; iteration < 500; iteration++)
+        for (var iteration = 0; iteration < 1000; iteration++)
         {
-            var degree = random.Next(0, 70);
-            byte[] generator;
-            if (iteration % 3 is 0)
-            {
-                // Any polynomial, with coefficients of 0
-                generator = new byte[degree + 1];
-                random.NextBytes(generator);
-                generator[0] = 1;
-                generator[random.Next(generator.Length)] = 0;
-                generator[0] = 1;
-            }
-            else
-            {
-                generator = GaloisField.GenerateGeneratorPolynomial(degree);
-            }
+            // Every degree up to 68 (the most error correction codewords of a QR code block), and a few larger ones
+            var degree = iteration < 690 ? iteration % 69 : random.Next(69, 256);
+            var generator = GaloisField.GenerateGeneratorPolynomial(degree);
 
-            var data = new byte[random.Next(0, 200)];
+            // Data longer than the 512 bytes that fit on the stack, and with codewords whose factor is 0
+            var data = new byte[iteration % 50 is 0 ? random.Next(500, 1200) : random.Next(0, 200)];
             random.NextBytes(data);
             if (data.Length > 0)
             {
@@ -2119,7 +2131,152 @@ public class QRCodeTests
                 }
             }
 
-            Assert.Equal(expected, GaloisField.ComputeRemainder(data, generator));
+            Assert.Equal(expected, GaloisField.ComputeRemainder(data, degree));
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void BitBuffer_Append_MatchesBitByBit()
+    {
+        var random = new Random(7);
+        for (var iteration = 0; iteration < 500; iteration++)
+        {
+            // Values with bits above their length (negative ones included), every length from 0 to 32, at every offset
+            var buffer = new BitBuffer();
+            var expected = new List<bool>();
+            var count = random.Next(0, 60);
+            for (var i = 0; i < count; i++)
+            {
+                var bitCount = random.Next(0, 33);
+                var value = random.Next(4) switch
+                {
+                    0 => random.Next(),
+                    1 => -random.Next(),
+                    2 => bitCount is 0 ? 0 : random.Next(1 << Math.Min(bitCount, 30)),
+                    _ => -1,
+                };
+
+                buffer.Append(value, bitCount);
+                for (var bit = bitCount - 1; bit >= 0; bit--)
+                {
+                    expected.Add(((value >> bit) & 1) is 1);
+                }
+            }
+
+            var bytes = new byte[(expected.Count + 7) / 8];
+            for (var i = 0; i < expected.Count; i++)
+            {
+                if (expected[i])
+                {
+                    bytes[i / 8] |= (byte)(0x80 >> (i % 8));
+                }
+            }
+
+            Assert.Equal(expected.Count, buffer.BitCount);
+            Assert.Equal(bytes, buffer.ToByteArray());
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new BitBuffer().Append(0, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new BitBuffer().Append(0, 33));
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void BinaryGaloisField_ComputeErrorCorrection_MatchesPolynomialDivision()
+    {
+        var random = new Random(6);
+        foreach (var field in new[] { BinaryGaloisField.QRCode256, BinaryGaloisField.Field256, BinaryGaloisField.Aztec16, BinaryGaloisField.Aztec64, BinaryGaloisField.Aztec1024, BinaryGaloisField.Aztec4096 })
+        {
+            for (var iteration = 0; iteration < 200; iteration++)
+            {
+                var degree = 1 + (iteration % Math.Min(70, field.Size - 2));
+
+                // (x - α^1)(x - α^2)...(x - α^degree), coefficients highest degree first
+                var generator = new int[] { 1 };
+                for (var i = 1; i <= degree; i++)
+                {
+                    var next = new int[generator.Length + 1];
+                    for (var j = 0; j < generator.Length; j++)
+                    {
+                        next[j] ^= generator[j];
+                        next[j + 1] ^= field.Multiply(generator[j], field.Exp(i));
+                    }
+
+                    generator = next;
+                }
+
+                var data = new int[random.Next(0, 150)];
+                for (var i = 0; i < data.Length; i++)
+                {
+                    data[i] = i % 7 is 0 ? 0 : random.Next(field.Size);
+                }
+
+                var expected = new int[degree];
+                foreach (var value in data)
+                {
+                    var factor = value ^ expected[0];
+                    Array.Copy(expected, 1, expected, 0, degree - 1);
+                    expected[^1] = 0;
+                    for (var j = 0; j < degree; j++)
+                    {
+                        expected[j] ^= field.Multiply(generator[j + 1], factor);
+                    }
+                }
+
+                var actual = new int[degree];
+                field.ComputeErrorCorrection(data, actual);
+                Assert.Equal(expected, actual);
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void QRSegmentOptimizer_ComputeSegments_MatchesReference()
+    {
+        string[] alphabet = ["0", "1", "7", "A", "Z", " ", "$", ":", "a", "z", "é", "€", "漢", "字", "ア", "\U0001F600", "\uD83D"];
+        var symbols = new List<(QRCodeType Type, int Version)> { (QRCodeType.Standard, 1), (QRCodeType.Standard, 10), (QRCodeType.Standard, 27) };
+        for (var version = 1; version <= 4; version++)
+        {
+            symbols.Add((QRCodeType.MicroQR, version));
+        }
+
+        for (var version = 1; version <= 32; version += 7)
+        {
+            symbols.Add((QRCodeType.RMQR, version));
+        }
+
+        var random = new Random(7);
+        for (var iteration = 0; iteration < 3000; iteration++)
+        {
+            // Runs of characters of the same kind, so that switching modes pays off
+            var text = new StringBuilder();
+            var runCount = random.Next(1, 8);
+            for (var run = 0; run < runCount; run++)
+            {
+                var first = random.Next(alphabet.Length);
+                var kinds = random.Next(1, 3);
+                var runLength = random.Next(1, 25);
+                for (var i = 0; i < runLength; i++)
+                {
+                    text.Append(alphabet[Math.Min(alphabet.Length - 1, first + random.Next(kinds))]);
+                }
+            }
+
+            var data = text.ToString();
+            var (type, version) = symbols[iteration % symbols.Count];
+            var allowKanji = iteration % 3 is not 0;
+            var expected = ReferenceSegmentOptimizer.ComputeSegments(data, type, version, allowKanji);
+            var actual = QRSegmentOptimizer.ComputeSegments(data, type, version, allowKanji);
+            Assert.Equal(expected, actual);
+
+            // No segmentation takes fewer bits than the minimum, even without the limits of the count indicators
+            if (actual is not null)
+            {
+                var bitCount = actual.Sum(segment => QRSymbolFormat.GetModeIndicatorBits(type, version) + QRSymbolFormat.GetCharacterCountBits(type, version, segment.Mode) + segment.GetDataBitCount(data));
+                Assert.True(QRSegmentOptimizer.GetMinimumBitCount(data) <= bitCount);
+            }
         }
     }
 
@@ -2299,5 +2456,135 @@ public class QRCodeTests
         }
 
         return QRCode.Create(payload, ecLevel);
+    }
+
+    // The segmentation of QRSegmentOptimizer before it kept the 2 cheapest segments to end
+    private static class ReferenceSegmentOptimizer
+    {
+        private const int ModeCount = 4;
+        private const int Unreachable = int.MaxValue / 2;
+
+        private static ReadOnlySpan<EncodingMode> Modes => [EncodingMode.Numeric, EncodingMode.Alphanumeric, EncodingMode.Byte, EncodingMode.Kanji];
+
+        public static QRSegment[]? ComputeSegments(string data, QRCodeType type, int version, bool allowKanji)
+        {
+            // The cost of starting a segment of each mode, or Unreachable when the symbol does not support the mode
+            Span<int> headerCosts = stackalloc int[ModeCount];
+            for (var mode = 0; mode < ModeCount; mode++)
+            {
+                var countBits = QRSymbolFormat.GetCharacterCountBits(type, version, Modes[mode]);
+                headerCosts[mode] = countBits < 0 || (mode is 3 && !allowKanji) ? Unreachable : (QRSymbolFormat.GetModeIndicatorBits(type, version) + countBits) * 6;
+            }
+
+            // charModes[unit * ModeCount + state] is the mode of the code point when the state after it is 'state', or -1
+            var unitStarts = new List<int>(data.Length);
+            var charModes = new List<sbyte>(data.Length * ModeCount);
+            Span<int> previousCosts = stackalloc int[ModeCount];
+            Span<int> costs = stackalloc int[ModeCount];
+            Span<int> stayCosts = stackalloc int[ModeCount];
+            Span<sbyte> modes = stackalloc sbyte[ModeCount];
+            headerCosts.CopyTo(previousCosts);
+
+            var index = 0;
+            while (index < data.Length)
+            {
+                var c = data[index];
+                var length = char.IsHighSurrogate(c) && index + 1 < data.Length && char.IsLowSurrogate(data[index + 1]) ? 2 : 1;
+
+                costs.Fill(Unreachable);
+                modes.Fill(-1);
+                if (previousCosts[0] < Unreachable && c is >= '0' and <= '9')
+                {
+                    costs[0] = previousCosts[0] + 20;
+                    modes[0] = 0;
+                }
+
+                if (previousCosts[1] < Unreachable && DataAnalyzer.IsAlphanumeric(c))
+                {
+                    costs[1] = previousCosts[1] + 33;
+                    modes[1] = 1;
+                }
+
+                if (previousCosts[2] < Unreachable)
+                {
+                    costs[2] = previousCosts[2] + (QRSegmentOptimizer.GetUtf8ByteCount(c, length) * 48);
+                    modes[2] = 2;
+                }
+
+                if (previousCosts[3] < Unreachable && length is 1 && DataAnalyzer.IsKanji(c))
+                {
+                    costs[3] = previousCosts[3] + 78;
+                    modes[3] = 3;
+                }
+
+                // No mode of the symbol encodes the character
+                if (modes.IndexOfAnyExcept((sbyte)-1) < 0)
+                    return null;
+
+                // Start a new segment after this code point to switch to another mode
+                costs.CopyTo(stayCosts);
+                for (var to = 0; to < ModeCount; to++)
+                {
+                    if (headerCosts[to] >= Unreachable)
+                        continue;
+
+                    for (var from = 0; from < ModeCount; from++)
+                    {
+                        if (from == to || modes[from] < 0 || stayCosts[from] >= Unreachable)
+                            continue;
+
+                        var cost = ((stayCosts[from] + 5) / 6 * 6) + headerCosts[to];
+                        if (cost < costs[to])
+                        {
+                            costs[to] = cost;
+                            modes[to] = (sbyte)from;
+                        }
+                    }
+                }
+
+                unitStarts.Add(index);
+                foreach (var mode in modes)
+                {
+                    charModes.Add(mode);
+                }
+
+                costs.CopyTo(previousCosts);
+                index += length;
+            }
+
+            var state = 0;
+            for (var mode = 1; mode < ModeCount; mode++)
+            {
+                if (previousCosts[mode] < previousCosts[state])
+                {
+                    state = mode;
+                }
+            }
+
+            // Walk back from the last code point, and merge the code points of the same mode
+            var segments = new List<QRSegment>();
+            var end = data.Length;
+            var segmentMode = -1;
+            for (var unit = unitStarts.Count - 1; unit >= 0; unit--)
+            {
+                var mode = charModes[(unit * ModeCount) + state];
+                if (mode != segmentMode)
+                {
+                    if (segmentMode >= 0)
+                    {
+                        segments.Add(new QRSegment(Modes[segmentMode], unitStarts[unit + 1], end - unitStarts[unit + 1]));
+                        end = unitStarts[unit + 1];
+                    }
+
+                    segmentMode = mode;
+                }
+
+                state = mode;
+            }
+
+            segments.Add(new QRSegment(Modes[segmentMode], 0, end));
+            segments.Reverse();
+            return [.. segments];
+        }
     }
 }

@@ -1731,7 +1731,8 @@ public class YamlSerializerContextGeneratorDiagnosticTests
                 .WithSpecificDiagnosticOptions(NullableWarningsAsErrors));
     }
 
-    private static MetadataReference[] GetMetadataReferences(params MetadataReference[] additionalReferences)
+    // Roslyn reuses the metadata and the assembly symbols only when the compilations share the same reference instances
+    private static readonly Lazy<MetadataReference[]> DefaultMetadataReferences = new(() =>
     {
         var platformAssemblies = ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty)
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
@@ -1745,9 +1746,11 @@ public class YamlSerializerContextGeneratorDiagnosticTests
             ])
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(path => MetadataReference.CreateFromFile(path))
-            .Concat(additionalReferences)
             .ToArray();
-    }
+    });
+
+    private static MetadataReference[] GetMetadataReferences(params MetadataReference[] additionalReferences)
+        => [.. DefaultMetadataReferences.Value, .. additionalReferences];
 
     private static string GenerateSourceFor([StringSyntax("c#-test")] string source, string hintName)
     {

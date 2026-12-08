@@ -1,7 +1,17 @@
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Barcodes.Internal.MicroQR;
 
 internal sealed class MicroQRMatrixBuilder
 {
+    private const int MaskCount = 4;
+
+    // The size of the largest symbol (M4)
+    private const int MaxSize = 17;
+
+    private static readonly bool[] MaskPatterns = CreateMaskPatterns();
+
     private readonly int _version;
     private readonly int _size;
     private readonly bool[,] _modules;
@@ -187,21 +197,47 @@ internal sealed class MicroQRMatrixBuilder
     /// </summary>
     public void ApplyMask(int maskPattern)
     {
+        if ((uint)maskPattern >= MaskCount)
+            throw new ArgumentOutOfRangeException(nameof(maskPattern), $"Micro QR mask pattern must be 0-3, got {maskPattern}.");
+
+        var pattern = MaskPatterns.AsSpan(maskPattern * MaxSize * MaxSize, MaxSize * MaxSize);
         for (var row = 0; row < _size; row++)
         {
-            for (var col = 0; col < _size; col++)
+            // The modules of a row are contiguous bytes of 0 or 1: 8 of them are flipped at a time, and p & ~r is 1 only
+            // when the pattern flips a module that is not reserved
+            var modules = unsafe(MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref _modules[row, 0], _size)));
+            var reserved = unsafe(MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref _isReserved[row, 0], _size)));
+            var rowPattern = unsafe(MemoryMarshal.AsBytes(pattern.Slice(row * MaxSize, _size)));
+            var col = 0;
+            for (; col + sizeof(ulong) <= modules.Length; col += sizeof(ulong))
             {
-                if (_isReserved[row, col])
-                {
-                    continue;
-                }
+                var flipped = BinaryPrimitives.ReadUInt64LittleEndian(rowPattern[col..]) & ~BinaryPrimitives.ReadUInt64LittleEndian(reserved[col..]);
+                BinaryPrimitives.WriteUInt64LittleEndian(modules[col..], BinaryPrimitives.ReadUInt64LittleEndian(modules[col..]) ^ flipped);
+            }
 
-                if (ShouldApplyMask(maskPattern, row, col))
+            for (; col < modules.Length; col++)
+            {
+                modules[col] ^= (byte)(rowPattern[col] & ~reserved[col]);
+            }
+        }
+    }
+
+    // The modules that each mask flips, for the largest symbol: MaskPatterns[(((mask * MaxSize) + row) * MaxSize) + col]
+    private static bool[] CreateMaskPatterns()
+    {
+        var result = new bool[MaskCount * MaxSize * MaxSize];
+        for (var mask = 0; mask < MaskCount; mask++)
+        {
+            for (var row = 0; row < MaxSize; row++)
+            {
+                for (var col = 0; col < MaxSize; col++)
                 {
-                    _modules[row, col] = !_modules[row, col];
+                    result[(((mask * MaxSize) + row) * MaxSize) + col] = ShouldApplyMask(mask, row, col);
                 }
             }
         }
+
+        return result;
     }
 
     private static bool ShouldApplyMask(int maskPattern, int row, int col)
@@ -266,6 +302,41 @@ internal sealed class MicroQRMatrixBuilder
         for (var r = 1; r < size; r++)
         {
             if (modules[r, size - 1])
+            {
+                darkInLastCol++;
+            }
+        }
+
+        var min = Math.Min(darkInLastRow, darkInLastCol);
+        var max = Math.Max(darkInLastRow, darkInLastCol);
+        return (min * 16) + max;
+    }
+
+    /// <summary>
+    /// Scores the symbol as <see cref="EvaluateMaskScore(bool[,], int)"/> would score it with the mask applied and its
+    /// format information placed, without changing the modules.
+    /// </summary>
+    /// <remarks>
+    /// The score only reads the last row and the last column, which the format information (row 8 and column 8 of a
+    /// symbol of 11 modules at least) does not cross: only their modules are masked.
+    /// </remarks>
+    public int EvaluateMaskScore(int maskPattern)
+    {
+        if ((uint)maskPattern >= MaskCount)
+            throw new ArgumentOutOfRangeException(nameof(maskPattern), $"Micro QR mask pattern must be 0-3, got {maskPattern}.");
+
+        var pattern = MaskPatterns.AsSpan(maskPattern * MaxSize * MaxSize, MaxSize * MaxSize);
+        var last = _size - 1;
+        var darkInLastRow = 0;
+        var darkInLastCol = 0;
+        for (var i = 1; i < _size; i++)
+        {
+            if (_modules[last, i] ^ (pattern[(last * MaxSize) + i] && !_isReserved[last, i]))
+            {
+                darkInLastRow++;
+            }
+
+            if (_modules[i, last] ^ (pattern[(i * MaxSize) + last] && !_isReserved[i, last]))
             {
                 darkInLastCol++;
             }

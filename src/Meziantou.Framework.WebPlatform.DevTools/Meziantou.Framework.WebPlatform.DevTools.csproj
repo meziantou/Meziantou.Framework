@@ -18,5 +18,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.DevTools.Tests" />
     <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.DevTools.Fuzz" />
+    <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.DevTools.Benchmarks" />
   </ItemGroup>
 </Project>

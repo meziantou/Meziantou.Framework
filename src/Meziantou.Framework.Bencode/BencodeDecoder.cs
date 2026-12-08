@@ -86,8 +86,8 @@ internal static class BencodeDecoder
         if (lengthText.Length > 1 && lengthText[0] == (byte)'0')
             throw new FormatException("Bencode string length cannot have leading zeroes.");
 
-        var lengthString = Encoding.ASCII.GetString(lengthText);
-        if (!int.TryParse(lengthString, CultureInfo.InvariantCulture, out var stringLength) || stringLength < 0)
+        // The text holds only digits, so NumberStyles.None accepts what the default style does. A length that overflows an int fails.
+        if (!int.TryParse(lengthText, NumberStyles.None, CultureInfo.InvariantCulture, out var stringLength))
             throw new FormatException("Invalid bencode string length.");
 
         index++; // :
@@ -143,7 +143,16 @@ internal static class BencodeDecoder
             var value = ParseValue(data, source, ref index, depth + 1);
             try
             {
-                result.Add(key, value);
+                // Without a source, the key is a copy of the data that only this dictionary references.
+                // With one, the key is a slice of the source, which Add copies so the dictionary does not depend on the source.
+                if (source is null)
+                {
+                    result.AddOwned(key, value);
+                }
+                else
+                {
+                    result.Add(key, value);
+                }
             }
             catch (ArgumentException ex)
             {

@@ -388,6 +388,85 @@ public sealed class DrawingReferenceTests
     }
 
     [Theory]
+    [InlineData(FillRule.NonZero, 0)]
+    [InlineData(FillRule.NonZero, 1)]
+    [InlineData(FillRule.NonZero, 2)]
+    [InlineData(FillRule.EvenOdd, 0)]
+    [InlineData(FillRule.EvenOdd, 1)]
+    [InlineData(FillRule.EvenOdd, 2)]
+    public void WholePixelGridsAreSweptLikeOtherShapes(FillRule fillRule, int index)
+    {
+        // Rectangles of whole pixels, in both directions, overlapping, touching and partly outside the frame: the rows of
+        // their edges come from the centers of the pixels (CoverageRasterizer.SweepsWholePixelGrids)
+        const int Width = 48;
+        const int Height = 40;
+        var random = new Random(Seed + 9000 + index);
+        var rectangles = new List<(int Left, int Top, int Right, int Bottom, bool Clockwise)>();
+        for (var i = 0; i < 60; i++)
+        {
+            var left = random.Next(-6, Width + 2);
+            var top = random.Next(-6, Height + 2);
+            rectangles.Add((left, top, left + random.Next(1, 12), top + random.Next(1, 12), random.Next(4) != 0));
+        }
+
+        // The modules of a symbol: runs of a row that touch the runs of the rows above and below
+        for (var row = 0; row < 25; row++)
+        {
+            for (var column = 0; column < 25; column++)
+            {
+                if (random.Next(2) == 0)
+                {
+                    rectangles.Add((column + 10, row + 8, column + 11, row + 9, Clockwise: true));
+                }
+            }
+        }
+
+        var swept = Rasterize(sweepsWholePixelGrids: true, out var sweptHasPieces);
+        var grid = Rasterize(sweepsWholePixelGrids: false, out var gridHasPieces);
+        Assert.True(sweptHasPieces);
+        Assert.False(gridHasPieces);
+        Assert.NotEmpty(swept);
+        Assert.Equal(swept, grid);
+
+        List<string> Rasterize(bool sweepsWholePixelGrids, out bool canRecordPieces)
+        {
+            var scope = AllocationScope.Create(configuration: null);
+            using var edges = new EdgeBuilder(scope, Width, Height);
+            foreach (var (left, top, right, bottom, clockwise) in rectangles)
+            {
+                if (clockwise)
+                {
+                    edges.Add(left, top, right, top);
+                    edges.Add(right, top, right, bottom);
+                    edges.Add(right, bottom, left, bottom);
+                    edges.Add(left, bottom, left, top);
+                }
+                else
+                {
+                    edges.Add(left, top, left, bottom);
+                    edges.Add(left, bottom, right, bottom);
+                    edges.Add(right, bottom, right, top);
+                    edges.Add(right, top, left, top);
+                }
+            }
+
+            using var rasterizer = new CoverageRasterizer(scope, Width, Height) { SweepsWholePixelGrids = sweepsWholePixelGrids };
+            var runs = new List<string>();
+            canRecordPieces = false;
+            if (rasterizer.Begin(edges, fillRule, CancellationToken.None))
+            {
+                canRecordPieces = rasterizer.CanRecordPieces;
+                while (rasterizer.MoveNext())
+                {
+                    runs.Add(FormattableString.Invariant($"{rasterizer.Y}:{rasterizer.X}:{string.Join(',', rasterizer.Coverage.ToArray())}"));
+                }
+            }
+
+            return runs;
+        }
+    }
+
+    [Theory]
     [InlineData(FillRule.NonZero)]
     [InlineData(FillRule.EvenOdd)]
     public void ManyEdgesAtTheSamePlaceDoNotChangeTheSweepOfTheOthers(FillRule fillRule)

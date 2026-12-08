@@ -67,21 +67,31 @@ internal static class Barcode2DLocator
     {
         // Two adjacent sides are solid: the finder pattern
         var center = Geometry.GetCenter(corners);
-        Span<double> darkness = stackalloc double[4];
-        darkness.Clear();
+        // Each side is solid (darker than 0.8) or not (lighter than 0.75): a side between them is neither, and the symbol is
+        // not a Data Matrix
+        Span<bool> solid = stackalloc bool[4];
         for (var side = 0; side < 4; side++)
         {
-            // The edges of a turned symbol are jagged: the darkest of a few depths into the side
+            // The edges of a turned symbol are jagged: the darkest of a few depths into the side, which is solid as soon as
+            // one of them is
+            var darkness = 0.0;
             foreach (var inset in (ReadOnlySpan<double>)[1, 1.5, 2.5])
             {
-                darkness[side] = Math.Max(darkness[side], GetDarkness(image, corners[side], corners[(side + 1) % 4], center, inset));
+                darkness = Math.Max(darkness, GetDarkness(image, corners[side], corners[(side + 1) % 4], center, inset));
+                if (darkness > 0.8)
+                    break;
             }
+
+            if (darkness is <= 0.8 and >= 0.75)
+                return null;
+
+            solid[side] = darkness > 0.8;
         }
 
         var solidCorner = -1;
         for (var side = 0; side < 4; side++)
         {
-            if (darkness[side] > 0.8 && darkness[(side + 1) % 4] > 0.8 && darkness[(side + 2) % 4] < 0.75 && darkness[(side + 3) % 4] < 0.75)
+            if (solid[side] && solid[(side + 1) % 4] && !solid[(side + 2) % 4] && !solid[(side + 3) % 4])
             {
                 solidCorner = side;
             }

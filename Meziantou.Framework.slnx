@@ -43,6 +43,7 @@
     <Project Path="benchmarks/Meziantou.Framework.VectorGraphics.Benchmarks/Meziantou.Framework.VectorGraphics.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.WasmEngine.Benchmarks/Meziantou.Framework.WasmEngine.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.WebPlatform.Benchmarks/Meziantou.Framework.WebPlatform.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.WebPlatform.DevTools.Benchmarks/Meziantou.Framework.WebPlatform.DevTools.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Yaml.Benchmarks/Meziantou.Framework.Yaml.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/samples/">

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.WebPlatform.DevTools.Network;
@@ -45,6 +46,20 @@ public static class DevToolsFuzzTargets
         """{"items":[1]}""",
     ];
 
+    /// <summary>The messages of the server, and the strings they contain.</summary>
+    private static readonly string[] OutgoingMessageSeeds =
+    [
+        """{"id":1,"result":{"data":"iVBORw0KGgoAAAANSUhEUgAA+/+/=="},"sessionId":"8A3F0C1D2E4B5A6978C0D1E2F3A4B5C6"}""",
+        """{"method":"Runtime.consoleAPICalled","params":{"type":"log","args":[{"type":"string","value":"<a href=\"x\">&amp;</a>"}],"executionContextId":1,"timestamp":1733650000000.5}}""",
+        """{"id":2,"error":{"code":-32601,"message":"'Foo.bar' wasn't found"}}""",
+        """{"raw":"é 中文 😀","escaped":"\u00e9 \u003c \ud83d\ude00 \u0000 \t \u2028","n":[1.50e3,-0.0,1e400,null,true]}""",
+        "plain text",
+        "<script>alert('x' & \"y\")</script>",
+        "\u00e9 \u4e2d\u6587 \u00a0 \u2028 \u2029 \ufeff \U0001F600",
+        "\0 \u0001 \b \t \n \f \r \u001f \u007f \\ /",
+        "",
+    ];
+
     private static readonly (string Pattern, string Url)[] GlobSeeds =
     [
         ("*", "https://example.com/"),
@@ -87,8 +102,50 @@ public static class DevToolsFuzzTargets
         new("devtools-url-glob", Glob) { Seeds = () => GlobSeeds.Select((seed, index) => FuzzSeed.FromText("glob-" + index, seed.Pattern + "\0" + seed.Url)), Dictionary = Tokens },
         new("devtools-http-request", Http) { Seeds = () => HttpSeeds.Select((seed, index) => new FuzzSeed("http-" + index, Encoding.Latin1.GetBytes(seed))), Dictionary = Tokens },
         new("devtools-drag-data", DragDataParameter) { Seeds = () => DragDataSeeds.Select((seed, index) => FuzzSeed.FromText("drag-data-" + index, seed)), Dictionary = Tokens },
+        new("devtools-outgoing-message", OutgoingMessage) { Seeds = () => OutgoingMessageSeeds.Select((seed, index) => FuzzSeed.FromText("outgoing-message-" + index, seed)), Dictionary = Tokens },
     ];
 
+
+    /// <summary>
+    /// Writes a message of the server: the bytes sent to the client are the ones of <c>Encoding.UTF8.GetBytes(message.ToJsonString())</c>.
+    /// The input is the text of a string of the message (any UTF-16, unpaired surrogates included, as the strings of the pages),
+    /// and, when it is JSON, the message itself (as the values that the server copies from the commands of the clients).
+    /// </summary>
+    private static void OutgoingMessage(ReadOnlySpan<byte> data)
+    {
+        var text = FuzzText.Decode(data);
+        AssertSerializedAsToJsonString(new JsonObject
+        {
+            ["id"] = 1,
+            ["result"] = new JsonObject { ["value"] = text, [text] = new JsonArray(text, 1.5, null) },
+            ["sessionId"] = text,
+        });
+
+        // The server rejects a message of a client that is not valid UTF-8 before reading it, so its values are valid UTF-8
+        if (!System.Text.Unicode.Utf8.IsValid(data))
+            return;
+
+        JsonNode? node;
+        try
+        {
+            node = JsonNode.Parse(data);
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+
+        if (node is not null)
+        {
+            AssertSerializedAsToJsonString(node);
+        }
+
+        static void AssertSerializedAsToJsonString(JsonNode message)
+        {
+            using var buffer = CdpConnection.Serialize(message);
+            FuzzAssert.True(buffer.WrittenMemory.Span.SequenceEqual(Encoding.UTF8.GetBytes(message.ToJsonString())), "the bytes of the message differ from the ones of ToJsonString");
+        }
+    }
     /// <summary>The input is a message of a client: it is a command exactly when a JSON reader sees an object with an integer id and a string method.</summary>
     /// <summary>
     /// Reads the drag data of <c>Input.dispatchDragEvent</c> (the files are not read from the disk): it is accepted or rejected

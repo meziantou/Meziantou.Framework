@@ -1,7 +1,6 @@
 using System.Buffers;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
@@ -17,7 +16,9 @@ namespace Meziantou.Framework.WebPlatform.DevTools.Protocol;
 internal sealed class CdpConnection : IDisposable
 {
     private readonly Dictionary<string, CdpSession> _sessions = new(StringComparer.Ordinal);
-    private readonly Channel<string> _outgoing = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
+    // The UTF-8 messages to send: the channel owns a buffer once it is written to it, and the writer of the messages disposes it
+    // once it is sent, or when the connection is closed before.
+    private readonly Channel<PooledBufferWriter> _outgoing = Channel.CreateUnbounded<PooledBufferWriter>(new UnboundedChannelOptions { SingleReader = true });
     private readonly CancellationTokenSource _closed = new();
     private readonly List<Task> _pendingCommands = [];
     private int _isClosed;
@@ -131,13 +132,21 @@ internal sealed class CdpConnection : IDisposable
         {
             await foreach (var message in _outgoing.Reader.ReadAllAsync().ConfigureAwait(false))
             {
-                var bytes = Encoding.UTF8.GetBytes(message);
-                await webSocket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None).ConfigureAwait(false);
+                using (message)
+                {
+                    await webSocket.SendAsync(message.WrittenMemory, WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None).ConfigureAwait(false);
+                }
             }
         }
         catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or ObjectDisposedException)
         {
             Close();
+        }
+
+        // The connection is closed, so no message is written anymore: the ones not sent return their buffer to the pool
+        while (_outgoing.Reader.TryRead(out var message))
+        {
+            message.Dispose();
         }
     }
 
@@ -243,9 +252,43 @@ internal sealed class CdpConnection : IDisposable
 
     private void Send(JsonObject message)
     {
-        if (!IsClosed)
+        if (IsClosed)
+            return;
+
+        PooledBufferWriter? buffer = null;
+        try
         {
-            _outgoing.Writer.TryWrite(message.ToJsonString());
+            buffer = Serialize(message);
+            if (_outgoing.Writer.TryWrite(buffer))
+            {
+                buffer = null; // The channel owns it
+            }
+        }
+        finally
+        {
+            buffer?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Writes a message in UTF-8: the bytes of <c>Encoding.UTF8.GetBytes(message.ToJsonString())</c>, which writes with the same
+    /// default options, without the UTF-16 string and its two transcodings (a message can be several MB, e.g. the base64 data of
+    /// a screenshot). The caller disposes the buffer.
+    /// </summary>
+    internal static PooledBufferWriter Serialize(JsonNode message)
+    {
+        var buffer = new PooledBufferWriter();
+        try
+        {
+            using var writer = new Utf8JsonWriter(buffer);
+            message.WriteTo(writer);
+            writer.Flush();
+            return buffer;
+        }
+        catch
+        {
+            buffer.Dispose();
+            throw;
         }
     }
 

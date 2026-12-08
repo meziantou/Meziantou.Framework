@@ -86,6 +86,11 @@ internal static class Barcode2DLocator
                 return null;
 
             solid[side] = darkness > 0.8;
+
+            // The finder pattern is two adjacent solid sides and two other sides: stop when the sides measured so far
+            // already exclude it
+            if (!CanBeFinderPattern(solid, side + 1))
+                return null;
         }
 
         var solidCorner = -1;
@@ -144,7 +149,27 @@ internal static class Barcode2DLocator
             .Select(candidate => candidate.Size);
     }
 
-    // The share of dark pixels along a side, just inside the rectangle
+    // Whether two adjacent sides can be solid and the two others not, given the first sides
+    private static bool CanBeFinderPattern(ReadOnlySpan<bool> solid, int knownSides)
+    {
+        for (var first = 0; first < 4; first++)
+        {
+            var matches = true;
+            for (var side = 0; side < knownSides; side++)
+            {
+                matches &= solid[side] == (side == first || side == (first + 1) % 4);
+            }
+
+            if (matches)
+                return true;
+        }
+
+        return false;
+    }
+
+    // The share of dark pixels along a side, just inside the rectangle. The callers only compare it with 0.75 and 0.8: the
+    // count stops once the share is above 0.8, or below 0.75 whatever the remaining samples are, and returns a share on
+    // the same side of these limits
     private static double GetDarkness(BinaryImage image, PointD from, PointD to, PointD center, double inset)
     {
         var length = from.DistanceTo(to);
@@ -156,6 +181,12 @@ internal static class Barcode2DLocator
             if (image.IsDark(point.X, point.Y))
             {
                 dark++;
+                if (dark / (double)samples > 0.8)
+                    break;
+            }
+            else if ((dark + samples - 1 - i) / (double)samples < 0.75)
+            {
+                return (dark + samples - 1 - i) / (double)samples;
             }
         }
 

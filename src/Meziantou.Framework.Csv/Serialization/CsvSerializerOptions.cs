@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Meziantou.Framework.Csv.Internals;
 using Meziantou.Framework.Csv.Serialization.Converters;
 using Meziantou.Framework.Csv.Serialization.Metadata;
 
@@ -46,6 +47,8 @@ public sealed class CsvSerializerOptions
         UnmappedColumnHandling = options.UnmappedColumnHandling;
         BufferSize = options.BufferSize;
         MaxRowLength = options.MaxRowLength;
+        PoolStrings = options.PoolStrings;
+        MaxPooledStringLength = options.MaxPooledStringLength;
         MaxDegreeOfParallelism = options.MaxDegreeOfParallelism;
     }
 
@@ -163,6 +166,17 @@ public sealed class CsvSerializerOptions
     /// <summary>Gets the maximum length of a row read from a <see cref="TextReader"/> or a <see cref="Stream"/>. Default is 16777216.</summary>
     public int MaxRowLength { get; init; } = CsvReaderOptions.DefaultMaxRowLength;
 
+    /// <summary>Gets a value indicating whether the <see cref="string"/> members with the default converter reuse the strings of the values that repeat. Default is <see langword="false"/>.</summary>
+    /// <remarks>
+    /// See <see cref="CsvReaderOptions.PoolStrings"/>. This reduces the allocations when the data repeats the same values, such as categories, flags or paths.
+    /// When <see cref="MaxDegreeOfParallelism"/> is larger than 1, the threads that convert the records do not share their strings.
+    /// </remarks>
+    public bool PoolStrings { get; init; }
+
+    /// <summary>Gets the maximum length, in characters, of the strings that <see cref="PoolStrings"/> reuses. Default is 32. The value must be from 1 to 1024.</summary>
+    /// <remarks>See <see cref="CsvReaderOptions.MaxPooledStringLength"/>.</remarks>
+    public int MaxPooledStringLength { get; init; } = CsvStringPool.DefaultMaxLength;
+
     /// <summary>Gets the maximum number of threads that convert the records to objects when reading data. Default is 1.</summary>
     /// <value>1 to convert the records on the calling thread, a larger value to convert them on the thread pool, or -1 to use <see cref="Environment.ProcessorCount"/>.</value>
     /// <remarks>
@@ -208,6 +222,8 @@ public sealed class CsvSerializerOptions
         ColumnNameComparer = PropertyNameCaseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal,
         BufferSize = BufferSize,
         MaxRowLength = MaxRowLength,
+        PoolStrings = PoolStrings,
+        MaxPooledStringLength = MaxPooledStringLength,
     };
 
     internal CsvWriterOptions WriterOptions => _writerOptions ??= new CsvWriterOptions

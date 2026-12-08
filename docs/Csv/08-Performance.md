@@ -14,9 +14,11 @@ data again. On a processor with AVX-512 VBMI2, the positions of the separators o
 terminator are stored with a few instructions, whatever their number, and the records without quotes go through a shorter
 loop: each record is read from its start in new blocks of 64, so no state is kept from one record to the next.
 The quotes of a block are resolved at once too: the characters after an odd number of quotes are in a quoted
-value, so its separators are skipped without reading them one by one. A comment line, and a record whose quotes do more
-than open a value, close it or escape a quote, that has a line break in a quoted value, or whose values are trimmed, go
-through a slower path that reads each quote and line break on its own; the next records go back to the faster one.
+value, so its separators are skipped without reading them one by one. When the values are trimmed, the spaces of the block
+are compared too, and the runs of spaces before an opening quote and after a closing quote are found at once.
+A comment line, and a record whose quotes do more than open a value, close it or escape a quote, or that has a line break
+in a quoted value, go through a slower path that reads each quote and line break on its own; the next records go back to
+the faster one.
 Reading a record then only takes the next entry of the batch, and reading a value only slices the buffer.
 The scan also notes the first column of each record with a doubled quote, or with another quote that does not only open
 or close its value: the quoted values of the columns before it are slices of the buffer too, between their quotes.
@@ -44,8 +46,12 @@ With [Strict](cref:Meziantou.Framework.Csv.CsvReaderOptions.Strict), an invalid 
   `string` members with the default converter, widen their values into strings without checking them again.
 - **Pass memory when you already have it.** [CsvReader.Create](cref:Meziantou.Framework.Csv.CsvReader.Create) with a `ReadOnlyMemory<char>`, [CreateFromString](cref:Meziantou.Framework.Csv.CsvReader.CreateFromString) and
   [Utf8CsvReader.Create](cref:Meziantou.Framework.Csv.Utf8CsvReader.Create) with a `ReadOnlyMemory<byte>` read the data in place, without a copy.
-- **Pool repeated strings.** When the data repeats short values, such as categories or country codes,
+- **Pool repeated strings.** When the data repeats values, such as categories, country codes or paths,
   [PoolStrings](cref:Meziantou.Framework.Csv.CsvReaderOptions.PoolStrings) reuses the strings instead of allocating them again.
+  A value is first compared with the last string of its column, which is often the same, then searched in a hash table.
+  Raise [MaxPooledStringLength](cref:Meziantou.Framework.Csv.CsvReaderOptions.MaxPooledStringLength) when the repeated values are longer than 32 characters.
+  The pool stops growing after a few thousand strings, and a value whose search collides too often gets a new string:
+  data made to collide only disables the pool.
 - **Keep the default buffer size.** A larger [BufferSize](cref:Meziantou.Framework.Csv.CsvReaderOptions.BufferSize) rarely helps: the buffer grows when a record needs it.
 - **Use a separator and a quote from U+0001 to U+00FE for UTF-16 data.** The SIMD path narrows each character to a byte;
   other characters use a slower path.
@@ -84,6 +90,9 @@ With [Strict](cref:Meziantou.Framework.Csv.CsvReaderOptions.Strict), an invalid 
   separator, the quote or the new line is one of their characters.
 - **Serialize to a string only when you need one.** The text is kept in chunks and copied once, into the string;
   writing to a stream, a `TextWriter` or an `IBufferWriter<T>` does not keep the whole text in memory.
+- **Pool repeated strings.** When the text values repeat, [PoolStrings](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.PoolStrings) reuses the strings of the
+  `string` members instead of allocating them again: the garbage collector then has much less to do, more so when the records are converted on several threads.
+  See [Reuse the strings of repeated values](05-Serialization.md#reuse-the-strings-of-repeated-values).
 - **Convert large files on several threads.** With [MaxDegreeOfParallelism](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.MaxDegreeOfParallelism), the records are converted on the
   thread pool while the calling thread splits the data into records. See [Convert the records in parallel](05-Serialization.md#convert-the-records-in-parallel).
 - **Stream large files** with [DeserializeEnumerable](cref:Meziantou.Framework.Csv.Serialization.CsvSerializer.DeserializeEnumerable) or [DeserializeAsyncEnumerable](cref:Meziantou.Framework.Csv.Serialization.CsvSerializer.DeserializeAsyncEnumerable) instead of loading every record.

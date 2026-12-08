@@ -912,6 +912,97 @@ public class CsvReaderTests
     }
 
     [Fact]
+    public void PoolStrings_LongValues()
+    {
+        #region CsvReader_PoolStrings
+        // The paths are longer than the default limit of 32 characters
+        var options = new CsvReaderOptions { PoolStrings = true, MaxPooledStringLength = 100 };
+        using var reader = CsvReader.CreateFromString("Path\n/usr/share/dotnet/sdk/11.0.100/Sdks\n/usr/share/dotnet/sdk/11.0.100/Sdks", options);
+        var paths = new List<string>();
+        while (reader.Read())
+        {
+            paths.Add(reader.Current["Path"].ToString());
+        }
+
+        Assert.Same(paths[0], paths[1]);
+        #endregion
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(100)]
+    [InlineData(1024)]
+    public void PoolStrings_MaxPooledStringLength(int maxLength)
+    {
+        // The values up to the maximum length are reused, from the last value of their column or from another column, and the longer ones are not
+        var pooled = new string('a', maxLength);
+        var other = new string('é', maxLength);
+        var notPooled = new string('b', maxLength + 1);
+        var text = $"{pooled},{notPooled},{other}\n{pooled},{notPooled},{pooled}\n";
+        var options = new CsvReaderOptions { HasHeaderRow = false, PoolStrings = true, MaxPooledStringLength = maxLength };
+
+        using (var reader = CsvReader.CreateFromString(text, options))
+        {
+            AssertPooled([.. ReadAll(reader)]);
+        }
+
+        using (var reader = Utf8CsvReader.Create(Encoding.UTF8.GetBytes(text), options))
+        {
+            var records = new List<string[]>();
+            while (reader.Read())
+            {
+                records.Add(reader.Current.ToStringArray());
+            }
+
+            AssertPooled(records);
+        }
+
+        void AssertPooled(List<string[]> records)
+        {
+            Assert.Equal([pooled, notPooled, other], records[0]);
+            Assert.Equal([pooled, notPooled, pooled], records[1]);
+            Assert.Same(records[0][0], records[1][0]);
+            Assert.Same(records[0][0], records[1][2]);
+            Assert.NotSame(records[0][1], records[1][1]);
+        }
+
+        static IEnumerable<string[]> ReadAll(CsvReader reader)
+        {
+            while (reader.Read())
+            {
+                yield return reader.Current.ToStringArray();
+            }
+        }
+    }
+
+    [Fact]
+    public void PoolStrings_ManyDistinctValues()
+    {
+        // The pool stops growing after a few thousand strings: the next values are new strings with the right text
+        var values = Enumerable.Range(0, 10_000).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
+        var text = string.Join('\n', values) + "\n" + string.Join('\n', values);
+        using var reader = CsvReader.CreateFromString(text, new CsvReaderOptions { HasHeaderRow = false, PoolStrings = true });
+        var index = 0;
+        while (reader.Read())
+        {
+            Assert.Equal(values[index % values.Length], reader.Current[0].ToString());
+            index++;
+        }
+
+        Assert.Equal(values.Length * 2, index);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1025)]
+    public void PoolStrings_InvalidMaxPooledStringLength(int maxLength)
+    {
+        var options = new CsvReaderOptions { PoolStrings = true, MaxPooledStringLength = maxLength };
+        Assert.Throws<ArgumentOutOfRangeException>(() => CsvReader.CreateFromString("a", options));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Utf8CsvReader.Create("a"u8.ToArray(), options));
+    }
+
+    [Fact]
     public void CurrentWithoutRead()
     {
         using var reader = CsvReader.CreateFromString("a");
@@ -1364,6 +1455,66 @@ public class CsvReaderTests
                 Assert.Equal(expected, actual, $"Input: {text.ReplaceLineEndings("\\n")}");
             }
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(ReaderKinds))]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void RandomTrimmedRecordsReadAsWithoutSimd(ReaderKind kind, int vectorSize)
+    {
+        // With CsvTrimOptions.Outer, the SIMD scan reads the spaces before an opening quote and after a closing quote: runs of spaces of any length,
+        // that cross the blocks, around values that are quoted or not, give the same values, line numbers and errors as without SIMD
+        string[] contents = ["", "a", "a b", "\"a\"", "\"a,b\"", "\"a\"\"b\"", "\"\"", "\" a \"", "\"a\nb\"", "\"a\"b", "a\"b", "\"a\" b", "\"a\" \"b\"", "\"a\" \"b,c\"", "a \"b,c\"", "é"];
+        string[] terminators = ["\n", "\r\n", "\r"];
+        CsvReaderOptions[] optionsList =
+        [
+            new() { HasHeaderRow = false, Trim = CsvTrimOptions.Outer },
+            new() { HasHeaderRow = false, Trim = CsvTrimOptions.All },
+            new() { HasHeaderRow = false, Trim = CsvTrimOptions.Outer, Strict = true },
+            new() { HasHeaderRow = false, Trim = CsvTrimOptions.Outer, BadDataHandler = _ => CsvBadDataAction.Skip },
+        ];
+
+        var random = new Random(42);
+        for (var iteration = 0; iteration < 40; iteration++)
+        {
+            // Most values are regular; the irregular ones (from index 8) are read by the general scan
+            var irregular = random.Next(4) == 0 ? contents.Length : 8;
+            var sb = new StringBuilder();
+            var recordCount = random.Next(1, 100);
+            for (var record = 0; record < recordCount; record++)
+            {
+                var columnCount = random.Next(1, 10);
+                for (var column = 0; column < columnCount; column++)
+                {
+                    if (column > 0)
+                    {
+                        sb.Append(',');
+                    }
+
+                    sb.Append(' ', GetSpaceCount());
+                    sb.Append(contents[random.Next(irregular)]);
+                    sb.Append(' ', GetSpaceCount());
+                }
+
+                sb.Append(terminators[random.Next(terminators.Length)]);
+            }
+
+            var text = sb.ToString();
+            foreach (var options in optionsList)
+            {
+                var expected = ReadSnapshot(text, kind, options with { VectorSize = 0 });
+                var actual = ReadSnapshot(text, kind, options with { VectorSize = vectorSize });
+                Assert.Equal(expected, actual, $"Input: {text.ReplaceLineEndings("\\n")}");
+            }
+        }
+
+        int GetSpaceCount() => random.Next(4) switch
+        {
+            0 => 0,
+            1 => 1,
+            2 => random.Next(2, 8),
+            _ => random.Next(8, 140),
+        };
     }
 
     [Theory]

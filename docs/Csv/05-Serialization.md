@@ -359,6 +359,28 @@ A type that implements [ICsvOnDeserializing](cref:Meziantou.Framework.Csv.Serial
 after its members are read or written, for instance to validate a record. The changes a callback makes to a struct apply to
 the record that is read or written: the instance passed to the serializer is a copy, which does not change.
 
+## Reuse the strings of repeated values
+
+When the data repeats the same text values, such as categories, flags or paths, set [PoolStrings](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.PoolStrings) to give
+the `string` members the same string for the same value instead of a new string for each record:
+
+<!-- ref:../../tests/Meziantou.Framework.Csv.Tests/CsvSerializerTests.cs;region=CsvSerializer_PoolStrings;format=md-fenced-code-block;dedent=true -->
+```csharp
+var csv = "Id,Name,Price\n1,Keyboard,25\n2,Mouse,10\n3,Keyboard,30";
+
+// The string members with the default converter reuse the strings of the values that repeat
+var options = new CsvSerializerOptions { PoolStrings = true };
+var products = CsvSerializer.Deserialize<Product>(csv, options);
+
+Assert.Same(products[0].Name, products[2].Name);
+```
+<!-- endref -->
+
+- The values of up to 32 characters are pooled. [MaxPooledStringLength](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.MaxPooledStringLength) raises the limit, up to 1024, for
+  longer values that repeat.
+- Only the members that use the default converter of `string` are pooled: a custom converter gets the span of the value.
+- When the records are converted in parallel, each thread has its own pool: the threads do not share their strings.
+
 ## Convert the records in parallel
 
 Most of the time spent reading typed records goes to converting the values: parsing numbers and dates, creating strings

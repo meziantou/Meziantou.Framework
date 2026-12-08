@@ -38,7 +38,7 @@ public readonly ref struct CsvField
 
     /// <summary>Gets the value as a string.</summary>
     /// <returns>The value.</returns>
-    public override string ToString() => _parser is null ? "" : _parser.GetString(Span);
+    public override string ToString() => _parser is null ? "" : _parser.GetString(Span, ColumnIndex);
 
     /// <summary>Parses the value with <see cref="CsvReaderOptions.FormatProvider"/>.</summary>
     /// <typeparam name="T">The type to parse the value to.</typeparam>

@@ -263,8 +263,7 @@ internal static class Barcode2DLocator
     private static IEnumerable<ArraySegment<PointD>> FindComponentHulls(BinaryImage image, CancellationToken cancellationToken)
     {
         var width = image.Width;
-        var length = width * image.Height;
-        var labels = ArrayPool<int>.Shared.Rent(length);
+        using var regions = DarkComponents.Create(image, cancellationToken);
 
         // A region has 4 points by row at most, and the hull twice as many while it is built
         var points = ArrayPool<PointD>.Shared.Rent(4 * image.Height);
@@ -273,19 +272,14 @@ internal static class Barcode2DLocator
         var columnCounts = ArrayPool<int>.Shared.Rent(width + 2);
         try
         {
-            Array.Clear(labels, 0, length);
             var component = new Component(image.Height);
-            var label = 0;
-            for (var start = 0; start < length; start++)
+            for (var region = 0; region < regions.Count; region++)
             {
-                if (labels[start] is not 0 || !image.IsDarkAt(start))
+                if (regions.GetPixelCount(region) < 30 || regions.GetRowCount(region) < 6)
                     continue;
 
                 cancellationToken.ThrowIfCancellationRequested();
-                label++;
-                component.Fill(image, labels, start, label);
-                if (component.Count < 30 || component.Rows.Count < 6)
-                    continue;
+                regions.GetRowExtents(region, component.Rows, component.Minimums, component.Maximums);
 
                 // The hull of the pixels: the corners of the first and last pixel of each row. The coordinates are whole and
                 // positive: a key of X then Y sorts them as numbers, without comparing points. The buffers are reused: the
@@ -306,7 +300,6 @@ internal static class Barcode2DLocator
         }
         finally
         {
-            ArrayPool<int>.Shared.Return(labels);
             ArrayPool<PointD>.Shared.Return(points);
             ArrayPool<long>.Shared.Return(keys);
             ArrayPool<PointD>.Shared.Return(hull);
@@ -376,90 +369,15 @@ internal static class Barcode2DLocator
     /// A region of connected dark pixels: its size, and the first and last pixel of each of its rows. The buffers are reused
     /// from one region to the next: most regions of an image are a few pixels of noise.
     /// </summary>
+    // The rows of a region, and the first and last pixel of each row
     private sealed class Component(int imageHeight)
     {
-        private readonly Stack<int> _stack = new();
-        private readonly int[] _rowLabels = new int[imageHeight];
-
         public int[] Minimums { get; } = new int[imageHeight];
 
         public int[] Maximums { get; } = new int[imageHeight];
 
-        /// <summary>Gets the rows of the region, in the order the fill reaches them.</summary>
+        /// <summary>Gets the rows of the region.</summary>
         public List<int> Rows { get; } = [];
-
-        public int Count { get; private set; }
-
-        /// <summary>
-        /// Labels the region of a pixel, a run of a row at a time: the runs of the rows above and below that touch a run, by a
-        /// side or a corner, are in the region too.
-        /// </summary>
-        public void Fill(BinaryImage image, int[] labels, int start, int label)
-        {
-            var width = image.Width;
-            var height = image.Height;
-            Rows.Clear();
-            Count = 0;
-            _stack.Push(start);
-            while (_stack.Count > 0)
-            {
-                var seed = _stack.Pop();
-                if (labels[seed] is not 0)
-                    continue;
-
-                var y = seed / width;
-                var rowStart = y * width;
-                var left = seed - rowStart;
-                var right = left;
-                while (left > 0 && labels[rowStart + left - 1] is 0 && image.IsDarkAt(rowStart + left - 1))
-                {
-                    left--;
-                }
-
-                while (right < width - 1 && labels[rowStart + right + 1] is 0 && image.IsDarkAt(rowStart + right + 1))
-                {
-                    right++;
-                }
-
-                labels.AsSpan(rowStart + left, right - left + 1).Fill(label);
-                Count += right - left + 1;
-                if (_rowLabels[y] != label)
-                {
-                    _rowLabels[y] = label;
-                    Minimums[y] = left;
-                    Maximums[y] = right;
-                    Rows.Add(y);
-                }
-                else
-                {
-                    Minimums[y] = Math.Min(Minimums[y], left);
-                    Maximums[y] = Math.Max(Maximums[y], right);
-                }
-
-                // A seed per run of unlabeled dark pixels next to the run, diagonals included
-                var from = Math.Max(0, left - 1);
-                var to = Math.Min(width - 1, right + 1);
-                foreach (var ny in (ReadOnlySpan<int>)[y - 1, y + 1])
-                {
-                    if ((uint)ny >= (uint)height)
-                        continue;
-
-                    var neighborRow = ny * width;
-                    var inRun = false;
-                    for (var x = from; x <= to; x++)
-                    {
-                        var index = neighborRow + x;
-                        var isCandidate = labels[index] is 0 && image.IsDarkAt(index);
-                        if (isCandidate && !inRun)
-                        {
-                            _stack.Push(index);
-                        }
-
-                        inRun = isCandidate;
-                    }
-                }
-            }
-        }
     }
 
     // ───── Aztec ─────

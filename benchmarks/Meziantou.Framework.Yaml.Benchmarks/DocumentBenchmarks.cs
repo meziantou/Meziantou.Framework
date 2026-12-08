@@ -65,6 +65,18 @@ public class DocumentBenchmarks : IDisposable
     [Benchmark]
     public Collection<Order>? Deserialize_SourceGenerated() => YamlSerializer.Deserialize(_utf8Yaml.AsSpan(), _typeInfo);
 
+    // A text reader, such as the reader of a file, is read by blocks
+    [Benchmark]
+    public Collection<Order>? DeserializeFromStreamReader()
+    {
+        using var reader = new StreamReader(new MemoryStream(_utf8Yaml, writable: false), Encoding.UTF8);
+        return YamlSerializer.Deserialize<Collection<Order>>(reader, Options);
+    }
+
+    // The generated code takes the location of every key, like a custom converter can
+    [Benchmark]
+    public Collection<Order>? DeserializeString_SourceGenerated() => YamlSerializer.Deserialize(_yaml, _typeInfo);
+
     [Benchmark]
     public Collection<Order>? Deserialize() => YamlSerializer.Deserialize<Collection<Order>>(_yaml, Options);
 

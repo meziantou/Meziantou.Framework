@@ -13,12 +13,25 @@ public sealed class YamlWriter : YamlReaderWriterBase
     private readonly TextWriter? _writer;
     private readonly StringBuilder? _stringBuilder;
     private readonly YamlReferenceWriter? _referenceWriter;
-    private readonly StringBuilder _indentBuilder = new();
-    private ContainerFrame[] _frames = new ContainerFrame[8];
+    private StringBuilder? _indentBuilder;
+    private ContainerFrame[] _frames = [];
     private int _depth;
     private string? _pendingAnchor;
     private string? _pendingTag;
     private KeyStyle[]? _keyStyles;
+
+    // The key styles of the last writer of the serializer that was done on the thread, with the options they were resolved
+    // with: a style only depends on the options, so the next writer with the same options starts with them
+    [ThreadStatic]
+    private static KeyStyle[]? s_cachedKeyStyles;
+
+    [ThreadStatic]
+    private static YamlSerializerOptions? s_cachedKeyStylesOptions;
+
+    // The frames of the last writer of the serializer that was done on the thread, cleared, for the next one
+    [ThreadStatic]
+    private static ContainerFrame[]? s_cachedFrames;
+
     // The last character written to the destination; the characters of the buffer come after it
     private bool _hasWrittenChar;
     private char _lastWrittenChar;
@@ -1478,7 +1491,7 @@ public sealed class YamlWriter : YamlReaderWriterBase
 
         if (_depth == _frames.Length)
         {
-            Array.Resize(ref _frames, _frames.Length * 2);
+            Array.Resize(ref _frames, Math.Max(InitialFrameCount, _frames.Length * 2));
         }
 
         _frames[_depth++] = new ContainerFrame(kind, pendingStart, indent) { IsKey = isKey };
@@ -1515,7 +1528,7 @@ public sealed class YamlWriter : YamlReaderWriterBase
 
         if (_depth == _frames.Length)
         {
-            Array.Resize(ref _frames, _frames.Length * 2);
+            Array.Resize(ref _frames, Math.Max(InitialFrameCount, _frames.Length * 2));
         }
 
         _frames[_depth++] = new ContainerFrame(kind, PendingStartKind.None, indent: 0) { IsKey = isKey };
@@ -1565,13 +1578,15 @@ public sealed class YamlWriter : YamlReaderWriterBase
             return;
         }
 
-        if (_indentBuilder.Length != spaces)
+        // The writers of the serializer write the spaces to their buffer: only the other ones need the builder
+        var indentBuilder = _indentBuilder ??= new();
+        if (indentBuilder.Length != spaces)
         {
-            _indentBuilder.Clear();
-            _indentBuilder.Append(' ', spaces);
+            indentBuilder.Clear();
+            indentBuilder.Append(' ', spaces);
         }
 
-        Write(_indentBuilder);
+        Write(indentBuilder);
     }
 
     /// <summary>
@@ -2910,6 +2925,22 @@ public sealed class YamlWriter : YamlReaderWriterBase
     internal void UseBufferedOutput()
     {
         _chars ??= ArrayPool<char>.Shared.Rent(OutputBufferSize);
+        if (_keyStyles is null && s_cachedKeyStyles is { } keyStyles)
+        {
+            s_cachedKeyStyles = null;
+            if (!ReferenceEquals(s_cachedKeyStylesOptions, Options))
+            {
+                Array.Clear(keyStyles);
+            }
+
+            _keyStyles = keyStyles;
+        }
+
+        if (_depth == 0 && _frames.Length == 0 && s_cachedFrames is { } frames)
+        {
+            s_cachedFrames = null;
+            _frames = frames;
+        }
     }
 
     /// <summary>Writes the buffered text to the destination and gives back the buffer. The writer then writes the text as it comes.</summary>
@@ -2930,6 +2961,22 @@ public sealed class YamlWriter : YamlReaderWriterBase
             _chars = null;
             _charCount = 0;
             ArrayPool<char>.Shared.Return(chars);
+        }
+
+        if (_keyStyles is { } keyStyles)
+        {
+            _keyStyles = null;
+            s_cachedKeyStyles = keyStyles;
+            s_cachedKeyStylesOptions = Options;
+        }
+
+        // The frames are given back once every collection is closed: the writer gets new ones if it writes again. They are
+        // cleared, so that the cache does not keep the keys of the dictionaries alive.
+        if (_depth == 0 && _frames is { Length: > 0 and <= MaxCachedFrameCount } frames)
+        {
+            _frames = [];
+            Array.Clear(frames);
+            s_cachedFrames = frames;
         }
     }
 
@@ -3116,6 +3163,10 @@ public sealed class YamlWriter : YamlReaderWriterBase
     }
 
     private const int KeyStyleCacheSize = 64;
+
+    // The frames a writer starts with, and the most frames a writer gives back for the next one
+    private const int InitialFrameCount = 8;
+    private const int MaxCachedFrameCount = 64;
 
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct KeyStyle(string? Name, bool IsFlow, ScalarStyle Style);

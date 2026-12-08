@@ -5,15 +5,16 @@ internal static class Geometry
 {
     /// <summary>
     /// Gets the convex hull of points, counterclockwise in the coordinates of the image (y down: clockwise on screen). The
-    /// points are sorted in place, and the hull replaces the content of <paramref name="hull"/>: the callers reuse the lists.
+    /// points are sorted in place, and the hull is written to <paramref name="hull"/>, twice as long as the points: the
+    /// callers reuse the buffers.
     /// </summary>
-    public static void GetConvexHull(List<PointD> points, List<PointD> hull)
+    /// <returns>The number of points of the hull.</returns>
+    public static int GetConvexHull(Span<PointD> points, Span<PointD> hull)
     {
         // The distinct points, by X then Y: equal points are the same, so the order of the sort among them does not matter
-        hull.Clear();
         points.Sort(static (a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
         var distinct = 0;
-        for (var i = 0; i < points.Count; i++)
+        for (var i = 0; i < points.Length; i++)
         {
             if (distinct is 0 || !points[i].Equals(points[distinct - 1]))
             {
@@ -21,44 +22,47 @@ internal static class Geometry
             }
         }
 
-        points.RemoveRange(distinct, points.Count - distinct);
-        if (points.Count < 3)
+        points = points[..distinct];
+        if (points.Length < 3)
         {
-            hull.AddRange(points);
-            return;
+            points.CopyTo(hull);
+            return points.Length;
         }
 
+        var count = 0;
         foreach (var pass in (ReadOnlySpan<bool>)[false, true])
         {
-            var start = hull.Count;
-            for (var i = 0; i < points.Count; i++)
+            var start = count;
+            for (var i = 0; i < points.Length; i++)
             {
-                var point = points[pass ? points.Count - 1 - i : i];
-                while (hull.Count >= start + 2 && Cross(hull[^2], hull[^1], point) <= 0)
+                var point = points[pass ? points.Length - 1 - i : i];
+                while (count >= start + 2 && Cross(hull[count - 2], hull[count - 1], point) <= 0)
                 {
-                    hull.RemoveAt(hull.Count - 1);
+                    count--;
                 }
 
-                hull.Add(point);
+                hull[count++] = point;
             }
 
-            hull.RemoveAt(hull.Count - 1);
+            count--;
         }
+
+        return count;
     }
 
     /// <summary>Gets the rectangle of minimum area that contains a convex polygon: its 4 corners, in order around it.</summary>
-    public static PointD[]? GetMinimumAreaRectangle(List<PointD> hull)
+    public static PointD[]? GetMinimumAreaRectangle(ReadOnlySpan<PointD> hull)
     {
-        if (hull.Count < 3)
+        if (hull.Length < 3)
             return null;
 
         // The edge of the smallest rectangle and its extents along the edge and across it: the corners are computed once
         var bestArea = double.MaxValue;
         (PointD Origin, double Ux, double Uy, double MinU, double MaxU, double MinV, double MaxV)? best = null;
-        for (var i = 0; i < hull.Count; i++)
+        for (var i = 0; i < hull.Length; i++)
         {
             var a = hull[i];
-            var b = hull[(i + 1) % hull.Count];
+            var b = hull[(i + 1) % hull.Length];
             var length = a.DistanceTo(b);
             if (length < 1e-9)
                 continue;
@@ -102,6 +106,9 @@ internal static class Geometry
     {
         var center = GetCenter(corners);
         var lines = new (PointD Point, PointD Direction)[4];
+        const int Rays = 40;
+        var points = new List<PointD>(Rays);
+        Span<double> residuals = stackalloc double[Rays];
         for (var side = 0; side < 4; side++)
         {
             var from = corners[side];
@@ -121,8 +128,7 @@ internal static class Geometry
 
             var outside = Math.Max(3, length * 0.05);
             var maximumDepth = outside + (length * 0.3);
-            const int Rays = 40;
-            var points = new List<PointD>(Rays);
+            points.Clear();
             for (var i = 0; i < Rays; i++)
             {
                 var start = Lerp(from, to, 0.08 + (0.84 * i / (Rays - 1)));
@@ -142,7 +148,7 @@ internal static class Geometry
                 }
             }
 
-            if (points.Count < Rays / 4 || FitOuterLine(points, normal) is not { } line)
+            if (points.Count < Rays / 4 || FitOuterLine(points, normal, residuals) is not { } line)
                 return null;
 
             lines[side] = line;
@@ -162,9 +168,8 @@ internal static class Geometry
 
     // A line through the points, refitted without the points that are too far inside it (toward the normal) a few times:
     // the points of the outer edge remain. The points that are too far inside are removed from the list.
-    private static (PointD Point, PointD Direction)? FitOuterLine(List<PointD> points, PointD normal)
+    private static (PointD Point, PointD Direction)? FitOuterLine(List<PointD> points, PointD normal, Span<double> residuals)
     {
-        var residuals = new double[points.Count];
         (PointD Point, PointD Direction) line = default;
         for (var iteration = 0; iteration < 4; iteration++)
         {

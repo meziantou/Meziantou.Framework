@@ -67,7 +67,8 @@ internal static class Barcode2DLocator
     {
         // Two adjacent sides are solid: the finder pattern
         var center = Geometry.GetCenter(corners);
-        var darkness = new double[4];
+        Span<double> darkness = stackalloc double[4];
+        darkness.Clear();
         for (var side = 0; side < 4; side++)
         {
             // The edges of a turned symbol are jagged: the darkest of a few depths into the side
@@ -218,17 +219,19 @@ internal static class Barcode2DLocator
     }
 
     // The convex hull of each region of connected dark pixels (8-connectivity) large enough to be a symbol
-    private static IEnumerable<List<PointD>> FindComponentHulls(BinaryImage image, CancellationToken cancellationToken)
+    private static IEnumerable<ArraySegment<PointD>> FindComponentHulls(BinaryImage image, CancellationToken cancellationToken)
     {
         var width = image.Width;
         var length = width * image.Height;
         var labels = ArrayPool<int>.Shared.Rent(length);
+
+        // A region has 4 points by row at most, and the hull twice as many while it is built
+        var points = ArrayPool<PointD>.Shared.Rent(4 * image.Height);
+        var hull = ArrayPool<PointD>.Shared.Rent(8 * image.Height);
         try
         {
             Array.Clear(labels, 0, length);
             var component = new Component(image.Height);
-            var points = new List<PointD>();
-            var hull = new List<PointD>();
             var label = 0;
             for (var start = 0; start < length; start++)
             {
@@ -241,25 +244,27 @@ internal static class Barcode2DLocator
                 if (component.Count < 30 || component.Rows.Count < 6)
                     continue;
 
-                // The hull of the pixels: the corners of the first and last pixel of each row. The lists are reused: the
+                // The hull of the pixels: the corners of the first and last pixel of each row. The buffers are reused: the
                 // caller is done with a hull when it asks for the next one.
-                points.Clear();
+                var count = 0;
                 foreach (var y in component.Rows)
                 {
                     var (min, max) = (component.Minimums[y], component.Maximums[y]);
-                    points.Add(new PointD(min, y));
-                    points.Add(new PointD(min, y + 1));
-                    points.Add(new PointD(max + 1, y));
-                    points.Add(new PointD(max + 1, y + 1));
+                    points[count++] = new PointD(min, y);
+                    points[count++] = new PointD(min, y + 1);
+                    points[count++] = new PointD(max + 1, y);
+                    points[count++] = new PointD(max + 1, y + 1);
                 }
 
-                Geometry.GetConvexHull(points, hull);
-                yield return hull;
+                var hullCount = Geometry.GetConvexHull(points.AsSpan(0, count), hull);
+                yield return new ArraySegment<PointD>(hull, 0, hullCount);
             }
         }
         finally
         {
             ArrayPool<int>.Shared.Return(labels);
+            ArrayPool<PointD>.Shared.Return(points);
+            ArrayPool<PointD>.Shared.Return(hull);
         }
     }
 

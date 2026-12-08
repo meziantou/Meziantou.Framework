@@ -132,7 +132,7 @@ internal sealed class PowerShellLexer
     private void Add(ref List<GreenNode?>? trivia, SyntaxKind kind, int start)
     {
         trivia ??= [];
-        trivia.Add(GreenFactory.Trivia(kind, Text[start..Position]));
+        trivia.Add(GreenFactory.Trivia(kind, Text.AsSpan(start, Position - start)));
     }
 
     /// <summary>

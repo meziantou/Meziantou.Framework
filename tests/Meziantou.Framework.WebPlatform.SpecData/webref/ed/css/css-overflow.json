@@ -325,14 +325,14 @@
       "values": [
         {
           "name": "auto",
-          "prose": "Classic scrollbars consume space by creating a scrollbar gutter when overflow is scroll, or when overflow is auto and the box is overflowing. Overlay scrollbars do not consume space.",
+          "prose": "Classic scrollbars consume space by creating a scrollbar gutter when the computed value of overflow-block is scroll, or when it is auto and the box is overflowing in that axis. Overlay scrollbars do not consume space.",
           "href": "https://drafts.csswg.org/css-overflow-3/#valdef-scrollbar-gutter-auto",
           "type": "value",
           "value": "auto"
         },
         {
           "name": "stable",
-          "prose": "The scrollbar gutter is present for classic scrollbars when overflow is hidden, scroll, or auto, regardless of whether the box is actually overflowing. Overlay scrollbars do not consume space.",
+          "prose": "The scrollbar gutter is present for classic scrollbars when the computed value of overflow-block is hidden, scroll, or auto, regardless of whether the box is actually overflowing. Overlay scrollbars do not consume space.",
           "href": "https://drafts.csswg.org/css-overflow-3/#valdef-scrollbar-gutter-stable",
           "type": "value",
           "value": "stable"

@@ -11,7 +11,6 @@ namespace Meziantou.Framework.WebPlatform.Css.Om;
 internal enum CssFontFeatureType
 {
     Stylistic,
-    HistoricalForms,
     Styleset,
     CharacterVariant,
     Swash,
@@ -29,7 +28,7 @@ internal enum CssFontFeatureType
 public sealed class CssFontFeatureValuesRule : CssRule
 {
     /// <summary>The at-keywords of the feature value blocks, in the order of <see cref="CssFontFeatureType"/>.</summary>
-    private static readonly string[] BlockNames = ["stylistic", "historical-forms", "styleset", "character-variant", "swash", "ornaments", "annotation"];
+    private static readonly string[] BlockNames = ["stylistic", "styleset", "character-variant", "swash", "ornaments", "annotation"];
 
     private readonly CssFontFeatureValuesMap[] _maps;
     private readonly List<CssFontFeatureType> _blockOrder = [];
@@ -91,11 +90,6 @@ public sealed class CssFontFeatureValuesRule : CssRule
     /// <seealso href="https://drafts.csswg.org/css-fonts-4/#dom-cssfontfeaturevaluesrule-styleset"/>
     [IdlMember("styleset", "https://drafts.csswg.org/css-fonts-4/#dom-cssfontfeaturevaluesrule-styleset")]
     public CssFontFeatureValuesMap Styleset => _maps[(int)CssFontFeatureType.Styleset];
-
-    /// <summary>Gets the map of the <c>@historical-forms</c> feature values.</summary>
-    /// <seealso href="https://drafts.csswg.org/css-fonts-4/#dom-cssfontfeaturevaluesrule-historicalforms"/>
-    [IdlMember("historicalForms", "https://drafts.csswg.org/css-fonts-4/#dom-cssfontfeaturevaluesrule-historicalforms")]
-    public CssFontFeatureValuesMap HistoricalForms => _maps[(int)CssFontFeatureType.HistoricalForms];
 
     /// <summary>The feature value blocks are written on their own line.</summary>
     internal override bool HasMultilineBlock => true;

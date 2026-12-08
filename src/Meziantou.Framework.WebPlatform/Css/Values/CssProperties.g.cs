@@ -329,6 +329,7 @@ internal static partial class CssPropertyRegistry
         new("d", "none | <string>", "none", false, [], null, null, CssAnimationTypeKind.Special), // See prose
         new("direction", "ltr | rtl", "ltr", true, [], null, null, CssAnimationTypeKind.NotAnimatable),
         new("display", "[ <display-outside> || <display-inside> ] | <display-listitem> | <display-internal> | <display-box> | <display-legacy> | grid-lanes | inline-grid-lanes | <display-outside> || [ <display-inside> | math ]", "inline", false, [], null, null, CssAnimationTypeKind.Special), // see § 2.9 Animating and Interpolating display
+        new("display-visibility", "normal | none", "normal", false, [], null, null, CssAnimationTypeKind.Special), // see § 2.9 Animating and Interpolating display
         new("dominant-baseline", "auto | <baseline-metric>", "auto", true, [], null, null, CssAnimationTypeKind.Discrete),
         new("dynamic-range-limit", "standard | no-limit | constrained | <dynamic-range-limit-mix()>", "no-limit", true, [], null, null, CssAnimationTypeKind.Special), // by dynamic-range-limit-mix()
         new("empty-cells", "show | hide", "show", true, [], null, null, CssAnimationTypeKind.Discrete),
@@ -375,7 +376,7 @@ internal static partial class CssPropertyRegistry
         new("font-size-adjust", "none | [ ex-height | cap-height | ch-width | ic-width | ic-height ]? [ from-font | <number [0,\u221E]> ]", "none", true, [], null, null, CssAnimationTypeKind.Special), // discrete if the keywords differ, otherwise by computed value type
         new("font-stretch", "normal | <percentage [0,\u221E]> | ultra-condensed | extra-condensed | condensed | semi-condensed | semi-expanded | expanded | extra-expanded | ultra-expanded", null, false, [], "font-width", null, CssAnimationTypeKind.Unspecified),
         new("font-style", "normal | italic | left | right | oblique <angle [-90deg,90deg]>?", "normal", true, [], null, null, CssAnimationTypeKind.Special), // by computed value type; normal animates as oblique 0deg
-        new("font-synthesis", "none | [ weight || style || small-caps || position]", "weight style small-caps position", true, ["font-synthesis-weight", "font-synthesis-style", "font-synthesis-small-caps"], null, null, CssAnimationTypeKind.Discrete),
+        new("font-synthesis", "none | [ weight || [ style | oblique-only ] || small-caps || position ]", "weight style small-caps position", true, ["font-synthesis-weight", "font-synthesis-style", "font-synthesis-small-caps"], null, null, CssAnimationTypeKind.Discrete),
         new("font-synthesis-position", "auto | none", "auto", true, [], null, null, CssAnimationTypeKind.Discrete),
         new("font-synthesis-small-caps", "auto | none", "auto", true, [], null, null, CssAnimationTypeKind.Discrete),
         new("font-synthesis-style", "auto | none | oblique-only", "auto", true, [], null, null, CssAnimationTypeKind.Discrete),

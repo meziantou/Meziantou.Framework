@@ -103,15 +103,12 @@ public sealed class ModelContext : EventTarget
             return Task.FromException(GetAbortException(signal));
 
         var exposedOrigins = new List<OriginRecord>();
-        if (options?.ExposedTo is { } exposedTo)
+        foreach (var origin in options?.ExposedTo ?? [])
         {
-            foreach (var origin in exposedTo)
-            {
-                if (ParsePotentiallyTrustworthyOrigin(origin) is not { } parsedOrigin)
-                    return Task.FromException(new DomException($"The origin '{origin}' is not a potentially trustworthy URL", "SecurityError") { RealmWindow = global });
+            if (ParsePotentiallyTrustworthyOrigin(origin) is not { } parsedOrigin)
+                return Task.FromException(new DomException($"The origin '{origin}' is not a potentially trustworthy URL", "SecurityError") { RealmWindow = global });
 
-                exposedOrigins.Add(parsedOrigin);
-            }
+            exposedOrigins.Add(parsedOrigin);
         }
 
         var promise = new TaskCompletionSource();

@@ -134,7 +134,7 @@
         },
         {
           "name": "orbit",
-          "prose": "The contents of the back spatial context can be rotated around the center of the containing volume by the user.",
+          "prose": "The contents of the back spatial context can be rotated around the center of the containing volume by the user. If the UA is limited in the number of axes it can support (e.g. by 2D gesture), it should prioritize rotation around the y, x, and z axes in that order.",
           "href": "https://drafts.csswg.org/css-spatial-1/#valdef-portal-action-orbit",
           "type": "value",
           "value": "orbit"
@@ -519,7 +519,7 @@
     {
       "name": "environment-map",
       "href": "https://drafts.csswg.org/css-spatial-1/#propdef-environment-map",
-      "value": "[ auto | none | <dashed-ident> ]#",
+      "value": "auto | none | <dashed-ident>#",
       "initial": "auto",
       "appliesTo": "elements participating in a back spatial context",
       "inherited": "yes",
@@ -574,7 +574,7 @@
     {
       "name": "environment-rotate",
       "href": "https://drafts.csswg.org/css-spatial-1/#propdef-environment-rotate",
-      "value": "<angle>#",
+      "value": "[ <angle> && [ x | y | z | <number>{3} ]? ]#",
       "initial": "0deg",
       "appliesTo": "elements participating in a back spatial context",
       "inherited": "yes",
@@ -590,7 +590,7 @@
     {
       "name": "environment",
       "href": "https://drafts.csswg.org/css-spatial-1/#propdef-environment",
-      "value": "[ [ auto | none | <dashed-ident> ] || <number [0,∞]> || <angle> ]#",
+      "value": "auto | none | [ <dashed-ident> || <'environment-intensity'> || <'environment-rotate'> ]#",
       "initial": "see individual properties",
       "appliesTo": "see individual properties",
       "inherited": "see individual properties",

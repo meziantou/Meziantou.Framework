@@ -18,7 +18,6 @@ internal static class Binding_PerformanceEntry<TAdapter, TValue> where TAdapter 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_id(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceEntry>(t, Binding); return r.FromNumber((double)o.Id); }
     private static TValue Get_name(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceEntry>(t, Binding); return r.FromString(o.Name); }
     private static TValue Get_entryType(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceEntry>(t, Binding); return r.FromString(o.EntryType); }
     private static TValue Get_startTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceEntry>(t, Binding); return r.FromNumber((double)o.StartTime); }
@@ -33,7 +32,6 @@ internal static class Binding_PerformanceEntry<TAdapter, TValue> where TAdapter 
     }
     internal static void CollectAttributeValues(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue result)
     {
-        r.SetMember(result, "id", Get_id(r, t));
         r.SetMember(result, "name", Get_name(r, t));
         r.SetMember(result, "entryType", Get_entryType(r, t));
         r.SetMember(result, "startTime", Get_startTime(r, t));
@@ -42,7 +40,6 @@ internal static class Binding_PerformanceEntry<TAdapter, TValue> where TAdapter 
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
-        r.DefineAttribute(instanceTarget, "id", Get_id, null);
         r.DefineAttribute(instanceTarget, "name", Get_name, null);
         r.DefineAttribute(instanceTarget, "entryType", Get_entryType, null);
         r.DefineAttribute(instanceTarget, "startTime", Get_startTime, null);

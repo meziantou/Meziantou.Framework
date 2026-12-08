@@ -168,7 +168,7 @@
     },
     {
       "name": "::scroll-marker",
-      "prose": "When the computed content value of a ::scroll-marker pseudo-element is not none and its nearest ancestor scroll container scroll container has a computed scroll-marker-group property that is not none, the pseudo-element generates a box attached as a child of the ::scroll-marker-group pseudo-element’s generated box on its nearest ancestor scroll container. These boxes are added in the tree order of their originating element.",
+      "prose": "When the computed content value of a ::scroll-marker pseudo-element is not none and its nearest scroll container has a computed scroll-marker-group property that is not none, the pseudo-element generates a box attached as a child of the ::scroll-marker-group pseudo-element’s generated box on its nearest scroll container. These boxes are added in the tree order of their originating element.",
       "href": "https://drafts.csswg.org/css-overflow-5/#selectordef-scroll-marker",
       "value": "::scroll-marker"
     },

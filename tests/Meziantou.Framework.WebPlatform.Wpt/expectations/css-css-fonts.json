@@ -1094,7 +1094,10 @@
     "reftest": "PASS"
   },
   "css/css-fonts/idlharness.html": {
-    "total": 97
+    "total": 97,
+    "failures": {
+      "CSSFontFeatureValuesRule interface: attribute historicalForms": "FAIL"
+    }
   },
   "css/css-fonts/infinite-size-crash.html": {
     "crashtest": "PASS"

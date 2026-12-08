@@ -3,10 +3,11 @@ using System.Text;
 
 namespace Meziantou.Framework.Language.Benchmarks;
 
-/// <summary>Generates documents of about 100 KB that look like the ones people write: indented, commented, and mostly valid.</summary>
+/// <summary>Generates documents that look like the ones people write: indented, commented, and mostly valid.</summary>
+/// <remarks>The default counts give documents of about 100 KB; the size grows linearly with the count.</remarks>
 internal static class BenchmarkCorpus
 {
-    public static string CreateJson()
+    public static string CreateJson(int count = 400)
     {
         var builder = new StringBuilder();
         builder.Append("""
@@ -17,7 +18,7 @@ internal static class BenchmarkCorpus
               "items": [
 
             """);
-        for (var i = 0; i < 400; i++)
+        for (var i = 0; i < count; i++)
         {
             if (i > 0)
             {
@@ -46,7 +47,7 @@ internal static class BenchmarkCorpus
         return builder.ToString();
     }
 
-    public static string CreateCss()
+    public static string CreateCss(int count = 400)
     {
         var builder = new StringBuilder();
         builder.Append("""
@@ -59,7 +60,7 @@ internal static class BenchmarkCorpus
             }
 
             """);
-        for (var i = 0; i < 400; i++)
+        for (var i = 0; i < count; i++)
         {
             builder.Append(CultureInfo.InvariantCulture, $$"""
                 /* Component {{i}} */
@@ -83,7 +84,7 @@ internal static class BenchmarkCorpus
         return builder.ToString();
     }
 
-    public static string CreateIni()
+    public static string CreateIni(int count = 600)
     {
         var builder = new StringBuilder();
         builder.Append("""
@@ -94,7 +95,7 @@ internal static class BenchmarkCorpus
 
 
             """);
-        for (var i = 0; i < 600; i++)
+        for (var i = 0; i < count; i++)
         {
             builder.Append(CultureInfo.InvariantCulture, $$"""
                 # Section {{i}}
@@ -112,7 +113,7 @@ internal static class BenchmarkCorpus
         return builder.ToString();
     }
 
-    public static string CreateXml()
+    public static string CreateXml(int count = 400)
     {
         var builder = new StringBuilder();
         builder.Append("""
@@ -121,7 +122,7 @@ internal static class BenchmarkCorpus
             <catalog xmlns="urn:example:catalog" version="1.0">
 
             """);
-        for (var i = 0; i < 400; i++)
+        for (var i = 0; i < count; i++)
         {
             builder.Append(CultureInfo.InvariantCulture, $$"""
                   <item id="{{i}}" enabled="{{(i % 2 == 0 ? "true" : "false")}}">
@@ -139,6 +140,40 @@ internal static class BenchmarkCorpus
         }
 
         builder.Append("</catalog>\n");
+        return builder.ToString();
+    }
+
+    public static string CreateToml(int count = 300)
+    {
+        var builder = new StringBuilder();
+        builder.Append("""
+            # Configuration file
+            title = "benchmark"
+            version = "1.0.0"
+
+
+            """);
+        for (var i = 0; i < count; i++)
+        {
+            builder.Append(CultureInfo.InvariantCulture, $$"""
+                # Server {{i}}
+                [servers.server-{{i}}]
+                  # The address the server listens on
+                  ip = "10.0.{{i % 256}}.{{i % 100}}" # private network
+                  port = {{8000 + i}}
+                  enabled = {{(i % 2 == 0 ? "true" : "false")}}
+                  ratio = 1.5e-{{i % 10}}
+                  created = 1979-05-27T07:32:00Z
+                  tags = [
+                    "alpha", # first
+                    "beta",  # second
+                  ]
+                  owner = { name = "user-{{i}}", id = {{i}} }
+
+
+                """);
+        }
+
         return builder.ToString();
     }
 }

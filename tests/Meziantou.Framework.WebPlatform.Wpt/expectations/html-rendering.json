@@ -50,6 +50,9 @@
   "html/rendering/dimension-attributes.html": {
     "total": 1720
   },
+  "html/rendering/non-replaced-elements/documentElement-replaced-renders.html": {
+    "reftest": "PASS"
+  },
   "html/rendering/non-replaced-elements/flow-content-0/dialog-display.html": {
     "total": 1
   },
@@ -1469,6 +1472,12 @@
   "html/rendering/widgets/input-checkbox-subpixel-paint-size.html": {
     "reftest": "PASS"
   },
+  "html/rendering/widgets/input-checkbox-switch-appearance-base.tentative.html": {
+    "reftest": "FAIL"
+  },
+  "html/rendering/widgets/input-checkbox-switch-appearance-none.tentative.html": {
+    "reftest": "PASS"
+  },
   "html/rendering/widgets/input-checkbox-switch-indeterminate.html": {
     "reftest": "PASS"
   },
@@ -1509,7 +1518,11 @@
     "reftest": "PASS"
   },
   "html/rendering/widgets/input-checkbox-switch.window.js": {
-    "total": 4
+    "total": 5,
+    "failures": {
+      "Changing appearance updates display": "FAIL",
+      "appearance:none should work: display gets its initial value": "FAIL"
+    }
   },
   "html/rendering/widgets/input-checkbox-zero-size.html": {
     "reftest": "PASS"
@@ -1547,6 +1560,9 @@
   "html/rendering/widgets/input-radio-no-centering.html": {
     "reftest": "PASS"
   },
+  "html/rendering/widgets/input-range-centering.tentative.html": {
+    "reftest": "PASS"
+  },
   "html/rendering/widgets/input-text-overflow-ellipsis-focused.html": {
     "reftest": "PASS"
   },
@@ -1566,6 +1582,18 @@
     "total": 5
   },
   "html/rendering/widgets/input-time-content-size.html": {
+    "reftest": "PASS"
+  },
+  "html/rendering/widgets/meter-half-optimal.html": {
+    "reftest": "PASS"
+  },
+  "html/rendering/widgets/meter-half-sub-optimal.html": {
+    "reftest": "FAIL"
+  },
+  "html/rendering/widgets/meter-half-sub-sub-optimal.html": {
+    "reftest": "FAIL"
+  },
+  "html/rendering/widgets/meter-half.html": {
     "reftest": "PASS"
   },
   "html/rendering/widgets/placeholder-scroll.html": {
@@ -1614,6 +1642,12 @@
     "reftest": "PASS"
   },
   "html/rendering/widgets/the-select-element/option-empty-label.html": {
+    "reftest": "PASS"
+  },
+  "html/rendering/widgets/the-select-element/option-image-alt.html": {
+    "reftest": "PASS"
+  },
+  "html/rendering/widgets/the-select-element/option-image-descendants.html": {
     "reftest": "PASS"
   },
   "html/rendering/widgets/the-select-element/option-label-and-text.html": {

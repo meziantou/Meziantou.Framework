@@ -17,6 +17,12 @@
   "css/css-images/color-stop-color-mix-currentcolor-invalidation.html": {
     "reftest": "PASS"
   },
+  "css/css-images/color-stop-color-mix-variadic-currentcolor-invalidation.html": {
+    "reftest": "PASS"
+  },
+  "css/css-images/color-stop-color-mix-variadic.html": {
+    "reftest": "PASS"
+  },
   "css/css-images/color-stop-contrast-color-currentcolor-invalidation.html": {
     "reftest": "PASS"
   },
@@ -139,6 +145,9 @@
   },
   "css/css-images/gradient-specified-values.html": {
     "total": 8
+  },
+  "css/css-images/gradient/color-mix-variadic-gradient.html": {
+    "reftest": "PASS"
   },
   "css/css-images/gradient/color-scheme-dependent-color-stops.html": {
     "reftest": "PASS"
@@ -399,7 +408,7 @@
     "reftest": "PASS"
   },
   "css/css-images/idlharness.html": {
-    "total": 6,
+    "total": 7,
     "failures": {
       "CSS namespace: attribute elementSources": "FAIL"
     }
@@ -420,6 +429,9 @@
     "reftest": "PASS"
   },
   "css/css-images/image-color-cross-fade.html": {
+    "reftest": "PASS"
+  },
+  "css/css-images/image-color-currentcolor.html": {
     "reftest": "PASS"
   },
   "css/css-images/image-color-layered.html": {
@@ -1208,6 +1220,9 @@
   "css/css-images/object-fit-none-svg-006p.html": {
     "reftest": "PASS"
   },
+  "css/css-images/object-fit-none-svg-cross-origin-001o.sub.html": {
+    "reftest": "PASS"
+  },
   "css/css-images/object-fit-none-svg-width-only.html": {
     "reftest": "PASS"
   },
@@ -1315,6 +1330,9 @@
   },
   "css/css-images/object-fit-stale-image-while-revalidating.html": {
     "reftest": "PASS"
+  },
+  "css/css-images/object-fit-svg-cross-origin-intersection-observer.sub.html": {
+    "total": 2
   },
   "css/css-images/object-fit-svg-intersection-observer.sub.html": {
     "total": 3
@@ -1516,6 +1534,9 @@
   },
   "css/css-images/parsing/conic-gradient-calc-angle-percentage-valid.html": {
     "total": 6
+  },
+  "css/css-images/parsing/gradient-color-mix-variadic-computed.html": {
+    "total": 4
   },
   "css/css-images/parsing/gradient-interpolation-method-computed.html": {
     "total": 932

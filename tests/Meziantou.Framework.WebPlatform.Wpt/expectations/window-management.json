@@ -2,6 +2,22 @@
   "window-management/additional-windowing-controls.tentative.https.html": {
     "total": 5
   },
+  "window-management/always-on-top.tentative.https.window.js": {
+    "total": 11,
+    "failures": {
+      "Falsy alwaysOnTop feature string variations open a normal popup": "FAIL",
+      "Iframe disallowed by window-management permissions policy cannot open an always-on-top popup": "FAIL",
+      "Non-popup window.open with alwaysOnTop=true does not create an always-on-top popup": "FAIL",
+      "Popup opened without alwaysOnTop has alwaysOnTopPopup === false": "FAIL",
+      "Truthy alwaysOnTop feature string variations open an always-on-top popup": "FAIL",
+      "moveTo and moveBy are disabled for an always-on-top popup": "FAIL",
+      "resizeBy requires and consumes transient user activation on an always-on-top popup": "FAIL",
+      "resizeTo requires and consumes transient user activation on an always-on-top popup": "FAIL",
+      "window.alwaysOnTopPopup is exposed and defaults to false": "FAIL",
+      "window.open with alwaysOnTop=true without window-management permission falls back to normal popup": "FAIL",
+      "window.open with popup,alwaysOnTop=true and window-management permission opens an always-on-top popup": "FAIL"
+    }
+  },
   "window-management/multi-screen-fullscreen-companion.tentative.https.html": {
     "total": 3
   },

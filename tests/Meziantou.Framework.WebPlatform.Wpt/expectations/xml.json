@@ -50,6 +50,14 @@
   "xml/xslt/import-include-no-href-crash.html": {
     "crashtest": "PASS"
   },
+  "xml/xslt/import-stylesheet-child-load-reentrancy.html": {
+    "harness": "TIMEOUT",
+    "total": 2,
+    "failures": {
+      "XSLTProcessor child <xsl:import> loading with xml-stylesheet PI": "FAIL",
+      "XSLTProcessor child <xsl:include> loading with xml-stylesheet PI": "TIMEOUT"
+    }
+  },
   "xml/xslt/invalid-output-encoding-crash.html": {
     "crashtest": "PASS"
   },

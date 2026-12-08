@@ -1250,6 +1250,9 @@
   "css/css-masking/clip/clip-transform-order.html": {
     "reftest": "PASS"
   },
+  "css/css-masking/crashtests/mask-image-local-mask-shadow-dom-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-masking/crashtests/mask-repeat-round-one-tile.html": {
     "crashtest": "PASS"
   },
@@ -1467,6 +1470,9 @@
     "reftest": "PASS"
   },
   "css/css-masking/mask-image/mask-image-url-local-mask-mutated.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/mask-image/mask-image-url-local-mask-shadow-dom.html": {
     "reftest": "PASS"
   },
   "css/css-masking/mask-image/mask-image-url-local-mask.html": {

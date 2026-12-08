@@ -597,5 +597,8 @@
   },
   "upgrade-insecure-requests/link-upgrade.sub.https.html": {
     "total": 8
+  },
+  "upgrade-insecure-requests/previous-document-not-inherited.sub.html": {
+    "total": 2
   }
 }

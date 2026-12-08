@@ -548,6 +548,8 @@ public sealed class WptTests
 
     public static TheoryData<string> ContentSecurityPolicySecuritypolicyviolationTests => GetTests("content-security-policy/securitypolicyviolation");
 
+    public static TheoryData<string> ContentSecurityPolicyStrictDynamicUrlTests => GetTests("content-security-policy/strict-dynamic-url");
+
     public static TheoryData<string> ContentSecurityPolicyStyleSrcTests => GetTests("content-security-policy/style-src");
 
     public static TheoryData<string> ContentSecurityPolicyStyleSrcAttrElemTests => GetTests("content-security-policy/style-src-attr-elem");
@@ -557,6 +559,8 @@ public sealed class WptTests
     public static TheoryData<string> ContentSecurityPolicyUnsafeEvalTests => GetTests("content-security-policy/unsafe-eval");
 
     public static TheoryData<string> ContentSecurityPolicyUnsafeHashesTests => GetTests("content-security-policy/unsafe-hashes");
+
+    public static TheoryData<string> ContentSecurityPolicyUrlHashesTests => GetTests("content-security-policy/url-hashes");
 
     public static TheoryData<string> ContentSecurityPolicyWasmUnsafeEvalTests => GetTests("content-security-policy/wasm-unsafe-eval");
 
@@ -2028,6 +2032,10 @@ public sealed class WptTests
     public void ContentSecurityPolicySecuritypolicyviolation(string test) => Run("content-security-policy/securitypolicyviolation", test);
 
     [Theory(SkipTestWithoutData = true)]
+    [MemberData(nameof(ContentSecurityPolicyStrictDynamicUrlTests))]
+    public void ContentSecurityPolicyStrictDynamicUrl(string test) => Run("content-security-policy/strict-dynamic-url", test);
+
+    [Theory(SkipTestWithoutData = true)]
     [MemberData(nameof(ContentSecurityPolicyStyleSrcTests))]
     public void ContentSecurityPolicyStyleSrc(string test) => Run("content-security-policy/style-src", test);
 
@@ -2046,6 +2054,10 @@ public sealed class WptTests
     [Theory(SkipTestWithoutData = true)]
     [MemberData(nameof(ContentSecurityPolicyUnsafeHashesTests))]
     public void ContentSecurityPolicyUnsafeHashes(string test) => Run("content-security-policy/unsafe-hashes", test);
+
+    [Theory(SkipTestWithoutData = true)]
+    [MemberData(nameof(ContentSecurityPolicyUrlHashesTests))]
+    public void ContentSecurityPolicyUrlHashes(string test) => Run("content-security-policy/url-hashes", test);
 
     [Theory(SkipTestWithoutData = true)]
     [MemberData(nameof(ContentSecurityPolicyWasmUnsafeEvalTests))]

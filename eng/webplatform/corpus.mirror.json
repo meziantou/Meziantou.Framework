@@ -53,7 +53,7 @@
     },
     "wpt": {
       "pin": [
-        "web-platform-tests/wpt@705f393a62c09264ce8afa9ee758c9c5794c46b1",
+        "web-platform-tests/wpt@77889c948cfaee768a59a901275acebc3f0ff3fe",
         "resources",
         "common",
         "url",
@@ -533,7 +533,7 @@
         "webxr",
         "window-management"
       ],
-      "snapshot": "ef5e16294e9e4502c21dc3b6467692cc3ef6a3b9"
+      "snapshot": "1032dffb78d5b351a4dec32b13bf00185e518473"
     }
   }
 }

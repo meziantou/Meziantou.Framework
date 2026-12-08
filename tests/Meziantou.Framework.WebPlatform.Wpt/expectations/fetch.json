@@ -1415,7 +1415,7 @@
     "total": 5
   },
   "fetch/compression-dictionary/dictionary-fetch-no-cors.tentative.https.html": {
-    "total": 3
+    "total": 4
   },
   "fetch/compression-dictionary/dictionary-fetch-timing-001.tentative.https.html": {
     "total": 1
@@ -1608,6 +1608,12 @@
   },
   "fetch/content-length/too-long.window.js": {
     "total": 1
+  },
+  "fetch/content-type/formdata.any.js": {
+    "total": 7
+  },
+  "fetch/content-type/formdata.any.js#dedicatedworker": {
+    "total": 7
   },
   "fetch/content-type/multipart-malformed.any.js": {
     "total": 1

@@ -782,6 +782,9 @@
   "css/css-contain/contain-size-inline-flex-001.html": {
     "reftest": "PASS"
   },
+  "css/css-contain/contain-size-min-height-margin-001.html": {
+    "reftest": "PASS"
+  },
   "css/css-contain/contain-size-monolithic-001.html": {
     "reftest": "PASS"
   },
@@ -1310,6 +1313,9 @@
   "css/css-contain/content-visibility/content-visibility-auto-nested.html": {
     "reftest": "PASS"
   },
+  "css/css-contain/content-visibility/content-visibility-auto-parent-resize-simplified-layout.html": {
+    "total": 1
+  },
   "css/css-contain/content-visibility/content-visibility-auto-print.html": {
     "reftest": "PASS"
   },
@@ -1336,6 +1342,9 @@
   },
   "css/css-contain/content-visibility/content-visibility-auto-text-fragment.html": {
     "total": 2
+  },
+  "css/css-contain/content-visibility/content-visibility-auto-top-layer-dirty-slots-and-move.html": {
+    "total": 3
   },
   "css/css-contain/content-visibility/content-visibility-auto-with-inline-size-containment.html": {
     "total": 2
@@ -1370,6 +1379,12 @@
   "css/css-contain/content-visibility/content-visibility-hidden-boundingbox-query.html": {
     "total": 1
   },
+  "css/css-contain/content-visibility/content-visibility-hidden-dirty-parent-recalc-root.html": {
+    "total": 1
+  },
+  "css/css-contain/content-visibility/content-visibility-hidden-float-removed-while-skipped-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-contain/content-visibility/content-visibility-hidden-grid-web-font-load.html": {
     "reftest": "PASS"
   },
@@ -1379,7 +1394,16 @@
   "css/css-contain/content-visibility/content-visibility-hidden-offsetTop-left-width-height.html": {
     "total": 1
   },
+  "css/css-contain/content-visibility/content-visibility-hidden-range-bounding-rect-stays-locked.html": {
+    "total": 1,
+    "failures": {
+      "Range.getBoundingClientRect does not leak forced updates on locked elements or slots": "FAIL"
+    }
+  },
   "css/css-contain/content-visibility/content-visibility-hidden-scrollTop-left-width-height.html": {
+    "total": 1
+  },
+  "css/css-contain/content-visibility/content-visibility-hidden-slotted-wrapper-top-layer-forced-layout.html": {
     "total": 1
   },
   "css/css-contain/content-visibility/content-visibility-hidden-with-column-spanner.html": {
@@ -1483,7 +1507,19 @@
   "css/css-contain/content-visibility/content-visibility-svg.html": {
     "total": 1
   },
+  "css/css-contain/content-visibility/content-visibility-top-layer-detach-style-recalc-root.html": {
+    "total": 1,
+    "failures": {
+      "Slotting a top-layer element with a dirty child into a content-visibility: hidden subtree preserves subsequent style updates": "FAIL"
+    }
+  },
+  "css/css-contain/content-visibility/content-visibility-top-layer-movebefore-hide-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-contain/content-visibility/content-visibility-top-layer-pending-slot-assignment-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-contain/content-visibility/content-visibility-top-layer-pending-slot-assignment-hide-crash.html": {
     "crashtest": "PASS"
   },
   "css/css-contain/content-visibility/content-visibility-video.html": {
@@ -1531,6 +1567,12 @@
   "css/css-contain/content-visibility/content-visibility-with-popover-top-layer-hide-after-addition.html": {
     "reftest": "PASS"
   },
+  "css/css-contain/content-visibility/content-visibility-with-popover-top-layer-hide-after-movebefore.html": {
+    "reftest": "PASS"
+  },
+  "css/css-contain/content-visibility/content-visibility-with-popover-top-layer-hide-with-dirty-slots.html": {
+    "reftest": "PASS"
+  },
   "css/css-contain/content-visibility/content-visibility-with-top-layer-000.html": {
     "reftest": "PASS"
   },
@@ -1571,6 +1613,12 @@
     "crashtest": "PASS"
   },
   "css/css-contain/content-visibility/crashtests/area-focus-in-hidden.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-contain/content-visibility/crashtests/chrome-bug-583473835-2.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-contain/content-visibility/crashtests/chrome-bug-583473835.html": {
     "crashtest": "PASS"
   },
   "css/css-contain/content-visibility/crashtests/container-query-force-visible-for-accessibility.html": {

@@ -79,6 +79,12 @@
   "css/css-fonts/cluster-matching-canonical-equivalence-003.html": {
     "reftest": "PASS"
   },
+  "css/css-fonts/colr-foreground-color-alpha-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-fonts/colr-foreground-color-alpha-002.html": {
+    "reftest": "PASS"
+  },
   "css/css-fonts/crash-font-face-invalid-descriptor.html": {
     "total": 1
   },
@@ -164,6 +170,9 @@
     "reftest": "FAIL"
   },
   "css/css-fonts/font-face-array-buffer-parsing-failure-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-fonts/font-face-duplicate-rule-crash.html": {
     "crashtest": "PASS"
   },
   "css/css-fonts/font-face-local-css-wide-keyword-crash.html": {
@@ -1229,7 +1238,10 @@
     "total": 18
   },
   "css/css-fonts/parsing/font-face-src-tech.html": {
-    "total": 39
+    "total": 40,
+    "failures": {
+      "Check that src: url(\"foo.ttf\") tech(variations-avarv2) is valid": "FAIL"
+    }
   },
   "css/css-fonts/parsing/font-face-width.html": {
     "total": 19

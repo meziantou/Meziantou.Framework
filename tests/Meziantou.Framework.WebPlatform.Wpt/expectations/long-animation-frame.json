@@ -170,6 +170,14 @@
   "long-animation-frame/loaf-source-location-redirect.html": {
     "total": 12
   },
+  "long-animation-frame/loaf-source-location-sourceurl.html": {
+    "total": 6,
+    "failures": {
+      "CORS-ok classic script callback attribution may expose //# sourceURL": "FAIL",
+      "CORS-ok classic script promise attribution may expose //# sourceURL": "FAIL",
+      "eval inside no-CORS classic script callback attribution must not expose //# sourceURL": "FAIL"
+    }
+  },
   "long-animation-frame/loaf-source-location.html": {
     "total": 5
   },

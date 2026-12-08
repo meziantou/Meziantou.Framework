@@ -169,5 +169,8 @@
   },
   "css/css-scrollbars/viewport-scrollbar.html": {
     "reftest": "PASS"
+  },
+  "css/css-scrollbars/webkit-scrollbar-svg-image-in-container-query-crash.html": {
+    "crashtest": "PASS"
   }
 }

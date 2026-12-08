@@ -329,6 +329,9 @@
   "html/webappapis/dynamic-markup-insertion/html-unsafe-methods/Document-parseHTMLUnsafe-encoding.html": {
     "total": 3
   },
+  "html/webappapis/dynamic-markup-insertion/html-unsafe-methods/Document-parseHTMLUnsafe-quirks.window.js": {
+    "total": 7
+  },
   "html/webappapis/dynamic-markup-insertion/html-unsafe-methods/Document-parseHTMLUnsafe-style-attribute.html": {
     "total": 4
   },
@@ -391,6 +394,15 @@
   },
   "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/016.html": {
     "total": 4
+  },
+  "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-active-parser.window.js": {
+    "harness": "TIMEOUT",
+    "total": 3,
+    "failures": {
+      "document.open() aborts a previous script-created parser and allows subsequent writes": "NOTRUN",
+      "document.open() aborts an active network parser after commit and discards its remaining input": "NOTRUN",
+      "document.open() while an active parser is loading does not fire readystatechange or set domInteractive/domComplete": "TIMEOUT"
+    }
   },
   "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-immediate.window.js": {
     "total": 6
@@ -565,6 +577,9 @@
   },
   "html/webappapis/microtask-queuing/queue-microtask.window.js": {
     "total": 2
+  },
+  "html/webappapis/scripting/event-loops/document-without-browsing-context-parsing.window.js": {
+    "total": 8
   },
   "html/webappapis/scripting/event-loops/document-without-browsing-context.window.js": {
     "total": 7

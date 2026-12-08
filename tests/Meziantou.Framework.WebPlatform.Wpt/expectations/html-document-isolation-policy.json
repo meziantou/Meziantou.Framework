@@ -190,6 +190,21 @@
       "An about:blank popup opened by a popup with isolate-and-require-corp is cross-origin isolated and exposes SharedArrayBuffer": "FAIL"
     }
   },
+  "html/document-isolation-policy/data-document-history-with-policy.tentative.https.html": {
+    "total": 1,
+    "failures": {
+      "A data: URL document with isolate-and-require-corp that is restored from session history in a frame whose document has no policy is cross-origin isolated and exposes SharedArrayBuffer": "FAIL"
+    }
+  },
+  "html/document-isolation-policy/data-document-history.tentative.https.html": {
+    "total": 1
+  },
+  "html/document-isolation-policy/data-document-removed-initiator.tentative.https.html": {
+    "total": 2,
+    "failures": {
+      "A data: URL document that a removed document with isolate-and-require-corp navigated a frame without a policy to is cross-origin isolated and exposes SharedArrayBuffer": "FAIL"
+    }
+  },
   "html/document-isolation-policy/dedicated-worker.tentative.https.html": {
     "total": 9,
     "failures": {

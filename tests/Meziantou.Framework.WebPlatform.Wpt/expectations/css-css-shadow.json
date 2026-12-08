@@ -113,6 +113,9 @@
   "css/css-shadow/has-slotted-flattened-004.html": {
     "reftest": "PASS"
   },
+  "css/css-shadow/has-slotted-flattened-changing.html": {
+    "total": 4
+  },
   "css/css-shadow/has-slotted-functional-001.tentative.html": {
     "reftest": "FAIL"
   },
@@ -328,6 +331,9 @@
   },
   "css/css-shadow/keyframes-006.html": {
     "total": 1
+  },
+  "css/css-shadow/nth-child-of-invalidation-across-slots.html": {
+    "total": 5
   },
   "css/css-shadow/part/all-hosts.html": {
     "total": 2
@@ -597,6 +603,9 @@
     "total": 1
   },
   "css/css-shadow/slotted-matches.html": {
+    "total": 1
+  },
+  "css/css-shadow/slotted-nested-slot-reassignment-invalidation.html": {
     "total": 1
   },
   "css/css-shadow/slotted-nested.html": {

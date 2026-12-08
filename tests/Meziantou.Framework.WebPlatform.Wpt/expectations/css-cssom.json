@@ -153,7 +153,7 @@
     "total": 8
   },
   "css/cssom/CSSStyleSheet-template-adoption.html": {
-    "total": 1
+    "total": 3
   },
   "css/cssom/CSSStyleSheet.html": {
     "total": 17
@@ -601,6 +601,15 @@
   "css/cssom/getComputedStyle-pseudo.html": {
     "total": 28
   },
+  "css/cssom/getComputedStyle-realm.html": {
+    "total": 4,
+    "failures": {
+      "getComputedStyle on a detached iframe Window preserves the receiver realm": "FAIL",
+      "getComputedStyle preserves pre-navigation realm when argument conversion navigates receiver to about:blank": "FAIL",
+      "getComputedStyle preserves receiver realm when receiver iframe is detached during argument conversion": "FAIL",
+      "getComputedStyle.call creates CSSStyleDeclaration in the receiver Window's realm": "FAIL"
+    }
+  },
   "css/cssom/getComputedStyle-resolved-colors.html": {
     "total": 13
   },
@@ -791,10 +800,7 @@
     "total": 60
   },
   "css/cssom/serialize-values.html": {
-    "total": 697,
-    "failures": {
-      "outline-color: invert": "FAIL"
-    }
+    "total": 697
   },
   "css/cssom/serialize-variable-reference-whitespace.html": {
     "total": 8
@@ -939,5 +945,8 @@
   },
   "css/cssom/xml-stylesheet-pi-in-doctype.xhtml": {
     "total": 1
+  },
+  "css/cssom/xml-stylesheet-pi-malformed-pseudo-attributes.xhtml": {
+    "total": 5
   }
 }

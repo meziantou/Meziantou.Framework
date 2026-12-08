@@ -1280,7 +1280,7 @@
     "total": 4
   },
   "dom/nodes/MutationObserver-transient-registered-observers.window.js": {
-    "total": 15
+    "total": 17
   },
   "dom/nodes/MutationObserver-xml-parser.xhtml": {
     "total": 1
@@ -1604,6 +1604,9 @@
   "dom/nodes/ProcessingInstruction-literal-2.xhtml": {
     "total": 1
   },
+  "dom/nodes/SameObject-collections.window.js": {
+    "total": 7
+  },
   "dom/nodes/Text-constructor.html": {
     "total": 16
   },
@@ -1854,6 +1857,9 @@
   },
   "dom/nodes/moveBefore/Node-moveBefore.html": {
     "total": 32
+  },
+  "dom/nodes/moveBefore/active-style-update.html": {
+    "total": 1
   },
   "dom/nodes/moveBefore/child-style-preserve.html": {
     "total": 1
@@ -2146,6 +2152,9 @@
   },
   "dom/nodes/processing-instruction-attributes-clone-and-range.html": {
     "total": 136
+  },
+  "dom/nodes/processing-instruction-attributes-greater-than.html": {
+    "total": 21
   },
   "dom/nodes/processing-instruction-attributes.html": {
     "total": 755,
@@ -2525,6 +2534,25 @@
   "dom/observable/tentative/observable-drop.any.js#dedicatedworker": {
     "total": 7
   },
+  "dom/observable/tentative/observable-event-target-incumbent.html": {
+    "harness": "TIMEOUT",
+    "total": 4,
+    "failures": {
+      "Cross-origin focus() -> blur preserves subscription incumbent in EventTarget.when().first()": "TIMEOUT",
+      "Detached subscribing incumbent does not fall back to dispatching or target frame": "NOTRUN",
+      "Removing a data: iframe preserves its opaque incumbent during pagehide": "NOTRUN",
+      "Same-origin multi-realm EventTarget.when() preserves subscribing incumbent": "NOTRUN"
+    }
+  },
+  "dom/observable/tentative/observable-event-target-window-realm.window.js": {
+    "total": 4,
+    "failures": {
+      "EventTarget.prototype.when on a detached iframe Window preserves the receiver realm": "FAIL",
+      "EventTarget.prototype.when preserves pre-navigation realm when type toString navigates receiver to about:blank": "FAIL",
+      "EventTarget.prototype.when preserves receiver realm when receiver iframe is detached in options getter": "FAIL",
+      "EventTarget.prototype.when.call creates Observable in the receiver Window's realm": "FAIL"
+    }
+  },
   "dom/observable/tentative/observable-event-target.any.js": {
     "total": 3
   },
@@ -2578,6 +2606,14 @@
   },
   "dom/observable/tentative/observable-forEach.window.js": {
     "total": 2
+  },
+  "dom/observable/tentative/observable-from-iterable-abort-incumbent.html": {
+    "total": 4,
+    "failures": {
+      "Detached subscribing incumbent does not fall back to aborting or target frame on iterable abort": "FAIL",
+      "Same-origin multi-realm Observable.from(asyncIterable) abort preserves subscribing incumbent": "FAIL",
+      "Same-origin multi-realm Observable.from(syncIterable) abort preserves subscribing incumbent": "FAIL"
+    }
   },
   "dom/observable/tentative/observable-from.any.js": {
     "total": 48

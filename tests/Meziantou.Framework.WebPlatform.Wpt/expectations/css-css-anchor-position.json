@@ -893,6 +893,9 @@
   "css/css-anchor-position/container-queries/anchored-fallback-implicit-any.html": {
     "total": 1
   },
+  "css/css-anchor-position/container-queries/anchored-fallback-merge-anonymous-blocks.html": {
+    "total": 1
+  },
   "css/css-anchor-position/container-queries/anchored-fallback-name.html": {
     "total": 2
   },
@@ -1468,6 +1471,9 @@
   "css/css-anchor-position/position-visibility-anchor-visible-non-intervening-container.html": {
     "reftest": "PASS"
   },
+  "css/css-anchor-position/position-visibility-anchor-visible-popover.html": {
+    "reftest": "PASS"
+  },
   "css/css-anchor-position/position-visibility-anchor-visible-position-fixed.html": {
     "reftest": "PASS"
   },
@@ -1652,6 +1658,18 @@
     "total": 1
   },
   "css/css-anchor-position/transform-024.html": {
+    "reftest": "PASS"
+  },
+  "css/css-anchor-position/transform-025.html": {
+    "total": 1
+  },
+  "css/css-anchor-position/transform-026.html": {
+    "reftest": "PASS"
+  },
+  "css/css-anchor-position/transform-027.html": {
+    "reftest": "PASS"
+  },
+  "css/css-anchor-position/transform-028.html": {
     "reftest": "PASS"
   },
   "css/css-anchor-position/try-tactic-alignment.html": {

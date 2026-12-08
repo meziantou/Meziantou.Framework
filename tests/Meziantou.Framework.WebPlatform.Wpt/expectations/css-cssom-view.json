@@ -742,6 +742,9 @@
       "scrollParent skips ancestors with `display: contents`.": "FAIL"
     }
   },
+  "css/cssom-view/scrollTo-after-focusing-text-field.html": {
+    "total": 2
+  },
   "css/cssom-view/scrollTo-zoom.html": {
     "reftest": "PASS"
   },

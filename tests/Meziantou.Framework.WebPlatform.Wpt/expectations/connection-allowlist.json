@@ -29,6 +29,16 @@
   "connection-allowlist/tentative/early_hints_preload_deny.sub.window.js": {
     "total": 1
   },
+  "connection-allowlist/tentative/fedcm-reporting.https.sub.html": {
+    "total": 5,
+    "failures": {
+      "Connection-Allowlist-Report-Only does not report FedCM continue_on popup URL.": "FAIL",
+      "Connection-Allowlist-Report-Only does not report FedCM endpoints or account picture URLs.": "FAIL",
+      "Enforced Connection-Allowlist blocks disallowed FedCM continue_on popup URL without reporting.": "FAIL",
+      "Enforced Connection-Allowlist blocks initial FedCM fetches without reporting.": "FAIL",
+      "Enforced Connection-Allowlist does not report disallowed FedCM picture URL.": "FAIL"
+    }
+  },
   "connection-allowlist/tentative/fetch-keepalive-redirect.sub.window.js": {
     "total": 3
   },

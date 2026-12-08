@@ -71,6 +71,13 @@
   "css/css-view-transitions/capture-with-visibility-mixed-descendants.html": {
     "reftest": "PASS"
   },
+  "css/css-view-transitions/caret-position-from-point-pseudo-element.html": {
+    "total": 2,
+    "failures": {
+      "Bidi adjustment next to inline-block ::view-transition-group": "FAIL",
+      "Display-locked ::view-transition-group with pointer-events: none": "FAIL"
+    }
+  },
   "css/css-view-transitions/class-specificity.html": {
     "reftest": "PASS"
   },
@@ -278,6 +285,9 @@
   "css/css-view-transitions/iframe-and-main-frame-transition-with-name-on-iframe.html": {
     "reftest": "PASS"
   },
+  "css/css-view-transitions/iframe-and-main-frame-transition-with-scrollbar-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-view-transitions/iframe-cross-origin-svg-filter-dynamic.tentative.sub.https.html": {
     "reftest": "PASS"
   },
@@ -289,6 +299,9 @@
   },
   "css/css-view-transitions/iframe-old-has-scrollbar.html": {
     "reftest": "PASS"
+  },
+  "css/css-view-transitions/iframe-overflow-scroll-no-overflow-crash.html": {
+    "crashtest": "PASS"
   },
   "css/css-view-transitions/iframe-transition-destroyed-document-crash.html": {
     "crashtest": "PASS"
@@ -406,6 +419,9 @@
   },
   "css/css-view-transitions/modify-style-via-cssom.html": {
     "reftest": "PASS"
+  },
+  "css/css-view-transitions/move-element-on-skip-during-start.html": {
+    "total": 3
   },
   "css/css-view-transitions/multiline-span-with-overflowing-text-and-box-decorations.html": {
     "reftest": "FAIL"

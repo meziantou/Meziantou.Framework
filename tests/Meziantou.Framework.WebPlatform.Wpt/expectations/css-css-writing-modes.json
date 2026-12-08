@@ -1022,6 +1022,12 @@
   "css/css-writing-modes/bidi-line-break-001.html": {
     "total": 11
   },
+  "css/css-writing-modes/bidi-nested-inline-padding-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-writing-modes/bidi-nested-inline-padding-002.html": {
+    "reftest": "PASS"
+  },
   "css/css-writing-modes/bidi-normal-001.html": {
     "reftest": "PASS"
   },

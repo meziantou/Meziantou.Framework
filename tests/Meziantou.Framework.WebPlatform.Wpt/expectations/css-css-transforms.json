@@ -1647,6 +1647,9 @@
   "css/css-transforms/transform-box/stroke-box-mutation-004.html": {
     "reftest": "PASS"
   },
+  "css/css-transforms/transform-box/stroke-box-non-scaling-stroke-text-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-transforms/transform-box/svgbox-border-box.html": {
     "reftest": "PASS"
   },

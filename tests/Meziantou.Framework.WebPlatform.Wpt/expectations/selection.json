@@ -183,6 +183,12 @@
   "selection/crashtests/find-with-moving-iframe.html": {
     "crashtest": "PASS"
   },
+  "selection/crashtests/focus-change-with-dirty-slot-assignment-crash.html": {
+    "crashtest": "PASS"
+  },
+  "selection/crashtests/marquee-ua-shadow-slot-range-crash.html": {
+    "crashtest": "PASS"
+  },
   "selection/crashtests/move-track-from-video-after-selection-setBaseAndExtent-from-outside-video-to-before-track.html": {
     "crashtest": "PASS"
   },

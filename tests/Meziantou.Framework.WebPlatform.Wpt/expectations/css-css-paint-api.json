@@ -20,6 +20,9 @@
   "css/css-paint-api/constructor-error-synchronous.https.html": {
     "total": 1
   },
+  "css/css-paint-api/custom-property-animation-cancel.https.html": {
+    "reftest": "PASS"
+  },
   "css/css-paint-api/dynamic-import.https.html": {
     "reftest": "PASS"
   },
@@ -66,7 +69,7 @@
     "reftest": "PASS"
   },
   "css/css-paint-api/idlharness.html": {
-    "total": 20,
+    "total": 21,
     "failures": {
       "CSS namespace: attribute paintWorklet": "FAIL"
     }

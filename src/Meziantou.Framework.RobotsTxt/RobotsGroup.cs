@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.RobotsTxt;
 
 /// <summary>
@@ -74,7 +76,29 @@ public sealed class RobotsGroup
     /// </summary>
     public bool IsAllowed(ReadOnlySpan<char> path)
     {
-        var normalizedPath = RobotsPath.NormalizePath(path);
+        var bufferLength = RobotsPath.GetStackBufferLength(path);
+        Span<ushort> tokens = stackalloc ushort[bufferLength];
+        if (RobotsPath.TryNormalizePath(path, stackalloc byte[bufferLength], tokens, out var tokenCount))
+            return IsAllowedNormalized(tokens[..tokenCount]);
+
+        return IsAllowedPooled(path);
+    }
+
+    private bool IsAllowedPooled(ReadOnlySpan<char> path)
+    {
+        var tokens = RobotsPath.RentNormalizedPath(path, out var tokenCount);
+        try
+        {
+            return IsAllowedNormalized(tokens.AsSpan(0, tokenCount));
+        }
+        finally
+        {
+            ArrayPool<ushort>.Shared.Return(tokens);
+        }
+    }
+
+    private bool IsAllowedNormalized(ReadOnlySpan<ushort> normalizedPath)
+    {
         RobotsRule? bestMatch = null;
         var bestLength = -1;
 

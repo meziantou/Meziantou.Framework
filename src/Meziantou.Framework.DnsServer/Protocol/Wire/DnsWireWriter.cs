@@ -1,10 +1,13 @@
+using System.Buffers;
 using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Net;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.DnsServer.Protocol.Wire;
 
 [StructLayout(LayoutKind.Auto)]
-internal ref struct DnsWireWriter
+internal ref struct DnsWireWriter : IDisposable
 {
     /// <summary>The maximum length of a single label (RFC 1035 2.3.4).</summary>
     private const int MaxLabelLength = 63;
@@ -23,8 +26,19 @@ internal ref struct DnsWireWriter
 
     public DnsWireWriter(int initialCapacity)
     {
-        _buffer = new byte[initialCapacity];
+        _buffer = ArrayPool<byte>.Shared.Rent(initialCapacity);
         _position = 0;
+    }
+
+    /// <summary>Returns the scratch buffer to the pool. <see cref="ToArray"/> must be called before.</summary>
+    public void Dispose()
+    {
+        var buffer = _buffer;
+        _buffer = [];
+        if (buffer.Length > 0)
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     public readonly int Position => _position;
@@ -68,6 +82,15 @@ internal ref struct DnsWireWriter
         EnsureCapacity(data.Length);
         data.CopyTo(_buffer.AsSpan(_position));
         _position += data.Length;
+    }
+
+    /// <summary>Writes the bytes of an address in network order: 4 bytes for IPv4, 16 bytes for IPv6.</summary>
+    public void WriteIPAddress(IPAddress address)
+    {
+        EnsureCapacity(16);
+        var written = address.TryWriteBytes(_buffer.AsSpan(_position), out var bytesWritten);
+        Debug.Assert(written);
+        _position += bytesWritten;
     }
 
     /// <summary>Writes a domain name in full, without using compression pointers.</summary>
@@ -212,8 +235,9 @@ internal ref struct DnsWireWriter
             return;
 
         var newSize = Math.Max(_buffer.Length * 2, required);
-        var newBuffer = new byte[newSize];
+        var newBuffer = ArrayPool<byte>.Shared.Rent(newSize);
         _buffer.AsSpan(0, _position).CopyTo(newBuffer);
+        ArrayPool<byte>.Shared.Return(_buffer);
         _buffer = newBuffer;
     }
 }

@@ -118,7 +118,10 @@ public static partial class ImagingFuzzTargets
                 BlockDecoder.DecodeBc6H(block, halves, kind == BlockKind.Bc6HSigned);
                 foreach (var half in halves)
                 {
-                    FuzzAssert.True(Half.IsFinite(BitConverter.UInt16BitsToHalf(half)), "A BC6H value that is not finite");
+                    // BC6H_SF16 supports -INF, an artifact of the format: a 16-bit endpoint of -32768 has the magnitude 0x7C00 after
+                    // finish_unquantize
+                    var value = BitConverter.UInt16BitsToHalf(half);
+                    FuzzAssert.True(Half.IsFinite(value) || (kind == BlockKind.Bc6HSigned && Half.IsNegativeInfinity(value)), "A BC6H value that is not finite");
                 }
 
                 break;

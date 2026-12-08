@@ -107,8 +107,7 @@ internal static class MicroQREncoder
         var dataBlock = new byte[dataCWCount];
         Array.Copy(dataCodewords, dataBlock, dataCWCount);
 
-        var generator = GaloisField.GenerateGeneratorPolynomial(ecCWCount);
-        var ecBlock = GaloisField.ComputeRemainder(dataBlock, generator);
+        var ecBlock = GaloisField.ComputeRemainder(dataBlock, ecCWCount);
 
         // Combine: data codewords followed by EC codewords
         var result = new byte[totalCWCount];
@@ -125,8 +124,9 @@ internal static class MicroQREncoder
     /// Micro QR maximises its mask score, unlike standard QR which minimises a penalty. Flipping
     /// this comparison to match <see cref="MaskEvaluator.BuildMatrix"/> would silently degrade
     /// every Micro QR symbol.
-    /// The function patterns and unmasked data are placed once; each candidate mask is applied in place, scored, then
-    /// removed again, so a single matrix is allocated. When several masks have the same score, the lowest mask number wins.
+    /// The function patterns and unmasked data are placed once, and only the mask with the best score is applied: the score
+    /// only reads the last row and column, where each candidate mask is evaluated without masking the matrix. When several
+    /// masks have the same score, the lowest mask number wins.
     /// </remarks>
     private static bool[,] BuildMatrix(byte[] codewords, int version, ErrorCorrectionLevel ecLevel)
     {
@@ -138,11 +138,7 @@ internal static class MicroQREncoder
 
         for (var mask = 0; mask < 4; mask++)
         {
-            builder.ApplyMask(mask);
-            builder.PlaceFormatInfo(ecLevel, mask);
-            var score = MicroQRMatrixBuilder.EvaluateMaskScore(builder.Modules, builder.Size);
-            builder.ApplyMask(mask);
-
+            var score = builder.EvaluateMaskScore(mask);
             if (score > bestScore)
             {
                 bestScore = score;

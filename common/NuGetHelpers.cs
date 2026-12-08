@@ -4,19 +4,37 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using Meziantou.Framework;
+using Microsoft.CodeAnalysis;
 
 namespace TestUtilities;
 
 public static class NuGetHelpers
 {
     private static readonly ConcurrentDictionary<string, Lazy<Task<string[]>>> NuGetPackagesCache = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, Lazy<Task<MetadataReference[]>>> MetadataReferencesCache = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Returns the same <see cref="MetadataReference"/> instances for the same package, so Roslyn reuses the metadata and
+    /// the assembly symbols across the compilations that use them.
+    /// </summary>
+    [SuppressMessage("Performance", "MA0106:Avoid closure by using an overload with the 'factoryArgument' parameter", Justification = "Not important in tests")]
+    public static async Task<MetadataReference[]> GetNuGetMetadataReferences(string packageName, string version, params string[] paths)
+    {
+        var key = GetCacheKey(packageName, version, paths);
+        var task = MetadataReferencesCache.GetOrAdd(key, _ => new Lazy<Task<MetadataReference[]>>(CreateReferences));
+        return await task.Value.ConfigureAwait(false);
+
+        async Task<MetadataReference[]> CreateReferences()
+        {
+            var dlls = await GetNuGetReferences(packageName, version, paths).ConfigureAwait(false);
+            return [.. dlls.Select(path => MetadataReference.CreateFromFile(path))];
+        }
+    }
 
     [SuppressMessage("Performance", "MA0106:Avoid closure by using an overload with the 'factoryArgument' parameter", Justification = "Not important in tests")]
     public static async Task<string[]> GetNuGetReferences(string packageName, string version, params string[] paths)
     {
-        var bytes = Encoding.UTF8.GetBytes(packageName + '@' + version + ':' + string.Join(',', paths));
-        var hash = SHA256.HashData(bytes);
-        var key = Convert.ToBase64String(hash).Replace('/', '_');
+        var key = GetCacheKey(packageName, version, paths);
         var task = NuGetPackagesCache.GetOrAdd(key, _ => new Lazy<Task<string[]>>(Download));
         return await task.Value.ConfigureAwait(false);
 
@@ -92,5 +110,12 @@ public static class NuGetHelpers
 
             return [.. result];
         }
+    }
+
+    private static string GetCacheKey(string packageName, string version, string[] paths)
+    {
+        var bytes = Encoding.UTF8.GetBytes(packageName + '@' + version + ':' + string.Join(',', paths));
+        var hash = SHA256.HashData(bytes);
+        return Convert.ToBase64String(hash).Replace('/', '_');
     }
 }

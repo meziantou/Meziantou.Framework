@@ -1134,6 +1134,63 @@ public sealed class DnsMessageEncoderTests
         Assert.Equal("ns1.example.com", Assert.IsType<DnsNsRecordData>(decoded.Answers[1].Data).NameServer);
     }
 
+    [Fact]
+    public void Encode_TypicalResponse_ProducesTheExpectedBytes()
+    {
+        var message = new DnsMessage
+        {
+            Id = 0x1234,
+            IsResponse = true,
+            RecursionDesired = true,
+            RecursionAvailable = true,
+            EdnsOptions = new DnsEdnsOptions { UdpPayloadSize = 1232 },
+        };
+        message.Questions.Add(new DnsQuestion("www.example.com", DnsQueryType.A));
+        message.Answers.Add(new DnsResourceRecord { Name = "www.example.com", Type = DnsQueryType.CNAME, TimeToLive = 300, Data = new DnsCnameRecordData { CanonicalName = "web.EXAMPLE.com" } });
+        message.Answers.Add(new DnsResourceRecord { Name = "web.example.com", Type = DnsQueryType.CNAME, TimeToLive = 300, Data = new DnsCnameRecordData { CanonicalName = "edge.cdn.example.net." } });
+        message.Answers.Add(new DnsResourceRecord { Name = "edge.cdn.example.net", Type = DnsQueryType.A, TimeToLive = 60, Data = new DnsARecordData { Address = IPAddress.Parse("192.0.2.1") } });
+        message.Answers.Add(new DnsResourceRecord { Name = "edge.cdn.example.net", Type = DnsQueryType.AAAA, TimeToLive = 60, Data = new DnsAaaaRecordData { Address = IPAddress.Parse("2001:db8::1") } });
+        message.Authorities.Add(new DnsResourceRecord { Name = "example.com", Type = DnsQueryType.MX, TimeToLive = 3600, Data = new DnsMxRecordData { Preference = 10, Exchange = "mail.example.com" } });
+        message.Authorities.Add(new DnsResourceRecord { Name = "example.com", Type = DnsQueryType.MX, TimeToLive = 3600, Data = new DnsMxRecordData { Preference = 20, Exchange = "backup-mail.example.org" } });
+
+        var bytes = DnsMessageEncoder.EncodeResponse(message);
+
+        Assert.Equal("12348180000100040002000103777777076578616D706C6503636F6D0000010001C00C000500010000012C000603776562C010C02D000500010000012C001604656467650363646E076578616D706C65036E657400C03F000100010000003C0004C0000201C03F001C00010000003C001020010DB8000000000000000000000001C010000F000100000E100009000A046D61696CC010C010000F000100000E10001B00140B6261636B75702D6D61696C076578616D706C65036F72670000002904D0000000000000", Convert.ToHexString(bytes));
+
+        var decoded = DnsMessageEncoder.DecodeQuery(bytes);
+        Assert.Equal("www.example.com", decoded.Questions[0].Name);
+        Assert.Equal("web.example.com", Assert.IsType<DnsCnameRecordData>(decoded.Answers[0].Data).CanonicalName);
+        Assert.Equal("edge.cdn.example.net", Assert.IsType<DnsCnameRecordData>(decoded.Answers[1].Data).CanonicalName);
+        Assert.Equal(IPAddress.Parse("192.0.2.1"), Assert.IsType<DnsARecordData>(decoded.Answers[2].Data).Address);
+        Assert.Equal(IPAddress.Parse("2001:db8::1"), Assert.IsType<DnsAaaaRecordData>(decoded.Answers[3].Data).Address);
+        Assert.Equal("example.com", decoded.Authorities[0].Name);
+        Assert.Equal("mail.example.com", Assert.IsType<DnsMxRecordData>(decoded.Authorities[0].Data).Exchange);
+        Assert.Equal("backup-mail.example.org", Assert.IsType<DnsMxRecordData>(decoded.Authorities[1].Data).Exchange);
+    }
+
+    [Fact]
+    public void Decode_DomainNameOf255Bytes_IsDecoded()
+    {
+        // 3 labels of 63 bytes, 1 label of 61 bytes and the root label: 255 bytes, the longest name allowed
+        var expectedName = string.Join('.', new string('a', 63), new string('b', 63), new string('c', 63), new string('d', 61));
+        var name = new List<byte>();
+        foreach (var label in expectedName.Split('.'))
+        {
+            name.Add((byte)label.Length);
+            name.AddRange(Encoding.ASCII.GetBytes(label));
+        }
+
+        name.Add(0);
+        Assert.HasCount(255, name);
+
+        byte[] message = [0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, .. name, 0x00, 0x01, 0x00, 0x01];
+
+        var decoded = DnsMessageEncoder.DecodeQuery(message);
+        Assert.Equal(expectedName, decoded.Questions[0].Name);
+        Assert.Equal(DnsQueryType.A, decoded.Questions[0].Type);
+        Assert.Equal(message, DnsMessageEncoder.EncodeResponse(decoded));
+    }
+
     private static byte[] CreateMessageWithPointerChain(int pointerCount)
     {
         // A root question, a record of an unknown type whose data holds the name "example" followed by a chain of

@@ -23,9 +23,11 @@ Assert.Equal(DayOfWeek.Friday, ConvertUtilities.ChangeType("friday", defaultValu
 Assert.Equal(DayOfWeek.Friday, ConvertUtilities.ChangeType(5, defaultValue: DayOfWeek.Sunday, culture));
 Assert.Equal(FileAccess.ReadWrite, ConvertUtilities.ChangeType("Read, Write", defaultValue: FileAccess.Read, culture));
 
-// Nullable types: an empty string is null
+// Nullable types: an empty string is null, other values are converted to the underlying type
 Assert.Null(ConvertUtilities.ChangeType<int?>("", defaultValue: 0, culture));
 Assert.Equal(12, ConvertUtilities.ChangeType<int?>("12", defaultValue: null, culture));
+Assert.Equal(12L, ConvertUtilities.ChangeType<long?>(12, defaultValue: null, culture));
+Assert.Equal(DayOfWeek.Tuesday, ConvertUtilities.ChangeType<DayOfWeek?>(2, defaultValue: null, culture));
 
 // Guid, TimeSpan, DateTimeOffset
 Assert.Equal(new Guid("1c7a7a4e-0f43-4a3f-9d5b-6a7cb4b1f2d3"), ConvertUtilities.ChangeType("1c7a7a4e-0f43-4a3f-9d5b-6a7cb4b1f2d3", defaultValue: Guid.Empty, culture));
@@ -47,8 +49,12 @@ Assert.Equal("3.5", ConvertUtilities.ChangeType<string?>(3.5, defaultValue: null
 
 1. A value that is already of the target type, or of a derived type, is returned as is. Any value converts to `object`.
 2. `null` and `DBNull.Value` give `null` for reference and nullable types. For a nullable type, an empty or white-space
-   string gives `null`, and other values are converted to the underlying type.
+   string gives `null`. Any other value, whether a string or not, is converted to the underlying type with these rules:
+   `12` converts to `12L` for `long?`, and `2` to `DayOfWeek.Tuesday` for `DayOfWeek?`. When the underlying type does
+   not accept the value, the conversion fails.
 3. Enums are parsed from their name, ignoring case, or from their numeric value; a comma-separated list combines flags.
+   Other values that the underlying integer type accepts, such as `1.5` or `"0x2"`, are converted to that type, and the
+   result is a value of the enum.
 4. The types below have their own rules.
 5. The `TypeConverter` of the target type (`TypeDescriptor.GetConverter`) converts from the type of the value, then the
    `TypeConverter` of the value converts to the target type, then the `TypeConverter` of the target type converts from

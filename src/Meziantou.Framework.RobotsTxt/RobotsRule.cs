@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.RobotsTxt;
 
 /// <summary>
@@ -20,6 +22,7 @@ public sealed class RobotsRule
 {
     private readonly ushort[] _pattern;
     private readonly bool _endAnchor;
+    private readonly bool _hasWildcard;
 
     public RobotsRule(RobotsRuleKind kind, string value)
     {
@@ -33,6 +36,7 @@ public sealed class RobotsRule
             pattern = pattern[..^1];
 
         _pattern = RobotsPath.NormalizePattern(pattern);
+        _hasWildcard = _pattern.AsSpan().Contains(RobotsPath.Wildcard);
     }
 
     /// <summary>Gets whether this rule allows or disallows access.</summary>
@@ -60,17 +64,38 @@ public sealed class RobotsRule
     /// Determines whether the given <paramref name="path"/> matches this rule's pattern,
     /// using Google's wildcard semantics (<c>*</c> and <c>$</c>).
     /// </summary>
-    public bool Matches(ReadOnlySpan<char> path) => MatchesNormalized(RobotsPath.NormalizePath(path));
+    public bool Matches(ReadOnlySpan<char> path)
+    {
+        var bufferLength = RobotsPath.GetStackBufferLength(path);
+        Span<ushort> tokens = stackalloc ushort[bufferLength];
+        if (RobotsPath.TryNormalizePath(path, stackalloc byte[bufferLength], tokens, out var tokenCount))
+            return MatchesNormalized(tokens[..tokenCount]);
+
+        return MatchesPooled(path);
+    }
+
+    private bool MatchesPooled(ReadOnlySpan<char> path)
+    {
+        var tokens = RobotsPath.RentNormalizedPath(path, out var tokenCount);
+        try
+        {
+            return MatchesNormalized(tokens.AsSpan(0, tokenCount));
+        }
+        finally
+        {
+            ArrayPool<ushort>.Shared.Return(tokens);
+        }
+    }
 
     // An empty Disallow means "allow everything"; callers handle the semantic,
     // but an empty pattern still matches the empty prefix (all paths start with "").
-    internal bool MatchesNormalized(ReadOnlySpan<ushort> path) => WildcardMatch(_pattern, path, _endAnchor);
+    internal bool MatchesNormalized(ReadOnlySpan<ushort> path) => WildcardMatch(_pattern, path, _endAnchor, _hasWildcard);
 
     // Iterative wildcard matcher supporting '*' (any sequence) and an end anchor.
-    private static bool WildcardMatch(ReadOnlySpan<ushort> pattern, ReadOnlySpan<ushort> path, bool endAnchor)
+    private static bool WildcardMatch(ReadOnlySpan<ushort> pattern, ReadOnlySpan<ushort> path, bool endAnchor, bool hasWildcard)
     {
         // Fast path: no wildcards.
-        if (!pattern.Contains(RobotsPath.Wildcard))
+        if (!hasWildcard)
         {
             if (endAnchor ? path.Length != pattern.Length : path.Length < pattern.Length)
                 return false;

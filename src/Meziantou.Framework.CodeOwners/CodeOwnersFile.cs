@@ -20,6 +20,7 @@ namespace Meziantou.Framework.CodeOwners;
 public sealed class CodeOwnersFile
 {
     private readonly CodeOwnersDialect _dialect;
+    private GitLabSections? _gitLabSections;
 
     internal CodeOwnersFile(IReadOnlyList<CodeOwnersEntry> entries, CodeOwnersDialect dialect)
     {
@@ -122,52 +123,112 @@ public sealed class CodeOwnersFile
 
     private ReadOnlyCollection<CodeOwnersEntry> FindGitLabEntries(string path)
     {
-        // One result per section, in the order the sections first appear in the file
-        var sections = new List<GitLabSectionMatch>();
-        foreach (var entry in Entries)
-        {
-            var sectionIndex = sections.FindIndex(section => IsSameGitLabSection(section.Name, entry.Section?.Name));
-            if (sectionIndex < 0)
-            {
-                sections.Add(new GitLabSectionMatch(entry.Section?.Name));
-                sectionIndex = sections.Count - 1;
-            }
+        // The map only depends on the entries. Two threads may build it at the same time: they build equal maps, so keeping either one is fine.
+        var sections = _gitLabSections ??= GitLabSections.Create(Entries);
 
-            var match = sections[sectionIndex];
-            if (match.IsExcluded || !entry.IsMatch(path))
+        // One result per section, in the order the sections first appear in the file
+        var matches = new GitLabSectionMatch[sections.Count];
+        var matchCount = 0;
+
+        // Search from the end: the last matching entry of a section owns the path, unless an exclusion of the section matches it,
+        // wherever the exclusion is. Once an entry of a section matches, only the exclusions of the section are left to test.
+        for (var i = Entries.Count - 1; i >= 0; i--)
+        {
+            ref var match = ref matches[sections.EntrySectionIndices[i]];
+            if (match.IsExcluded)
                 continue;
 
-            // An exclusion removes the section, even when a later entry of the section matches the path
-            sections[sectionIndex] = entry.IsExclusion ? match with { Entry = null, IsExcluded = true } : match with { Entry = entry };
-        }
-
-        List<CodeOwnersEntry>? result = null;
-        foreach (var section in sections)
-        {
-            if (section.Entry is not null)
+            var entry = Entries[i];
+            if (entry.IsExclusion)
             {
-                result ??= [];
-                result.Add(section.Entry);
+                if (entry.IsMatch(path))
+                {
+                    if (match.Entry is not null)
+                    {
+                        matchCount--;
+                    }
+
+                    match = new GitLabSectionMatch { IsExcluded = true };
+                }
+            }
+            else if (match.Entry is null && entry.IsMatch(path))
+            {
+                match.Entry = entry;
+                matchCount++;
             }
         }
 
-        return result is null ? ReadOnlyCollection<CodeOwnersEntry>.Empty : result.AsReadOnly();
+        if (matchCount is 0)
+            return ReadOnlyCollection<CodeOwnersEntry>.Empty;
+
+        var result = new List<CodeOwnersEntry>(matchCount);
+        foreach (var match in matches)
+        {
+            if (match.Entry is not null)
+            {
+                result.Add(match.Entry);
+            }
+        }
+
+        return result.AsReadOnly();
     }
 
-    private static bool IsSameGitLabSection(string? name, string? otherName)
+    private struct GitLabSectionMatch
     {
-        // The entries written before the first section are in the default section
-        if (name is null || otherName is null)
-            return name is null && otherName is null;
-
-        return string.Equals(name, otherName, StringComparison.OrdinalIgnoreCase);
+        public CodeOwnersEntry? Entry;
+        public bool IsExcluded;
     }
 
-    private readonly record struct GitLabSectionMatch(string? Name)
+    /// <summary>Maps each entry of a GitLab file to its section. GitLab merges the sections that have the same name, ignoring case: they count as one section.</summary>
+    private sealed class GitLabSections
     {
-        public CodeOwnersEntry? Entry { get; init; }
+        private GitLabSections(int[] entrySectionIndices, int count)
+        {
+            EntrySectionIndices = entrySectionIndices;
+            Count = count;
+        }
 
-        public bool IsExcluded { get; init; }
+        /// <summary>Gets the index of the section of each entry. Sections are numbered in the order they first appear in the file.</summary>
+        public int[] EntrySectionIndices { get; }
+
+        /// <summary>Gets the number of distinct sections.</summary>
+        public int Count { get; }
+
+        public static GitLabSections Create(IReadOnlyList<CodeOwnersEntry> entries)
+        {
+            var entrySectionIndices = new int[entries.Count];
+            var count = 0;
+            var defaultSectionIndex = -1;
+            Dictionary<string, int>? namedSectionIndices = null;
+            for (var i = 0; i < entries.Count; i++)
+            {
+                int sectionIndex;
+                var name = entries[i].Section?.Name;
+                if (name is null)
+                {
+                    // The entries written before the first section are in the default section
+                    if (defaultSectionIndex < 0)
+                    {
+                        defaultSectionIndex = count++;
+                    }
+
+                    sectionIndex = defaultSectionIndex;
+                }
+                else
+                {
+                    namedSectionIndices ??= new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                    if (!namedSectionIndices.TryGetValue(name, out sectionIndex))
+                    {
+                        sectionIndex = count++;
+                        namedSectionIndices.Add(name, sectionIndex);
+                    }
+                }
+
+                entrySectionIndices[i] = sectionIndex;
+            }
+
+            return new GitLabSections(entrySectionIndices, count);
+        }
     }
 
     /// <summary>Parses the content of a CODEOWNERS file.</summary>

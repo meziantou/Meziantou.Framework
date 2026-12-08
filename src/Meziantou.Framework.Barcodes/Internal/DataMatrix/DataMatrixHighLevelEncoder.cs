@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Barcodes.Internal.DataMatrix;
 
 // ISO/IEC 16022:2006, section 5.2 (encodation schemes) and Annex P (the look-ahead choice of the encodation schemes).
@@ -427,90 +429,62 @@ internal sealed class DataMatrixHighLevelEncoder
         if (start >= _message.Length)
             return mode;
 
-        Span<int> counts = mode is AsciiMode ? [0, 12, 12, 12, 12, 15] : [12, 24, 24, 24, 24, 27];
-        counts[mode] = 0;
-        Span<int> ceilings = stackalloc int[6];
-        var processed = 0;
+        // The current scheme starts at 0, and the others at the cost of their latch
+        var latched = mode is AsciiMode ? 12 : 24;
+        var ascii = mode is AsciiMode ? 0 : 12;
+        var c40 = mode is C40Mode ? 0 : latched;
+        var text = mode is TextMode ? 0 : latched;
+        var x12 = mode is X12Mode ? 0 : latched;
+        var edifact = mode is EdifactMode ? 0 : latched;
+        var base256 = mode is Base256Mode ? 0 : latched + 3;
+        var index = start;
         while (true)
         {
-            if (start + processed == _message.Length)
-            {
-                var minimum = int.MaxValue;
-                for (var i = 0; i < 6; i++)
-                {
-                    ceilings[i] = (counts[i] + 11) / 12;
-                    minimum = Math.Min(minimum, ceilings[i]);
-                }
+            if (index == _message.Length)
+                return ChooseAtEnd(ascii, c40, text, x12, edifact, base256);
 
-                if (ceilings[AsciiMode] == minimum)
+            var costs = CharacterCosts.Values[_message[index]];
+            index++;
+
+            ascii = costs.Ascii is 0 ? ascii + 6 : (Ceiling(ascii) * 12) + costs.Ascii;
+            c40 += costs.C40;
+            text += costs.Text;
+            x12 += costs.X12;
+            edifact += costs.Edifact;
+            base256 += costs.Base256;
+
+            if (index - start >= 4)
+            {
+                var asciiCeiling = Ceiling(ascii);
+                var c40Ceiling = Ceiling(c40);
+                var textCeiling = Ceiling(text);
+                var x12Ceiling = Ceiling(x12);
+                var edifactCeiling = Ceiling(edifact);
+                var base256Ceiling = Ceiling(base256);
+                if (asciiCeiling < Min(base256Ceiling, c40Ceiling, textCeiling, x12Ceiling, edifactCeiling))
                     return AsciiMode;
 
-                if (ceilings.Count(minimum) == 1)
-                {
-                    if (ceilings[Base256Mode] == minimum)
-                        return Base256Mode;
-
-                    if (ceilings[EdifactMode] == minimum)
-                        return EdifactMode;
-
-                    if (ceilings[TextMode] == minimum)
-                        return TextMode;
-
-                    if (ceilings[X12Mode] == minimum)
-                        return X12Mode;
-                }
-
-                return C40Mode;
-            }
-
-            var c = _message[start + processed];
-            processed++;
-
-            var extended = c is >= 128 and < Fnc1;
-            counts[AsciiMode] = IsDigit(c) ? counts[AsciiMode] + 6 : ((counts[AsciiMode] + 11) / 12 * 12) + (extended ? 24 : 12);
-            counts[C40Mode] += IsNativeC40(c) ? 8 : extended ? 32 : 16;
-            counts[TextMode] += IsNativeText(c) ? 8 : extended ? 32 : 16;
-            counts[X12Mode] += IsNativeX12(c) ? 8 : extended ? 52 : 40;
-            counts[EdifactMode] += IsNativeEdifact(c) ? 9 : extended ? 51 : 39;
-            counts[Base256Mode] += c == Fnc1 ? 48 : 12;
-
-            if (processed >= 4)
-            {
-                for (var i = 0; i < 6; i++)
-                {
-                    ceilings[i] = (counts[i] + 11) / 12;
-                }
-
-                var ascii = ceilings[AsciiMode];
-                var c40 = ceilings[C40Mode];
-                var text = ceilings[TextMode];
-                var x12 = ceilings[X12Mode];
-                var edifact = ceilings[EdifactMode];
-                var base256 = ceilings[Base256Mode];
-                if (ascii < Min(base256, c40, text, x12, edifact))
-                    return AsciiMode;
-
-                if (base256 < ascii || base256 + 1 < Min(c40, text, x12, edifact))
+                if (base256Ceiling < asciiCeiling || base256Ceiling + 1 < Min(c40Ceiling, textCeiling, x12Ceiling, edifactCeiling))
                     return Base256Mode;
 
-                if (edifact + 1 < Min(base256, c40, text, x12, ascii))
+                if (edifactCeiling + 1 < Min(base256Ceiling, c40Ceiling, textCeiling, x12Ceiling, asciiCeiling))
                     return EdifactMode;
 
-                if (text + 1 < Min(base256, c40, edifact, x12, ascii))
+                if (textCeiling + 1 < Min(base256Ceiling, c40Ceiling, edifactCeiling, x12Ceiling, asciiCeiling))
                     return TextMode;
 
-                if (x12 + 1 < Min(base256, c40, edifact, text, ascii))
+                if (x12Ceiling + 1 < Min(base256Ceiling, c40Ceiling, edifactCeiling, textCeiling, asciiCeiling))
                     return X12Mode;
 
-                if (c40 + 1 < Min(ascii, base256, edifact, text))
+                if (c40Ceiling + 1 < Min(asciiCeiling, base256Ceiling, edifactCeiling, textCeiling))
                 {
-                    if (c40 < x12)
+                    if (c40Ceiling < x12Ceiling)
                         return C40Mode;
 
-                    if (c40 == x12)
+                    if (c40Ceiling == x12Ceiling)
                     {
                         // X12 when an X12 terminator or separator comes before a character X12 cannot encode
-                        for (var i = start + processed; i < _message.Length && IsNativeX12(_message[i]); i++)
+                        for (var i = index; i < _message.Length && IsNativeX12(_message[i]); i++)
                         {
                             if (_message[i] is '\r' or '*' or '>')
                                 return X12Mode;
@@ -520,6 +494,39 @@ internal sealed class DataMatrixHighLevelEncoder
                     }
                 }
             }
+        }
+
+        static int Ceiling(int count) => (count + 11) / 12;
+
+        static int ChooseAtEnd(int ascii, int c40, int text, int x12, int edifact, int base256)
+        {
+            ascii = Ceiling(ascii);
+            c40 = Ceiling(c40);
+            text = Ceiling(text);
+            x12 = Ceiling(x12);
+            edifact = Ceiling(edifact);
+            base256 = Ceiling(base256);
+            var minimum = Math.Min(Min(ascii, c40, text, x12, edifact), base256);
+            if (ascii == minimum)
+                return AsciiMode;
+
+            var minimumCount = (c40 == minimum ? 1 : 0) + (text == minimum ? 1 : 0) + (x12 == minimum ? 1 : 0) + (edifact == minimum ? 1 : 0) + (base256 == minimum ? 1 : 0);
+            if (minimumCount == 1)
+            {
+                if (base256 == minimum)
+                    return Base256Mode;
+
+                if (edifact == minimum)
+                    return EdifactMode;
+
+                if (text == minimum)
+                    return TextMode;
+
+                if (x12 == minimum)
+                    return X12Mode;
+            }
+
+            return C40Mode;
         }
     }
 
@@ -612,4 +619,30 @@ internal sealed class DataMatrixHighLevelEncoder
     private static bool IsNativeX12(int c) => c is '\r' or '*' or '>' or ' ' or (>= '0' and <= '9') or (>= 'A' and <= 'Z');
 
     private static bool IsNativeEdifact(int c) => c is >= 32 and <= 94;
+
+    /// <summary>The cost of a character in each scheme, in twelfths of codewords (Annex P), for each byte and FNC1.</summary>
+    /// <param name="Ascii">0 for a digit (half a codeword, or the second half of a pair), otherwise the cost after the previous characters are rounded up to a whole codeword.</param>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct CharacterCosts(byte Ascii, byte C40, byte Text, byte X12, byte Edifact, byte Base256)
+    {
+        public static readonly CharacterCosts[] Values = Create();
+
+        private static CharacterCosts[] Create()
+        {
+            var result = new CharacterCosts[Fnc1 + 1];
+            for (var c = 0; c < result.Length; c++)
+            {
+                var extended = c is >= 128 and < Fnc1;
+                result[c] = new CharacterCosts(
+                    Ascii: (byte)(IsDigit(c) ? 0 : extended ? 24 : 12),
+                    C40: (byte)(IsNativeC40(c) ? 8 : extended ? 32 : 16),
+                    Text: (byte)(IsNativeText(c) ? 8 : extended ? 32 : 16),
+                    X12: (byte)(IsNativeX12(c) ? 8 : extended ? 52 : 40),
+                    Edifact: (byte)(IsNativeEdifact(c) ? 9 : extended ? 51 : 39),
+                    Base256: (byte)(c == Fnc1 ? 48 : 12));
+            }
+
+            return result;
+        }
+    }
 }

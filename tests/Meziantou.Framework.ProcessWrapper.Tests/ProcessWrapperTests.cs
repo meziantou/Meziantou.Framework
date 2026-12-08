@@ -1618,6 +1618,47 @@ public class ProcessWrapperTests
         Assert.False(handle.WasInputClosedWhenKilled);
     }
 
+    [Fact]
+    public void ToTextDelegate_HandlerWritesToTheTarget_CarriageReturnPendingAfterTheLine()
+    {
+        var lines = new List<string>();
+        OutputTarget target = null!;
+        target = OutputTarget.ToTextDelegate(line =>
+        {
+            lines.Add(line);
+            if (line == "a")
+            {
+                target.Write("x\r"u8);
+            }
+        });
+
+        target.Write("a\n\nb\n"u8);
+        target.NotifyProcessCompleted();
+
+        // The line feed that follows the line "a" ends the carriage return written by the handler
+        Assert.Equal(["a", "x", "b"], lines);
+    }
+
+    [Fact]
+    public void ToTextDelegate_HandlerWritesToTheTarget_PartialLine()
+    {
+        var lines = new List<string>();
+        OutputTarget target = null!;
+        target = OutputTarget.ToTextDelegate(line =>
+        {
+            lines.Add(line);
+            if (line == "a")
+            {
+                target.Write("y"u8);
+            }
+        });
+
+        target.Write("a\r\nb\rc"u8);
+        target.NotifyProcessCompleted();
+
+        Assert.Equal(["a", "yb", "c"], lines);
+    }
+
     private static async Task AssertPipeGetsBrokenAsync(ProcessPipe pipe)
     {
         var target = OutputTarget.ToProcessPipe(pipe);

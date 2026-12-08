@@ -15,32 +15,20 @@ internal sealed class BitBuffer
             return;
 
         EnsureCapacity(BitCount + bitCount);
-        var bytes = _bytes;
 
-        var remainingBits = bitCount;
-        if ((BitCount & 7) is 0)
+        // The bits after BitCount are 0: the low bitCount bits of the value, most significant first, are put in a window
+        // of 40 bits that starts at the byte of BitCount, and the 1 to 5 bytes it covers are combined with the buffer
+        var offset = BitCount & 7;
+        var index = BitCount >> 3;
+        var bits = (uint)value & ((1UL << bitCount) - 1);
+        var window = bits << (40 - offset - bitCount);
+        var bytes = _bytes.AsSpan(index, (offset + bitCount + 7) >> 3);
+        for (var i = 0; i < bytes.Length; i++)
         {
-            while (remainingBits >= 8)
-            {
-                remainingBits -= 8;
-                bytes[BitCount >> 3] = (byte)(value >> remainingBits);
-                BitCount += 8;
-            }
+            bytes[i] |= (byte)(window >> (32 - (8 * i)));
         }
 
-        while (remainingBits > 0)
-        {
-            remainingBits--;
-            var byteIndex = BitCount >> 3;
-            var bitIndex = 7 - (BitCount & 7);
-
-            if (((value >> remainingBits) & 1) == 1)
-            {
-                bytes[byteIndex] |= (byte)(1u << bitIndex);
-            }
-
-            BitCount++;
-        }
+        BitCount += bitCount;
     }
 
     [MemberNotNull(nameof(_bytes))]

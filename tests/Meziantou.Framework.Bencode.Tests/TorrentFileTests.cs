@@ -662,6 +662,33 @@ public sealed class TorrentFileTests
     }
 
     [Fact]
+    public async Task Parse_InfoAdditionalKeys_DoNotDependOnTheInput()
+    {
+        var data = Encoding.ASCII.GetBytes("d8:announce14:https://t.test4:infod6:lengthi123e4:name8:file.txt12:piece lengthi16384e6:pieces20:012345678901234567898:x-customi7eee");
+        var torrents = (TorrentFile[])[TorrentFile.Parse(data), await TorrentFile.ParseAsync(new MemoryStream(data))];
+
+        data.AsSpan().Fill((byte)'x');
+
+        foreach (var torrent in torrents)
+        {
+            var key = Assert.Single(torrent.Info.AdditionalKeys.Keys);
+            Assert.Equal("x-custom", key.ToUtf8String());
+            Assert.Equal(new BencodeInteger(7), torrent.Info.AdditionalKeys[new BencodeString("x-custom"u8.ToArray())]);
+        }
+    }
+
+    [Fact]
+    public async Task ParseAsync_DuplicateRootKey_ThrowsFormatException()
+    {
+        var data = Encoding.ASCII.GetBytes("d8:announce14:https://t.test8:announce14:https://t.test4:infod6:lengthi123e4:name8:file.txt12:piece lengthi16384e6:pieces20:01234567890123456789ee");
+
+        var exception = await Assert.ThrowsAsync<FormatException>(async () => await TorrentFile.ParseAsync(new MemoryStream(data)));
+        Assert.Equal("Duplicate bencode dictionary key.", exception.Message);
+        Assert.IsType<ArgumentException>(exception.InnerException);
+        Assert.Throws<FormatException>(() => TorrentFile.Parse(data));
+    }
+
+    [Fact]
     public async Task Parse_HybridTorrent_PaddingFilesKeepTheirAttributes()
     {
         var torrent = TorrentFile.Parse(await ReadResourceAsync("hybrid.torrent"));

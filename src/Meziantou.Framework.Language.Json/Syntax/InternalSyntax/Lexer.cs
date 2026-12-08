@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Language.InternalSyntax;
 using Meziantou.Framework.Language.Json.Internals;
 using GreenToken = Meziantou.Framework.Language.InternalSyntax.SyntaxToken;
@@ -13,7 +15,16 @@ namespace Meziantou.Framework.Language.Json.Syntax.InternalSyntax;
 /// </remarks>
 internal sealed class Lexer(SourceText source)
 {
+    // The characters a string cannot copy as is to its value: its closing quote, a backslash, and the control
+    // characters, among which the line breaks that end an unterminated string.
+    private static readonly SearchValues<char> DoubleQuotedStringSpecialChars = CreateStringSpecialChars('"');
+    private static readonly SearchValues<char> SingleQuotedStringSpecialChars = CreateStringSpecialChars('\'');
+
     private readonly string _text = source.Text;
+
+    // Reused by every token: the trivia is copied into a node before the next run is read.
+    private readonly List<GreenNode?> _trivia = [];
+    private StringBuilder? _stringBuilder;
     private List<SyntaxDiagnosticInfo>? _tokenDiagnostics;
     private int _tokenBodyStart;
 
@@ -92,10 +103,18 @@ internal sealed class Lexer(SourceText source)
                     Position++;
                 }
 
-                text = _text[start..Position];
-                var keyword = SyntaxFacts.GetKeywordKind(text);
+                // A keyword is spelled the only way its kind can be, so only a bad token needs the text.
+                var keyword = GetKeywordKind(_text.AsSpan(start, Position - start));
+                if (keyword == SyntaxKind.None)
+                {
+                    text = _text[start..Position];
 
-                return keyword == SyntaxKind.None ? SyntaxKind.BadToken : keyword;
+                    return SyntaxKind.BadToken;
+                }
+
+                text = SyntaxFacts.GetText(keyword);
+
+                return keyword;
         }
     }
 
@@ -117,36 +136,61 @@ internal sealed class Lexer(SourceText source)
     {
         var start = Position;
         var quote = Current;
-        var builder = new StringBuilder();
+        var specialChars = quote == '"' ? DoubleQuotedStringSpecialChars : SingleQuotedStringSpecialChars;
         Position++;
 
         var terminated = false;
-        while (!IsAtEnd)
+        var remaining = _text.AsSpan(Position);
+        var index = remaining.IndexOfAny(specialChars);
+        if (index >= 0 && remaining[index] == quote)
         {
-            var current = Current;
-            if (current == quote)
+            // Most strings have nothing to unescape: the value is the text between the quotes.
+            valueText = _text.Substring(Position, index);
+            Position += index + 1;
+            terminated = true;
+        }
+        else
+        {
+            var builder = _stringBuilder ??= new StringBuilder();
+            builder.Clear();
+            while (true)
             {
-                Position++;
-                terminated = true;
-                break;
-            }
+                // The characters up to the next special one are copied as they are.
+                remaining = _text.AsSpan(Position);
+                index = remaining.IndexOfAny(specialChars);
+                if (index < 0)
+                {
+                    builder.Append(remaining);
+                    Position = _text.Length;
+                    break;
+                }
 
-            if (current is '\r' or '\n')
-                break;
+                builder.Append(remaining[..index]);
+                Position += index;
 
-            if (current == '\\')
-            {
-                ScanEscapeSequence(builder, quote);
-                continue;
-            }
+                var current = Current;
+                if (current == quote)
+                {
+                    Position++;
+                    terminated = true;
+                    break;
+                }
 
-            if (current < ' ')
-            {
+                if (current is '\r' or '\n')
+                    break;
+
+                if (current == '\\')
+                {
+                    ScanEscapeSequence(builder, quote);
+                    continue;
+                }
+
                 AddDiagnostic(Position, 1, JsonDiagnosticDescriptors.ControlCharacterInString, ToCodePoint(current));
+                builder.Append(current);
+                Position++;
             }
 
-            builder.Append(current);
-            Position++;
+            valueText = builder.ToString();
         }
 
         if (!terminated)
@@ -161,7 +205,6 @@ internal sealed class Lexer(SourceText source)
         }
 
         text = _text[start..Position];
-        valueText = builder.ToString();
 
         return SyntaxKind.StringToken;
     }
@@ -326,7 +369,8 @@ internal sealed class Lexer(SourceText source)
 
     private GreenNode? LexTrivia(bool isTrailing)
     {
-        List<GreenNode?>? trivia = null;
+        var trivia = _trivia;
+        trivia.Clear();
         while (!IsAtEnd)
         {
             var start = Position;
@@ -337,7 +381,7 @@ internal sealed class Lexer(SourceText source)
                     Position++;
                 }
 
-                Add(ref trivia, SyntaxKind.WhitespaceTrivia, start);
+                Add(trivia, SyntaxKind.WhitespaceTrivia, start);
                 continue;
             }
 
@@ -345,7 +389,7 @@ internal sealed class Lexer(SourceText source)
             if (Position == 0 && Current == '\uFEFF')
             {
                 Position++;
-                Add(ref trivia, SyntaxKind.WhitespaceTrivia, start);
+                Add(trivia, SyntaxKind.WhitespaceTrivia, start);
                 continue;
             }
 
@@ -358,14 +402,14 @@ internal sealed class Lexer(SourceText source)
                     Position++;
                 }
 
-                Add(ref trivia, SyntaxKind.WhitespaceTrivia, start, JsonDiagnosticDescriptors.InvalidWhitespace, ToCodePoint(_text[start]));
+                Add(trivia, SyntaxKind.WhitespaceTrivia, start, JsonDiagnosticDescriptors.InvalidWhitespace, ToCodePoint(_text[start]));
                 continue;
             }
 
             if (Current is '\r' or '\n')
             {
                 Position += SourceText.GetLineBreakLength(_text, Position);
-                Add(ref trivia, SyntaxKind.EndOfLineTrivia, start);
+                Add(trivia, SyntaxKind.EndOfLineTrivia, start);
 
                 // The line is over, so whatever comes next belongs to the next token.
                 if (isTrailing)
@@ -382,7 +426,7 @@ internal sealed class Lexer(SourceText source)
                     Position++;
                 }
 
-                Add(ref trivia, SyntaxKind.SingleLineCommentTrivia, start);
+                Add(trivia, SyntaxKind.SingleLineCommentTrivia, start);
                 continue;
             }
 
@@ -396,30 +440,31 @@ internal sealed class Lexer(SourceText source)
 
                 if (IsAtEnd)
                 {
-                    Add(ref trivia, SyntaxKind.MultiLineCommentTrivia, start, JsonDiagnosticDescriptors.UnterminatedBlockComment);
+                    Add(trivia, SyntaxKind.MultiLineCommentTrivia, start, JsonDiagnosticDescriptors.UnterminatedBlockComment);
                     continue;
                 }
 
                 Position += 2;
-                Add(ref trivia, SyntaxKind.MultiLineCommentTrivia, start);
+                Add(trivia, SyntaxKind.MultiLineCommentTrivia, start);
                 continue;
             }
 
             break;
         }
 
-        return trivia is null ? null : SyntaxFactory.List(trivia.ToArray());
+        // The list copies the items, so the buffer can be reused for the next run of trivia.
+        return SyntaxFactory.List(CollectionsMarshal.AsSpan(trivia));
     }
 
-    private void Add(ref List<GreenNode?>? trivia, SyntaxKind kind, int start, DiagnosticDescriptor? descriptor = null, params object?[]? arguments)
+    private void Add(List<GreenNode?> trivia, SyntaxKind kind, int start, DiagnosticDescriptor? descriptor = null, params object?[]? arguments)
     {
-        GreenNode item = SyntaxFactory.Trivia(kind, _text[start..Position]);
+        GreenNode item = SyntaxFactory.Trivia(kind, _text.AsSpan(start, Position - start));
         if (descriptor is not null)
         {
             item = item.WithAdditionalDiagnostics(new SyntaxDiagnosticInfo(0, Position - start, descriptor, arguments));
         }
 
-        (trivia ??= []).Add(item);
+        trivia.Add(item);
     }
 
     private void AddDiagnostic(int start, int width, DiagnosticDescriptor descriptor, params object?[]? arguments)
@@ -435,6 +480,28 @@ internal sealed class Lexer(SourceText source)
         ' ' or '\t' or '\r' or '\n' or '{' or '}' or '[' or ']' or ':' or ',' or '"' => true,
         '/' => LookAhead is '/' or '*',
         var value => IsNonJsonWhitespace(value),
+    };
+
+    private static SearchValues<char> CreateStringSpecialChars(char quote)
+    {
+        Span<char> chars = stackalloc char[34];
+        for (var i = 0; i < 32; i++)
+        {
+            chars[i] = (char)i;
+        }
+
+        chars[32] = '\\';
+        chars[33] = quote;
+
+        return SearchValues.Create(chars);
+    }
+
+    private static SyntaxKind GetKeywordKind(ReadOnlySpan<char> text) => text switch
+    {
+        "true" => SyntaxKind.TrueKeyword,
+        "false" => SyntaxKind.FalseKeyword,
+        "null" => SyntaxKind.NullKeyword,
+        _ => SyntaxKind.None,
     };
 
     private static bool IsDigit(char value) => value is >= '0' and <= '9';

@@ -354,20 +354,9 @@ internal sealed class BinaryImage : IDisposable
             }
         }
 
-        return ToRuns(buffer, changes, Width);
+        return RunBuilder.FromChanges(buffer, changes, Width);
     }
 
-    // The runs from the positions where the color changes, in place: the distances between them, from the start to the end
-    private static ReadOnlySpan<int> ToRuns(Span<int> buffer, int changes, int length)
-    {
-        buffer[changes] = length - (changes is 0 ? 0 : buffer[changes - 1]);
-        for (var i = changes - 1; i > 0; i--)
-        {
-            buffer[i] -= buffer[i - 1];
-        }
-
-        return buffer[..(changes + 1)];
-    }
 
     /// <summary>Gets the runs of a column, from the top, in <paramref name="buffer"/> (see <see cref="GetRowRuns"/>).</summary>
     public ReadOnlySpan<int> GetColumnRuns(int x, Span<int> buffer)
@@ -391,6 +380,6 @@ internal sealed class BinaryImage : IDisposable
             previous = value;
         }
 
-        return ToRuns(buffer, changes, Height);
+        return RunBuilder.FromChanges(buffer, changes, Height);
     }
 }

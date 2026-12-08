@@ -15,8 +15,15 @@ internal static class DataBarExpandedDecoder
 
     private static readonly PatternSet Finders = new([.. DataBarExpandedEncoder.FinderPatterns, .. DataBarExpandedEncoder.FinderPatterns.Select(pattern => pattern.Reverse().ToArray())]);
 
-    /// <summary>A pair of characters: the left one, the finder pattern, and the right one when there is one.</summary>
-    public sealed record Pair(int Finder, bool IsOddPair, int LeftValue, int[] LeftWidths, int RightValue, int[]? RightWidths);
+    /// <summary>
+    /// A pair of characters: the left one, the finder pattern, and the right one when there is one (its value is -1 when
+    /// there is none). The widths of a character are packed (<see cref="DataBarHelper.PackWidths"/>): most pairs read are
+    /// noise, and they allocate no arrays.
+    /// </summary>
+    public sealed record Pair(int Finder, bool IsOddPair, int LeftValue, ulong LeftWidths, int RightValue, ulong RightWidths)
+    {
+        public bool HasRight => RightValue >= 0;
+    }
 
     /// <summary>The pairs of a row, in reading order.</summary>
     public sealed record Row(Pair[] Pairs, int Start, int End, double ModuleWidth)
@@ -91,7 +98,7 @@ internal static class DataBarExpandedDecoder
         if (TryGetEnd(line, afterFinder, moduleWidth) is { } endAfterFinder)
         {
             pairs ??= [];
-            pairs.Add(new Pair(finder % 6, finder >= 6, leftValue, leftWidths, -1, null));
+            pairs.Add(new Pair(finder % 6, finder >= 6, leftValue, leftWidths, -1, 0));
             return CreateRow(line, pairs, start, endAfterFinder);
         }
 
@@ -103,7 +110,7 @@ internal static class DataBarExpandedDecoder
         var modules = 0;
         foreach (var pair in pairs)
         {
-            modules += CharacterModules + FinderModules + (pair.RightWidths is null ? 0 : CharacterModules);
+            modules += CharacterModules + FinderModules + (pair.HasRight ? CharacterModules : 0);
         }
 
         return new Row([.. pairs], start, end, line.GetWidth(start, end - start) / (modules + 2));
@@ -125,10 +132,9 @@ internal static class DataBarExpandedDecoder
         return null;
     }
 
-    private static bool TryReadCharacter(ScanLine line, int start, bool reversed, out int[] widths, out int value)
+    private static bool TryReadCharacter(ScanLine line, int start, bool reversed, out ulong widths, out int value)
     {
-        // Most positions are not a character: the widths are allocated for those that are
-        widths = [];
+        widths = 0;
         value = -1;
         Span<int> rounded = stackalloc int[8];
         if (!RunPatterns.TryRound(line, start, 8, CharacterModules, rounded))
@@ -152,7 +158,7 @@ internal static class DataBarExpandedDecoder
             return false;
 
         value = DataBarExpandedEncoder.GroupStarts[group] + (oddValue * DataBarExpandedEncoder.Combinations[group]) + evenValue;
-        widths = rounded.ToArray();
+        widths = DataBarHelper.PackWidths(rounded);
         return true;
     }
 
@@ -209,7 +215,7 @@ internal static class DataBarExpandedDecoder
 
             // Only the last pair can lack its right character, when the number of symbol characters is odd
             var hasRight = (2 * pairIndex) + 1 < symbolCharacters;
-            if ((pair.RightWidths is not null) != hasRight)
+            if (pair.HasRight != hasRight)
                 return null;
         }
 
@@ -273,11 +279,11 @@ internal static class DataBarExpandedDecoder
 
     private static string? TryDecode(List<Row> rows, int symbolCharacters, int[] sequence)
     {
-        var characters = new List<(int Value, int[] Widths)>(symbolCharacters);
+        var characters = new List<(int Value, ulong Widths)>(symbolCharacters);
         foreach (var pair in rows.SelectMany(row => row.Pairs))
         {
             characters.Add((pair.LeftValue, pair.LeftWidths));
-            if (pair.RightWidths is not null)
+            if (pair.HasRight)
             {
                 characters.Add((pair.RightValue, pair.RightWidths));
             }
@@ -291,7 +297,7 @@ internal static class DataBarExpandedDecoder
             var weightRow = (4 * sequence[pair]) + (pair % 2 == 0 ? 0 : 2) + (i % 2) - 1;
             for (var j = 0; j < 8; j++)
             {
-                checksum += DataBarHelper.GetChecksumWeight((weightRow * 8) + j, 211) * characters[i].Widths[j];
+                checksum += DataBarHelper.GetChecksumWeight((weightRow * 8) + j, 211) * DataBarHelper.GetPackedWidth(characters[i].Widths, j);
             }
         }
 

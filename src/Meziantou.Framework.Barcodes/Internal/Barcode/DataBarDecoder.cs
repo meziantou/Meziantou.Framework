@@ -11,7 +11,8 @@ internal static class DataBarDecoder
     private static readonly PatternSet LimitedCheckPatterns = new([.. DataBarEncoder.LimitedCheckCharacters.Select(RunPatterns.FromDigits)]);
 
     /// <summary>A row of a stacked symbol: the left half (characters 1 and 2) or the right half (characters 3 and 4).</summary>
-    public sealed record Half(bool IsTop, int[] Values, int[][] Widths, int Finder, int Start, int End, double ModuleWidth);
+    /// <remarks>The widths of the characters are packed (<see cref="DataBarHelper.PackWidths"/>): most halves read are noise.</remarks>
+    public sealed record Half(bool IsTop, int[] Values, ulong Widths0, ulong Widths1, int Finder, int Start, int End, double ModuleWidth);
 
     public static LinearMatch? TryDecodeOmnidirectional(ScanLine line, int start)
     {
@@ -37,13 +38,10 @@ internal static class DataBarDecoder
             return null;
         }
 
-        int[][] widths = [widths0, widths1, widths2, widths3];
-        int[] values = [value0, value1, value2, value3];
-
         if (!RunPatterns.Matches(line, start + 43, [1, 1]))
             return null;
 
-        var text = GetOmnidirectionalText(values, widths, leftFinder, rightFinder);
+        var text = GetOmnidirectionalText([value0, value1, value2, value3], [widths0, widths1, widths2, widths3], leftFinder, rightFinder);
         if (text is null)
             return null;
 
@@ -61,7 +59,7 @@ internal static class DataBarDecoder
             && TryReadCharacter(line, start + 14, outside: false, reversed: true, out var widths1, out var value1)
             && line.Runs[start + 22] < line.GetWidth(start + 1, 8) / 16 * 2)
         {
-            return new Half(IsTop: true, [value0, value1], [widths0, widths1], topFinder, start, start + 23, line.GetWidth(start, 23) / 48);
+            return new Half(IsTop: true, [value0, value1], widths0, widths1, topFinder, start, start + 23, line.GetWidth(start, 23) / 48);
         }
 
         // The bottom row: a bar and a space, character 4, the right finder (reversed), character 3 (reversed), the right guard
@@ -72,7 +70,7 @@ internal static class DataBarDecoder
             && TryReadCharacter(line, start + 15, outside: true, reversed: true, out var widths2, out var value2)
             && RunPatterns.Matches(line, start + 23, [1, 1]))
         {
-            return new Half(IsTop: false, [value2, value3], [widths2, widths3], bottomFinder, start, start + 25, line.GetWidth(start, 25) / 50);
+            return new Half(IsTop: false, [value2, value3], widths2, widths3, bottomFinder, start, start + 25, line.GetWidth(start, 25) / 50);
         }
 
         return null;
@@ -81,10 +79,10 @@ internal static class DataBarDecoder
     /// <summary>Combines the top and bottom rows of a stacked symbol, and returns its text when its checksum matches.</summary>
     public static string? TryCombine(Half top, Half bottom)
     {
-        return GetOmnidirectionalText([top.Values[0], top.Values[1], bottom.Values[0], bottom.Values[1]], [top.Widths[0], top.Widths[1], bottom.Widths[0], bottom.Widths[1]], top.Finder, bottom.Finder);
+        return GetOmnidirectionalText([top.Values[0], top.Values[1], bottom.Values[0], bottom.Values[1]], [top.Widths0, top.Widths1, bottom.Widths0, bottom.Widths1], top.Finder, bottom.Finder);
     }
 
-    private static string? GetOmnidirectionalText(int[] values, int[][] widths, int leftFinder, int rightFinder)
+    private static string? GetOmnidirectionalText(ReadOnlySpan<int> values, ReadOnlySpan<ulong> widths, int leftFinder, int rightFinder)
     {
         // The checksum gives the pair of finder patterns, among the 9 x 9 pairs less 2
         var checksum = 0;
@@ -92,7 +90,7 @@ internal static class DataBarDecoder
         {
             for (var j = 0; j < 8; j++)
             {
-                checksum += DataBarHelper.GetChecksumWeight((i * 8) + j, 79) * widths[i][j];
+                checksum += DataBarHelper.GetChecksumWeight((i * 8) + j, 79) * DataBarHelper.GetPackedWidth(widths[i], j);
             }
         }
 
@@ -159,10 +157,9 @@ internal static class DataBarDecoder
     }
 
     // An outside character is 16 modules wide, an inside character 15 (ISO/IEC 24724, Table 3)
-    private static bool TryReadCharacter(ScanLine line, int start, bool outside, bool reversed, out int[] widths, out int value)
+    private static bool TryReadCharacter(ScanLine line, int start, bool outside, bool reversed, out ulong widths, out int value)
     {
-        // Most positions are not a character: the widths are allocated for those that are
-        widths = [];
+        widths = 0;
         value = -1;
         Span<int> rounded = stackalloc int[8];
         if (!RunPatterns.TryRound(line, start, 8, outside ? 16 : 15, rounded))
@@ -191,7 +188,7 @@ internal static class DataBarDecoder
             // The outside characters have the odd value first, the inside ones the even value first
             var combinations = DataBarEncoder.OmnidirectionalCombinations[group];
             value = DataBarEncoder.OmnidirectionalGroupStarts[group] + (outside ? (oddValue * combinations) + evenValue : (evenValue * combinations) + oddValue);
-            widths = rounded.ToArray();
+            widths = DataBarHelper.PackWidths(rounded);
             return true;
         }
 

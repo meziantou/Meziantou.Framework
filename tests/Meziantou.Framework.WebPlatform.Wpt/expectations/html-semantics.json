@@ -1979,11 +1979,7 @@
     "total": 1
   },
   "html/semantics/embedded-content/media-elements/track/track-element/track-cues-end-time.html": {
-    "harness": "TIMEOUT",
-    "total": 2,
-    "failures": {
-      "Playback reaching a cue end time: enter and exit are dispatched once and no cue is active": "TIMEOUT"
-    }
+    "total": 2
   },
   "html/semantics/embedded-content/media-elements/track/track-element/track-cues-enter-exit.html": {
     "total": 1

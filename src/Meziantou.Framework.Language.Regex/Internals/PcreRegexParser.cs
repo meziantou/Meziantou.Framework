@@ -32,6 +32,9 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
     private readonly Dictionary<int, (RegexGroupSyntax Group, TextSpan Span)> _captureGroups = [];
     private readonly List<(RegexAlternationSyntax Body, TextSpan Span, int BodyStart)> _lookbehinds = [];
 
+    /// <summary>The length of each group a lookbehind references, measured once (see <see cref="MeasureGroup"/>).</summary>
+    private Dictionary<int, (long Min, long? Max)>? _groupLengths;
+
     public PcreRegexParser(SourceText source, RegexParseOptions parseOptions)
         : base(source, parseOptions)
     {
@@ -1141,17 +1144,41 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
     }
 
     /// <summary>Measures the group a reference or a call names, treating a call into itself as unbounded.</summary>
+    /// <remarks>
+    /// <para>
+    /// A group is measured once, and its length is reused for every other reference to it: measuring it again for each
+    /// reference costs time exponential in the number of groups when each group references the previous one twice.
+    /// </para>
+    /// <para>
+    /// The length of a group does not depend on the reference that measures it: the body is measured at the absolute
+    /// positions of the group, so whether a reference inside it lies in the group it names is fixed by the pattern. Only
+    /// <paramref name="calling"/> varies, and it changes a length only where a reference reaches a group whose
+    /// measurement is in progress. That group reaches the reference in turn, so the group being measured reaches a
+    /// cycle of references. Then every measurement of it meets the cycle, whichever reference starts it, and has no
+    /// maximum: a missing maximum makes the maximum of everything that encloses it missing too. Its minimum may differ,
+    /// but the minimum of a length with no maximum is never read: a minimum only adds to the minimum of what encloses
+    /// it, and <see cref="OnPatternParsed"/> reads the minimum of a branch only when the branch has a maximum, that is
+    /// when the branch reaches no cycle. So a stored length is exact wherever it is read.
+    /// </para>
+    /// </remarks>
     private (long Min, long? Max) MeasureGroup(int number, int referencePosition, HashSet<int> calling)
     {
         if (!_captureGroups.TryGetValue(number, out var group))
             return (0, 0);
 
         // A reference from inside the group it names depends on its own length, which is never fixed.
-        if (group.Span.Contains(referencePosition) || !calling.Add(number))
+        if (group.Span.Contains(referencePosition))
             return (0, null);
 
-        var length = MeasureLength(group.Group.CreateRed(), group.Span.Start, calling);
+        if (_groupLengths is not null && _groupLengths.TryGetValue(number, out var length))
+            return length;
+
+        if (!calling.Add(number))
+            return (0, null);
+
+        length = MeasureLength(group.Group.CreateRed(), group.Span.Start, calling);
         calling.Remove(number);
+        (_groupLengths ??= []).Add(number, length);
 
         return length;
     }

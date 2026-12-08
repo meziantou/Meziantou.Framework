@@ -660,6 +660,33 @@ public sealed class RegexOracleAuditTests
     [InlineData("(?<=(?=a+))b")]
     public void ABoundedLookbehindIsAccepted(string pattern) => Accepts(pattern, Pcre);
 
+    // Each group references the previous one twice, so a lookbehind that references the last group reaches the first
+    // one through 2^(N-1) paths. Measuring a group once, rather than once per path, keeps the parsing linear.
+    [Fact(Timeout = 60_000)]
+    public async Task ALookbehindOverChainedReferencesIsMeasuredOnce()
+    {
+        const int Groups = 30;
+        var chain = new StringBuilder("(a)");
+        var cycle = new StringBuilder("(a(?2))(b(?1))");
+        for (var i = 2; i <= Groups; i++)
+        {
+            chain.Append(CultureInfo.InvariantCulture, $@"(\{i - 1}\{i - 1})");
+            cycle.Append(CultureInfo.InvariantCulture, $@"(\{i}\{i})");
+        }
+
+        await Task.Run(() =>
+        {
+            // The last group matches 2^29 characters, a fixed length
+            Accepts(chain + $@"(?<=\{Groups})", Pcre);
+            Accepts(chain + $@"(?<=x|\{Groups}|(?{Groups}))", Pcre);
+            Assert.Equal(["REGEX0092"], RegexSyntaxTree.ParseText(chain + $@"(?<=\{Groups}|a+)", Pcre).GetDiagnostics().Select(d => d.Id));
+            Assert.Equal(["REGEX0092"], RegexSyntaxTree.ParseText(chain + $@"(?<=\{Groups}?)", Pcre).GetDiagnostics().Select(d => d.Id));
+
+            // The first two groups call each other, so every group that references them is unbounded
+            Assert.Equal(["REGEX0092"], RegexSyntaxTree.ParseText(cycle + $@"(?<=\{Groups + 1})", Pcre).GetDiagnostics().Select(d => d.Id));
+        }, TestContext.Current.CancellationToken);
+    }
+
     [Theory]
     [InlineData(@"\b*")]
     [InlineData("^*")]

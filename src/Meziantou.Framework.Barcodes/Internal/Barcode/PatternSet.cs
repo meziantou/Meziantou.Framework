@@ -23,6 +23,8 @@ internal sealed class PatternSet
             }
         }
 
+        MinimumWidths = [.. Minimums.Select(width => (double)width)];
+        MaximumWidths = [.. Maximums.Select(width => (double)width)];
         if (patterns.Length > 128)
             throw new ArgumentException("A set has 128 patterns at most.", nameof(patterns));
 
@@ -56,6 +58,12 @@ internal sealed class PatternSet
     public int[] Minimums { get; }
 
     public int[] Maximums { get; }
+
+    /// <summary>Gets <see cref="Minimums"/> as doubles: the tests of the runs compare doubles.</summary>
+    public double[] MinimumWidths { get; }
+
+    /// <summary>Gets <see cref="Maximums"/> as doubles: the tests of the runs compare doubles.</summary>
+    public double[] MaximumWidths { get; }
 
     public int Length => Patterns.Length;
 

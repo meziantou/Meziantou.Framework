@@ -80,8 +80,8 @@ internal static class RunPatterns
     private static bool IsInBounds(ScanLine line, int start, PatternSet patterns, double scale)
     {
         var runs = line.Runs.Slice(start, patterns.Elements);
-        var minimums = patterns.Minimums;
-        var maximums = patterns.Maximums;
+        var minimums = patterns.MinimumWidths.AsSpan(0, runs.Length);
+        var maximums = patterns.MaximumWidths.AsSpan(0, runs.Length);
         for (var i = 0; i < runs.Length; i++)
         {
             var value = runs[i] * scale;

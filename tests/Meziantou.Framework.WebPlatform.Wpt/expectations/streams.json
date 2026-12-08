@@ -1,12 +1,6 @@
 {
   "streams/callback-incumbent.html": {
-    "total": 5,
-    "failures": {
-      "Detached constructing incumbent does not forge source for stream callbacks": "FAIL",
-      "ReadableStream byte source pull and cancel preserve constructing incumbent": "FAIL",
-      "ReadableStream pull, cancel, and strategy.size preserve constructing incumbent": "FAIL",
-      "WritableStream and TransformStream callbacks preserve constructing incumbent": "FAIL"
-    }
+    "total": 5
   },
   "streams/idlharness.any.js": {
     "total": 228

@@ -973,33 +973,26 @@ public partial class HtmlSelectedContentElement
         }
     }
 
-    /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#clone-an-option's-children</summary>
+    private static readonly Func<Node, bool> IsExcludedFromSelectedContentPredicate = IsExcludedFromSelectedContent;
+
+    /// <summary>
+    /// https://html.spec.whatwg.org/multipage/form-elements.html#clone-an-option's-children: the script, frame, iframe, embed and
+    /// object elements (they would run their scripts again or create nested navigables) and their descendants are not cloned, in
+    /// the shadow trees too, so the custom elements they contain are not created
+    /// </summary>
     private static void CloneOptionChildren(HtmlOptionElement option, Node target)
     {
         for (var child = option.FirstChild; child is not null; child = child.NextSibling)
         {
-            target.AppendChildCore(child.Clone(document: null, subtree: true, parent: null, fallbackRegistry: null));
-        }
+            if (IsExcludedFromSelectedContent(child))
+                continue;
 
-        // The script, frame, iframe, embed and object elements of the clone (shadow trees included) are removed before the
-        // clone is inserted: they would run their scripts again or create nested navigables
-        List<Node>? omitted = null;
-        foreach (var node in target.ShadowIncludingInclusiveDescendants())
-        {
-            if (node is HtmlScriptElement or SvgScriptElement or HtmlFrameElement or HtmlIFrameElement or HtmlEmbedElement or HtmlObjectElement)
-            {
-                (omitted ??= []).Add(node);
-            }
-        }
-
-        if (omitted is not null)
-        {
-            foreach (var node in omitted)
-            {
-                node.ParentNode?.RemoveChildCore(node, suppressObservers: true);
-            }
+            target.AppendChildCore(child.Clone(document: null, subtree: true, parent: null, fallbackRegistry: null, IsExcludedFromSelectedContentPredicate));
         }
     }
+
+    /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#is-excluded-from-a-selectedcontent</summary>
+    private static bool IsExcludedFromSelectedContent(Node node) => node is HtmlScriptElement or SvgScriptElement or HtmlFrameElement or HtmlIFrameElement or HtmlEmbedElement or HtmlObjectElement;
 }
 
 public partial class Document

@@ -163,6 +163,15 @@ public sealed partial record BrowsingContextOptions
     public Rendering.RenderingBackend? RenderingBackend { get; init; }
 
     /// <summary>
+    /// Gets or sets the implementation of WebGPU of the browsing contexts and their workers (https://gpuweb.github.io/gpuweb/):
+    /// it provides the adapters of <c>navigator.gpu.requestAdapter()</c> and runs the commands of their devices. The library
+    /// validates the use of the API; the backend allocates the resources and runs the shaders. The default is
+    /// <see cref="WebGpu.WebGpuBackend.Software"/>, which runs on the CPU. When it is null, <c>requestAdapter()</c> resolves
+    /// to null. <see cref="WebPlatformFeatures.WebGpuEnabled"/> hides the API.
+    /// </summary>
+    public WebGpu.WebGpuBackend? WebGpuBackend { get; init; } = WebGpu.WebGpuBackend.Software;
+
+    /// <summary>
     /// Gets or sets the media pipeline of the <c>audio</c> and <c>video</c> elements of the browsing contexts (see
     /// <see cref="Media.MediaBackend"/>): it tells which media types can be played, reads the metadata of the media resources
     /// the elements fetch and plays them. The library implements the processing model of the media elements (the resource

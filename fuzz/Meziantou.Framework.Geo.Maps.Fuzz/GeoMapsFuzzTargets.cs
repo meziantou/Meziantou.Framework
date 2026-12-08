@@ -273,7 +273,18 @@ public static class GeoMapsFuzzTargets
 
     private static bool Intersects(GeoBounds a, GeoBounds b) => b.West <= a.East && b.East >= a.West && b.South <= a.North && b.North >= a.South;
 
-    private static bool IsFinite(GeoGeometry geometry) => geometry.GetPositions().All(position => double.IsFinite(position.Longitude) && double.IsFinite(position.Latitude) && (position.Altitude is not { } altitude || double.IsFinite(altitude)));
+    private static bool IsFinite(GeoGeometry geometry) => geometry.GetPositions().All(position => double.IsFinite(position.Longitude) && double.IsFinite(position.Latitude) && (position.Altitude is not { } altitude || double.IsFinite(altitude)) && (position.Measure is not { } measure || double.IsFinite(measure)));
+
+    /// <summary>
+    /// Describes a geometry as its WKT, or as its type and positions when a position is not finite: the WKB of a
+    /// GeoPackage can hold such positions, which the reader keeps and the WKT writer rejects.
+    /// </summary>
+    private static string DescribeGeometry(GeoGeometry? geometry) => geometry switch
+    {
+        null => "null",
+        _ when IsFinite(geometry) => WellKnownText.Format(geometry),
+        _ => geometry.Type + "(" + string.Join(", ", geometry.GetPositions().Select(position => string.Create(CultureInfo.InvariantCulture, $"{position.Longitude:R} {position.Latitude:R} {position.Altitude:R} {position.Measure:R}"))) + ")",
+    };
 
     private static void Exercise(GeoFeature feature)
     {
@@ -311,7 +322,7 @@ public static class GeoMapsFuzzTargets
     private static string Describe(GeoFeature feature)
     {
         var builder = new StringBuilder();
-        builder.Append(feature.Geometry is null ? "null" : WellKnownText.Format(feature.Geometry));
+        builder.Append(DescribeGeometry(feature.Geometry));
         foreach (var (name, value) in feature.Properties.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             builder.Append("; ").Append(name).Append(" = ").Append(value?.GetType().Name).Append(' ').Append(FuzzAssert.Format(value switch

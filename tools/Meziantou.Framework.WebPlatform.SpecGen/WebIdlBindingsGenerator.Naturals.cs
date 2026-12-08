@@ -153,6 +153,16 @@ internal sealed partial class WebIdlBindingsGenerator
             {
                 var (key, keyExpression) = EmitNatural(type.Subtypes[0], extAttrs: null, "k");
                 var (element, elementExpression) = EmitNatural(type.Subtypes[1], extAttrs: null, "e");
+
+                // A value that can be undefined, e.g. record<DOMString, (GPUSize64 or undefined)>: a nullable value
+                if (type.Subtypes[1].Union && FlattenUnion(_idl.ResolveTypedefs(type.Subtypes[1])).ToList() is { Count: 2 } valueTypes && valueTypes.Exists(t => t.Name == "undefined"))
+                {
+                    var (inner, innerExpression) = EmitNatural(valueTypes.Find(t => t.Name != "undefined")!, extAttrs: null, "e");
+                    var nullableType = inner.CSharpType.EndsWith('?', StringComparison.Ordinal) ? inner.CSharpType : inner.CSharpType + "?";
+                    element = inner with { CSharpType = nullableType };
+                    elementExpression = $"r.Adapter.IsUndefined(e) ? null : ({nullableType}){innerExpression}";
+                }
+
                 if (key.CSharpType != "string")
                 {
                     Error("Unsupported record key type " + type);
@@ -559,6 +569,10 @@ internal sealed partial class WebIdlBindingsGenerator
         switch (kind)
         {
             case "dictionary":
+                // The default value {} of a record is an empty record, e.g. GPUDeviceDescriptor.requiredLimits
+                if (natural.Kind == NaturalKind.Record)
+                    return $"new {natural.CSharpType}()";
+
                 return expression;
             case "sequence":
                 // An empty sequence in a union (e.g. (DOMString or sequence<DOMString>) protocols = []): the natural value of a sequence member

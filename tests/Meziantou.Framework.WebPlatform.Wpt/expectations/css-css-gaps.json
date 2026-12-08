@@ -876,10 +876,10 @@
     "reftest": "PASS"
   },
   "css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-002.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-003.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-004.html": {
     "reftest": "PASS"
@@ -894,7 +894,7 @@
     "reftest": "PASS"
   },
   "css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-008.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-009.html": {
     "reftest": "PASS"

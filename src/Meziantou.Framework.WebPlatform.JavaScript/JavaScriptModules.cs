@@ -553,7 +553,7 @@ internal sealed class JavaScriptModuleLoader(JavaScriptScriptEngine owner) : JsM
                     return engineRealm.CreateSyntheticModule(["default"], module => module.SetExport("default", sourceText), url, hostDefined);
 
                 default:
-                    return engineRealm.ParseModule(sourceText, url, hostDefined, lineOffset, columnOffset);
+                    return owner.ParseModule(engineRealm, window, sourceText, url, hostDefined, lineOffset, columnOffset);
             }
         }
         catch (JsException ex)

@@ -34,7 +34,7 @@ Assert.Equal([0, 128, 255, 255], pixel);
 ## What is supported
 
 - The whole API of WebGL 1 and WebGL 2: buffers, textures (2D, cube maps, 3D and 2D arrays, immutable storage, pixel
-  unpacking from arrays, images, canvases, image bitmaps and video frames), renderbuffers, framebuffers, the draws and the
+  unpacking from arrays, images (SVG images included), canvases, image bitmaps and video frames), renderbuffers, framebuffers, the draws and the
   instanced draws, the per-fragment operations (scissor, stencil, depth, blending, color mask, polygon offset), queries,
   samplers, sync objects, transform feedback, uniform buffers and vertex array objects.
 - The shaders of GLSL ES 1.00 and 3.00, with the errors and the info logs of the compiler and of the linker.

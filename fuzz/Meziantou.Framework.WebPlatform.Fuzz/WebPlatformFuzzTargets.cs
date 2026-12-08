@@ -275,6 +275,9 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-midi-messages", MidiMessagesTarget) { Seeds = GetMidiMessagesSeeds },
         new("webplatform-glsl", GlslShaders) { Seeds = () => GetSeeds("glsl"), Dictionary = GlslTokens },
         new("webplatform-s3tc", S3tcBlocks) { Seeds = GetS3tcBlocksSeeds },
+        new("webplatform-wgsl", WgslShaders) { Seeds = () => GetSeeds("wgsl"), Dictionary = WgslTokens },
+        new("webplatform-webgpu-texture-blocks", WebGpuTextureBlocks) { Seeds = GetWebGpuTextureBlocksSeeds },
+        new("webplatform-webgpu-texel-codecs", WebGpuTexelCodecs) { Seeds = GetWebGpuTexelCodecsSeeds },
         new("webplatform-accessibility", data => AccessibilityProperties(FuzzText.Decode(data.Length > AccessibilityMaxLength ? data[..AccessibilityMaxLength] : data))) { Seeds = GetAccessibilitySeeds, Dictionary = AccessibilityTokens },
     ];
 

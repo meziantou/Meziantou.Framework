@@ -1404,7 +1404,8 @@
   // ------------------------------------------------------------------------------------------------------------------
 
   // The steps of when(), called with an EventTarget (the brand check is done by the host)
-  function when(eventTarget, args) {
+  // The conversion of the arguments of when(), in the realm of the function (the current realm)
+  function whenArguments(args) {
     requireArguments(args.length, 1, "when' on 'EventTarget");
     const type = `${args[0]}`;
     const options = args.length > 1 ? args[1] : undefined;
@@ -1414,6 +1415,12 @@
     const passiveValue = getMember(options, 'passive');
     const hasPassive = passiveValue !== undefined;
     const passive = !!passiveValue;
+    return { type, capture, hasPassive, passive };
+  }
+
+  // The steps of when() after the conversion of its arguments, in the relevant realm of this: the Observable is created in that
+  // realm, and its global object must be fully active
+  function createWhenObservable(eventTarget, { type, capture, hasPassive, passive }) {
     if (!isFullyActive()) return undefined;
     return createNativeObservable((subscriber) => {
       const signal = subscriberSignal(subscriber);
@@ -1452,6 +1459,7 @@
   return {
     Observable,
     Subscriber,
-    when,
+    whenArguments,
+    createWhenObservable,
   };
 });

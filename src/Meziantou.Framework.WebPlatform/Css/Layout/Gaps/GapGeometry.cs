@@ -223,7 +223,9 @@ internal sealed class GapGeometry
             var gap = ColumnGaps[i];
             var source = gap.Intersections;
             columnIndexes[i] = -1;
-            if (Math.Min(source[^1].Offset, main.End) - Math.Max(source[0].Offset, main.Start) <= Epsilon)
+            // (the gap starts and ends at the edges of the junctions with its crossing gaps: the part of a gap of a grid lanes
+            // container that is in a crossing gap at a break, which disappears, is not in the fragmentainer before it)
+            if (Math.Min(source[^1].Offset - (source[^1].CrossWidth / 2), main.End) - Math.Max(source[0].Offset + (source[0].CrossWidth / 2), main.Start) <= Epsilon)
                 continue;
 
             if (gap.EndItem is { } endItem && hasFragment is not null && !hasFragment(endItem))

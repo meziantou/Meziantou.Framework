@@ -20,36 +20,82 @@ internal sealed class Frame
         Initialize(code, realm, environment, arguments);
     }
 
-    /// <summary>Prepares the frame for a call (a new frame, or a frame of the pool whose values are cleared).</summary>
+    /// <summary>
+    /// Prepares the frame for a call (a new frame, or a frame of the pool whose values are cleared). A frame of the pool
+    /// keeps the code, the realm, the environment, the function and the script of its last call (<see cref="Clear"/>): a
+    /// field is written only when it changes (the frames of the pool are old objects: each write of a reference runs the
+    /// write barrier of the GC, and the calls of a loop reuse the same frame for the same function).
+    /// </summary>
     internal void Initialize(FunctionTemplate code, JsRealm realm, Environment environment, ReadOnlySpan<JsValue> arguments)
     {
-        Code = code;
-        Caches = realm.Engine.GetInlineCaches(code);
+        // The inline caches depend on the code and the engine, and the engine of a frame does not change (the pool belongs to the engine)
+        if (!ReferenceEquals(Code, code))
+        {
+            Code = code;
+            Caches = realm.Engine.GetInlineCaches(code);
+        }
+
         IsStrict = code.IsStrict;
-        Realm = realm;
-        Environment = environment;
+        if (!ReferenceEquals(Realm, realm))
+        {
+            Realm = realm;
+        }
+
+        if (!ReferenceEquals(Environment, environment))
+        {
+            Environment = environment;
+        }
+
         ArgumentCount = arguments.Length;
-        arguments.CopyTo(Values.AsSpan(code.RegisterCount));
+
+        // A few arguments are copied one by one: the bulk copy of references has a fixed cost
+        if (arguments.Length <= 4)
+        {
+            var values = Values;
+            var start = code.RegisterCount;
+            for (var i = 0; i < arguments.Length; i++)
+            {
+                values[start + i] = arguments[i];
+            }
+        }
+        else
+        {
+            arguments.CopyTo(Values.AsSpan(code.RegisterCount));
+        }
+
         Sp = code.RegisterCount + arguments.Length;
     }
 
-    /// <summary>Clears the frame before it goes back to the pool (no reference is kept to the values of the call).</summary>
+    /// <summary>
+    /// Clears the frame before it goes back to the pool: no reference is kept to the values of the call. The code, the
+    /// realm, the environment, the function and the script are kept until the next call, which writes them only when they
+    /// change (<see cref="Initialize"/>, <see cref="SetFunction"/>).
+    /// </summary>
     internal void Clear()
     {
         Values.AsSpan(0, Code.RegisterCount + ArgumentCount + Code.MaxStack).Clear();
-        Code = null!;
-        Caches = null!;
-        Realm = null!;
-        Environment = null!;
-        Function = null;
         This = default;
         NewTarget = null;
         Pc = 0;
         Parent = null;
-        Script = null;
         IsConstruct = false;
         State = FrameState.Running;
         RethrowLocation = null;
+    }
+
+    /// <summary>Sets the function being called and its script (written only when they change: see <see cref="Initialize"/>).</summary>
+    internal void SetFunction(JsClosure function)
+    {
+        if (!ReferenceEquals(Function, function))
+        {
+            Function = function;
+        }
+
+        var script = function.Script;
+        if (!ReferenceEquals(Script, script))
+        {
+            Script = script;
+        }
     }
 
     /// <summary>Gets the length of <see cref="Values"/> needed by a call.</summary>
@@ -178,6 +224,13 @@ internal sealed class FramePool
             return;
 
         _free[_freeCount++] = frame;
+    }
+
+    /// <summary>Drops the free frames: they keep the code, the realm, the environment and the function of their last call.</summary>
+    public void Clear()
+    {
+        Array.Clear(_free, 0, _freeCount);
+        _freeCount = 0;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

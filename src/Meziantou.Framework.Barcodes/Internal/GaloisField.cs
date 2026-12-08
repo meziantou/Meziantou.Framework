@@ -47,6 +47,13 @@ internal static class GaloisField
         79, 174, 213, 233, 230, 231, 173, 232, 116, 214, 244, 234, 168, 80, 88, 175,
     ];
 
+    // A logarithm that gives a product of 0 in ExtendedExp, whatever the logarithm it is added to (at most 254)
+    private const int ZeroLogarithm = 2 * 255;
+
+    // ExtendedExp[i] is Exp[i % 255] for i below 2 * 255, and 0 after: the products of the logarithms of nonzero
+    // values, and of ZeroLogarithm
+    private static readonly byte[] ExtendedExp = CreateExtendedExp();
+
     public static byte Multiply(byte a, byte b)
     {
         if (a == 0 || b == 0)
@@ -78,18 +85,51 @@ internal static class GaloisField
 
     public static byte[] ComputeRemainder(ReadOnlySpan<byte> data, ReadOnlySpan<byte> generator)
     {
-        var result = new byte[generator.Length - 1];
-        for (var i = 0; i < data.Length; i++)
-        {
-            var factor = (byte)(data[i] ^ result[0]);
-            // Shift result left by 1
-            Array.Copy(result, 1, result, 0, result.Length - 1);
-            result[^1] = 0;
+        var degree = generator.Length - 1;
+        var result = new byte[degree];
+        if (degree is 0)
+            return result;
 
-            for (var j = 0; j < result.Length; j++)
+        // The logarithms of the coefficients of the generator after the first one, or ZeroLogarithm for 0. The sum of
+        // two logarithms indexes the extended exponent table directly, without the modulo of Multiply.
+        Span<int> generatorLogarithms = degree <= 256 ? stackalloc int[degree] : new int[degree];
+        for (var j = 0; j < generatorLogarithms.Length; j++)
+        {
+            var coefficient = generator[j + 1];
+            generatorLogarithms[j] = coefficient is 0 ? ZeroLogarithm : Log[coefficient];
+        }
+
+        var exp = ExtendedExp;
+        var remainder = result.AsSpan();
+        foreach (var value in data)
+        {
+            // Shift the remainder left by 1, and add the generator multiplied by the factor
+            var factor = value ^ remainder[0];
+            if (factor is 0)
             {
-                result[j] ^= Multiply(generator[j + 1], factor);
+                remainder[1..].CopyTo(remainder);
+                remainder[^1] = 0;
+                continue;
             }
+
+            var factorLogarithm = Log[factor];
+            for (var j = 0; j < remainder.Length - 1; j++)
+            {
+                remainder[j] = (byte)(remainder[j + 1] ^ exp[factorLogarithm + generatorLogarithms[j]]);
+            }
+
+            remainder[^1] = exp[factorLogarithm + generatorLogarithms[^1]];
+        }
+
+        return result;
+    }
+
+    private static byte[] CreateExtendedExp()
+    {
+        var result = new byte[ZeroLogarithm + 255];
+        for (var i = 0; i < ZeroLogarithm; i++)
+        {
+            result[i] = Exp[i % 255];
         }
 
         return result;

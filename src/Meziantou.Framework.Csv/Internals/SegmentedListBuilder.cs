@@ -38,8 +38,34 @@ internal sealed class SegmentedListBuilder<T>
         AddToNewSegment(item);
     }
 
+    // Copies the items at once: the parallel deserialization adds the objects of a batch
+    public void AddRange(ReadOnlySpan<T> items)
+    {
+        while (!items.IsEmpty)
+        {
+            if (_currentCount == _current.Length)
+            {
+                AddSegment();
+            }
+
+            var length = Math.Min(items.Length, _current.Length - _currentCount);
+            items[..length].CopyTo(_current.AsSpan(_currentCount));
+            _currentCount += length;
+            _count += length;
+            items = items[length..];
+        }
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void AddToNewSegment(T item)
+    {
+        AddSegment();
+        _current[0] = item;
+        _currentCount = 1;
+        _count++;
+    }
+
+    private void AddSegment()
     {
         if (_current.Length > 0)
         {
@@ -48,9 +74,7 @@ internal sealed class SegmentedListBuilder<T>
 
         // The segments double the capacity, as a list does, until they reach the maximum length
         _current = new T[Math.Clamp(_count, MinSegmentLength, MaxSegmentLength)];
-        _current[0] = item;
-        _currentCount = 1;
-        _count++;
+        _currentCount = 0;
     }
 
     public List<T> ToList()

@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-gaps, and why the
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 75 | 75 | 0 | 100% |
 | [Tentative](#tentative-tests) | 2 | 2 | 0 | 100% |
-| [Reftests](#reftests) | 568 | 578 | 0 | 98% |
+| [Reftests](#reftests) | 571 | 578 | 0 | 99% |
 | [Crash tests](#crash-tests) | 21 | 21 | 0 | 100% |
-| **All** | **666** | **676** | **0** | **99%** |
+| **All** | **669** | **676** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 4
+- **BUG**: 1
 - **TEST BUG**: 4
 - **NOT IMPLEMENTED**: 2
 
@@ -368,13 +368,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-lanes/fragmentation/column-gap-decorations-fragmentation-008.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-008.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/fragmentation/column-gap-decorations-fragmentation-009.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-009.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/fragmentation/row-gap-decorations-fragmentation-001.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-001.html) | Pass | 1 / 1 |  |  |
-| [`grid-lanes/fragmentation/row-gap-decorations-fragmentation-002.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-002.html) | Fail | 0 / 1 | BUG | the gaps that disappear at a fragmentation break (https://drafts.csswg.org/css-gaps-1/#fragmentation) are only recorded for grid containers (`FragmentationFlow.cs:2089`, `DisplayInside.Grid`), not for a grid lanes container whose lanes are rows (`grid-template-rows`), fragmented in its grid axis: the 20px row gap at the unforced column break is kept at the start of the second column, so the second row (`break-inside: avoid`, 60px) does not fit in what remains and is pushed to a third column, and the column rule of the first column runs to the end of the fragment (74px instead of 60px) |
-| [`grid-lanes/fragmentation/row-gap-decorations-fragmentation-003.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-003.html) | Fail | 0 / 1 | BUG | the forced break (`break-before: column`) on an item of the second row of a grid lanes container whose lanes are rows is ignored: the second row stays in the first column after its row gap and rule, and the third row goes to the second column, 20px down: the gaps that disappear at a fragmentation break (https://drafts.csswg.org/css-gaps-1/#fragmentation) are only recorded for grid containers (`FragmentationFlow.cs:2089`, `DisplayInside.Grid`), not for a grid lanes container whose lanes are rows (`grid-template-rows`), fragmented in its grid axis |
+| [`grid-lanes/fragmentation/row-gap-decorations-fragmentation-002.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-002.html) | Pass | 1 / 1 |  |  |
+| [`grid-lanes/fragmentation/row-gap-decorations-fragmentation-003.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-003.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/fragmentation/row-gap-decorations-fragmentation-004.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-004.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/fragmentation/row-gap-decorations-fragmentation-005.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-005.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/fragmentation/row-gap-decorations-fragmentation-006.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-006.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/fragmentation/row-gap-decorations-fragmentation-007.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-007.html) | Pass | 1 / 1 |  |  |
-| [`grid-lanes/fragmentation/row-gap-decorations-fragmentation-008.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-008.html) | Fail | 0 / 1 | BUG | the gaps that disappear at a fragmentation break (https://drafts.csswg.org/css-gaps-1/#fragmentation) are only recorded for grid containers (`FragmentationFlow.cs:2089`, `DisplayInside.Grid`), not for a grid lanes container whose lanes are rows (`grid-template-rows`), fragmented in its grid axis: the break is at the end of the fragmentainer, inside the row gap (100px to 120px), and the gap geometry of the first fragment keeps a junction there: its column rule runs 12px into the gap (`column-rule-inset-junction-end: -12px`, to 112px instead of 100px) and the column rules of the third row, in the second fragment, start in it (from 108px) |
+| [`grid-lanes/fragmentation/row-gap-decorations-fragmentation-008.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-008.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/fragmentation/row-gap-decorations-fragmentation-009.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-009.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/gap-decorations-rule-visibility-items-normal-001.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/gap-decorations-rule-visibility-items-normal-001.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/row-gap-decorations-001.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/row-gap-decorations-001.html) | Pass | 1 / 1 |  |  |

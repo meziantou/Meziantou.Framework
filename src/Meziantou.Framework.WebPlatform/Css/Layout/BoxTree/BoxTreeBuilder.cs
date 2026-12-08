@@ -747,11 +747,15 @@ internal sealed partial class BoxTreeBuilder
 
         // https://drafts.csswg.org/css-position-4/#top-layer: an element of the top layer is not rendered at its position in the
         // tree, but as a child of the viewport (see BuildTopLayer)
-        // (https://drafts.csswg.org/css-contain-2/#skips-its-contents: an element of the top layer in the skipped contents of an
-        // ancestor is skipped too: it stays in the contents of that ancestor, which are not painted)
-        if (_deferredTopLayer is not null && _deferredTopLayer.Contains(element) && !IsInSkippedContents(parent))
+        // (https://drafts.csswg.org/css-contain-2/#cv-notes: an element of the top layer in the skipped contents of an ancestor
+        // does not generate any boxes, as if it were display: none, nor its ::backdrop)
+        if (_deferredTopLayer is not null && _deferredTopLayer.Contains(element))
         {
-            (_reachedTopLayer ??= new HashSet<Element>(ReferenceEqualityComparer.Instance)).Add(element);
+            if (!IsInSkippedContents(parent))
+            {
+                (_reachedTopLayer ??= new HashSet<Element>(ReferenceEqualityComparer.Instance)).Add(element);
+            }
+
             return;
         }
 

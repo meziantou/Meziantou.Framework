@@ -3,6 +3,7 @@ using System.Collections.Frozen;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Meziantou.Framework.WebPlatform.Css.Animations;
 using Meziantou.Framework.WebPlatform.Css.Fonts;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Css.Values;
@@ -2306,7 +2307,7 @@ internal static partial class CssValueComputer
         ["visitedtext"] = "rgb(208, 173, 240)",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    private static bool IsColorFunction(string name) => name is "rgb" or "rgba" or "hsl" or "hsla" or "hwb" or "lab" or "lch" or "oklab" or "oklch" or "ictcp" or "jzazbz" or "jzczhz" or "color" or "device-cmyk" or "light-dark" or "color-mix" or "color-layers" or "color-hdr" or "alpha" or "contrast-color";
+    private static bool IsColorFunction(string name) => name is "rgb" or "rgba" or "hsl" or "hsla" or "hwb" or "lab" or "lch" or "oklab" or "oklch" or "ictcp" or "jzazbz" or "jzczhz" or "color" or "device-cmyk" or "light-dark" or "color-mix" or "color-layers" or "color-hdr" or "alpha" or "contrast-color" or CssColorInterpolation.CurrentColorMixFunctionName;
 
     /// <summary>
     /// The link, vlink and alink attributes of the body element set the colors of the LinkText, VisitedText and ActiveText
@@ -2532,6 +2533,19 @@ internal static partial class CssValueComputer
 
                 if (name == "color-layers")
                     return CssColorLayers.Compute(function, color => ResolveColor(color, style, isColorProperty));
+
+                // The interpolation of a color with currentcolor (see CssColorInterpolation): it is resolved as it was interpolated
+                if (name == CssColorInterpolation.CurrentColorMixFunctionName)
+                {
+                    if (!CssColorInterpolation.TryParseCurrentColorMix(function, out var weight, out var currentColorValue, out var otherValue)
+                        || ResolveColor(currentColorValue, style, isColorProperty) is not { } currentColor
+                        || ResolveColor(otherValue, style, isColorProperty) is not { } otherColor)
+                    {
+                        return null;
+                    }
+
+                    return CssColorInterpolation.Combine(otherColor, currentColor, CssCombineOperation.Interpolate, weight) is { } mixed && CssParser.ParseComponentValue(mixed, out _) is { } mixedValue ? CssColor.Parse(mixedValue) : null;
+                }
 
                 if (!IsColorFunction(name))
                     return null;

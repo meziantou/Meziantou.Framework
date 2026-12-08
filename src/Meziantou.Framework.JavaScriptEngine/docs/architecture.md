@@ -271,9 +271,25 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   iterations reach `JsEngineOptions.CompilationThreshold` (`FunctionTemplate.HotCount`, counted when the interpreter
   enters the frame and at the backward jumps) is compiled once to a `DynamicMethod` (`FunctionTemplate.JitCode`, shared
   by the engines), when `RuntimeFeature.IsDynamicCodeSupported`. It is an accelerator of the interpreter, not a separate
-  model: the state stays in the `Frame`, the depth of the operand stack is known at each instruction (so the slots are
-  constant offsets of `ref values[stackBase]`), and each instruction is a call of a small `Jit*` helper that the .NET JIT
-  inlines, with the same semantics as the dispatch loop, or of `ExecuteCold`. The compiled code returns to the
+  model: the depth of the operand stack is known at each instruction, and each instruction is a call of a small `Jit*`
+  helper that the .NET JIT inlines, with the same semantics as the dispatch loop, or of `ExecuteCold`. In a function
+  with a loop that stays in the compiled code (no call that pushes a frame), the registers and the operand stack are in
+  a local buffer of the compiled method while it runs (`JitFrameBuffers`, an inline array: the slots are constant offsets
+  of the local), not in `Frame.Values`: the .NET JIT knows the stores are not in the heap, so they have no write barrier.
+  The other functions write each slot about once between two copies of the buffer, so they keep the values in the
+  `Frame`. A constant or a register pushed, then stored to a register by the next instruction (the TDZ initialization
+  of the bindings, `let x = 0`), is written to the register directly, without the slot of the stack (a write barrier
+  when the stack is in the frame): the code of the store stays for the jumps to it. The buffer is copied from the frame at the entry points, and copied back before the
+  interpreter reads the frame: before the instructions of `ExecuteCold` (the stack, and the registers for the few that
+  use them; the stack is copied again after them), when the compiled code returns to the interpreter, and in an
+  exception filter (a filter runs in the first pass of the exception dispatch, before the filter of `JsInterpreter.Run`
+  that finds the handler in the frame). An analysis of the bytecode gives the registers and slots that may have changed
+  since the buffer was loaded: only these are copied back, with `JsValue.Store` (inline code for a few values). The calls
+  that do not push a frame read their arguments in the buffer. The copies between registers and stack slots use
+  `JsValue.Store` in the buffer too: it reads the two fields of the value separately, while a copy of the whole value
+  is a single 16-byte load that the CPU cannot forward from the store of the number alone that the arithmetic just did
+  (a stall in each iteration of the loops). A function with more registers and stack slots than the largest buffer
+  keeps them in the `Frame` (constant offsets of `ref values[stackBase]`). The compiled code returns to the
   interpreter (`frame.Pc` is the instruction, `frame.Sp` its stack) at the instructions that change the running frame
   (calls that push a frame, return, throw, yield, await) and on the paths the interpreter handles without a .NET
   exception (the TypeError of a property of null...): the calls of closures still push their frames in the loop of the
@@ -284,15 +300,21 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   interpreted, then with `CompilationThreshold = 1`) and the `javascript-compiled-code` fuzz target compare both. The bytecode compiled for a debugger (with `DebugStatement` instructions) stays interpreted.
 - Frames: the ordinary calls rent their `Frame` from `engine.FramePool` (a stack of free frames; the arguments are copied
   after the registers in `Frame.Values`); generators, async functions, scripts, modules and eval code have frames of
-  their own. Nothing may keep a reference to a pooled frame after its call. A cleared frame has no new.target: a call
-  only writes it when it has one.
+  their own. Nothing may use a pooled frame after its call. A cleared frame has no new.target: a call only writes it
+  when it has one. A frame of the pool keeps the code (and its inline caches), the realm, the environment, the function
+  and the script of its last call: the next call writes them only when they change (the frames of the pool are old
+  objects, each write of a reference runs the write barrier of the GC, and the calls of a loop reuse the same frame for
+  the same function). For the same reason, the execution context stack (`FrameStack`) does not clear the slot of a
+  popped frame: it clears its slots when it becomes empty. `JsEngine.RemoveRealm` empties the pool (`FramePool.Clear`),
+  so that its frames do not keep the removed realm alive.
 - Bytecode: comparisons and logical nots followed by a conditional jump are fused (`JumpIfLessThan`...), loops test their
   condition at the end, updates whose value is not used are prefix updates (`IncrementLocal` on a register), method calls
   use `GetMethod`. A backward jump counts an interrupt point.
 - Shapes (`Runtime/Shape.cs`): the empty shapes are static (`Shape.EmptyOrdinary`, `EmptyArray`, `EmptyIndexedExotic`);
   the shapes with properties belong to an engine (`engine.ShapeRoots`) and are not thread-safe. The exotic objects whose
-  named properties are not ordinary (proxies, typed arrays, namespaces, host objects that override their internal
-  methods) never get a shape. The new function objects, arguments objects and RegExp objects get their final shape and
+  named properties are not ordinary (proxies, namespaces, host objects that override their internal methods) never get
+  a shape. The typed arrays get one: only their canonical numeric string keys are exotic, and the inline caches skip
+  these keys. The new function objects, arguments objects and RegExp objects get their final shape and
   slots at once (`ClosureShapes`, `ArgumentsShapes`, `RegExpShape`: the shapes the transitions of the engine give); the
   arguments are their dense elements (`InitializeDenseElements`).
 - Regular expression literals: each evaluation creates an object, but the site (`RegExpLiteralSite`, in the objects of the
@@ -307,11 +329,18 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   (`JsObject.CopyPackedDenseElements`).
 - Inline caches (`Runtime/InlineCache.cs`, `Interpreter/JsInterpreter.InlineCaches.cs`): GetProperty, GetMethod,
   SetProperty, DefineField, LoadGlobal and LoadGlobalOrUndefined have the index of their cache as last operand
-  (`FunctionTemplate.Caches`, shared by the engines that run the code: an entry is immutable, and the entries that apply
-  to the static empty shapes check their engine). The entries that depend on other objects check the epoch of
-  `InlineCache`: the objects are flagged `InlineCacheHolder` (the positions of their properties are remembered: a
-  removal, a reconfiguration or a compaction increments the epoch) or `InlineCachePrototype` (the absence of a property
-  is remembered: any change does). The global lexical declarations increment `GlobalEnvironment.LexicalVersion`. A site
+  (`FunctionTemplate.Caches`; the templates of a `JsPreparedScript` or a `JsPreparedModule`, which several engines run,
+  have caches per engine: `JsEngine.GetInlineCaches`, with a small direct-mapped cache of the recent templates in front of
+  its dictionary. An entry is immutable, and the entries that apply to the static empty shapes check their engine). The
+  entries that depend on other objects check the epoch of `InlineCache`: the objects are flagged `InlineCacheHolder` (the
+  positions of their properties are remembered: a removal, a reconfiguration or a compaction increments the epoch) or
+  `InlineCachePrototype` (the absence of a property is remembered: any change does). A Get of a property that neither
+  the receiver nor its prototypes have is cached too (`PropertyCacheKind.Absent`: undefined), such as an optional member
+  of an options object. GetElement has the index of its cache as only operand: a string key is cached by its instance
+  (`PropertyCacheEntry.ElementKey`) and the map of the receiver, so a site that reads the properties of the same
+  objects with the same key strings (e.g. the values of an enum object) neither converts the key nor compares strings;
+  a site that misses too often (new key strings) is not cached anymore. The global lexical declarations increment
+  `GlobalEnvironment.LexicalVersion`. A site
   keeps up to 4 entries (`PropertyCacheEntry.Next`, the most recent first: the dispatch loop checks the first one, the
   miss path the others); with more receivers, or after 16 misses, it becomes megamorphic: Get and Set then use the cache
   of the engine (`MegamorphicCache`, found by the map, the prototype and the key), the other instructions are not cached.

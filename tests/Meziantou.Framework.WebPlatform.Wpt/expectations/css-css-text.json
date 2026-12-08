@@ -170,7 +170,7 @@
     "reftest": "PASS"
   },
   "css/css-text/hanging-punctuation/hanging-punctuation-first-and-last-together.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-text/hanging-punctuation/hanging-punctuation-first-ascii-quote.html": {
     "reftest": "PASS"

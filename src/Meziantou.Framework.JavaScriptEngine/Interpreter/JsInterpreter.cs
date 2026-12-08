@@ -835,7 +835,8 @@ internal static partial class JsInterpreter
                     break;
                 case OpCode.GetElement:
                     sp--;
-                    JsValue.Store(ref values[sp - 1], GetElement(frame.Realm, values[sp - 1], values[sp]));
+                    JsValue.Store(ref values[sp - 1], GetElement(frame, code[pc], values[sp - 1], values[sp]));
+                    pc++;
                     break;
                 case OpCode.SetElement:
                     sp -= 2;

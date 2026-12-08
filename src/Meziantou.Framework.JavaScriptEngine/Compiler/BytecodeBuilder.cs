@@ -153,6 +153,14 @@ internal sealed class BytecodeBuilder
 
     public void Emit(OpCode op)
     {
+        if (op == OpCode.GetElement)
+        {
+            // The operand is the index of the inline cache of the instruction (the string keys)
+            EmitCore(op, 0);
+            _code.Add(_cacheCount++);
+            return;
+        }
+
         Debug.Assert(GetOperandCount(op) == 0, $"{op} has operands");
         if (op == OpCode.Pop && TryRemoveDiscardedValue())
             return;
@@ -473,7 +481,7 @@ internal sealed class BytecodeBuilder
     // Instruction table
     // ------------------------------------------------------------------------------------------------------------------
 
-    /// <summary>Gets whether an instruction has an inline cache (its last operand is the index of the cache).</summary>
+    /// <summary>Gets whether an instruction with a key operand has an inline cache (its last operand is the index of the cache; GetElement has only the index of its cache).</summary>
     public static bool HasInlineCache(OpCode op) => op is OpCode.GetProperty or OpCode.GetMethod or OpCode.SetProperty or OpCode.DefineField or OpCode.LoadGlobal or OpCode.LoadGlobalOrUndefined or OpCode.ResolveGlobal or OpCode.StoreGlobal;
 
     /// <summary>Gets whether an instruction is a conditional jump with a comparison (left right ->).</summary>
@@ -509,6 +517,7 @@ internal sealed class BytecodeBuilder
                 or OpCode.SaveEnvironment or OpCode.RestoreEnvironment
                 or OpCode.JumpIfUndefinedPop or OpCode.AddDisposableResource
                 or OpCode.ResolveName or OpCode.LoadResolved or OpCode.SetVarBinding or OpCode.AsyncDisposeNext
+                or OpCode.GetElement
                 => 1,
             OpCode.LoadLocalChecked or OpCode.StoreLocalChecked or OpCode.ThrowConstAssignLocal
                 or OpCode.GetProperty or OpCode.GetMethod or OpCode.SetProperty or OpCode.DefineField or OpCode.LoadGlobal or OpCode.LoadGlobalOrUndefined

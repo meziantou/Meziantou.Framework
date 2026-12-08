@@ -347,6 +347,30 @@ public sealed class GridLanesLayoutTests : IDisposable
         Assert.Equal(20, GetRect(document, "t").Y);
     }
 
+    [Theory]
+    [InlineData("first", 6)]
+    [InlineData("last", 16)]
+    public void ColumnLanes_EachFragmentHasTheBaselinesOfItsItems(string position, double markerTop)
+    {
+        // WPT css/css-break/grid/grid-lanes/column-fragmented-baselines-001.html: the container is fragmented by the columns of the
+        // multicol container; each fragment has the highest first baseline and the lowest last baseline of its items, so the
+        // multicol container gets the first baseline of its second column (10px) and the last baseline of its first one (20px)
+        var document = Parse($$"""
+            <style>.lanes > div > span { display: inline-block; width: 4px }</style>
+            <div style='display: flex; line-height: 0; align-items: {{position}} baseline'>
+              <div style='columns: 2; column-fill: auto; column-gap: 0; width: 100px; height: 50px'>
+                <div class=lanes style='display: grid-lanes; grid-template-columns: 20px 20px'>
+                  <div style='grid-column: 1'><span style='height: 20px'></span></div>
+                  <div style='grid-column: 2'><span style='height: 15px'></span></div>
+                  <div style='grid-column: 1; break-before: column'><span style='height: 10px'></span></div>
+                </div>
+              </div>
+              <div><span id=m style='display: inline-block; width: 4px; height: 4px'></span></div>
+            </div>
+            """);
+        Assert.Equal(markerTop, GetRect(document, "m").Y);
+    }
+
     [Fact]
     public void RowLanes_TheIntrinsicInlineSizeLaysOutTheItemsInInfiniteRows()
     {

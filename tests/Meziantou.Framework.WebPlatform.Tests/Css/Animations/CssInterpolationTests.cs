@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Css.Animations;
+using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css.Animations;
@@ -39,6 +40,14 @@ public sealed class CssInterpolationTests : IDisposable
             CssCombineOperation.Accumulate => CssInterpolation.Accumulate(context, property, fromValue, toValue),
             _ => CssInterpolation.Prepare(context, property, fromValue, toValue).Interpolate(progress),
         };
+
+        // An interpolation with currentcolor keeps it (an internal mix, which is not a declaration value): it is resolved with the
+        // color of the element
+        if (result.Contains(CssColorInterpolation.CurrentColorMixFunctionName, StringComparison.Ordinal))
+        {
+            var style = engine.GetStyle(document.GetElementById("target")!);
+            result = CssValueComputer.ResolveCurrentColor(style, property, result, style.GetUsedValue("color"));
+        }
 
         return (Computed("target", result), Computed("expected", expected));
     }

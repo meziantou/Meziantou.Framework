@@ -257,8 +257,8 @@ public abstract partial class CanvasRenderingContext2DBase
                 // is drawn for the other images (a gradient, an image that is not loaded)
                 var document = Global?.EnvironmentDocument;
                 var values = Css.Values.ValueMatcher.RemoveWhitespace(Css.Syntax.CssParser.ParseListOfComponentValues(cssImage.ToString()));
-                if (document?.CssPaintImages is not { } images || values is not [var value] || !Css.Values.CssUrlModifiers.TryGetUrl(value, out var address, out _)
-                    || Urls.UrlParser.Parse(address, document.DocumentBaseUrl) is not { } parsed || !images.TryGetValue(parsed.Serialize(), out var paintImage))
+                if (document?.CssPaintImages is not { } images || values is not [var value] || !Css.Values.CssUrlModifiers.TryGetUrl(value, out var address, out var modifiers)
+                    || Urls.UrlParser.Parse(address, document.DocumentBaseUrl) is not { } parsed || !images.TryGetValue((parsed.Serialize(), modifiers), out var paintImage))
                 {
                     return null;
                 }
@@ -312,9 +312,9 @@ public abstract partial class CanvasRenderingContext2DBase
                 return pixels.GetPaintImage(backend) is { } image ? new UsableImage(image, pixels.Width, pixels.Height, pixels.IsOriginClean) : null;
             }
 
-            case WebGLRenderingContextBase webgl:
+            case ICanvasPixelContext pixelContext:
             {
-                var pixels = webgl.GetBitmap();
+                var pixels = pixelContext.GetBitmap();
                 return pixels.GetPaintImage(backend) is { } image ? new UsableImage(image, pixels.Width, pixels.Height, pixels.IsOriginClean) : null;
             }
 

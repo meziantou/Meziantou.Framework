@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-grid, and why the
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 737 | 742 | 0 | 99% |
 | [Tentative](#tentative-tests) | 32 | 36 | 0 | 89% |
-| [Reftests](#reftests) | 1,794 | 1,825 | 0 | 98% |
+| [Reftests](#reftests) | 1,795 | 1,825 | 0 | 98% |
 | [Crash tests](#crash-tests) | 49 | 49 | 0 | 100% |
-| **All** | **2,612** | **2,652** | **0** | **98%** |
+| **All** | **2,613** | **2,652** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 6
+- **BUG**: 5
 - **TEST BUG**: 31
 - **NOT IMPLEMENTED**: 2
 - **TEST RUNNER**: 1
@@ -1148,7 +1148,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`dynamic-grid-with-auto-fill.html`](https://wpt.fyi/results/css/css-grid/dynamic-grid-with-auto-fill.html) | Pass | 1 / 1 |  |  |
 | [`dynamic-grid-within-flexbox.html`](https://wpt.fyi/results/css/css-grid/dynamic-grid-within-flexbox.html) | Pass | 1 / 1 |  |  |
 | [`empty-grid-within-flexbox.html`](https://wpt.fyi/results/css/css-grid/empty-grid-within-flexbox.html) | Pass | 1 / 1 |  |  |
-| [`firefox-bug-1881495.html`](https://wpt.fyi/results/css/css-grid/firefox-bug-1881495.html) | Fail | 0 / 1 | BUG | the reference changed upstream (Gecko bug 1502610, as in Safari): `X X` whose second X has `margin-inline-end: -1px` stays on one line in the 3em grid (and the vertical one); the library requires the content of an inline box to fit before its negative inline-end margin is applied (`InlineLayoutAlgorithm.LineBreaking.cs:283-291`, `:702-704`), so the item, sized to its max-content size (3em - 1px), wraps the second X to a second line |
+| [`firefox-bug-1881495.html`](https://wpt.fyi/results/css/css-grid/firefox-bug-1881495.html) | Pass | 1 / 1 |  |  |
 | [`grid-calc-margin.html`](https://wpt.fyi/results/css/css-grid/grid-calc-margin.html) | Pass | 1 / 1 |  |  |
 | [`grid-child-percent-basis-resize-1.html`](https://wpt.fyi/results/css/css-grid/grid-child-percent-basis-resize-1.html) | Pass | 1 / 1 |  |  |
 | [`grid-container-as-flex-item-001.html`](https://wpt.fyi/results/css/css-grid/grid-container-as-flex-item-001.html) | Pass | 1 / 1 |  |  |
@@ -1583,7 +1583,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-lanes/alignment/row-justify-self-002.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/alignment/row-justify-self-002.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/alignment/row-justify-self-003.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/alignment/row-justify-self-003.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/alignment/row-justify-self-004.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/alignment/row-justify-self-004.html) | Pass | 1 / 1 |  |  |
-| [`grid-lanes/alignment/row-justify-self-rtl-001.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/alignment/row-justify-self-rtl-001.html) | Fail | 0 / 1 | BUG | the alignment container of the last item of a track in the stacking axis extends to the end of the content box when it is larger than the stacking range (`GridLayoutAlgorithm.Lanes.cs:1167`); https://drafts.csswg.org/css-grid-3/#stacking-axis-self-alignment: "for the last item in a track, the alignment container extends to the lowest bottom outer edge among all the last items in all tracks": in the 300px wide right-to-left row container whose longest track is 100px long, `justify-self: end` puts the 20px item at the left edge of the container instead of 100px from its right edge |
+| [`grid-lanes/alignment/row-justify-self-rtl-001.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/alignment/row-justify-self-rtl-001.html) | Fail | 0 / 1 | BUG | the alignment container of the last item of a track in the stacking axis extends to the end of the content box when it is larger than the stacking range (`GridLayoutAlgorithm.Lanes.cs:1167`); https://drafts.csswg.org/css-grid-3/#stacking-axis-self-alignment: "for the last item in a track, the alignment container extends to the lowest bottom outer edge among all the last items in all tracks": in the 300px wide right-to-left row container whose longest track is 100px long, `justify-self: end` puts the 20px item at the left edge of the container instead of 100px from its right edge. Not changed: Chromium extends the alignment container of the last item to the content box as this implementation does (`FinalizeTrackOpenings`), Chrome, Firefox and Safari fail this test, and following the specification makes the passing reftests row-justify-self-003.html, row-justify-items-003.html and row-justify-items-004.html fail |
 | [`grid-lanes/alignment/row-overflow-alignment-001.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/alignment/row-overflow-alignment-001.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/alignment/row-track-reverse-align-content-001.tentative.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/alignment/row-track-reverse-align-content-001.tentative.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/alignment/row-track-reverse-align-items-001.tentative.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/alignment/row-track-reverse-align-items-001.tentative.html) | Pass | 1 / 1 |  |  |

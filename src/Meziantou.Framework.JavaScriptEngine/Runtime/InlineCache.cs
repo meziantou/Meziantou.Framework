@@ -69,6 +69,9 @@ internal enum PropertyCacheKind : byte
     /// <summary>An accessor property of the receiver or of a prototype: the getter or the setter is called.</summary>
     Accessor,
 
+    /// <summary>A property that neither the receiver nor its prototypes have (Get: undefined); valid while the prototype of the receiver and the epoch do not change.</summary>
+    Absent,
+
     /// <summary>A new property added by a transition to <see cref="PropertyCacheEntry.NextShape"/> (Set: no setter nor read-only property in the prototypes).</summary>
     Add,
 
@@ -102,6 +105,12 @@ internal sealed class PropertyCacheEntry
 
     /// <summary>Gets or sets the next entry of a polymorphic site (set before the entry is stored).</summary>
     public PropertyCacheEntry? Next { get; set; }
+
+    /// <summary>
+    /// Gets or sets the key of an element access (GetElement, set before the entry is stored): the entry applies to this
+    /// string (the same instance: the keys of a site usually come from the same values, e.g. the constants of an enum).
+    /// </summary>
+    public JsString? ElementKey { get; set; }
 
     /// <summary>Gets or initializes the hash of the key of a megamorphic site (<see cref="MegamorphicCache"/>).</summary>
     public int KeyHash { get; init; }
@@ -149,7 +158,7 @@ internal sealed class PropertyCacheEntry
     public static PropertyCacheEntry CreateMegamorphic(in PropertyKey key) => new() { Kind = PropertyCacheKind.Megamorphic, Map = MegamorphicMap, KeyHash = key.GetHashCode() };
 
     /// <summary>Gets whether the entry depends on the epoch of its engine and the epoch changed to <paramref name="epoch"/> (it never matches again).</summary>
-    public bool IsStale(int epoch) => Kind is PropertyCacheKind.OwnTable or PropertyCacheKind.Prototype or PropertyCacheKind.Accessor or PropertyCacheKind.Add or PropertyCacheKind.PrimitivePrototype
+    public bool IsStale(int epoch) => Kind is PropertyCacheKind.OwnTable or PropertyCacheKind.Prototype or PropertyCacheKind.Accessor or PropertyCacheKind.Absent or PropertyCacheKind.Add or PropertyCacheKind.PrimitivePrototype
         && Epoch != epoch;
 
     /// <summary>Gets whether a new entry of the site applies to the receivers of this entry (it replaces this entry).</summary>

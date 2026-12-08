@@ -544,7 +544,7 @@ public partial class JsObject : JsCell
         return this switch
         {
             JsArray => Shape.EmptyArray,
-            JsStringObject or Interpreter.JsArgumentsObject => Shape.EmptyIndexedExotic,
+            JsStringObject or Interpreter.JsArgumentsObject or JsTypedArray => Shape.EmptyIndexedExotic,
             _ when (Flags & ObjectFlags.OrdinaryNonIndexProperties) != 0 => Shape.EmptyIndexedExotic,
             _ => null,
         };
@@ -677,14 +677,14 @@ public partial class JsObject : JsCell
         var obj = this;
         while (true)
         {
-            if (obj.IsExoticFor(key) && !ReferenceEquals(obj, this))
-                return GetOnExoticPrototype(obj, key, receiver);
-
             JsValue value;
             PropertyFlags flags;
             bool found;
             if (obj.IsExoticFor(key))
             {
+                if (!ReferenceEquals(obj, this))
+                    return GetOnExoticPrototype(obj, key, receiver);
+
                 found = obj.GetOwnProperty(key, out var descriptor);
                 if (found)
                 {
@@ -709,7 +709,8 @@ public partial class JsObject : JsCell
                 }
             }
 
-            var parent = obj.GetPrototypeOf();
+            // Only the exotic objects (proxies, module namespaces, host objects) override [[GetPrototypeOf]]
+            var parent = obj.IsExotic ? obj.GetPrototypeOf() : obj.PrototypeSlot;
             if (parent is null)
                 return JsValue.Undefined;
 

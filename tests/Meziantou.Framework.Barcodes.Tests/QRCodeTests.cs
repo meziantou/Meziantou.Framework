@@ -1982,6 +1982,261 @@ public class QRCodeTests
         }
     }
 
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void MaskEvaluator_EvaluatePenalty_MatchesReference()
+    {
+        var random = new Random(3);
+        for (var iteration = 0; iteration < 400; iteration++)
+        {
+            var size = random.Next(1, 178);
+
+            // Long runs (and so finder-like patterns) need a bias towards repeating the previous module
+            var repeatPercent = random.Next(0, 100);
+            var modules = new bool[size, size];
+            for (var row = 0; row < size; row++)
+            {
+                for (var column = 0; column < size; column++)
+                {
+                    modules[row, column] = column > 0 && random.Next(100) < repeatPercent ? modules[row, column - 1] : random.Next(2) is 0;
+                }
+            }
+
+            if (iteration % 2 is 0)
+            {
+                modules = Transpose(modules);
+            }
+
+            Assert.Equal(ReferencePenalty.Evaluate(modules, size), MaskEvaluator.EvaluatePenalty(modules, size));
+        }
+
+        // Finder-like patterns at every position of a row and of a column
+        for (var size = 11; size <= 25; size++)
+        {
+            foreach (var pattern in new[] { "10111010000", "00001011101" })
+            {
+                for (var offset = 0; offset + pattern.Length <= size; offset++)
+                {
+                    var modules = new bool[size, size];
+                    for (var i = 0; i < pattern.Length; i++)
+                    {
+                        modules[size / 2, offset + i] = pattern[i] is '1';
+                        modules[offset + i, size / 3] = pattern[i] is '1';
+                    }
+
+                    Assert.Equal(ReferencePenalty.Evaluate(modules, size), MaskEvaluator.EvaluatePenalty(modules, size));
+                }
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void MaskEvaluator_BuildMatrix_ChoosesTheMaskOfTheReference()
+    {
+        var random = new Random(4);
+        for (var version = 1; version <= 40; version++)
+        {
+            foreach (var ecLevel in new[] { ErrorCorrectionLevel.L, ErrorCorrectionLevel.M, ErrorCorrectionLevel.Q, ErrorCorrectionLevel.H })
+            {
+                for (var iteration = 0; iteration < (version <= 10 ? 4 : 1); iteration++)
+                {
+                    var codewords = new byte[QRCodeVersion.GetTotalCodewords(version)];
+                    random.NextBytes(codewords);
+                    Assert.Equal(ReferencePenalty.BuildMatrix(codewords, version, ecLevel), MaskEvaluator.BuildMatrix(codewords, version, ecLevel));
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void QRSegmentOptimizer_GetUtf8ByteCount_MatchesEncoding()
+    {
+        for (var value = 0; value <= char.MaxValue; value++)
+        {
+            var c = (char)value;
+            Assert.Equal(Encoding.UTF8.GetByteCount([c]), QRSegmentOptimizer.GetUtf8ByteCount(c, length: 1));
+        }
+
+        Assert.Equal(Encoding.UTF8.GetByteCount("\U0001F600"), QRSegmentOptimizer.GetUtf8ByteCount('\uD83D', length: 2));
+    }
+
+    [Fact]
+    public void DataAnalyzer_IsKanji_AsciiIsASingleByteInShiftJis()
+    {
+        // IsKanji returns false for ASCII without encoding it
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var shiftJis = Encoding.GetEncoding("shift_jis");
+        for (var c = '\0'; c <= '\u007F'; c++)
+        {
+            Assert.Equal(1, shiftJis.GetByteCount([c]));
+            Assert.False(DataAnalyzer.IsKanji(c));
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void GaloisField_ComputeRemainder_MatchesPolynomialDivision()
+    {
+        var random = new Random(5);
+        for (var iteration = 0; iteration < 500; iteration++)
+        {
+            var degree = random.Next(0, 70);
+            byte[] generator;
+            if (iteration % 3 is 0)
+            {
+                // Any polynomial, with coefficients of 0
+                generator = new byte[degree + 1];
+                random.NextBytes(generator);
+                generator[0] = 1;
+                generator[random.Next(generator.Length)] = 0;
+                generator[0] = 1;
+            }
+            else
+            {
+                generator = GaloisField.GenerateGeneratorPolynomial(degree);
+            }
+
+            var data = new byte[random.Next(0, 200)];
+            random.NextBytes(data);
+            if (data.Length > 0)
+            {
+                data[random.Next(data.Length)] = 0;
+            }
+
+            var expected = new byte[degree];
+            foreach (var value in data)
+            {
+                if (degree is 0)
+                    break;
+
+                var factor = (byte)(value ^ expected[0]);
+                Array.Copy(expected, 1, expected, 0, degree - 1);
+                expected[^1] = 0;
+                for (var j = 0; j < degree; j++)
+                {
+                    expected[j] ^= GaloisField.Multiply(generator[j + 1], factor);
+                }
+            }
+
+            Assert.Equal(expected, GaloisField.ComputeRemainder(data, generator));
+        }
+    }
+
+    private static bool[,] Transpose(bool[,] modules)
+    {
+        var size = modules.GetLength(0);
+        var result = new bool[size, size];
+        for (var row = 0; row < size; row++)
+        {
+            for (var column = 0; column < size; column++)
+            {
+                result[column, row] = modules[row, column];
+            }
+        }
+
+        return result;
+    }
+
+    // The straightforward implementation of the mask penalty of ISO/IEC 18004 (7.8.3) that MaskEvaluator must agree with
+    private static class ReferencePenalty
+    {
+        public static bool[,] BuildMatrix(byte[] codewords, int version, ErrorCorrectionLevel ecLevel)
+        {
+            var builder = new MatrixBuilder(version);
+            builder.PlaceFunctionPatternsAndData(codewords);
+
+            var bestMask = 0;
+            var bestPenalty = int.MaxValue;
+            for (var mask = 0; mask < 8; mask++)
+            {
+                builder.ApplyMask(mask);
+                builder.PlaceFormatInfo(ecLevel, mask);
+                var penalty = Evaluate(builder.Modules, builder.Size);
+                builder.ApplyMask(mask);
+                if (penalty < bestPenalty)
+                {
+                    bestPenalty = penalty;
+                    bestMask = mask;
+                }
+            }
+
+            builder.ApplyMask(bestMask);
+            builder.PlaceFormatInfo(ecLevel, bestMask);
+            return builder.Modules;
+        }
+
+        public static int Evaluate(bool[,] modules, int size)
+        {
+            var penalty = 0;
+            for (var i = 0; i < size; i++)
+            {
+                var rowRun = 1;
+                var columnRun = 1;
+                for (var j = 1; j < size; j++)
+                {
+                    rowRun = modules[i, j] == modules[i, j - 1] ? rowRun + 1 : AddRun(ref penalty, rowRun);
+                    columnRun = modules[j, i] == modules[j - 1, i] ? columnRun + 1 : AddRun(ref penalty, columnRun);
+                }
+
+                AddRun(ref penalty, rowRun);
+                AddRun(ref penalty, columnRun);
+            }
+
+            var darkCount = 0;
+            for (var row = 0; row < size; row++)
+            {
+                for (var column = 0; column < size; column++)
+                {
+                    if (modules[row, column])
+                    {
+                        darkCount++;
+                    }
+
+                    if (row < size - 1 && column < size - 1 && modules[row, column] == modules[row, column + 1] && modules[row, column] == modules[row + 1, column] && modules[row, column] == modules[row + 1, column + 1])
+                    {
+                        penalty += 3;
+                    }
+
+                    if (column <= size - 11 && (Matches(modules, row, column, 0, 1, "10111010000") || Matches(modules, row, column, 0, 1, "00001011101")))
+                    {
+                        penalty += 40;
+                    }
+
+                    if (row <= size - 11 && (Matches(modules, row, column, 1, 0, "10111010000") || Matches(modules, row, column, 1, 0, "00001011101")))
+                    {
+                        penalty += 40;
+                    }
+                }
+            }
+
+            var darkPercent = darkCount * 100 / (size * size);
+            var previousMultiple = darkPercent - (darkPercent % 5);
+            return penalty + (Math.Min(Math.Abs(previousMultiple - 50) / 5, Math.Abs(previousMultiple + 5 - 50) / 5) * 10);
+        }
+
+        private static int AddRun(ref int penalty, int run)
+        {
+            if (run >= 5)
+            {
+                penalty += 3 + (run - 5);
+            }
+
+            return 1;
+        }
+
+        private static bool Matches(bool[,] modules, int row, int column, int rowStep, int columnStep, string pattern)
+        {
+            for (var i = 0; i < pattern.Length; i++)
+            {
+                if (modules[row + (i * rowStep), column + (i * columnStep)] != (pattern[i] is '1'))
+                    return false;
+            }
+
+            return true;
+        }
+    }
+
     private static bool[,] CopyModules(QRCode qr)
     {
         var modules = new bool[qr.Height, qr.Width];

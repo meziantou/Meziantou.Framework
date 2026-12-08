@@ -911,6 +911,12 @@
     "ref": "main",
     "commit": "203ce36bffd617db7f118c551e32794561fb273d"
   },
+  "webgpu-cts": {
+    "kind": "github-test-suite",
+    "repo": "gpuweb/cts",
+    "ref": "gh-pages",
+    "commit": "e20f713c2afeb239e3e961dcaf3e6736d1ffafe1"
+  },
   "mathml-core": {
     "kind": "github-files",
     "repo": "w3c/mathml-core",

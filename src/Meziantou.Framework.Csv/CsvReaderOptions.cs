@@ -1,3 +1,5 @@
+using Meziantou.Framework.Csv.Internals;
+
 namespace Meziantou.Framework.Csv;
 
 /// <summary>Options that control how <see cref="CsvReader"/> and <see cref="Utf8CsvReader"/> read CSV data.</summary>
@@ -108,8 +110,17 @@ public sealed record CsvReaderOptions
     public CsvBadDataHandler? BadDataHandler { get; init; }
 
     /// <summary>Gets a value indicating whether the strings of short values are reused instead of allocated again. Default is <see langword="false"/>.</summary>
-    /// <remarks>Each reader keeps its own pool of strings of at most 32 characters. This reduces the allocations when the data repeats the same values, such as categories or flags.</remarks>
+    /// <remarks>
+    /// Each reader keeps its own pool of strings of at most <see cref="MaxPooledStringLength"/> characters. This reduces the allocations when the data repeats
+    /// the same values, such as categories, flags or paths.
+    /// </remarks>
     public bool PoolStrings { get; init; }
+
+    /// <summary>Gets the maximum length, in characters, of the strings that <see cref="PoolStrings"/> reuses. Default is 32. The value must be from 1 to 1024.</summary>
+    /// <remarks>
+    /// Longer values are less likely to repeat, and take longer to find in the pool. Increase it when the data repeats longer values, such as file paths or URLs.
+    /// </remarks>
+    public int MaxPooledStringLength { get; init; } = CsvStringPool.DefaultMaxLength;
 
     /// <summary>Gets the initial size, in characters or in bytes, of the buffer of the reader. Default is 16384.</summary>
     /// <remarks>The buffer grows when a row does not fit, up to <see cref="MaxRowLength"/>.</remarks>
@@ -159,6 +170,9 @@ public sealed record CsvReaderOptions
 
         if (options.MaxRowLength < 1)
             throw new ArgumentOutOfRangeException(nameof(options), options.MaxRowLength, "The maximum row length must be positive.");
+
+        if (options.MaxPooledStringLength is < 1 or > CsvStringPool.MaxMaxLength)
+            throw new ArgumentOutOfRangeException(nameof(options), options.MaxPooledStringLength, "The maximum length of the pooled strings must be from 1 to 1024.");
 
         if (options.ColumnNameComparer is null)
             throw new ArgumentException("The column name comparer cannot be null.", nameof(options));

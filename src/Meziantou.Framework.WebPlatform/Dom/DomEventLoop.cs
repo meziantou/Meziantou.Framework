@@ -568,6 +568,22 @@ public sealed partial class DomEventLoop
         _documentsWithRenderedCanvases.Add(new WeakReference<Document>(document));
     }
 
+    private readonly List<WebGpu.GpuCanvasContext> _gpuCanvasContexts = [];
+
+    /// <summary>
+    /// Registers the WebGPU context of a canvas element that has a current texture, which expires when the rendering is updated
+    /// (https://gpuweb.github.io/gpuweb/#abstract-opdef-update-the-rendering-of-the-webgpu-canvas), and schedules a rendering update.
+    /// </summary>
+    internal void AddGpuCanvasContext(WebGpu.GpuCanvasContext context)
+    {
+        if (!_gpuCanvasContexts.Contains(context))
+        {
+            _gpuCanvasContexts.Add(context);
+        }
+
+        ScheduleRendering();
+    }
+
     private readonly List<WeakReference<Document>> _documentsWithPaintTiming = [];
 
     /// <summary>Registers a document whose paint timing is tracked (see <see cref="Document.StartPaintTiming"/>), marked when the rendering is updated.</summary>
@@ -1108,6 +1124,18 @@ public sealed partial class DomEventLoop
             if (reference.TryGetTarget(out var document) && document.IsFullyActive && !document.IsSkippedByRenderingUpdate(renderingUpdate))
             {
                 document.ReportTheLayoutShift();
+            }
+        }
+
+        // https://gpuweb.github.io/gpuweb/#abstract-opdef-update-the-rendering-of-the-webgpu-canvas: the current textures of the
+        // WebGPU canvases expire (the next getCurrentTexture() returns a new texture), the canvases show their drawing buffers
+        if (_gpuCanvasContexts.Count > 0)
+        {
+            var gpuCanvasContexts = _gpuCanvasContexts.ToArray();
+            _gpuCanvasContexts.Clear();
+            foreach (var context in gpuCanvasContexts)
+            {
+                context.OnRenderingUpdated();
             }
         }
     }

@@ -10,7 +10,7 @@ public abstract class JsonPathNavigator<TValue>
     }
 
     /// <summary>Gets whether navigation is side-effect-free and values remain stable throughout an evaluation.</summary>
-    /// <remarks>Override with <see langword="true"/> to permit per-evaluation reuse of root-invariant built-in function results. The default is <see langword="false"/>.</remarks>
+    /// <remarks>Override with <see langword="true"/> to permit per-evaluation reuse of root-invariant built-in function results and existence tests. The default is <see langword="false"/>.</remarks>
     public virtual bool IsPure => false;
 
     /// <summary>Gets the JSON node kind represented by <paramref name="value"/>.</summary>

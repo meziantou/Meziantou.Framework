@@ -209,7 +209,7 @@ internal static partial class WptServer
         {
             var path = expression["fs_path(".Length..^1];
             var directory = path.StartsWith("/", StringComparison.Ordinal) ? "" : url.Pathname[..(url.Pathname.LastIndexOf("/", StringComparison.Ordinal) + 1)].TrimStart('/');
-            return Path.GetFullPath(Path.Combine(WptPaths.Wpt, (directory + path.TrimStart('/')).Replace('/', Path.DirectorySeparatorChar)));
+            return Path.GetFullPath(WptPaths.GetFile(directory + path.TrimStart('/')));
         }
 
         var match = IndexedRegex().Match(expression);

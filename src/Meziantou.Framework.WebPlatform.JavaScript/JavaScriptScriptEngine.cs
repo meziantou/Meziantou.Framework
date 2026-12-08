@@ -29,10 +29,10 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
 
     private readonly ConditionalWeakTable<ClassicScript, JsPreparedScript> _parsedScripts = [];
 
-    // The prepared scripts of the caches run by each global object: a script runs once per realm from a cache, as the
-    // template objects of its tagged templates are the ones of its parse nodes (a script evaluated again in the same realm,
-    // e.g. the same source text inserted twice by the DOM, is parsed again: its tagged templates are new sites)
-    private readonly ConditionalWeakTable<GlobalScope, HashSet<JsPreparedScript>> _cachedScriptsRun = [];
+    // The prepared scripts and modules of the caches run by each global object: a script runs once per realm from a cache,
+    // as the template objects of its tagged templates are the ones of its parse nodes (a script evaluated again in the same
+    // realm, e.g. the same source text inserted twice by the DOM, is parsed again: its tagged templates are new sites)
+    private readonly ConditionalWeakTable<GlobalScope, HashSet<object>> _cachedScriptsRun = [];
 
     // The event loops of the realms, read from any thread (the jobs of the engine can be queued by other agents)
     private readonly ConditionalWeakTable<JsRealm, DomEventLoop> _eventLoops = [];
@@ -419,8 +419,37 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
         return true;
     }
 
-    /// <summary>Records that the realm of the global object runs a cached script; returns false when it already did.</summary>
-    private bool TryMarkCachedScriptRun(GlobalScope global, JsPreparedScript script)
+    /// <summary>
+    /// Parses a JavaScript module script in the realm, or creates it from the module of
+    /// <see cref="JavaScriptScriptEngineOptions.ScriptCache"/> when the realm of the global object did not run it. Throws a
+    /// SyntaxError of the realm for a parse error.
+    /// </summary>
+    internal JsSourceTextModule ParseModule(JsRealm realm, GlobalScope global, string sourceText, string url, object? hostDefined, int line, int column)
+    {
+        // The modules of a cache are not instrumented for the debugger
+        var cache = Options.ScriptCache;
+        if (cache is null || realm.Engine.Options.Debugger is not null)
+            return realm.ParseModule(sourceText, url, hostDefined, line, column);
+
+        if (cache.TryGetModule(sourceText, url, line, column, out var cached) && TryMarkCachedScriptRun(global, cached))
+            return realm.CreateModule(cached, hostDefined);
+
+        // A module that is not valid is parsed again by the realm, which throws its SyntaxError
+        if (!JsPreparedModule.TryParse(sourceText, url, line, column, out var prepared, out _))
+            return realm.ParseModule(sourceText, url, hostDefined, line, column);
+
+        // A module parsed again because the realm ran the cached one does not replace it: the cached one may be compiled
+        if (cached is null)
+        {
+            cache.AddModule(sourceText, url, line, column, prepared);
+            TryMarkCachedScriptRun(global, prepared);
+        }
+
+        return realm.CreateModule(prepared, hostDefined);
+    }
+
+    /// <summary>Records that the realm of the global object runs a cached script or module; returns false when it already did.</summary>
+    private bool TryMarkCachedScriptRun(GlobalScope global, object script)
     {
         var scripts = _cachedScriptsRun.GetOrCreateValue(global);
         lock (scripts)
@@ -469,13 +498,16 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
     /// </summary>
     internal GlobalScope? GetIncumbentGlobal()
     {
-        // The execution contexts that were on the stack when the topmost callback was prepared are skipped: no code has
+        // (the code of the implementation written in JavaScript runs as built-in functions, which have no script)
+        var scriptRealm = Engine.GetTopmostScriptHavingRealm(static script => !ReferenceEquals(script.HostDefined, JavaScriptAdapter.BuiltInScriptHostDefined), out var depth);
+
+        // The execution contexts that were on the stack when the topmost callback was prepared are skipped: no script has
         // run since, so the incumbent is the one of the callback (e.g. a built-in function such as a bound postMessage
         // used as an event listener)
-        if (BackupIncumbentGlobals.TryPeek(out var backup) && backup.Global is not null && Engine.ExecutionContextDepth <= backup.Depth)
+        if (BackupIncumbentGlobals.TryPeek(out var backup) && backup.Global is not null && depth <= backup.Depth)
             return backup.Global;
 
-        if (Engine.GetActiveScriptOrModule() is { } script && Agent.GetRealm(script.Realm) is { } realm)
+        if (scriptRealm is not null && Agent.GetRealm(scriptRealm) is { } realm)
             return realm.GlobalScope;
 
         if (backup.Global is not null)

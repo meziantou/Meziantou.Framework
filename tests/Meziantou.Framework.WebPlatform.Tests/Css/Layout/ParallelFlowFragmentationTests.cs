@@ -635,6 +635,38 @@ public sealed class ParallelFlowFragmentationTests : IDisposable
     }
 
     [Fact]
+    public void RowGridLanes_TheGapAtABreakDisappears()
+    {
+        // WPT css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-002.html: the gap between the lanes (rows) at the
+        // break before the second row disappears, so the second row starts the second column
+        var document = Parse("""
+            <div style='display: grid-lanes; grid-template-rows: 90px 40px; row-gap: 20px'>
+              <div id=a style='grid-row: 1; width: 20px'></div>
+              <div id=b style='grid-row: 2; width: 20px; break-inside: avoid'></div>
+            </div>
+            """);
+        Assert.Equal([Rect(0, 0, 20, 90)], GetClientRects(document, "a"));
+        Assert.Equal([Rect(50, 0, 20, 40)], GetClientRects(document, "b"));
+    }
+
+    [Fact]
+    public void RowGridLanes_ForcedBreakBeforeAnItemIsPropagatedToItsRow()
+    {
+        // WPT css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-003.html: the break-before of the second item
+        // of the second row is a forced break before the row
+        var document = Parse("""
+            <div style='display: grid-lanes; grid-template-rows: 20px 20px; row-gap: 10px'>
+              <div id=a style='grid-row: 1; width: 20px'></div>
+              <div id=b style='grid-row: 2; width: 20px'></div>
+              <div id=c style='grid-row: 2; width: 20px; break-before: column'></div>
+            </div>
+            """);
+        Assert.Equal([Rect(0, 0, 20, 20)], GetClientRects(document, "a"));
+        Assert.Equal([Rect(50, 0, 20, 20)], GetClientRects(document, "b"));
+        Assert.Equal([Rect(70, 0, 20, 20)], GetClientRects(document, "c"));
+    }
+
+    [Fact]
     public void GridLanes_ForcedBreakInContainerThatFits()
     {
         // The container fits in the first column, but the forced break before the second item pushes it to the next column, where

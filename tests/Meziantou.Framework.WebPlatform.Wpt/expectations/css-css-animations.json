@@ -607,12 +607,7 @@
     "total": 1
   },
   "css/css-animations/retarget-animation-style-update.html": {
-    "total": 5,
-    "failures": {
-      "Cancelling a retargeted CSSTransition driving overlay updates popover immediately": "FAIL",
-      "Cancelling a retargeted CSSTransition via transition-property updates target style": "FAIL",
-      "Updating timing of a retargeted CSSAnimation via CSS updates target style": "FAIL"
-    }
+    "total": 5
   },
   "css/css-animations/revert-rule-keyframes-dynamic.html": {
     "total": 2

@@ -29,7 +29,7 @@ document even when some requirements cannot be met: open the file again to start
 - **Encryption**: removed. Open the document with its password first.
 - **Version**: the document gets the version of PDF of its part: PDF 1.4 for PDF/A-1, PDF 1.7 at most for PDF/A-2 and
   PDF/A-3 (a document of PDF 2.0 is set to PDF 1.7), PDF 2.0 for PDF/A-4. The `/Version` entry of the catalog is
-  removed when it gives another version.
+  removed when it gives another version, such as `/2.7` for PDF/A-4.
 - **Actions**: the JavaScript of the document, the actions PDF/A does not allow (Launch, JavaScript, Sound, Movie,
   ResetForm, ImportData, Hide, ...), the actions of the widgets and every additional action (`/AA`) are removed. The
   links to pages and to web sites are kept. PDF/A-4 allows the JavaScript actions and the additional actions of the

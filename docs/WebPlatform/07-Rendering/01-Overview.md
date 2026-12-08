@@ -53,3 +53,4 @@ several browsing contexts.
 - [Fonts](06-Fonts.md): the bundled fonts, the web fonts and the fonts of the machine.
 - [Image decoding](07-ImageDecoding.md): decode the frames of still and animated images with the `ImageDecoder` of WebCodecs.
 - [WebGL](08-WebGL.md): run the WebGL 1 and WebGL 2 code of a page with a managed software renderer.
+- [WebGPU](09-WebGPU.md): run the WebGPU code of a page, its WGSL shaders included, with a managed software backend.

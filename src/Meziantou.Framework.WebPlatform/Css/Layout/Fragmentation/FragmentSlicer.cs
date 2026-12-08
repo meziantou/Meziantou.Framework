@@ -616,6 +616,8 @@ internal sealed class FragmentSlicer
             List<BoxFragment>? outOfFlow = null;
             double? firstChildBaseline = null;
             double? lastChildBaseline = null;
+            double? highestChildBaseline = null;
+            double? lowestChildBaseline = null;
             if (repeated is not null && !isPastEnd)
             {
                 // A copy of the header at the start of the fragments after the first one, and a copy of the footer at the end of
@@ -673,6 +675,15 @@ internal sealed class FragmentSlicer
                         };
                         firstChildBaseline ??= childOffset - sliceTop + childFirst;
                         lastChildBaseline = childOffset - sliceTop + childLast ?? lastChildBaseline;
+                        if (childFirst is { } childFirstValue)
+                        {
+                            highestChildBaseline = Math.Min(highestChildBaseline ?? double.PositiveInfinity, childOffset - sliceTop + childFirstValue);
+                        }
+
+                        if (childLast is { } childLastValue)
+                        {
+                            lowestChildBaseline = Math.Max(lowestChildBaseline ?? double.NegativeInfinity, childOffset - sliceTop + childLastValue);
+                        }
                     }
                     else
                     {
@@ -681,13 +692,17 @@ internal sealed class FragmentSlicer
                 }
             }
 
-            // The baselines in the fragment that contains them; the other fragments have the baselines of their own content
+            // The baselines in the fragment that contains them; the other fragments have the baselines of their own content: the
+            // first and last ones of a block container, the highest first baseline and the lowest last baseline of the items of a
+            // grid lanes container whose lanes are columns (the baselines of the first and last items of its tracks,
+            // https://drafts.csswg.org/css-grid-3/#baseline-alignment, https://drafts.csswg.org/css-align-3/#baseline-export)
             double? firstBaseline = box.FirstBaseline is { } baseline && map.Map(top + baseline) is var firstPlace && firstPlace.Index == index ? firstPlace.Offset - sliceTop : null;
             double? lastBaseline = box.LastBaseline is { } lastValue && map.Map(top + lastValue) is var lastPlace && lastPlace.Index == index ? lastPlace.Offset - sliceTop : null;
-            if (box.FirstBaseline is not null && group is null)
+            var isColumnLanes = box.Box.Display.Inside == DisplayInside.GridLanes && GridLayoutAlgorithm.GetLaneAxis(box.Box.Style.Layout) == GridAxis.Columns;
+            if (box.FirstBaseline is not null && (group is null || isColumnLanes))
             {
-                firstBaseline ??= firstChildBaseline;
-                lastBaseline ??= lastChildBaseline;
+                firstBaseline ??= isColumnLanes ? highestChildBaseline : firstChildBaseline;
+                lastBaseline ??= isColumnLanes ? lowestChildBaseline : lastChildBaseline;
             }
 
             var slice = box.CreateSlice(size, border, padding, margin, inFlow?.ToArray(), outOfFlow, isFirst: box.IsFirstFragment && index == firstIndex, isLast: box.IsLastFragment && index == lastIndex, firstBaseline, lastBaseline);

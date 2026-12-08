@@ -1189,13 +1189,15 @@ public sealed class InlineFormattingContextTests : IDisposable
     }
 
     [Fact]
-    public void NegativeInlineEndMargin_DoesNotBringBackTheContentThatOverflows()
+    public void NegativeInlineEndMargin_BringsBackTheContentThatOverflows()
     {
-        // WPT css/css-grid/firefox-bug-1881495.html: as in the browsers, the last word (which ends at 30px) does not fit in the
-        // 29px of the line, although the negative margin of its inline box makes the content 29px wide
-        var document = Parse("<div id=d style='width: 29px'>X <span style='margin-right: -1px'>X</span></div><div id=e style='width: 30px'>X <span style='margin-right: -1px'>X</span></div>");
-        Assert.Equal(20, GetRect(document, "d").Height);
-        Assert.Equal(10, GetRect(document, "e").Height);
+        // WPT css/css-grid/firefox-bug-1881495.html, css/CSS2/box/negative-margin-inline-002.html: the negative margin of the inline
+        // box that ends on the line is part of its available space, so the last word (which ends at 30px) stays on the 29px line,
+        // but not on a 28px line
+        var document = Parse("<div id=d style='width: 29px'>X <span id=s style='margin-right: -1px'>X</span></div><div id=e style='width: 28px'>X <span style='margin-right: -1px'>X</span></div>");
+        Assert.Equal(10, GetRect(document, "d").Height);
+        Assert.Equal(20, GetRect(document, "s").X);
+        Assert.Equal(20, GetRect(document, "e").Height);
     }
 
     [Fact]

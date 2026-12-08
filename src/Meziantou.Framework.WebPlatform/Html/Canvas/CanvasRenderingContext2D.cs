@@ -177,7 +177,7 @@ internal static class CanvasContexts
     public static CanvasToneMappingMode GetToneMapping(object? context) => context switch
     {
         CanvasRenderingContext2DBase context2D => context2D.Settings.ToneMapping.Mode,
-        WebGLRenderingContextBase webgl => webgl.ToneMapping,
+        ICanvasPixelContext pixelContext => pixelContext.ToneMapping,
         _ => CanvasToneMappingMode.Standard,
     };
 

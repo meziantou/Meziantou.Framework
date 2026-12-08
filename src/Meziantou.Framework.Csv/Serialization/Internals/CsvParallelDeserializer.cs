@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
@@ -10,9 +11,10 @@ namespace Meziantou.Framework.Csv.Serialization.Internals;
 /// <remarks>
 /// <para>
 /// Splitting the data into records is a small part of the time, and it cannot start in the middle of the data: whether a line terminator ends a record
-/// depends on the quotes before it. The parser reads the records on the calling thread; each accepted record is added to a batch (copied, unless the data is in memory), and a task converts
-/// the records of the batch. The batches are returned in the order of the records, so the objects and the exceptions are the same as when reading the
-/// records one by one: an error of the parser is thrown once the records before it are returned.
+/// depends on the quotes before it. The parser reads the records on the calling thread; each accepted record, and the records scanned after it, are added
+/// to a batch without copying them (see <see cref="CsvParser{T}.CreateBatch"/>), and a task converts the records of the batch. The batches are returned
+/// in the order of the records, so the objects and the exceptions are the same as when reading the records one by one: an error of the parser is thrown
+/// once the records before it are returned.
 /// </para>
 /// <para>
 /// At most <c>maxPendingBatches</c> batches are converted or waiting to be returned: the parser does not read ahead of the consumer by more than that,
@@ -22,13 +24,16 @@ namespace Meziantou.Framework.Csv.Serialization.Internals;
 internal sealed class CsvParallelDeserializer<T, TChar> : IDisposable, IAsyncDisposable
     where TChar : unmanaged, IBinaryInteger<TChar>
 {
-    // A batch is a few hundred records: enough for the cost of a task to be negligible, few enough for the first objects to come quickly
-    public const int DefaultMaxBatchRows = 256;
-    private const int MaxBatchLength = 64 * 1024;
+    // The first batches are small, so that the first objects come quickly, and the next ones twice larger, up to a thousand records: the cost of
+    // starting a task, and of waking a thread of the pool, is then negligible
+    public const int DefaultMaxBatchRows = 1024;
+    private const int InitialBatchRows = 64;
+    private const int MaxBatchLength = 256 * 1024;
 
     private readonly CsvTypeInfo<T> _typeInfo;
     private readonly int _maxPendingBatches;
     private readonly int _maxBatchRows;
+    private int _batchRows; // The number of records of the next batch
     private readonly Queue<Batch> _pending = new();
     private readonly Stack<Batch> _free = new();
     private readonly List<Batch> _batches = [];
@@ -46,6 +51,7 @@ internal sealed class CsvParallelDeserializer<T, TChar> : IDisposable, IAsyncDis
         _typeInfo = typeInfo;
         _maxPendingBatches = maxPendingBatches;
         _maxBatchRows = maxBatchRows;
+        _batchRows = Math.Min(InitialBatchRows, _maxBatchRows);
     }
 
     /// <summary>Gets the objects of the current batch.</summary>
@@ -159,22 +165,7 @@ internal sealed class CsvParallelDeserializer<T, TChar> : IDisposable, IAsyncDis
         var batch = _filling;
         if (batch is null)
         {
-            if (_binder is null)
-            {
-                // The errors of the header row are reported here, on the calling thread
-                _binder = CsvRecordBinder<T>.Create(_typeInfo, parser);
-                if (_binder.ErrorHandler is { } handler)
-                {
-                    // The handler is called from the tasks: it is not called by two of them at the same time
-                    _errorHandler = context =>
-                    {
-                        lock (_errorHandlerLock)
-                        {
-                            return handler(context);
-                        }
-                    };
-                }
-            }
+            _binder ??= CreateBinder(parser);
 
             // A batch converted by the consumer is reused even when its task has not run yet: that task does nothing (see Batch.Start), so the
             // number of batches does not grow when the thread pool is busy
@@ -190,11 +181,32 @@ internal sealed class CsvParallelDeserializer<T, TChar> : IDisposable, IAsyncDis
         }
 
         var batchParser = batch.Parser;
-        batchParser.AppendRow(parser);
-        if (batchParser.BatchRowCount >= _maxBatchRows || batchParser.BatchLength >= MaxBatchLength)
+        // The next records the parser has scanned are added at once, instead of reading them one by one
+        batchParser.AppendRows(parser, _batchRows - batchParser.BatchRowCount);
+        if (batchParser.BatchRowCount >= _batchRows || batchParser.BatchLength >= MaxBatchLength)
         {
             StartFilling();
         }
+    }
+
+    // A separate method: the closure of the handler would be allocated on each call of Add
+    private CsvRecordBinder<T> CreateBinder(CsvParser<TChar> parser)
+    {
+        // The errors of the header row are reported here, on the calling thread
+        var binder = CsvRecordBinder<T>.Create(_typeInfo, parser);
+        if (binder.ErrorHandler is { } handler)
+        {
+            // The handler is called from the tasks: it is not called by two of them at the same time
+            _errorHandler = context =>
+            {
+                lock (_errorHandlerLock)
+                {
+                    return handler(context);
+                }
+            };
+        }
+
+        return binder;
     }
 
     private void StartFilling()
@@ -202,6 +214,7 @@ internal sealed class CsvParallelDeserializer<T, TChar> : IDisposable, IAsyncDis
         if (_filling is { } batch)
         {
             _filling = null;
+            _batchRows = Math.Min(_batchRows * 2, _maxBatchRows);
             batch.Start();
             _pending.Enqueue(batch);
         }
@@ -271,7 +284,7 @@ internal sealed class CsvParallelDeserializer<T, TChar> : IDisposable, IAsyncDis
     {
         foreach (var batch in _batches)
         {
-            batch.Parser.Dispose();
+            batch.Dispose();
         }
 
         _batches.Clear();
@@ -283,7 +296,8 @@ internal sealed class CsvParallelDeserializer<T, TChar> : IDisposable, IAsyncDis
 
     private sealed class Batch(CsvParser<TChar> parser, CsvRecordBinder<T> binder, int maxRows)
     {
-        private readonly T[] _results = new T[maxRows];
+        // From the pool: a deserialization creates its batches each time
+        private readonly T[] _results = ArrayPool<T>.Shared.Rent(maxRows);
         private int _count;
 
         // Start numbers the conversions of the batch. The task or the consumer claims a conversion by setting _claimed to its number: the task of an
@@ -374,6 +388,12 @@ internal sealed class CsvParallelDeserializer<T, TChar> : IDisposable, IAsyncDis
             _count = 0;
             Error = null;
             parser.ClearBatch();
+        }
+
+        public void Dispose()
+        {
+            parser.Dispose();
+            ArrayPool<T>.Shared.Return(_results, RuntimeHelpers.IsReferenceOrContainsReferences<T>());
         }
     }
 }

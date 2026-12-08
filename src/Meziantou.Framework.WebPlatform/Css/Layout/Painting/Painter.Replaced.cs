@@ -329,10 +329,11 @@ internal sealed partial class Painter
                 opaque = !context.Alpha;
                 break;
 
-            case WebGLRenderingContextBase context:
-                // The painting presents the drawing buffer (https://registry.khronos.org/webgl/specs/latest/1.0/#2.2)
+            case ICanvasPixelContext context:
+                // The painting presents the drawing buffer (https://registry.khronos.org/webgl/specs/latest/1.0/#2.2) or the
+                // current texture (https://gpuweb.github.io/gpuweb/#abstract-opdef-update-the-rendering-of-the-webgpu-canvas)
                 image = context.Present().GetPaintImage(backend);
-                opaque = !context.Attributes.Alpha;
+                opaque = context.IsOpaque;
                 break;
 
             default:

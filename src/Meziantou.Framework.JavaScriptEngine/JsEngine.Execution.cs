@@ -17,7 +17,7 @@ public sealed partial class JsEngine
     // The allocations checked before they are made (EnsureCurrentCanAllocate): the size of the large object heap
     internal const long LargeAllocationBytes = 85_000;
 
-    private readonly List<Frame> _frames = [];
+    private readonly FrameStack _frames = new();
 
     // The script execution contexts pushed by the host (EnterActiveScriptOrModule), with the number of frames when they were pushed
     private readonly List<(int FrameCount, JsScriptOrModule? Script)> _scriptContexts = [];
@@ -53,12 +53,12 @@ public sealed partial class JsEngine
             StartExecution();
         }
 
-        _frames.Add(frame);
+        _frames.Push(frame);
     }
 
     internal void PopFrame()
     {
-        _frames.RemoveAt(_frames.Count - 1);
+        _frames.Pop();
         if (_frames.Count == 0 && _hostEntryDepth == 0)
         {
             EndExecution();

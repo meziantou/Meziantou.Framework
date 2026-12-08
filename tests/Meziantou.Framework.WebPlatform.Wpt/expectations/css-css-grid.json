@@ -2100,7 +2100,7 @@
     "crashtest": "PASS"
   },
   "css/css-grid/firefox-bug-1881495.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-grid/firefox-bug-1958131-crash.html": {
     "crashtest": "PASS"

@@ -993,6 +993,26 @@ internal sealed partial class StyleEngine
     public ComputedStyle GetStyle(Element element, string? pseudoElement = null)
     {
         EnsureUpToDate();
+        if (_recalcPending && !_recalculating && _updatesSuspended == 0 && _document.AnimationsOrNull is { } animations)
+        {
+            // The computation of the pending styles updates the declarative animations, whose effects may target other elements
+            // (effect.target): the styles they invalidate are discarded before the style is read
+            var animationVersion = animations.Version;
+            _recalculating = true;
+            try
+            {
+                RecalculateStyles();
+            }
+            finally
+            {
+                _recalculating = false;
+            }
+
+            if (animations.Version != animationVersion)
+            {
+                EnsureUpToDate();
+            }
+        }
 
         // The styles are computed for one version: a change of the versions while they are computed (e.g. when a style reads
         // the environment) is seen by the next read, so that a style never inherits from
@@ -1272,7 +1292,9 @@ internal sealed partial class StyleEngine
             }
 
             var changed = false;
-            using (_document.Animations.SuppressInvalidation())
+
+            // (the style of the element is computed: only the effects retargeted to other elements invalidate their styles)
+            using (_document.Animations.SuppressInvalidation(element))
             {
                 if (mayHaveTransitions)
                 {

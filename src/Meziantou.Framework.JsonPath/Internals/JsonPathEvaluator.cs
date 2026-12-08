@@ -902,9 +902,16 @@ internal static class JsonPathEvaluator
         if (GetSingularQuery(test.Query, navigator) is { } singular)
             return TryEvaluateSingularQuery(singular, currentNode, root, navigator, out _);
 
+        // A query from the root gives the same answer for every node the filter tests
+        if (navigator.IsPure && navigator.Existences.TryGetValue(test, out var cached))
+            return cached;
+
         // Only whether a node exists matters, so stop at the first one.
-        var nodes = EvaluateFilterQuery(test.Query, currentNode, root, navigator, limit: 1);
-        return nodes.Count > 0;
+        var exists = EvaluateFilterQuery(test.Query, currentNode, root, navigator, limit: 1).Count > 0;
+        if (navigator.IsPure && IsRootInvariantQuery(test.Query))
+            navigator.Existences.Add(test, exists);
+
+        return exists;
     }
 
     private static bool EvaluateComparison<TValue>(
@@ -1697,7 +1704,7 @@ internal static class JsonPathEvaluator
         if (navigator.IsPure && navigator.Counts.TryGetValue(func, out var cached))
             return ResolvedValue<TValue>.FromScalar(ScalarValue.FromNumber(cached));
 
-        var invariant = navigator.IsPure && argument.Value is FilterQuery { Kind: FilterQueryKind.Absolute } absolute && ContainsOnlyBuiltInFunctions(absolute);
+        var invariant = navigator.IsPure && IsRootInvariantQuery(argument.Value);
         if (argument.Value is FilterQuery query)
         {
             var count = GetSingularQuery(query, navigator) is { } singular
@@ -1711,6 +1718,15 @@ internal static class JsonPathEvaluator
 
         var nodes = ResolveFunctionArgumentAsNodes(func.Arguments[0], currentNode, root, navigator, limit: int.MaxValue);
         return ResolvedValue<TValue>.FromScalar(ScalarValue.FromNumber(nodes.Count));
+    }
+
+    /// <summary>
+    /// Gets whether an expression is a query from the root whose nodes do not depend on the node the filter tests: its
+    /// nested filters only call the built-in functions, which have no side effect.
+    /// </summary>
+    private static bool IsRootInvariantQuery(object? expression)
+    {
+        return expression is FilterQuery { Kind: FilterQueryKind.Absolute } query && ContainsOnlyBuiltInFunctions(query);
     }
 
     private static bool ContainsOnlyBuiltInFunctions(object? expression)
@@ -1744,13 +1760,18 @@ internal static class JsonPathEvaluator
                 : ResolvedValue<TValue>.FromNothing();
         }
 
-        var nodes = ResolveFunctionArgumentAsNodes(func.Arguments[0], currentNode, root, navigator, limit: 2);
-        if (nodes.Count is 1)
-        {
-            return ResolvedValue<TValue>.FromNode(nodes[0].Node);
-        }
+        // A query from the root gives the same nodes for every node the filter tests: evaluating it again for each
+        // one would make the filter cost the size of the document times the number of nodes it tests
+        if (navigator.IsPure && navigator.Values.TryGetValue(func, out var cached))
+            return cached.Found ? ResolvedValue<TValue>.FromNode(cached.Node) : ResolvedValue<TValue>.FromNothing();
 
-        return ResolvedValue<TValue>.FromNothing();
+        var nodes = ResolveFunctionArgumentAsNodes(func.Arguments[0], currentNode, root, navigator, limit: 2);
+        var found = nodes.Count is 1;
+        var result = found ? nodes[0].Node : default;
+        if (navigator.IsPure && IsRootInvariantQuery(func.Arguments[0].Value))
+            navigator.Values.Add(func, (found, result));
+
+        return found ? ResolvedValue<TValue>.FromNode(result) : ResolvedValue<TValue>.FromNothing();
     }
 
     private static bool EvaluateMatchFunction<TValue>(

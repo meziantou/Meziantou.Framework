@@ -753,7 +753,9 @@ chapters.AddCue(new VttCue(startTime: 0, endTime: 30, "Introduction") { Id = "in
   their tracks and at their `track` elements; the cues that the playback skipped (shorter than the time between two
   runs) get both events; the playback pauses when it goes past the end of a cue whose `PauseOnExit` is set. While the
   element plays, the timer of the playback is due at the next time a cue starts or ends, so the events are fired at the
-  positions of the cues.
+  positions of the cues. The last advance of the playback, to the end of the media resource, processes the cues too (the
+  cues that end at the end exit, the cues at the end are skipped), before the `timeupdate`, `pause` and `ended` events of
+  the end (a single `timeupdate` event).
 - **The WebVTT parser** (`VttCue`, `VttRegion`): the [file parser](https://w3c.github.io/webvtt/#file-parsing) (the
   signature, the header, the `REGION` and `STYLE` blocks, the identifiers, the timings and the settings of the cues, the
   `NOTE` blocks, with the error recovery of the specification) is incremental; the

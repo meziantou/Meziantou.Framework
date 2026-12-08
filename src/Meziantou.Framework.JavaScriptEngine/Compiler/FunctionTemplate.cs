@@ -16,6 +16,8 @@ namespace Meziantou.Framework.JavaScriptEngine.Compiler;
 /// </remarks>
 internal sealed class FunctionTemplate
 {
+    private static int s_lastId;
+
     private LazyFunction? _lazy;
     private int[] _code = null!;
     private JsValue[] _constants = null!;
@@ -52,6 +54,9 @@ internal sealed class FunctionTemplate
     public int RegisterCount { get => _registerCount; init => _registerCount = value; }
 
     public int MaxStack { get => _maxStack; init => _maxStack = value; }
+
+    /// <summary>Gets a number that identifies the template in the process (the index of the caches of the engines, <see cref="JsEngine.GetInlineCaches"/>).</summary>
+    public int Id { get; } = Interlocked.Increment(ref s_lastId);
 
     /// <summary>Gets the inline caches of the property accesses of the code (the last operand of these instructions is the index of their cache).</summary>
     public PropertyCacheEntry?[] Caches { get => _caches; init => _caches = value; }

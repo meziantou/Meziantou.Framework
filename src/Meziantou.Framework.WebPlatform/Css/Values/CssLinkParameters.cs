@@ -133,6 +133,10 @@ internal static class CssLinkParameters
 
     private static readonly ConcurrentDictionary<string, CssLinkParameter[]> ParsedLists = new(StringComparer.Ordinal);
 
+    /// <summary>Whether the value of a param() whose numbers are rounded is being serialized twice (see <see cref="Parse"/>).</summary>
+    [ThreadStatic]
+    private static bool s_isSerializingRoundedValue;
+
     /// <summary>Returns whether a function is a <c>param()</c> function.</summary>
     public static bool IsParamFunction(CssFunction function) => InfraAscii.EqualsIgnoreAsciiCase(function.Name, "param");
 
@@ -180,11 +184,26 @@ internal static class CssLinkParameters
 
         // The serialization rounds the numbers to 6 decimals, which can make a function valid where it was not, and valid
         // functions are written in their canonical form: rotate(1e-28) is written rotate(0), which is then written rotate(0deg).
-        // The rounded serialization is serialized again, so that the value is the same when its serialization is parsed (fuzz regression)
-        var serialized = CssSerializer.SerializeValue(value, property: null);
-        if (CssSerializer.ContainsRoundedNumber(value))
+        // The rounded serialization is serialized again, so that the value is the same when its serialization is parsed (fuzz regression).
+        // The param() nested in the value (in a url()) are not serialized twice themselves: the second serialization of this value
+        // parses and serializes them again. Otherwise, the cost doubles with each level of nesting (fuzz regression).
+        string serialized;
+        if (s_isSerializingRoundedValue || !CssSerializer.ContainsRoundedNumber(value))
         {
-            serialized = CssSerializer.SerializeValue(CssParser.ParseListOfComponentValues(serialized), property: null);
+            serialized = CssSerializer.SerializeValue(value, property: null);
+        }
+        else
+        {
+            s_isSerializingRoundedValue = true;
+            try
+            {
+                serialized = CssSerializer.SerializeValue(value, property: null);
+                serialized = CssSerializer.SerializeValue(CssParser.ParseListOfComponentValues(serialized), property: null);
+            }
+            finally
+            {
+                s_isSerializingRoundedValue = false;
+            }
         }
 
         return new CssLinkParameter(name, type, serialized);

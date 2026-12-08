@@ -42,7 +42,10 @@
     "reftest": "PASS"
   },
   "jpegxl/canvas-decode-paths-webgpu.https.html": {
-    "total": 1
+    "total": 1,
+    "failures": {
+      "WebGPU copyExternalImageToTexture path with JPEG XL image.": "FAIL"
+    }
   },
   "jpegxl/canvas-decode-paths.html": {
     "reftest": "PASS"

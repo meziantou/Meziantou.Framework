@@ -1979,11 +1979,7 @@
     "total": 1
   },
   "html/semantics/embedded-content/media-elements/track/track-element/track-cues-end-time.html": {
-    "harness": "TIMEOUT",
-    "total": 2,
-    "failures": {
-      "Playback reaching a cue end time: enter and exit are dispatched once and no cue is active": "TIMEOUT"
-    }
+    "total": 2
   },
   "html/semantics/embedded-content/media-elements/track/track-element/track-cues-enter-exit.html": {
     "total": 1
@@ -6072,12 +6068,7 @@
     "total": 6
   },
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent-does-not-clone-omitted-subtrees.html": {
-    "total": 3,
-    "failures": {
-      "Cloning an option into selectedcontent does not clone the contents of omitted elements": "FAIL",
-      "Cloning an option into selectedcontent does not clone the contents of omitted elements in a shadow tree": "FAIL",
-      "Selecting an option does not clone the contents of its omitted elements into selectedcontent": "FAIL"
-    }
+    "total": 3
   },
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent-in-option-crash.html": {
     "crashtest": "PASS"

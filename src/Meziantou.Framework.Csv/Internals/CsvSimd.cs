@@ -122,6 +122,48 @@ internal static class CsvSimd
         }
     }
 
+    /// <summary>Gets the mask of the spaces (U+0020) of a block of <paramref name="vectorSize"/> elements.</summary>
+    /// <remarks>Only the parser of trimmed values uses it: the elements are compared without narrowing them, so that U+0120 is not a space.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong GetSpaces<T>(ref T start, int vectorSize)
+        where T : unmanaged
+    {
+        if (typeof(T) == typeof(byte))
+        {
+            ref var bytes = ref unsafe(Unsafe.As<T, byte>(ref start));
+            var space = (byte)' ';
+            return vectorSize switch
+            {
+                64 when Vector512.IsHardwareAccelerated => Vector512.Equals(unsafe(Vector512.LoadUnsafe(ref bytes)), Vector512.Create(space)).ExtractMostSignificantBits(),
+                64 => GetSpaces128(ref bytes, 0) | (GetSpaces128(ref bytes, 16) << 16) | (GetSpaces128(ref bytes, 32) << 32) | (GetSpaces128(ref bytes, 48) << 48),
+                32 => Vector256.Equals(unsafe(Vector256.LoadUnsafe(ref bytes)), Vector256.Create(space)).ExtractMostSignificantBits(),
+                _ => GetSpaces128(ref bytes, 0),
+            };
+        }
+
+        ref var chars = ref unsafe(Unsafe.As<T, ushort>(ref start));
+        return vectorSize switch
+        {
+            64 when Vector512.IsHardwareAccelerated => GetSpaces512(ref chars, 0) | (GetSpaces512(ref chars, 32) << 32),
+            64 => GetSpaces128(ref chars, 0) | (GetSpaces128(ref chars, 8) << 8) | (GetSpaces128(ref chars, 16) << 16) | (GetSpaces128(ref chars, 24) << 24) |
+                (GetSpaces128(ref chars, 32) << 32) | (GetSpaces128(ref chars, 40) << 40) | (GetSpaces128(ref chars, 48) << 48) | (GetSpaces128(ref chars, 56) << 56),
+            32 => GetSpaces256(ref chars, 0) | (GetSpaces256(ref chars, 16) << 16),
+            _ => GetSpaces128(ref chars, 0) | (GetSpaces128(ref chars, 8) << 8),
+        };
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong GetSpaces128(ref byte bytes, nuint offset) => Vector128.Equals(unsafe(Vector128.LoadUnsafe(ref bytes, offset)), Vector128.Create((byte)' ')).ExtractMostSignificantBits();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong GetSpaces128(ref ushort chars, nuint offset) => Vector128.Equals(unsafe(Vector128.LoadUnsafe(ref chars, offset)), Vector128.Create((ushort)' ')).ExtractMostSignificantBits();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong GetSpaces256(ref ushort chars, nuint offset) => Vector256.Equals(unsafe(Vector256.LoadUnsafe(ref chars, offset)), Vector256.Create((ushort)' ')).ExtractMostSignificantBits();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong GetSpaces512(ref ushort chars, nuint offset) => Vector512.Equals(unsafe(Vector512.LoadUnsafe(ref chars, offset)), Vector512.Create((ushort)' ')).ExtractMostSignificantBits();
+
     /// <summary>Copies a value that has no separator, quote, CR or LF to <paramref name="destination"/>.</summary>
     /// <returns><see langword="false"/> when the value has one of these characters: the content of <paramref name="destination"/> is then undefined.</returns>
     /// <remarks>

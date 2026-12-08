@@ -194,22 +194,43 @@ internal static class DataBarExpandedDecoder
     }
 
     /// <summary>
+    /// Gets whether a row can be the first row of a symbol: its first pair is the first of the finder sequence, as
+    /// <see cref="TryAssemble"/> requires of the first row (it reads no symbol from rows of which none can be first).
+    /// </summary>
+    public static bool CanBeFirst(Row row) => row.Pairs[0] is { Finder: 0, IsOddPair: false };
+
+    /// <summary>
     /// Puts the rows of a symbol in order: the first row starts with the check character, and the finder patterns of the
     /// pairs follow the sequence of the symbol (ISO/IEC 24724, Table 11).
     /// </summary>
+    /// <param name="rows">The rows, sorted in place.</param>
+    /// <param name="budget">The steps of the search that remain.</param>
     /// <returns>The rows in order and the text of the symbol, or <see langword="null"/>.</returns>
-    public static (List<Row> Rows, string Text)? TryAssemble(IReadOnlyList<Row> rows, ref int budget)
+    public static (List<Row> Rows, string Text)? TryAssemble(List<Row> rows, ref int budget)
     {
-        // The longest rows first: a single-row symbol is read whole rather than from parts of its row
-        rows = [.. rows.OrderByDescending(row => row.Pairs.Length)];
+        // The longest rows first: a single-row symbol is read whole rather than from parts of its row. The sort is stable,
+        // the rows of a length stay in their order.
+        for (var i = 1; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            var j = i - 1;
+            while (j >= 0 && rows[j].Pairs.Length < row.Pairs.Length)
+            {
+                rows[j + 1] = rows[j];
+                j--;
+            }
+
+            rows[j + 1] = row;
+        }
 
         // The rows misread by some lines of a photograph are rows too: the combinations grow exponentially with them, and the
         // search stops after a number of steps
         foreach (var first in rows)
         {
-            var pair0 = first.Pairs[0];
-            if (pair0.Finder is not 0 || pair0.IsOddPair)
+            if (!CanBeFirst(first))
                 continue;
+
+            var pair0 = first.Pairs[0];
 
             // The check character gives the number of symbol characters
             var symbolCharacters = (pair0.LeftValue / 211) + 4;

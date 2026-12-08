@@ -511,6 +511,7 @@ internal static class LinearDecoder
         var groupRows = groups.Select(group => group[0].Row with { FirstLine = group.Min(item => item.Line), LastLine = group.Max(item => item.Line), Left = group.Min(item => item.Start), Right = group.Max(item => item.End) }).ToList();
         var used = new bool[groups.Count];
         var candidates = new List<int>();
+        var candidateRows = new List<DataBarExpandedDecoder.Row>();
         for (var i = 0; i < groups.Count; i++)
         {
             if (used[i])
@@ -526,7 +527,17 @@ internal static class LinearDecoder
                 }
             }
 
-            var assembled = DataBarExpandedDecoder.TryAssemble([.. candidates.Select(index => groupRows[index])], ref budget);
+            // No symbol without a first row: the rows are not copied for nothing
+            if (!candidates.Exists(index => DataBarExpandedDecoder.CanBeFirst(groupRows[index])))
+                continue;
+
+            candidateRows.Clear();
+            foreach (var index in candidates)
+            {
+                candidateRows.Add(groupRows[index]);
+            }
+
+            var assembled = DataBarExpandedDecoder.TryAssemble(candidateRows, ref budget);
             if (assembled is null)
                 continue;
 

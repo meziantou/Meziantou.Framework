@@ -22,6 +22,9 @@ internal static class LinearDecoder
     private delegate LinearMatch? SymbolDecoder(ScanLine line, int start);
 
     // The symbologies with the strongest check characters first: a weaker one can match the bars of another symbol
+    [ThreadStatic]
+    private static LineBuffers? s_lineBuffers;
+
     private static readonly SymbolDecoder[] Decoders =
     [
         LinearSymbolDecoders.TryDecodeCode128,
@@ -39,11 +42,11 @@ internal static class LinearDecoder
         var halves = new List<(DataBarDecoder.Half Half, int Line, long Start, long End)>();
         var expandedRows = new List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)>();
 
-        // The lines are read one at a time: their buffers are reused from one line to the next
-        var forward = new ScanLine();
-        var backward = new ScanLine();
-        var compensated = new CompensatedLines();
-        var narrowest = new NarrowestRuns();
+        // The lines are read one at a time: their buffers are reused from one line to the next, and by the next call on the
+        // thread. A nested call, which takes them while they are in use, has its own.
+        var buffers = s_lineBuffers ?? new LineBuffers();
+        s_lineBuffers = null;
+        var (forward, backward, compensated, narrowest) = (buffers.Forward, buffers.Backward, buffers.Compensated, buffers.Narrowest);
         for (var lineIndex = 0; lineIndex < scanLines.Count; lineIndex++)
         {
             forward.Set(scanLines[lineIndex]);
@@ -55,6 +58,8 @@ internal static class LinearDecoder
             ScanLineSymbols(forward, isReversed: false, lineIndex, totalWidth, compensated, narrowest, results, halves, expandedRows);
             ScanLineSymbols(backward, isReversed: true, lineIndex, totalWidth, compensated, narrowest, results, halves, expandedRows);
         }
+
+        s_lineBuffers = buffers;
 
         var resultCount = results.Count;
         AssembleStackedOmnidirectional(halves, results, scanLines.Count);
@@ -192,6 +197,18 @@ internal static class LinearDecoder
     /// for the line: the minimums of windows of 12 runs of each color (van Herk and Gil-Werman, the minimums from the
     /// start and to the end of blocks of 12 runs). They are the minimums of the runs, whatever the order of the comparisons.
     /// </summary>
+    // The lines that the decoder reads, whose buffers grow to the longest line
+    private sealed class LineBuffers
+    {
+        public ScanLine Forward { get; } = new();
+
+        public ScanLine Backward { get; } = new();
+
+        public CompensatedLines Compensated { get; } = new();
+
+        public NarrowestRuns Narrowest { get; } = new();
+    }
+
     private sealed class NarrowestRuns
     {
         private const int Window = 12;

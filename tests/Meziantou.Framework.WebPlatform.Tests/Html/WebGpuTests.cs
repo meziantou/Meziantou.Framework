@@ -129,6 +129,24 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Textures_DecodeTheBc6hBlocksOfSignedEndpointsOfMinus32768ToNegativeInfinity()
+    {
+        // A block of mode 0x0F (one region, 16-bit endpoints and 4-bit deltas) whose indices are 0: the endpoint E0 is
+        // (2, -5120, -32768). finish_unquantize maps the magnitude 32768 to 0x7C00, so the blue component is the half 0xFC00:
+        // BC6H_SF16 supports -INF, an artifact of the format (the other components are the halves 0x0001 and 0x9360)
+        byte[] block = [0x4F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x6E, 0x0F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+        var texels = new double[64];
+        WebGpu.SoftwareTexels.DecodeBlock(WebGpu.GpuTextureFormat.Bc6hRgbFloat, block, texels);
+        for (var i = 0; i < 16; i++)
+        {
+            Assert.Equal((double)BitConverter.UInt16BitsToHalf(0x0001), texels[i * 4]);
+            Assert.Equal((double)BitConverter.UInt16BitsToHalf(0x9360), texels[(i * 4) + 1]);
+            Assert.Equal(double.NegativeInfinity, texels[(i * 4) + 2]);
+            Assert.Equal(1, texels[(i * 4) + 3]);
+        }
+    }
+
+    [Fact]
     public void Buffers_AreWrittenCopiedAndMapped()
     {
         var result = Run(CreateDevice + """

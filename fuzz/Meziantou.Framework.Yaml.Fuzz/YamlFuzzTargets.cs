@@ -1258,12 +1258,16 @@ public static class YamlFuzzTargets
         }
 
         // Sorting the tokens, and reading the trivia from the text they do not cover, gives the same tree
-        FuzzAssert.Equal(FormatTokens(tree.Tokens), FormatTokens(YamlSyntaxTree.Parse(yaml, options: null, sortsTokens: true).Tokens), "The tokens read in source order and the sorted tokens are different");
+        var tokens = FormatTokens(tree.Tokens);
+        FuzzAssert.Equal(tokens, FormatTokens(YamlSyntaxTree.Parse(yaml, options: null, sortsTokens: true).Tokens), "The tokens read in source order and the sorted tokens are different");
 
         var withoutTrivia = YamlSyntaxTree.Parse(yaml, new YamlSyntaxOptions { IncludeTrivia = false });
         FuzzAssert.False(withoutTrivia.Tokens.Any(token => IsTrivia(token.Kind)), "The syntax tree contains trivia although it is excluded");
         FuzzAssert.Equal(FormatTokens(tree.Tokens.Where(token => !IsTrivia(token.Kind))), FormatTokens(withoutTrivia.Tokens), "Excluding the trivia changes the other tokens");
         FuzzAssert.Equal(tree.Root.Span.ToString(), withoutTrivia.Root.Span.ToString(), "Excluding the trivia changes the span of the root node");
+
+        // The tokens of a small document are read into a list that the next parse reuses: the tree keeps its own copy
+        FuzzAssert.Equal(tokens, FormatTokens(tree.Tokens), "Parsing another tree changes the tokens of a tree");
     }
 
     /// <summary>

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework;
@@ -103,11 +104,21 @@ public abstract class OutputTarget
                 // buffer holds nothing but the start of a multi-byte character would drop those bytes
                 // instead of leaving them buffered in the decoder for the next call.
                 var charCount = _decoder.GetCharCount(write, flush: false);
-                var chars = charCount == 0 ? [] : new char[charCount];
-                var charsRead = _decoder.GetChars(write, chars, flush: false);
-                if (charsRead > 0)
+                var rentedChars = charCount == 0 ? null : ArrayPool<char>.Shared.Rent(charCount);
+                try
                 {
-                    stringBuilder.Append(chars, 0, charsRead);
+                    var charsRead = _decoder.GetChars(write, rentedChars.AsSpan(0, charCount), flush: false);
+                    if (charsRead > 0)
+                    {
+                        stringBuilder.Append(rentedChars.AsSpan(0, charsRead));
+                    }
+                }
+                finally
+                {
+                    if (rentedChars is not null)
+                    {
+                        ArrayPool<char>.Shared.Return(rentedChars);
+                    }
                 }
             }
         }
@@ -209,11 +220,21 @@ public abstract class OutputTarget
                 // buffer holds nothing but the start of a multi-byte character would drop those bytes
                 // instead of leaving them buffered in the decoder for the next call.
                 var charCount = _decoder.GetCharCount(write, flush: false);
-                var chars = charCount == 0 ? [] : new char[charCount];
-                var charsRead = _decoder.GetChars(write, chars, flush: false);
-                if (charsRead > 0)
+                var rentedChars = charCount == 0 ? null : ArrayPool<char>.Shared.Rent(charCount);
+                try
                 {
-                    DispatchLines(chars.AsSpan(0, charsRead));
+                    var charsRead = _decoder.GetChars(write, rentedChars.AsSpan(0, charCount), flush: false);
+                    if (charsRead > 0)
+                    {
+                        DispatchLines(rentedChars.AsSpan(0, charsRead));
+                    }
+                }
+                finally
+                {
+                    if (rentedChars is not null)
+                    {
+                        ArrayPool<char>.Shared.Return(rentedChars);
+                    }
                 }
             }
         }
@@ -234,7 +255,7 @@ public abstract class OutputTarget
                 _lastCharacterWasCarriageReturn = false;
                 if (_lineBuilder.Length > 0)
                 {
-                    DispatchLine();
+                    DispatchLine([]);
                 }
             }
         }
@@ -253,38 +274,52 @@ public abstract class OutputTarget
 
         private void DispatchLines(ReadOnlySpan<char> chars)
         {
-            foreach (var character in chars)
+            while (!chars.IsEmpty)
             {
+                // A handler can write to this target while it handles a line, so the pending carriage
+                // return is checked after each line, not only at the start of the chunk.
                 if (_lastCharacterWasCarriageReturn)
                 {
                     _lastCharacterWasCarriageReturn = false;
-                    if (character == '\n')
+                    if (chars[0] == '\n')
                     {
+                        chars = chars[1..];
                         continue;
                     }
                 }
 
-                if (character == '\r')
+                var index = chars.IndexOfAny('\r', '\n');
+                if (index < 0)
                 {
-                    DispatchLine();
+                    _lineBuilder.Append(chars);
+                    return;
+                }
+
+                var isCarriageReturn = chars[index] == '\r';
+                DispatchLine(chars[..index]);
+                if (isCarriageReturn)
+                {
                     _lastCharacterWasCarriageReturn = true;
-                    continue;
                 }
 
-                if (character == '\n')
-                {
-                    DispatchLine();
-                    continue;
-                }
-
-                _lineBuilder.Append(character);
+                chars = chars[(index + 1)..];
             }
         }
 
-        private void DispatchLine()
+        private void DispatchLine(ReadOnlySpan<char> lineEnd)
         {
-            var line = _lineBuilder.ToString();
-            _lineBuilder.Clear();
+            string line;
+            if (_lineBuilder.Length == 0)
+            {
+                line = new string(lineEnd);
+            }
+            else
+            {
+                _lineBuilder.Append(lineEnd);
+                line = _lineBuilder.ToString();
+                _lineBuilder.Clear();
+            }
+
             HandleLine(line);
         }
     }

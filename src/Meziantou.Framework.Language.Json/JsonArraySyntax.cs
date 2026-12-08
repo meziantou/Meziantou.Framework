@@ -19,9 +19,29 @@ public sealed class JsonArraySyntax : JsonValueSyntax
     {
         get
         {
+            var list = ElementsAndSeparators;
+
+            return list.Count is 0 ? default : new SeparatedSyntaxList<JsonValueSyntax>(list);
+        }
+    }
+
+    /// <summary>Gets the number of values in the array, without building <see cref="Elements"/>.</summary>
+    /// <remarks>
+    /// A checked build checks the alternation of the whole list each time it builds <see cref="Elements"/>, which would
+    /// make reading every value of the array by index cost the square of its length (JSONPath walks arrays this way).
+    /// </remarks>
+    internal int ElementCount => (ElementsAndSeparators.Count + 1) >> 1;
+
+    /// <summary>Gets the value at <paramref name="index"/>, which must be less than <see cref="ElementCount"/>, without building <see cref="Elements"/>.</summary>
+    internal JsonValueSyntax GetElement(int index) => (JsonValueSyntax)ElementsAndSeparators[index << 1].AsNode()!;
+
+    private SyntaxNodeOrTokenList ElementsAndSeparators
+    {
+        get
+        {
             var red = GetRed(ref _elements, 1);
 
-            return red is null ? default : new SeparatedSyntaxList<JsonValueSyntax>(new SyntaxNodeOrTokenList(red, GetChildIndex(1)));
+            return red is null ? default : new SyntaxNodeOrTokenList(red, GetChildIndex(1));
         }
     }
 

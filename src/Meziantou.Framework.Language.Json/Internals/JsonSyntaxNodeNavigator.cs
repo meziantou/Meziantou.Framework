@@ -68,7 +68,7 @@ internal sealed class JsonSyntaxNodeNavigator : JsonPathNavigator<JsonSyntaxNode
         if (value is JsonDocumentSyntax document)
             return GetArrayLength(document.Value);
 
-        return value is JsonArraySyntax array ? array.Elements.Count : 0;
+        return value is JsonArraySyntax array ? array.ElementCount : 0;
     }
 
     public override bool TryGetElement(JsonSyntaxNode? value, int index, out JsonSyntaxNode? result)
@@ -76,9 +76,9 @@ internal sealed class JsonSyntaxNodeNavigator : JsonPathNavigator<JsonSyntaxNode
         if (value is JsonDocumentSyntax document)
             return TryGetElement(document.Value, index, out result);
 
-        if (value is JsonArraySyntax array && index >= 0 && index < array.Elements.Count)
+        if (value is JsonArraySyntax array && index >= 0 && index < array.ElementCount)
         {
-            result = array.Elements[index];
+            result = array.GetElement(index);
             return true;
         }
 

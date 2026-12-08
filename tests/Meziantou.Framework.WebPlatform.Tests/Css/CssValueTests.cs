@@ -130,6 +130,11 @@ public sealed class CssValueTests
     [InlineData("offset-path", "path(evenodd, 'M 0 0 h 10')", false)] // The fill rule does not apply to a motion path
     [InlineData("offset-path", "polygon(evenodd, 1px 2px)", true)]
     [InlineData("offset-path", "circle(10px) border-box", true)]
+    [InlineData("cursor", "auto", true)]
+    [InlineData("cursor", "url(a.png), auto", true)]
+    [InlineData("cursor", "url(a.png) 1 2, url(b.png), auto", true)]
+    [InlineData("cursor", "url(a.png) auto", false)] // The comma that ends [<cursor-image>,] is not omitted
+    [InlineData("cursor", "url(a.png) url(b.png), auto", false)]
     public void Validation(string property, string value, bool valid)
     {
         var definition = CssPropertyRegistry.Get(property)!;
@@ -147,6 +152,26 @@ public sealed class CssValueTests
         var grammar = CssPropertyRegistry.GetGrammar(CssPropertyRegistry.Get("grid-template-columns")!)!;
         var value = string.Join(' ', Enumerable.Range(0, count).Select(i => i.ToString(CultureInfo.InvariantCulture) + "px"));
         var values = ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(value));
+        Assert.Equal(valid, ValueMatcher.Matches(grammar, values));
+    }
+
+    [Theory]
+    [InlineData("1", false)]
+    [InlineData("url(a.png) 1 2", false)]
+    [InlineData("url(a.png) 1 2,", true)]
+    public void Validation_CursorImages_IsNotExponential(string image, bool valid)
+    {
+        // A value that does not match was backtracked through every way of matching its repetitions, whose number grows
+        // exponentially with the number of components (fuzz regression): the comma that ends [<cursor-image>,]* was omitted
+        // as if no component followed it, so that each image (any component, as <url-set> is not defined) and its hotspot
+        // could end anywhere, and a url() is both a <url> and a <url-set>. 100 images would take years.
+        const int Count = 100;
+        var grammar = CssPropertyRegistry.GetGrammar(CssPropertyRegistry.Get("cursor")!)!;
+        var value = string.Join(' ', Enumerable.Repeat(image, Count)) + " 'a.png'";
+        var values = ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(value));
+        Assert.False(ValueMatcher.Matches(grammar, values));
+
+        values = ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(string.Join(' ', Enumerable.Repeat(image, Count)) + " auto"));
         Assert.Equal(valid, ValueMatcher.Matches(grammar, values));
     }
 }

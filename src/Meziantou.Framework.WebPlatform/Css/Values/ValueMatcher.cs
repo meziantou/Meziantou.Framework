@@ -163,6 +163,12 @@ internal static class ValueMatcher
 
         public List<CssComponentValue> Values { get; } = values;
 
+        /// <summary>The id of the next repetitions started by <see cref="MatchNode"/>.</summary>
+        public int NextRepetitionId { get; set; }
+
+        /// <summary>The states of the repetitions whose ends were enumerated: the id of the repetitions, the position and the number of repetitions (created on first use).</summary>
+        public HashSet<(int RepetitionId, int Position, int Count)>? RepetitionStates { get; set; }
+
         public bool Capture { get; } = capture;
 
         /// <summary>The keywords that are not a &lt;custom-ident&gt; in the grammar being matched.</summary>
@@ -204,10 +210,11 @@ internal static class ValueMatcher
             return MatchOnce(node, context, position, depth, root, path);
 
         // Repetitions
-        return MatchRepeated(node, context, position, depth, 0, path, root);
+        return MatchRepeated(node, context, position, depth, 0, path, root, context.NextRepetitionId++);
     }
 
-    private static IEnumerable<(int End, CapturePath? Path)> MatchRepeated(GrammarNode node, MatchContext context, int position, int depth, int count, CapturePath? path, bool root)
+    /// <param name="repetitionId">Identifies the repetitions started by a call of <see cref="MatchNode"/>, whose states are recorded in <see cref="MatchContext.RepetitionStates"/>.</param>
+    private static IEnumerable<(int End, CapturePath? Path)> MatchRepeated(GrammarNode node, MatchContext context, int position, int depth, int count, CapturePath? path, bool root, int repetitionId)
     {
         // Greedy: try one more repetition first. Each repetition nests the enumerators: a value with more repetitions than
         // MaxRepetitions (e.g. 100,000 tracks) does not match, nor one with more than the stack holds
@@ -233,7 +240,16 @@ internal static class ValueMatcher
                     if (end == start && (count >= node.Min || node.Required))
                         continue; // No progress, or an empty group that must not be empty (the ! multiplier)
 
-                    foreach (var result in MatchRepeated(node, context, end, depth, count + 1, childPath, root))
+                    // The repetitions that end at the same position (a value split in other places, or a component matched by
+                    // two alternatives, e.g. a url() is both a <url> and a <url-set> in cursor) have the same ends: whether
+                    // the value matches only depends on the ends, so the ends of a state are only enumerated once. Without
+                    // this, a value that does not match is backtracked through all the ways of splitting it, whose number
+                    // grows exponentially with the number of components.
+                    context.RepetitionStates ??= [];
+                    if (!context.RepetitionStates.Add((repetitionId, end, count + 1)))
+                        continue;
+
+                    foreach (var result in MatchRepeated(node, context, end, depth, count + 1, childPath, root, repetitionId))
                     {
                         yield return result;
                     }
@@ -382,9 +398,11 @@ internal static class ValueMatcher
             }
         }
 
-        if (isComma)
+        // The comma is omitted when it must be, or when all the components after it are omitted. A comma that ends a group
+        // separates the group from what follows it (e.g. [<cursor-image>,]* <cursor-predefined>, where url(a.png) auto is
+        // invalid): it is only omitted when it must be
+        if (isComma && (omitComma || index < group.Children.Count - 1))
         {
-            // The comma is omitted when it must be, or when all the components after it are omitted
             foreach (var result in MatchSequence(group, context, index + 1, position, depth, root, path, omitComma))
             {
                 if (omitComma || result.End == position)

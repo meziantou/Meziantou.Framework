@@ -8,6 +8,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The fuzz targets compare the normalizations of paths -->
+    <InternalsVisibleTo Include="Meziantou.Framework.RobotsTxt.Fuzz" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="../Meziantou.Framework/StringExtensions.SplitLines.cs" Link="Internals/StringExtensions.SplitLines.cs" />
   </ItemGroup>
 

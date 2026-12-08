@@ -1594,6 +1594,10 @@ The computed values include the effects of the CSS animations, the CSS transitio
   styles of the elements are kept when they are invalidated (they are the before-change styles), and the styles of all the
   elements are computed at the next style read or animation frame (the ones that were not invalidated are reused, see
   [Invalidation](#invalidation)), so that the transitions start and the animations are created like in a browser.
+- **Retargeted effects**: the effect of a CSS animation or transition can target another element than the one that owns
+  it (`effect.target`). A new style of the owning element that updates or cancels the animation invalidates the style of
+  that element, and the invalidated style of an owning element is computed again before the next style read, so that a
+  read of the target sees the change (the style of the owning element does not invalidate itself).
 - **Timelines**: the document timeline, and the scroll and view timelines of
   [Scroll-driven Animations](https://drafts.csswg.org/scroll-animations-1/) (`animation-timeline: scroll()`, `view()`,
   the names declared by `scroll-timeline` and `view-timeline`, `timeline-scope`, `animation-range`): their animated values

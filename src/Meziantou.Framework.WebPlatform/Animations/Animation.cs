@@ -90,6 +90,20 @@ public partial class Animation : EventTarget, IRealmBoundPlatformObject
     /// </summary>
     internal bool IsCancellationPending { get; set; }
 
+    /// <summary>
+    /// Makes the cancellation of the CSS transition or CSS animation pending (see <see cref="IsCancellationPending"/>): its effect
+    /// no longer applies, so the style of its target is invalidated (an effect retargeted to another element than the one whose
+    /// style canceled it, see <see cref="DocumentAnimations.SuppressInvalidation(Element)"/>).
+    /// </summary>
+    internal void SetCancellationPending()
+    {
+        IsCancellationPending = true;
+        if (EffectValue is KeyframeEffect { TargetElement: { } target })
+        {
+            target.NodeDocument.AnimationsOrNull?.OnAnimationEffectRemoved(this);
+        }
+    }
+
     internal override Window? RelevantGlobal => _realmWindow ?? _timeline?.Document?.RelevantWindow;
 
     Window? IRealmBoundPlatformObject.RealmWindow => _realmWindow;

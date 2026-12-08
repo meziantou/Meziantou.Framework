@@ -203,6 +203,11 @@ internal sealed partial class StyleEngine
             {
                 _beforeChangeStyles.Clear();
                 _animationStylesComputed = false;
+                if (work.HasRetargetedAnimationOwners)
+                {
+                    ScheduleRecalculation(all: false);
+                }
+
             }
 
             if (VerifyInvalidations)
@@ -913,6 +918,9 @@ internal sealed partial class StyleEngine
             return !CascadesEqual(style.InitialCascade, cascade);
         }
 
+        /// <summary>Whether a discarded style is the one of an element whose animations are retargeted to other elements (see <see cref="WebPlatform.Animations.DocumentAnimations.HasRetargetedDeclarativeAnimations"/>).</summary>
+        public bool HasRetargetedAnimationOwners { get; private set; }
+
         /// <summary>Discards the styles of an element, of its pseudo-elements and of its descendants.</summary>
         private void Discard(Element root, bool keepBeforeChange)
         {
@@ -928,6 +936,8 @@ internal sealed partial class StyleEngine
                 engine.AddRecalculationRoot(root, subtree: true);
             }
 
+            var animations = engine._document.AnimationsOrNull is { HasDeclarativeAnimations: true } value ? value : null;
+
             var node = (Node?)root;
             while (node is not null)
             {
@@ -936,6 +946,12 @@ internal sealed partial class StyleEngine
                     if (keepBeforeChange && element.IsConnected)
                     {
                         engine._beforeChangeStyles[(element, null)] = style;
+                    }
+                    else if (animations is not null && element.IsConnected && animations.HasRetargetedDeclarativeAnimations(element))
+                    {
+                        // (the new style of the element updates its animations, which invalidates the styles of their targets)
+                        engine.AddRecalculationRoot(element, subtree: false);
+                        HasRetargetedAnimationOwners = true;
                     }
 
                     engine.DiscardPseudoElementStyles(element, keepBeforeChange && element.IsConnected);

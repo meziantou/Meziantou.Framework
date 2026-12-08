@@ -264,6 +264,24 @@ public sealed class CssTransitionsTests : IDisposable
     }
 
     [Fact]
+    public void CancelingARetargetedTransition_UpdatesTheStyleOfItsTarget()
+    {
+        // WPT css/css-animations/retarget-animation-style-update.html: the transition canceled by the style of its owning element no
+        // longer applies to the element its effect was retargeted to
+        var document = Load("<div id=owner style='color: rgb(0, 0, 0); transition: color 100s steps(1, end)'></div><div id=target style='color: rgb(0, 128, 0)'></div>");
+        var owner = (HtmlElement)document.GetElementById("owner")!;
+        var target = document.GetElementById("target")!;
+        GetComputed(owner, "color");
+        owner.Style.SetProperty("color", "rgb(10, 20, 30)");
+        var transition = Assert.Single(owner.GetAnimations());
+        ((KeyframeEffect)transition.Effect!).Target = target;
+        Assert.Equal("rgb(0, 0, 0)", GetComputed(target, "color"));
+
+        owner.Style.SetProperty("transition-property", "none");
+        Assert.Equal("rgb(0, 128, 0)", GetComputed(target, "color"));
+    }
+
+    [Fact]
     public void StyleQuery_DuringATransition_ComparesWithTheValueOfTheQuery()
     {
         var document = Load("<style>@property --n { syntax: '<number>'; inherits: false; initial-value: 0 } #target { --n: 1; transition: --n 100s steps(1, end); left: if(style(--n: 1): 1px; style(--n: 2): 2px; else: 3px) }</style><div id=target></div>");

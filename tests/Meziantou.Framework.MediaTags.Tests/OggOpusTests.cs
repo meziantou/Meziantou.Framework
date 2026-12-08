@@ -276,4 +276,46 @@ public sealed class OggOpusTests
         Assert.Equal(ReadSeconds([.. file], MediaFormat.OggOpus), ReadSeconds(output.ToArray(), MediaFormat.OggOpus));
         Assert.InRange(ReadSeconds([.. file], MediaFormat.OggOpus)!.Value, 1399.9, 1400);
     }
+
+    [Fact]
+    public void WriteTags_AudioPacketsSharingTheCommentPages_ArePreserved()
+    {
+        // The pages from the comment packet to the next packet that starts a page are rebuilt from their packets,
+        // so the audio packets in this window must come out unchanged, as must the pages after it.
+        var opus = File.ReadAllBytes(GetTestFilePath("basic.opus"));
+        var head = OggPageInspector.ReadPages(opus)[0];
+        var tags = OggPageInspector.FindPacket(opus, "OpusTags"u8)!;
+        byte[] packetA = [0xF8, 0xFF, 0xFE];
+        var packetB = Enumerable.Range(0, 265).Select(i => (byte)i).ToArray();
+        var packetC = Enumerable.Range(0, 20).Select(i => (byte)(i + 100)).ToArray();
+        var packetD = Enumerable.Range(0, 30).Select(i => (byte)(i + 200)).ToArray();
+        byte[] tagsLacing = [.. Enumerable.Repeat((byte)255, tags.Length / 255), (byte)(tags.Length % 255)];
+
+        byte[] file =
+        [
+            .. BuildPage(1, 0, 0, 2, head.SegmentTable, head.Data),
+            .. BuildPage(1, 1, 960, 0, [.. tagsLacing, 3, 255], [.. tags, .. packetA, .. packetB.AsSpan(0, 255)]),
+            .. BuildPage(1, 2, 2880, 1, [10, 20], [.. packetB.AsSpan(255), .. packetC]),
+            .. BuildPage(1, 3, 3840, 4, [30], packetD),
+        ];
+
+        using var output = new MemoryStream();
+        var result = MediaFile.WriteTags(new MemoryStream(file), output, new MediaTagInfo { Title = "Title" }, MediaFormat.OggOpus);
+        Assert.True(result.IsSuccess, result.ErrorMessage);
+
+        var written = output.ToArray();
+        var packets = OggPageInspector.ReadPackets(written);
+        Assert.HasCount(6, packets);
+        Assert.Equal(head.Data, packets[0]);
+        Assert.True(packets[1].AsSpan().StartsWith("OpusTags"u8));
+        Assert.Equal(packetA, packets[2]);
+        Assert.Equal(packetB, packets[3]);
+        Assert.Equal(packetC, packets[4]);
+        Assert.Equal(packetD, packets[5]);
+        Assert.Equal("Title", MediaFile.ReadTags(new MemoryStream(written), MediaFormat.OggOpus).Value.Title);
+
+        var lastPage = OggPageInspector.ReadPages(written)[^1];
+        Assert.Equal(packetD, lastPage.Data);
+        Assert.Equal(3840, lastPage.GranulePosition);
+    }
 }

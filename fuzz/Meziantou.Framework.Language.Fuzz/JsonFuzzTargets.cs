@@ -90,6 +90,7 @@ internal static class JsonFuzzTargets
         "[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]",
         "{\"a\"\f: 1,\u00A0\"b\": 2}",
         "{\"array\": [{\"x\": 1}, {\"y\": [2, 3]}, []], \"empty\": {}}",
+        "['it\\'s \"quoted\"', \"a\\u00e9b\\u12\\\"c\u0001d\", \"\\\\\", \"tail\\",
     ];
 
     public static IReadOnlyList<FuzzTarget> Targets { get; } =
@@ -199,7 +200,7 @@ internal static class JsonFuzzTargets
             switch (node)
             {
                 case JsonStringSyntax value:
-                    _ = value.Value;
+                    CheckStringValue(value.StringToken);
                     break;
 
                 case JsonNumberSyntax value:
@@ -207,6 +208,7 @@ internal static class JsonFuzzTargets
                     break;
 
                 case JsonMemberSyntax member:
+                    CheckStringValue(member.NameToken);
                     var name = member.Name;
                     if (getMemberBudget > 0 && member.Parent is JsonObjectSyntax parent)
                     {
@@ -217,6 +219,82 @@ internal static class JsonFuzzTargets
 
                     break;
             }
+        }
+    }
+
+    /// <summary>
+    /// The value of a quoted string is what decoding its text one character at a time gives, whether it is valid or not.
+    /// The lexer copies the runs between escapes instead, and takes the value as is when there is none.
+    /// </summary>
+    private static void CheckStringValue(SyntaxToken token)
+    {
+        var text = token.Text;
+        if (text is not ['"' or '\'', ..])
+            return;
+
+        FuzzAssert.Equal(DecodeString(text), token.ValueText, $"The value of the string {FuzzAssert.Format(text)} is not its decoded text");
+
+        static string DecodeString(string text)
+        {
+            var quote = text[0];
+            var builder = new StringBuilder();
+            var index = 1;
+            while (index < text.Length && text[index] != quote)
+            {
+                var current = text[index++];
+                if (current != '\\')
+                {
+                    builder.Append(current);
+                    continue;
+                }
+
+                // A backslash that ends the token is followed by a line break or the end of the text: it escapes nothing.
+                if (index == text.Length)
+                    break;
+
+                var escaped = text[index++];
+                switch (escaped)
+                {
+                    case 'b':
+                        builder.Append('\b');
+                        break;
+                    case 'f':
+                        builder.Append('\f');
+                        break;
+                    case 'n':
+                        builder.Append('\n');
+                        break;
+                    case 'r':
+                        builder.Append('\r');
+                        break;
+                    case 't':
+                        builder.Append('\t');
+                        break;
+                    case 'u':
+                        // An incomplete escape is dropped, and the character that stopped it is read on its own.
+                        var digits = 0;
+                        var value = 0;
+                        while (digits < 4 && index < text.Length && char.IsAsciiHexDigit(text[index]))
+                        {
+                            value = (value * 16) + int.Parse(text.AsSpan(index, 1), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                            index++;
+                            digits++;
+                        }
+
+                        if (digits == 4)
+                        {
+                            builder.Append((char)value);
+                        }
+
+                        break;
+                    default:
+                        // A known escape of a quote, a slash or a backslash, or an invalid escape, stands for the escaped character.
+                        builder.Append(escaped);
+                        break;
+                }
+            }
+
+            return builder.ToString();
         }
     }
 

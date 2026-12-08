@@ -56,6 +56,83 @@ public class YamlSerializerApiTests
         Assert.True(allocated < yaml.Length / 4, $"Allocated {allocated} bytes for a text of {yaml.Length} characters");
     }
 
+    // The converters of the serializer take the location of every key, for the errors: unlike a location handed out to a
+    // custom converter, it does not keep the copy of the text
+    [Fact]
+    public void Deserialize_StringMapping_DoesNotAllocateACopyOfTheText()
+    {
+        var comments = string.Concat(Enumerable.Repeat("# a comment line that the reader skips\n", 5000));
+        var person = comments + "FirstName: John\nAge: 42\n";
+        var endpoint = comments + "Url: https://example.com\nTimeout: 10\n";
+        var dictionary = comments + "a: 1\nb: 2\n";
+
+        void DeserializeAll()
+        {
+            Assert.Equal(42, YamlSerializer.Deserialize<Person>(person)!.Age);
+            Assert.Equal(10, YamlSerializer.Deserialize<Endpoint>(endpoint)!.Timeout);
+            Assert.Equal(2, YamlSerializer.Deserialize<Dictionary<string, int>>(dictionary)!["b"]);
+        }
+
+        DeserializeAll();
+
+        // The pool can drop its buffers on a garbage collection, which allocates a new one: the smallest of a few calls
+        // is measured
+        var allocated = long.MaxValue;
+        for (var i = 0; i < 3; i++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            DeserializeAll();
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        Assert.True(allocated < person.Length / 4, $"Allocated {allocated} bytes for texts of {person.Length} characters");
+    }
+
+    // A small payload is read and written without the costs of the features it does not use: no tag directive is created
+    // for a document without one, and the styles of the member names and the frames of the writer are kept from one call
+    // to the next
+    [Fact]
+    public void SmallPayload_AllocatesLittle()
+    {
+        var options = new YamlSerializerOptions();
+        var yaml = "FirstName: John\nAge: 42\n";
+        var person = new Person { FirstName = "John", Age = 42 };
+        Assert.Equal(yaml, YamlSerializer.Serialize(person, options));
+        Assert.Equal(42, YamlSerializer.Deserialize<Person>(yaml, options)!.Age);
+
+        var serialized = long.MaxValue;
+        var deserialized = long.MaxValue;
+        for (var i = 0; i < 3; i++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.Equal(yaml, YamlSerializer.Serialize(person, options));
+            serialized = Math.Min(serialized, GC.GetAllocatedBytesForCurrentThread() - before);
+
+            before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.Equal(42, YamlSerializer.Deserialize<Person>(yaml, options)!.Age);
+            deserialized = Math.Min(deserialized, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        Assert.True(serialized < 512, $"Serialize allocated {serialized} bytes");
+        Assert.True(deserialized < 1100, $"Deserialize allocated {deserialized} bytes");
+    }
+
+    // The styles of the member names are kept between calls with the same options: other options resolve them again
+    [Fact]
+    public void Serialize_KeyStyles_DependOnTheOptions()
+    {
+        var person = new Person { FirstName = "true", Age = 1 };
+        var plain = new YamlSerializerOptions();
+        var quoted = new YamlSerializerOptions { ScalarStylePreferences = new() { PreferPlainStyle = false } };
+        var json = new YamlSerializerOptions { Schema = YamlSchemaKind.Json };
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal("FirstName: \"true\"\nAge: 1\n", YamlSerializer.Serialize(person, plain));
+            Assert.Equal("\"FirstName\": \"true\"\n\"Age\": 1\n", YamlSerializer.Serialize(person, quoted));
+            Assert.Equal("\"FirstName\": \"true\"\n\"Age\": 1\n", YamlSerializer.Serialize(person, json));
+        }
+    }
+
     [Fact]
     public void ReadmeExample_TryDeserialize()
     {

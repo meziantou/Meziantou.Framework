@@ -45,20 +45,23 @@ internal sealed class Utf8YamlTokenSource
 
     private readonly TextReader? _textReader;
     private readonly Encoder? _encoder;
-    private readonly char[]? _chars;
+    private char[]? _chars;
 
     // The number of characters of the text reader that the encoder converted, to report where an invalid sequence is
     private long _encodedCharCount;
     private readonly Stream? _stream;
-    private bool _isPooledBuffer;
 
-    // The pooled buffer was given back: the locations of the input can no longer be computed
+    // The buffer of the bytes, and the one of the characters of a text reader, were rented from the pools: they are given
+    // back by ReturnPooledBuffers. A buffer that grows is not pooled anymore.
+    private bool _isPooledBuffer;
+    private bool _isPooledChars;
+
+    // The pooled buffer was given back: the locations of the input can no longer be computed, unless it is a string
     private bool _bufferReturned;
 
-    // The pooled copy of a string is kept once a deferred location of the text was handed out, which can be resolved
-    // after the source is done: like the copy that is not pooled, it is then left to the garbage collector
-    private readonly bool _keepsBufferForLocations;
-    private bool _handedOutLocation;
+    // The string whose bytes are in the pooled buffer: a deferred location of the text, which can be resolved after the
+    // source is done, encodes it again, so the buffer is given back even when a location was handed out
+    private readonly string? _pooledText;
 
     private byte[] _buffer;
     private int _start;
@@ -101,6 +104,11 @@ internal sealed class Utf8YamlTokenSource
     // Directives of the next document
     private VersionDirective? _pendingVersion;
     private TagDirectiveCollection? _pendingTags;
+
+    // The tag directives that the last document start declared, and the collection with the default ones once it is created
+    private bool _hasDocumentStart;
+    private TagDirectiveCollection? _declaredTagDirectives;
+    private TagDirectiveCollection? _tagDirectives;
     private readonly SyntaxErrorException? _pendingError;
 
     // Location of the last computed position
@@ -123,9 +131,9 @@ internal sealed class Utf8YamlTokenSource
     /// <param name="sourceName">The name of the source, for the errors.</param>
     /// <param name="poolsBuffer">
     /// <see langword="true"/> to encode the text to a pooled buffer, which <see cref="ReturnPooledBuffers"/> gives back, so a
-    /// large text does not allocate its copy on the large object heap. The buffer is not given back once
-    /// <see cref="TokenLocation"/> handed out a deferred location, which can be resolved after the read, like a location of
-    /// a copy that is not pooled.
+    /// large text does not allocate its copy on the large object heap. A deferred location that <see cref="TokenLocation"/>
+    /// handed out can still be resolved after the read, like a location of a copy that is not pooled: the text is then
+    /// encoded again.
     /// </param>
     public Utf8YamlTokenSource(string yaml, int maxDepth, string? sourceName, bool poolsBuffer)
     {
@@ -138,8 +146,8 @@ internal sealed class Utf8YamlTokenSource
                 var byteCount = StrictUtf8.GetByteCount(yaml);
                 _buffer = ArrayPool<byte>.Shared.Rent(Math.Max(byteCount, 1));
                 _isPooledBuffer = true;
-                _keepsBufferForLocations = true;
                 _length = StrictUtf8.GetBytes(yaml, _buffer);
+                _pooledText = yaml;
             }
             else
             {
@@ -174,16 +182,41 @@ internal sealed class Utf8YamlTokenSource
         SkipByteOrderMarkColumn();
     }
 
-    public Utf8YamlTokenSource(TextReader reader, int maxDepth, string? sourceName)
+    /// <param name="reader">The reader of the YAML text.</param>
+    /// <param name="maxDepth">The maximum nesting depth.</param>
+    /// <param name="sourceName">The name of the source, for the errors.</param>
+    /// <param name="poolsBuffers">
+    /// <see langword="true"/> to rent the buffers of the blocks from the pools, for an owner that calls
+    /// <see cref="ReturnPooledBuffers"/> when it is done, so that a read does not allocate them.
+    /// </param>
+    public Utf8YamlTokenSource(TextReader reader, int maxDepth, string? sourceName, bool poolsBuffers = false)
     {
         SourceName = sourceName;
         _state = new Utf8YamlReaderState(new Utf8YamlReaderOptions { MaxDepth = maxDepth });
         _textReader = reader;
         _encoder = StrictUtf8.GetEncoder();
-        _chars = new char[BlockSize];
-        _buffer = new byte[StrictUtf8.GetMaxByteCount(BlockSize) * 2];
+        CreateTextBuffers(poolsBuffers);
         Fill();
         SkipByteOrderMarkColumn();
+    }
+
+    // The characters of a block of the text reader, and the bytes they are encoded to
+    [MemberNotNull(nameof(_chars), nameof(_buffer))]
+    private void CreateTextBuffers(bool poolsBuffers)
+    {
+        var byteCount = StrictUtf8.GetMaxByteCount(BlockSize) * 2;
+        if (poolsBuffers)
+        {
+            _chars = ArrayPool<char>.Shared.Rent(BlockSize);
+            _isPooledChars = true;
+            _buffer = ArrayPool<byte>.Shared.Rent(byteCount);
+            _isPooledBuffer = true;
+        }
+        else
+        {
+            _chars = new char[BlockSize];
+            _buffer = new byte[byteCount];
+        }
     }
 
     public Utf8YamlTokenSource(ReadOnlySpan<byte> utf8Yaml, int maxDepth, string? sourceName)
@@ -201,31 +234,39 @@ internal sealed class Utf8YamlTokenSource
         SkipByteOrderMarkColumn();
     }
 
-    public Utf8YamlTokenSource(Stream stream, int maxDepth, string? sourceName)
+    /// <param name="stream">The stream of the YAML text.</param>
+    /// <param name="maxDepth">The maximum nesting depth.</param>
+    /// <param name="sourceName">The name of the source, for the errors.</param>
+    /// <param name="poolsBuffers">
+    /// <see langword="true"/> to rent the buffers of the blocks from the pools, for an owner that calls
+    /// <see cref="ReturnPooledBuffers"/> when it is done, so that a read does not allocate them. A seekable stream that
+    /// is read whole is always read to a pooled buffer.
+    /// </param>
+    public Utf8YamlTokenSource(Stream stream, int maxDepth, string? sourceName, bool poolsBuffers = false)
     {
         SourceName = sourceName;
         _state = new Utf8YamlReaderState(new Utf8YamlReaderOptions { MaxDepth = maxDepth });
-        _buffer = new byte[BlockSize * 2];
 
-        // The encoding is detected from the byte order mark, like StreamReader does, and is UTF-8 without one
+        // The encoding is detected from the byte order mark, like StreamReader does, and is UTF-8 without one. The first
+        // bytes are read to a small buffer: the buffer of the input depends on the encoding and on whether the stream can seek.
+        var prefixBuffer = new byte[4];
         while (_length < 4)
         {
-            var read = stream.Read(_buffer, _length, 4 - _length);
+            var read = stream.Read(prefixBuffer, _length, 4 - _length);
             if (read == 0)
                 break;
 
             _length += read;
         }
 
-        var prefix = _buffer.AsSpan(0, _length);
+        var prefix = prefixBuffer.AsSpan(0, _length);
         if (GetUnicodeEncoding(prefix) is { } encoding)
         {
             // UTF-16 or UTF-32: the bytes after the byte order mark are decoded, from the bytes already read. The invalid
             // sequences, such as an unpaired surrogate, are reported, like for UTF-8, instead of being replaced with U+FFFD.
             _textReader = new StrictStreamDecoder(prefix[encoding.Preamble.Length..].ToArray(), stream, encoding);
             _encoder = StrictUtf8.GetEncoder();
-            _chars = new char[BlockSize];
-            _buffer = new byte[StrictUtf8.GetMaxByteCount(BlockSize) * 2];
+            CreateTextBuffers(poolsBuffers);
             _length = 0;
             try
             {
@@ -279,6 +320,9 @@ internal sealed class Utf8YamlTokenSource
         }
 
         // Like the stream reader, the byte order mark is not a character of the text: the locations start after it
+        _buffer = poolsBuffers ? ArrayPool<byte>.Shared.Rent(BlockSize * 2) : new byte[BlockSize * 2];
+        _isPooledBuffer = poolsBuffers;
+        prefix.CopyTo(_buffer);
         _start = byteOrderMarkLength;
         _length -= byteOrderMarkLength;
         Fill();
@@ -345,7 +389,6 @@ internal sealed class Utf8YamlTokenSource
                 start = Math.Min(start, token.Properties.TagStart);
             }
 
-            _handedOutLocation = true;
             return new YamlLocation(this, _tokenBufferOffset + start, _tokenBufferOffset + token.Start + token.Length);
         }
     }
@@ -358,14 +401,34 @@ internal sealed class Utf8YamlTokenSource
     public Mark GetMarkAt(long offset)
     {
         if (_bufferReturned)
-            throw new InvalidOperationException("The location of a node can only be computed while its YAML is read.");
+        {
+            if (_pooledText is null)
+                throw new InvalidOperationException("The location of a node can only be computed while its YAML is read.");
+
+            RestorePooledText(_pooledText);
+        }
 
         return GetMark(offset);
     }
 
+    // The bytes of the text, encoded again to a buffer that is not pooled: the offsets of the input are its indexes, as in
+    // the pooled buffer, which held the whole input
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void RestorePooledText(string text)
+    {
+        _buffer = StrictUtf8.GetBytes(text);
+        _start = 0;
+        _length = _buffer.Length;
+        _tokenBufferIndex = 0;
+        _tokenBufferOffset = 0;
+        _tokenLineNumber = 0;
+        _tokenCharOffset = 0;
+        _bufferReturned = false;
+    }
+
     /// <summary>
-    /// Gives back the batch of tokens, for the next source of the thread, and the pooled copy of the bytes of a span. The
-    /// source must not be read afterward.
+    /// Gives back the batch of tokens, for the next source of the thread, the pooled copy of the bytes of a span or a
+    /// string, and the pooled buffers of the blocks. The source must not be read afterward.
     /// </summary>
     public void ReturnPooledBuffers()
     {
@@ -391,7 +454,7 @@ internal sealed class Utf8YamlTokenSource
             s_cachedBatch = batch;
         }
 
-        if (_isPooledBuffer && !(_keepsBufferForLocations && _handedOutLocation))
+        if (_isPooledBuffer)
         {
             _isPooledBuffer = false;
             _bufferReturned = true;
@@ -400,6 +463,14 @@ internal sealed class Utf8YamlTokenSource
             _start = 0;
             _length = 0;
             ArrayPool<byte>.Shared.Return(buffer);
+        }
+
+        if (_isPooledChars)
+        {
+            _isPooledChars = false;
+            var chars = _chars!;
+            _chars = null;
+            ArrayPool<char>.Shared.Return(chars);
         }
     }
 
@@ -447,7 +518,22 @@ internal sealed class Utf8YamlTokenSource
     public VersionDirective? Version { get; private set; }
 
     /// <summary>Gets the tag directives of the current document start, with the default ones.</summary>
-    public TagDirectiveCollection? TagDirectives { get; private set; }
+    /// <remarks>The collection is created when it is first asked for: most readers never look at it.</remarks>
+    public TagDirectiveCollection? TagDirectives => _hasDocumentStart ? _tagDirectives ??= WithDefaultTagDirectives(_declaredTagDirectives) : null;
+
+    private static TagDirectiveCollection WithDefaultTagDirectives(TagDirectiveCollection? declared)
+    {
+        var tags = declared ?? [];
+        foreach (var directive in Constants.DefaultTagDirectives)
+        {
+            if (!tags.Contains(directive))
+            {
+                tags.Add(directive);
+            }
+        }
+
+        return tags;
+    }
 
     /// <summary>Gets the bytes of the current scalar when they are its value: a plain scalar on one line, or a quoted scalar without escapes or line breaks.</summary>
     public bool TryGetRawScalar(out ReadOnlySpan<byte> value)
@@ -536,7 +622,9 @@ internal sealed class Utf8YamlTokenSource
         if (entry.Kind is Utf8YamlTokenKind.DocumentStart)
         {
             Version = entry.Version;
-            TagDirectives = entry.TagDirectives;
+            _declaredTagDirectives = entry.TagDirectives;
+            _tagDirectives = null;
+            _hasDocumentStart = true;
         }
 
         // The tokens of a batch share their buffer
@@ -715,17 +803,9 @@ internal sealed class Utf8YamlTokenSource
                     continue;
 
                 case Utf8YamlTokenKind.DocumentStart:
-                    var tags = _pendingTags ?? [];
-                    foreach (var directive in Constants.DefaultTagDirectives)
-                    {
-                        if (!tags.Contains(directive))
-                        {
-                            tags.Add(directive);
-                        }
-                    }
-
+                    // The default directives are added when the collection is asked for, which only the events do
                     entry.Version = _pendingVersion;
-                    entry.TagDirectives = tags;
+                    entry.TagDirectives = _pendingTags;
                     _pendingVersion = null;
                     _pendingTags = null;
                     entry.Anchor = null;
@@ -1068,6 +1148,14 @@ internal sealed class Utf8YamlTokenSource
         _length -= consumed;
     }
 
+    // The buffer grows for a token longer than a block: a rented buffer is then left to the garbage collector, like the
+    // one that is not pooled
+    private void GrowBuffer(int length)
+    {
+        Array.Resize(ref _buffer, length);
+        _isPooledBuffer = false;
+    }
+
     // Moves the unread bytes to the start of the buffer and appends the next block of the stream or the text reader
     private void Fill()
     {
@@ -1086,7 +1174,7 @@ internal sealed class Utf8YamlTokenSource
             // with the next one
             if (_buffer.Length - _length < BlockSize)
             {
-                Array.Resize(ref _buffer, Math.Max(_buffer.Length * 2, _length + BlockSize));
+                GrowBuffer(Math.Max(_buffer.Length * 2, _length + BlockSize));
             }
 
             var read = _stream.Read(_buffer, _length, _buffer.Length - _length);
@@ -1099,7 +1187,7 @@ internal sealed class Utf8YamlTokenSource
 
         if (_buffer.Length - _length < maxBytes)
         {
-            Array.Resize(ref _buffer, Math.Max(_buffer.Length * 2, _length + maxBytes));
+            GrowBuffer(Math.Max(_buffer.Length * 2, _length + maxBytes));
         }
 
         int charCount;
@@ -1108,7 +1196,7 @@ internal sealed class Utf8YamlTokenSource
             // A StreamReader, like the decoder of a stream, returns what one read gives, without waiting for the whole block
             try
             {
-                charCount = _textReader.Read(_chars!, 0, _chars!.Length);
+                charCount = _textReader.Read(_chars!, 0, BlockSize);
             }
             catch (DecoderFallbackException ex)
             {
@@ -1123,13 +1211,13 @@ internal sealed class Utf8YamlTokenSource
         {
             // Other readers can wait for input that is not needed yet when asked for a block: read up to the end of a line
             charCount = 0;
-            while (charCount < _chars!.Length)
+            while (charCount < BlockSize)
             {
                 var c = _textReader!.Read();
                 if (c < 0)
                     break;
 
-                _chars[charCount++] = (char)c;
+                _chars![charCount++] = (char)c;
                 if (c == '\n')
                     break;
             }

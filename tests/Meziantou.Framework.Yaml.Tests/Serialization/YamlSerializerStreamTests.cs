@@ -121,6 +121,66 @@ public sealed class YamlSerializerStreamTests
         Assert.Equal(YamlSerializer.Serialize(expected), YamlSerializer.Serialize(actual));
     }
 
+    // The buffers of the blocks are pooled: a value longer than a block makes them grow, and the next read, which rents the
+    // buffers that the first one gave back, does not see its bytes
+    [Fact]
+    public void Deserialize_ValuesLongerThanABlock_ReadsTheSameValuesByEveryInput()
+    {
+        var yaml = "a: " + new string('x', 40_000) + "\nb: \"" + string.Concat(Enumerable.Repeat("é😀\\u0041", 8_000)) + "\"\nc: |\n  " + new string('y', 70_000) + "\nd: 1\n";
+        var expected = YamlSerializer.Serialize(YamlSerializer.Deserialize<Dictionary<string, object>>(yaml));
+        var utf8 = Encoding.UTF8.GetBytes(yaml);
+        var utf16 = Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes(yaml)).ToArray();
+        for (var i = 0; i < 2; i++)
+        {
+            using var trickle = new ParserTests.TrickleStream(utf8);
+            Assert.Equal(expected, YamlSerializer.Serialize(YamlSerializer.Deserialize<Dictionary<string, object>>(trickle)));
+            using var utf16Stream = new ParserTests.TrickleStream(utf16);
+            Assert.Equal(expected, YamlSerializer.Serialize(YamlSerializer.Deserialize<Dictionary<string, object>>(utf16Stream)));
+            using var reader = new StreamReader(new MemoryStream(utf8), Encoding.UTF8);
+            Assert.Equal(expected, YamlSerializer.Serialize(YamlSerializer.Deserialize<Dictionary<string, object>>(reader)));
+            Assert.Equal(expected, YamlSerializer.Serialize(YamlSerializer.Deserialize<Dictionary<string, object>>(new StringReader(yaml))));
+            Assert.Equal(expected, YamlSerializer.Serialize(YamlSerializer.Deserialize<Dictionary<string, object>>(new MemoryStream(utf8))));
+        }
+    }
+
+    // A stream or a text reader is read with pooled buffers: a small payload does not allocate a block
+    [Fact]
+    public void Deserialize_SmallPayloadFromStreamOrTextReader_DoesNotAllocateABlock()
+    {
+        var utf8 = "Name: name\nCount: 42\n"u8.ToArray();
+        long Measure(Func<Stream> createStream)
+        {
+            var allocated = long.MaxValue;
+            for (var i = 0; i < 3; i++)
+            {
+                using var stream = createStream();
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                Assert.Equal(42, YamlSerializer.Deserialize<Dictionary<string, object>>(stream)!["Count"]);
+                allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+            }
+
+            return allocated;
+        }
+
+        long MeasureReader()
+        {
+            var allocated = long.MaxValue;
+            for (var i = 0; i < 3; i++)
+            {
+                var reader = new StringReader("Name: name\nCount: 42\n");
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                Assert.Equal(42, YamlSerializer.Deserialize<Dictionary<string, object>>(reader)!["Count"]);
+                allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+            }
+
+            return allocated;
+        }
+
+        Assert.True(Measure(() => new MemoryStream(utf8)) < 8192, "A seekable stream allocated a block");
+        Assert.True(Measure(() => new ParserTests.TrickleStream(utf8)) < 8192, "A stream read by blocks allocated a block");
+        Assert.True(MeasureReader() < 8192, "A text reader allocated a block");
+    }
+
     [Fact]
     public void Deserialize_ConversionErrorBeforeASyntaxError_IsReportedFirstByEveryInput()
     {

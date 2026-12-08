@@ -140,8 +140,8 @@ public sealed class YamlConverterAttributeTests
         Assert.Equal((1, 2), (fromString.Start.Line, fromString.Start.Column));
         Assert.Equal((1, 2), (fromString.Location.Start.Line, fromString.Location.Start.Column));
 
-        // The copy of the text is pooled, but kept once a location of it was handed out: the next reads, which rent a
-        // buffer of the same size, do not change it
+        // The copy of the text is pooled and given back, and the text is encoded again when a location is resolved after the
+        // read: the next reads, which rent a buffer of the same size, do not change it
         for (var i = 0; i < 3; i++)
         {
             _ = YamlSerializer.Deserialize<LocatedValue>("\n\n\n\n  other\n");
@@ -157,15 +157,45 @@ public sealed class YamlConverterAttributeTests
         Assert.Throws<InvalidOperationException>(() => fromBytes.Location.Start);
     }
 
+    // The locations resolved after the read are the ones resolved while the input was read, wherever the value is: in a
+    // later batch of tokens, after multi-byte characters, a byte order mark, or line breaks of each kind
+    [Theory]
+    [InlineData("")]
+    [InlineData("\uFEFF")]
+    public void CurrentLocation_ResolvedAfterTheRead_IsTheLocationResolvedWhileReading(string prefix)
+    {
+        var builder = new StringBuilder(prefix);
+        for (var i = 0; i < 300; i++)
+        {
+            builder.Append(CultureInfo.InvariantCulture, $"- {new string('é', i % 3)}v{i} # 😀 {i}");
+            builder.Append((i % 3) switch { 0 => "\n", 1 => "\r\n", _ => "\r" });
+        }
+
+        var yaml = builder.ToString();
+        var values = YamlSerializer.Deserialize<List<LocatedValue>>(yaml)!;
+        Assert.HasCount(300, values);
+
+        // A text of the same length rents the pooled buffer of the first one, and writes other bytes to it
+        var other = yaml.Replace("\r\n", "\n\n", StringComparison.Ordinal);
+        Assert.HasCount(yaml.Length, other);
+        Assert.HasCount(300, YamlSerializer.Deserialize<List<string>>(other)!);
+
+        foreach (var value in values.AsEnumerable().Reverse())
+        {
+            Assert.Equal(value.Start, value.Location.Start);
+            Assert.Equal(value.End, value.Location.End);
+        }
+    }
+
     [YamlConverter(typeof(LocatedValueConverter))]
-    internal readonly record struct LocatedValue(YamlLocation Location, Mark Start);
+    internal readonly record struct LocatedValue(YamlLocation Location, Mark Start, Mark End = default);
 
     internal sealed class LocatedValueConverter : YamlConverter<LocatedValue>
     {
         public override LocatedValue Read(YamlReader reader)
         {
             var location = reader.CurrentLocation;
-            var value = new LocatedValue(location, location.Start);
+            var value = new LocatedValue(location, location.Start, location.End);
             reader.Read();
             return value;
         }

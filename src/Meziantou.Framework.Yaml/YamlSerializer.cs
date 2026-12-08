@@ -1528,7 +1528,7 @@ public static class YamlSerializer
     {
         try
         {
-            return new Utf8YamlTokenSource(reader, options.EffectiveMaxDepth, options.SourceName);
+            return new Utf8YamlTokenSource(reader, options.EffectiveMaxDepth, options.SourceName, poolsBuffers: true);
         }
         catch (DecoderFallbackException exception)
         {
@@ -1540,7 +1540,7 @@ public static class YamlSerializer
     {
         try
         {
-            return new Utf8YamlTokenSource(utf8Stream, options.EffectiveMaxDepth, options.SourceName);
+            return new Utf8YamlTokenSource(utf8Stream, options.EffectiveMaxDepth, options.SourceName, poolsBuffers: true);
         }
         catch (DecoderFallbackException exception)
         {

@@ -95,7 +95,8 @@ With [Strict](cref:Meziantou.Framework.Csv.CsvReaderOptions.Strict), an invalid 
   See [Reuse the strings of repeated values](05-Serialization.md#reuse-the-strings-of-repeated-values).
 - **Convert large files on several threads.** With [MaxDegreeOfParallelism](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.MaxDegreeOfParallelism), the records are converted on the
   thread pool while the calling thread splits the data into records. The batches read the records where the calling thread split them, without copying
-  them, and a stream is read in blocks of at least 32K characters, so that the calling thread hands more records at once.
+  them, and a stream is read in blocks of at least 32K characters, so that the calling thread hands more records at once. The calling thread reads further
+  ahead while the oldest batch is not converted, so that a thread stopped by the garbage collector does not stop the others.
   See [Convert the records in parallel](05-Serialization.md#convert-the-records-in-parallel).
 - **Stream large files** with [DeserializeEnumerable](cref:Meziantou.Framework.Csv.Serialization.CsvSerializer.DeserializeEnumerable) or [DeserializeAsyncEnumerable](cref:Meziantou.Framework.Csv.Serialization.CsvSerializer.DeserializeAsyncEnumerable) instead of loading every record.
 - **Loading every record is cheap on the garbage collector.** [Deserialize](cref:Meziantou.Framework.Csv.Serialization.CsvSerializer.Deserialize) and [DeserializeAsync](cref:Meziantou.Framework.Csv.Serialization.CsvSerializer.DeserializeAsync)

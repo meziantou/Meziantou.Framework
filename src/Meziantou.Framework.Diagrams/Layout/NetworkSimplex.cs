@@ -169,20 +169,26 @@ internal static class NetworkSimplex
         while (stack.Count > 0)
         {
             var node = stack.Pop();
-            foreach (var edgeIndex in graph.NodeEdges(node))
-            {
-                var edge = graph.Edges[edgeIndex];
-                var other = edge.V == node ? edge.W : edge.V;
-                if (!tree.Contains(other) && Slack(edge, rank) == 0)
-                {
-                    tree.AddNode(other);
-                    tree.AddEdge(node, other);
-                    stack.Push(other);
-                }
-            }
+            AddTightEdges(tree, graph, rank, stack, node, graph.In[node]);
+            AddTightEdges(tree, graph, rank, stack, node, graph.Out[node]);
         }
 
         return tree.Nodes.Count;
+    }
+
+    private static void AddTightEdges(Tree tree, Graph graph, int[] rank, Stack<int> stack, int node, List<int> edgeIndices)
+    {
+        foreach (var edgeIndex in edgeIndices)
+        {
+            var edge = graph.Edges[edgeIndex];
+            var other = edge.V == node ? edge.W : edge.V;
+            if (!tree.Contains(other) && Slack(edge, rank) == 0)
+            {
+                tree.AddNode(other);
+                tree.AddEdge(node, other);
+                stack.Push(other);
+            }
+        }
     }
 
     private static int Slack(Edge edge, int[] rank) => rank[edge.W] - rank[edge.V] - edge.MinLength;
@@ -226,8 +232,11 @@ internal static class NetworkSimplex
 
     private static void UpdateRanks(Tree tree, Graph graph, int[] rank)
     {
-        foreach (var node in tree.PreOrder())
+        // Preorder: the parents before their children, so the rank of the parent is known
+        var postOrder = tree.PostOrder;
+        for (var i = postOrder.Length - 1; i >= 0; i--)
         {
+            var node = postOrder[i];
             var parent = tree.Parent[node];
             if (parent < 0)
                 continue;
@@ -278,8 +287,6 @@ internal static class NetworkSimplex
 
         public List<int>[] Out { get; }
 
-        public IEnumerable<int> NodeEdges(int node) => In[node].Concat(Out[node]);
-
         public bool HasEdge(int v, int w) => _index.ContainsKey((v, w));
 
         public bool TryGetEdge(int v, int w, out Edge edge)
@@ -302,6 +309,10 @@ internal static class NetworkSimplex
         private readonly List<(int V, int W)> _edges = [];
         private readonly List<double> _cutValues = [];
         private readonly List<int>[] _adjacency;
+        private readonly bool[] _visited;
+        private readonly int[] _postOrder;
+        private readonly Stack<(int Node, int Index, int Low)> _stack = new();
+        private int _postOrderCount;
 
         public Tree(int nodeCount)
         {
@@ -315,6 +326,8 @@ internal static class NetworkSimplex
             Low = new int[nodeCount];
             Lim = new int[nodeCount];
             Parent = new int[nodeCount];
+            _visited = new bool[nodeCount];
+            _postOrder = new int[nodeCount];
         }
 
         public List<int> Nodes { get; } = [];
@@ -324,6 +337,9 @@ internal static class NetworkSimplex
         public int[] Lim { get; }
 
         public int[] Parent { get; }
+
+        /// <summary>Gets the nodes visited by the last <see cref="InitLowLim"/> in postorder, which is the order of their <see cref="Lim"/>.</summary>
+        public ReadOnlySpan<int> PostOrder => _postOrder.AsSpan(0, _postOrderCount);
 
         public bool Contains(int node) => _contains[node];
 
@@ -372,9 +388,11 @@ internal static class NetworkSimplex
         {
             Array.Fill(Parent, -1);
             var root = Nodes[0];
-            var visited = new bool[_contains.Length];
+            var visited = _visited;
+            Array.Clear(visited);
+            _postOrderCount = 0;
             var nextLim = 1;
-            var stack = new Stack<(int Node, int Index, int Low)>();
+            var stack = _stack;
             visited[root] = true;
             stack.Push((root, 0, nextLim));
             while (stack.Count > 0)
@@ -398,14 +416,14 @@ internal static class NetworkSimplex
 
                 Low[node] = low;
                 Lim[node] = nextLim++;
+                _postOrder[_postOrderCount++] = node;
             }
         }
 
         public void InitCutValues(Graph graph)
         {
             // Postorder: the children before their parents, so the cut values of the child edges are known
-            var nodes = Nodes.OrderBy(node => Lim[node]).ToList();
-            foreach (var child in nodes)
+            foreach (var child in PostOrder)
             {
                 var parent = Parent[child];
                 if (parent < 0)
@@ -414,8 +432,6 @@ internal static class NetworkSimplex
                 SetCutValue(child, parent, CalculateCutValue(child, parent, graph));
             }
         }
-
-        public IEnumerable<int> PreOrder() => Nodes.OrderByDescending(node => Lim[node]);
 
         private double CalculateCutValue(int child, int parent, Graph graph)
         {
@@ -426,8 +442,16 @@ internal static class NetworkSimplex
                 graph.TryGetEdge(parent, child, out graphEdge);
             }
 
+            // The in edges, then the out edges: the order of the additions decides the rounding of the sum
             var cutValue = graphEdge.Weight;
-            foreach (var edgeIndex in graph.NodeEdges(child))
+            cutValue = AddCutValues(cutValue, graph.In[child], child, parent, childIsTail, graph);
+            cutValue = AddCutValues(cutValue, graph.Out[child], child, parent, childIsTail, graph);
+            return cutValue;
+        }
+
+        private double AddCutValues(double cutValue, List<int> edgeIndices, int child, int parent, bool childIsTail, Graph graph)
+        {
+            foreach (var edgeIndex in edgeIndices)
             {
                 var edge = graph.Edges[edgeIndex];
                 var isOutEdge = edge.V == child;

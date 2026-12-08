@@ -581,7 +581,7 @@ internal sealed partial class CmdParser
                     _position++;
                 }
 
-                _pendingTrivia.Add(GreenFactory.Trivia(SyntaxKind.WhitespaceTrivia, _text[start.._position]));
+                _pendingTrivia.Add(GreenFactory.Trivia(SyntaxKind.WhitespaceTrivia, _text.AsSpan(start, _position - start)));
                 continue;
             }
 
@@ -590,21 +590,21 @@ internal sealed partial class CmdParser
             if (Current == '^' && GetLineBreakLength(_position + 1) is var lineBreakLength and > 0 && MeasureEscapeSequence(_position) == 1 + lineBreakLength)
             {
                 _position += 1 + lineBreakLength;
-                _pendingTrivia.Add(GreenFactory.Trivia(SyntaxKind.LineContinuationTrivia, _text[start.._position]));
+                _pendingTrivia.Add(GreenFactory.Trivia(SyntaxKind.LineContinuationTrivia, _text.AsSpan(start, _position - start)));
                 continue;
             }
 
             if (Current == ':' && Peek(1) == ':' && !_inForSet && IsAtStatementStart(start))
             {
                 SkipToEndOfLine();
-                _pendingTrivia.Add(GreenFactory.Trivia(SyntaxKind.CmdDoubleColonCommentTrivia, _text[start.._position]));
+                _pendingTrivia.Add(GreenFactory.Trivia(SyntaxKind.CmdDoubleColonCommentTrivia, _text.AsSpan(start, _position - start)));
                 continue;
             }
 
             if (IsRemComment())
             {
                 SkipToEndOfLine();
-                _pendingTrivia.Add(GreenFactory.Trivia(SyntaxKind.CmdRemCommentTrivia, _text[start.._position]));
+                _pendingTrivia.Add(GreenFactory.Trivia(SyntaxKind.CmdRemCommentTrivia, _text.AsSpan(start, _position - start)));
                 continue;
             }
 
@@ -614,7 +614,7 @@ internal sealed partial class CmdParser
                 if (lineBreak > 0)
                 {
                     _position += lineBreak;
-                    _pendingTrivia.Add(GreenFactory.Trivia(SyntaxKind.EndOfLineTrivia, _text[start.._position]));
+                    _pendingTrivia.Add(GreenFactory.Trivia(SyntaxKind.EndOfLineTrivia, _text.AsSpan(start, _position - start)));
                     continue;
                 }
             }

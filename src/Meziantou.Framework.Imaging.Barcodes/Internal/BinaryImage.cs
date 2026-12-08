@@ -355,12 +355,26 @@ internal sealed class BinaryImage : IDisposable
             return buffer[..1];
         }
 
-        var runs = new RunBuilder(buffer);
-        for (var i = 0; i < Height; i++)
+        // The rows where the color changes, from a light color before the first row, without a branch per pixel: each row is
+        // written, and kept when its color differs from the previous one
+        var dark = _dark;
+        var changes = 0;
+        var previous = 0;
+        for (int i = 0, index = x; i < Height; i++, index += Width)
         {
-            runs.Add(_dark[x + (i * Width)] is not 0, 1);
+            var value = dark[index] is not 0 ? 1 : 0;
+            buffer[changes] = i;
+            changes += value ^ previous;
+            previous = value;
         }
 
-        return runs.Runs;
+        // The runs are the distances between the changes, from the first row to the last one
+        buffer[changes] = Height - (changes is 0 ? 0 : buffer[changes - 1]);
+        for (var i = changes - 1; i > 0; i--)
+        {
+            buffer[i] -= buffer[i - 1];
+        }
+
+        return buffer[..(changes + 1)];
     }
 }

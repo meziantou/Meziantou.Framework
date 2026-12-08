@@ -1718,4 +1718,59 @@ public sealed class ImageRendererTests
             }
         }
     }
+
+    [Fact]
+    public void BinaryImage_ColumnRuns_MatchThePixelsOfEachColumn()
+    {
+        var random = new Random(42);
+        foreach (var (width, height) in new[] { (1, 1), (3, 1), (1, 7), (17, 23), (40, 64) })
+        {
+            using var binary = CreateColumnsImage(random, width, height);
+            var buffer = new int[binary.RunBufferLength];
+            for (var x = -1; x <= width; x++)
+            {
+                var expected = new List<int> { 0 };
+                var dark = false;
+                for (var y = 0; y < height; y++)
+                {
+                    if (binary.IsDark(x, y) != dark)
+                    {
+                        expected.Add(0);
+                        dark = !dark;
+                    }
+
+                    expected[^1]++;
+                }
+
+                Assert.Equal(expected, binary.GetColumnRuns(x, buffer).ToArray());
+            }
+        }
+
+        // Columns of each kind: light, dark, random, and runs of a few pixels
+        [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+        static Internal.BinaryImage CreateColumnsImage(Random random, int width, int height)
+        {
+            using var image = new Image<Rgba32>(width, height, Colors.White);
+            for (var y = 0; y < height; y++)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    var isDark = (x % 4) switch
+                    {
+                        0 => false,
+                        1 => true,
+                        2 => random.Next(2) is 0,
+                        _ => (y / 3) % 2 is 0,
+                    };
+                    if (isDark)
+                    {
+                        image.Frames[0][x, y] = Colors.Black;
+                    }
+                }
+            }
+
+            using var luminance = Internal.Luminance.Create(image);
+            return Internal.BinaryImage.CreateOtsu(luminance, CancellationToken.None);
+        }
+    }
 }

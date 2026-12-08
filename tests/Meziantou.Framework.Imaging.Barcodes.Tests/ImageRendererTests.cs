@@ -1797,15 +1797,13 @@ public sealed class ImageRendererTests
             Assert.Equal(expected.Count, components.Count);
             var minimums = new int[height];
             var maximums = new int[height];
-            var rows = new List<int>();
             for (var i = 0; i < expected.Count; i++)
             {
                 var region = expected[i];
                 var expectedRows = region.Select(pixel => pixel.Y).Distinct().Order().ToList();
                 Assert.Equal(region.Count, components.GetPixelCount(i));
                 Assert.Equal(expectedRows.Count, components.GetRowCount(i));
-                components.GetRowExtents(i, rows, minimums, maximums);
-                Assert.Equal(expectedRows, rows);
+                Assert.Equal((expectedRows[0], expectedRows[^1]), components.GetRowExtents(i, minimums, maximums));
                 foreach (var y in expectedRows)
                 {
                     Assert.Equal(region.Where(pixel => pixel.Y == y).Min(pixel => pixel.X), minimums[y]);

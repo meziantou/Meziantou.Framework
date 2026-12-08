@@ -300,7 +300,7 @@ internal static class Barcode2DLocator
                     continue;
 
                 cancellationToken.ThrowIfCancellationRequested();
-                regions.GetRowExtents(region, component.Rows, component.Minimums, component.Maximums);
+                (component.FirstRow, component.LastRow) = regions.GetRowExtents(region, component.Minimums, component.Maximums);
 
                 // The hull of the pixels: the corners of the first and last pixel of each row. The coordinates are whole and
                 // positive: a key of X then Y sorts them as numbers, without comparing points. The buffers are reused: the
@@ -333,27 +333,11 @@ internal static class Barcode2DLocator
     // column keeps that order, which is the order of the keys.
     private static int GetSortedCornerKeys(Component component, long[] keys, int[] columnCounts)
     {
-        var (firstRow, lastRow, firstColumn, lastColumn) = (int.MaxValue, int.MinValue, int.MaxValue, int.MinValue);
-        foreach (var y in component.Rows)
+        var (firstRow, lastRow) = (component.FirstRow, component.LastRow);
+        var (firstColumn, lastColumn) = (int.MaxValue, int.MinValue);
+        for (var y = firstRow; y <= lastRow; y++)
         {
-            (firstRow, lastRow) = (Math.Min(firstRow, y), Math.Max(lastRow, y));
             (firstColumn, lastColumn) = (Math.Min(firstColumn, component.Minimums[y]), Math.Max(lastColumn, component.Maximums[y] + 1));
-        }
-
-        var count = 0;
-        if (lastRow - firstRow + 1 != component.Rows.Count)
-        {
-            foreach (var y in component.Rows)
-            {
-                var (min, max) = (component.Minimums[y], component.Maximums[y]);
-                keys[count++] = GetPointKey(min, y);
-                keys[count++] = GetPointKey(min, y + 1);
-                keys[count++] = GetPointKey(max + 1, y);
-                keys[count++] = GetPointKey(max + 1, y + 1);
-            }
-
-            keys.AsSpan(0, count).Sort();
-            return count;
         }
 
         // The start of each column in the keys, from the number of keys of the columns before it
@@ -381,7 +365,7 @@ internal static class Barcode2DLocator
             keys[maxStart++] = GetPointKey(max + 1, y + 1);
         }
 
-        return 4 * component.Rows.Count;
+        return 4 * (lastRow - firstRow + 1);
     }
 
     private static long GetPointKey(int x, int y) => ((long)x << 32) | (uint)y;
@@ -397,8 +381,9 @@ internal static class Barcode2DLocator
 
         public int[] Maximums { get; } = new int[imageHeight];
 
-        /// <summary>Gets the rows of the region.</summary>
-        public List<int> Rows { get; } = [];
+        public int FirstRow { get; set; }
+
+        public int LastRow { get; set; }
     }
 
     // ───── Aztec ─────

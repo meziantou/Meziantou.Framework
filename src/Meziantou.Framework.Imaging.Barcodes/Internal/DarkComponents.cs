@@ -47,13 +47,12 @@ internal sealed class DarkComponents : IDisposable
     public int GetRowCount(int component) => _regions[component].LastRow - _regions[component].FirstRow + 1;
 
     /// <summary>
-    /// Gets the first and the last pixel of each row of a region, and its rows: the rows are added to <paramref name="rows"/>
-    /// from the first one, and their extents are written at their index in <paramref name="minimums"/> and
-    /// <paramref name="maximums"/>.
+    /// Gets the first and the last pixel of each row of a region, written at the index of the row in
+    /// <paramref name="minimums"/> and <paramref name="maximums"/>.
     /// </summary>
-    public void GetRowExtents(int component, List<int> rows, int[] minimums, int[] maximums)
+    /// <returns>The first and the last row of the region: its rows are contiguous.</returns>
+    public (int FirstRow, int LastRow) GetRowExtents(int component, int[] minimums, int[] maximums)
     {
-        rows.Clear();
         var previousRow = -1;
         var end = _regions[component].RunEnd;
         for (var i = component is 0 ? 0 : _regions[component - 1].RunEnd; i < end; i++)
@@ -61,7 +60,6 @@ internal sealed class DarkComponents : IDisposable
             ref readonly var run = ref _runs[_runOrder[i]];
             if (run.Row != previousRow)
             {
-                rows.Add(run.Row);
                 minimums[run.Row] = run.Start;
                 previousRow = run.Row;
             }
@@ -69,6 +67,8 @@ internal sealed class DarkComponents : IDisposable
             // The runs of a row come from the left: the last one ends the row
             maximums[run.Row] = run.End - 1;
         }
+
+        return (_regions[component].FirstRow, _regions[component].LastRow);
     }
 
     public void Dispose()

@@ -356,6 +356,25 @@ public sealed class CustomizableSelectTests : IDisposable
     }
 
     [Fact]
+    public void SelectedContentOfSelectNestedInSelect_IsEnabledByTheParsingOfItsSerialization()
+    {
+        // The start tag of a select in a table is foster parented into the outer select, so the inner select (in a cell of the
+        // table) is nested in the outer select and its selectedcontent element is disabled. The start tag of the fostered
+        // select closes the outer select when the serialization is parsed: the selectedcontent element is enabled, and it
+        // follows the option of the select, so each round trip adds a copy of the option to it
+        var document = HtmlDocumentParser.ParseDocument("<select><table><select><td><select><table><option>2<td><selectedcontent>");
+        Assert.Equal("<select><select></select><table><tbody><tr><td><select><option>2</option><table><tbody><tr><td><selectedcontent></selectedcontent></td></tr></tbody></table></select></td></tr></tbody></table></select>", document.Body!.InnerHtml);
+
+        var html = document.ToHtml();
+        for (var i = 1; i <= 4; i++)
+        {
+            document = HtmlDocumentParser.ParseDocument(html);
+            Assert.Equal(new string('2', i), document.QuerySelector("selectedcontent")!.TextContent);
+            html = document.ToHtml();
+        }
+    }
+
+    [Fact]
     public void ListBoxWithBaseAppearance_TogglesTheOptions()
     {
         var document = Load("<button id=before>b</button><select multiple>" + Options + "</select><select size=3 id=single>" + Options.Replace("id=", "class=", StringComparison.Ordinal) + "</select>", "<style>body { margin: 0 } select { appearance: base-select }</style>");

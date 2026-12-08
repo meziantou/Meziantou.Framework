@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Barcodes;
 
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
@@ -107,12 +108,11 @@ internal static class Barcode2DLocator
 
         // The module is as thick as a solid side where no dark module is next to it; the alternating sides have a dark
         // module every other module
-        var thicknesses = GetSolidThicknesses(image, corners[solidCorner], corners[(solidCorner + 1) % 4], center)
-            .Concat(GetSolidThicknesses(image, corners[(solidCorner + 1) % 4], corners[(solidCorner + 2) % 4], center))
-            .Where(thickness => thickness > 0)
-            .Order()
-            .ToList();
-        var moduleSize = thicknesses.Count > 1 ? thicknesses[1] : 0;
+        // The second thinnest of the bands along both sides
+        var thinnest = new SolidThickness();
+        AddSolidThicknesses(image, corners[solidCorner], corners[(solidCorner + 1) % 4], center, ref thinnest);
+        AddSolidThicknesses(image, corners[(solidCorner + 1) % 4], corners[(solidCorner + 2) % 4], center, ref thinnest);
+        var moduleSize = thinnest.Count > 1 ? thinnest.Second : 0;
         if (moduleSize < 1)
             return null;
 
@@ -195,30 +195,51 @@ internal static class Barcode2DLocator
 
     // The widths of the dark band along a solid side, at a few places: the thickness of the finder pattern, or more where
     // dark modules are next to it
-    private static List<double> GetSolidThicknesses(BinaryImage image, PointD from, PointD to, PointD center)
+    // The positive widths are kept as the two smallest ones and their count: a band is measured until it is wider than the
+    // second smallest one so far, which it cannot replace. The widths are multiples of 0.25, without rounding.
+    private static void AddSolidThicknesses(BinaryImage image, PointD from, PointD to, PointD center, ref SolidThickness thinnest)
     {
-        var thicknesses = new List<double>();
         for (var i = 1; i < 10; i++)
         {
-            // From the first dark pixel, which a jagged edge can push a pixel or two inside
+            // From the first dark pixel, which a jagged edge can push a pixel or two inside. The points toward the center
+            // are the ones of MoveToward, with the direction computed once.
             var start = Geometry.Lerp(from, to, i / 10.0);
             var distance = start.DistanceTo(center);
+            var (directionX, directionY) = distance < 1e-9 ? (0d, 0d) : ((center.X - start.X) / distance, (center.Y - start.Y) / distance);
             var offset = 0.25;
-            while (offset < 3 && !image.IsDark(MoveToward(start, center, offset)))
+            while (offset < 3 && !image.IsDark(start.X + (directionX * offset), start.Y + (directionY * offset)))
             {
                 offset += 0.25;
             }
 
             var end = offset;
-            while (end < distance && image.IsDark(MoveToward(start, center, end)))
+            while (end < distance && end - offset <= thinnest.Second && image.IsDark(start.X + (directionX * end), start.Y + (directionY * end)))
             {
                 end += 0.25;
             }
 
-            thicknesses.Add(end - offset);
+            var thickness = end - offset;
+            if (thickness > 0)
+            {
+                thinnest.Count++;
+                if (thickness < thinnest.First)
+                {
+                    (thinnest.First, thinnest.Second) = (thickness, thinnest.First);
+                }
+                else if (thickness < thinnest.Second)
+                {
+                    thinnest.Second = thickness;
+                }
+            }
         }
+    }
 
-        return thicknesses;
+    [StructLayout(LayoutKind.Auto)]
+    private struct SolidThickness()
+    {
+        public int Count;
+        public double First = double.PositiveInfinity;
+        public double Second = double.PositiveInfinity;
     }
 
     // The dark runs along a side, a run counting once it is a third of a module long

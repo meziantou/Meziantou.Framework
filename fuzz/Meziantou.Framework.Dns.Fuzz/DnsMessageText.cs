@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Meziantou.Framework.Fuzzing;
 using ClientProtocol = Meziantou.Framework.DnsClient.Protocol;
@@ -124,9 +125,11 @@ internal static class DnsMessageText
     /// <summary>Converts a label to presentation format (client).</summary>
     public static string ToPresentationLabel(ReadOnlySpan<byte> label)
     {
-        var builder = new StringBuilder();
-        ClientProtocol.DnsName.AppendLabel(builder, label);
-        return builder.ToString();
+        // An octet takes at most 4 characters once escaped
+        var buffer = new char[4 * label.Length];
+        var written = ClientProtocol.DnsName.TryWriteLabel(label, buffer, out var charsWritten);
+        Debug.Assert(written);
+        return new string(buffer, 0, charsWritten);
     }
 
     public static string NormalizeServerName(string name)

@@ -243,7 +243,32 @@ internal sealed class CacheEntry
     public string? ETag { get; private set; }
     public DateTimeOffset? LastModified { get; private set; }
 
-    public byte[] SerializedResponse { get; private set; }
+    // The payload decoded by FromPersistenceEntry to check that it is valid. The first response built from the entry takes
+    // it instead of decoding the payload again. It is used only once, so that no two responses share a body array.
+    private SerializedResponseMessage? _decodedResponse;
+
+    public byte[] SerializedResponse
+    {
+        get;
+        private set
+        {
+            field = value;
+            _decodedResponse = null;
+        }
+    }
+
+    /// <summary>Builds a new response from the stored one, and returns its body in <paramref name="content"/>.</summary>
+    public HttpResponseMessage CreateResponse(out byte[]? content)
+    {
+        var decodedResponse = _decodedResponse;
+        if (decodedResponse is not null)
+        {
+            _decodedResponse = null;
+            return ResponseSerializer.Deserialize(decodedResponse, out content);
+        }
+
+        return ResponseSerializer.Deserialize(SerializedResponse, out content);
+    }
 
     public HttpCachePersistenceEntry ToPersistenceEntry()
     {
@@ -279,10 +304,11 @@ internal sealed class CacheEntry
         ArgumentNullException.ThrowIfNull(entry);
 
         var serializedResponse = entry.SerializedResponse.ToArray();
-        ResponseSerializer.EnsureValid(serializedResponse);
+        var decodedResponse = ResponseSerializer.DeserializeValidated(serializedResponse);
 
         var cacheEntry = new CacheEntry(serializedResponse)
         {
+            _decodedResponse = decodedResponse,
             SecondaryKey = CacheEntrySecondaryKey.Create(entry.SecondaryKeyMatchNone, entry.SecondaryKeyHeaders),
             VariationConfig = UrlVariationConfig.Parse(entry.NoVarySearch),
             NormalizedQuery = entry.NormalizedQuery,
@@ -435,7 +461,7 @@ internal sealed class CacheEntry
     private async ValueTask<bool> UpdateSerializedResponseHeaders(HttpResponseMessage validationResponse, bool isSharedCache, CancellationToken cancellationToken)
     {
         // Deserialize the stored response
-        var storedResponse = ResponseSerializer.Deserialize(SerializedResponse);
+        var storedResponse = CreateResponse(out _);
 
         // RFC 9111 Section 3.2: every response field supplied by the 304 replaces the stored value,
         // except Content-Length. Age is regenerated when the cached response is returned.

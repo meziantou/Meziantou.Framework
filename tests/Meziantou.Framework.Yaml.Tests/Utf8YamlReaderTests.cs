@@ -238,6 +238,32 @@ public sealed class Utf8YamlReaderTests
         }
     }
 
+    // A printable ASCII character that is not an indicator, or a '-', a '?' or a ':' followed by one, starts a plain scalar,
+    // which the fast paths read
+    [Theory]
+    [InlineData("$ref: '#/a'\n/v1/b: c\n_id: ~\n~: d\n.e: ./data:/data\n(f): <g>\n=h: ;i\n\\j: ^k\n+l: $m\n")]
+    [InlineData("- $ref\n- /var/log\n- ./data:/data\n- ~\n- _\n- ?x\n- :x\n- ?x: y\n- :x: y\n- -x: y\n- ? x\n- : x\n")]
+    [InlineData("?x: a\n:x: b\n-x: c\n? y\n: z\n")]
+    [InlineData("a: ?x\nb: :x\nc: ?\nd: :\ne: ?:\nf: :?\ng: ~x # c\nh: $x#y\n")]
+    [InlineData("--- \n...x: a\n---x: b\n")]
+    [InlineData("- -1\n- +2\n- .5\n- -a\n- -.5\n- --1\n- - b\n- ---\n- ...\n- -\n- +\n- .\n")]
+    [InlineData("a: -1\nb: +2.5\nc: .5\nd: -x: y\ne: -1 # comment\nf: -1#2\ng: - h\ni: -\nj: .inf\nk: -.inf\n")]
+    [InlineData("a:\n  - -1\n  - -2\n    -3\n  - -4: b\nc: -5\n  -6\nd: -7\n")]
+    [InlineData("- -1\n-2\n")]
+    [InlineData("- -1\t\n- -2 \n- -3")]
+    public void Read_SignedPlainScalars_FastPathsReadTheSameTokensAsTheGeneralPath(string yaml)
+    {
+        var random = new Random(42);
+        foreach (var variant in GetVariants(yaml))
+        {
+            AssertFastPathsReadTheSameTokens(variant, [0, 1, 7]);
+            for (var i = 0; i < 200; i++)
+            {
+                AssertFastPathsReadTheSameTokens(Mutate(variant, random), [0, 7]);
+            }
+        }
+    }
+
     [Theory]
     [MemberData(nameof(CorpusDocuments))]
     public void Corpus_FastPaths_ReadTheSameTokensAsTheGeneralPath(string name)

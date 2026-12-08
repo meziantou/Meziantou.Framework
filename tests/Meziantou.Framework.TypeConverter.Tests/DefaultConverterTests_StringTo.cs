@@ -82,6 +82,28 @@ public class DefaultConverterTests_StringTo
         Assert.Equal(SampleEnum.Option1 | SampleEnum.Option2, value);
     }
 
+    [Fact]
+    public void TryConvert_StringToEnum_HexadecimalValue_ReturnsEnum()
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+        var converted = converter.TryChangeType("0x2", typeof(SampleEnum), cultureInfo, out var value);
+        Assert.True(converted);
+        Assert.IsType<SampleEnum>(value);
+        Assert.Equal(SampleEnum.Option2, value);
+    }
+
+    [Fact]
+    public void TryConvert_StringToNullableEnum_HexadecimalValue()
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+        var converted = converter.TryChangeType("0x2", typeof(SampleEnum?), cultureInfo, out var value);
+        Assert.True(converted);
+        Assert.IsType<SampleEnum>(value);
+        Assert.Equal(SampleEnum.Option2, value);
+    }
+
     private enum ByteEnum : byte
     {
         None = 0,

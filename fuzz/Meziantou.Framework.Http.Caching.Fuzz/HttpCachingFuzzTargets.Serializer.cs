@@ -43,9 +43,14 @@ public static partial class HttpCachingFuzzTargets
                 return;
             }
 
+            // The first response reuses the payload decoded by FromPersistenceEntry, and the next ones decode it again
+            using var stored = entry.CreateResponse(out var storedContent);
+            using var storedAgain = entry.CreateResponse(out var storedAgainContent);
+            FuzzAssert.Equal(DescribeResponse(storedAgain), DescribeResponse(stored), "The response built from the decoded payload differs from the one built from the bytes");
+            FuzzAssert.True(storedContent is null ? storedAgainContent is null : storedAgainContent is not null && !ReferenceEquals(storedContent, storedAgainContent), "Two responses built from an entry share their body");
+
             // A JSON string escape can decode to an unpaired surrogate, which the serializer writes as U+FFFD: the
             // payload is a fixed point after one round
-            using var stored = ResponseSerializer.Deserialize(entry.SerializedResponse);
             using var normalized = ResponseSerializer.Deserialize(Serialize(stored));
             CheckSerializerRoundTrip(normalized);
             return;
@@ -119,9 +124,10 @@ public static partial class HttpCachingFuzzTargets
     {
         var expected = DescribeResponse(response);
         var payload = Serialize(response);
-        ResponseSerializer.EnsureValid(payload);
+        using var fromMessage = ResponseSerializer.Deserialize(ResponseSerializer.DeserializeValidated(payload), out _);
         using var roundTripped = ResponseSerializer.Deserialize(payload);
         FuzzAssert.Equal(expected, DescribeResponse(roundTripped), "The deserialized response differs from the serialized one");
+        FuzzAssert.Equal(expected, DescribeResponse(fromMessage), "The response built from the validated message differs from the serialized one");
 
         var secondPayload = Serialize(roundTripped);
         FuzzAssert.Equal(Encoding.UTF8.GetString(payload), Encoding.UTF8.GetString(secondPayload), "Serializing the deserialized response gives a different payload");

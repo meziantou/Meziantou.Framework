@@ -1,4 +1,5 @@
-﻿using Meziantou.Framework.Yaml.Serialization;
+﻿using System.Diagnostics.CodeAnalysis;
+using Meziantou.Framework.Yaml.Serialization;
 
 namespace Meziantou.Framework.Yaml.Tests.Serialization;
 public sealed class YamlScalarTests
@@ -27,6 +28,124 @@ public sealed class YamlScalarTests
         {
             Assert.Equal(@case.Expected, YamlScalar.IsNull(@case.Text.AsSpan()));
         }
+    }
+
+    // The digits of a number in decimal notation are read without the parsers of the BCL, which must return the same values
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void TryParseDigits_MatchesBclParsers()
+    {
+        var cases = new List<string>
+        {
+            "0", "-0", "+0", "0.0", "-0.0", "-0.000", ".5", "-.5", "+.5", "1.", "007", "00.100", "522.76", "505.60", "3.14159",
+            "9007199254740992", "9007199254740993", "-9007199254740992", "0.1", "0.2", "0.3", "1.7976931348623157", "123456789012345678",
+            "1234567890123456789", "9999999999999999999", "18446744073709551615", "12345678901234567890", "0.0000000000000000000001",
+            "1.0000000000000000000001", "0.14285714285714285", "16.011659366084103", "1428.5714285714287", "4503599627370496.5",
+            "1e5", "1.5E-3", "1_000", "1.2.3", "--1", "+-1", "-", "+", ".", "", "1 ", " 1", "1a", "0x10", "١",
+        };
+
+        var random = new Random(42);
+        for (var i = 0; i < 20000; i++)
+        {
+            var builder = new System.Text.StringBuilder();
+            switch (random.Next(3))
+            {
+                case 0:
+                    builder.Append('-');
+                    break;
+                case 1:
+                    builder.Append('+');
+                    break;
+            }
+
+            var length = random.Next(1, 22);
+            var dot = random.Next(-1, length + 1);
+            for (var j = 0; j < length; j++)
+            {
+                if (j == dot)
+                {
+                    builder.Append('.');
+                }
+
+                builder.Append((char)('0' + random.Next(10)));
+            }
+
+            cases.Add(builder.ToString());
+        }
+
+        // The digits of most doubles that the serializer writes do not fit in 53 bits, and the values right between two
+        // doubles round to the even one
+        for (var i = 0; i < 100000; i++)
+        {
+            var value = BitConverter.Int64BitsToDouble(random.NextInt64(BitConverter.DoubleToInt64Bits(1e-19), BitConverter.DoubleToInt64Bits(1e19)));
+            var roundTrip = value.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            cases.Add(roundTrip);
+            cases.Add(value.ToString("F19", System.Globalization.CultureInfo.InvariantCulture).TrimEnd('0'));
+
+            // An odd integer between 2^53 and 2^54 is right between two doubles, and so is its quotient by a power of two
+            var odd = (decimal)(random.NextInt64(1L << 52, 1L << 53) * 2 + 1);
+            cases.Add((odd / (1 << random.Next(4))).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        for (var i = 0; i < 100000; i++)
+        {
+            var digits = random.NextInt64(1, long.MaxValue).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var dot = random.Next(digits.Length + 1);
+            cases.Add(digits[..dot] + "." + digits[dot..]);
+        }
+
+        foreach (var text in cases)
+        {
+            var utf8 = System.Text.Encoding.UTF8.GetBytes(text);
+            if (YamlScalar.TryParseDoubleDigits(utf8, out var doubleValue))
+            {
+                Assert.True(double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var expected), text);
+                Assert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(doubleValue));
+            }
+
+            if (YamlScalar.TryParseDecimalDigits(utf8, out var decimalValue))
+            {
+                Assert.True(decimal.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var expected), text);
+                Assert.Equal(decimal.GetBits(expected), decimal.GetBits(decimalValue));
+            }
+        }
+
+        // The numbers that the BCL parsers read with their digits
+        Assert.True(YamlScalar.TryParseDoubleDigits("-12.50"u8, out _));
+        Assert.True(YamlScalar.TryParseDecimalDigits("1234567890.123456789"u8, out _));
+        Assert.False(YamlScalar.TryParseDoubleDigits("1e5"u8, out _));
+        Assert.False(YamlScalar.TryParseDecimalDigits("12345678901234567890"u8, out _));
+    }
+
+    // The 128 most significant bits of 5^q, rounded up for the negative powers, as the fast_float library computes them
+    [Fact]
+    public void PowersOfFive128_AreTheMostSignificantBitsOfThePowers()
+    {
+        var expected = new List<ulong>();
+        for (var q = -19; q <= 0; q++)
+        {
+            System.Numerics.BigInteger value;
+            if (q < 0)
+            {
+                var power = System.Numerics.BigInteger.Pow(5, -q);
+                var bits = (int)power.GetBitLength();
+                if (System.Numerics.BigInteger.One << (bits - 1) == power)
+                {
+                    bits--;
+                }
+
+                value = (System.Numerics.BigInteger.One << (bits + 127)) / power + 1;
+            }
+            else
+            {
+                value = System.Numerics.BigInteger.One << 127;
+            }
+
+            expected.Add((ulong)(value >> 64));
+            expected.Add((ulong)(value & ulong.MaxValue));
+        }
+
+        Assert.Equal(expected, YamlScalar.PowersOfFive128.ToArray());
     }
 
     [Fact]

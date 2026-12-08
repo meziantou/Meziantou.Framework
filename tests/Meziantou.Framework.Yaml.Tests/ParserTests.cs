@@ -36,6 +36,30 @@ public class ParserTests : ParserTestHelper
         AssertConformance(Parser.CreateParser(reader), expectedEvents, invalid);
     }
 
+    // The default directives are added to the declared ones of each document, and the declared ones do not carry over
+    [Fact]
+    public void DocumentStart_Tags_HaveTheDeclaredAndTheDefaultDirectivesOfTheirDocument()
+    {
+        const string Yaml = "%TAG !e! tag:example.com,2000:\n%TAG !! tag:example.com,2001:\n--- !e!a 1\n---\n2\n...\n%YAML 1.2\n--- 3\n";
+        var parser = Parser.CreateParser(new StringReader(Yaml));
+        var documents = new List<DocumentStart>();
+        while (parser.MoveNext())
+        {
+            if (parser.Current is DocumentStart documentStart)
+            {
+                documents.Add(documentStart);
+            }
+        }
+
+        Assert.HasCount(3, documents);
+        Assert.Equal(["!e! => tag:example.com,2000:", "!! => tag:example.com,2001:", "! => !"], documents[0].Tags!.Select(tag => tag.Handle + " => " + tag.Prefix));
+        Assert.Equal(["! => !", "!! => tag:yaml.org,2002:"], documents[1].Tags!.Select(tag => tag.Handle + " => " + tag.Prefix));
+        Assert.Equal(["! => !", "!! => tag:yaml.org,2002:"], documents[2].Tags!.Select(tag => tag.Handle + " => " + tag.Prefix));
+        Assert.NotSame(documents[1].Tags, documents[2].Tags);
+        Assert.Null(documents[1].Version);
+        Assert.NotNull(documents[2].Version);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

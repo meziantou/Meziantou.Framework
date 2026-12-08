@@ -1,7 +1,9 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.Language.Ini.Internals;
 using Meziantou.Framework.Language.InternalSyntax;
 using GreenToken = Meziantou.Framework.Language.InternalSyntax.SyntaxToken;
+using GreenTrivia = Meziantou.Framework.Language.InternalSyntax.SyntaxTrivia;
 
 namespace Meziantou.Framework.Language.Ini.Syntax.InternalSyntax;
 
@@ -26,6 +28,7 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
 {
     private readonly string _text = source.Text;
     private readonly List<LexerDiagnostic> _diagnostics = [];
+    private readonly List<GreenNode?> _trivia = [];
 
     /// <summary>Gets or sets where the next token will be read from.</summary>
     public int Position { get; set; }
@@ -543,20 +546,20 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
     /// <summary>Reads the whitespace, line breaks, and whole-line comments in front of a token.</summary>
     private GreenNode? LexLeadingTrivia()
     {
-        List<GreenNode?>? trivia = null;
+        var trivia = GetTriviaBuffer();
         while (!IsAtEnd)
         {
             var start = Position;
             if (TryLexWhitespace() || TryLexEndOfLine())
             {
-                Add(ref trivia, start);
+                Add(trivia, start);
                 continue;
             }
 
             if (Current is ';' or '#' && (IsAtLineStart(Position) || IsInlineCommentStart(Position)))
             {
                 LexComment();
-                Add(ref trivia, start);
+                Add(trivia, start);
                 continue;
             }
 
@@ -570,38 +573,36 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
     /// <param name="alwaysAllowComment">Whether <c>;</c> or <c>#</c> starts a comment even where the mode says it does not.</param>
     private GreenNode? LexTrailingTrivia(bool alwaysAllowComment)
     {
-        List<GreenNode?>? trivia = null;
+        var trivia = GetTriviaBuffer();
         var start = Position;
         if (TryLexWhitespace())
         {
-            Add(ref trivia, start);
+            Add(trivia, start);
         }
 
         start = Position;
         if (Current is ';' or '#' && (alwaysAllowComment || IsInlineCommentStart(Position)))
         {
             LexComment();
-            Add(ref trivia, start);
+            Add(trivia, start);
         }
 
         start = Position;
         if (TryLexEndOfLine())
         {
-            Add(ref trivia, start);
+            Add(trivia, start);
         }
 
         return ToList(trivia);
     }
 
-    private GreenNode? LexWhitespace()
+    private GreenTrivia? LexWhitespace()
     {
         var start = Position;
         if (!TryLexWhitespace())
             return null;
 
-        List<GreenNode?>? trivia = null;
-        Add(ref trivia, start);
-        return ToList(trivia);
+        return CreateTrivia(start);
     }
 
     private bool TryLexWhitespace()
@@ -639,9 +640,11 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
         SkipToEndOfLine();
     }
 
-    private void Add(ref List<GreenNode?>? trivia, int start)
+    private void Add(List<GreenNode?> trivia, int start) => trivia.Add(CreateTrivia(start));
+
+    private GreenTrivia CreateTrivia(int start)
     {
-        var text = _text[start..Position];
+        var text = _text.AsSpan(start, Position - start);
         var kind = text[0] switch
         {
             ';' or '#' => SyntaxKind.CommentTrivia,
@@ -649,7 +652,14 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
             _ => SyntaxKind.WhitespaceTrivia,
         };
 
-        (trivia ??= []).Add(SyntaxFactory.Trivia(kind, text));
+        return SyntaxFactory.Trivia(kind, text);
+    }
+
+    /// <summary>Gets the list that collects a run of trivia. A single list serves every run: each is copied into a node before the next is read.</summary>
+    private List<GreenNode?> GetTriviaBuffer()
+    {
+        _trivia.Clear();
+        return _trivia;
     }
 
     /// <summary>Gets where the text from <paramref name="start"/> to <paramref name="end"/> ends once the whitespace after it is left out.</summary>
@@ -663,7 +673,7 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
         return end;
     }
 
-    private static GreenNode? ToList(List<GreenNode?>? trivia) => trivia is null ? null : SyntaxFactory.List(trivia.ToArray());
+    private static GreenNode? ToList(List<GreenNode?> trivia) => SyntaxFactory.List(CollectionsMarshal.AsSpan(trivia));
 
     /// <summary>Determines whether the <c>;</c> or <c>#</c> at <paramref name="position"/> starts a comment in the middle of a line.</summary>
     private bool IsInlineCommentStart(int position)

@@ -21,6 +21,9 @@ namespace Meziantou.Framework.Language.Css.Syntax.InternalSyntax;
 internal sealed class Lexer(SourceText source)
 {
     private readonly string _text = source.Text;
+
+    // Reused by every token: the trivia is copied into a node before the next run is read.
+    private readonly List<GreenNode?> _trivia = [];
     private List<SyntaxDiagnosticInfo>? _tokenDiagnostics;
     private int _tokenBodyStart;
     private int _position;
@@ -180,11 +183,12 @@ internal sealed class Lexer(SourceText source)
 
     private GreenToken Value(SyntaxKind kind, int start, string value)
     {
-        var text = _text[start.._position];
+        // Most names are spelled as their value, which is already a string of its own.
+        var text = _text.AsSpan(start, _position - start);
+        if (text.SequenceEqual(value))
+            return SyntaxFactory.Token(leading: null, kind, value, trailing: null);
 
-        return string.Equals(text, value, StringComparison.Ordinal)
-            ? SyntaxFactory.Token(leading: null, kind, text, trailing: null)
-            : SyntaxFactory.TokenWithValue(leading: null, kind, text, value, value, trailing: null);
+        return SyntaxFactory.TokenWithValue(leading: null, kind, text.ToString(), value, value, trailing: null);
     }
 
     private GreenToken ScanIdentLike()
@@ -473,7 +477,8 @@ internal sealed class Lexer(SourceText source)
 
     private GreenNode? LexTrivia(bool isTrailing)
     {
-        List<GreenNode?>? trivia = null;
+        var trivia = _trivia;
+        trivia.Clear();
         while (_position < _text.Length)
         {
             var start = _position;
@@ -485,14 +490,14 @@ internal sealed class Lexer(SourceText source)
                     _position++;
                 }
 
-                Add(ref trivia, SyntaxKind.WhitespaceTrivia, start);
+                Add(trivia, SyntaxKind.WhitespaceTrivia, start);
                 continue;
             }
 
             if (CssIdentifier.IsNewline(c))
             {
                 _position += c == '\r' && Peek(1) == '\n' ? 2 : 1;
-                Add(ref trivia, SyntaxKind.EndOfLineTrivia, start);
+                Add(trivia, SyntaxKind.EndOfLineTrivia, start);
 
                 // The line is over, so whatever comes next belongs to the next token.
                 if (isTrailing)
@@ -507,12 +512,12 @@ internal sealed class Lexer(SourceText source)
                 if (end < 0)
                 {
                     _position = _text.Length;
-                    Add(ref trivia, SyntaxKind.MultiLineCommentTrivia, start, new SyntaxDiagnosticInfo(0, _position - start, CssDiagnosticDescriptors.UnterminatedComment, []));
+                    Add(trivia, SyntaxKind.MultiLineCommentTrivia, start, new SyntaxDiagnosticInfo(0, _position - start, CssDiagnosticDescriptors.UnterminatedComment, []));
                 }
                 else
                 {
                     _position = end + 2;
-                    Add(ref trivia, SyntaxKind.MultiLineCommentTrivia, start);
+                    Add(trivia, SyntaxKind.MultiLineCommentTrivia, start);
                 }
 
                 continue;
@@ -521,18 +526,19 @@ internal sealed class Lexer(SourceText source)
             break;
         }
 
-        return trivia is null ? null : SyntaxFactory.List(trivia);
+        // The list copies the items, so the buffer can be reused for the next run of trivia.
+        return SyntaxFactory.List(trivia);
     }
 
-    private void Add(ref List<GreenNode?>? trivia, SyntaxKind kind, int start, params SyntaxDiagnosticInfo[] diagnostics)
+    private void Add(List<GreenNode?> trivia, SyntaxKind kind, int start, params SyntaxDiagnosticInfo[] diagnostics)
     {
-        GreenNode item = SyntaxFactory.Trivia(kind, _text[start.._position]);
+        GreenNode item = SyntaxFactory.Trivia(kind, _text.AsSpan(start, _position - start));
         if (diagnostics.Length > 0)
         {
             item = item.WithAdditionalDiagnostics(diagnostics);
         }
 
-        (trivia ??= []).Add(item);
+        trivia.Add(item);
     }
 
     private void AddDiagnostic(int start, int width, DiagnosticDescriptor descriptor, params object?[]? arguments)

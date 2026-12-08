@@ -1,4 +1,5 @@
 #pragma warning disable MA0101 // String contains an implicit end of line character
+using System.Collections;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
@@ -716,6 +717,47 @@ public sealed class FastEnumSourceGeneratorTests
         Assert.DoesNotContain(runResult.GeneratedTrees, static tree => tree.FilePath.Contains("FastEnumInterceptors", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task DoesNotQueryTheSemanticModelForCallSitesWhenInterceptorsAreDisabled()
+    {
+        // Only the interceptors, which are opt-in, need the semantic work on the call sites.
+        var (runResult, _) = await GenerateFiles(InterceptorSource);
+        Assert.Empty(GetTrackedItems(runResult, "InterceptionCandidates"));
+
+        (runResult, _) = await GenerateFiles(InterceptorSource, interceptorsEnabled: true);
+        Assert.HasCount(14, GetTrackedItems(runResult, "InterceptionCandidates"));
+    }
+
+    [Fact]
+    public async Task UpdatesInterceptorsWhenAnotherFileChangesTheTypeOfACallSite()
+    {
+        // The file of the call site does not change, but the other file turns it into an enum call.
+        var parseOptions = CreateParseOptions(LanguageVersion.Preview, interceptorsEnabled: true);
+        var callSiteTree = CSharpSyntaxTree.ParseText("""
+            [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Sample.Color))]
+            namespace Sample
+            {
+                public enum Color { Blue, Red }
+
+                public static class TestClass
+                {
+                    public static string M() => Holder.Value.ToString();
+                }
+            }
+            """, parseOptions, path: "CallSite.cs");
+        var holderTree = CSharpSyntaxTree.ParseText("namespace Sample { public static class Holder { public static int Value; } }", parseOptions, path: "Holder.cs");
+        Compilation compilation = await CreateCompilation([callSiteTree, holderTree]);
+        GeneratorDriver driver = CreateDriver(parseOptions, interceptorsEnabled: true);
+
+        var (runResult, _) = RunGenerator(ref driver, compilation);
+        Assert.DoesNotContain(runResult.GeneratedTrees, static tree => tree.FilePath.Contains("FastEnumInterceptors", StringComparison.Ordinal));
+
+        compilation = compilation.ReplaceSyntaxTree(holderTree, CSharpSyntaxTree.ParseText("namespace Sample { public static class Holder { public static Color Value; } }", parseOptions, path: "Holder.cs"));
+        (runResult, _) = RunGenerator(ref driver, compilation);
+        var tree = Assert.Single(runResult.GeneratedTrees, static tree => tree.FilePath.Contains("FastEnumInterceptors", StringComparison.Ordinal));
+        Assert.Contains("ToStringFast(", (await tree.GetRootAsync()).ToFullString());
+    }
+
     private sealed class TestAnalyzerConfigOptionsProvider(Dictionary<string, string> globalOptions) : AnalyzerConfigOptionsProvider
     {
         public override AnalyzerConfigOptions GlobalOptions { get; } = new TestAnalyzerConfigOptions(globalOptions);
@@ -754,26 +796,47 @@ public sealed class FastEnumSourceGeneratorTests
 
     private static async Task<(GeneratorDriverRunResult RunResult, Compilation Compilation)> GenerateFiles(string sourceCode, LanguageVersion languageVersion = LanguageVersion.Preview, bool interceptorsEnabled = false, bool netFramework = false)
     {
-        var references = netFramework
-            ? await NuGetHelpers.GetNuGetMetadataReferences("Microsoft.NETFramework.ReferenceAssemblies.net472", "1.0.3", "")
-            : await NuGetHelpers.GetNuGetMetadataReferences("Microsoft.NETCore.App.Ref", "10.0.0", "ref/net10.0/");
+        var parseOptions = CreateParseOptions(languageVersion, interceptorsEnabled);
+        var compilation = await CreateCompilation([CSharpSyntaxTree.ParseText(sourceCode, parseOptions)], netFramework);
+        GeneratorDriver driver = CreateDriver(parseOptions, interceptorsEnabled);
+        return RunGenerator(ref driver, compilation);
+    }
+
+    private static CSharpParseOptions CreateParseOptions(LanguageVersion languageVersion, bool interceptorsEnabled)
+    {
         var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(languageVersion);
         if (interceptorsEnabled)
         {
             // Mirrors what the package's .targets sets through InterceptorsNamespaces.
             parseOptions = parseOptions.WithFeatures([new KeyValuePair<string, string>("InterceptorsNamespaces", InterceptorsNamespace)]);
         }
-        var compilation = CSharpCompilation.Create(
+
+        return parseOptions;
+    }
+
+    private static async Task<CSharpCompilation> CreateCompilation(SyntaxTree[] syntaxTrees, bool netFramework = false)
+    {
+        var references = netFramework
+            ? await NuGetHelpers.GetNuGetMetadataReferences("Microsoft.NETFramework.ReferenceAssemblies.net472", "1.0.3", "")
+            : await NuGetHelpers.GetNuGetMetadataReferences("Microsoft.NETCore.App.Ref", "10.0.0", "ref/net10.0/");
+        return CSharpCompilation.Create(
             "compilation",
-            [CSharpSyntaxTree.ParseText(sourceCode, parseOptions)],
+            syntaxTrees,
             references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+    }
 
+    private static CSharpGeneratorDriver CreateDriver(CSharpParseOptions parseOptions, bool interceptorsEnabled)
+    {
         var generator = new FastEnumSourceGenerator().AsSourceGenerator();
         var optionsProvider = new TestAnalyzerConfigOptionsProvider(interceptorsEnabled
             ? new Dictionary<string, string>(StringComparer.Ordinal) { ["build_property.MeziantouFastEnumInterceptors"] = "true" }
             : new Dictionary<string, string>(StringComparer.Ordinal));
-        GeneratorDriver driver = CSharpGeneratorDriver.Create([generator], parseOptions: parseOptions, optionsProvider: optionsProvider);
+        return CSharpGeneratorDriver.Create([generator], parseOptions: parseOptions, optionsProvider: optionsProvider, driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
+    }
+
+    private static (GeneratorDriverRunResult RunResult, Compilation Compilation) RunGenerator(ref GeneratorDriver driver, Compilation compilation)
+    {
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var diagnostics);
 
         Assert.Empty(diagnostics);
@@ -781,6 +844,12 @@ public sealed class FastEnumSourceGeneratorTests
         var emitResult = outputCompilation.Emit(stream);
         Assert.True(emitResult.Success, string.Join('\n', emitResult.Diagnostics));
         return (driver.GetRunResult(), outputCompilation);
+    }
+
+    private static object?[] GetTrackedItems(GeneratorDriverRunResult runResult, string stepName)
+    {
+        var steps = Assert.Single(runResult.Results).TrackedSteps[stepName];
+        return [.. steps.SelectMany(static step => step.Outputs).SelectMany(static output => ((IEnumerable)output.Value).Cast<object?>())];
     }
 
     private static string CreateAnalyzerSource(string invocation, bool useFastEnumAttribute)

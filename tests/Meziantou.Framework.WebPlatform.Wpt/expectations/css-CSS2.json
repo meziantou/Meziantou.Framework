@@ -3342,19 +3342,19 @@
     "reftest": "PASS"
   },
   "css/CSS2/box/negative-margin-inline-002.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/CSS2/box/negative-margin-inline-003.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/CSS2/box/negative-margin-inline-004.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/CSS2/box/negative-margin-inline-005.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/CSS2/box/negative-margin-inline-006.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/CSS2/box/negative-margin-inline-007.html": {
     "reftest": "PASS"

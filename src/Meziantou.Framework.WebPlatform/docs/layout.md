@@ -1636,11 +1636,12 @@ an atomic inline laid out while its parent collects its items rents another inst
   the inline boxes (also after a forced break) stay on the line, as in the browsers; an empty inline box (its content collapsed
   away, no inline margin, border nor padding) after collapsible spaces stays on the line with them. At the boundary of two
   inline boxes, the `overflow-wrap` of either character allows an emergency opportunity (which properties control the
-  opportunities at such a boundary "is undefined"; as in Safari, WPT `overflow-wrap-anywhere-inline-*.tentative`). The content of an inline box must fit
-  on the line before the negative inline-end margin (border, padding) of the box is applied: as in the browsers, the margin
-  does not bring back the content that overflows the line. The same holds for the content before an atomic inline with a
-  negative margin when the line can be broken at an earlier opportunity; content that overflows without such an opportunity
-  stays on the line when the negative margin of the atomic inline that follows it makes the line fit.
+  opportunities at such a boundary "is undefined"; as in Safari, WPT `overflow-wrap-anywhere-inline-*.tentative`). The negative inline-end margin of an inline
+  box is part of the available space of the line on which the box ends: it brings back on the line the content that
+  overflows it, which then projects past the end of the line (as in Gecko and WebKit, WPT
+  `css/CSS2/box/negative-margin-inline-*`). The content before an atomic inline with a negative margin must fit when the
+  line can be broken at an earlier opportunity; content that overflows without such an opportunity stays on the line when
+  the negative margin of the atomic inline that follows it makes the line fit.
   The collapsible spaces (U+0020) at the start of a line are skipped (phase II); a soft wrap opportunity after preserved spaces
   at the start of a line can be taken. The spacing at the edges of the line is measured with the content
   (`GetLineStartSpacing`/`GetLineEndSpacing`): the `letter-spacing` of the last character is not applied at the end of a line

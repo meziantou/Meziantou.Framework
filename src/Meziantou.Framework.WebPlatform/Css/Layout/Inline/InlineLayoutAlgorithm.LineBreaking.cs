@@ -280,16 +280,9 @@ internal sealed partial class InlineLayoutAlgorithm
                     continue;
 
                 case InlineItemKind.CloseTag:
-                    // The content of an inline box must fit before its negative inline-end margin is applied: as in the browsers,
-                    // the margin does not bring back on the line the content that overflows it (WPT css/css-grid/firefox-bug-1881495.html)
-                    if (GetLineInlineSize(index, isFirstLine) < 0 && hasContent)
-                    {
-                        var closeEdge = GetLineEndSpacing(lastContent, lastContentItem, item.Start, isHyphenated: false, isLastLine: false);
-                        var closeWidth = width - trailing + closeEdge.Unconditional + closeEdge.Conditional;
-                        if (closeWidth > availableSize && (best.Exists || HasAvoided() || phrase.Exists || emergency.Exists || DisplacesAll(closeWidth)))
-                            return ToFallbackEnd();
-                    }
-
+                    // A negative inline-end margin is part of the available space of the line on which the box ends: it brings
+                    // back on the line the content that overflows it, which projects past the end of the line (as in Gecko and
+                    // WebKit, WPT css/CSS2/box/negative-margin-inline-002.html, css/css-grid/firefox-bug-1881495.html)
                     width += GetLineInlineSize(index, isFirstLine);
                     if (item.HasFlag(InlineItemFlags.ClonesEdges))
                     {
@@ -370,8 +363,7 @@ internal sealed partial class InlineLayoutAlgorithm
                 case InlineItemKind.Atomic:
                     // The content that overflows the line and cannot be broken at an earlier opportunity is not broken before
                     // an atomic inline whose negative margin brings it back in the available space (as in Blink and WebKit, WPT
-                    // css/CSS2/linebox/inline-negative-margin-001.html); when it can be broken earlier, it is, as before the end of
-                    // an inline box with a negative margin
+                    // css/CSS2/linebox/inline-negative-margin-001.html); when it can be broken earlier, it is
                     var fitsWithNegativeMargin = item.InlineSize < 0 && !best.Exists && !HasAvoided() && !phrase.Exists && !emergency.Exists && mode == IntrinsicSizeMode.None
                         && width - trailing > availableSize && width - trailing + item.InlineSize <= availableSize;
                     if (!fitsWithNegativeMargin && CheckOpportunity(index, item.Start, out var atomicEnd))
@@ -700,10 +692,7 @@ internal sealed partial class InlineLayoutAlgorithm
                     continue;
 
                 case InlineItemKind.OpenTag or InlineItemKind.CloseTag:
-                    // (the content of an inline box must fit before its negative inline-end margin is applied: see BreakLine)
-                    if (GetLineInlineSize(index, isFirstLine) < 0 && item.Kind == InlineItemKind.CloseTag && width - trailing > availableSize)
-                        return false;
-
+                    // (a negative inline-end margin brings back on the line the content that overflows it: see BreakLine)
                     width += GetLineInlineSize(index, isFirstLine);
                     if (item.HasFlag(InlineItemFlags.ClonesEdges))
                     {

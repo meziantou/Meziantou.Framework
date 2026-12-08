@@ -7,17 +7,18 @@ internal sealed class DataMatrixPlacement
     private readonly int[] _codewords;
     private readonly int _rows;
     private readonly int _columns;
-    private readonly bool[,] _bits;
-    private readonly bool[,] _placed;
+    // The modules and the placed flags, row by row
+    private readonly bool[] _bits;
+    private readonly bool[] _placed;
     private readonly bool _isReading;
 
-    private DataMatrixPlacement(int[] codewords, int rows, int columns, bool[,]? source)
+    private DataMatrixPlacement(int[] codewords, int rows, int columns, bool[]? source)
     {
         _codewords = codewords;
         _rows = rows;
         _columns = columns;
-        _bits = source ?? new bool[rows, columns];
-        _placed = new bool[rows, columns];
+        _bits = source ?? new bool[rows * columns];
+        _placed = new bool[rows * columns];
         _isReading = source is not null;
     }
 
@@ -25,13 +26,22 @@ internal sealed class DataMatrixPlacement
     {
         var placement = new DataMatrixPlacement(codewords, rows, columns, source: null);
         placement.Place();
-        return placement._bits;
+        var mapping = new bool[rows, columns];
+        for (var row = 0; row < rows; row++)
+        {
+            for (var column = 0; column < columns; column++)
+            {
+                mapping[row, column] = placement._bits[(row * columns) + column];
+            }
+        }
+
+        return mapping;
     }
 
-    /// <summary>Reads the codewords from the mapping matrix, in the placement order.</summary>
-    public static int[] Read(bool[,] mapping, int codewordCount)
+    /// <summary>Reads the codewords from the mapping matrix, given row by row, in the placement order.</summary>
+    public static int[] Read(bool[] mapping, int rows, int columns, int codewordCount)
     {
-        var placement = new DataMatrixPlacement(new int[codewordCount], mapping.GetLength(0), mapping.GetLength(1), mapping);
+        var placement = new DataMatrixPlacement(new int[codewordCount], rows, columns, mapping);
         placement.Place();
         return placement._codewords;
     }
@@ -66,7 +76,7 @@ internal sealed class DataMatrixPlacement
             // Sweep upward diagonally
             do
             {
-                if (row < _rows && column >= 0 && !_placed[row, column])
+                if (row < _rows && column >= 0 && !_placed[(row * _columns) + column])
                 {
                     Utah(row, column, position++);
                 }
@@ -82,7 +92,7 @@ internal sealed class DataMatrixPlacement
             // Sweep downward diagonally
             do
             {
-                if (row >= 0 && column < _columns && !_placed[row, column])
+                if (row >= 0 && column < _columns && !_placed[(row * _columns) + column])
                 {
                     Utah(row, column, position++);
                 }
@@ -98,10 +108,10 @@ internal sealed class DataMatrixPlacement
         while (row < _rows || column < _columns);
 
         // The bottom-right corner is not covered by any codeword in some sizes: it is a fixed pattern
-        if (!_isReading && !_placed[_rows - 1, _columns - 1])
+        if (!_isReading && !_placed[(_rows * _columns) - 1])
         {
-            _bits[_rows - 1, _columns - 1] = true;
-            _bits[_rows - 2, _columns - 2] = true;
+            _bits[(_rows * _columns) - 1] = true;
+            _bits[((_rows - 1) * _columns) - 2] = true;
         }
     }
 
@@ -120,10 +130,11 @@ internal sealed class DataMatrixPlacement
         }
 
         // Bit 1 is the most significant bit of the codeword
-        _placed[row, column] = true;
+        var index = (row * _columns) + column;
+        _placed[index] = true;
         if (_isReading)
         {
-            if (position < _codewords.Length && _bits[row, column])
+            if (position < _codewords.Length && _bits[index])
             {
                 _codewords[position] |= 1 << (8 - bit);
             }
@@ -131,7 +142,7 @@ internal sealed class DataMatrixPlacement
             return;
         }
 
-        _bits[row, column] = position < _codewords.Length && (_codewords[position] & (1 << (8 - bit))) != 0;
+        _bits[index] = position < _codewords.Length && (_codewords[position] & (1 << (8 - bit))) != 0;
     }
 
     private void Utah(int row, int column, int position)

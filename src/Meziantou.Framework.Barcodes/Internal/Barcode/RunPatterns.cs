@@ -16,14 +16,22 @@ internal static class RunPatterns
             return -1;
 
         // The patterns whose widths are each close enough to their run, with the test of TryGetError: the others fail it.
-        // A run is close enough to two widths at most.
+        // A run is close enough to two widths at most: the whole widths from value - MaxDeviation to value + MaxDeviation.
+        // The bounds are exact for the values of runs (a few modules), and the subtractions of the test are exact then too.
         var candidates = patterns.All;
         var runs = line.Runs.Slice(start, patterns.Elements);
         for (var i = 0; i < runs.Length; i++)
         {
             var value = runs[i] * scale;
+            var (first, last) = (patterns.Minimums[i], patterns.Maximums[i]);
+            if (double.IsFinite(value) && Math.Abs(value) < 1 << 20)
+            {
+                first = Math.Max(first, (int)Math.Ceiling(value - MaxDeviation));
+                last = Math.Min(last, (int)Math.Floor(value + MaxDeviation));
+            }
+
             var accepted = UInt128.Zero;
-            for (var width = patterns.Minimums[i]; width <= patterns.Maximums[i]; width++)
+            for (var width = first; width <= last; width++)
             {
                 if (!(Math.Abs(value - width) > MaxDeviation))
                 {

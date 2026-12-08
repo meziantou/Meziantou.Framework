@@ -5,6 +5,7 @@
     <Project Path="benchmarks/Meziantou.Framework.AnsiFormatting.Benchmarks/Meziantou.Framework.AnsiFormatting.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Assertions.Benchmarks/Meziantou.Framework.Assertions.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Barcodes.Benchmarks/Meziantou.Framework.Barcodes.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.Benchmarks/Meziantou.Framework.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Bencode.Benchmarks/Meziantou.Framework.Bencode.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.BloomFilters.Benchmarks/Meziantou.Framework.BloomFilters.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.CodeOwners.Benchmarks/Meziantou.Framework.CodeOwners.Benchmarks.csproj" />
@@ -825,6 +826,7 @@
     <Project Path="fuzz/Meziantou.Framework.FastEnumGenerator.FuzzEnums/Meziantou.Framework.FastEnumGenerator.FuzzEnums.csproj" />
     <Project Path="fuzz/Meziantou.Framework.FileConversion.Tool.Fuzz/Meziantou.Framework.FileConversion.Tool.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Fonts.Fuzz/Meziantou.Framework.Fonts.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.Fuzz/Meziantou.Framework.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Fuzzing.Tests/Meziantou.Framework.Fuzzing.Tests.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Fuzzing/Meziantou.Framework.Fuzzing.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Geo.Fuzz/Meziantou.Framework.Geo.Fuzz.csproj" />

@@ -376,7 +376,15 @@ public static partial class WebPlatformFuzzTargets
             var rounds = new List<string> { markup };
             while (true)
             {
-                var serialized = HtmlDocumentParser.ParseDocument(rounds[^1]).ToHtml();
+                // A round trip can enable a selectedcontent element: e.g. the parser nests a select in another select (the start
+                // tag of a select in a table is foster parented), which disables the selectedcontent elements of the inner select,
+                // but the start tag of the inner select closes the outer select when the serialization is parsed. The enabled
+                // selectedcontent element then grows on each round trip, as above (fuzz regression).
+                var parsed = HtmlDocumentParser.ParseDocument(rounds[^1]);
+                if (ContainsSelectedContentGrowingOnRoundTrips(parsed))
+                    break;
+
+                var serialized = parsed.ToHtml();
                 if (string.Equals(serialized, rounds[^1], StringComparison.Ordinal))
                     break;
 
@@ -494,17 +502,8 @@ public static partial class WebPlatformFuzzTargets
 
                             break;
 
-                        case "selectedcontent" when element is HtmlSelectedContentElement { Disabled: false } && element.Closest("select") is not null && ContainsTagClosingSelectedContent(element):
+                        case "selectedcontent" when element is HtmlSelectedContentElement selectedContent && GrowsOnRoundTrips(selectedContent):
                             return false;
-
-                        case "selectedcontent" when element is HtmlSelectedContentElement { Disabled: false, IsConnected: true } && element.Closest("select") is HtmlSelectElement { IsMultiple: false } select:
-                            foreach (var option in select.GetListOfOptions())
-                            {
-                                if ((option.CompareDocumentPosition(element) & Node.DocumentPositionFollowing) is not 0)
-                                    return false;
-                            }
-
-                            break;
                     }
 
                     if (element is HtmlTemplateElement template)
@@ -520,6 +519,60 @@ public static partial class WebPlatformFuzzTargets
             }
 
             return true;
+        }
+
+        // Returns true when the tree (or the contents of a template) contains an enabled selectedcontent element that grows on
+        // each round trip. The tree is walked without recursion: it can be deep.
+        static bool ContainsSelectedContentGrowingOnRoundTrips(Document document)
+        {
+            var nodes = new Stack<Node>();
+            nodes.Push(document);
+            while (nodes.TryPop(out var node))
+            {
+                if (node is HtmlSelectedContentElement selectedContent && GrowsOnRoundTrips(selectedContent))
+                    return true;
+
+                if (node is HtmlTemplateElement template)
+                {
+                    nodes.Push(template.Content);
+                }
+
+                for (var child = node.FirstChild; child is not null; child = child.NextSibling)
+                {
+                    nodes.Push(child);
+                }
+            }
+
+            return false;
+        }
+
+        // An enabled selectedcontent element of a select without the multiple attribute that follows an option of the select,
+        // or an enabled selectedcontent element whose clones contain an element whose start tag closes it
+        static bool GrowsOnRoundTrips(HtmlSelectedContentElement selectedContent)
+        {
+            if (selectedContent.Disabled)
+                return false;
+
+            switch (selectedContent.Closest("select"))
+            {
+                case null:
+                    return false;
+
+                case not null when ContainsTagClosingSelectedContent(selectedContent):
+                    return true;
+
+                case HtmlSelectElement { IsMultiple: false } select when selectedContent.IsConnected:
+                    foreach (var option in select.GetListOfOptions())
+                    {
+                        if ((option.CompareDocumentPosition(selectedContent) & Node.DocumentPositionFollowing) is not 0)
+                            return true;
+                    }
+
+                    return false;
+
+                default:
+                    return false;
+            }
         }
 
         // The start tag of a button closes the button that contains the selectedcontent element, and the start tags of a select

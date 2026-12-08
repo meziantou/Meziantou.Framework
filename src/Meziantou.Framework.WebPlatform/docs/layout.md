@@ -2882,7 +2882,8 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     or when the break before it is forced. An item that overflows its track ends in the fragmentainer where the breaker
     placed its block-end edge (`FragmentSlicer`), not where its position in the strip is, in the content after the track.
   - The possible breaks of the flow of the container are the breaks between the tracks (class A; the `break-before` and
-    `break-after` values of the items of a track are propagated to it, and from the first and last tracks to the container)
+    `break-after` values of the items of a track are propagated to it, also the ones of all the items of a lane of a grid
+    lanes container whose lanes are rows, and from the first and last tracks to the container)
     and a break inside a track at the end of the fragmentainer, whose appeal is the worst one of the breaks of its items (an
     item with `break-inside: avoid` that is broken, monolithic content that overflows; not the `orphans`/`widows` of an item,
     as in Blink): a line or a row is pushed to the next fragmentainer when that violates fewer rules. An item that is offset
@@ -3573,7 +3574,8 @@ the properties: the decorations take no space.
   `inset`/`outset` as `ridge`/`groove`), the column decorations first unless `rule-overlap: column-over-row`; in a scroll container
   they are clipped and scrolled with its contents.
 - **Fragmentation** ([§](https://drafts.csswg.org/css-gaps-1/#fragmentation)): "the gap disappears when it coincides with a
-  fragmentation break". The row gaps of a grid that no item spans across, the gaps between the lines of a row flex container
+  fragmentation break". The row gaps of a grid that no item spans across (also the gaps between the lanes of a grid lanes
+  container whose lanes are rows), the gaps between the lines of a row flex container
   and the gaps between the items of a column flex container (`GridContainerState.GetRowGaps`, `FlexContainerState`) are known
   to the fragmentation (`FragmentationFlow.SkipGap`): a fragmentainer that ends in such a gap, or right before it, is followed
   by the content after the gap (`ColumnBreaker`), and the gap is not content of the fragmentainer (the rows after it are

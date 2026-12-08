@@ -89,8 +89,10 @@ internal sealed class ScanLine
     {
         if (_runs.Length < count)
         {
-            _runs = new double[count];
-            _positions = new double[count + 1];
+            // The lines of an image have different numbers of runs: doubling the buffers reallocates them a few times only
+            var length = Math.Max(count, _runs.Length * 2);
+            _runs = new double[length];
+            _positions = new double[length + 1];
         }
 
         _count = count;

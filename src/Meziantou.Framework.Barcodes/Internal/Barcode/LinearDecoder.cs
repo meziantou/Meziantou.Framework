@@ -212,8 +212,9 @@ internal static class LinearDecoder
                 _count = Math.Max(0, (runs.Length - first + 1) / 2);
                 if (_fromBlockStart.Length < _count)
                 {
-                    _fromBlockStart = new double[_count];
-                    _toBlockEnd = new double[_count];
+                    var length = Math.Max(_count, _fromBlockStart.Length * 2);
+                    _fromBlockStart = new double[length];
+                    _toBlockEnd = new double[length];
                 }
 
                 for (var i = 0; i < _count; i++)
@@ -402,15 +403,22 @@ internal static class LinearDecoder
         var budget = DataBarExpandedDecoder.MaximumAssemblySteps;
         var groupRows = groups.Select(group => group[0].Row with { FirstLine = group.Min(item => item.Line), LastLine = group.Max(item => item.Line), Left = group.Min(item => item.Start), Right = group.Max(item => item.End) }).ToList();
         var used = new bool[groups.Count];
+        var candidates = new List<int>();
         for (var i = 0; i < groups.Count; i++)
         {
             if (used[i])
                 continue;
 
-            // The rows of a symbol overlap horizontally
-            var candidates = Enumerable.Range(0, groups.Count)
-                .Where(other => !used[other] && groups[other].Any(item => groups[i].Any(first => item.Start < first.End && first.Start < item.End)))
-                .ToList();
+            // The rows of a symbol overlap horizontally. Two groups whose ranges do not overlap have no rows that overlap.
+            candidates.Clear();
+            for (var other = 0; other < groups.Count; other++)
+            {
+                if (!used[other] && groupRows[other].Left < groupRows[i].Right && groupRows[i].Left < groupRows[other].Right && HasOverlappingRows(groups[other], groups[i]))
+                {
+                    candidates.Add(other);
+                }
+            }
+
             var assembled = DataBarExpandedDecoder.TryAssemble([.. candidates.Select(index => groupRows[index])], ref budget);
             if (assembled is null)
                 continue;
@@ -426,5 +434,19 @@ internal static class LinearDecoder
             var type = orderedRows.Count > 1 ? BarcodeType.Gs1DataBarExpandedStacked : BarcodeType.Gs1DataBarExpanded;
             AddResult(results, type, text, members.Min(item => item.Line), members.Max(item => item.Line), members.Min(item => item.Start), members.Max(item => item.End));
         }
+    }
+
+    private static bool HasOverlappingRows(List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)> rows, List<(DataBarExpandedDecoder.Row Row, int Line, long Start, long End)> others)
+    {
+        foreach (var item in rows)
+        {
+            foreach (var other in others)
+            {
+                if (item.Start < other.End && other.Start < item.End)
+                    return true;
+            }
+        }
+
+        return false;
     }
 }

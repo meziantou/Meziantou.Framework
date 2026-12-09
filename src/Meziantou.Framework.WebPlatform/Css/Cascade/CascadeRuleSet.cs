@@ -230,6 +230,10 @@ internal sealed class CascadeRuleSet
     /// case-insensitively, as on the HTML elements, so the candidates of the other elements include the rules they may match.
     /// </summary>
     private readonly Dictionary<string, List<CascadeRule>> _byAttribute = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The names of the attributes whose rules (see <see cref="_byAttribute"/>) include a rule of a pseudo-element (see <see cref="HasPseudoElementRulesByAttribute"/>).</summary>
+    private readonly HashSet<string> _pseudoElementAttributes = new(StringComparer.OrdinalIgnoreCase);
+
     private readonly List<CascadeRule> _universal = [];
 
     /// <summary>The rules added to the lists of several tags (e.g. <c>:is(h1, h2)</c>), enumerated once by <see cref="EnumerateRules"/>.</summary>
@@ -423,6 +427,10 @@ internal sealed class CascadeRuleSet
         else if (attribute is not null)
         {
             AddTo(_byAttribute, attribute, rule);
+            if (rule.PseudoElement is not null)
+            {
+                _pseudoElementAttributes.Add(attribute);
+            }
         }
         else
         {
@@ -589,6 +597,13 @@ internal sealed class CascadeRuleSet
 
     /// <summary>Returns whether a property is an animation or a transition longhand.</summary>
     internal static bool IsAnimationProperty(string name) => name.StartsWith("animation-", StringComparison.Ordinal) || name.StartsWith("transition-", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Returns whether a rule of a pseudo-element is a candidate of the elements that have an attribute, and only of them (see
+    /// <see cref="GetCandidates"/>): the pseudo-elements whose existence is decided from the candidate rules, without matching their
+    /// selectors (see <see cref="MayHaveRulesFor(Element, string)"/>), may change when the attribute is added or removed.
+    /// </summary>
+    public bool HasPseudoElementRulesByAttribute(string name) => _pseudoElementAttributes.Contains(name);
 
     /// <summary>Returns whether a rule of the set may apply to a pseudo-element (see <see cref="CascadeRule.PseudoElement"/>), or to an element when the name is null.</summary>
     public bool MayHaveRulesFor(string? pseudoElement) => pseudoElement is null || _pseudoElements.Contains(pseudoElement);

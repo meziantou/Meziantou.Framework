@@ -79,6 +79,15 @@ internal static class Workloads
         ["MapSet"] = """
             function run() { const m = new Map(); const s = new Set(); for (let i = 0; i < 5000; i++) { m.set('k' + i, i); s.add(i % 100); } let t = 0; for (const [k, v] of m) t += v; return t + s.size; }
             """,
+        // Map.set, Map.get and Set.has with small-integer keys (the hash of a double is the same in its low bits), and
+        // with large-integer and string keys for comparison. The keys are used in insertion order, or shuffled (then the
+        // order of the buckets does not follow the order of the entries)
+        ["MapIntKeys300"] = KeyedCollectionScript("i", 300, 80, shuffle: false),
+        ["MapIntKeys1000"] = KeyedCollectionScript("i", 1000, 24, shuffle: false),
+        ["MapIntKeys8000"] = KeyedCollectionScript("i", 8000, 3, shuffle: false),
+        ["MapIntKeys8000Shuffled"] = KeyedCollectionScript("i", 8000, 3, shuffle: true),
+        ["MapIntKeysLarge"] = KeyedCollectionScript("1e12 + i * 7919", 1000, 24, shuffle: false),
+        ["MapIntKeysString"] = KeyedCollectionScript("'k' + i", 1000, 24, shuffle: false),
         ["Polymorphic"] = """
             class Shape { area() { return this.w * this.h; } }
             class Rect extends Shape { constructor(i) { super(); this.w = i; this.h = 2; } }
@@ -240,6 +249,21 @@ internal static class Workloads
               return a.reduce((s, v) => s + v, 0) + a.indexOf(2) + a.lastIndexOf(1) + huge.join('').length;
             }
             """,
+        ["ArrayIndexOf"] = """
+            const numbers = Array.from({ length: 10000 }, (_, i) => i * 1.5);
+            const strings = Array.from({ length: 10000 }, (_, i) => 'k' + i);
+            const objects = Array.from({ length: 10000 }, (_, i) => ({ i }));
+            const mixed = Array.from({ length: 10000 }, (_, i) => i % 2 ? i : 'k' + i);
+            function run() {
+              let n = 0;
+              for (let i = 0; i < 10; i++) {
+                n += numbers.indexOf(14998.5) + numbers.lastIndexOf(0) + numbers.indexOf(-1) + (numbers.includes(NaN) ? 1 : 0);
+                n += strings.indexOf('k9999') + (strings.includes(undefined) ? 1 : 0);
+                n += objects.lastIndexOf(objects[0]) + mixed.indexOf(9999);
+              }
+              return n;
+            }
+            """,
         ["ArrayQueue"] = """
             function run() {
               const queue = []; for (let i = 0; i < 20000; i++) queue.push(i);
@@ -333,4 +357,21 @@ internal static class Workloads
         }
 
         """));
+
+    /// <summary>
+    /// A script that fills a Map (runSet), reads it (runGet) and looks up a Set (runHas, half of the keys are missing), with
+    /// <paramref name="count"/> keys computed by <paramref name="keyExpression"/> from <c>i</c>, in this order or shuffled;
+    /// run() calls the three.
+    /// </summary>
+    private static string KeyedCollectionScript(string keyExpression, int count, int rounds, bool shuffle) => $$"""
+        const order = (a) => { if ({{(shuffle ? "true" : "false")}}) { let x = 12345; for (let i = a.length - 1; i > 0; i--) { x = (x * 1103515245 + 12345) % 2147483648; const j = x % (i + 1); const t = a[i]; a[i] = a[j]; a[j] = t; } } return a; };
+        const keys = order(Array.from({ length: {{count}} }, (_, i) => {{keyExpression}}));
+        const lookups = order(Array.from({ length: {{count * 2}} }, (_, i) => {{keyExpression}}));
+        const map = new Map(keys.map(k => [k, 1]));
+        const set = new Set(keys);
+        function runSet() { let s = 0; for (let r = 0; r < {{rounds}}; r++) { const m = new Map(); for (let i = 0; i < keys.length; i++) { m.set(keys[i], i); } s += m.size; } return s; }
+        function runGet() { let s = 0; for (let r = 0; r < {{rounds}}; r++) { for (let i = 0; i < keys.length; i++) { s += map.get(keys[i]); } } return s; }
+        function runHas() { let s = 0; for (let r = 0; r < {{rounds}}; r++) { for (let i = 0; i < lookups.length; i++) { if (set.has(lookups[i])) s++; } } return s; }
+        function run() { return runSet() + runGet() + runHas(); }
+        """;
 }

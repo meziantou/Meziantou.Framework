@@ -20,16 +20,16 @@ description: "The results of the web-platform-tests of service-workers, and why 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 2 (0 passed by two browsers or more)
-- **TEST BUG**: 17 (4 passed by two browsers or more)
+- **TEST BUG**: 16 (3 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 7 (0 passed by two browsers or more)
-- **TEST RUNNER**: 5 (2 passed by two browsers or more)
+- **TEST RUNNER**: 6 (3 passed by two browsers or more)
 
 ## Stable tests
 
 | Test | Result | Subtests | Browsers | Kind | Description |
 |---|---|--:|---|---|---|
 | [`cache-storage/cache-abort.https.any.js`](https://wpt.fyi/results/service-workers/cache-storage/cache-abort.https.any.js) | Pass | 36 / 36 |  |  |  |
-| [`cache-storage/cache-add.https.any.js`](https://wpt.fyi/results/service-workers/cache-storage/cache-add.https.any.js) | Fail | 92 / 96 | C F | TEST BUG | "Cache.addAll should succeed when an entry matches an earlier entry only under its own vary header": `vary.py` sets the `Vary` header from the cookie with `str()` of bytes (Python 3), i.e. `Vary: b'x-shape'`, a header that neither request has: the two requests match under the `Vary` of the first response, so `addAll()` rejects with an `InvalidStateError` (https://w3c.github.io/ServiceWorker/#batch-cache-operations) |
+| [`cache-storage/cache-add.https.any.js`](https://wpt.fyi/results/service-workers/cache-storage/cache-add.https.any.js) | Fail | 92 / 96 | C F | TEST RUNNER | "Cache.addAll should succeed when an entry matches an earlier entry only under its own vary header": the runner's emulation of `vary.py` sends `Vary: b'x-shape'`, but wptserve parses the cookie values as bytes (`BinaryCookieParser`) and `ResponseHeaders.set()` keeps bytes unchanged, so the real server sends `Vary: x-shape`: the second request (`x-shape: square`) does not match the first entry under its `Vary`, and `addAll()` must succeed (https://w3c.github.io/ServiceWorker/#batch-cache-operations), as in Chrome and Firefox |
 | [`cache-storage/cache-api-nested-worker.https.html`](https://wpt.fyi/results/service-workers/cache-storage/cache-api-nested-worker.https.html) | Pass | 1 / 1 |  |  |  |
 | [`cache-storage/cache-delete.https.any.js`](https://wpt.fyi/results/service-workers/cache-storage/cache-delete.https.any.js) | Pass | 36 / 36 |  |  |  |
 | [`cache-storage/cache-keys-attributes-for-service-worker.https.html`](https://wpt.fyi/results/service-workers/cache-storage/cache-keys-attributes-for-service-worker.https.html) | Pass | 2 / 2 |  |  |  |
@@ -185,7 +185,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`service-worker/navigation-preload/chunked-encoding.https.html`](https://wpt.fyi/results/service-workers/service-worker/navigation-preload/chunked-encoding.https.html) | Pass | 1 / 1 |  |  |  |
 | [`service-worker/navigation-preload/content-encoding.https.html`](https://wpt.fyi/results/service-workers/service-worker/navigation-preload/content-encoding.https.html) | Pass | 1 / 1 |  |  |  |
 | [`service-worker/navigation-preload/empty-preload-response-body.https.html`](https://wpt.fyi/results/service-workers/service-worker/navigation-preload/empty-preload-response-body.https.html) | Pass | 1 / 1 |  |  |  |
-| [`service-worker/navigation-preload/get-state.https.html`](https://wpt.fyi/results/service-workers/service-worker/navigation-preload/get-state.https.html) | Fail | 2 / 3 | C F S | TEST BUG | `setHeaderValue()` normalizes the value before checking it (https://w3c.github.io/ServiceWorker/#dom-navigationpreloadmanager-setheadervalue): a leading carriage return is removed, the test expects a TypeError as in the browsers |
+| [`service-worker/navigation-preload/get-state.https.html`](https://wpt.fyi/results/service-workers/service-worker/navigation-preload/get-state.https.html) | Fail | 2 / 3 | C F S | TEST BUG | `setHeaderValue()` normalizes the value before checking it (https://w3c.github.io/ServiceWorker/#dom-navigationpreloadmanager-setheadervalue): a leading carriage return (and a trailing newline) is removed, the test expects a TypeError as in the browsers. The normalization and the check were added in June 2026 (https://github.com/w3c/ServiceWorker/pull/1827); the browsers validate the value without normalizing it, as the test (written in 2017) expects |
 | [`service-worker/navigation-preload/navigationPreload.https.html`](https://wpt.fyi/results/service-workers/service-worker/navigation-preload/navigationPreload.https.html) | Pass | 1 / 1 |  |  |  |
 | [`service-worker/navigation-preload/redirect.https.html`](https://wpt.fyi/results/service-workers/service-worker/navigation-preload/redirect.https.html) | Pass | 4 / 4 |  |  |  |
 | [`service-worker/navigation-preload/request-headers.https.html`](https://wpt.fyi/results/service-workers/service-worker/navigation-preload/request-headers.https.html) | Pass | 1 / 1 |  |  |  |

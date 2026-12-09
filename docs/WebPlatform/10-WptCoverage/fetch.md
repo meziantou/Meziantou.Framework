@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of fetch, and why the tests 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 380 | 410 | 1 | 93% |
+| [Stable](#stable-tests) | 382 | 410 | 1 | 93% |
 | [Tentative](#tentative-tests) | 48 | 79 | 0 | 61% |
 | [Reftests](#reftests) | 10 | 11 | 0 | 91% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **442** | **504** | **1** | **88%** |
+| **All** | **444** | **504** | **1** | **88%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 34 (4 passed by two browsers or more)
+- **TEST BUG**: 32 (2 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 25 (11 passed by two browsers or more)
 - **TEST RUNNER**: 3 (1 passed by two browsers or more)
 
@@ -247,11 +247,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`corb/style-css-with-json-parser-breaker.sub.html`](https://wpt.fyi/results/fetch/corb/style-css-with-json-parser-breaker.sub.html) | Pass | 1 / 1 |  |  |  |
 | [`corb/style-html-correctly-labeled.sub.html`](https://wpt.fyi/results/fetch/corb/style-html-correctly-labeled.sub.html) | Pass | 1 / 1 |  |  |  |
 | [`cross-origin-resource-policy/fetch-in-iframe.html`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/fetch-in-iframe.html) | Pass | 5 / 5 |  |  |  |
-| [`cross-origin-resource-policy/fetch.any.js`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/fetch.any.js) | Fail | 33 / 36 | C F S | TEST BUG | the test expects `Cross-Origin-Resource-Policy: same-site` to block a no-cors request from an `http:` page to a same-site `https:` URL, but the cross-origin resource policy internal check of the Fetch Standard allows it: the origins are schemelessly same site, and only an `https:` request origin requires an `https:` response |
+| [`cross-origin-resource-policy/fetch.any.js`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/fetch.any.js) | Pass | 36 / 36 |  |  |  |
 | [`cross-origin-resource-policy/fetch.https.any.js`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/fetch.https.any.js) | Pass | 27 / 27 |  |  |  |
 | [`cross-origin-resource-policy/iframe-loads.html`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/iframe-loads.html) | Pass | 1 / 1 |  |  |  |
 | [`cross-origin-resource-policy/image-loads.html`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/image-loads.html) | Pass | 6 / 6 |  |  |  |
-| [`cross-origin-resource-policy/scheme-restriction.any.js`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/scheme-restriction.any.js) | Fail | 0 / 2 | C F S | TEST BUG | the test expects `Cross-Origin-Resource-Policy: same-site` to block a no-cors request from an `http:` page to a same-site `https:` URL, but the cross-origin resource policy internal check of the Fetch Standard allows it: the origins are schemelessly same site, and only an `https:` request origin requires an `https:` response |
+| [`cross-origin-resource-policy/scheme-restriction.any.js`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/scheme-restriction.any.js) | Pass | 2 / 2 |  |  |  |
 | [`cross-origin-resource-policy/scheme-restriction.https.window.js`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/scheme-restriction.https.window.js) | Fail | 0 / 1 | none | TEST BUG | the mixed-content `<img>` of `HTTP_REMOTE_ORIGIN` is upgraded to `https:` on the same port (the port of the HTTP server, https://w3c.github.io/webappsec-mixed-content/#upgrade-algorithm only changes port 80), where no HTTPS server listens: the image fires `error` (it fails in the browsers on wpt.fyi too) |
 | [`cross-origin-resource-policy/script-loads.html`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/script-loads.html) | Pass | 6 / 6 |  |  |  |
 | [`cross-origin-resource-policy/syntax.any.js`](https://wpt.fyi/results/fetch/cross-origin-resource-policy/syntax.any.js) | Pass | 14 / 14 |  |  |  |

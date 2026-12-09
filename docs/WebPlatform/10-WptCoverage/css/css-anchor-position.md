@@ -57,7 +57,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`anchor-inline-box-vrl.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-inline-box-vrl.html) | Pass | 5 / 5 |  |  |  |
 | [`anchor-inside-outside.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-inside-outside.html) | Pass | 16 / 16 |  |  |  |
 | [`anchor-invalid-fallback.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-invalid-fallback.html) | Pass | 39 / 39 |  |  |  |
-| [`anchor-name-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-001.html) | Fail | 2 / 3 | C F S | TEST BUG | expects the last anchor element in tree order; https://drafts.csswg.org/css-anchor-position-1/#target now chooses the nearest ancestor of the positioned box that is an acceptable anchor element first (w3c/csswg-drafts#13364) |
+| [`anchor-name-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-001.html) | Fail | 2 / 3 | C F S | TEST BUG | expects the last anchor element in tree order; https://drafts.csswg.org/css-anchor-position-1/#target now chooses the nearest ancestor of the positioned box that is an acceptable anchor element first (w3c/csswg-drafts#13364, resolved in January 2026); the browsers implement the previous rule |
 | [`anchor-name-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-002.html) | Pass | 6 / 6 |  |  |  |
 | [`anchor-name-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-003.html) | Pass | 39 / 39 |  |  |  |
 | [`anchor-name-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-004.html) | Pass | 3 / 3 |  |  |  |
@@ -65,7 +65,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`anchor-name-basics.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-basics.html) | Pass | 54 / 54 |  |  |  |
 | [`anchor-name-cross-shadow.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-cross-shadow.html) | Pass | 2 / 2 |  |  |  |
 | [`anchor-name-in-shadow-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-in-shadow-002.html) | Pass | 1 / 1 |  |  |  |
-| [`anchor-name-in-shadow.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-in-shadow.html) | Fail | 1 / 2 | C F S | TEST BUG | expects an `anchor()` reference of a shadow tree not to match the `anchor-name` of its host declared in the outer tree; the tree-scoped names are loosely matched (https://drafts.csswg.org/css-scoping-1/#css-tree-scoped-name: a reference matches a name declared in a shadow-including ancestor tree) |
+| [`anchor-name-in-shadow.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-in-shadow.html) | Fail | 1 / 2 | C F S | TEST BUG | expects an `anchor()` reference of a shadow tree not to match the `anchor-name` of its host declared in the outer tree; since w3c/csswg-drafts#9408 (resolved in November 2025), anchor names are loosely matched tree-scoped names, which a reference of a descendant tree matches (https://drafts.csswg.org/css-shadow-1/#tree-scoped-name, https://drafts.csswg.org/css-anchor-position-1/#target); the browsers implement the previous strict matching |
 | [`anchor-name-inline-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-inline-001.html) | Pass | 7 / 7 |  |  |  |
 | [`anchor-name-multicol-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-multicol-001.html) | Pass | 1 / 1 |  |  |  |
 | [`anchor-name-multicol-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-multicol-002.html) | Pass | 1 / 1 |  |  |  |
@@ -76,7 +76,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`anchor-parse-valid.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-parse-valid.html) | Pass | 2,359 / 2,359 |  |  |  |
 | [`anchor-position-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-001.html) | Pass | 1 / 1 |  |  |  |
 | [`anchor-position-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-002.html) | Pass | 3 / 3 |  |  |  |
-| [`anchor-position-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-003.html) | Fail | 4 / 5 | C F S | TEST BUG | expects the last anchor element in tree order; https://drafts.csswg.org/css-anchor-position-1/#target now chooses the nearest ancestor of the positioned box that is an acceptable anchor element first (w3c/csswg-drafts#13364) |
+| [`anchor-position-003.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-003.html) | Fail | 4 / 5 | C F S | TEST BUG | expects the last anchor element in tree order; https://drafts.csswg.org/css-anchor-position-1/#target now chooses the nearest ancestor of the positioned box that is an acceptable anchor element first (w3c/csswg-drafts#13364, resolved in January 2026); the browsers implement the previous rule |
 | [`anchor-position-004.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-004.html) | Pass | 32 / 32 |  |  |  |
 | [`anchor-position-borders-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-borders-001.html) | Pass | 12 / 12 |  |  |  |
 | [`anchor-position-borders-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-position-borders-002.html) | Pass | 5 / 5 |  |  |  |

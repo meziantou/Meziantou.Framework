@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of html/webappapis, and why 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 339 | 344 | 1 | 99% |
+| [Stable](#stable-tests) | 340 | 344 | 1 | 99% |
 | [Tentative](#tentative-tests) | 2 | 6 | 0 | 33% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 3 | 3 | 0 | 100% |
-| **All** | **344** | **353** | **1** | **98%** |
+| **All** | **345** | **353** | **1** | **98%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **TEST BUG**: 2 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 5 (1 passed by two browsers or more)
-- **TEST RUNNER**: 2 (2 passed by two browsers or more)
+- **TEST RUNNER**: 1 (1 passed by two browsers or more)
 
 ## Stable tests
 
@@ -157,7 +157,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`dynamic-markup-insertion/opening-the-input-stream/014.html`](https://wpt.fyi/results/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/014.html) | Pass | 1 / 1 |  |  |  |
 | [`dynamic-markup-insertion/opening-the-input-stream/015.html`](https://wpt.fyi/results/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/015.html) | Pass | 3 / 3 |  |  |  |
 | [`dynamic-markup-insertion/opening-the-input-stream/016.html`](https://wpt.fyi/results/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/016.html) | Pass | 4 / 4 |  |  |  |
-| [`dynamic-markup-insertion/opening-the-input-stream/abort-active-parser.window.js`](https://wpt.fyi/results/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-active-parser.window.js) | Timeout | 0 / 3 | C S | TEST RUNNER | the `resources/active-parser-frame.py` handler is not emulated (a document whose parser stays blocked on the script of `slow-js.py`): the frame never calls `onFrameActiveParserReady()`, so the first subtest times out and the others are not run |
+| [`dynamic-markup-insertion/opening-the-input-stream/abort-active-parser.window.js`](https://wpt.fyi/results/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-active-parser.window.js) | Pass | 3 / 3 |  |  |  |
 | [`dynamic-markup-insertion/opening-the-input-stream/abort-refresh-immediate.window.js`](https://wpt.fyi/results/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-immediate.window.js) | Pass | 6 / 6 |  |  |  |
 | [`dynamic-markup-insertion/opening-the-input-stream/abort-refresh-multisecond-header.window.js`](https://wpt.fyi/results/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-multisecond-header.window.js) | Pass | 3 / 3 |  |  |  |
 | [`dynamic-markup-insertion/opening-the-input-stream/abort-refresh-multisecond-meta.window.js`](https://wpt.fyi/results/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-multisecond-meta.window.js) | Pass | 3 / 3 |  |  |  |

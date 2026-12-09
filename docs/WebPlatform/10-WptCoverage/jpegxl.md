@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Browsers | Kind | Description |
 |---|---|--:|---|---|---|
 | [`alpha-vardct.html`](https://wpt.fyi/results/jpegxl/alpha-vardct.html) | Pass | 1 / 1 |  |  |  |
-| [`canvas-decode-paths-webgpu.https.html`](https://wpt.fyi/results/jpegxl/canvas-decode-paths-webgpu.https.html) | Fail | 0 / 1 | C F | TEST BUG | the destination texture of `copyExternalImageToTexture()` is created with the `COPY_DST` and `COPY_SRC` usages: the copy requires `RENDER_ATTACHMENT` too (https://gpuweb.github.io/gpuweb/#abstract-opdef-validating-gpucopyexternalimagedestinfo), so it generates a validation error and the texture stays zero |
+| [`canvas-decode-paths-webgpu.https.html`](https://wpt.fyi/results/jpegxl/canvas-decode-paths-webgpu.https.html) | Fail | 0 / 1 | C F | TEST BUG | the destination texture of `copyExternalImageToTexture()` is created with the `COPY_DST` and `COPY_SRC` usages: the copy requires `RENDER_ATTACHMENT` too (https://gpuweb.github.io/gpuweb/#abstract-opdef-validating-gpucopyexternalimagedestinfo), so it generates a validation error and the texture stays zero; Chrome and Firefox pass because the wpt.fyi runners have no WebGPU adapter, and the test returns without assertion when `requestAdapter()` gives null |
 | [`css-image-usage.html`](https://wpt.fyi/results/jpegxl/css-image-usage.html) | Pass | 1 / 1 |  |  |  |
 | [`hdr-pq-intensity-target.html`](https://wpt.fyi/results/jpegxl/hdr-pq-intensity-target.html) | Pass | 2 / 2 |  |  |  |
 | [`html-img.html`](https://wpt.fyi/results/jpegxl/html-img.html) | Pass | 2 / 2 |  |  |  |

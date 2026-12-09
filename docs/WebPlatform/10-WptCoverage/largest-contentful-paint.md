@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of largest-contentful-paint,
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 62 | 67 | 0 | 93% |
+| [Stable](#stable-tests) | 64 | 67 | 0 | 96% |
 | [Tentative](#tentative-tests) | 4 | 8 | 0 | 50% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **66** | **75** | **0** | **88%** |
+| **All** | **68** | **75** | **0** | **91%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 7 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -46,8 +45,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`image-removed-before-load.html`](https://wpt.fyi/results/largest-contentful-paint/image-removed-before-load.html) | Pass | 1 / 1 |  |  |  |
 | [`image-src-change.html`](https://wpt.fyi/results/largest-contentful-paint/image-src-change.html) | Pass | 1 / 1 |  |  |  |
 | [`image-sw-same-origin.https.html`](https://wpt.fyi/results/largest-contentful-paint/image-sw-same-origin.https.html) | Pass | 1 / 1 |  |  |  |
-| [`image-upscaling-empty-url.html`](https://wpt.fyi/results/largest-contentful-paint/image-upscaling-empty-url.html) | Fail | 9 / 10 | C | BUG | 1 of 10 subtests: the effective visual size of an image is the area of the unrounded intersecting client content rect, floored (66.5 x 53 = 3524), while the specification rounds its width and height up before multiplying them (https://w3c.github.io/largest-contentful-paint/#sec-effective-visual-size, 67 x 53 = 3551); the test now checks this rounding exactly for an image downscaled with `scale(0.5)`. Not changed: the browsers disagree, Chromium rounds up behind its experimental `LcpImageUpscaling` feature, Firefox 164 and Safari Technology Preview 257 floor the area (3524) as this implementation does |
-| [`image-upscaling.html`](https://wpt.fyi/results/largest-contentful-paint/image-upscaling.html) | Fail | 9 / 10 | C | BUG | 1 of 10 subtests: the effective visual size of an image is the area of the unrounded intersecting client content rect, floored (66.5 x 53 = 3524), while the specification rounds its width and height up before multiplying them (https://w3c.github.io/largest-contentful-paint/#sec-effective-visual-size, 67 x 53 = 3551); the test now checks this rounding exactly for an image downscaled with `scale(0.5)`. Not changed: the browsers disagree, Chromium rounds up behind its experimental `LcpImageUpscaling` feature, Firefox 164 and Safari Technology Preview 257 floor the area (3524) as this implementation does |
+| [`image-upscaling-empty-url.html`](https://wpt.fyi/results/largest-contentful-paint/image-upscaling-empty-url.html) | Pass | 10 / 10 |  |  |  |
+| [`image-upscaling.html`](https://wpt.fyi/results/largest-contentful-paint/image-upscaling.html) | Pass | 10 / 10 |  |  |  |
 | [`initially-invisible-images.html`](https://wpt.fyi/results/largest-contentful-paint/initially-invisible-images.html) | Pass | 1 / 1 |  |  |  |
 | [`invisible-images-composited-1.html`](https://wpt.fyi/results/largest-contentful-paint/invisible-images-composited-1.html) | Pass | 1 / 1 |  |  |  |
 | [`invisible-images-composited-2.html`](https://wpt.fyi/results/largest-contentful-paint/invisible-images-composited-2.html) | Pass | 1 / 1 |  |  |  |

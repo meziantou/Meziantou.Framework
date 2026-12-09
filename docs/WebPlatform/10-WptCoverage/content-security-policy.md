@@ -9,21 +9,20 @@ description: "The results of the web-platform-tests of content-security-policy, 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 879 | 904 | 0 | 97% |
+| [Stable](#stable-tests) | 880 | 904 | 0 | 97% |
 | [Tentative](#tentative-tests) | 8 | 26 | 0 | 31% |
 | [Reftests](#reftests) | 8 | 8 | 0 | 100% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **895** | **938** | **0** | **95%** |
+| **All** | **896** | **938** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 1 (0 passed by two browsers or more)
-- **TEST BUG**: 11 (5 passed by two browsers or more)
+- **TEST BUG**: 15 (9 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 23 (2 passed by two browsers or more)
-- **TEST RUNNER**: 1 (1 passed by two browsers or more)
-- **OUT OF SCOPE**: 7 (4 passed by two browsers or more)
+- **OUT OF SCOPE**: 3 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -168,7 +167,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`frame-src/frame-src-blocked.sub.html`](https://wpt.fyi/results/content-security-policy/frame-src/frame-src-blocked.sub.html) | Pass | 1 / 1 |  |  |  |
 | [`frame-src/frame-src-cross-origin-load.sub.html`](https://wpt.fyi/results/content-security-policy/frame-src/frame-src-cross-origin-load.sub.html) | Pass | 3 / 3 |  |  |  |
 | [`frame-src/frame-src-cross-origin-same-document-navigation.window.js`](https://wpt.fyi/results/content-security-policy/frame-src/frame-src-cross-origin-same-document-navigation.window.js) | Pass | 1 / 1 |  |  |  |
-| [`frame-src/frame-src-redirect.html`](https://wpt.fyi/results/content-security-policy/frame-src/frame-src-redirect.html) | Timeout | 0 / 1 | C S | TEST BUG | the test expects the violation of the redirect to have the origin of the redirect target as blocked URI, but the blocked URI of a request is the URL of the request, not its current URL (https://w3c.github.io/webappsec-csp/#create-violation-for-request); fails in Firefox |
+| [`frame-src/frame-src-redirect.html`](https://wpt.fyi/results/content-security-policy/frame-src/frame-src-redirect.html) | Timeout | 0 / 1 | C S | TEST BUG | the test expects the violation of the redirect to have the origin of the redirect target as blocked URI, but the blocked URI of a request is the URL of the request, not its current URL (https://w3c.github.io/webappsec-csp/#create-violation-for-request, whose note says that the page must not be given access to the redirect targets); Chromium and WebKit report the redirect target stripped to its origin (the CSP2 behavior), Firefox fails |
 | [`frame-src/frame-src-same-document-meta.sub.html`](https://wpt.fyi/results/content-security-policy/frame-src/frame-src-same-document-meta.sub.html) | Pass | 1 / 1 |  |  |  |
 | [`frame-src/frame-src-same-document.sub.html`](https://wpt.fyi/results/content-security-policy/frame-src/frame-src-same-document.sub.html) | Pass | 1 / 1 |  |  |  |
 | [`frame-src/frame-src-sandboxed-allowed.html`](https://wpt.fyi/results/content-security-policy/frame-src/frame-src-sandboxed-allowed.html) | Pass | 1 / 1 |  |  |  |
@@ -475,7 +474,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`img-src/img-src-targeting.html`](https://wpt.fyi/results/content-security-policy/img-src/img-src-targeting.html) | Pass | 2 / 2 |  |  |  |
 | [`img-src/img-src-wildcard-allowed.html`](https://wpt.fyi/results/content-security-policy/img-src/img-src-wildcard-allowed.html) | Pass | 2 / 2 |  |  |  |
 | [`img-src/report-blocked-data-uri.sub.html`](https://wpt.fyi/results/content-security-policy/img-src/report-blocked-data-uri.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`img-src/revalidated_image_reports_once.html`](https://wpt.fyi/results/content-security-policy/img-src/revalidated_image_reports_once.html) | Fail | 0 / 1 | C F S | TEST RUNNER | the `content-security-policy/support/img_no_cache.py` handler (a `no-cache` image that counts its fetches in the stash) is not emulated: the priming load of the image fails |
+| [`img-src/revalidated_image_reports_once.html`](https://wpt.fyi/results/content-security-policy/img-src/revalidated_image_reports_once.html) | Pass | 1 / 1 |  |  |  |
 | [`inheritance/about-blank-from-javascript-url-inherits-csp-from-initiator.sub.html`](https://wpt.fyi/results/content-security-policy/inheritance/about-blank-from-javascript-url-inherits-csp-from-initiator.sub.html) | Pass | 1 / 1 |  |  |  |
 | [`inheritance/auxiliary-blank-document.html`](https://wpt.fyi/results/content-security-policy/inheritance/auxiliary-blank-document.html) | Pass | 3 / 3 |  |  |  |
 | [`inheritance/blob-inherits-from-meta-http-equiv-with-invalid-characters.html`](https://wpt.fyi/results/content-security-policy/inheritance/blob-inherits-from-meta-http-equiv-with-invalid-characters.html) | Pass | 1 / 1 |  |  |  |
@@ -545,10 +544,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`nonce-hiding/svgscript-nonces-hidden-meta.sub.html`](https://wpt.fyi/results/content-security-policy/nonce-hiding/svgscript-nonces-hidden-meta.sub.html) | Pass | 9 / 9 |  |  |  |
 | [`nonce-hiding/svgscript-nonces-hidden.html`](https://wpt.fyi/results/content-security-policy/nonce-hiding/svgscript-nonces-hidden.html) | Pass | 9 / 9 |  |  |  |
 | [`object-src/object-src-no-url-allowed.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-no-url-allowed.html) | Pass | 1 / 1 |  |  |  |
-| [`object-src/object-src-no-url-blocked.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-no-url-blocked.html) | Timeout | 0 / 1 | C S | OUT OF SCOPE | plugins: an `object` or `embed` element without URL whose type is a plugin type falls back without loading anything, so `object-src` reports no violation |
-| [`object-src/object-src-no-url-embed-blocked.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-no-url-embed-blocked.html) | Timeout | 0 / 1 | C S | OUT OF SCOPE | plugins: an `object` or `embed` element without URL whose type is a plugin type falls back without loading anything, so `object-src` reports no violation |
-| [`object-src/object-src-no-url-empty-source-list-blocked.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-no-url-empty-source-list-blocked.html) | Timeout | 0 / 1 | C S | OUT OF SCOPE | plugins: an `object` or `embed` element without URL whose type is a plugin type falls back without loading anything, so `object-src` reports no violation |
-| [`object-src/object-src-no-url-empty-source-list-embed-blocked.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-no-url-empty-source-list-embed-blocked.html) | Timeout | 0 / 1 | C S | OUT OF SCOPE | plugins: an `object` or `embed` element without URL whose type is a plugin type falls back without loading anything, so `object-src` reports no violation |
+| [`object-src/object-src-no-url-blocked.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-no-url-blocked.html) | Timeout | 0 / 1 | C S | TEST BUG | the test expects an `object-src` violation for an `object` or `embed` element without URL, but such an element fetches nothing (the `object` element represents its fallback content and the `embed` element displays no plugin, https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-object-element) and `object-src` only blocks the plugin content loaded without URL (https://w3c.github.io/webappsec-csp/#directive-object-src), which none of these elements loads (`text/html` is not a plugin type, and no plugin is supported); Chromium and WebKit check `object-src` for every `object` or `embed` element without URL, Firefox fails |
+| [`object-src/object-src-no-url-embed-blocked.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-no-url-embed-blocked.html) | Timeout | 0 / 1 | C S | TEST BUG | the test expects an `object-src` violation for an `object` or `embed` element without URL, but such an element fetches nothing (the `object` element represents its fallback content and the `embed` element displays no plugin, https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-object-element) and `object-src` only blocks the plugin content loaded without URL (https://w3c.github.io/webappsec-csp/#directive-object-src), which none of these elements loads (`text/html` is not a plugin type, and no plugin is supported); Chromium and WebKit check `object-src` for every `object` or `embed` element without URL, Firefox fails |
+| [`object-src/object-src-no-url-empty-source-list-blocked.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-no-url-empty-source-list-blocked.html) | Timeout | 0 / 1 | C S | TEST BUG | the test expects an `object-src` violation for an `object` or `embed` element without URL, but such an element fetches nothing (the `object` element represents its fallback content and the `embed` element displays no plugin, https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-object-element) and `object-src` only blocks the plugin content loaded without URL (https://w3c.github.io/webappsec-csp/#directive-object-src), which none of these elements loads (`text/html` is not a plugin type, and no plugin is supported); Chromium and WebKit check `object-src` for every `object` or `embed` element without URL, Firefox fails |
+| [`object-src/object-src-no-url-empty-source-list-embed-blocked.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-no-url-empty-source-list-embed-blocked.html) | Timeout | 0 / 1 | C S | TEST BUG | the test expects an `object-src` violation for an `object` or `embed` element without URL, but such an element fetches nothing (the `object` element represents its fallback content and the `embed` element displays no plugin, https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-object-element) and `object-src` only blocks the plugin content loaded without URL (https://w3c.github.io/webappsec-csp/#directive-object-src), which none of these elements loads (`text/html` is not a plugin type, and no plugin is supported); Chromium and WebKit check `object-src` for every `object` or `embed` element without URL, Firefox fails |
 | [`object-src/object-src-pdf-byte-range-allowed.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-pdf-byte-range-allowed.html) | Pass | 1 / 1 |  |  |  |
 | [`object-src/object-src-url-allowed-img-src-none.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-url-allowed-img-src-none.html) | Pass | 1 / 1 |  |  |  |
 | [`object-src/object-src-url-allowed.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-url-allowed.html) | Pass | 1 / 1 |  |  |  |
@@ -639,7 +638,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`sandbox/sandbox-allow-scripts-subframe.sub.html`](https://wpt.fyi/results/content-security-policy/sandbox/sandbox-allow-scripts-subframe.sub.html) | Pass | 1 / 1 |  |  |  |
 | [`sandbox/sandbox-allow-scripts.sub.html`](https://wpt.fyi/results/content-security-policy/sandbox/sandbox-allow-scripts.sub.html) | Pass | 1 / 1 |  |  |  |
 | [`sandbox/sandbox-empty-subframe.sub.html`](https://wpt.fyi/results/content-security-policy/sandbox/sandbox-empty-subframe.sub.html) | Pass | 1 / 1 |  |  |  |
-| [`sandbox/sandbox-empty.sub.html`](https://wpt.fyi/results/content-security-policy/sandbox/sandbox-empty.sub.html) | Fail | 0 / 1 | C F S | TEST BUG | the `Content-Security-Policy: sandbox` header of `support/sandboxed-post-message-to-parent.headers` is not applied by wptserve, which only reads `sandboxed-post-message-to-parent.html.headers`: the frame is not sandboxed and its message is logged |
+| [`sandbox/sandbox-empty.sub.html`](https://wpt.fyi/results/content-security-policy/sandbox/sandbox-empty.sub.html) | Fail | 0 / 1 | C F S | TEST BUG | the `Content-Security-Policy: sandbox` header of `support/sandboxed-post-message-to-parent.headers` is not applied by wptserve, which only reads `sandboxed-post-message-to-parent.html.headers`: the frame is not sandboxed and its message is logged as unexpected. The browsers pass only because they fire the load event of the iframe (whose `PASS2` log completes the test) before they dispatch the message; HTML does not order these tasks (posted message and DOM manipulation task sources), and the library dispatches the message first |
 | [`sandbox/sandbox-last-directive-csp.html`](https://wpt.fyi/results/content-security-policy/sandbox/sandbox-last-directive-csp.html) | Pass | 1 / 1 |  |  |  |
 | [`sandbox/service-worker-sandbox.https.html`](https://wpt.fyi/results/content-security-policy/sandbox/service-worker-sandbox.https.html) | Pass | 8 / 8 |  |  |  |
 | [`sandbox/shared-worker-sandbox.html`](https://wpt.fyi/results/content-security-policy/sandbox/shared-worker-sandbox.html) | Pass | 1 / 1 |  |  |  |

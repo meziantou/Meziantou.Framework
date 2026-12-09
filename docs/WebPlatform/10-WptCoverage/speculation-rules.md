@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of speculation-rules, and wh
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 161 | 185 | 1 | 88% |
+| [Stable](#stable-tests) | 162 | 185 | 1 | 88% |
 | [Tentative](#tentative-tests) | 14 | 29 | 0 | 48% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **175** | **214** | **1** | **82%** |
+| **All** | **176** | **214** | **1** | **83%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 3 (0 passed by two browsers or more)
-- **TEST BUG**: 9 (0 passed by two browsers or more)
+- **BUG**: 1 (0 passed by two browsers or more)
+- **TEST BUG**: 10 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 28 (1 passed by two browsers or more)
 - **TEST RUNNER**: 7 (0 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
@@ -79,7 +79,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`prefetch/referrer-policy.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/referrer-policy.https.html) | Pass | 4 / 4 |  |  |  |
 | [`prefetch/same-origin-cookies.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/same-origin-cookies.https.html) | Pass | 2 / 2 |  |  |  |
 | [`prefetch/sec-fetch-headers.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/sec-fetch-headers.https.html) | Pass | 4 / 4 |  |  |  |
-| [`prefetch/user-pass.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/user-pass.https.html) | Timeout | 0 / 2 | C | BUG | the executor window is opened with credentials in its URL (`https://user:pass@…`), which the URL of the document keeps: `fetch()` of the dispatcher URL resolved against it throws a `TypeError` (a URL that includes credentials), so the executor never answers. The browsers do not expose the credentials in the URL of the document |
+| [`prefetch/user-pass.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/user-pass.https.html) | Pass | 2 / 2 |  |  |  |
 | [`prerender-until-script/prerender-until-script.https.html`](https://wpt.fyi/results/speculation-rules/prerender-until-script/prerender-until-script.https.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | the `prerender_until_script` rule type of the tentative test (a Chromium experiment); the test also times out in Chromium |
 | [`prerender-until-script/pus-to-prerender-upgrade.https.html`](https://wpt.fyi/results/speculation-rules/prerender-until-script/pus-to-prerender-upgrade.https.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the `prerender_until_script` rule type of the tentative test (a Chromium experiment); the test also times out in Chromium |
 | [`prerender/about-blank-iframes.https.html`](https://wpt.fyi/results/speculation-rules/prerender/about-blank-iframes.https.html) | Pass | 1 / 1 |  |  |  |
@@ -94,7 +94,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`prerender/cookies.https.html`](https://wpt.fyi/results/speculation-rules/prerender/cookies.https.html) | Pass | 1 / 1 |  |  |  |
 | [`prerender/credentialed-prerender-not-opt-in.https.html`](https://wpt.fyi/results/speculation-rules/prerender/credentialed-prerender-not-opt-in.https.html) | Pass | 1 / 1 |  |  |  |
 | [`prerender/credentialed-prerender-opt-in.https.html`](https://wpt.fyi/results/speculation-rules/prerender/credentialed-prerender-opt-in.https.html) | Pass | 1 / 1 |  |  |  |
-| [`prerender/cross-origin-iframe-prerender-nesting.https.html`](https://wpt.fyi/results/speculation-rules/prerender/cross-origin-iframe-prerender-nesting.https.html) | Timeout | 0 / 2 | none | BUG | the nested cross-origin iframes of a prerendered page whose responses opt in with `Supports-Loading-Mode: prerender-cross-origin-frames`: the test never gets the message of the innermost frame; it also times out in Chromium (`Supports-Loading-Mode: prerender-cross-origin-frames` is not specified) |
+| [`prerender/cross-origin-iframe-prerender-nesting.https.html`](https://wpt.fyi/results/speculation-rules/prerender/cross-origin-iframe-prerender-nesting.https.html) | Timeout | 0 / 2 | none | BUG | the nested cross-origin iframes of a prerendered page whose responses opt in with `Supports-Loading-Mode: prerender-cross-origin-frames`: the test never gets the message of the innermost frame and times out. The library follows Chromium (a frame cross-origin with the prerendered document waits for the activation unless the response of its parent opted in); the specification only delays the navigations that are not same site with their initiator and checks the opt-in of the top-level document (https://wicg.github.io/nav-speculation/prerendering.html#navigation-fetch-changes), under which the `www2` frame of the frame without opt-in is not delayed and the test reports an error; it also fails in Chromium |
 | [`prerender/cross-origin-iframe-prerender.https.html`](https://wpt.fyi/results/speculation-rules/prerender/cross-origin-iframe-prerender.https.html) | Pass | 2 / 2 |  |  |  |
 | [`prerender/cross-origin-iframe.https.html`](https://wpt.fyi/results/speculation-rules/prerender/cross-origin-iframe.https.html) | Pass | 2 / 2 |  |  |  |
 | [`prerender/cross-origin-isolated.https.html`](https://wpt.fyi/results/speculation-rules/prerender/cross-origin-isolated.https.html) | Pass | 2 / 2 |  |  |  |
@@ -187,7 +187,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`prerender/restriction-window-resize.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restriction-window-resize.https.html) | Pass | 2 / 2 |  |  |  |
 | [`prerender/restrictions.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restrictions.https.html) | Fail | 0 / 4 | none | TEST BUG | the test uses `RemoteContext` without including `/common/dispatcher/dispatcher.js` (a `ReferenceError`); it fails in every browser |
 | [`prerender/sandbox-iframe.https.html`](https://wpt.fyi/results/speculation-rules/prerender/sandbox-iframe.https.html) | Pass | 1 / 1 |  |  |  |
-| [`prerender/scroll-into-view-cross-origin-iframe.https.html`](https://wpt.fyi/results/speculation-rules/prerender/scroll-into-view-cross-origin-iframe.https.html) | Fail | 2 / 6 | none | BUG | `focus()` of an element of a cross-origin iframe of a prerendering page does not update `document.activeElement` of the iframe; the test also times out in Chromium |
+| [`prerender/scroll-into-view-cross-origin-iframe.https.html`](https://wpt.fyi/results/speculation-rules/prerender/scroll-into-view-cross-origin-iframe.https.html) | Fail | 2 / 6 | none | TEST BUG | 2 subtests per variant: the cross-origin and cross-site iframes call `focus()` without transient activation, and the allow focus steps return false because the `focus-without-user-activation` feature has a default allowlist of 'self' (https://html.spec.whatwg.org/multipage/interaction.html#allow-focus-steps), so `document.activeElement` of the iframe is not updated; the test expects the focus to move ("Active element has been updated"); no browser passes it |
 | [`prerender/send-beacon.https.html`](https://wpt.fyi/results/speculation-rules/prerender/send-beacon.https.html) | Pass | 2 / 2 |  |  |  |
 | [`prerender/service-workers.https.html`](https://wpt.fyi/results/speculation-rules/prerender/service-workers.https.html) | Disabled | – | C | TEST BUG | the first subtest creates the prerendered page right after `service_worker_unregister_and_register()`, which does not wait for the worker to be activated: a navigation is only controlled by an active worker (https://w3c.github.io/ServiceWorker/#on-fetch-request-algorithm), so nothing makes the prerendered page controlled. It is when the activation ends before the prerendering (it passes locally); on the loaded CI agents the page is not controlled and its fetch of `ping` gets 404 Not Found instead of `pong` |
 | [`prerender/session-history-activation.https.html`](https://wpt.fyi/results/speculation-rules/prerender/session-history-activation.https.html) | Pass | 1 / 1 |  |  |  |

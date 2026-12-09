@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of webaudio, and why the tes
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 291 | 301 | 0 | 97% |
+| [Stable](#stable-tests) | 294 | 301 | 0 | 98% |
 | [Tentative](#tentative-tests) | 2 | 5 | 0 | 40% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 9 | 9 | 0 | 100% |
-| **All** | **302** | **315** | **0** | **96%** |
+| **All** | **305** | **315** | **0** | **97%** |
 
 ## Failure reasons
 
@@ -21,9 +21,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **TEST BUG**: 4 (2 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
-- **REQUIRES**: 3 (2 passed by two browsers or more)
-  - `media`: 3
-- **TEST RUNNER**: 2 (0 passed by two browsers or more)
+- **REQUIRES**: 1 (0 passed by two browsers or more)
+  - `media`: 1
+- **TEST RUNNER**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -90,7 +90,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`the-audio-api/the-audiocontext-interface/audiocontext-rendersizehint.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-rendersizehint.html) | Pass | 19 / 19 |  |  |  |
 | [`the-audio-api/the-audiocontext-interface/audiocontext-sinkid-constructor.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-constructor.https.html) | Pass | 5 / 5 |  |  |  |
 | [`the-audio-api/the-audiocontext-interface/audiocontext-sinkid-setsinkid.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-setsinkid.https.html) | Pass | 8 / 8 |  |  |  |
-| [`the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html) | Timeout | 1 / 3 | C | TEST RUNNER | the capture backend of the runner has no audio output device: the test waits for the change of the output to a device listed by `enumerateDevices()` and times out |
+| [`the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html) | Pass | 3 / 3 |  |  |  |
 | [`the-audio-api/the-audiocontext-interface/audiocontext-state-change-after-close.http.window.js`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-state-change-after-close.http.window.js) | Pass | 3 / 3 |  |  |  |
 | [`the-audio-api/the-audiocontext-interface/audiocontext-suspend-resume-close.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-suspend-resume-close.html) | Fail | 5 / 6 | F | TEST BUG | `testMultiContextInput` expects the buffers of a `ScriptProcessorNode` created without buffer size to have 2048 frames: the size is chosen by the implementation (https://webaudio.github.io/web-audio-api/#dom-baseaudiocontext-createscriptprocessor), and the 3 buffers of the library are shorter. The audio of the stream is not buffered while the context is suspended |
 | [`the-audio-api/the-audiocontext-interface/audiocontext-suspend-resume.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-suspend-resume.html) | Pass | 4 / 4 |  |  |  |
@@ -122,7 +122,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`the-audio-api/the-audioparam-interface/audioparam-large-endtime.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audioparam-interface/audioparam-large-endtime.html) | Pass | 11 / 11 |  |  |  |
 | [`the-audio-api/the-audioparam-interface/audioparam-linearRampToValueAtTime.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audioparam-interface/audioparam-linearRampToValueAtTime.html) | Pass | 6 / 6 |  |  |  |
 | [`the-audio-api/the-audioparam-interface/audioparam-method-chaining.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audioparam-interface/audioparam-method-chaining.html) | Pass | 3 / 3 |  |  |  |
-| [`the-audio-api/the-audioparam-interface/audioparam-nominal-range.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audioparam-interface/audioparam-nominal-range.html) | Fail | 324 / 325 | C S | TEST BUG | the test has no limits for the `makeupGain` parameter of `DynamicsCompressorNode` (https://webaudio.github.io/web-audio-api/#dom-dynamicscompressornode-makeupgain), which it finds by enumerating the `AudioParam` attributes: its branch for a parameter without limits reads `clippingTested`, which is not defined in its scope, so the subtest of `createDynamicsCompressor` fails with a `ReferenceError` |
+| [`the-audio-api/the-audioparam-interface/audioparam-nominal-range.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audioparam-interface/audioparam-nominal-range.html) | Fail | 324 / 325 | C S | TEST BUG | the test has no limits for the `makeupGain` parameter of `DynamicsCompressorNode` (https://webaudio.github.io/web-audio-api/#dom-dynamicscompressornode-makeupgain), which it finds by enumerating the `AudioParam` attributes: its branch for a parameter without limits reads `clippingTested`, which is not defined in its scope, so the subtest of `createDynamicsCompressor` fails with a `ReferenceError`. The browsers pass because they do not implement `makeupGain`, a recent addition of the editor's draft |
 | [`the-audio-api/the-audioparam-interface/audioparam-setTargetAtTime.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audioparam-interface/audioparam-setTargetAtTime.html) | Pass | 6 / 6 |  |  |  |
 | [`the-audio-api/the-audioparam-interface/audioparam-setValueAtTime.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audioparam-interface/audioparam-setValueAtTime.html) | Pass | 6 / 6 |  |  |  |
 | [`the-audio-api/the-audioparam-interface/audioparam-setValueCurve-exceptions.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audioparam-interface/audioparam-setValueCurve-exceptions.html) | Pass | 66 / 66 |  |  |  |
@@ -269,9 +269,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`the-audio-api/the-iirfilternode-interface/iirfilter-normalization-precision.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-iirfilternode-interface/iirfilter-normalization-precision.html) | Pass | 1 / 1 |  |  |  |
 | [`the-audio-api/the-iirfilternode-interface/iirfilter.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-iirfilternode-interface/iirfilter.html) | Pass | 68 / 68 |  |  |  |
 | [`the-audio-api/the-iirfilternode-interface/test-iirfilternode.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-iirfilternode-interface/test-iirfilternode.html) | Pass | 8 / 8 |  |  |  |
-| [`the-audio-api/the-mediaelementaudiosourcenode-interface/cors-check.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/cors-check.https.html) | Fail | 7 / 13 | C F S | REQUIRES(media) | the media backend does not decode the audio of the media resources: a `MediaElementAudioSourceNode` outputs silence, and the test checks the audio of a file |
-| [`the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSourceToScriptProcessorTest.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSourceToScriptProcessorTest.html) | Fail | 1 / 3 | C F | REQUIRES(media) | the media backend does not decode the audio of the media resources: a `MediaElementAudioSourceNode` outputs silence, and the test checks the audio of a file |
-| [`the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSource_volumeChange.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSource_volumeChange.html) | Timeout | 0 / 2 | F | REQUIRES(media) | the media backend does not decode the audio of the media resources: a `MediaElementAudioSourceNode` outputs silence, and the test checks the audio of a file |
+| [`the-audio-api/the-mediaelementaudiosourcenode-interface/cors-check.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/cors-check.https.html) | Pass | 13 / 13 |  |  |  |
+| [`the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSourceToScriptProcessorTest.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSourceToScriptProcessorTest.html) | Pass | 3 / 3 |  |  |  |
+| [`the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSource_volumeChange.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSource_volumeChange.html) | Timeout | 0 / 2 | F | REQUIRES(media) | the media backend does not decode MP3: the audio of the file is silence, and the test waits for sound (the subtest with a media stream does not run) |
 | [`the-audio-api/the-mediaelementaudiosourcenode-interface/no-cors.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/no-cors.https.html) | Pass | 13 / 13 |  |  |  |
 | [`the-audio-api/the-mediaelementaudiosourcenode-interface/setSinkId-with-MediaElementAudioSourceNode.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/setSinkId-with-MediaElementAudioSourceNode.https.html) | Pass | 3 / 3 |  |  |  |
 | [`the-audio-api/the-mediastreamaudiodestinationnode-interface/closed-audiocontext-construction.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-mediastreamaudiodestinationnode-interface/closed-audiocontext-construction.html) | Pass | 1 / 1 |  |  |  |

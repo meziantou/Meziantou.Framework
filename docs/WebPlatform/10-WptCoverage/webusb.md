@@ -42,7 +42,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`usb-supported-by-permissions-policy.html`](https://wpt.fyi/results/webusb/usb-supported-by-permissions-policy.html) | Pass | 1 / 1 |  |  |  |
 | [`usb.https.any.js`](https://wpt.fyi/results/webusb/usb.https.any.js) | Pass | 8 / 8 |  |  |  |
 | [`usb.https.window.js`](https://wpt.fyi/results/webusb/usb.https.window.js) | Pass | 7 / 7 |  |  |  |
-| [`usb.serviceworker.https.html`](https://wpt.fyi/results/webusb/usb.serviceworker.https.html) | Fail | 1 / 2 | C F S | TEST BUG | the test expects no `navigator.usb` in a service worker, as in Chromium: the IDL exposes `USB` and `WorkerNavigator.usb` in every worker (`[Exposed=(Worker,Window)]`), and `getDevices()` uses the permission storage of the service worker client in a `ServiceWorkerGlobalScope` |
+| [`usb.serviceworker.https.html`](https://wpt.fyi/results/webusb/usb.serviceworker.https.html) | Fail | 1 / 2 | C F S | TEST BUG | the test expects no `navigator.usb` in a service worker, as in Chromium: the IDL exposes `USB` and `WorkerNavigator.usb` in every worker (`[Exposed=Worker]`, https://usb.spec.whatwg.org/), and `getDevices()` uses the permission storage of the service worker client in a `ServiceWorkerGlobalScope`. Firefox and Safari pass because they do not implement WebUSB at all |
 | [`usbAlternateInterface.https.any.js`](https://wpt.fyi/results/webusb/usbAlternateInterface.https.any.js) | Pass | 4 / 4 |  |  |  |
 | [`usbConfiguration.https.any.js`](https://wpt.fyi/results/webusb/usbConfiguration.https.any.js) | Pass | 4 / 4 |  |  |  |
 | [`usbConnectionEvent.https.any.js`](https://wpt.fyi/results/webusb/usbConnectionEvent.https.any.js) | Pass | 4 / 4 |  |  |  |

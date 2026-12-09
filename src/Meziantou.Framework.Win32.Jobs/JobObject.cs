@@ -249,6 +249,47 @@ public sealed class JobObject : IDisposable
         }
     }
 
+    /// <summary>Gets the limits of the job.</summary>
+    /// <returns>
+    /// The limits of the job. A limit that is not set is <see langword="null"/>, so passing the result to
+    /// <see cref="SetLimits(JobObjectLimits)"/> sets the same limits.
+    /// </returns>
+    /// <exception cref="Win32Exception">The limits could not be read. This happens when the handle does not have the <see cref="JobObjectAccessRights.Query"/> access right.</exception>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Win32.Jobs.Tests/JobObjectTests.cs" ref:region="JobObject_AddLimit" ref:dedent="true">
+    /// using var job = new JobObject();
+    /// job.SetLimits(new JobObjectLimits
+    /// {
+    ///     Flags = JobObjectLimitFlags.KillOnJobClose,
+    /// });
+    ///
+    /// // SetLimits replaces every limit: read the current limits to add one to them
+    /// var limits = job.GetLimits();
+    /// limits.ActiveProcessLimit = 4;
+    /// job.SetLimits(limits);
+    ///
+    /// limits = job.GetLimits();
+    /// Assert.Equal(JobObjectLimitFlags.KillOnJobClose, limits.Flags);
+    /// Assert.Equal(4u, limits.ActiveProcessLimit);
+    /// </code>
+    /// </example>
+    public JobObjectLimits GetLimits()
+    {
+        unsafe
+        {
+            var info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
+
+            using var handleScope = new SafeHandleValue(_jobHandle);
+            if (!Windows.Win32.PInvoke.QueryInformationJobObject((HANDLE)handleScope.Value, JOBOBJECTINFOCLASS.JobObjectExtendedLimitInformation, &info, (uint)sizeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION), null))
+            {
+                var err = Marshal.GetLastWin32Error();
+                throw new Win32Exception(err);
+            }
+
+            return JobObjectLimits.FromNative(in info);
+        }
+    }
+
     /// <summary>Sets UI restrictions for processes in the job.</summary>
     /// <param name="limits">The UI restrictions to apply to the job.</param>
     /// <exception cref="Win32Exception">The UI restrictions could not be set.</exception>

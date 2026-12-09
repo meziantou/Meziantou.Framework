@@ -166,6 +166,84 @@ public class JobObjectTests
     }
 
     [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void GetLimits_DocumentationExample()
+    {
+        #region JobObject_AddLimit
+        using var job = new JobObject();
+        job.SetLimits(new JobObjectLimits
+        {
+            Flags = JobObjectLimitFlags.KillOnJobClose,
+        });
+
+        // SetLimits replaces every limit: read the current limits to add one to them
+        var limits = job.GetLimits();
+        limits.ActiveProcessLimit = 4;
+        job.SetLimits(limits);
+
+        limits = job.GetLimits();
+        Assert.Equal(JobObjectLimitFlags.KillOnJobClose, limits.Flags);
+        Assert.Equal(4u, limits.ActiveProcessLimit);
+        #endregion
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void GetLimits_NewJob_HasNoLimit()
+    {
+        using var job = new JobObject();
+
+        var limits = job.GetLimits();
+
+        Assert.Equal((JobObjectLimitFlags)0, limits.Flags);
+        Assert.Null(limits.PerProcessUserTimeLimit);
+        Assert.Null(limits.PerJobUserTimeLimit);
+        Assert.Null(limits.MinimumWorkingSetSize);
+        Assert.Null(limits.MaximumWorkingSetSize);
+        Assert.Null(limits.ActiveProcessLimit);
+        Assert.Null(limits.Affinity);
+        Assert.Null(limits.PriorityClass);
+        Assert.Null(limits.SchedulingClass);
+        Assert.Null(limits.ProcessMemoryLimit);
+        Assert.Null(limits.JobMemoryLimit);
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void GetLimits_ReturnsTheLimitsOfSetLimits()
+    {
+        const uint BelowNormalPriorityClass = 0x00004000;
+
+        using var job = new JobObject();
+        var expected = new JobObjectLimits
+        {
+            Flags = JobObjectLimitFlags.KillOnJobClose | JobObjectLimitFlags.DieOnUnhandledException | JobObjectLimitFlags.BreakawayOk,
+            PerProcessUserTimeLimit = TimeSpan.FromMinutes(5).Ticks,
+            PerJobUserTimeLimit = TimeSpan.FromMinutes(10).Ticks,
+            MinimumWorkingSetSize = 4 * 1024 * 1024,
+            MaximumWorkingSetSize = 64 * 1024 * 1024,
+            ActiveProcessLimit = 4,
+            Affinity = 1,
+            PriorityClass = BelowNormalPriorityClass,
+            SchedulingClass = 3,
+            ProcessMemoryLimit = 512 * 1024 * 1024,
+            JobMemoryLimit = 1024 * 1024 * 1024,
+        };
+        job.SetLimits(expected);
+
+        var actual = job.GetLimits();
+
+        Assert.Equal(expected.Flags, actual.Flags);
+        Assert.Equal(expected.PerProcessUserTimeLimit, actual.PerProcessUserTimeLimit);
+        Assert.Equal(expected.PerJobUserTimeLimit, actual.PerJobUserTimeLimit);
+        Assert.Equal(expected.MinimumWorkingSetSize, actual.MinimumWorkingSetSize);
+        Assert.Equal(expected.MaximumWorkingSetSize, actual.MaximumWorkingSetSize);
+        Assert.Equal(expected.ActiveProcessLimit, actual.ActiveProcessLimit);
+        Assert.Equal(expected.Affinity, actual.Affinity);
+        Assert.Equal(expected.PriorityClass, actual.PriorityClass);
+        Assert.Equal(expected.SchedulingClass, actual.SchedulingClass);
+        Assert.Equal(expected.ProcessMemoryLimit, actual.ProcessMemoryLimit);
+        Assert.Equal(expected.JobMemoryLimit, actual.JobMemoryLimit);
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
     public void CpuRate_DocumentationExample()
     {
         #region JobObject_CpuRate

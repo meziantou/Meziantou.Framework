@@ -21,6 +21,18 @@ namespace Meziantou.Framework.Win32;
 /// </example>
 public sealed class JobObjectLimits
 {
+    // The flags that the properties set: Flags holds every other flag
+    private const JOB_OBJECT_LIMIT PropertyLimitFlags =
+        JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_PROCESS_TIME |
+        JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_JOB_TIME |
+        JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_WORKINGSET |
+        JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_ACTIVE_PROCESS |
+        JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_AFFINITY |
+        JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_PRIORITY_CLASS |
+        JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_SCHEDULING_CLASS |
+        JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_PROCESS_MEMORY |
+        JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_JOB_MEMORY;
+
     /// <summary>Defines options for a job object.</summary>
     /// <value>The options for a job object.</value>
     public JobObjectLimitFlags Flags { get; set; }
@@ -99,5 +111,27 @@ public sealed class JobObjectLimits
             flags |= JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_JOB_MEMORY;
 
         return flags;
+    }
+
+    internal static JobObjectLimits FromNative(in JOBOBJECT_EXTENDED_LIMIT_INFORMATION info)
+    {
+        var basicLimits = info.BasicLimitInformation;
+        var flags = basicLimits.LimitFlags;
+        var hasWorkingSetLimit = flags.HasFlag(JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_WORKINGSET);
+
+        return new JobObjectLimits
+        {
+            Flags = (JobObjectLimitFlags)(flags & ~PropertyLimitFlags),
+            PerProcessUserTimeLimit = flags.HasFlag(JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_PROCESS_TIME) ? basicLimits.PerProcessUserTimeLimit : null,
+            PerJobUserTimeLimit = flags.HasFlag(JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_JOB_TIME) ? basicLimits.PerJobUserTimeLimit : null,
+            MinimumWorkingSetSize = hasWorkingSetLimit ? basicLimits.MinimumWorkingSetSize : null,
+            MaximumWorkingSetSize = hasWorkingSetLimit ? basicLimits.MaximumWorkingSetSize : null,
+            ActiveProcessLimit = flags.HasFlag(JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_ACTIVE_PROCESS) ? basicLimits.ActiveProcessLimit : null,
+            Affinity = flags.HasFlag(JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_AFFINITY) ? basicLimits.Affinity : null,
+            PriorityClass = flags.HasFlag(JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_PRIORITY_CLASS) ? basicLimits.PriorityClass : null,
+            SchedulingClass = flags.HasFlag(JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_SCHEDULING_CLASS) ? basicLimits.SchedulingClass : null,
+            ProcessMemoryLimit = flags.HasFlag(JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_PROCESS_MEMORY) ? info.ProcessMemoryLimit : null,
+            JobMemoryLimit = flags.HasFlag(JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_JOB_MEMORY) ? info.JobMemoryLimit : null,
+        };
     }
 }

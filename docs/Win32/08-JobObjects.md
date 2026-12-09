@@ -93,6 +93,30 @@ job.SetLimits(new JobObjectLimits
 | [Affinity](cref:Meziantou.Framework.Win32.JobObjectLimits.Affinity) | The processors the processes can run on |
 | [PriorityClass](cref:Meziantou.Framework.Win32.JobObjectLimits.PriorityClass), [SchedulingClass](cref:Meziantou.Framework.Win32.JobObjectLimits.SchedulingClass) | The priority class and the scheduling class of the processes |
 
+To change one limit and keep the others, such as limits that another component set, read them with
+[GetLimits](cref:Meziantou.Framework.Win32.JobObject.GetLimits), change them, and pass them to [SetLimits](cref:Meziantou.Framework.Win32.JobObject.SetLimits):
+
+<!-- ref:../../tests/Meziantou.Framework.Win32.Jobs.Tests/JobObjectTests.cs;region=JobObject_AddLimit;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var job = new JobObject();
+job.SetLimits(new JobObjectLimits
+{
+    Flags = JobObjectLimitFlags.KillOnJobClose,
+});
+
+// SetLimits replaces every limit: read the current limits to add one to them
+var limits = job.GetLimits();
+limits.ActiveProcessLimit = 4;
+job.SetLimits(limits);
+
+limits = job.GetLimits();
+Assert.Equal(JobObjectLimitFlags.KillOnJobClose, limits.Flags);
+Assert.Equal(4u, limits.ActiveProcessLimit);
+```
+<!-- endref -->
+
+A limit that the job does not have is `null` in the result, so [SetLimits](cref:Meziantou.Framework.Win32.JobObject.SetLimits) sets the same limits again.
+
 ## Limit the CPU
 
 The CPU rate is a number of cycles per 10,000: 2,000 is 20% of the CPU.

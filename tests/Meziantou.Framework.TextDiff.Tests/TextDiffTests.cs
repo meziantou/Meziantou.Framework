@@ -896,6 +896,32 @@ public sealed class TextDiffTests
         Assert.Equal(newText, ReconstructNewText(result));
     }
 
+    [Theory]
+    [InlineData(TextDiffAlgorithm.Patience)]
+    [InlineData(TextDiffAlgorithm.Histogram)]
+    public void ComputeDiff_NestedAnchors_DoesNotOverflowTheStack(TextDiffAlgorithm algorithm)
+    {
+        // Each region holds a single anchor, and the region before it holds the next one, so recursing on the regions
+        // around the anchors went one level deeper every 4 lines.
+        const int Depth = 5_000;
+        var oldText = JoinLines(CreateNestedAnchorLines(Depth, "old"));
+        var newText = JoinLines(CreateNestedAnchorLines(Depth, "new"));
+
+        TextDiffResult? result = null;
+        var thread = new Thread(
+            () => result = Diff.ComputeDiff(oldText, newText, new TextDiffOptions { Algorithm = algorithm }),
+            maxStackSize: 512 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.NotNull(result);
+        Assert.Equal(oldText, ReconstructOldText(result));
+        Assert.Equal(newText, ReconstructNewText(result));
+
+        // Every line the two sides share is matched
+        Assert.Equal((2 * Depth) + 1, result.Entries.Count(entry => entry.Operation is TextDiffOperation.Equal));
+    }
+
     [Fact]
     public void ComputeDiff_Histogram_ManyAnchors_IsNotQuadraticInTheAnchorCount()
     {
@@ -2122,6 +2148,34 @@ public sealed class TextDiffTests
     private static string JoinLines(params string[] lines) => string.Join('\n', lines);
 
     private static int CountEdits(TextDiffResult result) => result.Entries.Count(entry => entry.Operation is not TextDiffOperation.Equal);
+
+    private static string[] CreateNestedAnchorLines(int depth, string side)
+    {
+        // L0...Ln, then for k from n down to 1: xk, x(k+1) (except when k = n), Mk, and last A0, x1, M0. The L and M lines
+        // differ between the sides. A0 is the only line that is unique on both sides, and the region before it leaves
+        // x1 as the only one, then x2, and so on.
+        var lines = new List<string>((4 * depth) + 3);
+        for (var k = 0; k <= depth; k++)
+        {
+            lines.Add(side + "L" + k.ToString(CultureInfo.InvariantCulture));
+        }
+
+        for (var k = depth; k >= 1; k--)
+        {
+            lines.Add("x" + k.ToString(CultureInfo.InvariantCulture));
+            if (k < depth)
+            {
+                lines.Add("x" + (k + 1).ToString(CultureInfo.InvariantCulture));
+            }
+
+            lines.Add(side + "M" + k.ToString(CultureInfo.InvariantCulture));
+        }
+
+        lines.Add("A0");
+        lines.Add("x1");
+        lines.Add(side + "M0");
+        return [.. lines];
+    }
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     private static string CreateLargeUnrelatedText(int seed)

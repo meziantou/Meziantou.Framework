@@ -42,6 +42,7 @@ internal static class BenchmarkInputs
     private static readonly Lazy<byte[]> PngIndexed8Data = new(() => EncodeRgb24(IndexedRgb24Source, LargeWidth, LargeHeight, new PngEncoder { PixelLayout = PngPixelLayout.Indexed }));
     private static readonly Lazy<byte[]> TiffIndexed8Data = new(() => EncodeRgb24(IndexedRgb24Source, LargeWidth, LargeHeight, new TiffEncoder { PixelLayout = TiffPixelLayout.Indexed }));
     private static readonly Lazy<byte[]> TiffLzwData = new(() => EncodeRgb24(LargeRgb24Source, LargeWidth, LargeHeight, new TiffEncoder { Compression = TiffCompression.Lzw }));
+    private static readonly Lazy<byte[]> TiffLzwPredictorData = new(() => EncodeRgb24(LargeRgb24Source, LargeWidth, LargeHeight, new TiffEncoder { Compression = TiffCompression.Lzw, Predictor = TiffPredictor.HorizontalDifferencing }));
     private static readonly Lazy<byte[]> TiffDeflateData = new(() => EncodeRgb24(LargeRgb24Source, LargeWidth, LargeHeight, new TiffEncoder { Compression = TiffCompression.Deflate }));
     private static readonly Lazy<byte[]> TiffDeflateRowStripsData = new(() => EncodeRgb24(LargeRgb24Source, LargeWidth, LargeHeight, new TiffEncoder { Compression = TiffCompression.Deflate, RowsPerStrip = 1 }));
     private static readonly Lazy<byte[]> TiffPredictor8Data = new(() => TiffPredictorInput.Encode(LargeRgb24Bytes.Value, LargeWidth, LargeHeight, samplesPerPixel: 3, bitsPerSample: 8, bigEndian: false));
@@ -216,6 +217,9 @@ internal static class BenchmarkInputs
 
     /// <summary>Gets the 2048x1536 RGB source encoded as an LZW TIFF (<see cref="TiffEncoder"/>, strips of 64 KB, no predictor).</summary>
     public static byte[] TiffLzw => TiffLzwData.Value;
+
+    /// <summary>Gets the 2048x1536 RGB source encoded as an LZW TIFF with the horizontal differencing predictor (<see cref="TiffEncoder"/>, strips of 64 KB).</summary>
+    public static byte[] TiffLzwPredictor => TiffLzwPredictorData.Value;
 
     /// <summary>Gets the 2048x1536 RGB source encoded as a Deflate TIFF (<see cref="TiffEncoder"/>, strips of 64 KB, no predictor).</summary>
     public static byte[] TiffDeflate => TiffDeflateData.Value;

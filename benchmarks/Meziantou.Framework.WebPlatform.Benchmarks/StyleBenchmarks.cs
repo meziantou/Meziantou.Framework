@@ -86,3 +86,79 @@ internal static class StyleProfile
         return 0;
     }
 }
+
+/// <summary>
+/// Parses the style attribute of an element, and sets a property of its declarations
+/// (<see cref="Css.Om.CssStyleDeclaration.SetProperty"/>). The last declaration of a style attribute usually has no trailing
+/// semicolon, so its value ends at the end of the input.
+/// </summary>
+[MemoryDiagnoser]
+public class InlineStyleBenchmarks
+{
+    private HtmlElement _element = null!;
+    private BrowsingContext? _context;
+
+    // Two instances of the same value: the declarations are only parsed again when the attribute is another string
+    private string _styleA = "";
+    private string _styleB = "";
+
+    [Params("display:none", "display:none;", "border:1px solid blue", "border:1px solid blue;", "color:red;margin:0 auto;font-size:12px")]
+    public string Style { get; set; } = "display:none";
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        _context = new BrowsingContext();
+        var document = _context.Navigate("https://example.com/", _ => "<!DOCTYPE html><div></div>");
+        _element = (HtmlElement)document.QuerySelector("div")!;
+        _styleA = new string(Style.AsSpan());
+        _styleB = new string(Style.AsSpan());
+    }
+
+    [GlobalCleanup]
+    public void Cleanup() => _context?.Dispose();
+
+    [Benchmark]
+    public uint ParseStyleAttribute()
+    {
+        _element.SetAttribute("style", _styleA);
+        var length = _element.Style.Length;
+        _element.SetAttribute("style", _styleB);
+        return length + _element.Style.Length;
+    }
+}
+
+/// <summary>Sets a property of the style attribute of an element (<see cref="Css.Om.CssStyleDeclaration.SetProperty"/>): the value is parsed on each call.</summary>
+[MemoryDiagnoser]
+public class InlineStyleSetPropertyBenchmarks
+{
+    private HtmlElement _element = null!;
+    private BrowsingContext? _context;
+    private string _property = "";
+    private string _value = "";
+
+    [Params("display: none", "border: 1px solid blue")]
+    public string Declaration { get; set; } = "display: none";
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        _context = new BrowsingContext();
+        var document = _context.Navigate("https://example.com/", _ => "<!DOCTYPE html><div></div>");
+        _element = (HtmlElement)document.QuerySelector("div")!;
+        var separator = Declaration.IndexOf(':', StringComparison.Ordinal);
+        _property = Declaration[..separator];
+        _value = Declaration[(separator + 2)..];
+    }
+
+    [GlobalCleanup]
+    public void Cleanup() => _context?.Dispose();
+
+    [Benchmark]
+    public uint SetProperty()
+    {
+        var style = _element.Style;
+        style.SetProperty(_property, _value);
+        return style.Length;
+    }
+}

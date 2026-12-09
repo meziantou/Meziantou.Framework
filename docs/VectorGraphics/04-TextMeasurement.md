@@ -18,7 +18,9 @@ A layout measures its texts to place them: the margins of a chart, the size of t
   `Meziantou.Framework.Fonts` (TrueType, OpenType, WOFF or WOFF2): ligatures, kerning and every script are taken into
   account. Use it when the SVG uses another font; the browser must have that font. Created from a
   [SceneFontCollection](cref:Meziantou.Framework.VectorGraphics.SceneFontCollection), it measures each text with the
-  family it names, and the renderers draw the texts with the same fonts. See [fonts of a scene](05-Fonts.md).
+  family it names, and the renderers draw the texts with the same fonts. See [fonts of a scene](05-Fonts.md). The
+  measurer keeps what the shaping computes from each face (the plan of the runs, the lookups of the layout tables) for
+  the next texts, so measure the texts of a chart or a diagram with one measurer rather than with a new one per text.
 - [ImageTextMeasurer](cref:Meziantou.Framework.Imaging.VectorGraphics.ImageTextMeasurer) measures with the fonts that
   draw an image. See [image rendering](03-ImageRendering.md).
 

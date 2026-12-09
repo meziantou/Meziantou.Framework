@@ -79,8 +79,8 @@ this is a date: 2026-01-01
   some text
 - decision 3\
   \
-  1. [https://example.com](https://example.com) \
-  2. <https://example.com> \
+  1\. [https://example.com](https://example.com) \
+  2\. <https://example.com> \
   \
   some text
 

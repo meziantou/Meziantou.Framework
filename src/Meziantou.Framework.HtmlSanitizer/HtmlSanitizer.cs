@@ -192,6 +192,9 @@ public sealed partial class HtmlSanitizer
         // the value of an element that has the attribute, so a copy keeps the value only when it keeps the attribute.
         var keepIsValue = IsValidAttribute("is");
         List<Element>? leadingNewLineElements = null;
+
+        // The copy of the last text that ends with a carriage return
+        Text? carriageReturnText = null;
         while (pendingNodes.TryPop(out var item))
         {
             var (node, parent, state) = item;
@@ -240,13 +243,29 @@ public sealed partial class HtmlSanitizer
 
                     break;
 
-                case Text text when text.Data.Contains('\r', StringComparison.Ordinal):
-                    parent.AppendChild(document.CreateTextNode(NormalizeNewLines(text.Data)));
-                    break;
-
                 // The serializer escapes the text, so it can never be read back as markup
                 case Text text:
-                    parent.AppendChild(document.CreateTextNode(text.Data));
+                    var data = text.Data;
+
+                    // When the nodes between two texts are removed, the texts are written next to each other. A
+                    // carriage return at the end of the first one and a line feed at the start of the second one are
+                    // then a pair, read back as a single line feed (see NormalizeNewLines), so the line feed is dropped.
+                    if (carriageReturnText is not null && ReferenceEquals(parent.LastChild, carriageReturnText) && data.StartsWith('\n', StringComparison.Ordinal))
+                    {
+                        data = data[1..];
+                    }
+
+                    carriageReturnText = null;
+                    if (data.Length == 0)
+                        break;
+
+                    var textCopy = document.CreateTextNode(data.Contains('\r', StringComparison.Ordinal) ? NormalizeNewLines(data) : data);
+                    parent.AppendChild(textCopy);
+                    if (data.EndsWith('\r', StringComparison.Ordinal))
+                    {
+                        carriageReturnText = textCopy;
+                    }
+
                     break;
 
                 case Comment comment when AllowComments:
@@ -314,9 +333,11 @@ public sealed partial class HtmlSanitizer
     }
 
     // A character reference such as "&#13;" decodes to a carriage return, which the serializer writes as is. A browser
-    // reads it back as a line feed (https://html.spec.whatwg.org/multipage/parsing.html#preprocessing-the-input-stream),
-    // so it is written as a line feed, and the output has no carriage return left for the browser to change.
-    private static string NormalizeNewLines(string value) => value.Replace('\r', '\n');
+    // normalizes the newlines of the markup it reads (https://html.spec.whatwg.org/multipage/parsing.html#preprocessing-the-input-stream,
+    // https://infra.spec.whatwg.org/#normalize-newlines): a carriage return followed by a line feed becomes a single line
+    // feed, then any other carriage return becomes a line feed. The value is written the way it is read back, so the
+    // output has no carriage return left for the browser to change.
+    private static string NormalizeNewLines(string value) => value.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
 
     // https://html.spec.whatwg.org/multipage/parsing.html#serialising-html-fragments lists the elements whose text is
     // serialized verbatim. noscript is one of them in a browser, where scripting is enabled. title and textarea are

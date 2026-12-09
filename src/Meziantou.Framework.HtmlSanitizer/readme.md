@@ -90,6 +90,7 @@ var sanitizer = new HtmlSanitizer();
 Assert.Equal("<p>&lt;script&gt;</p>", sanitizer.SanitizeHtmlFragment("<p>&lt;script&gt;</p>"));
 Assert.Equal("<p>a &lt; b &amp; c</p>", sanitizer.SanitizeHtmlFragment("<p>a < b & c</p>"));
 Assert.Equal("<b></b>", sanitizer.SanitizeHtmlFragment("<b><!--"));
+Assert.Equal("<pre>a\nb\nc</pre>", sanitizer.SanitizeHtmlFragment("<pre>a&#13;&#10;b&#13;c</pre>"));
 ```
 <!-- endref -->
 

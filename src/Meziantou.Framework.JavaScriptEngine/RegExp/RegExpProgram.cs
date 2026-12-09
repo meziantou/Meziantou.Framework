@@ -43,7 +43,8 @@ internal sealed class RegExpProgram
         {
             // The properties of the groups object: one per distinct name, in the order of the first group of each name
             // (with duplicate named groups, CreateDataProperty replaces the value of the existing property)
-            var names = new List<string>();
+            var positions = new Dictionary<string, int>(StringComparer.Ordinal);
+            var keys = new List<PropertyKey>();
             var properties = new int[groupNames.Length];
             properties[0] = -1;
             for (var i = 1; i < groupNames.Length; i++)
@@ -54,23 +55,17 @@ internal sealed class RegExpProgram
                     continue;
                 }
 
-                var property = names.IndexOf(name);
-                if (property < 0)
+                if (!positions.TryGetValue(name, out var property))
                 {
-                    property = names.Count;
-                    names.Add(name);
+                    property = keys.Count;
+                    positions.Add(name, property);
+                    keys.Add(new PropertyKey(name));
                 }
 
                 properties[i] = property;
             }
 
-            var keys = new PropertyKey[names.Count];
-            for (var i = 0; i < keys.Length; i++)
-            {
-                keys[i] = new PropertyKey(names[i]);
-            }
-
-            GroupPropertyKeys = keys;
+            GroupPropertyKeys = [.. keys];
             GroupProperties = properties;
         }
         else

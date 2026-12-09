@@ -51,6 +51,14 @@ public static partial class TextDiffFuzzTargets
 
         var unlimited = TextDiff.ComputeDiff(oldText, newText, options);
         Check(oldText, newText, options, unlimited, "unlimited");
+        if (options.Algorithm is TextDiffAlgorithm.HuntSzymanski)
+        {
+            // Both find a longest common subsequence, and each equal entry is one chunk of it
+            options.Algorithm = TextDiffAlgorithm.Myers;
+            var myers = TextDiff.ComputeDiff(oldText, newText, options);
+            options.Algorithm = TextDiffAlgorithm.HuntSzymanski;
+            FuzzAssert.Equal(CountEqual(myers), CountEqual(unlimited), "Hunt-Szymanski and Myers find common subsequences of different lengths");
+        }
 
         options.MaxEditCost = maxEditCost;
         var limited = TextDiff.ComputeDiff(oldText, newText, options);
@@ -343,6 +351,8 @@ public static partial class TextDiffFuzzTargets
     }
 
     private static int CountEdits(TextDiffResult result) => result.Entries.Count(entry => entry.Operation is not TextDiffOperation.Equal);
+
+    private static int CountEqual(TextDiffResult result) => result.Entries.Count(entry => entry.Operation is TextDiffOperation.Equal);
 
     // Each pair of consecutive string literals of the unit tests, which are mostly an old and a new text, with a few
     // combinations of options

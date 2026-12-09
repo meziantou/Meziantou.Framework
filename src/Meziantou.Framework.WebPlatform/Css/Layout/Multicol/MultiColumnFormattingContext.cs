@@ -225,6 +225,15 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
 {
     public static MultiColumnFormattingContext Instance { get; } = new();
 
+    /// <summary>
+    /// The maximum number of fragmentation contexts (the strips of the multi-column containers and of the pages) that a multi-column
+    /// container is nested in for them to fragment it (see <see cref="NestedColumns"/>). The outer fragmentation context lays out
+    /// the content of a nested container again to fragment it, and the layout of the nested container fragments the containers
+    /// nested in it: the cost of the layout grows exponentially with the depth. A container nested more deeply is monolithic for
+    /// the outer fragmentation contexts: its columns are laid out as in a container that is not nested.
+    /// </summary>
+    internal const int MaxNestedColumnsDepth = 4;
+
     private MultiColumnFormattingContext()
     {
     }
@@ -420,14 +429,14 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
     /// Lays out the content of a multi-column container nested in another fragmentation context in a new strip, for the
     /// fragmentation of the outer context (see <see cref="NestedColumns"/>).
     /// </summary>
-    private static NestedColumns CreateNestedColumns(LayoutContext context, ContainerBox box, ContentArea content, SegmentResumes resumes)
+    private static NestedColumns CreateNestedColumns(LayoutContext context, ContainerBox box, ContentArea content, SegmentResumes resumes, int depth)
     {
         var layout = box.Style.Layout;
         var fragmentation = layout.Fragmentation;
         var gap = GetColumnGap(layout, content.InlineSize);
         var (columnCount, exactColumnWidth) = GetColumns(fragmentation, content.InlineSize, gap);
         var columnWidth = FloorToLayoutUnit(exactColumnWidth);
-        var strip = LayoutNestedStrip(context, box, content, columnWidth, resumes);
+        var strip = LayoutNestedStrip(context, box, content, columnWidth, resumes, depth);
         var wraps = fragmentation.ColumnWrap == ColumnWrap.Wrap;
         return new NestedColumns
         {
@@ -454,14 +463,17 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
             MaxBlockSize = (content.BlockSize is null || content.IsBlockSizeImposed) && GetContainedBlockSize(content) is null ? content.MaxBlockSize : null,
             ContentOffset = content.Offset,
             ContentInlineSize = content.InlineSize,
-            CreateTrialFlow = () => LayoutNestedStrip(context, box, content, columnWidth, resumes).Flow,
+            CreateTrialFlow = () => LayoutNestedStrip(context, box, content, columnWidth, resumes, depth).Flow,
         };
     }
 
     /// <summary>Lays out the strip of a multi-column container nested in another fragmentation context (see <see cref="CreateNestedColumns"/>), with the content after the break of the strip of the outer context.</summary>
-    private static ColumnStrip LayoutNestedStrip(LayoutContext context, ContainerBox box, in ContentArea content, double columnWidth, SegmentResumes resumes)
+    /// <param name="depth">The number of fragmentation contexts that the container is nested in (<see cref="LayoutContext.MultiColumnDepth"/> when it was laid out): the outer context lays out the strip again once its own strip is laid out.</param>
+    private static ColumnStrip LayoutNestedStrip(LayoutContext context, ContainerBox box, in ContentArea content, double columnWidth, SegmentResumes resumes, int depth)
     {
         var outer = context.SetSegmentResumes(resumes);
+        var outerDepth = context.MultiColumnDepth;
+        context.MultiColumnDepth = depth;
         try
         {
             // (as in a container that is not nested, the absolutely positioned boxes of the strip are fragmented apart)
@@ -469,6 +481,7 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
         }
         finally
         {
+            context.MultiColumnDepth = outerDepth;
             context.SetSegmentResumes(outer);
         }
     }
@@ -487,13 +500,14 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
 
         // A container laid out in the strip of another fragmentation context is fragmented by it (see NestedColumns)
         MultiColumnState? ownState = null;
-        if (context.MultiColumnDepth > 0)
+        if (context.MultiColumnDepth is > 0 and <= MaxNestedColumnsDepth)
         {
             // (the content is laid out again once the strip is: with the content after the break of the strip of a page of
             // another inline size, see LayoutContext.GetSegmentResumes)
             var nestedContent = content;
             var resumes = context.GetSegmentResumes();
-            var state = new MultiColumnState(() => CreateNestedColumns(context, box, nestedContent, resumes));
+            var depth = context.MultiColumnDepth;
+            var state = new MultiColumnState(() => CreateNestedColumns(context, box, nestedContent, resumes, depth));
             box.LayoutState = state;
             context.NestedColumnStates.Add(state);
             ownState = state;
@@ -510,7 +524,7 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
 
         // (a container without block size in the strip of another fragmentation context is laid out there as if its columns were
         // balanced: the outer context fragments it, see NestedColumns)
-        var fillsSequentially = fragmentation.ColumnFill == ColumnFill.Auto && (limit is not null || context.MultiColumnDepth == 0);
+        var fillsSequentially = fragmentation.ColumnFill == ColumnFill.Auto && (limit is not null || ownState is null);
 
         // The block size of the rows when it does not depend on their content: column-height, or the block size of a container
         // whose columns wrap (https://drafts.csswg.org/css-multicol-2/#ch, https://drafts.csswg.org/css-multicol-2/#cwr)

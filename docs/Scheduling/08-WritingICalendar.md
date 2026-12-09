@@ -105,6 +105,12 @@ Assert.Contains("DTSTART;TZID=America/New_York:20240102T080000\r\n", ics);
 ```
 <!-- endref -->
 
+A time zone read from the `VTIMEZONE` component of a calendar is written back with each of its offsets, including one that
+lasts less than a day, such as when two sub-components change the offset on the same day. Such a short offset is kept when
+it comes from the daylight saving period of a rule, or from the standard period between two such periods. It is not kept
+when it starts or ends at a change that falls on January 1, as the runtime may report another offset for a few hours around
+these changes.
+
 An all-day event ignores the time zone. As in RFC 5545, its [End](cref:Meziantou.Framework.Scheduling.Event.End) is excluded: an event on June 10, 11 and 12 ends on
 June 13:
 

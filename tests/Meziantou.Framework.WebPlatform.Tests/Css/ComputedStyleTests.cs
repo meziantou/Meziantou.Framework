@@ -69,6 +69,19 @@ public sealed class ComputedStyleTests : IDisposable
         Assert.Equal("rgb(0, 128, 0)", GetStyle(document, "#target").GetPropertyValue("color"));
     }
 
+    // The filter keeps the ancestors that the previous element shares with the next one: the next element can be in another
+    // subtree, deeper, or an ancestor of the previous one
+    [Fact]
+    public void Cascade_AncestorFilterFollowsTheElementsInAnyOrder()
+    {
+        var document = Parse("<!DOCTYPE html><style>.a .b span { color: green } .c span { color: blue } .a > .c { color: lime }</style><div class=a><div class=b><p><span id=s1></span></p></div><div class=c id=c1><span id=s2></span></div></div><div class=c id=c2><div class=b><span id=s3></span></div></div>");
+        Assert.Equal("rgb(0, 0, 255)", GetStyle(document, "#s3").GetPropertyValue("color"));
+        Assert.Equal("rgb(0, 128, 0)", GetStyle(document, "#s1").GetPropertyValue("color"));
+        Assert.Equal("rgb(0, 0, 255)", GetStyle(document, "#s2").GetPropertyValue("color"));
+        Assert.Equal("rgb(0, 255, 0)", GetStyle(document, "#c1").GetPropertyValue("color"));
+        Assert.Equal("rgb(0, 0, 0)", GetStyle(document, "#c2").GetPropertyValue("color"));
+    }
+
     // https://drafts.csswg.org/css-overflow-3/#valdef-overflow-overlay: overlay is a legacy value alias of auto
     [Theory]
     [InlineData("overflow: overlay", "overflow-x", "auto")]

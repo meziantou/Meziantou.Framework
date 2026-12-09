@@ -131,18 +131,35 @@ public sealed class KeyedCollectionTests
         Assert.False(Invoke(set, "has", 2000).AsBoolean());
         Assert.False(Invoke(set, "has", 1 / 16d).AsBoolean());
 
-        // Remove every third key: the other keys keep their order (the table compacts when it shrinks)
-        for (var i = 0; i < expected.Count; i += 3)
+        // Keep one key in five: the table of 2048 slots compacts when fewer than 512 entries remain, and the other keys keep
+        // their order, also for an iterator that started before
+        var iterator = Invoke(map, "keys");
+        Assert.Equal("0", NextValue(iterator));
+        for (var i = 0; i < expected.Count; i++)
         {
-            Assert.True(Invoke(map, "delete", expected[i]).AsBoolean());
-            Assert.True(Invoke(set, "delete", expected[i]).AsBoolean());
+            if (i % 5 != 1)
+            {
+                Assert.True(Invoke(map, "delete", expected[i]).AsBoolean());
+                Assert.True(Invoke(set, "delete", expected[i]).AsBoolean());
+            }
         }
 
-        expected = expected.Where((_, i) => i % 3 != 0).ToList();
+        expected = expected.Where((_, i) => i % 5 == 1).ToList();
+        Assert.Equal(400, CollectionsTestEngine.Get(map, "size").AsNumber());
+
+        // The keys appended after the compaction follow the others
+        foreach (var key in new[] { 5000d, -0.5, double.NaN })
+        {
+            Invoke(map, "set", key, "new");
+            Invoke(set, "add", key);
+            expected.Add(key);
+        }
+
         var mapKeys = CollectionsTestEngine.Iterate(Invoke(map, "keys")).ConvertAll(v => v.AsNumber());
         var setKeys = CollectionsTestEngine.Iterate(Invoke(set, "keys")).ConvertAll(v => v.AsNumber());
         Assert.Equal(expected, mapKeys);
         Assert.Equal(expected, setKeys);
+        Assert.Equal(expected, CollectionsTestEngine.Iterate(iterator).ConvertAll(v => v.AsNumber()));
         foreach (var key in expected)
         {
             Assert.True(Invoke(map, "has", key).AsBoolean());

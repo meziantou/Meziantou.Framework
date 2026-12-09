@@ -262,9 +262,13 @@ public sealed class CollectionContainsPredicateRuleTests : AssertionsAnalyzerTes
 
             public static class TestClass
             {
-                public static void M(List<{{itemType}}> collection)
+                public static void AssertContains(List<{{itemType}}> collection)
                 {
                     {|MFAS0054:Assert.Contains(collection, {{predicate}})|};
+                }
+
+                public static void AssertDoesNotContain(List<{{itemType}}> collection)
+                {
                     {|MFAS0055:Assert.DoesNotContain(collection, {{predicate}})|};
                 }
             }
@@ -280,14 +284,21 @@ public sealed class CollectionContainsPredicateRuleTests : AssertionsAnalyzerTes
 
             public static class TestClass
             {
-                public static void M(List<{{itemType}}> collection)
+                public static void AssertContains(List<{{itemType}}> collection)
                 {
                     Assert.Contains({{expected}}, collection);
+                }
+
+                public static void AssertDoesNotContain(List<{{itemType}}> collection)
+                {
                     Assert.DoesNotContain({{expected}}, collection);
                 }
             }
             """;
 
         await CreateCodeFixTest<CollectionContainsPredicateAnalyzerType, CollectionContainsPredicateCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+
+        string[] collections = ["[]", $"[({itemType})0]", $"[({itemType})1]", $"[({itemType})0, ({itemType})1]"];
+        await AssertCodeFixKeepsTheResultsAsync(source, fixedSource, collections.SelectMany(collection => new[] { $"TestClass.AssertContains({collection})", $"TestClass.AssertDoesNotContain({collection})" }));
     }
 }

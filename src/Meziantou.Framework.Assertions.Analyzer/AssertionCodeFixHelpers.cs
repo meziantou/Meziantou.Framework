@@ -289,9 +289,12 @@ internal static class AssertionCodeFixHelpers
             return false;
         }
 
+        // A target-typed operand, such as the tuple literal (1, 2) where a (byte, byte) is expected, already has the type
+        // it is converted to. Elsewhere, it gets another type, so another value: (1, 2) is an (int, int) on its own.
+        var isTargetTyped = operand.Type is not null && !SymbolEqualityComparer.Default.Equals(semanticModel.GetTypeInfo(expression, cancellationToken).Type, operand.Type);
         var conversion = semanticModel.ClassifyConversion(expression, convertedType);
-        var canCast = !conversion.IsIdentity && CanBeNamed(semanticModel, convertedType, position, cancellationToken);
-        operandInfo = new OperandInfo(expression, operand.Type, convertedType, conversion, canCast);
+        var canCast = (isTargetTyped || !conversion.IsIdentity) && CanBeNamed(semanticModel, convertedType, position, cancellationToken);
+        operandInfo = new OperandInfo(expression, operand.Type, convertedType, conversion, isTargetTyped, canCast);
         return true;
     }
 
@@ -310,26 +313,35 @@ internal static class AssertionCodeFixHelpers
         if (isCast)
         {
             var conversionFromCast = semanticModel.Compilation.ClassifyConversion(operand.ConvertedType, parameterType);
-            return KeepsValue(conversionFromCast) ||
+            return KeepsValue(conversionFromCast, operand.ConvertedType, parameterType) ||
                    (numbersHaveOneType && KeepsNumericValue(conversionFromCast, operand.ConvertedType, parameterType));
         }
+
+        // The original code classified the conversions of a target-typed operand from the type it was given there
+        if (operand.IsTargetTyped)
+            return false;
 
         // Without the cast, the operand is converted from its own type to the parameter type. Both conversions must
         // keep the value, or both must keep the numeric value: the assertion then compares the same values the
         // original code did, even when the types differ (comparing two bytes as bytes or as ints gives the same result)
         var conversionToParameter = semanticModel.ClassifyConversion(operand.Expression, parameterType);
-        return (KeepsValue(operand.Conversion) && KeepsValue(conversionToParameter)) ||
+        return (KeepsValue(operand.Conversion, operand.Type, operand.ConvertedType) && KeepsValue(conversionToParameter, operand.Type, parameterType)) ||
                (numbersHaveOneType &&
                 KeepsNumericValue(operand.Conversion, operand.Type, operand.ConvertedType) &&
                 KeepsNumericValue(conversionToParameter, operand.Type, parameterType));
     }
 
     /// <summary>
-    /// Conversions that give the same value, and the same runtime type for a boxed value.
+    /// Conversions that give the same value, and the same runtime type for a boxed value. Wrapping a value in a
+    /// <see cref="Nullable{T}"/> of its own type keeps it too: boxing the nullable value gives the same box.
     /// </summary>
-    private static bool KeepsValue(Conversion conversion)
+    private static bool KeepsValue(Conversion conversion, ITypeSymbol? source, ITypeSymbol destination)
         => conversion is { Exists: true, IsImplicit: true, IsUserDefined: false } &&
-           (conversion.IsIdentity || conversion.IsReference || conversion.IsBoxing || conversion.IsNullLiteral);
+           (conversion.IsIdentity || conversion.IsReference || conversion.IsBoxing || conversion.IsNullLiteral ||
+            (conversion.IsNullable &&
+             source is not null &&
+             destination is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T, TypeArguments: [var underlyingType] } &&
+             SymbolEqualityComparer.Default.Equals(source, underlyingType)));
 
     /// <summary>
     /// Conversions between integral types (or <see cref="decimal"/>) that give the same number.
@@ -405,8 +417,9 @@ internal static class AssertionCodeFixHelpers
     /// <param name="Type">The type of the operand itself, if it has one.</param>
     /// <param name="ConvertedType">The type of the operand where it was in the original code, after its implicit conversions.</param>
     /// <param name="Conversion">The conversion from <paramref name="Expression"/> to <paramref name="ConvertedType"/>.</param>
+    /// <param name="IsTargetTyped">Whether the operand got <paramref name="ConvertedType"/> from where it was, and has another type elsewhere.</param>
     /// <param name="CanCast">Whether a cast to <paramref name="ConvertedType"/> changes the operand and can be written.</param>
-    private readonly record struct OperandInfo(ExpressionSyntax Expression, ITypeSymbol? Type, ITypeSymbol ConvertedType, Conversion Conversion, bool CanCast);
+    private readonly record struct OperandInfo(ExpressionSyntax Expression, ITypeSymbol? Type, ITypeSymbol ConvertedType, Conversion Conversion, bool IsTargetTyped, bool CanCast);
 
     /// <summary>
     /// Finds the <c>Assert.True</c>/<c>Assert.False</c> invocation that encloses <paramref name="diagnosticNode"/>.

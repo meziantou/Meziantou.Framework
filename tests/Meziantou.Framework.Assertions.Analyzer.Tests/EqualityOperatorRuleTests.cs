@@ -337,6 +337,7 @@ public sealed class EqualityOperatorRuleTests : AssertionsAnalyzerTestBase
             """;
 
         await CreateCodeFixTest<EqualityOperatorAnalyzerType, EqualityOperatorCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+        await AssertCodeFixKeepsTheResultsAsync(source, fixedSource, ["TestClass.M(Options.None)", "TestClass.M(Options.A)", "TestClass.M(Options.B)", "TestClass.M(Options.A | Options.B)"]);
     }
 
     [Theory]
@@ -353,7 +354,7 @@ public sealed class EqualityOperatorRuleTests : AssertionsAnalyzerTestBase
     [InlineData("long", "short", "Assert.True({|MFAS0031:value == other|});", "Assert.Equal(value, other);")]
     [InlineData("char", "char", "Assert.True({|MFAS0031:value == 'x'|});", "Assert.Equal('x', value);")]
     [InlineData("uint", "int", "Assert.True({|MFAS0031:value == other|});", "Assert.Equal(value, (long)other);")]
-    [InlineData("int?", "long", "Assert.True({|MFAS0031:value == other|});", "Assert.Equal(value, (long?)other);")]
+    [InlineData("int?", "long", "Assert.True({|MFAS0031:value == other|});", "Assert.Equal((long?)value, other);")]
     public async Task Analyzer_ReportDiagnostic_AndCodeFix_KeepsTheConversionOfTheOperands(string valueType, string otherType, string assertion, string fixedAssertion)
     {
         var source = $$"""
@@ -385,5 +386,6 @@ public sealed class EqualityOperatorRuleTests : AssertionsAnalyzerTestBase
             """;
 
         await CreateCodeFixTest<EqualityOperatorAnalyzerType, EqualityOperatorCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+        await AssertCodeFixKeepsTheResultsAsync(source, fixedSource, GetCallsWithNumbers(valueType, otherType));
     }
 }

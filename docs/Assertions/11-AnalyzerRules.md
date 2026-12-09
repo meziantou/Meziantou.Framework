@@ -81,6 +81,10 @@ values and never find it. The same goes for an enum compared with `0` (`Assert.E
 or a range of `uint` values (`Assert.InRange(value, (uint)1, (uint)10)`). When no cast keeps the meaning of the
 original code, the rule still reports the assertion, but offers no code fix.
 
+`MFAS0033` and `MFAS0034` are not reported when `object.Equals`, or an `Equals(object)` override, compares values of
+different types, such as an `int` and a `long`. `Equals` finds them different, while `Assert.Equal` converts them and
+compares the numbers, so `Assert.Equal(1, 1L)` passes.
+
 ## Use the returned value
 
 `MFAS0056`, reported as a suggestion, points to code that derives again a value the assertion returned, such as

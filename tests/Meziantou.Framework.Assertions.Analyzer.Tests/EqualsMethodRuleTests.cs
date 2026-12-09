@@ -228,10 +228,12 @@ public sealed class EqualsMethodRuleTests : AssertionsAnalyzerTestBase
     }
 
     [Theory]
-    [InlineData("int", "long", "Assert.True({|MFAS0033:object.Equals(value, other)|});", "Assert.Equal((object)value, other);")]
-    [InlineData("int", "long", "Assert.False({|MFAS0034:object.Equals(value, other)|});", "Assert.NotEqual((object)value, other);")]
     [InlineData("long", "int", "Assert.True({|MFAS0033:value.Equals(other)|});", "Assert.Equal(other, value);")]
+    [InlineData("long", "int", "Assert.False({|MFAS0034:value.Equals(other)|});", "Assert.NotEqual(other, value);")]
     [InlineData("uint", "uint", "Assert.True({|MFAS0033:value.Equals(1)|});", "Assert.Equal((uint)1, value);")]
+    [InlineData("byte", "byte", "Assert.True({|MFAS0033:object.Equals(value, other)|});", "Assert.Equal(value, other);")]
+    [InlineData("int?", "int", "Assert.True({|MFAS0033:object.Equals(value, other)|});", "Assert.Equal(value, other);")]
+    [InlineData("int?", "int", "Assert.True({|MFAS0033:value.Equals(other)|});", "Assert.Equal(other, value);")]
     public async Task Analyzer_ReportDiagnostic_AndCodeFix_KeepsTheConversionOfTheOperands(string valueType, string otherType, string assertion, string fixedAssertion)
     {
         var source = $$"""
@@ -263,5 +265,41 @@ public sealed class EqualsMethodRuleTests : AssertionsAnalyzerTestBase
             """;
 
         await CreateCodeFixTest<EqualsMethodAnalyzerType, EqualsMethodCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+        await AssertCodeFixKeepsTheResultsAsync(source, fixedSource, GetCallsWithNumbers(valueType, otherType));
+    }
+
+    // object.Equals and Equals(object) find values of different types different, while Assert.Equal converts them
+    [Theory]
+    [InlineData("int", "long", "Assert.True(object.Equals(value, other));")]
+    [InlineData("int", "long", "Assert.False(object.Equals(value, other));")]
+    [InlineData("long", "int", "Assert.True(object.Equals(value, 1));")]
+    [InlineData("int?", "long", "Assert.True(value.Equals(other));")]
+    [InlineData("Money", "decimal", "Assert.True(value.Equals(other));")]
+    public async Task Analyzer_DoesNotReportDiagnostic_ForEqualsOnValuesOfDifferentTypes(string valueType, string otherType, string assertion)
+    {
+        var source = $$"""
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public readonly struct Money(decimal amount)
+            {
+                public decimal Amount { get; } = amount;
+
+                public override bool Equals(object? obj) => obj is Money money ? money.Amount == Amount : obj is decimal value && value == Amount;
+
+                public override int GetHashCode() => Amount.GetHashCode();
+            }
+
+            public static class TestClass
+            {
+                public static void M({{valueType}} value, {{otherType}} other)
+                {
+                    {{assertion}}
+                }
+            }
+            """;
+
+        await CreateAnalyzerTest<EqualsMethodAnalyzerType>(source).RunAsync(XunitCancellationToken);
     }
 }

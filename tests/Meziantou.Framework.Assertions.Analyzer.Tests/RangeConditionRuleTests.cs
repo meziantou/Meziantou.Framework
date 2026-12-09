@@ -232,5 +232,6 @@ public sealed class RangeConditionRuleTests : AssertionsAnalyzerTestBase
             """;
 
         await CreateCodeFixTest<RangeConditionAnalyzerType, RangeConditionCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+        await AssertCodeFixKeepsTheResultsAsync(source, fixedSource, GetCallsWithNumbers(valueType, lowType));
     }
 }

@@ -5603,6 +5603,30 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void OptimizerFindsTheJavaScriptOfASharedActionThroughItsShortestRoute()
+    {
+        // The open action reaches the shared action 100 directly (depth 1) and through a chain of 63 actions (depth 64).
+        // The script that follows it is within the 64 levels through the direct route only. A depth-first walk takes the
+        // chain first, marks the shared action as visited too deep to reach the script, and skips the direct route.
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /OpenAction [100 0 R 10 0 R] >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>");
+        for (var i = 0; i < 63; i++)
+        {
+            var next = i == 62 ? 100 : 11 + i;
+            file.Add(10 + i, $"<< /S /URI /URI (https://example.com/) /Next {next.ToString(CultureInfo.InvariantCulture)} 0 R >>");
+        }
+
+        file.Add(100, "<< /S /URI /URI (https://example.com/) /Next << /S /JavaScript /JS (app.alert(1)) >> >>");
+        var document = PdfDocument.Open(file.ToArray());
+
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveJavaScript = true });
+
+        Assert.Equal(PdfOptimizationActionKind.RemoveJavaScript, Assert.Single(plan.Actions).Kind);
+    }
+
+    [Fact]
     public void OptimizerRemovesTheJavaScriptSetOnTheOutlineSinceItWasRead()
     {
         var source = new PdfDocument();

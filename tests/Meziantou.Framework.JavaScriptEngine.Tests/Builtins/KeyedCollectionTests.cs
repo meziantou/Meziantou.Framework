@@ -91,6 +91,65 @@ public sealed class KeyedCollectionTests
     }
 
     [Fact]
+    public void Map_NumberKeys_SameValueZeroAndInsertionOrder()
+    {
+        using var test = new CollectionsTestEngine();
+        var map = test.New("Map");
+        var set = test.New("Set");
+        var expected = new List<double>();
+        for (var i = 0; i < 2000; i++)
+        {
+            // Small and large integers, fractions and negative numbers, in an order that is not sorted
+            var key = (i % 4) switch
+            {
+                0 => i,
+                1 => 1e12 + (i * 7919d),
+                2 => i / 8d,
+                _ => -i,
+            };
+            Invoke(map, "set", key, i);
+            Invoke(set, "add", key);
+            expected.Add(key);
+        }
+
+        // -0 and +0 are the same key, stored as +0; all the NaN values are the same key
+        Invoke(map, "set", -0d, "zero");
+        Invoke(set, "add", -0d);
+        Assert.False(double.IsNegative(CollectionsTestEngine.Iterate(Invoke(map, "keys"))[0].AsNumber()));
+        Invoke(map, "set", BitConverter.Int64BitsToDouble(unchecked((long)0xFFF8000000000001)), "nan");
+        Invoke(set, "add", double.NaN);
+        Invoke(set, "add", BitConverter.Int64BitsToDouble(0x7FF0000000000001));
+        expected.Add(double.NaN);
+        Assert.Equal(2001, CollectionsTestEngine.Get(map, "size").AsNumber());
+        Assert.Equal(2001, CollectionsTestEngine.Get(set, "size").AsNumber());
+        Assert.Equal("zero", Invoke(map, "get", -0d).AsString());
+        Assert.Equal("zero", Invoke(map, "get", 0).AsString());
+        Assert.Equal("nan", Invoke(map, "get", double.NaN).AsString());
+        Assert.Equal("nan", Invoke(map, "get", BitConverter.Int64BitsToDouble(0x7FF0000000000001)).AsString());
+        Assert.True(Invoke(set, "has", -0d).AsBoolean());
+        Assert.True(Invoke(set, "has", BitConverter.Int64BitsToDouble(unchecked((long)0xFFF8000000000001))).AsBoolean());
+        Assert.False(Invoke(set, "has", 2000).AsBoolean());
+        Assert.False(Invoke(set, "has", 1 / 16d).AsBoolean());
+
+        // Remove every third key: the other keys keep their order (the table compacts when it shrinks)
+        for (var i = 0; i < expected.Count; i += 3)
+        {
+            Assert.True(Invoke(map, "delete", expected[i]).AsBoolean());
+            Assert.True(Invoke(set, "delete", expected[i]).AsBoolean());
+        }
+
+        expected = expected.Where((_, i) => i % 3 != 0).ToList();
+        var mapKeys = CollectionsTestEngine.Iterate(Invoke(map, "keys")).ConvertAll(v => v.AsNumber());
+        var setKeys = CollectionsTestEngine.Iterate(Invoke(set, "keys")).ConvertAll(v => v.AsNumber());
+        Assert.Equal(expected, mapKeys);
+        Assert.Equal(expected, setKeys);
+        foreach (var key in expected)
+        {
+            Assert.True(Invoke(map, "has", key).AsBoolean());
+        }
+    }
+
+    [Fact]
     public void Map_SetGetDeleteClear()
     {
         using var test = new CollectionsTestEngine();

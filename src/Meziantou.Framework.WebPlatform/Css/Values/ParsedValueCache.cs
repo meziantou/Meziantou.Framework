@@ -54,6 +54,9 @@ internal sealed class ParsedValueCache
         _values[new Key(atRule, name, text)] = longhands;
     }
 
+    /// <summary>Removes the values (the fuzz targets compare the values parsed with and without the cache).</summary>
+    public void Clear() => _values.Clear();
+
     private readonly record struct Key(string? AtRule, string Name, string Text);
 
     private readonly ref struct SpanKey(string? atRule, string name, ReadOnlySpan<char> text)

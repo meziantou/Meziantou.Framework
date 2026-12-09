@@ -797,6 +797,31 @@ public static partial class WebPlatformFuzzTargets
 
         _ = CssApi.Supports(input);
 
+        // The parsed values of the declarations are cached by text, including the value of the last declaration that the end of
+        // the input ends when the end of the input does not change it: the declarations are the same whether the values of the
+        // same text followed by ";" are cached or not
+        var terminated = input + ";";
+        Meziantou.Framework.WebPlatform.Css.Values.ParsedValueCache.Declarations.Clear();
+        var cold = DescribeInlineStyle(input);
+        var warmTerminated = DescribeInlineStyle(terminated);
+        Meziantou.Framework.WebPlatform.Css.Values.ParsedValueCache.Declarations.Clear();
+        FuzzAssert.Equal(DescribeInlineStyle(terminated), warmTerminated, "The declarations followed by \";\" differ when the values of the declarations are cached");
+        FuzzAssert.Equal(cold, DescribeInlineStyle(input), "The declarations differ when the values of the declarations followed by \";\" are cached");
+
+        static string DescribeInlineStyle(string text)
+        {
+            var style = CreateDocument().CreateElement<HtmlElement>("div").Style;
+            style.CssText = text;
+            var result = new System.Text.StringBuilder(style.CssText);
+            for (var i = 0u; i < style.Length; i++)
+            {
+                var property = style.Item(i);
+                result.Append('\n').Append(property).Append(':').Append(style.GetPropertyValue(property)).Append(style.GetPropertyPriority(property));
+            }
+
+            return result.ToString();
+        }
+
         // Collapses the whitespace, and removes it where the minifier may remove it (after punctuation, and before the
         // punctuation other than "(", ":" and "["): the whitespace between two words (identifiers, numbers, strings, the
         // operators of calc()) is significant, and so is the whitespace before a parenthesis (a function), a colon (a

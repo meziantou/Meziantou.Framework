@@ -173,7 +173,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
             try
             {
                 Save();
-                var clip = SetClipPath(clippingPath);
+                var clip = SetClipPath(clippingPath, out _);
                 if (clip is ClipKind.SoftMask)
                 {
                     DrawTransparencyGroup([element], 1);
@@ -199,13 +199,19 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
         // A mask and a blend mode are set in the graphics state of the element (11.6.4.3, 11.3.5)
         var hasState = element.Mask is not null || element.BlendMode is not SceneBlendMode.Normal;
+        Bounds? maskBox = null;
         if (hasState)
         {
             Save();
-            if (element.Mask is { } mask && !SetMask(mask))
+            if (element.Mask is { } mask)
             {
-                Restore();
-                return;
+                if (!SetMask(mask, out var box))
+                {
+                    Restore();
+                    return;
+                }
+
+                maskBox = box;
             }
 
             if (element.BlendMode is not SceneBlendMode.Normal)
@@ -214,7 +220,16 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
             }
         }
 
-        DrawElementContent(element, opacity, isolated: hasState);
+        // A soft mask applies to each glyph a text shows (11.6.4.3): the text is drawn in a transparency group, so that the
+        // mask applies once to the text as a whole, as in SVG, rather than drawing the content of the mask for each glyph
+        if (element is SceneText && maskBox is { } textBox)
+        {
+            _content.DrawForm(CreateForm(textBox, new PdfTransparencyGroup(), (Element: element, Opacity: opacity), static (writer, state) => writer.DrawElementContent(state.Element, state.Opacity, isolated: true)));
+        }
+        else
+        {
+            DrawElementContent(element, opacity, isolated: hasState);
+        }
         if (hasState)
         {
             Restore();
@@ -604,9 +619,10 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
     // Sets a clipping path in the current graphics state, in the current user space. A clipping path of one shape is a
     // clipping path of PDF; the others (several shapes, whose union PDF cannot clip to, texts, clipping paths that cut
-    // them) are a soft mask whose form draws the silhouettes of the content, opaque.
-    private ClipKind SetClipPath(SceneClipPath clipPath)
+    // them) are a soft mask whose form draws the silhouettes of the content, opaque, in a box (outside of which nothing is visible).
+    private ClipKind SetClipPath(SceneClipPath clipPath, out Bounds maskBox)
     {
+        maskBox = default;
         if (!_drawingClipPaths.Add(clipPath))
             return ClipKind.Empty;
 
@@ -646,7 +662,11 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
                 form = CreateForm(box, new PdfTransparencyGroup(), clipPath, static (writer, clipPath) =>
                 {
                     writer.Save();
-                    if (clipPath.ClippingPath is not { } outer || writer.SetClipPath(outer) is not ClipKind.Empty)
+                    if (clipPath.ClippingPath is { } outer)
+                    {
+                        writer.DrawClippedSilhouette(outer, clipPath.Content, transformed: false);
+                    }
+                    else
                     {
                         writer.DrawSilhouette(clipPath.Content);
                     }
@@ -661,6 +681,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
             }
 
             _content.SetGraphicsState(new PdfExtGState { SoftMask = PdfSoftMask.FromAlpha(form) });
+            maskBox = box;
             return ClipKind.SoftMask;
         }
         finally
@@ -712,16 +733,42 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
         if (element is SceneRectangle or SceneCircle or ScenePath or SceneText && element.ClippingPath is { } clippingPath)
         {
             Save();
-            if (SetClipPath(clippingPath) is not ClipKind.Empty)
-            {
-                DrawTransformedSilhouette(element);
-            }
-
+            DrawClippedSilhouette(clippingPath, element, transformed: true);
             Restore();
             return;
         }
 
         DrawTransformedSilhouette(element);
+    }
+
+    // The silhouette of an element cut by a clipping path, which is set in the current graphics state. A clipping path that
+    // is a soft mask applies to each glyph of the texts (11.6.4.3): the silhouette is drawn in a transparency group, so that
+    // the mask applies once, rather than drawing its content for each glyph, a work that nested clipping paths multiply.
+    private void DrawClippedSilhouette(SceneClipPath clipPath, SceneElement element, bool transformed)
+    {
+        switch (SetClipPath(clipPath, out var maskBox))
+        {
+            case ClipKind.SoftMask:
+                _content.DrawForm(CreateForm(maskBox, new PdfTransparencyGroup(), (Element: element, Transformed: transformed), static (writer, state) => writer.DrawSilhouetteContent(state.Element, state.Transformed)));
+                break;
+
+            case ClipKind.Path:
+                DrawSilhouetteContent(element, transformed);
+                break;
+        }
+    }
+
+    // The silhouette of an element: with its transform, without its clipping path, or the silhouette of the content of a clipping path
+    private void DrawSilhouetteContent(SceneElement element, bool transformed)
+    {
+        if (transformed)
+        {
+            DrawTransformedSilhouette(element);
+        }
+        else
+        {
+            DrawSilhouette(element);
+        }
     }
 
     private void DrawTransformedSilhouette(SceneElement element)
@@ -774,10 +821,13 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
     // The content of a mask is drawn in a group whose luminosity or alpha is the soft mask: outside of it, the
     // luminosity of the black backdrop and the alpha are 0, so nothing is drawn. Returns false when the mask shows nothing.
-    private bool SetMask(SceneMask mask)
+    private bool SetMask(SceneMask mask, out Bounds box)
     {
-        if (Bounds.Of(mask.Content, this) is not { IsFinite: true, Width: > 0, Height: > 0 } box)
+        box = default;
+        if (Bounds.Of(mask.Content, this) is not { IsFinite: true, Width: > 0, Height: > 0 } contentBox)
             return false;
+
+        box = contentBox;
 
         _hiddenDepth++;
         PdfForm form;

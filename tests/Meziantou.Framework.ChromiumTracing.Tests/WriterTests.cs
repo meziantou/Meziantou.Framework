@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
@@ -386,6 +387,44 @@ public sealed partial class WriterTests
     }
 
     [Fact]
+    public async Task ConcurrentWritesToAnAsynchronousStreamProduceCompleteEvents()
+    {
+        const int EventCount = 300;
+
+        // Some events are large enough not to fit in the reused serialization buffer
+        static string GetPayload(int index) => new('x', index % 10 == 0 ? 70_000 + index : index * 7);
+
+        using var stream = new YieldingStream();
+        await using (var writer = ChromiumTracingWriter.Create(stream, streamOwned: false))
+        {
+            await Parallel.ForEachAsync(Enumerable.Range(0, EventCount), new ParallelOptions { MaxDegreeOfParallelism = 8 }, async (index, cancellationToken) =>
+            {
+                await writer.WriteEventAsync(new ChromiumTracingInstantEvent
+                {
+                    Name = "event" + index.ToString(CultureInfo.InvariantCulture),
+                    ProcessId = 1,
+                    ThreadId = index,
+                    Arguments = new Dictionary<string, object?>(StringComparer.Ordinal) { ["payload"] = GetPayload(index) },
+                }, cancellationToken);
+            });
+        }
+
+        using var document = JsonDocument.Parse(stream.ToArray());
+        Assert.Equal(EventCount, document.RootElement.GetArrayLength());
+
+        var seen = new HashSet<int>();
+        foreach (var element in document.RootElement.EnumerateArray())
+        {
+            var index = element.GetProperty("tid").GetInt32();
+            Assert.True(seen.Add(index));
+            Assert.Equal("event" + index.ToString(CultureInfo.InvariantCulture), element.GetProperty("name").GetString());
+            Assert.Equal(GetPayload(index), element.GetProperty("args").GetProperty("payload").GetString());
+        }
+
+        Assert.HasCount(EventCount, seen);
+    }
+
+    [Fact]
     public async Task DisposingTwiceDoesNotWriteTheClosingBracketTwice()
     {
         using var stream = new MemoryStream();
@@ -424,6 +463,51 @@ public sealed partial class WriterTests
         });
 
         Assert.True(stream.Disposed);
+    }
+
+    // Completes every write asynchronously and only reads the buffer after yielding, so a buffer
+    // reused while the write is still pending would be caught.
+    private sealed class YieldingStream : Stream
+    {
+        private readonly MemoryStream _inner = new();
+
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public byte[] ToArray() => _inner.ToArray();
+
+        public override void Flush() { }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => _inner.Write(buffer, offset, count);
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            _inner.Write(buffer.Span);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
     }
 
     private sealed class FailingStream : Stream

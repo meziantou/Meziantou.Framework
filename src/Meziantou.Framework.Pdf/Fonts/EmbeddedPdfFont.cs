@@ -25,14 +25,26 @@ internal sealed class EmbeddedPdfFont : PdfFont
     // The tag of the OS/2 table (OpenType specification, "OS/2")
     private const uint Os2Tag = ((uint)'O' << 24) | ((uint)'S' << 16) | ((uint)'/' << 8) | '2';
 
-    // The shaped texts the font keeps: measuring the candidate lines of a layout shapes the same words many times, and
-    // a text measured is usually shown next. The font is shared by threads: the cache is behind a lock.
+    // The shaped texts and the text widths the font keeps: measuring the candidate lines of a layout measures the same
+    // words many times, and a text measured is usually shown next. The font is shared by threads: the caches are behind
+    // a lock.
     private const int MaxCachedShapes = 512;
     private const int MaxCachedTextLength = 256;
+
+    // The widths of the glyphs are kept in chunks of 256 glyphs, created when a glyph of the chunk is first measured: a
+    // font with many glyphs (CJK) does not allocate the widths of the glyphs it never shows.
+    private const int WidthChunkShift = 8;
+    private const int WidthChunkMask = (1 << WidthChunkShift) - 1;
+
+    // A buffer that shaped a text longer than this is not kept: it would keep the storage of that text alive
+    private const int MaxRetainedBufferTextLength = 4096;
 
     private readonly double _scale;
     private readonly Lock _shapesLock = new();
     private readonly Dictionary<string, ShapedText> _shapes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, double> _textWidths = new(StringComparer.Ordinal);
+    private double[]?[]? _widthChunks;
+    private ShapingState? _shapingState;
     private Dictionary<int, string>? _characterTexts;
 
     public EmbeddedPdfFont(FontFace face, PdfFontOptions options)
@@ -84,7 +96,43 @@ internal sealed class EmbeddedPdfFont : PdfFont
     }
 
     /// <summary>Gets the width of a glyph in the <c>W</c> array of the font, in glyph space units.</summary>
+    /// <remarks>The width of each glyph of the font is computed once, then kept: NaN marks the ones not computed yet.</remarks>
     public double GetWidth(int glyph)
+    {
+        if ((uint)glyph >= (uint)Face.GlyphCount)
+            return GetWidthCore(glyph);
+
+        var chunks = Volatile.Read(ref _widthChunks) ?? CreateWidthChunks();
+        ref var chunk = ref chunks[glyph >> WidthChunkShift];
+        var widths = Volatile.Read(ref chunk) ?? CreateWidthChunk(ref chunk);
+
+        // The threads that measure the same glyph compute the same width, so the last write wins. Volatile reads and
+        // writes the double atomically on 32-bit platforms too.
+        ref var slot = ref widths[glyph & WidthChunkMask];
+        var width = Volatile.Read(ref slot);
+        if (double.IsNaN(width))
+        {
+            width = GetWidthCore(glyph);
+            Volatile.Write(ref slot, width);
+        }
+
+        return width;
+    }
+
+    private double[]?[] CreateWidthChunks()
+    {
+        var chunks = new double[]?[(Face.GlyphCount + WidthChunkMask) >> WidthChunkShift];
+        return Interlocked.CompareExchange(ref _widthChunks, chunks, comparand: null) ?? chunks;
+    }
+
+    private static double[] CreateWidthChunk(ref double[]? chunk)
+    {
+        var widths = new double[1 << WidthChunkShift];
+        widths.AsSpan().Fill(double.NaN);
+        return Interlocked.CompareExchange(ref chunk, widths, comparand: null) ?? widths;
+    }
+
+    private double GetWidthCore(int glyph)
     {
         int width;
         try
@@ -204,13 +252,33 @@ internal sealed class EmbeddedPdfFont : PdfFont
 
     private ShapedText ShapeCore(string text)
     {
-        var glyphs = new List<ShapedGlyph>(text.Length);
-        var mappings = new List<(int Glyph, string Text)>(text.Length);
         if (text.Length == 0)
             return new ShapedText([], 0, [], NeedsActualText: false);
 
+        // The buffer and what shaping computes from the font are kept for the next text: a thread that shapes a text
+        // while another one does gets its own.
+        var state = Interlocked.Exchange(ref _shapingState, value: null) ?? new ShapingState(new GlyphBuffer(Face.Data.Environment.Limits), new ShapingCache());
+        try
+        {
+            return ShapeRuns(text, state.Buffer, state.Cache);
+        }
+        finally
+        {
+            state.Cache.Trim();
+            if (text.Length > MaxRetainedBufferTextLength)
+            {
+                state.Buffer = new GlyphBuffer(Face.Data.Environment.Limits);
+            }
+
+            Volatile.Write(ref _shapingState, state);
+        }
+    }
+
+    private ShapedText ShapeRuns(string text, GlyphBuffer buffer, ShapingCache cache)
+    {
+        var glyphs = new List<ShapedGlyph>(text.Length);
+        var mappings = new List<(int Glyph, string Text)>(text.Length);
         var needsActualText = false;
-        var buffer = new GlyphBuffer(Face.Data.Environment.Limits);
         var pen = 0d;
         var previousEnd = 0d;
         foreach (var run in TextShaper.SplitRuns(text))
@@ -220,7 +288,7 @@ internal sealed class EmbeddedPdfFont : PdfFont
             needsActualText |= isRightToLeft;
             buffer.Clear();
             TextShaper.AddText(buffer, text.AsSpan(start, length), start);
-            TextShaper.Shape(buffer, Face, script, [], isRightToLeft, []);
+            TextShaper.Shape(buffer, Face, script, [], isRightToLeft, [], cache: cache);
 
             var info = buffer.Info;
             var positions = buffer.Positions;
@@ -271,6 +339,32 @@ internal sealed class EmbeddedPdfFont : PdfFont
     }
 
     private protected override double GetTextWidthInGlyphUnits(string text)
+    {
+        if (text.Length > MaxCachedTextLength)
+            return ComputeTextWidthInGlyphUnits(text);
+
+        lock (_shapesLock)
+        {
+            if (_textWidths.TryGetValue(text, out var cached))
+                return cached;
+        }
+
+        // A text with a character the font does not have throws: the error is not kept, every call throws it
+        var width = ComputeTextWidthInGlyphUnits(text);
+        lock (_shapesLock)
+        {
+            if (_textWidths.Count >= MaxCachedShapes)
+            {
+                _textWidths.Clear();
+            }
+
+            _textWidths[text] = width;
+        }
+
+        return width;
+    }
+
+    private double ComputeTextWidthInGlyphUnits(string text)
     {
         var shaped = Shape(text);
         var width = -shaped.TrailingAdjustment;
@@ -445,6 +539,14 @@ internal sealed class EmbeddedPdfFont : PdfFont
         }
 
         return face.ItalicAngle;
+    }
+
+    /// <summary>The storage the font shapes a text with, kept for the next text.</summary>
+    private sealed class ShapingState(GlyphBuffer buffer, ShapingCache cache)
+    {
+        public GlyphBuffer Buffer { get; set; } = buffer;
+
+        public ShapingCache Cache { get; } = cache;
     }
 
     private static string Sanitize(string value, int maxLength = 63)

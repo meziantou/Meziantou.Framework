@@ -51,6 +51,14 @@ public static partial class TextDiffFuzzTargets
 
         var unlimited = TextDiff.ComputeDiff(oldText, newText, options);
         Check(oldText, newText, options, unlimited, "unlimited");
+        if (options.Algorithm is TextDiffAlgorithm.HuntSzymanski)
+        {
+            // Both find a longest common subsequence, and each equal entry is one chunk of it
+            options.Algorithm = TextDiffAlgorithm.Myers;
+            var myers = TextDiff.ComputeDiff(oldText, newText, options);
+            options.Algorithm = TextDiffAlgorithm.HuntSzymanski;
+            FuzzAssert.Equal(CountEqual(myers), CountEqual(unlimited), "Hunt-Szymanski and Myers find common subsequences of different lengths");
+        }
 
         options.MaxEditCost = maxEditCost;
         var limited = TextDiff.ComputeDiff(oldText, newText, options);
@@ -344,8 +352,10 @@ public static partial class TextDiffFuzzTargets
 
     private static int CountEdits(TextDiffResult result) => result.Entries.Count(entry => entry.Operation is not TextDiffOperation.Equal);
 
+    private static int CountEqual(TextDiffResult result) => result.Entries.Count(entry => entry.Operation is TextDiffOperation.Equal);
+
     // Each pair of consecutive string literals of the unit tests, which are mostly an old and a new text, with a few
-    // combinations of options
+    // combinations of options, and the nested regions of the stack overflow guard of the unit tests
     private static IEnumerable<FuzzSeed> GetSeeds()
     {
         byte[][] prefixes =
@@ -363,6 +373,36 @@ public static partial class TextDiffFuzzTargets
             var prefix = prefixes[i % prefixes.Length];
             yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"{i:D3}"), (byte[])[.. prefix, .. FuzzText.Encode(texts[i]), TextSeparator, .. FuzzText.Encode(texts[i + 1])]);
         }
+
+        byte[] nestedRegions = [.. FuzzText.Encode(CreateNestedAnchorText(16, "old")), TextSeparator, .. FuzzText.Encode(CreateNestedAnchorText(16, "new"))];
+        yield return new FuzzSeed("nested-anchors-patience", (byte[])[0x01, NoEditCostLimit, .. nestedRegions]);
+        yield return new FuzzSeed("nested-anchors-histogram", (byte[])[0x02, NoEditCostLimit, .. nestedRegions]);
+    }
+
+    // Regions that nest: each one holds a single anchor for Patience and Histogram, and the region before that anchor
+    // holds the next one. L0...Ln, then for k from n down to 1: xk, x(k+1) (except when k = n), Mk, and last A0, x1, M0. The L and M lines
+    // differ between the sides.
+    private static string CreateNestedAnchorText(int depth, string side)
+    {
+        var text = new StringBuilder();
+        for (var k = 0; k <= depth; k++)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"{side}L{k}\n");
+        }
+
+        for (var k = depth; k >= 1; k--)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"x{k}\n");
+            if (k < depth)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"x{k + 1}\n");
+            }
+
+            text.Append(CultureInfo.InvariantCulture, $"{side}M{k}\n");
+        }
+
+        text.Append(CultureInfo.InvariantCulture, $"A0\nx1\n{side}M0\n");
+        return text.ToString();
     }
 
     // The patches of the unit tests, each followed by the string literal after it

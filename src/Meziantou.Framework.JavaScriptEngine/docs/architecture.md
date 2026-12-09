@@ -270,7 +270,12 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
 - Compiled code (`Interpreter/JitCompiler.cs`, helpers in `JsInterpreter.Jit.cs`): a function whose calls and loop
   iterations reach `JsEngineOptions.CompilationThreshold` (`FunctionTemplate.HotCount`, counted when the interpreter
   enters the frame and at the backward jumps) is compiled once to a `DynamicMethod` (`FunctionTemplate.JitCode`, shared
-  by the engines), when `RuntimeFeature.IsDynamicCodeSupported`. It is an accelerator of the interpreter, not a separate
+  by the engines), when `RuntimeFeature.IsDynamicCodeSupported`. The compiler gets only a `JitCodeKey` (the bytecode,
+  `RegisterCount`, `MaxStack`, the handlers and the name), never the template, the engine or the realm, and the IL
+  references no object: the constants, keys, objects, inline caches and flags are read from `frame.Code` at run time.
+  So the templates with equal keys share their code through `JitCodeCache.Shared` (an LRU of 64 entries, under a lock):
+  eval in a loop of same-shaped code (test262 evals each code unit) compiles once instead of once per script. A new
+  input of the compiler must be added to `JitCodeKey`. It is an accelerator of the interpreter, not a separate
   model: the depth of the operand stack is known at each instruction, and each instruction is a call of a small `Jit*`
   helper that the .NET JIT inlines, with the same semantics as the dispatch loop, or of `ExecuteCold`. In a function
   with a loop that stays in the compiled code (no call that pushes a frame), the registers and the operand stack are in

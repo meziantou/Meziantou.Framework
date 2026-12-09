@@ -522,6 +522,77 @@ public sealed class DrawingReferenceTests
     }
 
     [Theory]
+    [InlineData(FillRule.NonZero, 60, 0)]
+    [InlineData(FillRule.EvenOdd, 61, 0)]
+    [InlineData(FillRule.NonZero, 30, 30)]
+    public void CopiesOfAContourAreSweptAsOneContour(FillRule fillRule, int copies, int reversedCopies)
+    {
+        // A path that passes many times at the same place (fuzz regression: a wide pen on dozens of times the same circle)
+        // puts as many copies of each edge on the rows: the crossings of the edges of a star would be as many times as many
+        // crossings of their copies. The coincident edges are merged (their directions add up), so the sweep sees the edges
+        // of one star, or none when the copies cancel each other, and every coverage is that of one star
+        const int Width = 48;
+        const int Height = 40;
+        const int Points = 37;
+        var star = new (double X, double Y)[Points];
+        for (var i = 0; i < Points; i++)
+        {
+            var angle = i * 18 * 2 * Math.PI / Points;
+            star[i] = (24.3 + (18.7 * Math.Cos(angle)), 20.1 + (17.9 * Math.Sin(angle)));
+        }
+
+        var expected = Rasterize(copies: 1, reversedCopies: 0, out var starEdges);
+        var actual = Rasterize(copies, reversedCopies, out var mergedEdges);
+        Assert.NotEmpty(expected);
+        Assert.True(copies * starEdges >= CoverageRasterizer.MinMergedEdgeCount, $"{copies * starEdges} edges");
+        if (reversedCopies == copies)
+        {
+            Assert.Empty(actual);
+            Assert.Equal(0, mergedEdges);
+        }
+        else
+        {
+            Assert.Equal(expected, actual);
+            Assert.Equal(starEdges, mergedEdges);
+        }
+
+        List<string> Rasterize(int copies, int reversedCopies, out int edgeCount)
+        {
+            var scope = AllocationScope.Create(configuration: null);
+            using var edges = new EdgeBuilder(scope, Width, Height);
+            for (var copy = 0; copy < copies + reversedCopies; copy++)
+            {
+                for (var i = 0; i < Points; i++)
+                {
+                    var (x0, y0) = star[i];
+                    var (x1, y1) = star[(i + 1) % Points];
+                    if (copy < copies)
+                    {
+                        edges.Add(x0, y0, x1, y1);
+                    }
+                    else
+                    {
+                        edges.Add(x1, y1, x0, y0);
+                    }
+                }
+            }
+
+            using var rasterizer = new CoverageRasterizer(scope, Width, Height);
+            var runs = new List<string>();
+            if (rasterizer.Begin(edges, fillRule, CancellationToken.None))
+            {
+                while (rasterizer.MoveNext())
+                {
+                    runs.Add(FormattableString.Invariant($"{rasterizer.Y}:{rasterizer.X}:{string.Join(',', rasterizer.Coverage.ToArray())}"));
+                }
+            }
+
+            edgeCount = edges.Count;
+            return runs;
+        }
+    }
+
+    [Theory]
     [InlineData(9.3, 0.37, 0.61, FillRule.NonZero)]
     [InlineData(23.7, 0.5, 0.25, FillRule.EvenOdd)]
     public void ThePiecesOfBoundaryOfTheRowsGiveTheCoveragesOfTheSweep(double size, double originX, double originY, FillRule fillRule)

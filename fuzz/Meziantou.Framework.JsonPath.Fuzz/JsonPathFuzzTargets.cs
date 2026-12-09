@@ -173,7 +173,7 @@ public static class JsonPathFuzzTargets
                 return;
             }
 
-            if (!CompletesWithinWorkBudget(path, node))
+            if (!CompletesWithinWorkBudget(options => path.Evaluate(node, options)))
                 return;
 
             var nodeMatches = path.Evaluate(node);
@@ -436,11 +436,11 @@ public static class JsonPathFuzzTargets
     }
 
     // Lax mode never throws on a document of System.Text.Json, so any other error still fails the target
-    private static bool CompletesWithinWorkBudget(JsonPathQuery path, JsonNode? node)
+    private static bool CompletesWithinWorkBudget(Action<JsonPathEvaluationOptions> evaluate)
     {
         try
         {
-            _ = path.Evaluate(node, new JsonPathEvaluationOptions { MaximumWork = MaximumWork });
+            evaluate(new JsonPathEvaluationOptions { MaximumWork = MaximumWork });
             return true;
         }
         catch (JsonPathEvaluationException ex) when (ex.Message is WorkBudgetExceededMessage)
@@ -520,6 +520,13 @@ public static class JsonPathFuzzTargets
     private static void CheckCustomNavigator(JsonPathQuery path, JsonNode? node, JsonPathResult nodeMatches, bool strictFails)
     {
         var tree = TreeValue.Create(node);
+
+        // This navigator is not pure, so a query from the root is evaluated again for each node a filter tests instead of
+        // once per evaluation: nested filters such as "$..[?$..[?$..[0]]]" cost the size of the document to the power of
+        // their depth, far more than the evaluation with the JsonNode navigator that the work budget checked
+        if (!CompletesWithinWorkBudget(options => path.Evaluate(tree, TreeNavigator.Instance, options)))
+            return;
+
         CheckMatches("Lax", path.Evaluate(tree, TreeNavigator.Instance));
         CheckMatches("Lax", path.Evaluate(tree, TreeNavigator.Instance, JsonPathEvaluationMode.Lax));
         CheckFirstValue("Lax", path.EvaluateValue(tree, TreeNavigator.Instance));

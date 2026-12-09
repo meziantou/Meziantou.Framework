@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.Uri.Fuzz" />
+    <InternalsVisibleTo Include="Meziantou.Framework.Uri.Tests" />
   </ItemGroup>
 
   <ItemGroup>

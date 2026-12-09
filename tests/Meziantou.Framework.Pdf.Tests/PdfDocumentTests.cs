@@ -5578,6 +5578,54 @@ public sealed class PdfDocumentTests
         Assert.Empty(PdfOptimizer.CreatePlan(read, new PdfOptimizationOptions { RemoveJavaScript = true }).Actions);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OptimizerWalksTheActionsThatReferenceThemselvesOnce(bool withJavaScript)
+    {
+        // The open action is an array that contains itself twice at each level, and the action /Next of the page follows
+        // itself: walking every path up to the maximum depth would take 2^64 steps
+        var script = withJavaScript ? " << /S /JavaScript /JS (app.alert(1)) >>" : "";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /OpenAction 4 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /AA << /O 5 0 R >> >>")
+            .Add(4, $"[4 0 R /F 4 0 R [4 0 R /Fit] 4 0 R [[4 0 R 4 0 R]{script}]]")
+            .Add(5, $"<< /S /URI /URI (https://example.com/) /Next [5 0 R 5 0 R{script}] >>");
+        var document = PdfDocument.Open(file.ToArray());
+
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveJavaScript = true });
+
+        Assert.HasCount(withJavaScript ? 2 : 0, plan.Actions);
+        PdfOptimizer.Apply(plan);
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Empty(PdfOptimizer.CreatePlan(read, new PdfOptimizationOptions { RemoveJavaScript = true }).Actions);
+    }
+
+    [Fact]
+    public void OptimizerFindsTheJavaScriptOfASharedActionThroughItsShortestRoute()
+    {
+        // The open action reaches the shared action 100 directly (depth 1) and through a chain of 63 actions (depth 64).
+        // The script that follows it is within the 64 levels through the direct route only. A depth-first walk takes the
+        // chain first, marks the shared action as visited too deep to reach the script, and skips the direct route.
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /OpenAction [100 0 R 10 0 R] >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>");
+        for (var i = 0; i < 63; i++)
+        {
+            var next = i == 62 ? 100 : 11 + i;
+            file.Add(10 + i, $"<< /S /URI /URI (https://example.com/) /Next {next.ToString(CultureInfo.InvariantCulture)} 0 R >>");
+        }
+
+        file.Add(100, "<< /S /URI /URI (https://example.com/) /Next << /S /JavaScript /JS (app.alert(1)) >> >>");
+        var document = PdfDocument.Open(file.ToArray());
+
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveJavaScript = true });
+
+        Assert.Equal(PdfOptimizationActionKind.RemoveJavaScript, Assert.Single(plan.Actions).Kind);
+    }
+
     [Fact]
     public void OptimizerRemovesTheJavaScriptSetOnTheOutlineSinceItWasRead()
     {

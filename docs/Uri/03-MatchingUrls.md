@@ -176,6 +176,11 @@ Assert.Throws<UrlPatternException>(() => UrlPattern.Create("/books/:id"));
 Create patterns once, at startup or when the configuration loads, and reuse them: parsing a pattern builds its regular
 expressions, while matching only runs them.
 
+Matching first checks the simple components with string comparisons: a lone wildcard (`*`), and a plain text
+(`example.com`) unless the component ignores the case and the text is not empty. [IsMatch](cref:Meziantou.Framework.UrlPattern.IsMatch)
+runs no regular expression for these components. [Match](cref:Meziantou.Framework.UrlPattern.Match) skips the ones of the plain texts,
+but still runs the ones of the wildcards to read their groups.
+
 ## Next steps
 
 - [Pattern syntax](04-PatternSyntax.md): named groups, wildcards, regular expressions and modifiers.

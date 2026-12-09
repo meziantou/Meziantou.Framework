@@ -507,12 +507,16 @@ internal sealed class RenderedText
 
     private LineState Line => _lines.Peek();
 
-    /// <summary>The line state of a block container, with the text-transform of its ::first-line and ::first-letter pseudo-elements.</summary>
+    /// <summary>
+    /// The line state of a block container, with the text-transform of its ::first-line and ::first-letter pseudo-elements. The
+    /// style of a pseudo-element that no rule nor animation may apply to is not computed (see
+    /// <see cref="StyleEngine.MayHavePseudoElementRules(Element, string)"/>): it inherits the text-transform of the element.
+    /// </summary>
     private LineState CreateLineState(Element element, ComputedStyle style)
     {
         var transform = style.Layout.TextTransform;
-        var firstLine = _engine.GetStyle(element, "first-line").Layout.TextTransform;
-        var firstLetter = _engine.GetStyle(element, "first-letter").Layout.TextTransform;
+        var firstLine = _engine.MayHavePseudoElementRules(element, "first-line") ? _engine.GetStyle(element, "first-line").Layout.TextTransform : transform;
+        var firstLetter = _engine.MayHavePseudoElementRules(element, "first-letter") ? _engine.GetStyle(element, "first-letter").Layout.TextTransform : transform;
         return new LineState
         {
             FirstLineTransform = firstLine != transform ? firstLine : null,

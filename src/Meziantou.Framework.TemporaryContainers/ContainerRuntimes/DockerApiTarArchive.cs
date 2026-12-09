@@ -231,7 +231,15 @@ internal static class DockerApiTarArchive
                     var linkTarget = GetSafeDestinationPath(root, destinationDirectory, linkTargetName);
                     EnsureNoLinkBetween(root, linkTarget, linkTargetName);
                     PrepareFileDestination(destination);
-                    File.Copy(linkTarget, destination);
+
+                    // A hard link to a symbolic link is another name of the link itself: 'docker cp' links it without
+                    // following it, so the entry becomes the same link. Copying would read the file the link points
+                    // to, which an earlier entry can place anywhere on the host.
+                    if (new FileInfo(linkTarget).LinkTarget is { } symbolicLinkTarget)
+                        File.CreateSymbolicLink(destination, symbolicLinkTarget);
+                    else
+                        File.Copy(linkTarget, destination);
+
                     break;
 
                 default:

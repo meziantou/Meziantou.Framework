@@ -1106,6 +1106,30 @@ public sealed class ImageRendererTests
         Assert.Equal("PERSPECTIVE", Assert.Single(image.ReadQRCodes()).Text);
     }
 
+    [Fact]
+    public void ReadQRCodes_PhotographWhoseDataLooksLikeAnEmptyVersion1Symbol()
+    {
+        // Three patterns of the data of this blurred version 6 symbol, photographed at an angle, look like the finder
+        // patterns of a version 1 symbol. Its modules are corrected into a symbol whose data starts with the terminator: an
+        // empty text, which is not read (fuzz regression)
+        var text = new string('\0', 7) + "O\b" + new string('\0', 86) + "LL\0\0 W\u001C\0" + "0\u0002";
+        var qrCode = QRCode.Create(text);
+        using var image = qrCode.ToImage(new QRCodeRenderOptions { ModuleSize = 3 });
+        var size = image.Width;
+        var offset = size / 5d;
+        var transform = ProjectiveTransform.CreateFromQuadrilateral(
+            new RectangleD(0, 0, size, size),
+            new PointD(48 / 255d * offset, 49 / 255d * offset),
+            new PointD(size - (50 / 255d * offset), 51 / 255d * offset),
+            new PointD(size - (52 / 255d * offset), size - (53 / 255d * offset)),
+            new PointD(54 / 255d * offset, size - (55 / 255d * offset)));
+        image.Transform(transform, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+        image.GaussianBlur(56 / 255d * 3 * 0.6);
+        ApplyShadow(image, darkest: 1 - (26 / 255d * 0.6));
+
+        Assert.Equal(QRCodeDecoder.Decode(qrCode).Text, Assert.Single(image.ReadQRCodes()).Text);
+    }
+
     private static void ApplyShadow(Image<Rgba32> image, double darkest)
     {
         // The luminance falls from the left edge to the right edge, down to `darkest` of it

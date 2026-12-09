@@ -645,6 +645,148 @@ public sealed class TextDiffTests
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void HuntSzymanski_MatchesBinarySearchReference()
+    {
+        string[] same = ["a", " ", "b", " ", "a"];
+        AssertHuntSzymanskiMatchesReference([], []);
+        AssertHuntSzymanskiMatchesReference(["a"], []);
+        AssertHuntSzymanskiMatchesReference([], ["a"]);
+        AssertHuntSzymanskiMatchesReference(same, same);
+        AssertHuntSzymanskiMatchesReference(["a", "a", "a"], ["a", "a", "a", "a", "a"]);
+        AssertHuntSzymanskiMatchesReference(["a", "b", "a", "b"], ["b", "a", "b", "a"]);
+
+        var random = new Random(20261209);
+        for (var iteration = 0; iteration < 300; iteration++)
+        {
+            // Small alphabets repeat each chunk many times, so a row has many candidates and the threshold list is long
+            var alphabet = random.Next(1, 8);
+            var lineCount = random.Next(0, 3) is 0 ? 400 : 40;
+            var oldLines = CreateRepeatedChunks(random, "line", alphabet, lineCount);
+            var newLines = random.Next(4) is 0 ? oldLines : CreateRepeatedChunks(random, "line", alphabet, lineCount);
+            AssertHuntSzymanskiMatchesReference([.. TextChunker.Lines.Chunk(string.Join('\n', oldLines))], [.. TextChunker.Lines.Chunk(string.Join('\n', newLines))]);
+
+            // Words are separated by spaces, the most repeated chunk of a text
+            var oldWords = CreateRepeatedChunks(random, "word", alphabet + 4, lineCount);
+            var newWords = random.Next(4) is 0 ? oldWords : CreateRepeatedChunks(random, "word", alphabet + 4, lineCount);
+            AssertHuntSzymanskiMatchesReference([.. TextChunker.Words.Chunk(string.Join(' ', oldWords))], [.. TextChunker.Words.Chunk(string.Join(' ', newWords))]);
+        }
+
+        [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+        static string[] CreateRepeatedChunks(Random random, string prefix, int alphabet, int maxCount)
+        {
+            var chunks = new string[random.Next(0, maxCount)];
+            for (var i = 0; i < chunks.Length; i++)
+            {
+                chunks[i] = prefix + random.Next(alphabet).ToString(CultureInfo.InvariantCulture);
+            }
+
+            return chunks;
+        }
+    }
+
+    private static void AssertHuntSzymanskiMatchesReference(string[] left, string[] right)
+    {
+        var codes = new Dictionary<string, int>(StringComparer.Ordinal);
+        var leftCodes = left.Select(GetCode).ToArray();
+        var rightCodes = right.Select(GetCode).ToArray();
+
+        var leftModified = new bool[left.Length];
+        var rightModified = new bool[right.Length];
+        HuntSzymanskiDiff.Compute(leftCodes, rightCodes, codes.Count, DiffBudget.Create(new TextDiffOptions(), CancellationToken.None), leftModified, rightModified);
+
+        var (expectedLeftModified, expectedRightModified) = ReferenceHuntSzymanski(leftCodes, rightCodes);
+        Assert.Equal(expectedLeftModified, leftModified);
+        Assert.Equal(expectedRightModified, rightModified);
+
+        int GetCode(string chunk)
+        {
+            if (!codes.TryGetValue(chunk, out var code))
+            {
+                code = codes.Count + 1;
+                codes.Add(chunk, code);
+            }
+
+            return code;
+        }
+    }
+
+    // Hunt-Szymanski as it was written before the search of the threshold list started from the previous position of
+    // the row: each candidate searches the whole list by halves. The diff must be the same.
+    private static (bool[] LeftModified, bool[] RightModified) ReferenceHuntSzymanski(int[] left, int[] right)
+    {
+        var leftModified = Enumerable.Repeat(true, left.Length).ToArray();
+        var rightModified = Enumerable.Repeat(true, right.Length).ToArray();
+
+        var leftStart = 0;
+        var leftEnd = left.Length;
+        var rightStart = 0;
+        var rightEnd = right.Length;
+        while (leftStart < leftEnd && rightStart < rightEnd && left[leftStart] == right[rightStart])
+        {
+            leftModified[leftStart++] = false;
+            rightModified[rightStart++] = false;
+        }
+
+        while (leftStart < leftEnd && rightStart < rightEnd && left[leftEnd - 1] == right[rightEnd - 1])
+        {
+            leftModified[--leftEnd] = false;
+            rightModified[--rightEnd] = false;
+        }
+
+        var positions = new Dictionary<int, List<int>>();
+        for (var i = rightEnd - 1; i >= rightStart; i--)
+        {
+            if (!positions.TryGetValue(right[i], out var list))
+            {
+                list = [];
+                positions.Add(right[i], list);
+            }
+
+            list.Add(i);
+        }
+
+        var nodes = new List<(int LeftIndex, int RightIndex, int Previous)>();
+        var thresholds = new List<int>();
+        var links = new List<int>();
+        for (var leftIndex = leftStart; leftIndex < leftEnd; leftIndex++)
+        {
+            if (!positions.TryGetValue(left[leftIndex], out var rightIndexes))
+                continue;
+
+            foreach (var rightIndex in rightIndexes)
+            {
+                var position = thresholds.BinarySearch(rightIndex);
+                if (position < 0)
+                {
+                    position = ~position;
+                }
+
+                if (position == thresholds.Count)
+                {
+                    thresholds.Add(rightIndex);
+                    nodes.Add((leftIndex, rightIndex, position > 0 ? links[position - 1] : -1));
+                    links.Add(nodes.Count - 1);
+                }
+                else if (rightIndex < thresholds[position])
+                {
+                    thresholds[position] = rightIndex;
+                    nodes.Add((leftIndex, rightIndex, position > 0 ? links[position - 1] : -1));
+                    links[position] = nodes.Count - 1;
+                }
+            }
+        }
+
+        for (var current = links.Count is 0 ? -1 : links[^1]; current >= 0; current = nodes[current].Previous)
+        {
+            leftModified[nodes[current].LeftIndex] = false;
+            rightModified[nodes[current].RightIndex] = false;
+        }
+
+        return (leftModified, rightModified);
+    }
+
+    [Fact]
     public void DocumentationExample_HighlightChangedWords()
     {
         #region TextDiff_HighlightChangedWordsUsage
@@ -894,6 +1036,32 @@ public sealed class TextDiffTests
         Assert.NotNull(result);
         Assert.Equal(oldText, ReconstructOldText(result));
         Assert.Equal(newText, ReconstructNewText(result));
+    }
+
+    [Theory]
+    [InlineData(TextDiffAlgorithm.Patience)]
+    [InlineData(TextDiffAlgorithm.Histogram)]
+    public void ComputeDiff_NestedAnchors_DoesNotOverflowTheStack(TextDiffAlgorithm algorithm)
+    {
+        // Each region holds a single anchor, and the region before it holds the next one, so recursing on the regions
+        // around the anchors went one level deeper every 4 lines.
+        const int Depth = 5_000;
+        var oldText = JoinLines(CreateNestedAnchorLines(Depth, "old"));
+        var newText = JoinLines(CreateNestedAnchorLines(Depth, "new"));
+
+        TextDiffResult? result = null;
+        var thread = new Thread(
+            () => result = Diff.ComputeDiff(oldText, newText, new TextDiffOptions { Algorithm = algorithm }),
+            maxStackSize: 512 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.NotNull(result);
+        Assert.Equal(oldText, ReconstructOldText(result));
+        Assert.Equal(newText, ReconstructNewText(result));
+
+        // Every line the two sides share is matched
+        Assert.Equal((2 * Depth) + 1, result.Entries.Count(entry => entry.Operation is TextDiffOperation.Equal));
     }
 
     [Fact]
@@ -2122,6 +2290,34 @@ public sealed class TextDiffTests
     private static string JoinLines(params string[] lines) => string.Join('\n', lines);
 
     private static int CountEdits(TextDiffResult result) => result.Entries.Count(entry => entry.Operation is not TextDiffOperation.Equal);
+
+    private static string[] CreateNestedAnchorLines(int depth, string side)
+    {
+        // L0...Ln, then for k from n down to 1: xk, x(k+1) (except when k = n), Mk, and last A0, x1, M0. The L and M lines
+        // differ between the sides. A0 is the only line that is unique on both sides, and the region before it leaves
+        // x1 as the only one, then x2, and so on.
+        var lines = new List<string>((4 * depth) + 3);
+        for (var k = 0; k <= depth; k++)
+        {
+            lines.Add(side + "L" + k.ToString(CultureInfo.InvariantCulture));
+        }
+
+        for (var k = depth; k >= 1; k--)
+        {
+            lines.Add("x" + k.ToString(CultureInfo.InvariantCulture));
+            if (k < depth)
+            {
+                lines.Add("x" + (k + 1).ToString(CultureInfo.InvariantCulture));
+            }
+
+            lines.Add(side + "M" + k.ToString(CultureInfo.InvariantCulture));
+        }
+
+        lines.Add("A0");
+        lines.Add("x1");
+        lines.Add(side + "M0");
+        return [.. lines];
+    }
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     private static string CreateLargeUnrelatedText(int seed)

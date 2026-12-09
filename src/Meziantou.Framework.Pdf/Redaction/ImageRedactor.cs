@@ -30,26 +30,28 @@ internal static class ImageRedactor
         var width = image.Width;
         var height = image.Height;
         var erased = false;
+        Span<(double X, double Y)> corners = stackalloc (double X, double Y)[4];
         foreach (var area in areas)
         {
-            if (!TryGetPixelBounds(area, inverse, width, height, out var left, out var top, out var right, out var bottom))
+            GetPixelCorners(area, inverse, width, height, corners);
+            if (!TryGetPixelBounds(corners, width, height, out var left, out var top, out var right, out var bottom))
                 continue;
 
             // An image painted without rotation or skew: the box of the area is the pixels it touches. Otherwise, the
-            // area is a parallelogram in the image, and each pixel of its box is tested
+            // area is a parallelogram in the image: the pixels of a row it touches are the ones between the ends of the
+            // part of the parallelogram in the row. The work is proportional to the rows, not to the pixels of the box
             var axisAligned = (matrix.B == 0 && matrix.C == 0) || (matrix.A == 0 && matrix.D == 0);
+            (double X, double Y) c0 = corners[0], c1 = corners[1], c2 = corners[2], c3 = corners[3];
             image.Frames[0].ProcessPixelRows(rows =>
             {
+                ReadOnlySpan<(double X, double Y)> parallelogram = [c0, c1, c2, c3];
                 for (var y = top; y < bottom; y++)
                 {
-                    var row = rows.GetRowSpan(y);
-                    for (var x = left; x < right; x++)
+                    var (rowLeft, rowRight) = axisAligned ? (left, right) : GetRowPixels(parallelogram, y, left, right);
+                    if (rowLeft < rowRight)
                     {
-                        if (axisAligned || CellTouches(matrix, area, x, y, width, height))
-                        {
-                            row[x] = default;
-                            erased = true;
-                        }
+                        rows.GetRowSpan(y)[rowLeft..rowRight].Clear();
+                        erased = true;
                     }
                 }
             });
@@ -101,19 +103,27 @@ internal static class ImageRedactor
         return (ImageRedactionKind.Replaced, reference);
     }
 
-    /// <summary>Gets the pixels whose cell touches an area: the bounding box of the area in the pixel grid of the image.</summary>
-    private static bool TryGetPixelBounds(PdfRectangle area, PdfMatrix inverse, int width, int height, out int left, out int top, out int right, out int bottom)
+    /// <summary>Gets the corners of an area, in order around it, in the pixel grid of the image: x to the right and y down, one unit per pixel.</summary>
+    private static void GetPixelCorners(PdfRectangle area, PdfMatrix inverse, int width, int height, Span<(double X, double Y)> corners)
     {
         // The unit square of the image: (0, 0) is the lower-left corner of the last row (ISO 32000-2, 8.9.4)
-        Span<(double X, double Y)> corners = [inverse.Transform(area.Left, area.Bottom), inverse.Transform(area.Right, area.Bottom), inverse.Transform(area.Left, area.Top), inverse.Transform(area.Right, area.Top)];
+        corners[0] = ToPixel(inverse.Transform(area.Left, area.Bottom));
+        corners[1] = ToPixel(inverse.Transform(area.Right, area.Bottom));
+        corners[2] = ToPixel(inverse.Transform(area.Right, area.Top));
+        corners[3] = ToPixel(inverse.Transform(area.Left, area.Top));
+
+        (double X, double Y) ToPixel((double U, double V) point) => (point.U * width, (1 - point.V) * height);
+    }
+
+    /// <summary>Gets the pixels whose cell touches an area: the bounding box of the area in the pixel grid of the image.</summary>
+    private static bool TryGetPixelBounds(ReadOnlySpan<(double X, double Y)> corners, int width, int height, out int left, out int top, out int right, out int bottom)
+    {
         var minX = double.PositiveInfinity;
         var maxX = double.NegativeInfinity;
         var minY = double.PositiveInfinity;
         var maxY = double.NegativeInfinity;
-        foreach (var (u, v) in corners)
+        foreach (var (x, y) in corners)
         {
-            var x = u * width;
-            var y = (1 - v) * height;
             minX = Math.Min(minX, x);
             maxX = Math.Max(maxX, x);
             minY = Math.Min(minY, y);
@@ -129,40 +139,56 @@ internal static class ImageRedactor
         static int Clamp(double value, int max) => double.IsNaN(value) ? 0 : (int)Math.Clamp(value, 0, max);
     }
 
-    /// <summary>Indicates whether the cell of a pixel, painted by the matrix, overlaps an area: no axis of the area or of the cell separates them.</summary>
-    private static bool CellTouches(PdfMatrix matrix, PdfRectangle area, int x, int y, int width, int height)
+    /// <summary>
+    /// Gets the pixels of a row whose cell touches the parallelogram of an area: the ones between the ends of the part of
+    /// the parallelogram between the top and the bottom of the row, its corners in the row and the points where its sides
+    /// cross the top and the bottom of the row. The part is convex, so the cells it touches are contiguous.
+    /// </summary>
+    /// <returns>The first pixel and the end of the pixels, within the box of the area; the whole box when the coordinates are not finite.</returns>
+    private static (int Left, int Right) GetRowPixels(ReadOnlySpan<(double X, double Y)> parallelogram, int y, int boxLeft, int boxRight)
     {
-        // The corners of the cell in the unit square of the image, (0, 0) at the lower-left corner of the last row
-        var u0 = (double)x / width;
-        var u1 = (double)(x + 1) / width;
-        var v0 = 1 - ((double)(y + 1) / height);
-        var v1 = 1 - ((double)y / height);
-        Span<(double X, double Y)> cell = [matrix.Transform(u0, v0), matrix.Transform(u1, v0), matrix.Transform(u1, v1), matrix.Transform(u0, v1)];
-        Span<(double X, double Y)> rectangle = [(area.Left, area.Bottom), (area.Right, area.Bottom), (area.Right, area.Top), (area.Left, area.Top)];
-        Span<(double X, double Y)> axes = [(1, 0), (0, 1), (-(cell[1].Y - cell[0].Y), cell[1].X - cell[0].X), (-(cell[3].Y - cell[0].Y), cell[3].X - cell[0].X)];
-        foreach (var (axisX, axisY) in axes)
+        double top = y;
+        double bottom = y + 1;
+        var minX = double.PositiveInfinity;
+        var maxX = double.NegativeInfinity;
+        for (var i = 0; i < parallelogram.Length; i++)
         {
-            var (cellMin, cellMax) = Project(cell, axisX, axisY);
-            var (areaMin, areaMax) = Project(rectangle, axisX, axisY);
-            if (cellMax <= areaMin || areaMax <= cellMin)
-                return false;
-        }
+            var (x0, y0) = parallelogram[i];
+            var (x1, y1) = parallelogram[(i + 1) % parallelogram.Length];
+            if (!double.IsFinite(x0) || !double.IsFinite(y0))
+                return (boxLeft, boxRight);
 
-        return true;
-
-        static (double Min, double Max) Project(ReadOnlySpan<(double X, double Y)> points, double axisX, double axisY)
-        {
-            var min = double.PositiveInfinity;
-            var max = double.NegativeInfinity;
-            foreach (var (px, py) in points)
+            if (y0 >= top && y0 <= bottom)
             {
-                var value = (px * axisX) + (py * axisY);
-                min = Math.Min(min, value);
-                max = Math.Max(max, value);
+                Include(x0);
             }
 
-            return (min, max);
+            if ((y0 < top && y1 > top) || (y0 > top && y1 < top))
+            {
+                Include(Cross(x0, y0, x1, y1, top));
+            }
+
+            if ((y0 < bottom && y1 > bottom) || (y0 > bottom && y1 < bottom))
+            {
+                Include(Cross(x0, y0, x1, y1, bottom));
+            }
         }
+
+        // A crossing can be NaN, even from finite corners (Math.Min and Math.Max keep it): the whole row of the box is erased
+        if (double.IsNaN(minX) || double.IsNaN(maxX))
+            return (boxLeft, boxRight);
+
+        var left = (int)Math.Clamp(Math.Floor(minX), boxLeft, boxRight);
+        var right = (int)Math.Clamp(Math.Ceiling(maxX), boxLeft, boxRight);
+        return (left, right);
+
+        void Include(double x)
+        {
+            minX = Math.Min(minX, x);
+            maxX = Math.Max(maxX, x);
+        }
+
+        static double Cross(double x0, double y0, double x1, double y1, double line) => x0 + ((line - y0) * (x1 - x0) / (y1 - y0));
     }
 
     /// <summary>Creates a stencil mask (8.9.6.2) from the alpha of the image: a sample 0 paints the fill color.</summary>

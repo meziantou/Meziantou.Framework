@@ -441,10 +441,14 @@ internal sealed class ZstdDecoder
             }
             else
             {
-                // The match overlaps the bytes it produces
-                for (var j = 0; j < matchLength; j++)
+                // The match overlaps the bytes it produces: the bytes copied so far repeat the pattern, so each copy
+                // can take twice as many bytes as the previous one
+                var copied = 0;
+                while (copied < matchLength)
                 {
-                    output[written + j] = output[source + j];
+                    var length = Math.Min(offset + copied, matchLength - copied);
+                    output.Slice(source, length).CopyTo(output.Slice(written + copied, length));
+                    copied += length;
                 }
             }
 
@@ -721,7 +725,35 @@ internal sealed class ZstdDecoder
         var maxBits = _huffmanMaxBits;
         var symbols = _huffmanSymbols;
         var lengths = _huffmanLengths;
-        for (var i = 0; i < destination.Length; i++)
+
+        // While at least 57 bits are left, four symbols (at most 11 bits each) are read from one 64-bit word, read at a
+        // byte boundary so that it holds at least 57 bits below the position
+        var i = 0;
+        var mask = (1UL << maxBits) - 1;
+        var position = reader.Position;
+        while (i <= destination.Length - 4 && position >= 57)
+        {
+            var wordIndex = (int)((position - 57) >> 3);
+            var word = BinaryPrimitives.ReadUInt64LittleEndian(stream[wordIndex..]);
+            var top = (int)(position - (wordIndex * 8L));
+            var index = (int)((word >> (top - maxBits)) & mask);
+            destination[i] = symbols[index];
+            top -= lengths[index];
+            index = (int)((word >> (top - maxBits)) & mask);
+            destination[i + 1] = symbols[index];
+            top -= lengths[index];
+            index = (int)((word >> (top - maxBits)) & mask);
+            destination[i + 2] = symbols[index];
+            top -= lengths[index];
+            index = (int)((word >> (top - maxBits)) & mask);
+            destination[i + 3] = symbols[index];
+            top -= lengths[index];
+            position = (wordIndex * 8L) + top;
+            i += 4;
+        }
+
+        reader.Position = position;
+        for (; i < destination.Length; i++)
         {
             var index = (int)reader.PeekBits(maxBits);
             destination[i] = symbols[index];
@@ -789,7 +821,8 @@ internal sealed class ZstdDecoder
         position += SetUpTable(section[position..], (modes >> 2) & 3, _matchLengths, DefaultMatchLengthDistribution, 6, MaxMatchLengthSymbol);
 
         // Section 3.1.1.3.2.1.2: Decoding Sequences
-        var reader = new BackwardBitReader(section[position..]);
+        var bitstream = section[position..];
+        var reader = new BackwardBitReader(bitstream);
         var literalsLengthState = (int)reader.ReadBits(_literalsLengths.AccuracyLog);
         var offsetState = (int)reader.ReadBits(_offsets.AccuracyLog);
         var matchLengthState = (int)reader.ReadBits(_matchLengths.AccuracyLog);
@@ -798,11 +831,70 @@ internal sealed class ZstdDecoder
         var literalsLengthBits = LiteralsLengthBits;
         var matchLengthBaselines = MatchLengthBaselines;
         var matchLengthBits = MatchLengthBits;
-        for (var i = 0; i < count; i++)
+        var offsetSymbols = _offsets.Symbols;
+        var offsetStateBaselines = _offsets.Baselines;
+        var offsetStateBits = _offsets.Bits;
+        var matchLengthSymbols = _matchLengths.Symbols;
+        var matchLengthStateBaselines = _matchLengths.Baselines;
+        var matchLengthStateBits = _matchLengths.Bits;
+        var literalsLengthSymbols = _literalsLengths.Symbols;
+        var literalsLengthStateBaselines = _literalsLengths.Baselines;
+        var literalsLengthStateBits = _literalsLengths.Bits;
+
+        // While at least 114 bits are left, a sequence that is not the last one reads its bits from two 64-bit words, each
+        // read at a byte boundary so that it holds at least 57 bits below the position: the offset (at most 31 bits) and the
+        // match length (at most 16 bits), then the literals length (at most 16 bits) and the three states (at most 9 bits
+        // each). The bits are read in the order of the loop below, which decodes the other sequences.
+        var i = 0;
+        var bitPosition = reader.Position;
+        for (; i < count - 1 && bitPosition >= 114; i++)
         {
-            var offsetCode = _offsets.Symbols[offsetState];
-            var matchLengthCode = _matchLengths.Symbols[matchLengthState];
-            var literalsLengthCode = _literalsLengths.Symbols[literalsLengthState];
+            var offsetCode = offsetSymbols[offsetState];
+            var matchLengthCode = matchLengthSymbols[matchLengthState];
+            var literalsLengthCode = literalsLengthSymbols[literalsLengthState];
+            if (offsetCode > MaxOffsetSymbol)
+                throw Corrupt("an offset code is too large.");
+
+            var wordIndex = (int)((bitPosition - 57) >> 3);
+            var word = BinaryPrimitives.ReadUInt64LittleEndian(bitstream[wordIndex..]);
+            var top = (int)(bitPosition - (wordIndex * 8L));
+            top -= offsetCode;
+            var offsetValue = (int)((1u << offsetCode) + (uint)((word >> top) & ((1UL << offsetCode) - 1)));
+            var bits = (int)matchLengthBits[matchLengthCode];
+            top -= bits;
+            var matchLength = matchLengthBaselines[matchLengthCode] + (int)((word >> top) & ((1UL << bits) - 1));
+            bitPosition = (wordIndex * 8L) + top;
+
+            wordIndex = (int)((bitPosition - 57) >> 3);
+            word = BinaryPrimitives.ReadUInt64LittleEndian(bitstream[wordIndex..]);
+            top = (int)(bitPosition - (wordIndex * 8L));
+            bits = literalsLengthBits[literalsLengthCode];
+            top -= bits;
+            var literalsLength = literalsLengthBaselines[literalsLengthCode] + (int)((word >> top) & ((1UL << bits) - 1));
+            if (offsetValue <= 0)
+                throw Corrupt("an offset is too large.");
+
+            values[3 * i] = literalsLength;
+            values[(3 * i) + 1] = offsetValue;
+            values[(3 * i) + 2] = matchLength;
+            bits = literalsLengthStateBits[literalsLengthState];
+            top -= bits;
+            literalsLengthState = literalsLengthStateBaselines[literalsLengthState] + (int)((word >> top) & ((1UL << bits) - 1));
+            bits = matchLengthStateBits[matchLengthState];
+            top -= bits;
+            matchLengthState = matchLengthStateBaselines[matchLengthState] + (int)((word >> top) & ((1UL << bits) - 1));
+            bits = offsetStateBits[offsetState];
+            top -= bits;
+            offsetState = offsetStateBaselines[offsetState] + (int)((word >> top) & ((1UL << bits) - 1));
+            bitPosition = (wordIndex * 8L) + top;
+        }
+
+        reader.Position = bitPosition;
+        for (; i < count; i++)
+        {
+            var offsetCode = offsetSymbols[offsetState];
+            var matchLengthCode = matchLengthSymbols[matchLengthState];
+            var literalsLengthCode = literalsLengthSymbols[literalsLengthState];
             if (offsetCode > MaxOffsetSymbol)
                 throw Corrupt("an offset code is too large.");
 
@@ -817,9 +909,9 @@ internal sealed class ZstdDecoder
             values[(3 * i) + 2] = matchLength;
             if (i + 1 < count)
             {
-                literalsLengthState = _literalsLengths.Baselines[literalsLengthState] + (int)reader.ReadBits(_literalsLengths.Bits[literalsLengthState]);
-                matchLengthState = _matchLengths.Baselines[matchLengthState] + (int)reader.ReadBits(_matchLengths.Bits[matchLengthState]);
-                offsetState = _offsets.Baselines[offsetState] + (int)reader.ReadBits(_offsets.Bits[offsetState]);
+                literalsLengthState = literalsLengthStateBaselines[literalsLengthState] + (int)reader.ReadBits(literalsLengthStateBits[literalsLengthState]);
+                matchLengthState = matchLengthStateBaselines[matchLengthState] + (int)reader.ReadBits(matchLengthStateBits[matchLengthState]);
+                offsetState = offsetStateBaselines[offsetState] + (int)reader.ReadBits(offsetStateBits[offsetState]);
             }
 
             if (reader.IsOverflowed)
@@ -1042,6 +1134,13 @@ internal sealed class ZstdDecoder
         public readonly bool IsOverflowed => _position < 0;
 
         public readonly bool IsEmpty => _position == 0;
+
+        /// <summary>Gets or sets the number of bits left to read, negative once the reader has read past the start.</summary>
+        public long Position
+        {
+            readonly get => _position;
+            set => _position = value;
+        }
 
         public ulong ReadBits(int count)
         {

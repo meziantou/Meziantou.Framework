@@ -69,7 +69,7 @@ public sealed class CountAssertionCodeFixProvider : CodeFixProvider
 
         var newInvocationExpression = invocationExpression
             .WithExpression(ReplaceMethodName(invocationExpression.Expression, match.AssertionMethodName))
-            .WithArgumentList(CreateArgumentList(match, expectedExpression, collectionExpression))
+            .WithArgumentList(CreateArgumentList(invocationExpression, match, expectedExpression, collectionExpression))
             .WithAdditionalAnnotations(Formatter.Annotation);
         var newRoot = root.ReplaceNode(invocationExpression, newInvocationExpression);
         return document.WithSyntaxRoot(newRoot);
@@ -158,22 +158,47 @@ public sealed class CountAssertionCodeFixProvider : CodeFixProvider
         return SyntaxFactory.Identifier(identifier.LeadingTrivia, text, identifier.TrailingTrivia);
     }
 
-    private static ArgumentListSyntax CreateArgumentList(CountAssertionAnalyzerCommon.AssertionMatch match, ExpressionSyntax expectedExpression, ExpressionSyntax collectionExpression)
+    private static ArgumentListSyntax CreateArgumentList(InvocationExpressionSyntax invocationExpression, CountAssertionAnalyzerCommon.AssertionMatch match, ExpressionSyntax expectedExpression, ExpressionSyntax collectionExpression)
     {
-        var arguments = new List<ArgumentSyntax>(capacity: 3);
+        // In the order of the parameters of the count assertions, which take the message right after the collection
+        var arguments = new List<NewArgument>(capacity: 3);
         if (!match.UseEmptyAssertion)
         {
-            arguments.Add(SyntaxFactory.Argument(expectedExpression.WithoutTrivia()));
+            arguments.Add(new NewArgument("expectedCount", SyntaxFactory.Argument(expectedExpression.WithoutTrivia()), GetArgumentIndex(invocationExpression, expectedExpression)));
         }
 
-        arguments.Add(SyntaxFactory.Argument(collectionExpression.WithoutTrivia()));
+        arguments.Add(new NewArgument("actual", SyntaxFactory.Argument(collectionExpression.WithoutTrivia()), GetArgumentIndex(invocationExpression, collectionExpression)));
 
-        // The count assertions take the message right after the collection, so a positional message keeps its meaning
         if (match.MessageArgument?.Syntax is ArgumentSyntax messageArgument)
         {
-            arguments.Add(messageArgument.WithoutTrivia());
+            arguments.Add(new NewArgument("message", messageArgument.WithoutTrivia(), GetArgumentIndex(invocationExpression, messageArgument.Expression)));
         }
 
-        return SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(arguments));
+        // Arguments are evaluated in the order they are written, and one of them can declare a variable that a later
+        // one uses (out var). When the original call wrote them in another order, keep that order and name them all.
+        var sourceOrder = arguments.OrderBy(argument => argument.SourceIndex).ToList();
+        if (sourceOrder.SequenceEqual(arguments))
+        {
+            return SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(arguments.Select(argument => argument.Syntax)));
+        }
+
+        return SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(sourceOrder.Select(argument => SyntaxFactory.Argument(
+            SyntaxFactory.NameColon(argument.ParameterName),
+            refKindKeyword: default,
+            argument.Syntax.Expression))));
     }
+
+    private static int GetArgumentIndex(InvocationExpressionSyntax invocationExpression, ExpressionSyntax expression)
+    {
+        var arguments = invocationExpression.ArgumentList.Arguments;
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            if (arguments[i].Span.Contains(expression.Span))
+                return i;
+        }
+
+        return -1;
+    }
+
+    private readonly record struct NewArgument(string ParameterName, ArgumentSyntax Syntax, int SourceIndex);
 }

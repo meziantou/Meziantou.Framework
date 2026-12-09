@@ -54,6 +54,11 @@ When the files are compressed once they are rolled ([OnRoll](cref:Meziantou.Exte
 (`2024-01-02-1234.log` is not reused while `2024-01-02-1234.log.gz` exists), so a new file never replaces a
 compressed one, whether it was created by the same run or by a previous one.
 
+A period has at most 1,000 names: the one without a suffix, then `_001` to `_999`. The compressed files keep their
+names, so they count. When all the names of the period are used, the next file cannot be created, and the messages
+are dropped until the next period starts or files are deleted (see [Errors](06-QueueAndFlushing.md#errors)). Choose
+[MaxFileSizeInBytes](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxFileSizeInBytes) and [RollInterval](cref:Meziantou.Extensions.Logging.RollInterval) so that a period needs fewer files.
+
 ## Start a new file
 
 | Option | Default | A new file is created |

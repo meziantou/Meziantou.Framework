@@ -775,6 +775,41 @@ public sealed class FileLoggerProviderTests
         Assert.Equal(["Message 0", "Message 1", "Message 2", "Message 3"], await ReadMessagesAsync(tempDirectory));
     }
 
+    [Fact]
+    public async Task CompressOnRollKeepsACompressedFileCreatedWhileTheFileIsWritten()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var timeProvider = new FakeTimeProvider(StartDate);
+        await using var provider = new FileLoggerProvider(new FileLoggerOptions
+        {
+            Directory = tempDirectory.FullPath,
+            RollInterval = RollInterval.Daily,
+            Compression = LogFileCompression.GZip,
+            CompressionMode = LogFileCompressionMode.OnRoll,
+        }, timeProvider);
+
+        var logger = provider.CreateLogger("Test");
+        logger.LogInformation("First day");
+        await provider.FlushAsync(TestContext.Current.CancellationToken);
+
+        // The compressed file appears after the name of the current file was chosen, for instance created by another process
+        var firstFilePath = provider.LogFilePath;
+        Assert.NotNull(firstFilePath);
+        var compressedFilePath = firstFilePath + ".gz";
+        await File.WriteAllTextAsync(compressedFilePath, "Existing compressed file", TestContext.Current.CancellationToken);
+
+        timeProvider.Advance(TimeSpan.FromDays(1));
+        logger.LogInformation("Second day");
+        await provider.FlushAsync(TestContext.Current.CancellationToken);
+
+        // The roll keeps the plain text file instead of overwriting the compressed file
+        var pid = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
+        Assert.Equal([$"2024-01-02-{pid}.log", $"2024-01-02-{pid}.log.gz", $"2024-01-03-{pid}.log"], GetFileNames(tempDirectory));
+        Assert.Equal("Existing compressed file", await File.ReadAllTextAsync(compressedFilePath, TestContext.Current.CancellationToken));
+        Assert.Contains("First day", await ReadLogFileAsync(firstFilePath));
+        Assert.Contains("Second day", await ReadLogFileAsync(provider.LogFilePath));
+    }
+
     private static FileLoggerOptions CreateSizeRollCompressOnRollOptions(TemporaryDirectory directory)
     {
         return new FileLoggerOptions

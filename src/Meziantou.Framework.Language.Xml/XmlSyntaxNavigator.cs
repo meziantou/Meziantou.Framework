@@ -182,21 +182,46 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
             ["xmlns"] = XmlnsNamespaceUri,
         };
 
-        foreach (var child in document.Nodes)
+        // The parser reads elements nested to any depth, so the tree is built with a stack of its own rather than by
+        // recursion. The children of a node are pushed last to first, so they are taken, and added, in document order.
+        var pending = new Stack<PendingNode>();
+        PushChildren(pending, root, document.Nodes, namespaces);
+        while (pending.TryPop(out var item))
         {
-            AddChild(root, CreateNode(child, nameTable, namespaces));
+            switch (item.Node)
+            {
+                case XmlElementSyntax element:
+                    var elementNode = CreateElementNode(element, element.Name, element.Attributes, nameTable, item.Namespaces, out var contentNamespaces);
+                    AddChild(item.Parent, elementNode);
+                    PushChildren(pending, elementNode, element.Content, contentNamespaces);
+                    break;
+
+                case XmlEmptyElementSyntax emptyElement:
+                    AddChild(item.Parent, CreateElementNode(emptyElement, emptyElement.Name, emptyElement.Attributes, nameTable, item.Namespaces, out _));
+                    break;
+
+                default:
+                    AddChild(item.Parent, CreateLeafNode(item.Node));
+                    break;
+            }
         }
 
         return root;
+
+        static void PushChildren(Stack<PendingNode> pending, NavigatorNode parent, SyntaxList<XmlNodeSyntax> children, IReadOnlyDictionary<string, string> namespaces)
+        {
+            for (var i = children.Count - 1; i >= 0; i--)
+            {
+                pending.Push(new PendingNode(parent, children[i], namespaces));
+            }
+        }
     }
 
-    private static NavigatorNode? CreateNode(XmlSyntaxNode node, XmlNameTable nameTable, IReadOnlyDictionary<string, string> namespaces)
+    /// <summary>Creates the node of anything but an element, none of which has children.</summary>
+    private static NavigatorNode? CreateLeafNode(XmlNodeSyntax node)
     {
         return node switch
         {
-            XmlElementSyntax element => CreateElementNode(element, element.Name, element.Attributes, element.Content, nameTable, namespaces),
-            XmlEmptyElementSyntax element => CreateElementNode(element, element.Name, element.Attributes, default, nameTable, namespaces),
-            XmlAttributeSyntax attribute => CreateAttributeNode(attribute, nameTable, namespaces),
             XmlTextSyntax text => CreateTextNode(text),
             XmlCommentSyntax comment => CreateCommentNode(comment),
             XmlCDataSectionSyntax cdataSection => CreateCDataNode(cdataSection),
@@ -207,6 +232,10 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
         };
     }
 
+    /// <summary>
+    /// Creates the node of an element and of its attributes, but not of its content, and gives the namespaces in scope
+    /// for its content: the inherited ones and those it declares.
+    /// </summary>
     /// <remarks>
     /// An element written with two tags and one written as a self-closing tag are different node types but the same
     /// thing to XPath, so both arrive here.
@@ -215,9 +244,9 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
         XmlSyntaxNode element,
         string name,
         SyntaxList<XmlAttributeSyntax> attributes,
-        SyntaxList<XmlNodeSyntax> content,
         XmlNameTable nameTable,
-        IReadOnlyDictionary<string, string> inheritedNamespaces)
+        IReadOnlyDictionary<string, string> inheritedNamespaces,
+        out IReadOnlyDictionary<string, string> contentNamespaces)
     {
         var localNamespaces = new Dictionary<string, string>(inheritedNamespaces, StringComparer.Ordinal);
         foreach (var attribute in attributes)
@@ -242,11 +271,7 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
             AddAttribute(result, CreateAttributeNode(attribute, nameTable, localNamespaces));
         }
 
-        foreach (var contentNode in content)
-        {
-            AddChild(result, CreateNode(contentNode, nameTable, localNamespaces));
-        }
-
+        contentNamespaces = localNamespaces;
         return result;
     }
 
@@ -361,24 +386,34 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
         if (node.NodeType is not XPathNodeType.Root and not XPathNodeType.Element)
             return node.Value;
 
+        // Elements nest to any depth, so the text below one is collected with a stack of its own rather than by
+        // recursion. The children of a node are pushed last to first, so the text comes out in document order.
         var builder = new StringBuilder();
-        AppendDescendantText(node, builder);
-        return builder.ToString();
-    }
-
-    private static void AppendDescendantText(NavigatorNode node, StringBuilder builder)
-    {
-        foreach (var child in node.Children)
+        var pending = new Stack<NavigatorNode>();
+        PushChildren(pending, node);
+        while (pending.TryPop(out var current))
         {
-            if (child.NodeType == XPathNodeType.Text)
+            if (current.NodeType == XPathNodeType.Text)
             {
-                builder.Append(child.Value);
-                continue;
+                builder.Append(current.Value);
             }
-
-            if (child.NodeType == XPathNodeType.Element)
+            else
             {
-                AppendDescendantText(child, builder);
+                PushChildren(pending, current);
+            }
+        }
+
+        return builder.ToString();
+
+        static void PushChildren(Stack<NavigatorNode> pending, NavigatorNode parent)
+        {
+            for (var i = parent.Children.Count - 1; i >= 0; i--)
+            {
+                var child = parent.Children[i];
+                if (child.NodeType is XPathNodeType.Text or XPathNodeType.Element)
+                {
+                    pending.Push(child);
+                }
             }
         }
     }
@@ -452,6 +487,9 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
 
         return namespaces.TryGetValue(prefix, out var namespaceUri) ? namespaceUri : string.Empty;
     }
+
+    /// <summary>A node of the document waiting to be added below <see cref="Parent"/>, with the namespaces in scope where it is.</summary>
+    private readonly record struct PendingNode(NavigatorNode Parent, XmlNodeSyntax Node, IReadOnlyDictionary<string, string> Namespaces);
 
     private sealed class NavigatorNode
     {

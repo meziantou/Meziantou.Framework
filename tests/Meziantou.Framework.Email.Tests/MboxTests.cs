@@ -81,6 +81,49 @@ public sealed class MboxTests
         Assert.Equal(messages[0].Date, copies[0].Date?.ToOffset(messages[0].Date!.Value.Offset));
     }
 
+    [Theory]
+    [InlineData(MboxFormat.Mboxo)]
+    [InlineData(MboxFormat.Mboxrd)]
+    [InlineData(MboxFormat.Mboxcl)]
+    [InlineData(MboxFormat.Mboxcl2)]
+    public void Read_MessagesOfDifferentSizes_ReadAsAlone(MboxFormat format)
+    {
+        // A message larger than the buffer kept between the messages, then smaller ones: each one reads as in a file of its own
+        var contents = new[] { 17 * 1024 * 1024, 10, 100_000, 0, 1000 }.Select((size, index) =>
+        {
+            var body = new StringBuilder();
+            while (body.Length < size)
+            {
+                body.Append(">From line ").Append(body.Length).Append('\n');
+            }
+
+            return Encoding.ASCII.GetBytes($"Subject: Message {index}\nContent-Type: text/plain\n\n{body}");
+        }).ToList();
+
+        static byte[] Write(IEnumerable<byte[]> messages, MboxFormat format)
+        {
+            using var stream = new MemoryStream();
+            using (var writer = new MboxWriter(stream, format, leaveOpen: true))
+            {
+                foreach (var message in messages)
+                {
+                    writer.Write(message, "alice@example.com", new DateTimeOffset(2026, 1, 15, 9, 0, 0, TimeSpan.Zero));
+                }
+            }
+
+            return stream.ToArray();
+        }
+
+        var options = new MboxReadOptions { Format = format };
+        var messages = MboxReader.ReadMessages(new MemoryStream(Write(contents, format)), options).Select(message => message.Content.ToArray()).ToList();
+        var alone = contents.Select(content => MboxReader.ReadMessages(new MemoryStream(Write([content], format)), options).Single().Content.ToArray()).ToList();
+        Assert.HasCount(alone.Count, messages);
+        for (var i = 0; i < alone.Count; i++)
+        {
+            Assert.True(alone[i].AsSpan().SequenceEqual(messages[i]), $"Message {i}");
+        }
+    }
+
     [Fact]
     public void Read_Snippet()
     {

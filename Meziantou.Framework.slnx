@@ -9,6 +9,7 @@
     <Project Path="benchmarks/Meziantou.Framework.Benchmarks/Meziantou.Framework.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Bencode.Benchmarks/Meziantou.Framework.Bencode.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.BloomFilters.Benchmarks/Meziantou.Framework.BloomFilters.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.ChromiumTracing.Benchmarks/Meziantou.Framework.ChromiumTracing.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.CodeOwners.Benchmarks/Meziantou.Framework.CodeOwners.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Compression.Benchmarks/Meziantou.Framework.Compression.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Csv.Benchmarks/Meziantou.Framework.Csv.Benchmarks.csproj" />
@@ -32,6 +33,7 @@
     <Project Path="benchmarks/Meziantou.Framework.Language.Benchmarks/Meziantou.Framework.Language.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Markdown.Benchmarks/Meziantou.Framework.Markdown.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.MediaTags.Benchmarks/Meziantou.Framework.MediaTags.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.Mermaid.Benchmarks/Meziantou.Framework.Mermaid.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Pdf.Benchmarks/Meziantou.Framework.Pdf.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.ProcessWrapper.Benchmarks/Meziantou.Framework.ProcessWrapper.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.PublicApiGenerator.Benchmarks/Meziantou.Framework.PublicApiGenerator.Benchmarks.csproj" />
@@ -46,6 +48,7 @@
     <Project Path="benchmarks/Meziantou.Framework.Toml.Benchmarks/Meziantou.Framework.Toml.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.TypeConverter.Benchmarks/Meziantou.Framework.TypeConverter.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Unicode.Benchmarks/Meziantou.Framework.Unicode.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.Uri.Benchmarks/Meziantou.Framework.Uri.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.VectorGraphics.Benchmarks/Meziantou.Framework.VectorGraphics.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.WasmEngine.Benchmarks/Meziantou.Framework.WasmEngine.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.WebPlatform.Benchmarks/Meziantou.Framework.WebPlatform.Benchmarks.csproj" />

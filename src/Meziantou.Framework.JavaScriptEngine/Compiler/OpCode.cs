@@ -290,8 +290,16 @@ internal enum OpCode
     /// <summary>a -> a - 1 (a is numeric)</summary>
     Decrement,
 
-    /// <summary>a -> ToString(a) (template literals)</summary>
-    ToStringValue,
+    /// <summary>
+    /// (int index, int literalLength) substitutions[0..index) length value -> substitutions[0..index] length: the substitution
+    /// <c>index</c> of a template literal, ToString(value) (a number stays a number: it is formatted by
+    /// <see cref="TemplateConcat"/>); length is the length of the string so far, which includes the literal text after the
+    /// substitution (literalLength). A RangeError when the string is too long, before the next substitution is evaluated.
+    /// </summary>
+    TemplateToString,
+
+    /// <summary>(int count, template) substitutions[0..count) length -> string: the string of a template literal (<see cref="TemplateParts"/>)</summary>
+    TemplateConcat,
 
     /// <summary>a -> ToPropertyKey(a)</summary>
     ToPropertyKey,

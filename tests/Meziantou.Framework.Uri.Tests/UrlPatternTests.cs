@@ -2421,4 +2421,98 @@ public sealed class UrlPatternTests
         Assert.Throws<UrlPatternException>(() => UrlPattern.Create("/books/:id"));
         #endregion
     }
+
+    [Theory]
+    [InlineData("https://example.com/users/:id", false)]
+    [InlineData("https://example.com/users/:id", true)]
+    [InlineData("*://*:*@*:*/*?*#*", false)]
+    [InlineData("(.*)://:user(.*)@{example.com}/:path(.*)", false)]
+    [InlineData("https://example.com:8080/Books?Lang=EN#Top", false)]
+    [InlineData("https://example.com:8080/Books?Lang=EN#Top", true)]
+    [InlineData("https://example.com/a{/b}?/c/*", true)]
+    [InlineData("https://{example}{.com}/a\\.b\\*", false)]
+    [InlineData("https://example.com/(.*)?", false)]
+    [InlineData("https://example.com/:rest(.*)", false)]
+    [InlineData("https://example.com/*?*#(.*)", true)]
+    public void Component_TrivialMatchAgreesWithRegularExpression(string patternString, bool ignoreCase)
+    {
+        string[] inputs = ["", "\n", "a\nb", "https\n", "\nhttps", "https", "HTTPS", "example.com", "Example.com", "example.comx", "example.com\n", "8080", "/", "/users/123", "/users/123\n", "/Books", "/books", "Lang=EN", "lang=en", "Top", "top", "/a/b/c/d", "/a.b*", "text/plain,a\nb"];
+        var pattern = UrlPattern.Create(patternString, new UrlPatternOptions { IgnoreCase = ignoreCase });
+        foreach (var component in pattern.GetComponents())
+        {
+            foreach (var input in inputs)
+            {
+                var expected = component.RegularExpression.IsMatch(input);
+                Assert.Equal(expected, component.IsMatch(input));
+                if (component.CanMatch(input))
+                {
+                    Assert.Equal(expected, component.ConfirmMatch(input));
+                    Assert.Equal(expected, component.TryMatch(input, out var match));
+                    if (match is not null)
+                    {
+                        Assert.Equal(component.RegularExpression.Match(input).Value, match.Value);
+                    }
+                    else
+                    {
+                        Assert.Empty(component.GroupNameList);
+                    }
+                }
+                else
+                {
+                    Assert.False(expected);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Component_TrivialComponentsRejectWithoutRegularExpression()
+    {
+        var components = UrlPattern.Create("https://example.com/users/:id").GetComponents();
+        var (protocol, username, hostname, port, search) = (components[0], components[1], components[3], components[4], components[6]);
+
+        Assert.False(protocol.CanMatch("http"));
+        Assert.False(protocol.CanMatch("https\n"));
+        Assert.True(protocol.CanMatch("https"));
+        Assert.False(username.CanMatch("\n"));
+        Assert.False(username.CanMatch("a\nb"));
+        Assert.True(username.CanMatch(""));
+        Assert.False(hostname.CanMatch("example.comx"));
+        Assert.False(hostname.CanMatch("Example.com"));
+        Assert.True(hostname.CanMatch("example.com"));
+        Assert.False(port.CanMatch("8080"));
+        Assert.True(port.CanMatch(""));
+        Assert.True(search.CanMatch("q=1"));
+        Assert.False(search.CanMatch("q\n"));
+    }
+
+    [Fact]
+    public void Match_TrivialComponentsGroups()
+    {
+        var pattern = UrlPattern.Create(new UrlPatternInit
+        {
+            Protocol = "https",
+            Username = "*",
+            Password = "*",
+            Hostname = "example.com",
+            Port = "",
+            Pathname = "/users/:id",
+            Search = ":query(.*)",
+            Hash = "*",
+        });
+        var result = pattern.Match("https://user:pass@example.com/users/123?q=1#top");
+        Assert.NotNull(result);
+        Assert.Empty(result.Protocol.Groups);
+        Assert.Equal("user", result.Username.Groups["0"]);
+        Assert.Equal("pass", result.Password.Groups["0"]);
+        Assert.Empty(result.Hostname.Groups);
+        Assert.Empty(result.Port.Groups);
+        Assert.Equal("123", result.Pathname.Groups["id"]);
+        Assert.Equal("q=1", result.Search.Groups["query"]);
+        Assert.Equal("top", result.Hash.Groups["0"]);
+
+        Assert.Null(pattern.Match("https://user:pass@example.comx/users/123?q=1#top"));
+        Assert.Null(pattern.Match("http://user:pass@example.com/users/123?q=1#top"));
+        Assert.Null(pattern.Match("https://user:pass@example.com:8080/users/123?q=1#top"));
+    }
 }

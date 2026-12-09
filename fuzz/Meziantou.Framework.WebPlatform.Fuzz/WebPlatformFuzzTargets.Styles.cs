@@ -37,9 +37,10 @@ public static partial class WebPlatformFuzzTargets
 
     /// <summary>
     /// Computes the styles of a document and checks the shortcuts of the style engine against the full computation: the
-    /// candidate rules of an element (by id, class, tag and attribute) include every author rule whose selector matches it; a
-    /// ::before or ::after pseudo-element that the engine says has no content (whose style is not computed) computes to no
-    /// content; and the computed values of the properties do not depend on the order in which they are read.
+    /// candidate rules of an element (by id, class, tag and attribute) include every author rule whose selector matches it, and
+    /// the ancestor filter does not reject them; a ::before or ::after pseudo-element that the engine says has no content (whose
+    /// style is not computed) computes to no content; and the computed values of the properties do not depend on the order in
+    /// which they are read.
     /// </summary>
     public static void Style(string input)
     {
@@ -58,8 +59,11 @@ public static partial class WebPlatformFuzzTargets
 
         var ruleSet = collector.Complete();
         var rules = ruleSet.EnumerateRules().Where(rule => rule.Kind == CascadeRuleKind.Element && rule.Scope is null).ToArray();
-        foreach (var element in elements)
+        var matchingRules = new List<CascadeRule>[elements.Length];
+        for (var index = 0; index < elements.Length; index++)
         {
+            var element = elements[index];
+            matchingRules[index] = [];
             // (a list can be enumerated twice: the classes are looked up ignoring the case, e.g. class="a A")
             var candidates = new HashSet<CascadeRule>(ReferenceEqualityComparer.Instance);
             foreach (var list in ruleSet.GetCandidates(element))
@@ -75,6 +79,25 @@ public static partial class WebPlatformFuzzTargets
                 if (matches)
                 {
                     FuzzAssert.True(candidates.Contains(rule), $"A rule whose selector matches <{element.LocalName}> is not one of its candidates");
+                    matchingRules[index].Add(rule);
+                }
+            }
+        }
+
+        // The ancestor filter of the engine never rejects a rule that matches, when its stack of ancestors is reused between
+        // elements visited in tree order, then in reverse order (to ancestors and to other subtrees). The classes animated by
+        // SMIL are not in the filter: the engine does not use it then.
+        if (document.SmilOrNull is null)
+        {
+            var filter = new SelectorAncestorFilter();
+            for (var step = 0; step < elements.Length * 2; step++)
+            {
+                var index = step < elements.Length ? step : (elements.Length * 2) - 1 - step;
+                var element = elements[index];
+                filter.SetParent(element.NodeDocument, SelectorAncestorFilter.GetParent(element));
+                foreach (var rule in matchingRules[index])
+                {
+                    FuzzAssert.True(filter.MayMatch(rule.Selector.Hints), $"The ancestor filter rejects a rule whose selector matches <{element.LocalName}>");
                 }
             }
         }

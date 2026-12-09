@@ -174,12 +174,14 @@ public sealed class WebTransportTests : IDisposable
         });
 
         // The server reads the stream the page leaves open: the close of the session resets it, so the reads fail
-        // instead of ending as if the page had completed its writes
+        // instead of ending as if the page had completed its writes. QUIC does not order the streams, so the page
+        // closes only once the server acknowledges the stream: a stream that arrives after the close is dropped.
         var serverTask = Task.Run(async () =>
         {
             var request = await listener.AcceptAsync(TestContext.Current.CancellationToken);
             await using var session = await request.AcceptAsync();
             await using var stream = await session.AcceptStreamAsync(TestContext.Current.CancellationToken);
+            await stream.WriteAsync("ack"u8.ToArray(), TestContext.Current.CancellationToken);
             var buffer = new byte[1024];
             try
             {
@@ -207,6 +209,7 @@ public sealed class WebTransportTests : IDisposable
                   await wt.ready;
                   const stream = await wt.createBidirectionalStream();
                   await stream.writable.getWriter().write(new TextEncoder().encode('partial'));
+                  await stream.readable.getReader().read();
                   wt.close();
                   await wt.closed;
                   document.title = 'closed';

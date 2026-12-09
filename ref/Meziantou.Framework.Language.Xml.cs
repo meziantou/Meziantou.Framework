@@ -369,6 +369,7 @@ namespace Meziantou.Framework.Language.Xml
 
     public class XmlSyntaxRewriter : Meziantou.Framework.Language.Xml.XmlSyntaxVisitor<Meziantou.Framework.Language.SyntaxNode?>
     {
+        public override Meziantou.Framework.Language.SyntaxNode? Visit(Meziantou.Framework.Language.Xml.XmlSyntaxNode? node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitAttribute(Meziantou.Framework.Language.Xml.XmlAttributeSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitCDataSection(Meziantou.Framework.Language.Xml.XmlCDataSectionSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitComment(Meziantou.Framework.Language.Xml.XmlCommentSyntax node) => throw null;

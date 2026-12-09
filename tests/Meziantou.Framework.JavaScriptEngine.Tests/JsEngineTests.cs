@@ -523,6 +523,92 @@ public sealed class JsEngineTests
         Assert.Equal("custom", realm.Execute("error.stack").AsString());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TemplateLiterals_ToStringOrderAndSideEffects(bool enableCompilation)
+    {
+        // Each substitution is evaluated then converted (ToString, with its calls of valueOf and toString) before the next
+        // one is evaluated; the numbers are written as Number::toString
+        using var engine = new JsEngine(new JsEngineOptions { EnableCompilation = enableCompilation, CompilationThreshold = 1 });
+        var realm = engine.CreateRealm();
+        var result = realm.Execute("""
+            function run() {
+              const log = [];
+              const a = { toString() { log.push('a.toString'); return 'A'; }, valueOf() { log.push('a.valueOf'); return 1; } };
+              const b = { [Symbol.toPrimitive](hint) { log.push('b.' + hint); return 'B'; } };
+              const c = { toString: undefined, valueOf() { log.push('c.valueOf'); return 2; } };
+              const text = `x${(log.push('1'), a)}y${(log.push('2'), b)}z${(log.push('3'), c)}w${(log.push('4'), 1.5)}|${-0}|${NaN}|${-Infinity}|${1e21}|${12345678901234567890}|${0.000001}|${1e-7}|${-123}|${true}|${null}|${undefined}|${10n}|${[1, [2]]}`;
+              return text + ' ' + log.join();
+            }
+            const results = [];
+            for (let i = 0; i < 3; i++) results.push(run());
+            results.join('\n');
+            """).AsString();
+
+        const string Expected = "xAyBz2w1.5|0|NaN|-Infinity|1e+21|12345678901234567000|0.000001|1e-7|-123|true|null|undefined|10|1,2 1,a.toString,2,b.string,3,c.valueOf,4";
+        Assert.Equal(string.Join('\n', Expected, Expected, Expected), result);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TemplateLiterals_SymbolThrowsBeforeTheNextSubstitution(bool enableCompilation)
+    {
+        using var engine = new JsEngine(new JsEngineOptions { EnableCompilation = enableCompilation, CompilationThreshold = 1 });
+        var realm = engine.CreateRealm();
+        var result = realm.Execute("""
+            function run() {
+              const log = [];
+              try {
+                return `${(log.push(1), 'a')}${(log.push(2), Symbol('s'))}${(log.push(3), 'c')}`;
+              } catch (e) {
+                return e.constructor.name + ' ' + log.join();
+              }
+            }
+            [run(), run(), run()].join();
+            """).AsString();
+
+        Assert.Equal("TypeError 1,2,TypeError 1,2,TypeError 1,2", result);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TemplateLiterals_InvalidStringLength(bool enableCompilation)
+    {
+        // The strings are ropes: they are not flattened, so the strings of the maximum length cost no memory. As with +, the
+        // RangeError is thrown as soon as the string is too long, before the next substitution is evaluated.
+        using var engine = new JsEngine(new JsEngineOptions { EnableCompilation = enableCompilation, CompilationThreshold = 1 });
+        var realm = engine.CreateRealm();
+        var result = realm.Execute("""
+            const max = 0x3FFFFFDF;
+            function make(n) { let r = ''; let p = 'x'; while (n) { if (n & 1) r += p; n = Math.floor(n / 2); if (n) p += p; } return r; }
+            const almost = make(max - 1), full = make(max), half = make(2 ** 29);
+            function run() {
+              const log = [];
+              const test = f => { try { return String(f()); } catch (e) { return e.constructor.name + ':' + e.message; } };
+              return [
+                test(() => `${almost}${1}`.length),
+                test(() => `${almost}${10}`.length),
+                test(() => `${almost}${-0.5}`.length),
+                test(() => `${almost}x`.length),
+                test(() => `${almost}xy${log.push('literal')}`.length),
+                test(() => `${full}`.length),
+                test(() => `x${full}`.length),
+                test(() => `${half}${half}${log.push('substitution')}`.length),
+                test(() => `${1.5}${2.5}${half}${half}`.length),
+                test(() => (almost + 'xy').length),
+                log.join(),
+              ].join();
+            }
+            [run(), run()].join(' ');
+            """).AsString();
+
+        const string Expected = "1073741791,RangeError:Invalid string length,RangeError:Invalid string length,1073741791,RangeError:Invalid string length,1073741791,RangeError:Invalid string length,RangeError:Invalid string length,RangeError:Invalid string length,RangeError:Invalid string length,";
+        Assert.Equal(Expected + " " + Expected, result);
+    }
+
     [Fact]
     public void HostObjectWithErrorData()
     {
@@ -1348,11 +1434,19 @@ public sealed class JsEngineTests
     [InlineData("new Float64Array(1 << 22).sort()")]
     [InlineData("text.normalize('NFD')")]
     [InlineData("ascii.split('')")]
+    [InlineData("numbers.indexOf(2)")]
+    [InlineData("numbers.lastIndexOf(2)")]
+    [InlineData("numbers.includes(NaN)")]
+    [InlineData("letters.indexOf('b')")]
+    [InlineData("letters.includes(undefined)")]
+    [InlineData("mixed.lastIndexOf('b')")]
+    [InlineData("mixed.includes('b')")]
     public void ExecutionLimits_LongBuiltinsCheckTheCancellation(string code)
     {
         using var engine = new JsEngine();
         var realm = engine.CreateRealm();
         realm.Execute("var text = '\u00E9'.repeat(1 << 20); var ascii = 'a'.repeat(1 << 20);");
+        realm.Execute("var numbers = new Array(1 << 20).fill(1); var letters = ascii.split(''); var mixed = letters.slice(); mixed[0] = 1;");
         using var cancellation = new CancellationTokenSource();
         DefineCancel(realm, cancellation);
         var exception = Assert.Throws<JsTerminationException>(() =>

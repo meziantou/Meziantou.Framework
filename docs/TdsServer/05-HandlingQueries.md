@@ -234,6 +234,10 @@ and the connection stays usable. The result of the abandoned handler is discarde
 sent, it ends after the current row. The token is also canceled while rows are
 [streamed](06-ReturningResults.md#stream-rows), and the enumeration stops.
 
+A command canceled while the client is still sending it, such as a large batch or a call with large parameter values,
+never reaches the handler: the client marks the request as ignored, and the server discards it and acknowledges the
+cancellation.
+
 To release the resources of a connection when it closes, see [Connection lifetime](03-HostingTheServer.md#connection-lifetime).
 
 ## Concurrency

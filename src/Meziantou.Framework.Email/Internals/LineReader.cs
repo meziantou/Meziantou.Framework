@@ -40,6 +40,15 @@ internal sealed class LineReader
                 throw new EmailResourceLimitException($"A line is longer than the limit of {maxLength} bytes.");
             }
 
+            if (length == 0 && newLine >= 0)
+            {
+                // The whole line is in the buffer, which is not filled again before the next read
+                line = available[..count];
+                _start += count;
+                Position += count;
+                return true;
+            }
+
             if (length + count > _line.Length)
             {
                 Array.Resize(ref _line, Math.Max(_line.Length * 2, length + count));

@@ -217,6 +217,17 @@ public sealed class InterpreterTests
     [InlineData("function get(o) { return o.x; } var o = { get x() { return 1; } }; var r = [get(o), get(o)]; Object.defineProperty(o, 'x', { get() { return 2; } }); r.push(get(o)); Object.defineProperty(o, 'x', { value: 3 }); r.push(get(o)); r.join()", "1,1,2,3")]
     [InlineData("function get(o) { return o.x; } var a = { x: 1, y: 2 }; var b = { x: 3, y: 4 }; var c = { y: 5, x: 6 }; [get(a), get(b), get(c), get(a), get({}), get([])].join()", "1,3,6,1,,")]
     [InlineData("function set(o, v) { 'use strict'; o.x = v; } var o = { x: 1 }; set(o, 2); set(o, 3); Object.freeze(o); var r; try { set(o, 4); } catch (e) { r = e.constructor.name; } [o.x, r].join()", "3,TypeError")]
+    // The setters: the cache of a Set calls the setter of an accessor of the receiver or of a prototype, and is invalidated as the cache of a Get
+    [InlineData("function set(o, v) { o.x = v; } var log = []; var o = { set x(v) { log.push('a' + v); } }; set(o, 1); set(o, 2); Object.defineProperty(o, 'x', { set(v) { log.push('b' + v); } }); set(o, 3); set(o, 4); Object.defineProperty(o, 'x', { value: 0, writable: true }); set(o, 5); var r = [o.x]; Object.defineProperty(o, 'x', { set(v) { log.push('c' + v); } }); set(o, 6); delete o.x; set(o, 7); set(o, 8); [log.join(), r, o.x, Object.getOwnPropertyDescriptor(o, 'x').writable].join()", "a1,a2,b3,b4,c6,5,8,true")]
+    [InlineData("function set(o, v) { o.x = v; } var log = []; class P { set x(v) { log.push('P' + v); } } var o = new P(); set(o, 1); set(o, 2); Object.defineProperty(P.prototype, 'x', { set(v) { log.push('Q' + v); } }); set(o, 3); set(o, 4); delete P.prototype.x; set(o, 5); set(o, 6); [log.join(), Object.hasOwn(o, 'x'), o.x].join()", "P1,P2,Q3,Q4,true,6")]
+    [InlineData("function set(o, v) { o.x = v; } var log = []; var p = { set x(v) { log.push('p' + v); } }; var q = { set x(v) { log.push('q' + v); } }; var o = Object.create(p); set(o, 1); set(o, 2); Object.setPrototypeOf(o, q); set(o, 3); set(o, 4); Object.setPrototypeOf(o, {}); set(o, 5); var m = Object.create(p); var c = Object.create(m); set(c, 6); set(c, 7); Object.defineProperty(m, 'x', { value: 0, writable: true }); set(c, 8); var b = Object.create(p); set(b, 9); [log.join(), o.x, c.x, m.x, Object.hasOwn(b, 'x')].join()", "p1,p2,q3,q4,p6,p7,p9,5,8,0,false")]
+    [InlineData("function set(o, v) { o.x = v; } var log = []; var o = { get x() { return 'g'; }, set x(v) { log.push(v); } }; set(o, 1); set(o, 2); Object.defineProperty(o, 'x', { set: undefined }); set(o, 3); set(o, 4); var c = Object.create(o); set(c, 5); set(c, 6); var g = { get x() { return 'h'; } }; set(g, 7); set(g, 8); [log.join(), o.x, Object.hasOwn(c, 'x'), g.x].join()", "1,2,g,false,h")]
+    [InlineData("function set(o, v) { 'use strict'; o.x = v; } var log = []; var p = { set x(v) { log.push(v); } }; var o = Object.create(p); set(o, 1); set(o, 2); Object.defineProperty(p, 'x', { set: undefined }); var r = []; for (var i = 0; i < 2; i++) { try { set(o, 3); } catch (e) { r.push(e.constructor.name); } } var g = { get x() { return 1; } }; for (var i = 0; i < 3; i++) { try { set(g, 4); } catch (e) { r.push(e.constructor.name); } } Object.defineProperty(p, 'x', { set(v) { log.push('n' + v); } }); set(o, 5); [log.join(), r.join(), Object.hasOwn(o, 'x')].join(';')", "1,2,n5;TypeError,TypeError,TypeError,TypeError,TypeError;false")]
+    [InlineData("function set(o, v) { 'use strict'; o.x = v; } var log = []; class P { set x(v) { log.push(v); } } var a = new P(); var b = Object.freeze(new P()); var c = Object.freeze({ set x(v) { log.push('c' + v); } }); for (var i = 0; i < 3; i++) { set(a, i); set(b, 'b' + i); set(c, i); } Object.freeze(a); set(a, 'f'); var w = Object.freeze({ set x(v) { 'use strict'; this.y = v; } }); var r; try { set(w, 1); set(w, 2); } catch (e) { r = e.constructor.name; } [log.join(), Object.isFrozen(a), r, w.y].join(';')", "0,b0,c0,1,b1,c1,2,b2,c2,f;true;TypeError;")]
+    [InlineData("function set(o, v) { o.x = v; } var p = {}; Object.defineProperty(p, 'x', { set: function (v) { this.y = v; this.n = arguments.length; this.self = this; } }); var a = Object.create(p); var b = Object.create(p); b.z = 1; set(a, 1); set(a, 2); set(b, 3); set(b, 4); var own = { set x(v) { this.y = v; this.self = this; } }; var d = Object.create(own); set(own, 5); set(d, 6); set(own, 7); [a.y, b.y, a.n, a.self === a, b.self === b, Object.hasOwn(p, 'y'), own.y, d.y, own.self === own, d.self === d].join()", "2,4,1,true,true,false,7,6,true,true")]
+    [InlineData("function set(o, v) { o.x = v; } var log = []; var o = {}; for (var i = 0; i < 100; i++) o['k' + i] = i; delete o.k5; Object.defineProperty(o, 'x', { set(v) { log.push(v); }, configurable: true }); set(o, 1); set(o, 2); Object.defineProperty(o, 'x', { set(v) { log.push('n' + v); } }); set(o, 3); delete o.x; set(o, 4); var c = Object.create(o); var e = Object.create(o); e.e = 1; Object.defineProperty(o, 'w', { set(v) { log.push('w' + v); }, configurable: true }); function setW(t, v) { t.w = v; } setW(c, 5); setW(e, 6); setW(c, 7); delete o.w; setW(c, 8); [log.join(), o.x, c.w].join()", "1,2,n3,w5,w6,w7,4,8")]
+    [InlineData("function set(o, v) { o.x = v; } var log = []; var p = { set x(v) { log.push(this.k); } }; var objs = []; for (var i = 0; i < 30; i++) { var o = Object.create(p); o['k' + i] = i; o.k = i; objs.push(o); } objs.forEach(o => set(o, 0)); objs.forEach(o => set(o, 0)); Object.defineProperty(p, 'x', { set(v) { log.push('n'); } }); set(objs[0], 0); set(objs[29], 0); delete p.x; set(objs[1], 'own'); [log.length, log[0], log[59], log[60], log[61], objs[1].x, Object.hasOwn(objs[2], 'x')].join()", "62,0,29,n,n,own,false")]
+    [InlineData("function setp(o, v) { o.__proto__ = v; } var a = {}; var p1 = { n: 1 }; var p2 = { n: 2 }; setp(a, p1); setp(a, p2); var r = [a.n]; setp(a, p1); r.push(a.n); var b = Object.create(null); setp(b, p1); r.push(Object.getPrototypeOf(b) === p1, Object.hasOwn(b, '__proto__')); var log = []; Object.defineProperty(Array.prototype, 'x', { set(v) { log.push(this.length); }, configurable: true }); function set(o, v) { o.x = v; } set([1, 2], 0); set([1], 0); delete Array.prototype.x; set([], 0); r.concat(log).join()", "2,1,false,true,2,1")]
     [InlineData("function set(o) { o.x = 1; } var p = {}; var a = Object.create(p); var b = Object.create(p); set(a); var log = []; Object.defineProperty(p, 'x', { set(v) { log.push(v); } }); set(b); [a.x, Object.hasOwn(b, 'x'), log.join()].join()", "1,false,1")]
     [InlineData("function set(o) { 'use strict'; o.x = 1; } var p = {}; set(Object.create(p)); Object.defineProperty(p, 'x', { value: 0, writable: false }); var r; try { set(Object.create(p)); } catch (e) { r = e.constructor.name; } r", "TypeError")]
     [InlineData("function set(o) { 'use strict'; o.y = 1; } var a = { x: 0 }; var b = { x: 0 }; set(a); Object.preventExtensions(b); var r; try { set(b); } catch (e) { r = e.constructor.name; } [a.y, b.y, r].join()", "1,,TypeError")]
@@ -489,6 +500,10 @@ public sealed class InterpreterTests
     [InlineData("function f(x) { var t = `a${x}b${x + 1}`; return t + /a+/.test('caab'); } f(1)", "a1b2true")]
     [InlineData("function f() { try { null.x; } catch (e) { return e.stack.split('\\n')[1].trim().split(' ')[1]; } } f()", "f")]
     [InlineData("function f(o) { 'use strict'; o.x = 1; return o.x; } var r = []; for (var v of [{}, Object.freeze({})]) { try { r.push(f(v)); } catch (e) { r.push(e.constructor.name); } } r.join()", "1,TypeError")]
+    [InlineData("function f(o) { return [o?.a, o?.a?.b, o?.a?.b?.c ?? 'd', o?.m?.(), o?.a?.['b'], o.n ?? o.p ?? 0, (o?.a)?.b, delete o?.x].join(); } var r = []; for (var o of [null, undefined, {}, { a: null }, { a: { b: 0 } }, { a: { b: { c: false } }, m() { return 'm'; }, n: null, p: 1 }, { a: { b: '' }, m: null, x: 1 }]) { try { r.push(f(o)); } catch (e) { r.push(e.message); } } r.join('|')", "Cannot read properties of null (reading 'n')|Cannot read properties of undefined (reading 'n')|,,d,,,0,,true|,,d,,,0,,true|[object Object],0,d,,0,0,0,true|[object Object],[object Object],false,m,[object Object],1,[object Object],true|[object Object],,d,,,0,,true")]
+    [InlineData("function f(a = 1, { b = 2, c: [d = 3, ...e] = [] } = {}, ...rest) { const { x = a + b, y: { z = d } = {} } = rest[0] ?? {}; let [p = 'p', q = p + 'q'] = rest.slice(1); return [a, b, d, e, x, z, p, q].join(); } var r = []; for (var i = 0; i < 3; i++) r.push(f(), f(undefined, { b: null, c: [undefined, 4, 5] }, { x: 0, y: { z: undefined } }), f(i, { c: [i] }, undefined, null, 'q'), f(null, {}, { y: {} }, undefined)); r.join('|')", "1,2,3,,3,3,p,pq|1,,3,4,5,0,3,p,pq|0,2,0,,2,0,,q|,2,3,,2,3,p,pq|1,2,3,,3,3,p,pq|1,,3,4,5,0,3,p,pq|1,2,1,,3,1,,q|,2,3,,2,3,p,pq|1,2,3,,3,3,p,pq|1,,3,4,5,0,3,p,pq|2,2,2,,4,2,,q|,2,3,,2,3,p,pq")]
+    [InlineData("class A { #x = 1; #y; static #s = 0; get #acc() { return this.#x + 10; } set #acc(v) { this.#x = v; } #m() { return this.#x + 1; } get #ro() { return 1; } set #wo(v) { this.#y = v; } static has(o) { return #x in o; } run(o) { const r = []; for (let i = 0; i < 3; i++) { this.#x = this.#x + i; this.#acc = this.#acc + 1; this.#y ??= i; this.#x++; this.#wo = this.#y + i; r.push(this.#x, this.#acc, this.#m(), this.#y, A.#s++); } for (const t of [() => o.#x, () => { o.#x = 1; }, () => this.#ro = 2, () => this.#wo, () => { this.#m = 1; }, () => o?.#x]) { try { r.push(t()); } catch (e) { r.push(e.constructor.name + ': ' + e.message); } } return r.join(); } } var a = new A(); var out = []; for (var i = 0; i < 3; i++) out.push(a.run([null, {}, new A()][i]), A.has(a), A.has({})); out.join('|')", "13,23,14,0,0,26,36,27,1,1,40,50,41,3,2,TypeError: Cannot read private member #x from an object whose class did not declare it,TypeError: Cannot write private member #x to an object whose class did not declare it,TypeError: '#ro' was defined without a setter,TypeError: '#wo' was defined without a getter,TypeError: Private method #m is not writable,|true|false|52,62,53,3,3,65,75,66,4,4,79,89,80,6,5,TypeError: Cannot read private member #x from an object whose class did not declare it,TypeError: Cannot write private member #x to an object whose class did not declare it,TypeError: '#ro' was defined without a setter,TypeError: '#wo' was defined without a getter,TypeError: Private method #m is not writable,TypeError: Cannot read private member #x from an object whose class did not declare it|true|false|91,101,92,6,6,104,114,105,7,7,118,128,119,9,8,1,,TypeError: '#ro' was defined without a setter,TypeError: '#wo' was defined without a getter,TypeError: Private method #m is not writable,1|true|false")]
+    [InlineData("class S { } class C extends S { } var B = C.bind(null); var H = { [Symbol.hasInstance](v) { return v === 1; } }; function P() { } P.prototype = 1; function f(v) { const r = []; for (const t of [S, C, B, H, Object, Function, P, {}, 1]) { try { r.push(v instanceof t); } catch (e) { r.push(e.message); } } return r.join(); } var out = []; for (var v of [new C(), new S(), 1, null, {}, f]) out.push(f(v)); out.join('|')", "true,true,true,false,true,false,Function has non-object prototype in instanceof check,Right-hand side of 'instanceof' is not callable,Right-hand side of 'instanceof' is not an object|true,false,false,false,true,false,Function has non-object prototype in instanceof check,Right-hand side of 'instanceof' is not callable,Right-hand side of 'instanceof' is not an object|false,false,false,true,false,false,false,Right-hand side of 'instanceof' is not callable,Right-hand side of 'instanceof' is not an object|false,false,false,false,false,false,false,Right-hand side of 'instanceof' is not callable,Right-hand side of 'instanceof' is not an object|false,false,false,false,true,false,Function has non-object prototype in instanceof check,Right-hand side of 'instanceof' is not callable,Right-hand side of 'instanceof' is not an object|false,false,false,false,true,true,Function has non-object prototype in instanceof check,Right-hand side of 'instanceof' is not callable,Right-hand side of 'instanceof' is not an object")]
     public void Jit_Evaluate(string code, string expected)
     {
         Assert.Equal(expected, Run(code));
@@ -572,6 +587,196 @@ public sealed class InterpreterTests
         Assert.Equal(3, realm.Execute("function f() {\n  let s = 0;\n  for (let i = 0; i < 3; i++) {\n    debugger;\n    s++;\n  }\n  return s;\n}\nf()").AsNumber());
         Assert.Equal([4, 4, 4], lines);
         Assert.Null(GetTemplate(realm, "f").JitCode);
+    }
+
+    [Fact]
+    public void JitCodeCache_FunctionsWithTheSameBytecodeShareTheirCode()
+    {
+        // The functions differ only by their constants, keys, regular expressions and nested functions: they run the same
+        // compiled code, which reads them from the frame
+        using var engine = new JsEngine(new JsEngineOptions { CompilationThreshold = 1 });
+        var realm1 = engine.CreateRealm();
+        var realm2 = engine.CreateRealm();
+        Assert.Equal("1x,a,g,1", realm1.Execute("function f(o) { var r = /a/g; return [o.a + 'x', r.source, r.flags, (function () { return 1; })()].join(); } f({ a: 1 })").AsString());
+        Assert.Equal("2y,bc,i,two", realm2.Execute("function f(o) { var r = /bc/i; return [o.b + 'y', r.source, r.flags, (function () { return 'two'; })()].join(); } f({ b: 2 })").AsString());
+        Assert.Equal("3x,a,g,1", realm1.Execute("f({ a: 3 })").AsString());
+        Assert.Equal("4y,bc,i,two", realm2.Execute("f({ b: 4 })").AsString());
+
+        var template1 = GetTemplate(realm1, "f");
+        var template2 = GetTemplate(realm2, "f");
+        Assert.NotSame(template1, template2);
+        Assert.Equal(new JitCodeKey(template1), new JitCodeKey(template2));
+
+        var cache = new JitCodeCache(capacity: 4);
+        var code1 = cache.GetOrCompile(template1);
+        Assert.NotNull(code1);
+        Assert.Same(code1, cache.GetOrCompile(template2));
+        Assert.Equal(1, cache.Count);
+    }
+
+    [Fact]
+    public void JitCodeCache_KeyIncludesEveryInputOfTheCompiler()
+    {
+        ExceptionHandler[] handlers = [new ExceptionHandler(Start: 0, End: 2, Target: 3, StackDepth: 0, EnvironmentRegister: -1)];
+        var key = new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 3, handlers, "f");
+        Assert.Equal(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 3, [.. handlers], "f"));
+        Assert.Equal(key.GetHashCode(), new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 3, [.. handlers], "f").GetHashCode());
+
+        Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 2, (int)OpCode.Return], registerCount: 2, maxStack: 3, handlers, "f"));
+        Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return, (int)OpCode.Return], registerCount: 2, maxStack: 3, handlers, "f"));
+        Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 3, maxStack: 3, handlers, "f"));
+        Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 4, handlers, "f"));
+        Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 3, [], "f"));
+        Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 3, [handlers[0] with { StackDepth = 1 }], "f"));
+        Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 3, [handlers[0] with { Target = 2 }], "f"));
+        Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 3, handlers, "g"));
+    }
+
+    [Fact]
+    public void JitCodeCache_FunctionsWithDifferentNamesDoNotShareTheirCode()
+    {
+        using var engine = new JsEngine(new JsEngineOptions { CompilationThreshold = 1 });
+        var realm = engine.CreateRealm();
+        Assert.Equal(3, realm.Execute("function f(a) { return a + 1; } function g(a) { return a + 1; } f(1) + g(0)").AsNumber());
+
+        var cache = new JitCodeCache(capacity: 4);
+        Assert.NotSame(cache.GetOrCompile(GetTemplate(realm, "f")), cache.GetOrCompile(GetTemplate(realm, "g")));
+        Assert.Equal(2, cache.Count);
+    }
+
+    [Fact]
+    public void JitCodeCache_EvictsTheLeastRecentlyUsedCode()
+    {
+        using var engine = new JsEngine(new JsEngineOptions { CompilationThreshold = 1 });
+        var realm1 = engine.CreateRealm();
+        var realm2 = engine.CreateRealm();
+        const string Code = "function a(x) { return x + 1; } function b(x) { return x * 2; } function c(x) { return x - 3; } a(1) + b(2) + c(3)";
+        Assert.Equal(6, realm1.Execute(Code).AsNumber());
+        Assert.Equal(6, realm2.Execute(Code).AsNumber());
+
+        var cache = new JitCodeCache(capacity: 2);
+        var a = cache.GetOrCompile(GetTemplate(realm1, "a"));
+        var b = cache.GetOrCompile(GetTemplate(realm1, "b"));
+        Assert.Same(a, cache.GetOrCompile(GetTemplate(realm2, "a")));
+
+        // b is the least recently used entry: c evicts it
+        var c = cache.GetOrCompile(GetTemplate(realm1, "c"));
+        Assert.Equal(2, cache.Count);
+        Assert.Same(a, cache.GetOrCompile(GetTemplate(realm2, "a")));
+        Assert.Same(c, cache.GetOrCompile(GetTemplate(realm2, "c")));
+
+        var b2 = cache.GetOrCompile(GetTemplate(realm2, "b"));
+        Assert.NotNull(b2);
+        Assert.NotSame(b, b2);
+        Assert.Equal(2, cache.Count);
+
+        // a was evicted by b
+        Assert.NotSame(a, cache.GetOrCompile(GetTemplate(realm1, "a")));
+    }
+
+    [Fact]
+    public void JitCodeCache_CapacityIsValidated()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("capacity", () => new JitCodeCache(capacity: 0));
+    }
+
+    [Fact]
+    public void JitCompiler_BytecodeCompiledForADebuggerIsNotCompiled()
+    {
+        Assert.NotNull(JitCompiler.Compile(new JitCodeKey([(int)OpCode.PushUndefined, (int)OpCode.Return], registerCount: 1, maxStack: 1, [], "f")));
+        Assert.Null(JitCompiler.Compile(new JitCodeKey([(int)OpCode.DebugStatement, (int)OpCode.PushUndefined, (int)OpCode.Return], registerCount: 1, maxStack: 1, [], "f")));
+    }
+
+    [Fact]
+    public void JitCodeCache_EvalOfSameShapedCode()
+    {
+        // Each eval compiles a new script with the same bytecode and other constants: the compiled code of the previous
+        // scripts runs it with its own constants
+        var expected = string.Join(',', Enumerable.Range(0, 60).Select(i => $"{(char)('a' + (i % 26))}:{(i * 2) + 3}:{(i % 2 == 0 ? "even" : "odd")}"));
+        Assert.Equal(expected, Run("""
+            var r = [];
+            for (var i = 0; i < 60; i++) {
+              var source = eval("/" + String.fromCharCode(97 + (i % 26)) + "/g").source;
+              var value = eval("var x = " + i + "; for (var j = 0; j < 3; j++) x += j; x + " + i);
+              var parity = eval("(function () { return " + (i % 2 === 0 ? "'even'" : "'odd'") + "; })()");
+              r.push(source + ":" + value + ":" + parity);
+            }
+            r.join()
+            """));
+    }
+
+    [Fact]
+    public void JitCodeCache_EachEvalRunsCompiledCode()
+    {
+        // The functions differ only by a string constant: the engine gives them the code of JitCodeCache.Shared. The cache
+        // is shared with the tests that run in parallel, which can evict the entry between two evals: most functions share
+        // their code, not necessarily all of them.
+        using var engine = new JsEngine(new JsEngineOptions { CompilationThreshold = 1 });
+        var realm = engine.CreateRealm();
+        var expected = string.Join(',', Enumerable.Range(0, 50).Select(i => $"{i}:{i}"));
+        Assert.Equal(expected, realm.Execute("var fs = []; var r = []; for (var i = 0; i < 50; i++) { fs.push(eval('(function f(y) { return y + \":' + i + '\"; })')); r.push(fs[i](i)); } r.join()").AsString());
+
+        var templates = new List<FunctionTemplate>();
+        for (var i = 0; i < 50; i++)
+        {
+            var function = realm.Execute($"fs[{i}]");
+            using var scope = engine.Enter();
+            templates.Add(((JsClosure)function.Cell!).Template);
+        }
+
+        Assert.HasCount(50, templates.Distinct());
+        Assert.All(templates, template => Assert.NotNull(template.JitCode));
+        Assert.HasCountLessThan(templates.Count / 2, templates.Select(template => template.JitCode).Distinct(), "The functions with the same bytecode do not share their compiled code");
+    }
+
+    [Fact]
+    public async Task JitCodeCache_ConcurrentEngines()
+    {
+        // The engines of several threads compile the same bytecode with other constants at the same time
+        var tasks = Enumerable.Range(0, 8).Select(thread => Task.Run(() =>
+        {
+            using var engine = new JsEngine(new JsEngineOptions { CompilationThreshold = 1 });
+            var realm = engine.CreateRealm();
+            var result = realm.Execute($$"""
+                var total = 0;
+                for (var i = 0; i < 200; i++) {
+                  total += eval("var x = " + i + "; function f(y) { return y * {{thread + 1}}; } f(x)");
+                }
+                total
+                """);
+            return result.AsNumber();
+        })).ToArray();
+
+        var results = await Task.WhenAll(tasks);
+        for (var thread = 0; thread < results.Length; thread++)
+        {
+            Assert.Equal(199 * 200 / 2 * (thread + 1), results[thread]);
+        }
+    }
+
+    [Fact]
+    public void JitCodeCache_CodeCompiledForADebuggerIsNotShared()
+    {
+        // The engine without a debugger compiles the function; the same source text compiled for a debugger has other
+        // bytecode (the statements are instrumented), which stays interpreted
+        const string Code = "function f(n) {\n  let s = 0;\n  for (let i = 0; i < n; i++) {\n    s += i;\n  }\n  return s;\n}\nf(4)";
+        using var engine = new JsEngine(new JsEngineOptions { CompilationThreshold = 1 });
+        var realm = engine.CreateRealm();
+        Assert.Equal(6, realm.Execute(Code).AsNumber());
+        Assert.NotNull(GetTemplate(realm, "f").JitCode);
+
+        var lines = new List<int>();
+        var debugger = new JsBreakpointDebugger(pause =>
+        {
+            lines.Add(pause.Location.Line);
+            return JsStepAction.Continue;
+        });
+        debugger.AddBreakpoint(url: null, line: 4);
+        using var debuggedEngine = new JsEngine(new JsEngineOptions { CompilationThreshold = 1, Debugger = debugger });
+        var debuggedRealm = debuggedEngine.CreateRealm();
+        Assert.Equal(6, debuggedRealm.Execute(Code).AsNumber());
+        Assert.Equal([4, 4, 4, 4], lines);
+        Assert.Null(GetTemplate(debuggedRealm, "f").JitCode);
     }
 
     private static FunctionTemplate GetTemplate(JsRealm realm, string name)

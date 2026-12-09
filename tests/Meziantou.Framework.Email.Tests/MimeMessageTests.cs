@@ -312,6 +312,62 @@ public sealed class MimeMessageTests
         }
     }
 
+    [Theory]
+    [InlineData("--XYZ", "preamble\r\n--XYZ\r\nContent-Type: text/plain\r\n\r\nHello --XYZ\r\n--XYZ \t\r\n\r\nWorld\r\n--XYZx\r\n--XYZ--\r\nepilogue\r\n--XYZ\r\n")]
+    [InlineData("--XYZ", "--XYZ\npart\n--XYZ--  \n")]
+    [InlineData("--XYZ", "--XYZ\npart\n--XYZ-\n--XYZ")]
+    [InlineData("--XYZ", "--XYZ--")]
+    [InlineData("--XYZ", "")]
+    [InlineData("--outer", "--outer\r\nContent-Type: multipart/mixed; boundary=inner\r\n\r\n--inner\r\n\r\na\r\n--inner--\r\n--outer--")]
+    [InlineData("----", "----------\n--- --\n------\n")]
+    [InlineData("--a\nb", "--a\nb\n")]
+    [InlineData("--XYZ-XYZ-XYZ-XYZ-XYZ-XYZ-XYZ-XYZ-XYZ", "--XYZ-XYZ-XYZ-XYZ-XYZ-XYZ-XYZ-XYZx\n--XYZ-XYZ-XYZ-XYZ-XYZ-XYZ-XYZ-XYZ-XYZ\npart\n--XYZ-XYZ-XYZ-XYZ-XYZ-XYZ-XYZ-XYZ-XYZ--\n")]
+    public void Multipart_FindDelimiterLine_MatchesLineByLineSearch(string delimiter, string content)
+    {
+        var expected = MimeBoundaryReference.Scan(Encoding.UTF8.GetBytes(content), Encoding.UTF8.GetBytes(delimiter));
+        var actual = MimeBoundaryReference.ScanWithParser(Encoding.UTF8.GetBytes(content), Encoding.UTF8.GetBytes(delimiter));
+        Assert.Equal(expected.Lines, actual.Lines);
+        Assert.Equal(expected.Position, actual.Position);
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void Multipart_FindDelimiterLine_RandomInputs_MatchLineByLineSearch()
+    {
+        // Random text over the characters of the delimiter, the line breaks and the transport padding, then text made of parts of
+        // a delimiter longer than the bytes the parser searches
+        var alphabet = "-XYZ\n\r \tab"u8.ToArray();
+        var longDelimiter = "--XYZ-XYZ-XYZ-XYZ-XYZ-XYZ-XYZ-XYZ-XYZ"u8.ToArray();
+        byte[][] tokens = [longDelimiter, longDelimiter[..32], longDelimiter[..33], "--"u8.ToArray(), "\n"u8.ToArray(), "\r\n"u8.ToArray(), " "u8.ToArray(), "\t"u8.ToArray(), "a"u8.ToArray(), "-"u8.ToArray()];
+        var random = new Random(42);
+        for (var iteration = 0; iteration < 40_000; iteration++)
+        {
+            byte[] delimiter;
+            var data = new List<byte>();
+            if (iteration % 2 == 0)
+            {
+                delimiter = "--XYZ"u8.ToArray();
+                for (var length = random.Next(0, 80); length > 0; length--)
+                {
+                    data.Add(alphabet[random.Next(alphabet.Length)]);
+                }
+            }
+            else
+            {
+                delimiter = longDelimiter;
+                for (var count = random.Next(0, 12); count > 0; count--)
+                {
+                    data.AddRange(tokens[random.Next(tokens.Length)]);
+                }
+            }
+
+            var expected = MimeBoundaryReference.Scan(data.ToArray(), delimiter);
+            var actual = MimeBoundaryReference.ScanWithParser(data.ToArray(), delimiter);
+            Assert.Equal(expected.Lines, actual.Lines);
+            Assert.Equal(expected.Position, actual.Position);
+        }
+    }
+
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void Base64_Encode_MatchesConvert()

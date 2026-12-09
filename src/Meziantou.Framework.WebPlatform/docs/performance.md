@@ -124,6 +124,31 @@ container...), see [layout.md](layout.md#layout-result-cache); it is 11% of the 
 costs of a change are the layout of the ancestors of the changed boxes (the block formatting context of a parent replays
 the operations of its kept children), the recomputed styles and the patch of the box tree.
 
+## Painting
+
+`PaintBenchmarks` toggles a class of one card of the document of `InvalidationBenchmarks`, then requests its display list
+(`LayoutEngine.GetDisplayList`): the styles and the layout are updated, and the document is painted again.
+
+```bash
+dotnet run --project benchmarks/Meziantou.Framework.WebPlatform.Benchmarks -c Release --framework net10.0 -- --filter '*PaintBenchmarks*'
+```
+
+The painter reads the used colors as the strings serialized by the style engine (`rgb(51, 51, 51)`): each color of each
+background, border, text, decoration and shadow was tokenized and parsed again (`DisplayColor.Parse`), about a fifth of the
+samples of a paint. The parsed colors are now memoized by text (1,024 colors per thread): the parse of a used color does not
+depend on an element (`currentcolor`, the system colors and `light-dark()` use their initial values). The colors parsed in the
+scopes that change their conversion are not memoized: the out-of-range channels of the interpolated colors
+(`CssColor.KeepOutOfRangeRgb`) and the gamut of another surface (`DisplayColor.PaintForGamut`, the HTML-in-canvas content).
+The collapsed borders of the tables waiting for their last cell are not looked up by fragment when there are none (a lookup
+by reference computes the hash code of each painted fragment):
+
+| `ClassChangePaint` | Allocated before | after | Mean before | after |
+|---|---:|---:|---:|---:|
+| .NET 11 | 24.64 MB | 12.62 MB | 25.5–27.3 ms | 19.8–20.4 ms |
+| .NET 10 | 24.64 MB | 12.62 MB | 26.5–26.6 ms | 21.1–23.5 ms |
+
+(AMD Ryzen 9 9900X under Hyper-V, 2026-12-08, BenchmarkDotNet in-process, two rounds of each variant run alternately.)
+
 ## Large tables
 
 `TableBenchmarks` lays out a table of 10,000 rows whose first cell spans all the rows (the WPT test

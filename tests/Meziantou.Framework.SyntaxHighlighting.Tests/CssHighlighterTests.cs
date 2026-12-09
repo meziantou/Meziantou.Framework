@@ -1,3 +1,7 @@
+using System.Text.RegularExpressions;
+using Meziantou.Framework.SyntaxHighlighting.Languages;
+using Meziantou.Framework.SyntaxHighlighting.Languages.Common;
+
 namespace Meziantou.Framework.SyntaxHighlighting.Tests;
 
 public class CssHighlighterTests
@@ -2358,4 +2362,82 @@ p { color: red }
 <span class="hljs-selector-tag">p</span> { <span class="hljs-attribute">color</span>: red }
 """);
     }
+
+    // The grammar writes its lists of words as prefix trees, which must pick the same match as the alternation of the
+    // words in the order of the list: the attributes, the units and the pseudo-classes and elements are sorted in
+    // descending order, so a word comes before its prefixes, and the tags are followed by \b and are only made of word
+    // characters, so at most one of them can match at a position.
+    [Theory]
+    [InlineData("units")]
+    [InlineData("pseudo-classes")]
+    [InlineData("pseudo-elements")]
+    [InlineData("attributes")]
+    [InlineData("tags")]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void WordLists_PrefixTreeMatchesTheAlternation(string list)
+    {
+        var (words, alternation, tree) = list switch
+        {
+            "units" => (Css.Units, CommonModes.NumberRe + "(" + string.Join('|', Css.Units) + ")?", CommonModes.NumberRe + "(" + Css.UnitsRe + ")?"),
+            "pseudo-classes" => (Css.PseudoClasses, ":(" + string.Join('|', Css.PseudoClasses) + ")", ":(" + Css.PseudoClassesRe + ")"),
+            "pseudo-elements" => (Css.PseudoElements, ":(:)?(" + string.Join('|', Css.PseudoElements) + ")", ":(:)?(" + Css.PseudoElementsRe + ")"),
+            "attributes" => (Css.Attributes, @"\b(" + string.Join('|', Css.Attributes) + @")\b", @"\b(" + Css.AttributesRe + @")\b"),
+            "tags" => ([.. Css.HtmlTags, .. Css.SvgTags], @"\b(" + string.Join('|', Css.HtmlTags.Concat(Css.SvgTags)) + @")\b", @"\b(" + Css.TagsRe + @")\b"),
+            _ => throw new ArgumentOutOfRangeException(nameof(list)),
+        };
+
+        const RegexOptions Options = RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase;
+        var expected = new Regex(alternation, Options, Timeout.InfiniteTimeSpan);
+        var actual = new Regex(tree, Options, Timeout.InfiniteTimeSpan);
+        Assert.NotEqual(alternation, tree);
+
+        // Every word, in several cases, and each of its prefixes, followed by the characters that end a word or not
+        string[] separators = [" ", "\n", "-", "_", "x", "Z", "1", "1.5", ":", "::", "(", ";", "%"];
+        var pieces = new List<string>();
+        foreach (var word in words)
+        {
+            foreach (var variant in new[] { word, word.ToUpperInvariant(), word.ToLowerInvariant(), char.ToUpperInvariant(word[0]) + word[1..] })
+            {
+                for (var length = 1; length <= variant.Length; length++)
+                {
+                    pieces.Add(variant[..length]);
+                }
+            }
+        }
+
+        // Each piece between the characters that can precede the patterns and the ones that end a word or not
+        string[] leads = ["", " ", "1", ":", "::", "a"];
+        foreach (var piece in pieces)
+        {
+            foreach (var lead in leads)
+            {
+                foreach (var separator in separators)
+                {
+                    var input = lead + piece + separator;
+                    Assert.Equal(DescribeMatch(expected.Match(input)), DescribeMatch(actual.Match(input)));
+                }
+            }
+        }
+
+        // Random sequences of words, prefixes and separators, scanned from every position
+        var random = new Random(42);
+        var text = new StringBuilder();
+        for (var i = 0; i < 10_000; i++)
+        {
+            text.Append(random.Next(3) switch
+            {
+                0 => separators[random.Next(separators.Length)],
+                1 => words[random.Next(words.Length)],
+                _ => pieces[random.Next(pieces.Count)],
+            });
+        }
+
+        var randomText = text.ToString();
+        for (var start = 0; start <= randomText.Length; start++)
+        {
+            Assert.Equal(DescribeMatch(expected.Match(randomText, start)), DescribeMatch(actual.Match(randomText, start)));
+        }
+    }
+
+    private static string DescribeMatch(Match match) => string.Join(';', match.Groups.Cast<Group>().Select(group => group.Success ? $"{group.Index}:{group.Value}" : "-"));
 }

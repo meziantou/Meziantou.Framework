@@ -160,6 +160,37 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Fact]
+    public void SelectorOnlyAttributeChange_KeepsTheBoxesOfTheElementsWhoseStylesDidNotChange()
+    {
+        // The attributes that only the selectors and attr() read: the boxes of an element are built again when its styles change
+        var document = Parse("<style>[title=big] { font-size: 30px } [role=button]::after { content: 'b' } #c::before { content: attr(title) } [aria-expanded=true] + p { margin-left: 10px }</style><p id=a>a</p><p id=b>b</p><p id=c title=x>c</p>");
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        var box = engine.BoxTree!.GetPrincipalBox(Find(document, "#a"));
+        var patchCount = engine.BoxTreePatchCount;
+
+        // No rule of a pseudo-element is a candidate of the elements with these attributes, and the style of the element does not
+        // change: the boxes are kept
+        Find(document, "#a").SetAttribute("data-state", "open");
+        Find(document, "#a").SetAttribute("tabindex", "0");
+        Find(document, "#a").SetAttribute("translate", "no");
+        Find(document, "#a").SetAttribute("title", "small");
+        engine.EnsureLayout();
+        Assert.Equal(patchCount + 1, engine.BoxTreePatchCount);
+        Assert.Same(box, engine.BoxTree!.GetPrincipalBox(Find(document, "#a")));
+
+        AssertLayoutReused(document, () => Find(document, "#a").SetAttribute("itemscope", ""));
+        AssertLayoutReused(document, () => Find(document, "#a").SetAttribute("title", "medium"));
+        AssertIncremental(document, () => Find(document, "#a").SetAttribute("title", "big"));
+        AssertIncremental(document, () => Find(document, "#a").SetAttribute("aria-expanded", "true"));
+        AssertIncremental(document, () => Find(document, "#b").SetAttribute("role", "button"));
+        AssertIncremental(document, () => Find(document, "#b").SetAttribute("role", "group"));
+        AssertIncremental(document, () => Find(document, "#c").SetAttribute("title", "a longer title"));
+        AssertIncremental(document, () => Find(document, "#c").RemoveAttribute("title"));
+        AssertIncremental(document, () => Find(document, "#a").RemoveAttribute("aria-expanded"));
+    }
+
+    [Fact]
     public void ListItems_KeepTheirCountersWhenTheyDoNotChange()
     {
         var document = Parse("<style>.on { color: green }</style><ol><li id=a>a<li>b<li>c</ol>");

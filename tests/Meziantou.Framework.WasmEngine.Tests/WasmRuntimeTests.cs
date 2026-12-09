@@ -1558,6 +1558,157 @@ public sealed class WasmRuntimeTests
     }
 
     [Fact]
+    public void BulkMemory_CompiledCode_RunsAsTheInterpreter()
+    {
+        // memory.copy and memory.fill of a 32-bit memory, of a 64-bit memory, and between the two: the loads after them are
+        // inline accesses of the compiled code
+        var bytes = WasmRuntime.WatToWasm("""
+            (module
+              (memory $m32 (export "m32") 1)
+              (memory $m64 (export "m64") i64 1)
+              (data (memory $m32) (i32.const 0) "\01\02\03\04\05\06\07\08\09\0a\0b\0c\0d\0e\0f\10")
+              (data (memory $m32) (i32.const 65520) "\f1\f2\f3\f4\f5\f6\f7\f8\f9\fa\fb\fc\fd\fe\ff\f0")
+              (data (memory $m64) (i64.const 0) "\21\22\23\24\25\26\27\28\29\2a\2b\2c\2d\2e\2f\20")
+              (data (memory $m64) (i64.const 65520) "\c1\c2\c3\c4\c5\c6\c7\c8\c9\ca\cb\cc\cd\ce\cf\c0")
+              (func (export "copy32") (param i32 i32 i32) (result i64)
+                (memory.copy $m32 $m32 (local.get 0) (local.get 1) (local.get 2))
+                (i64.xor (i64.load $m32 (i32.const 0)) (i64.load $m32 (i32.const 65528))))
+              (func (export "fill32") (param i32 i32 i32) (result i64)
+                (memory.fill $m32 (local.get 0) (local.get 1) (local.get 2))
+                (i64.xor (i64.load $m32 (i32.const 0)) (i64.load $m32 (i32.const 65528))))
+              (func (export "copy64") (param i64 i64 i64) (result i64)
+                (memory.copy $m64 $m64 (local.get 0) (local.get 1) (local.get 2))
+                (i64.xor (i64.load $m64 (i64.const 0)) (i64.load $m64 (i64.const 65528))))
+              (func (export "fill64") (param i64 i32 i64) (result i64)
+                (memory.fill $m64 (local.get 0) (local.get 1) (local.get 2))
+                (i64.xor (i64.load $m64 (i64.const 0)) (i64.load $m64 (i64.const 65528))))
+              (func (export "copy32to64") (param i64 i32 i32) (result i64)
+                (memory.copy $m64 $m32 (local.get 0) (local.get 1) (local.get 2))
+                (i64.xor (i64.load $m64 (i64.const 0)) (i64.load $m64 (i64.const 65528))))
+              (func (export "copy64to32") (param i32 i64 i32) (result i64)
+                (memory.copy $m32 $m64 (local.get 0) (local.get 1) (local.get 2))
+                (i64.xor (i64.load $m32 (i32.const 0)) (i64.load $m32 (i32.const 65528)))))
+            """);
+
+        (string Function, WasmValue[] Arguments)[] calls =
+        [
+            // Count 0, at the end of the memory (allowed) and after it (a trap)
+            ("copy32", [WasmValue.FromI32(0), WasmValue.FromI32(0), WasmValue.FromI32(0)]),
+            ("copy32", [WasmValue.FromI32(65536), WasmValue.FromI32(65536), WasmValue.FromI32(0)]),
+            ("copy32", [WasmValue.FromI32(65537), WasmValue.FromI32(0), WasmValue.FromI32(0)]),
+            ("copy32", [WasmValue.FromI32(0), WasmValue.FromI32(65537), WasmValue.FromI32(0)]),
+            ("fill32", [WasmValue.FromI32(65536), WasmValue.FromI32(1), WasmValue.FromI32(0)]),
+            ("fill32", [WasmValue.FromI32(65537), WasmValue.FromI32(1), WasmValue.FromI32(0)]),
+
+            // -1 is the last 32-bit address, not a negative one
+            ("copy32", [WasmValue.FromI32(-1), WasmValue.FromI32(0), WasmValue.FromI32(1)]),
+            ("copy32", [WasmValue.FromI32(0), WasmValue.FromI32(-1), WasmValue.FromI32(1)]),
+            ("copy32", [WasmValue.FromI32(0), WasmValue.FromI32(0), WasmValue.FromI32(-1)]),
+            ("fill32", [WasmValue.FromI32(-1), WasmValue.FromI32(1), WasmValue.FromI32(1)]),
+            ("fill32", [WasmValue.FromI32(0), WasmValue.FromI32(1), WasmValue.FromI32(-1)]),
+
+            // Overlapping ranges, forward and backward
+            ("copy32", [WasmValue.FromI32(1), WasmValue.FromI32(0), WasmValue.FromI32(8)]),
+            ("copy32", [WasmValue.FromI32(0), WasmValue.FromI32(3), WasmValue.FromI32(8)]),
+            ("copy32", [WasmValue.FromI32(65524), WasmValue.FromI32(65520), WasmValue.FromI32(12)]),
+
+            // The last bytes, and one byte more (the memory is not changed by the trap)
+            ("copy32", [WasmValue.FromI32(0), WasmValue.FromI32(65530), WasmValue.FromI32(6)]),
+            ("copy32", [WasmValue.FromI32(0), WasmValue.FromI32(65530), WasmValue.FromI32(7)]),
+            ("copy32", [WasmValue.FromI32(65530), WasmValue.FromI32(0), WasmValue.FromI32(7)]),
+            ("fill32", [WasmValue.FromI32(65520), WasmValue.FromI32(0x1ab), WasmValue.FromI32(16)]),
+            ("fill32", [WasmValue.FromI32(65521), WasmValue.FromI32(2), WasmValue.FromI32(16)]),
+            ("fill32", [WasmValue.FromI32(2), WasmValue.FromI32(-1), WasmValue.FromI32(3)]),
+
+            // 64-bit memory: the high bits of the addresses and of the count are not ignored
+            ("copy64", [WasmValue.FromI64(0), WasmValue.FromI64(0), WasmValue.FromI64(0)]),
+            ("copy64", [WasmValue.FromI64(65536), WasmValue.FromI64(65536), WasmValue.FromI64(0)]),
+            ("copy64", [WasmValue.FromI64(65537), WasmValue.FromI64(0), WasmValue.FromI64(0)]),
+            ("copy64", [WasmValue.FromI64(-1), WasmValue.FromI64(0), WasmValue.FromI64(1)]),
+            ("copy64", [WasmValue.FromI64(0), WasmValue.FromI64(0), WasmValue.FromI64(-1)]),
+            ("copy64", [WasmValue.FromI64(0x1_0000_0000), WasmValue.FromI64(0), WasmValue.FromI64(1)]),
+            ("copy64", [WasmValue.FromI64(0), WasmValue.FromI64(0), WasmValue.FromI64(0x1_0000_0004)]),
+            ("copy64", [WasmValue.FromI64(2), WasmValue.FromI64(0), WasmValue.FromI64(10)]),
+            ("copy64", [WasmValue.FromI64(65520), WasmValue.FromI64(65522), WasmValue.FromI64(14)]),
+            ("fill64", [WasmValue.FromI64(65536), WasmValue.FromI32(1), WasmValue.FromI64(0)]),
+            ("fill64", [WasmValue.FromI64(-1), WasmValue.FromI32(1), WasmValue.FromI64(1)]),
+            ("fill64", [WasmValue.FromI64(0x1_0000_0000), WasmValue.FromI32(1), WasmValue.FromI64(1)]),
+            ("fill64", [WasmValue.FromI64(0), WasmValue.FromI32(1), WasmValue.FromI64(0x1_0000_0004)]),
+            ("fill64", [WasmValue.FromI64(4), WasmValue.FromI32(0x17f), WasmValue.FromI64(3)]),
+
+            // Between a 32-bit and a 64-bit memory: the count is 32-bit
+            ("copy32to64", [WasmValue.FromI64(8), WasmValue.FromI32(0), WasmValue.FromI32(8)]),
+            ("copy32to64", [WasmValue.FromI64(0x1_0000_0000), WasmValue.FromI32(0), WasmValue.FromI32(1)]),
+            ("copy32to64", [WasmValue.FromI64(0), WasmValue.FromI32(-1), WasmValue.FromI32(1)]),
+            ("copy32to64", [WasmValue.FromI64(0), WasmValue.FromI32(0), WasmValue.FromI32(-1)]),
+            ("copy64to32", [WasmValue.FromI32(65528), WasmValue.FromI64(0), WasmValue.FromI32(8)]),
+            ("copy64to32", [WasmValue.FromI32(0), WasmValue.FromI64(0x1_0000_0000), WasmValue.FromI32(1)]),
+            ("copy64to32", [WasmValue.FromI32(0), WasmValue.FromI64(65536), WasmValue.FromI32(0)]),
+        ];
+
+        var interpreted = Run(compilationThreshold: -1, out var interpretedMemories);
+        var compiled = Run(compilationThreshold: 0, out var compiledMemories);
+        Assert.Equal(interpreted, compiled);
+        Assert.Equal(interpretedMemories.Memory32, compiledMemories.Memory32);
+        Assert.Equal(interpretedMemories.Memory64, compiledMemories.Memory64);
+
+        Assert.Equal("copy32 trap: out of bounds memory access", compiled[2]);
+        Assert.Equal("copy32 trap: out of bounds memory access", compiled[6]);
+        Assert.Equal("copy64 trap: out of bounds memory access", compiled[25]);
+        Assert.Equal("copy32to64 trap: out of bounds memory access", compiled[35]);
+
+        // The overlapping copies move the bytes as if they were copied to a buffer first (bytes 6 to 9)
+        byte[] expected = [0xf7, 0xf8, 0xff, 0xff, 0xff, 0xfc, 0x0a, 0x0b, 0x08, 0x0a];
+        Assert.Equal(expected, compiledMemories.Memory32[..10]);
+
+        List<string> Run(int compilationThreshold, out (byte[] Memory32, byte[] Memory64) memories)
+        {
+            using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = compilationThreshold });
+            using var store = runtime.CreateStore();
+            var instance = store.Instantiate(runtime.Compile(bytes));
+            var results = new List<string>();
+            foreach (var (function, arguments) in calls)
+            {
+                try
+                {
+                    results.Add(function + " " + instance.GetFunction(function)!.Call(arguments)[0].I64.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                }
+                catch (WasmTrapException ex)
+                {
+                    results.Add(function + " trap: " + ex.Message);
+                }
+            }
+
+            Assert.Equal(compilationThreshold >= 0 && System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported, ((CodeFunction)instance.GetFunction("copy64to32")!).Code.Compiled is not null);
+            memories = (instance.GetMemory("m32")!.GetSpan().ToArray(), instance.GetMemory("m64")!.GetSpan().ToArray());
+            return results;
+        }
+    }
+
+    [Fact]
+    public void JitOps_NamedAfterAnOperation_HaveTheShapeOfThisOperation()
+    {
+        // The compiler registers the methods of JitOps whose name is an operation by their parameters: a method named
+        // MemoryFill(ManagedMemory, long, long, long) would be taken for a store
+        var operations = typeof(Op).GetFields().Where(field => field.IsLiteral).Select(field => field.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var method in typeof(JitOps).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
+        {
+            if (!operations.Contains(method.Name))
+                continue;
+
+            var parameters = method.GetParameters();
+            if (parameters is [{ ParameterType: var memoryType }, ..] && memoryType == typeof(ManagedMemory) && method.Name is not "MemorySize" and not "MemoryGrow")
+            {
+                Assert.True(method.Name.Contains("Load", StringComparison.Ordinal) || method.Name.Contains("Store", StringComparison.Ordinal), $"{method.Name} is not a load or a store");
+            }
+        }
+
+        Assert.Null(typeof(JitOps).GetMethod(nameof(Op.MemoryCopy)));
+        Assert.Null(typeof(JitOps).GetMethod(nameof(Op.MemoryFill)));
+        Assert.Null(typeof(JitOps).GetMethod(nameof(Op.MemoryInit)));
+    }
+
+    [Fact]
     public void Memory_GrowBeyondMaximum_Throws()
     {
         using var store = Runtime.CreateStore();

@@ -157,6 +157,9 @@ written; photographs need none below effort 6), the recorded parse (at most 2 by
 cost (4 bytes per pixel, released with the hash chains), and the compressed stream, whose buffer doubles as it grows.
 Comparing the transform choices (effort 3 and above) works on a copy of the frame, or of a sample of about a quarter of
 it for frames larger than 262,144 pixels. That is about 14 bytes per pixel, more for images that hardly compress.
+The fixed tables of the encoder (symbol statistics, color caches and color tables) count against the limit too, and are
+pooled from one image to the next: a few tens of KiB whatever the size of the frame, and 128 KiB more for the alpha
+plane of a lossy frame from effort 3.
 Efforts 8 and 9 add a second copy of the frame and keep two streams to pick the smaller one. A 16,384 x 16,384 image needs more than the default 512 MiB: raise the limit
 to encode images of that size.
 

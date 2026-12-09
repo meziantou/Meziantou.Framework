@@ -45,7 +45,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// subresolution images, the recorded LZ77 tokens, the output bit stream, during the parses only the hash chains (4 bytes per
 /// pixel and a table of up to 1 MiB, when they are searched) and, with a parse with a cost model, its arrivals (4 bytes per
 /// pixel), the histograms of the tiles of the entropy image (at most 8 bytes per pixel), and, while the configurations are
-/// ranked, a copy of the image (or of a sample of it) with the state of one encoding into a counting writer. Each spatial
+/// ranked, a copy of the image (or of a sample of it) with the state of one encoding into a counting writer. The fixed
+/// tables (symbol statistics, color caches, color tables, the slots of the color transform search) are rented from the
+/// scope too, so that encoding small images one after the other allocates almost nothing. Each spatial
 /// image is parsed once (twice with a cost model); its tokens are replayed for statistics and then emission. A token is one
 /// 32-bit word, a backward reference or a run of literals, so the reserve is at most 2 bytes per pixel
 /// (<see cref="GetTokenCapacity"/>): 512 MiB at 16,384 x 16,384, within the maximum length of a buffer.
@@ -158,6 +160,18 @@ internal sealed partial class Vp8LEncoder : IDisposable
         return buffer;
     }
 
+    /// <summary>Rents a zeroed color cache of <c>2^cacheBits</c> entries the caller releases: empty, and no buffer, without a cache.</summary>
+    private PooledBuffer? RentColorCache(int cacheBits, out Span<uint> cache)
+    {
+        if (cacheBits == 0)
+        {
+            cache = default;
+            return null;
+        }
+
+        return RentScratch(1L << cacheBits, out cache);
+    }
+
     /// <summary>The number of tokens a parse of <paramref name="pixelCount"/> pixels can record.</summary>
     /// <remarks>
     /// A backward reference covers at least 3 pixels, and runs of literals are merged, so a run is followed by a reference
@@ -170,7 +184,7 @@ internal sealed partial class Vp8LEncoder : IDisposable
     {
         if (configuration.Mode is Vp8LTransformMode.Palette or Vp8LTransformMode.PredictedPalette)
         {
-            if (!TryBuildPalette(argb, out var palette))
+            if (!TryBuildPalette(_scope, argb, out var palette))
                 throw new InvalidOperationException("The image has more than 256 colors.");
 
             // Color indexing: the color table (subtraction coded), then the indexes, bundled for 16 colors or fewer (the size
@@ -227,10 +241,27 @@ internal sealed partial class Vp8LEncoder : IDisposable
         EncodeSpatialImage(argb, width, height, isMainImage: true);
     }
 
-    private static bool TryBuildPalette(ReadOnlySpan<uint> argb, out uint[] palette)
+    private static bool TryBuildPalette(AllocationScope scope, ReadOnlySpan<uint> argb, out uint[] palette)
     {
-        // The distinct colors, up to 257: a pixel equal to the previous one is skipped (runs are common)
-        var colors = new ColorTable();
+        using var tableBuffer = ColorTable.Rent(scope);
+        var colors = new ColorTable(tableBuffer);
+        var count = AddColors(colors, argb);
+        if (count > 256)
+        {
+            palette = [];
+            return false;
+        }
+
+        palette = colors.GetColors(count);
+        Array.Sort(palette);
+        return true;
+    }
+
+    /// <summary>Adds the distinct colors of the pixels to an empty table, each with its index, up to 257.</summary>
+    /// <returns>The number of colors added: 257 means more than 256.</returns>
+    private static int AddColors(ColorTable colors, ReadOnlySpan<uint> argb)
+    {
+        // A pixel equal to the previous one is skipped (runs are common)
         var count = 0;
         var previous = 0u;
         for (var i = 0; i < argb.Length; i++)
@@ -241,34 +272,47 @@ internal sealed partial class Vp8LEncoder : IDisposable
 
             previous = pixel;
             if (colors.Add(pixel, count) && ++count > 256)
-            {
-                palette = [];
-                return false;
-            }
+                break;
         }
 
-        palette = colors.GetColors(count);
-        Array.Sort(palette);
-        return true;
+        return count;
     }
 
-    /// <summary>An open-addressing table of at most 257 colors and their values, with 1,024 slots.</summary>
-    private sealed class ColorTable
+    /// <summary>An open-addressing table of at most 257 colors and their values, with 1,024 slots, in a buffer of <see cref="Rent"/>.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly ref struct ColorTable
     {
         private const int SlotBits = 10;
-        private readonly uint[] _colors = new uint[1 << SlotBits];
-        private readonly int[] _values = new int[1 << SlotBits];
-        private readonly bool[] _used = new bool[1 << SlotBits];
+        private const int SlotCount = 1 << SlotBits;
+
+        // The colors, the values (4 bytes per slot each), then whether each slot is used (1 byte)
+        private const int BufferLength = SlotCount * ((sizeof(uint) * 2) + 1);
+
+        private readonly Span<uint> _colors;
+        private readonly Span<int> _values;
+        private readonly Span<byte> _used;
+
+        /// <summary>Initializes an empty table in a buffer of <see cref="Rent"/>.</summary>
+        public ColorTable(PooledBuffer buffer)
+        {
+            var bytes = buffer.RawBuffer.AsSpan(0, BufferLength);
+            _colors = unsafe(MemoryMarshal.Cast<byte, uint>(bytes[..(SlotCount * sizeof(uint))]));
+            _values = unsafe(MemoryMarshal.Cast<byte, int>(bytes.Slice(SlotCount * sizeof(uint), SlotCount * sizeof(int))));
+            _used = bytes[(SlotCount * sizeof(uint) * 2)..];
+        }
+
+        /// <summary>Rents the zeroed buffer of an empty table.</summary>
+        public static PooledBuffer Rent(AllocationScope scope) => scope.Rent(BufferLength, AllocationKind.Temporary, clear: true);
 
         /// <summary>Adds a color with its value.</summary>
         /// <returns><see langword="true"/> when the color was not in the table.</returns>
         public bool Add(uint color, int value)
         {
             var slot = Find(color);
-            if (_used[slot])
+            if (_used[slot] != 0)
                 return false;
 
-            _used[slot] = true;
+            _used[slot] = 1;
             _colors[slot] = color;
             _values[slot] = value;
             return true;
@@ -283,7 +327,7 @@ internal sealed partial class Vp8LEncoder : IDisposable
             var index = 0;
             for (var slot = 0; slot < _used.Length; slot++)
             {
-                if (_used[slot])
+                if (_used[slot] != 0)
                 {
                     colors[index++] = _colors[slot];
                 }
@@ -297,7 +341,7 @@ internal sealed partial class Vp8LEncoder : IDisposable
         {
             var mask = _used.Length - 1;
             var slot = (int)((color * 0x9E3779B1u) >> (32 - SlotBits));
-            while (_used[slot] && _colors[slot] != color)
+            while (_used[slot] != 0 && _colors[slot] != color)
             {
                 slot = (slot + 1) & mask;
             }
@@ -308,7 +352,8 @@ internal sealed partial class Vp8LEncoder : IDisposable
 
     private void PackIndexes(ReadOnlySpan<uint> argb, int width, int height, uint[] palette, int widthBits, Span<uint> packed, int packedWidth)
     {
-        var lookup = new ColorTable();
+        using var tableBuffer = ColorTable.Rent(_scope);
+        var lookup = new ColorTable(tableBuffer);
         for (var i = 0; i < palette.Length; i++)
         {
             lookup.Add(palette[i], i);
@@ -399,7 +444,7 @@ internal sealed partial class Vp8LEncoder : IDisposable
         };
 
         var useEntropy = _entropyPredictors;
-        Span<int> histogram = useEntropy ? new int[4 * 256] : default;
+        Span<int> histogram = useEntropy ? stackalloc int[4 * 256] : default;
         for (var ty = 0; ty < tilesY; ty++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
@@ -687,13 +732,21 @@ internal sealed partial class Vp8LEncoder : IDisposable
         var tilesX = Vp8LDecoder.DivRoundUp(width, bits);
         var tilesY = Vp8LDecoder.DivRoundUp(height, bits);
         var elements = RentPixels((long)tilesX * tilesY);
-        var histogram = new int[ElementSearch.Lanes * 256];
-        var fixedHistogram = new int[256];
-        var tileSize = 1 << (2 * bits);
-        var green = new int[tileSize];
-        var red = new int[tileSize];
-        var blue = new int[tileSize];
-        var search = new ElementSearchState(tileSize);
+
+        // One zeroed buffer: the slots of the pairs (left zero), the histograms, then the channels of a tile and its pairs. A
+        // tile holds at most 2^bits x 2^bits pixels, fewer in a smaller image
+        var tilePixels = Math.Min(1 << bits, width) * Math.Min(1 << bits, height);
+        var histogramLength = (ElementSearch.Lanes * 256) + 256;
+        using var scratch = _scope.Rent((ElementSearchState.SlotCount * sizeof(ushort)) + ((histogramLength + (6 * tilePixels)) * sizeof(int)), AllocationKind.Temporary, clear: true);
+        var scratchBytes = scratch.RawBuffer.AsSpan();
+        var slots = unsafe(MemoryMarshal.Cast<byte, ushort>(scratchBytes))[..ElementSearchState.SlotCount];
+        var ints = unsafe(MemoryMarshal.Cast<byte, int>(scratchBytes[(ElementSearchState.SlotCount * sizeof(ushort))..]));
+        var histogram = ints[..(ElementSearch.Lanes * 256)];
+        var fixedHistogram = ints.Slice(ElementSearch.Lanes * 256, 256);
+        var green = ints.Slice(histogramLength, tilePixels);
+        var red = ints.Slice(histogramLength + tilePixels, tilePixels);
+        var blue = ints.Slice(histogramLength + (2 * tilePixels), tilePixels);
+        var search = new ElementSearchState(ints.Slice(histogramLength + (3 * tilePixels), tilePixels), ints.Slice(histogramLength + (4 * tilePixels), tilePixels), ints.Slice(histogramLength + (5 * tilePixels), tilePixels), slots);
         for (var ty = 0; ty < tilesY; ty++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
@@ -717,15 +770,15 @@ internal sealed partial class Vp8LEncoder : IDisposable
                 }
 
                 // Green to red first (red only depends on it), then green to blue, then red to blue on the result
-                var greenToRed = SearchColorElement(red.AsSpan(0, count), green.AsSpan(0, count), histogram, fixedHistogram, search);
-                var greenToBlue = SearchColorElement(blue.AsSpan(0, count), green.AsSpan(0, count), histogram, fixedHistogram, search);
+                var greenToRed = SearchColorElement(red[..count], green[..count], histogram, fixedHistogram, search);
+                var greenToBlue = SearchColorElement(blue[..count], green[..count], histogram, fixedHistogram, search);
                 for (var i = 0; i < count; i++)
                 {
                     blue[i] = (blue[i] - Vp8LTransforms.ColorTransformDelta(greenToBlue, (sbyte)green[i])) & 0xFF;
                     red[i] = (sbyte)red[i];
                 }
 
-                var redToBlue = SearchColorElement(blue.AsSpan(0, count), red.AsSpan(0, count), histogram, fixedHistogram, search);
+                var redToBlue = SearchColorElement(blue[..count], red[..count], histogram, fixedHistogram, search);
                 elements[(ty * tilesX) + tx] = 0xFF000000u | ((uint)(byte)redToBlue << 16) | ((uint)(byte)greenToBlue << 8) | (byte)greenToRed;
                 for (var y = y0; y < y1; y++)
                 {
@@ -748,12 +801,12 @@ internal sealed partial class Vp8LEncoder : IDisposable
     /// (the color transform of one channel by one signed channel): a coarse search, then a refinement around the best value;
     /// ties keep the value searched first (zero first).
     /// </summary>
-    private static sbyte SearchColorElement(ReadOnlySpan<int> values, ReadOnlySpan<int> multipliers, int[] histogram, int[] fixedHistogram, ElementSearchState state)
+    private static sbyte SearchColorElement(ReadOnlySpan<int> values, ReadOnlySpan<int> multipliers, Span<int> histogram, Span<int> fixedHistogram, ElementSearchState state)
     {
         // The values whose multiplier is zero fall in the same bin whatever t: they are counted once, and every candidate
         // starts from their histogram. The others are counted once per distinct (value, multiplier) pair, with its number of
         // occurrences (the counts, hence the costs, are the ones of counting every value)
-        Array.Clear(fixedHistogram);
+        fixedHistogram.Clear();
         multipliers = multipliers[..values.Length];
         var movingValues = state.Values;
         var movingMultipliers = state.Multipliers;
@@ -790,7 +843,7 @@ internal sealed partial class Vp8LEncoder : IDisposable
             slots[movingValues[i] | ((movingMultipliers[i] & 0xFF) << 8)] = 0;
         }
 
-        var search = new ElementSearch(movingValues.AsSpan(0, moving), movingMultipliers.AsSpan(0, moving), movingCounts.AsSpan(0, moving), fixedHistogram, histogram, values.Length);
+        var search = new ElementSearch(movingValues[..moving], movingMultipliers[..moving], movingCounts[..moving], fixedHistogram, histogram, values.Length);
         var best = 0;
         var bestCost = search.Cost(0);
         for (var t = -96; t <= 96; t += 8)
@@ -824,16 +877,20 @@ internal sealed partial class Vp8LEncoder : IDisposable
     }
 
     /// <summary>The distinct (value, multiplier) pairs of a channel of a tile, with their number of occurrences.</summary>
-    private sealed class ElementSearchState(int tileSize)
+    [StructLayout(LayoutKind.Auto)]
+    private readonly ref struct ElementSearchState(Span<int> values, Span<int> multipliers, Span<int> counts, Span<ushort> slots)
     {
-        public int[] Values { get; } = new int[tileSize];
+        /// <summary>The number of slots: one per pair of a byte value and a byte multiplier.</summary>
+        public const int SlotCount = 1 << 16;
 
-        public int[] Multipliers { get; } = new int[tileSize];
+        public Span<int> Values { get; } = values;
 
-        public int[] Counts { get; } = new int[tileSize];
+        public Span<int> Multipliers { get; } = multipliers;
+
+        public Span<int> Counts { get; } = counts;
 
         /// <summary>Gets the index plus one of each pair (the value in the low byte, the multiplier in the high byte), zero when absent; left zero.</summary>
-        public ushort[] Slots { get; } = new ushort[1 << 16];
+        public Span<ushort> Slots { get; } = slots;
     }
 
     /// <summary>The cost of the values of a channel transformed by <c>t</c>: the zero-multiplier histogram plus the other values.</summary>
@@ -841,13 +898,15 @@ internal sealed partial class Vp8LEncoder : IDisposable
     /// The distinct values are counted in <see cref="Lanes"/> interleaved histograms (consecutive values often fall in the same
     /// bin: one histogram would make every increment wait for the previous one), added bin by bin for the entropy.
     /// </remarks>
-    private readonly ref struct ElementSearch(ReadOnlySpan<int> values, ReadOnlySpan<int> multipliers, ReadOnlySpan<int> counts, int[] fixedHistogram, int[] histograms, int count)
+    private readonly ref struct ElementSearch(ReadOnlySpan<int> values, ReadOnlySpan<int> multipliers, ReadOnlySpan<int> counts, ReadOnlySpan<int> fixedHistogram, Span<int> histograms, int count)
     {
         public const int Lanes = 4;
 
         private readonly ReadOnlySpan<int> _values = values;
         private readonly ReadOnlySpan<int> _multipliers = multipliers;
         private readonly ReadOnlySpan<int> _counts = counts;
+        private readonly ReadOnlySpan<int> _fixedHistogram = fixedHistogram;
+        private readonly Span<int> _histograms = histograms;
 
         public double Cost(int t)
         {
@@ -855,10 +914,10 @@ internal sealed partial class Vp8LEncoder : IDisposable
             var samples = _values;
             var factors = _multipliers[..samples.Length];
             var weights = _counts[..samples.Length];
-            var h1 = histograms.AsSpan(256, 256);
-            var h2 = histograms.AsSpan(512, 256);
-            var h3 = histograms.AsSpan(768, 256);
-            var h0 = histograms.AsSpan(0, 256);
+            var h1 = _histograms.Slice(256, 256);
+            var h2 = _histograms.Slice(512, 256);
+            var h3 = _histograms.Slice(768, 256);
+            var h0 = _histograms.Slice(0, 256);
             var i = 0;
             for (; i <= samples.Length - Lanes; i += Lanes)
             {
@@ -875,7 +934,7 @@ internal sealed partial class Vp8LEncoder : IDisposable
 
             // The entropy of the summed histogram, bin by bin in order (as Entropy)
             var cost = count * Log2Count(count);
-            var fixedCounts = fixedHistogram.AsSpan(0, 256);
+            var fixedCounts = _fixedHistogram[..256];
             for (var bin = 0; bin < 256; bin++)
             {
                 var value = fixedCounts[bin] + h0[bin] + h1[bin] + h2[bin] + h3[bin];
@@ -933,11 +992,27 @@ internal sealed partial class Vp8LEncoder : IDisposable
     {
         var candidates = isMainImage ? _tools.CacheBits : [0];
         var statistics = new Statistics[candidates.Length];
-        for (var i = 0; i < candidates.Length; i++)
+        try
         {
-            statistics[i] = new Statistics(candidates[i]);
-        }
+            for (var i = 0; i < candidates.Length; i++)
+            {
+                statistics[i] = new Statistics(_scope, candidates[i]);
+            }
 
+            EncodeSpatialImage(pixels, width, height, isMainImage, statistics);
+        }
+        finally
+        {
+            foreach (var item in statistics)
+            {
+                item?.Dispose();
+            }
+        }
+    }
+
+    /// <summary>Writes a spatially coded image with the statistics of each candidate color cache size (zero on entry).</summary>
+    private void EncodeSpatialImage(ReadOnlySpan<uint> pixels, int width, int height, bool isMainImage, Statistics[] statistics)
+    {
         // The parse is recorded once, then replayed for the statistics and for the output. The hash chains of the main image
         // are only needed by the parses: they are released before the output grows (and not built when the parses only try
         // the left and top neighbors). A subresolution image is small: its tokens, hash chains and prefix codes share one buffer
@@ -999,6 +1074,8 @@ internal sealed partial class Vp8LEncoder : IDisposable
             chainBuffer?.Dispose();
         }
 
+        // The statistics of a parse with a cost model are not one of the candidates: they are released here
+        using var parsedStatistics = Array.IndexOf(statistics, chosen) < 0 ? chosen : null;
         var cacheBits = chosen.CacheBits;
         if (cacheBits > 0)
         {
@@ -1010,9 +1087,7 @@ internal sealed partial class Vp8LEncoder : IDisposable
             _writer.WriteBits(0, 1);
         }
 
-        var size = HistogramSize(cacheBits);
-        var total = new uint[size];
-        chosen.CopyTo(total);
+        ReadOnlySpan<uint> total = chosen.Histograms;
         using var plan = isMainImage && _tools.EntropyImageBits.Length > 0 && !Ranking ? PlanEntropyImage(pixels, width, height, tokens[..tokenCount], cacheBits, total) : null;
         if (isMainImage)
         {
@@ -1065,7 +1140,7 @@ internal sealed partial class Vp8LEncoder : IDisposable
         }
 
         var symbols = new SymbolWriter(_writer, codes, lengths);
-        var cache = new uint[cacheBits == 0 ? 0 : 1 << cacheBits];
+        using var cacheBuffer = RentColorCache(cacheBits, out var cache);
         var tilesX = entropyImage.IsEmpty ? 0 : Vp8LDecoder.DivRoundUp(width, prefixBits);
         var position = 0;
         var x = 0;
@@ -1259,8 +1334,13 @@ internal sealed partial class Vp8LEncoder : IDisposable
 
     private void WriteNormalCodeLengths(ReadOnlySpan<byte> lengths)
     {
-        // Run-length tokens: 0-15 literal lengths, 16 repeats the previous non-zero length 3-6 times, 17/18 runs of zeros
-        var tokens = new List<(int Symbol, int Extra)>();
+        // Run-length tokens: 0-15 literal lengths, 16 repeats the previous non-zero length 3-6 times, 17/18 runs of zeros. A
+        // token covers one length at least: the tokens of the usual alphabets are on the stack, the larger ones rent their
+        // buffer. A token is its symbol in the low 5 bits and its extra bits above
+        const int StackTokens = 512;
+        using var tokenBuffer = lengths.Length > StackTokens ? _scope.Rent(lengths.Length * sizeof(ushort), AllocationKind.Temporary, clear: false) : null;
+        Span<ushort> tokens = tokenBuffer is null ? stackalloc ushort[StackTokens] : unsafe(MemoryMarshal.Cast<byte, ushort>(tokenBuffer.RawBuffer.AsSpan()));
+        var tokenCount = 0;
         var previous = 8;
         var i = 0;
         while (i < lengths.Length)
@@ -1278,19 +1358,19 @@ internal sealed partial class Vp8LEncoder : IDisposable
                 while (run >= 11)
                 {
                     var count = Math.Min(run, 138);
-                    tokens.Add((18, count - 11));
+                    tokens[tokenCount++] = CodeLengthToken(18, count - 11);
                     run -= count;
                 }
 
                 if (run >= 3)
                 {
-                    tokens.Add((17, run - 3));
+                    tokens[tokenCount++] = CodeLengthToken(17, run - 3);
                     run = 0;
                 }
 
                 for (; run > 0; run--)
                 {
-                    tokens.Add((0, 0));
+                    tokens[tokenCount++] = CodeLengthToken(0, 0);
                 }
 
                 continue;
@@ -1298,7 +1378,7 @@ internal sealed partial class Vp8LEncoder : IDisposable
 
             if (value != previous)
             {
-                tokens.Add((value, 0));
+                tokens[tokenCount++] = CodeLengthToken(value, 0);
                 previous = value;
                 run--;
             }
@@ -1306,24 +1386,26 @@ internal sealed partial class Vp8LEncoder : IDisposable
             while (run >= 3)
             {
                 var count = Math.Min(run, 6);
-                tokens.Add((16, count - 3));
+                tokens[tokenCount++] = CodeLengthToken(16, count - 3);
                 run -= count;
             }
 
             for (; run > 0; run--)
             {
-                tokens.Add((value, 0));
+                tokens[tokenCount++] = CodeLengthToken(value, 0);
             }
         }
 
-        var histogram = new uint[19];
-        foreach (var (symbol, _) in tokens)
+        tokens = tokens[..tokenCount];
+        Span<uint> histogram = stackalloc uint[19];
+        histogram.Clear();
+        foreach (var token in tokens)
         {
-            histogram[symbol]++;
+            histogram[token & 0x1F]++;
         }
 
-        var codeLengths = new byte[19];
-        var codes = new ushort[19];
+        Span<byte> codeLengths = stackalloc byte[19];
+        Span<ushort> codes = stackalloc ushort[19];
         CanonicalHuffmanBuilder.BuildLengths(histogram, 7, codeLengths);
         CanonicalHuffmanBuilder.BuildCodes(codeLengths, codes);
         var count19 = 19;
@@ -1349,8 +1431,10 @@ internal sealed partial class Vp8LEncoder : IDisposable
             }
         }
 
-        foreach (var (symbol, extra) in tokens)
+        foreach (var token in tokens)
         {
+            var symbol = token & 0x1F;
+            var extra = token >> 5;
             if (single > 1)
             {
                 _writer.WriteBits(codes[symbol], codeLengths[symbol]);
@@ -1370,6 +1454,9 @@ internal sealed partial class Vp8LEncoder : IDisposable
             }
         }
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ushort CodeLengthToken(int symbol, int extra) => (ushort)(symbol | (extra << 5));
 
     internal static uint SubtractPixels(uint a, uint b)
     {
@@ -1440,63 +1527,84 @@ internal sealed partial class Vp8LEncoder : IDisposable
     }
 
     /// <summary>The symbol statistics of one color cache size.</summary>
-    private sealed class Statistics
+    /// <remarks>
+    /// The five histograms, in the layout of <see cref="HistogramSize"/>, and the color cache share one zeroed buffer rented
+    /// from the scope of the encoder (released by <see cref="Dispose"/>): small images encode several spatial images, each
+    /// with statistics per cache size, whose arrays would otherwise be most of what an encoding allocates.
+    /// </remarks>
+    private sealed class Statistics : IDisposable
     {
-        private readonly uint[] _cache;
+        private readonly PooledBuffer _buffer;
+        private readonly byte[] _words;
+        private readonly int _greenSize;
+        private readonly int _histogramSize;
+        private readonly int _cacheSize;
 
-        public Statistics(int cacheBits)
+        public Statistics(AllocationScope scope, int cacheBits)
         {
             CacheBits = cacheBits;
-            _cache = new uint[cacheBits == 0 ? 0 : 1 << cacheBits];
-            Green = new uint[GreenAlphabetSize(cacheBits)];
+            _greenSize = GreenAlphabetSize(cacheBits);
+            _histogramSize = HistogramSize(cacheBits);
+            _cacheSize = cacheBits == 0 ? 0 : 1 << cacheBits;
+            _buffer = scope.Rent((_histogramSize + _cacheSize) * sizeof(uint), AllocationKind.Temporary, clear: true);
+            _words = _buffer.RawBuffer;
         }
 
         public int CacheBits { get; }
 
-        public uint[] Green { get; }
+        /// <summary>Gets the five histograms, in the layout of <see cref="HistogramSize"/>.</summary>
+        public Span<uint> Histograms => Words[.._histogramSize];
 
-        public uint[] Red { get; } = new uint[NumLiteralCodes];
+        public Span<uint> Green => Words[.._greenSize];
 
-        public uint[] Blue { get; } = new uint[NumLiteralCodes];
+        public Span<uint> Red => Words.Slice(_greenSize, NumLiteralCodes);
 
-        public uint[] Alpha { get; } = new uint[NumLiteralCodes];
+        public Span<uint> Blue => Words.Slice(_greenSize + NumLiteralCodes, NumLiteralCodes);
 
-        public uint[] Distance { get; } = new uint[NumDistanceCodes];
+        public Span<uint> Alpha => Words.Slice(_greenSize + (2 * NumLiteralCodes), NumLiteralCodes);
+
+        public Span<uint> Distance => Words.Slice(_greenSize + (3 * NumLiteralCodes), NumDistanceCodes);
 
         public long ExtraBits { get; set; }
 
+        private Span<uint> Words => unsafe(MemoryMarshal.Cast<byte, uint>(_words.AsSpan()));
+
         public void Literal(uint argb)
         {
-            if (_cache.Length != 0)
+            var words = Words;
+            if (_cacheSize != 0)
             {
+                var cache = words.Slice(_histogramSize, _cacheSize);
                 var key = (int)Vp8LDecoder.ColorCacheHash(argb, CacheBits);
-                if (_cache[key] == argb)
+                if (cache[key] == argb)
                 {
-                    Green[NumLiteralCodes + NumLengthCodes + key]++;
+                    words[NumLiteralCodes + NumLengthCodes + key]++;
                     return;
                 }
 
-                _cache[key] = argb;
+                cache[key] = argb;
             }
 
-            Green[(argb >> 8) & 0xFF]++;
-            Red[(argb >> 16) & 0xFF]++;
-            Blue[argb & 0xFF]++;
-            Alpha[argb >> 24]++;
+            words[(int)((argb >> 8) & 0xFF)]++;
+            words[_greenSize + (int)((argb >> 16) & 0xFF)]++;
+            words[_greenSize + NumLiteralCodes + (int)(argb & 0xFF)]++;
+            words[_greenSize + (2 * NumLiteralCodes) + (int)(argb >> 24)]++;
         }
 
         public void Copy(int length, int distanceCode, ReadOnlySpan<uint> pixels)
         {
             var (lengthPrefix, lengthBits, _) = GetPrefix(length);
             var (distancePrefix, distanceBits, _) = GetPrefix(distanceCode);
-            Green[NumLiteralCodes + lengthPrefix]++;
-            Distance[distancePrefix]++;
+            var words = Words;
+            words[NumLiteralCodes + lengthPrefix]++;
+            words[_greenSize + (3 * NumLiteralCodes) + distancePrefix]++;
             ExtraBits += lengthBits + distanceBits;
-            if (_cache.Length != 0)
+            if (_cacheSize != 0)
             {
+                var cache = words.Slice(_histogramSize, _cacheSize);
                 foreach (var argb in pixels)
                 {
-                    _cache[(int)Vp8LDecoder.ColorCacheHash(argb, CacheBits)] = argb;
+                    cache[(int)Vp8LDecoder.ColorCacheHash(argb, CacheBits)] = argb;
                 }
             }
         }
@@ -1507,17 +1615,9 @@ internal sealed partial class Vp8LEncoder : IDisposable
         public double EstimateCodedBits() => EstimateAlphabetBits(Green, default) + EstimateAlphabetBits(Red, default) + EstimateAlphabetBits(Blue, default)
             + EstimateAlphabetBits(Alpha, default) + EstimateAlphabetBits(Distance, default) + ExtraBits;
 
-        /// <summary>Copies the five histograms into the layout of <see cref="HistogramSize"/>.</summary>
-        public void CopyTo(Span<uint> histogram)
-        {
-            Green.CopyTo(histogram);
-            Red.CopyTo(histogram[Green.Length..]);
-            Blue.CopyTo(histogram[(Green.Length + NumLiteralCodes)..]);
-            Alpha.CopyTo(histogram[(Green.Length + (2 * NumLiteralCodes))..]);
-            Distance.CopyTo(histogram[(Green.Length + (3 * NumLiteralCodes))..]);
-        }
+        public void Dispose() => _buffer.Dispose();
 
-        private static double Entropy(uint[] histogram)
+        private static double Entropy(ReadOnlySpan<uint> histogram)
         {
             long total = 0;
             var used = 0;

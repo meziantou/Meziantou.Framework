@@ -163,7 +163,7 @@ internal sealed partial class Vp8LEncoder
     private void CountTileSymbols(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> tokens, int cacheBits, int bits, Span<ushort> tiles, int size)
     {
         var greenSize = GreenAlphabetSize(cacheBits);
-        var cache = new uint[cacheBits == 0 ? 0 : 1 << cacheBits];
+        using var cacheBuffer = RentColorCache(cacheBits, out var cache);
         var tilesX = Vp8LDecoder.DivRoundUp(width, bits);
         var position = 0;
         var x = 0;

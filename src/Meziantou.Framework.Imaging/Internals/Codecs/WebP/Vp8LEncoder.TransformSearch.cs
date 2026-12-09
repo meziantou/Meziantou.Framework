@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
@@ -61,10 +63,13 @@ internal sealed partial class Vp8LEncoder
     /// <summary>Chooses the mode of each tile by the cost of its residuals under the statistics of the tiles chosen before.</summary>
     private void ChoosePredictorsByCost(ReadOnlySpan<uint> argb, int width, int height, int bits, int tilesX, int tilesY, Span<uint> modes)
     {
-        var statistics = new ResidualStatistics(channels: 4);
-        var tileSize = 1 << (2 * bits);
-        var candidate = new uint[tileSize];
-        var best = new uint[tileSize];
+        using var statistics = new ResidualStatistics(channels: 4);
+
+        // A tile holds at most 2^bits x 2^bits pixels, fewer in a smaller image
+        var tilePixels = Math.Min(1 << bits, width) * Math.Min(1 << bits, height);
+        using var tileBuffer = RentScratch(2L * tilePixels, out var tileArea);
+        var candidate = tileArea[..tilePixels];
+        var best = tileArea[tilePixels..];
         for (var ty = 0; ty < tilesY; ty++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
@@ -84,19 +89,21 @@ internal sealed partial class Vp8LEncoder
                 {
                     for (var y = y0; y < y1; y++)
                     {
-                        PredictionResiduals(argb, width, y, x0, x1, mode, candidate.AsSpan((y - y0) * tileWidth, tileWidth));
+                        PredictionResiduals(argb, width, y, x0, x1, mode, candidate.Slice((y - y0) * tileWidth, tileWidth));
                     }
 
-                    var cost = statistics.Cost(candidate.AsSpan(0, count)) - (mode == leftMode ? LeftModeBonus : 0);
+                    var cost = statistics.Cost(candidate[..count]) - (mode == leftMode ? LeftModeBonus : 0);
                     if (cost < bestCost)
                     {
                         bestCost = cost;
                         bestMode = mode;
-                        (candidate, best) = (best, candidate);
+                        var swap = candidate;
+                        candidate = best;
+                        best = swap;
                     }
                 }
 
-                statistics.Add(best.AsSpan(0, count));
+                statistics.Add(best[..count]);
                 modes[(ty * tilesX) + tx] = 0xFF000000u | ((uint)bestMode << 8);
             }
         }
@@ -112,7 +119,7 @@ internal sealed partial class Vp8LEncoder
         var tilesX = Vp8LDecoder.DivRoundUp(width, bits);
         var tilesY = Vp8LDecoder.DivRoundUp(height, bits);
         var elements = RentPixels((long)tilesX * tilesY);
-        var statistics = new ResidualStatistics(channels: 2);
+        using var statistics = new ResidualStatistics(channels: 2);
         Span<int> greenToRedCandidates = stackalloc int[6];
         Span<(int GreenToBlue, int RedToBlue)> blueCandidates = stackalloc (int, int)[9];
         for (var ty = 0; ty < tilesY; ty++)
@@ -252,7 +259,8 @@ internal sealed partial class Vp8LEncoder
     /// The counts of the byte values of the channels of the residuals chosen so far, and the bit cost of each value
     /// (<c>log2(total / count)</c> scaled by <see cref="CostScale"/>, as of the last <see cref="Refresh"/>).
     /// </summary>
-    private sealed class ResidualStatistics
+    /// <remarks>The counts and costs are in pooled arrays (every entry is set here), returned by <see cref="Dispose"/>.</remarks>
+    private sealed class ResidualStatistics : IDisposable
     {
         // The initial count of each residual value: small magnitudes are likely
         private static readonly int[] Priors = CreatePriors();
@@ -261,12 +269,14 @@ internal sealed partial class Vp8LEncoder
         private readonly int[] _counts;
         private readonly long[] _totals;
         private readonly int[] _bits;
+        private readonly int _channels;
 
         public ResidualStatistics(int channels)
         {
-            _counts = new int[channels * 256];
-            _totals = new long[channels];
-            _bits = new int[channels * 256];
+            _channels = channels;
+            _counts = ArrayPool<int>.Shared.Rent(channels * 256);
+            _totals = ArrayPool<long>.Shared.Rent(channels);
+            _bits = ArrayPool<int>.Shared.Rent(channels * 256);
             for (var channel = 0; channel < channels; channel++)
             {
                 Priors.CopyTo(_counts, channel * 256);
@@ -291,7 +301,7 @@ internal sealed partial class Vp8LEncoder
         /// <summary>Recomputes the bit costs from the counts.</summary>
         public void Refresh()
         {
-            for (var channel = 0; channel < _totals.Length; channel++)
+            for (var channel = 0; channel < _channels; channel++)
             {
                 var log2Total = Log2Count(_totals[channel]);
                 for (var value = 0; value < 256; value++)
@@ -339,6 +349,13 @@ internal sealed partial class Vp8LEncoder
             {
                 _totals[channel] += residuals.Length;
             }
+        }
+
+        public void Dispose()
+        {
+            ArrayPool<int>.Shared.Return(_counts);
+            ArrayPool<long>.Shared.Return(_totals);
+            ArrayPool<int>.Shared.Return(_bits);
         }
     }
 }

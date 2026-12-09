@@ -403,6 +403,62 @@ public sealed class PdfFilterTests
         Assert.Equal(data, Predictor.Decode(encoded, predictor.CreateParameters(), Limit));
     }
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(5, 1)]
+    [InlineData(37, 3)]
+    [InlineData(100, 1)]
+    [InlineData(100, 3)]
+    [InlineData(250, 4)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void PngEncoderPicksEachFilterAndIsTheInverseOfTheDecoder(int columns, int bytesPerPixel)
+    {
+        // Rows of random bytes, and rows that one of the filters predicts exactly, longer and shorter than the vectors
+        var rowLength = columns * bytesPerPixel;
+        var random = new Random(columns + bytesPerPixel);
+        var data = new byte[rowLength * 40];
+        for (var row = 0; row < 40; row++)
+        {
+            for (var i = 0; i < rowLength; i++)
+            {
+                var index = (row * rowLength) + i;
+                var left = i >= bytesPerPixel ? data[index - bytesPerPixel] : 0;
+                var up = row > 0 ? data[index - rowLength] : 0;
+                var upLeft = row > 0 && i >= bytesPerPixel ? data[index - rowLength - bytesPerPixel] : 0;
+                data[index] = (row % 5) switch
+                {
+                    1 => (byte)(i < bytesPerPixel ? random.Next(256) : left + 3),
+                    2 => (byte)up,
+                    3 => (byte)(i < bytesPerPixel ? random.Next(256) : (left + up) >> 1),
+                    4 => (byte)(i < bytesPerPixel ? random.Next(256) : Paeth(left, up, upLeft)),
+                    _ => (byte)random.Next(256),
+                };
+            }
+        }
+
+        var encoded = Predictor.EncodePng(data, rowLength, bytesPerPixel);
+        var parameters = new PdfDictionary { [PdfNames.Predictor] = PdfInteger.Get(15), [PdfNames.Colors] = PdfInteger.Get(bytesPerPixel), [PdfNames.Columns] = PdfInteger.Get(columns) };
+
+        Assert.Equal(data, Predictor.Decode(encoded, parameters, Limit));
+        if (columns > 1)
+        {
+            var filters = Enumerable.Range(0, 40).Select(row => encoded[row * (rowLength + 1)]).ToHashSet();
+            Assert.Superset(new HashSet<byte> { 1, 2, 3, 4 }, filters);
+        }
+
+        static int Paeth(int left, int up, int upLeft)
+        {
+            var estimate = left + up - upLeft;
+            var distanceLeft = Math.Abs(estimate - left);
+            var distanceUp = Math.Abs(estimate - up);
+            var distanceUpLeft = Math.Abs(estimate - upLeft);
+            if (distanceLeft <= distanceUp && distanceLeft <= distanceUpLeft)
+                return left;
+
+            return distanceUp <= distanceUpLeft ? up : upLeft;
+        }
+    }
+
     [Fact]
     public void TiffPredictorTruncatedLastRowDecodesItsCompleteSamples()
     {

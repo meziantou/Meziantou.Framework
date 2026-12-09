@@ -2021,6 +2021,52 @@ public sealed class PdfPageTests
     }
 
     [Fact]
+    public void Redact_ErasesThePixelsUnderTheAreaOfASkewedImage()
+    {
+        // A skewed image of 40 x 30 pixels: the area is a parallelogram in the pixels of the image, and its box is larger
+        const int Width = 40;
+        const int Height = 30;
+        var matrix = new PdfMatrix(50, -5, 10, 100, 20, 10);
+        var area = new PdfRectangle(30, 40, 50, 80);
+        var document = CreateRedactionDocument(string.Create(CultureInfo.InvariantCulture, $"q {matrix.A} {matrix.B} {matrix.C} {matrix.D} {matrix.E} {matrix.F} cm BI /W {Width} /H {Height} /CS /G /BPC 8 /F /AHx ID {new string('F', 2 * Width * Height)}> EI Q"));
+
+        document.Pages[0].Redact([area], new PdfRedactionOptions { FillColor = null });
+
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages()[0].Decode()!;
+        var erased = 0;
+        var kept = 0;
+        for (var y = 0; y < Height; y++)
+        {
+            for (var x = 0; x < Width; x++)
+            {
+                // The corners of the cell of the pixel in the page: (0, 0) is the lower-left corner of the last row
+                PdfPoint[] corners = [Transform(x, y + 1), Transform(x + 1, y + 1), Transform(x + 1, y), Transform(x, y)];
+                var isErased = image.Frames[0][x, y].A == 0;
+                if (corners.All(corner => corner.X > area.Left && corner.X < area.Right && corner.Y > area.Bottom && corner.Y < area.Top))
+                {
+                    Assert.True(isErased, $"The pixel ({x}, {y}) inside the area is not erased");
+                    erased++;
+                }
+                else if (corners.All(corner => corner.X < area.Left) || corners.All(corner => corner.X > area.Right) || corners.All(corner => corner.Y < area.Bottom) || corners.All(corner => corner.Y > area.Top))
+                {
+                    Assert.False(isErased, $"The pixel ({x}, {y}) outside the area is erased");
+                    kept++;
+                }
+            }
+        }
+
+        Assert.True(erased > 0 && kept > 0, $"{erased} pixels inside the area, {kept} pixels outside");
+
+        // The corner of the grid of the pixels in the page: the unit square of the image has the last row at the bottom
+        PdfPoint Transform(int column, int row)
+        {
+            var u = (double)column / Width;
+            var v = 1 - ((double)row / Height);
+            return new((matrix.A * u) + (matrix.C * v) + matrix.E, (matrix.B * u) + (matrix.D * v) + matrix.F);
+        }
+    }
+
+    [Fact]
     public void Redact_PaintsTheAreasWithTheFillColor()
     {
         var document = CreateRedactionDocument("BT /F1 10 Tf 10 10 Td (x) Tj ET");

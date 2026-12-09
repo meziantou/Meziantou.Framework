@@ -210,6 +210,14 @@ internal sealed class SelectorAncestorFilter
 
     private readonly List<Element> _chain = [];
 
+    /// <summary>
+    /// The index of the elements of the stack in <see cref="_elements"/>, created by the first call to <see cref="SetParent"/>
+    /// (the walks of <see cref="SelectorQuery"/> only push the parents, and do not need it): <see cref="SetParent"/> finds the
+    /// deepest ancestor of the new parent that is in the stack without walking all the ancestors, which made the elements of a
+    /// deep tree quadratic to match.
+    /// </summary>
+    private Dictionary<Element, int>? _indexes;
+
     /// <summary>Whether a counter may be non-zero (a saturated counter is not decremented).</summary>
     private bool _dirty;
 
@@ -283,7 +291,11 @@ internal sealed class SelectorAncestorFilter
     }
 
     /// <summary>Adds an element to the stack: the parent of the next elements to match (or of the next ancestor added).</summary>
-    public void Push(Element element) => _elements.Add((element, -1));
+    public void Push(Element element)
+    {
+        _indexes?.Add(element, _elements.Count);
+        _elements.Add((element, -1));
+    }
 
     /// <summary>Removes the last element added, and its features.</summary>
     public void Pop()
@@ -303,6 +315,7 @@ internal sealed class SelectorAncestorFilter
             _hashedCount = index;
         }
 
+        _indexes?.Remove(_elements[index].Element);
         _elements.RemoveAt(index);
     }
 
@@ -363,17 +376,29 @@ internal sealed class SelectorAncestorFilter
             return;
         }
 
-        _chain.Clear();
-        for (var ancestor = parent; ancestor is not null; ancestor = GetParent(ancestor))
+        if (_indexes is null)
         {
-            _chain.Add(ancestor);
+            _indexes = new(ReferenceEqualityComparer.Instance);
+            for (var i = 0; i < _elements.Count; i++)
+            {
+                _indexes.Add(_elements[i].Element, i);
+            }
         }
 
+        // The stack is the inclusive ancestors of the previous parent, from the root: the elements below the deepest ancestor
+        // of the new parent that is in the stack are its ancestors (the DOM did not change), and only the ancestors below it
+        // are walked
+        _chain.Clear();
         var common = 0;
-        var max = Math.Min(_elements.Count, _chain.Count);
-        while (common < max && ReferenceEquals(_elements[common].Element, _chain[_chain.Count - 1 - common]))
+        for (var ancestor = parent; ancestor is not null; ancestor = GetParent(ancestor))
         {
-            common++;
+            if (_indexes.TryGetValue(ancestor, out var index))
+            {
+                common = index + 1;
+                break;
+            }
+
+            _chain.Add(ancestor);
         }
 
         while (_elements.Count > common)
@@ -381,7 +406,7 @@ internal sealed class SelectorAncestorFilter
             Pop();
         }
 
-        for (var i = _chain.Count - 1 - common; i >= 0; i--)
+        for (var i = _chain.Count - 1; i >= 0; i--)
         {
             Push(_chain[i]);
         }
@@ -400,6 +425,7 @@ internal sealed class SelectorAncestorFilter
         }
 
         _elements.Clear();
+        _indexes?.Clear();
         _hashedCount = 0;
         _document = null;
     }

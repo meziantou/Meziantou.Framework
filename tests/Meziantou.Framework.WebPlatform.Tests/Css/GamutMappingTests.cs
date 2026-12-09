@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Css.Cascade;
+using Meziantou.Framework.WebPlatform.Css.Values;
 using Meziantou.Framework.WebPlatform.Rendering;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css;
@@ -77,4 +78,81 @@ public sealed class GamutMappingTests
 
     [Fact]
     public void Rec2020UsesThePure24GammaTransferFunction() => AssertColor((0, 128, 0), Paint("color(rec2020 0.3323222 0.5097924 0.1917788)"));
+
+    // The parsed colors are memoized by text: the memoized result is the one of the parse, which only depends on the text
+    [Theory]
+    [InlineData("rgb(255, 0, 0)")]
+    [InlineData("rgba(10, 20, 30, 0.5)")]
+    [InlineData("rgb(10 20 30 / 50%)")]
+    [InlineData("rgb(300 none 0)")]
+    [InlineData("hsl(120, 100%, 25%)")]
+    [InlineData("hsl(120 200% 50%)")]
+    [InlineData("hwb(90 10% 20%)")]
+    [InlineData("#abc")]
+    [InlineData("#11223344")]
+    [InlineData("rebeccapurple")]
+    [InlineData("RED")]
+    [InlineData("transparent")]
+    [InlineData("rgba(0, 0, 0, 0)")]
+    [InlineData("Canvas")]
+    [InlineData("CanvasText")]
+    [InlineData("ActiveBorder")]
+    [InlineData("currentcolor")]
+    [InlineData("light-dark(red, blue)")]
+    [InlineData("color-mix(in srgb, red 30%, blue)")]
+    [InlineData("color-mix(in oklch, currentcolor, Canvas)")]
+    [InlineData("rgb(from red r g 50)")]
+    [InlineData("contrast-color(navy)")]
+    [InlineData("oklch(60% 0.35 60)")]
+    [InlineData("color(display-p3 1 0 0)")]
+    [InlineData("")]
+    [InlineData("foo")]
+    [InlineData("rgb(")]
+    [InlineData("red blue")]
+    [InlineData("calc(1)")]
+    public void ParseReturnsTheColorsOfTheUncachedParse(string color)
+    {
+        var expected = DisplayColor.ParseUncached(color);
+        Assert.Equal(expected, DisplayColor.Parse(color));
+        Assert.Equal(expected, DisplayColor.Parse(color));
+
+        using (CssColor.KeepOutOfRangeRgb())
+        {
+            var expectedOutOfRange = DisplayColor.ParseUncached(color);
+            Assert.Equal(expectedOutOfRange, DisplayColor.Parse(color));
+            Assert.Equal(expectedOutOfRange, DisplayColor.Parse(color));
+        }
+
+        using (DisplayColor.PaintForGamut(RenderingColorSpace.DisplayP3))
+        {
+            Assert.Equal(DisplayColor.ParseUncached(color), DisplayColor.Parse(color));
+        }
+
+        Assert.Equal(expected, DisplayColor.Parse(color));
+    }
+
+    [Fact]
+    public void ParseKeepsTheOutOfRangeChannelsOfTheMemoizedColors()
+    {
+        var clamped = DisplayColor.Parse("rgb(300 none 0)");
+        using var scope = CssColor.KeepOutOfRangeRgb();
+        var outOfRange = DisplayColor.Parse("rgb(300 none 0)");
+        Assert.NotEqual(clamped, outOfRange);
+        Assert.Equal(DisplayColor.ParseUncached("rgb(300 none 0)"), outOfRange);
+    }
+
+    [Fact]
+    public void ParseConvertsTheMemoizedColorsToTheGamutOfTheSurface()
+    {
+        var srgb = DisplayColor.Parse("color(display-p3 1 0 0)")!.Value;
+        Assert.True(srgb.R <= 1);
+        using (DisplayColor.PaintForGamut(RenderingColorSpace.DisplayP3))
+        {
+            Assert.True(DisplayColor.Parse("color(display-p3 1 0 0)")!.Value.R > 1);
+        }
+
+        using var detection = DisplayColor.DetectOutOfGamutColors();
+        _ = DisplayColor.Parse("color(display-p3 1 0 0)");
+        Assert.True(detection.HasOutOfGamutColors);
+    }
 }

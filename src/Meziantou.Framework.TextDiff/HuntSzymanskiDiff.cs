@@ -77,26 +77,104 @@ internal static class HuntSzymanskiDiff
             if (budget.IsExpired())
                 return -1;
 
+            // The right positions are walked in decreasing order, so the lower bounds never increase within a row.
+            // Once the candidate at position p is processed, thresholds[p] equals its right index (it was either
+            // replaced or already equal), and a smaller right index therefore has its lower bound in [0, p]. The
+            // thresholds before p are not changed by the candidates of this row that came before. Searching down from
+            // the previous position gives the lower bound that a search of the whole list gives, so the thresholds and
+            // the matches are the same, but a run of candidates that share a position costs a single comparison.
+            //
+            // A candidate that replaces the threshold of the same position as the previous one of the row also replaces
+            // its node, and no node references the replaced one: the candidates of the row only link to lower positions,
+            // and the next rows see the last node of each position. So the node of a position is only added once the
+            // row moves to a lower position, with the link of the position below, which the row has not changed yet.
+            var upper = thresholds.Count;
+            var pendingPosition = -1;
+            var pendingRightIndex = 0;
             for (var rightIndex = lastPositions[left[leftIndex]]; rightIndex >= 0; rightIndex = previousPositions[rightIndex])
             {
-                var position = DiffAlgorithmHelpers.LowerBound(thresholds, rightIndex);
+                var position = LowerBoundBelow(CollectionsMarshal.AsSpan(thresholds), upper, rightIndex);
+                upper = position;
 
-                // The node is only added once the candidate is known to improve the threshold list.
-                // On input with many duplicate chunks half of the candidates were added and dropped.
                 if (position == thresholds.Count)
                 {
                     thresholds.Add(rightIndex);
-                    links.Add(nodes.Add(new MatchNode(leftIndex, rightIndex, position > 0 ? links[position - 1] : -1)));
+                    links.Add(-1); // Set when the node is added
                 }
                 else if (rightIndex < thresholds[position])
                 {
                     thresholds[position] = rightIndex;
-                    links[position] = nodes.Add(new MatchNode(leftIndex, rightIndex, position > 0 ? links[position - 1] : -1));
                 }
+                else
+                {
+                    continue;
+                }
+
+                if (position != pendingPosition)
+                {
+                    AddPendingNode(leftIndex, pendingPosition, pendingRightIndex, links, nodes);
+                    pendingPosition = position;
+                }
+
+                pendingRightIndex = rightIndex;
             }
+
+            AddPendingNode(leftIndex, pendingPosition, pendingRightIndex, links, nodes);
         }
 
         return links.Count == 0 ? -1 : links[^1];
+    }
+
+    private static void AddPendingNode(int leftIndex, int position, int rightIndex, List<int> links, MatchNodes nodes)
+    {
+        if (position >= 0)
+        {
+            links[position] = nodes.Add(new MatchNode(leftIndex, rightIndex, position > 0 ? links[position - 1] : -1));
+        }
+    }
+
+    /// <summary>
+    /// Returns the index of the first value that is not less than <paramref name="value"/>, when it is known to be at
+    /// most <paramref name="upper"/>: <paramref name="values"/> is sorted, and the value at <paramref name="upper"/>, if
+    /// any, is not less than <paramref name="value"/>. The search gallops down from <paramref name="upper"/> in steps of
+    /// 1, 2, 4, ..., then searches the last step by halves, so its cost depends on the distance to the result.
+    /// </summary>
+    private static int LowerBoundBelow(ReadOnlySpan<int> values, int upper, int value)
+    {
+        // The result is in [low, high]: values[low - 1] < value, and values[high] >= value
+        var low = 0;
+        var high = upper;
+        var step = 1;
+        while (high > 0)
+        {
+            var probe = high - step;
+            if (probe < 0)
+                break;
+
+            if (values[probe] < value)
+            {
+                low = probe + 1;
+                break;
+            }
+
+            high = probe;
+            step <<= 1;
+        }
+
+        while (low < high)
+        {
+            var middle = low + ((high - low) / 2);
+            if (values[middle] < value)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
     }
 
     [StructLayout(LayoutKind.Auto)]

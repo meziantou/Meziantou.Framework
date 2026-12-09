@@ -445,6 +445,11 @@ internal static partial class JsInterpreter
                 case PropertyCacheKind.OwnTable when entry.Epoch == frame.Realm.Engine.InlineCacheEpoch:
                     obj.SetValueForCache(entry.Position, inTable: true, value);
                     return;
+                case PropertyCacheKind.Accessor when entry.Epoch == frame.Realm.Engine.InlineCacheEpoch && (entry.Prototype is null || ReferenceEquals(obj.PrototypeSlot, entry.Prototype)):
+                    if (TryCallSetter((entry.Holder ?? obj).GetValueForCache(entry.Position, entry.InTable), target, value))
+                        return;
+
+                    break;
             }
         }
 
@@ -452,7 +457,7 @@ internal static partial class JsInterpreter
     }
 
     /// <summary>Writes a property of an object with an entry of a cache: false when the entry does not apply to the object.</summary>
-    private static bool TrySetFromCache(PropertyCacheEntry entry, JsObject obj, JsValue value, JsEngine engine)
+    private static bool TrySetFromCache(PropertyCacheEntry entry, JsObject obj, JsValue target, JsValue value, JsEngine engine)
     {
         if (!ReferenceEquals(obj.Map, entry.Map))
             return false;
@@ -468,10 +473,29 @@ internal static partial class JsInterpreter
             case PropertyCacheKind.OwnTable when entry.Epoch == engine.InlineCacheEpoch:
                 obj.SetValueForCache(entry.Position, inTable: true, value);
                 return true;
+            case PropertyCacheKind.Accessor when entry.Epoch == engine.InlineCacheEpoch && (entry.Prototype is null || ReferenceEquals(obj.PrototypeSlot, entry.Prototype)):
+                return TryCallSetter((entry.Holder ?? obj).GetValueForCache(entry.Position, entry.InTable), target, value);
         }
 
         return false;
     }
+
+    /// <summary>
+    /// Calls the setter of an accessor property with the receiver of the Set (OrdinarySetWithOwnDescriptor): false when the
+    /// accessor has no setter (the Set fails: the slow path throws the TypeError of strict mode code).
+    /// </summary>
+    private static bool TryCallSetter(JsValue accessor, JsValue receiver, JsValue value)
+    {
+        var setter = ((AccessorPair)accessor.Cell!).Setter;
+        if (setter.IsUndefined)
+            return false;
+
+        setter.AsObject().Call(receiver, [value]);
+        return true;
+    }
+
+    /// <summary>Gets whether the accessor property at a position of an object has a setter.</summary>
+    private static bool HasSetter(JsObject holder, int position, bool inTable) => !((AccessorPair)holder.GetValueForCache(position, inTable).Cell!).Setter.IsUndefined;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void SetPropertyMiss(Frame frame, int name, int cache, JsValue target, JsValue value)
@@ -484,7 +508,7 @@ internal static partial class JsInterpreter
             if (head is { Kind: PropertyCacheKind.Megamorphic })
             {
                 var megamorphicCache = engine.MegamorphicCache;
-                if (obj.Map is { } map && megamorphicCache.FindSet(map, obj.PrototypeSlot, key, head.KeyHash) is { } cached && TrySetFromCache(cached, obj, value, engine))
+                if (obj.Map is { } map && megamorphicCache.FindSet(map, obj.PrototypeSlot, key, head.KeyHash) is { } cached && TrySetFromCache(cached, obj, target, value, engine))
                     return;
 
                 if (CreateSetEntry(obj, key, engine) is { Map: not null } megamorphicEntry)
@@ -497,7 +521,7 @@ internal static partial class JsInterpreter
                 // The other entries of a polymorphic site (the first one was checked)
                 for (var current = head?.Next; current is not null; current = current.Next)
                 {
-                    if (TrySetFromCache(current, obj, value, engine))
+                    if (TrySetFromCache(current, obj, target, value, engine))
                         return;
                 }
 
@@ -512,6 +536,10 @@ internal static partial class JsInterpreter
     }
 
     /// <summary>Finds where a Set stores a property, for an inline cache (before the Set); null when the access cannot be cached.</summary>
+    /// <remarks>
+    /// An accessor property, of the receiver or of a prototype, is cached as for a Get (<see cref="CreateGetEntry"/>): its
+    /// setter is called with the receiver. An accessor without setter is not cached (the Set fails).
+    /// </remarks>
     private static PropertyCacheEntry? CreateSetEntry(JsObject obj, in PropertyKey key, JsEngine engine)
     {
         var map = obj.GetMapForCache(key);
@@ -520,37 +548,71 @@ internal static partial class JsInterpreter
 
         if (obj.TryFindOwnForCache(key, out var position, out var flags))
         {
-            if ((flags & (PropertyFlags.Accessor | PropertyFlags.Writable)) != PropertyFlags.Writable)
+            var ownInTable = map is PropertyTable;
+            if ((flags & PropertyFlags.Accessor) != 0)
+            {
+                if (!HasSetter(obj, position, ownInTable))
+                    return null;
+
+                if (ownInTable)
+                {
+                    obj.MarkInlineCacheHolder();
+                }
+
+                return new PropertyCacheEntry { Map = map, Kind = PropertyCacheKind.Accessor, Position = position, InTable = ownInTable, Epoch = engine.InlineCacheEpoch };
+            }
+
+            if ((flags & PropertyFlags.Writable) == 0)
                 return null;
 
-            if (map is Shape)
+            if (!ownInTable)
                 return new PropertyCacheEntry { Map = map, Kind = PropertyCacheKind.OwnSlot, Position = position };
 
             obj.MarkInlineCacheHolder();
             return new PropertyCacheEntry { Map = map, Kind = PropertyCacheKind.OwnTable, Position = position, Epoch = engine.InlineCacheEpoch };
         }
 
-        // A new property: no setter nor read-only property in the prototypes, then a transition of the shape
-        if (map is not Shape shape || !obj.IsExtensibleSlot)
-            return null;
-
+        // The first prototype that has the property decides: its setter is called, a read-only property fails, and a
+        // writable data property (or no property) adds the property to the receiver
+        var prototype = obj.PrototypeSlot;
         JsObject? last = null;
-        for (var holder = obj.PrototypeSlot; holder is not null; holder = holder.PrototypeSlot)
+        for (var holder = prototype; holder is not null; holder = holder.PrototypeSlot)
         {
-            if (holder.GetMapForCache(key) is null)
+            var holderMap = holder.GetMapForCache(key);
+            if (holderMap is null)
                 return null;
 
             last = holder;
-            if (holder.TryFindOwnForCache(key, out _, out flags))
+            if (holder.TryFindOwnForCache(key, out position, out flags))
             {
-                if ((flags & (PropertyFlags.Accessor | PropertyFlags.Writable)) != PropertyFlags.Writable)
+                if ((flags & PropertyFlags.Accessor) != 0)
+                {
+                    var inTable = holderMap is PropertyTable;
+                    if (!HasSetter(holder, position, inTable))
+                        return null;
+
+                    MarkPrototypes(obj, map, holder);
+                    return new PropertyCacheEntry
+                    {
+                        Map = map,
+                        Kind = PropertyCacheKind.Accessor,
+                        Prototype = prototype,
+                        Holder = holder,
+                        Position = position,
+                        InTable = inTable,
+                        Epoch = engine.InlineCacheEpoch,
+                    };
+                }
+
+                if ((flags & PropertyFlags.Writable) == 0)
                     return null;
 
                 break;
             }
         }
 
-        if (shape.AddProperty(key, PropertyFlags.Default) is not { } next)
+        // A new property: a transition of the shape
+        if (map is not Shape shape || !obj.IsExtensibleSlot || shape.AddProperty(key, PropertyFlags.Default) is not { } next)
             return null;
 
         MarkPrototypes(obj, map, last);

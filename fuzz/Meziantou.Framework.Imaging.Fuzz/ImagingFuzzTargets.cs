@@ -43,6 +43,7 @@ public static partial class ImagingFuzzTargets
         new("imaging-dds-blocks", DdsBlockTarget) { Seeds = GetDdsBlockSeeds, Dictionary = Tokens },
         new("imaging-dpx", DpxTarget) { Seeds = GetDpxSeeds, Dictionary = DpxTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-cineon", CineonTarget) { Seeds = GetCineonSeeds, Dictionary = DpxTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("imaging-film-scan-rows", FilmScanRowTarget) { Seeds = GetFilmScanRowSeeds, Dictionary = Tokens },
         new("imaging-pnm", PnmTarget) { Seeds = GetPnmSeeds, Dictionary = PnmTokens },
         new("imaging-ktx2", Ktx2Target) { Seeds = GetKtx2Seeds, Dictionary = Ktx2Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-psd-encoder", PsdEncoderTarget) { Seeds = GetPsdEncoderSeeds, Dictionary = Tokens },

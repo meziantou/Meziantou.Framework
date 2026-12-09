@@ -919,6 +919,62 @@ public sealed class ScenePdfRendererTests
         Assert.True(IsWhite(pixels[10, 75]), "between the shapes of the inner clipping path");
     }
 
+    [Fact]
+    public void NestedClippingPathsAndMasksOfTexts()
+    {
+        // The soft mask of a clipping path or of a mask applies once to a text, not to each of its glyphs: the nested
+        // clipping paths and masks of long texts would otherwise draw the content of the masks a number of times that is
+        // exponential in the depth
+        var text = new string('I', 30);
+        var scene = new Scene(200, 100, "sans-serif") { Background = SceneColor.White };
+        SceneClipPath? clipPath = null;
+        for (var i = 0; i < 4; i++)
+        {
+            var next = new SceneClipPath();
+            next.Content.Add(new SceneText(0, 45, text, new SceneFont(20), SceneColor.Black) { ClippingPath = clipPath });
+            if (i % 2 is 1)
+            {
+                // A clipping path cut by another one
+                next.ClippingPath = clipPath;
+            }
+
+            clipPath = next;
+        }
+
+        scene.Root.Add(new SceneRectangle(0, 0, 200, 50) { Fill = (SceneColor)"#ff0000", ClippingPath = clipPath });
+
+        var mask = new SceneMask();
+        mask.Content.Add(new SceneRectangle(0, 50, 200, 50) { Fill = SceneColor.White });
+        for (var i = 0; i < 4; i++)
+        {
+            var next = new SceneMask();
+            next.Content.Add(new SceneText(0, 95, text, new SceneFont(20), SceneColor.White) { Mask = mask });
+            mask = next;
+        }
+
+        scene.Root.Add(new SceneText(0, 95, text, new SceneFont(20), (SceneColor)"#ff0000") { Mask = mask });
+        using var image = Render(scene);
+        var pixels = image.Frames[0];
+
+        static bool IsRed(Rgba32 color) => color.R > 200 && color.G < 200 && color.B < 200;
+        static bool IsWhite(Rgba32 color) => color.R > 230 && color.G > 230 && color.B > 230;
+        foreach (var (top, bottom) in new[] { (0, 50), (50, 100) })
+        {
+            var (red, white) = (0, 0);
+            for (var y = top; y < bottom; y++)
+            {
+                for (var x = 0; x < image.Width; x++)
+                {
+                    red += IsRed(pixels[x, y]) ? 1 : 0;
+                    white += IsWhite(pixels[x, y]) ? 1 : 0;
+                }
+            }
+
+            Assert.True(red > 300, $"The glyphs between {top} and {bottom} have {red} red pixels");
+            Assert.True(white > 9000, $"Between {top} and {bottom}, {white} pixels are outside of the glyphs");
+        }
+    }
+
     private static string Uncompressed(PdfDocument document) => System.Text.Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { CompressStreams = false, UseObjectStreams = false }));
 
     private static Image<Rgba32> Render(Scene scene) => scene.ToPdf().Pages[0].Render(new PdfRenderOptions { Dpi = 96 });

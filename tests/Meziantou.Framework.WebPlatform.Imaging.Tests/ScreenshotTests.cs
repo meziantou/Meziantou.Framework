@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Dom.FileApi;
 using Meziantou.Framework.WebPlatform.Html;
 using Meziantou.Framework.WebPlatform.Media;
+using Meziantou.Framework.WebPlatform.Rendering;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
 using Meziantou.Framework.Imaging;
 
@@ -1011,6 +1013,85 @@ public sealed class ScreenshotTests : IDisposable
         var small = _pages.Load("<div style='width: 10px; height: 10px; background: blue'></div>");
         using var smallScreenshot = small.TakeScreenshot(new ScreenshotOptions { FullPage = true });
         Assert.Equal((200, 100), (smallScreenshot.Width, smallScreenshot.Height));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.5)]
+    public void Viewport_DrawingsOutsideOfTheViewportAreCulledWithoutChangingThePixels(double devicePixelRatio)
+    {
+        // A long and wide document whose drawings reach beyond their boxes: text overflowing its box (large, slanted, emboldened,
+        // stroked, compressed, vertical), shadows, blurs, transforms, 3D transforms, filters that move the pixels (a drop shadow
+        // cast from outside of the viewport), backdrop filters, blend modes, rounded clips and dashed rounded borders
+        var html = new System.Text.StringBuilder("""
+            <style>
+              body { width: 1400px; font: 16px/1.2 serif }
+              .row { position: relative; height: 260px }
+              .row > * { position: absolute; margin: 0 }
+              .big { width: 60px; height: 10px; font: 90px/10px sans-serif }
+              .ahem { font: bold oblique 20deg 40px/1 Ahem; color: teal; -webkit-text-stroke: 3px navy; text-shadow: 0 70px 8px green }
+              .shadow { width: 80px; height: 40px; background: lime; border-radius: 12px; box-shadow: 0 150px 25px 10px rgba(0, 0, 255, 0.6) }
+              .rotated { transform: rotate(35deg) scale(1.8); background: rgba(255, 128, 0, 0.5) }
+              .dropped { filter: drop-shadow(0 -270px 3px red) blur(1px); background: blue; width: 40px; height: 40px }
+              .tilted { transform: perspective(150px) rotateX(70deg); transform-origin: top; width: 200px; height: 200px; background: repeating-linear-gradient(45deg, gold 0 10px, purple 10px 20px) }
+              .rounded { overflow: hidden; border-radius: 30px; width: 100px; height: 60px; background: pink }
+              .circle { clip-path: circle(40%); width: 120px; height: 120px; background: navy; color: white }
+              .ring { border: 8px dashed purple; border-radius: 20px; outline: 6px solid orange; outline-offset: 10px; width: 60px; height: 30px }
+              .blend { mix-blend-mode: multiply; opacity: 0.7; background: linear-gradient(red, yellow); width: 90px; height: 90px }
+              .backdrop { backdrop-filter: blur(4px) invert(1); width: 70px; height: 70px }
+              .vertical { writing-mode: vertical-rl; font-size: 30px }
+              .blurred { filter: blur(12px); background: green; width: 30px; height: 30px }
+            </style>
+            """);
+        for (var i = 0; i < 14; i++)
+        {
+            var x = (i * 37) % 160;
+            html.Append(CultureInfo.InvariantCulture, $"""
+                <div class=row>
+                  <p class=big style="left: {x}px; top: {i % 3 * 20}px">Ég{i}</p>
+                  <span class=ahem style="left: {x + 200}px; top: 120px">XpX</span>
+                  <div class=shadow style="left: {x + 380}px; top: 60px"></div>
+                  <div class=rotated style="left: {x + 520}px; top: 200px">Rotated text {i}</div>
+                  <div class=dropped style="left: {x + 700}px; top: 230px"></div>
+                  <div class=tilted style="left: {x + 800}px; top: 150px"></div>
+                  <div class=rounded style="left: {x + 1050}px; top: 20px">Clipped text clipped text clipped text clipped text</div>
+                  <div class=circle style="left: {x + 1180}px; top: 100px">Text in a circle, text in a circle</div>
+                  <div class=ring style="left: {x + 30}px; top: 190px"></div>
+                  <div class=blend style="left: {x + 300}px; top: 170px"></div>
+                  <div class=backdrop style="left: {x + 330}px; top: 190px"></div>
+                  <div class=vertical style="left: {x + 620}px; top: 0">Vertical <span style="text-combine-upright: all">2026</span></div>
+                  <div class=blurred style="left: {x + 960}px; top: 245px"></div>
+                </div>
+                """);
+        }
+
+        var context = _pages.Load(html.ToString(), width: 400, height: 300, devicePixelRatio: devicePixelRatio);
+        var document = context.Document;
+        var backend = (ImagingRenderingBackend)context.Options.RenderingBackend!;
+        var width = (int)Math.Round(400 * devicePixelRatio, MidpointRounding.AwayFromZero);
+        var height = (int)Math.Round(300 * devicePixelRatio, MidpointRounding.AwayFromZero);
+        var culled = 0;
+        foreach (var (scrollLeft, scrollTop) in new[] { (0, 0), (0, 133), (37, 290), (400, 555), (650, 1010), (1000, 1777), (220, 2600), (1000, 3340) })
+        {
+            document.DocumentElement!.ScrollLeft = scrollLeft;
+            document.DocumentElement.ScrollTop = scrollTop;
+            var displayList = document.PaintScreenshot(transparentCanvas: false, fullPage: false)!.WithTransform(DisplayMatrix.Scale(devicePixelRatio, devicePixelRatio));
+
+            using var expected = new Image<Rgba64>(width, height);
+            using var actual = new Image<Rgba64>(width, height);
+            Assert.Equal(0, DisplayListRasterizer.Rasterize(backend, expected.Frames[0], displayList, RenderingColorSpace.Srgb, cull: false));
+            culled += DisplayListRasterizer.Rasterize(backend, actual.Frames[0], displayList, RenderingColorSpace.Srgb);
+
+            var expectedPixels = new Rgba64[width * height];
+            var actualPixels = new Rgba64[width * height];
+            expected.Frames[0].CopyPixelDataTo(expectedPixels);
+            actual.Frames[0].CopyPixelDataTo(actualPixels);
+            var index = expectedPixels.AsSpan().CommonPrefixLength(actualPixels);
+            Assert.True(index == expectedPixels.Length, $"Scrolled to ({scrollLeft}, {scrollTop}): the pixel ({index % width}, {index / width}) differs");
+        }
+
+        // The culling did skip drawings
+        Assert.True(culled > 1000, $"{culled} drawings culled");
     }
 
     [Fact]

@@ -57,7 +57,7 @@ public static partial class TdsServerFuzzTargets
     // block, UTF-16 text, and the TYPE_INFO of the parameter types whose token is ASCII
     private static readonly string[] MessageTokens =
     [
-        "\u0001\u0001", "\u0003\u0001", "\u0006\u0001", "\u0010\u0001", "\u0012\u0001", "\u0001\u0000", "\u0000\u0008", "\u0016\u0000\u0000\u0000\u0012\u0000\u0000\u0000\u0002\u0000",
+        "\u0001\u0001", "\u0003\u0001", "\u0006\u0001", "\u0010\u0001", "\u0012\u0001", "\u0001\u0000", "\u0001\u0003", "\u0003\u0003", "\u0000\u0008", "\u0016\u0000\u0000\u0000\u0012\u0000\u0000\u0000\u0002\u0000",
         "S\u0000E\u0000L\u0000E\u0000C\u0000T\u0000 \u0000", "@\u0000p\u0000", "\u0002@\u0000p\u0000", "\u000A\u0000", "\u000D\u0000", "\u0000\u0000", "\u0000\u0000\u0000\u0000", "\u0001\u0000\u0000\u0000",
         "&\u0001\u0001", "&\u0002\u0002", "&\u0004\u0004", "&\u0008\u0008", "&\u0004\u0000", "h\u0001\u0001", "m\u0004\u0004", "m\u0008\u0008", "$\u0010\u0010", "j\u0011&\u0002\u0011\u0001", "l\u0011&\u0000\u0005\u0000",
         "n\u0004\u0004", "n\u0008\u0008", "o\u0004\u0004", "o\u0008\u0008", "(\u0003", ")\u0007\u0005", ")\u0000\u0003", "*\u0007\u0008", "*\u0003\u0006", "+\u0007\u000A", "+\u0000\u0005", "\u0009\u0004\u0000\u0000\u0034", "\u0000\u0000\u0000\u0004\u0000",
@@ -217,7 +217,9 @@ public static partial class TdsServerFuzzTargets
     /// The harness logs in, then the input is a sequence of messages the harness frames correctly: a byte for the type
     /// and the packet split, two bytes for the length, then the payload. So mutations reach the request parsers instead
     /// of breaking the framing. The first byte selects the packet sizes of the server and of the client, the version of
-    /// the server, whether the client negotiates JSONSUPPORT, and the TDS version of the client.
+    /// the server, whether the client negotiates JSONSUPPORT, and the TDS version of the client. A raw packet type with
+    /// its high bit set is a message the client cancels while sending it: its last packet carries IGNORE, and the server
+    /// must discard it without answering.
     /// </summary>
     private static void Messages(ReadOnlySpan<byte> data)
     {
@@ -250,12 +252,21 @@ public static partial class TdsServerFuzzTargets
                 _ => FuzzInput.ReadByte(ref data),
             };
 
+            var ignored = (header & 0x03) == 3 && packetType >= 0x80;
+            if (ignored)
+            {
+                packetType &= 0x7F;
+            }
+
             var chunkSize = ((header >> 2) & 0x0F) is var split and not 0 ? split * 7 : int.MaxValue;
             var length = FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8);
             var payload = data[..Math.Min(length, data.Length)];
             data = data[payload.Length..];
-            TdsWire.WriteMessage(input, packetType, payload, chunkSize, extraStatus: (header & 0x40) != 0 ? (byte)0x08 : (byte)0x00);
-            expectedResponses.Add((packetType, payload.ToArray()));
+            TdsWire.WriteMessage(input, packetType, payload, chunkSize, extraStatus: (header & 0x40) != 0 ? (byte)0x08 : (byte)0x00, ignore: ignored);
+            if (!ignored)
+            {
+                expectedResponses.Add((packetType, payload.ToArray()));
+            }
 
             // An ATTENTION right after a request, as a client that cancels it sends
             if ((header & 0x80) != 0)
@@ -273,7 +284,7 @@ public static partial class TdsServerFuzzTargets
         RunConnection(options, logger, [.. input], output, bulkLoads);
         CheckLogs(logger);
         var responses = CheckResponses(output.ToArray(), Math.Min(options.PacketSize, 4096), answersPreLogin: true, protocol: protocol);
-        FuzzAssert.Equal(expectedResponses.Count + 2, responses.Count, "Each message must get exactly one response");
+        FuzzAssert.Equal(expectedResponses.Count + 2, responses.Count, "Each message must get exactly one response, and a message the client ignores none");
         FuzzAssert.False(IsError(responses[1].Payload), "The login must succeed");
         var loginResponse = TdsWire.ReadTabularResult(responses[1].Payload, protocol: protocol);
         FuzzAssert.Equal(tdsVersion, loginResponse.TdsVersion, "The LOGINACK token must announce the TDS version of the client");
@@ -1572,6 +1583,7 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("sql-batch-split", [.. preLogin, .. login, .. TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload("SELECT * FROM customers WHERE Id = 1"), chunkSize: 9)]);
         yield return Seed("rpc", [.. preLogin, .. login, .. TdsWire.Message(TdsWire.Rpc, CreateExecuteSqlPayload())]);
         yield return Seed("rpc-then-attention", [.. preLogin, .. login, .. TdsWire.Message(TdsWire.Rpc, CreateExecuteSqlPayload()), .. TdsWire.Message(TdsWire.Attention, [])]);
+        yield return Seed("sql-batch-ignored-attention", [.. preLogin, .. login, .. TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload("DELETE FROM customers; DELETE FROM orders"), chunkSize: 30, ignore: true), .. TdsWire.Message(TdsWire.Attention, []), .. TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload("SELECT 1"))]);
         yield return Seed("attention", [.. preLogin, .. login, .. TdsWire.Message(TdsWire.Attention, []), .. TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload("SELECT 2"))]);
         yield return Seed("unsupported-packet", [.. preLogin, .. login, .. TdsWire.Message(0x0E, [0x01, 0x02]), .. TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload("SELECT 3"))]);
         yield return Seed("login-first", login);
@@ -1592,6 +1604,13 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("sql-batch-split", CreateMessagesInput(0, (0x0C, TdsWire.SqlBatchPayload("SELECT Id, Name FROM customers ORDER BY Name"))));
         yield return Seed("rpc", CreateMessagesInput(3, (0x01, CreateExecuteSqlPayload())));
         yield return Seed("rpc-split-attention", CreateMessagesInput(1, (0x85, CreateExecuteSqlPayload())));
+
+        // SqlClient cancels a request it is still sending with a last packet that carries IGNORE, then sends an ATTENTION:
+        // the server answers the attention only, and the next request as usual
+        yield return Seed("sql-batch-ignored-attention", CreateMessagesInput(3, (0x87, (byte)(TdsWire.SqlBatch | 0x80), TdsWire.SqlBatchPayload("DELETE FROM customers; DELETE FROM orders")), (0x00, null, TdsWire.SqlBatchPayload("SELECT 1"))));
+        yield return Seed("rpc-ignored-attention", CreateMessagesInput(3, (0x8B, (byte)(TdsWire.Rpc | 0x80), CreateExecuteSqlPayload()), (0x01, null, CreateExecuteSqlPayload())));
+        yield return Seed("bulk-load-ignored", CreateMessagesInput(3, (0x00, null, TdsWire.SqlBatchPayload("insert bulk db..Orders ([Id] Int) with (TABLOCK)")), (0x83, (byte)(TdsWire.BulkLoad | 0x80), Convert.FromHexString(SqlClientBulkLoad))));
+
         yield return Seed("rpc-by-name", CreateMessagesInput(2, (0x01, TdsWire.RpcPayload("dbo.GetCustomer", TdsWire.Parameter("@id", TdsWire.IntN(4, 1)), TdsWire.Parameter("@name", TdsWire.NVarChar("Alice"), status: 1)))));
         yield return Seed("all-types", CreateMessagesInput(6, (0x01, CreateAllTypesPayload())));
         yield return Seed("all-types-json-support", CreateMessagesInput((byte)(6 + (PacketSizes.Length * ClientPacketSizes.Length)), (0x01, CreateAllTypesPayload())));

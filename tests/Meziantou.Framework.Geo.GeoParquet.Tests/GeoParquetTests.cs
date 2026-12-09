@@ -181,6 +181,27 @@ public sealed class GeoParquetTests
         }
     }
 
+    [Theory]
+    [InlineData(new byte[] { 0x19 }, new byte[] { 0x19 })]
+    [InlineData(new byte[] { 0x1A }, new byte[] { 0x1A })]
+    [InlineData(new byte[] { 0x1B }, new byte[] { 0x01, 0xBB })]
+    public async Task ReadAsync_DeeplyNestedMetadata_ThrowsFormatException(byte[] field, byte[] level)
+    {
+        // Field 1 of the metadata, which the reader skips, is a list holding a list, a set holding a set, or a map whose
+        // keys are maps, a million levels deep
+        var metadata = new List<byte>(field);
+        for (var i = 0; i < 1_000_000; i++)
+        {
+            metadata.AddRange(level);
+        }
+
+        var length = new byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(length, metadata.Count);
+        using var stream = new MemoryStream([.. "PAR1"u8, .. metadata, .. length, .. "PAR1"u8]);
+        var exception = await Assert.ThrowsAsync<FormatException>(() => GeoParquet.ReadAsync(stream, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("The metadata of the Parquet file is nested too deeply.", exception.Message);
+    }
+
     [Fact]
     public async Task ReadFeaturesAsync_LargeFile_ReadsOneRowGroupAtATime()
     {

@@ -73,6 +73,7 @@ public static class DebounceExtensions
 
         var l = new object();
         ITimer? timer = null;
+        var pending = false;
 <# if (i > 0) { #>
         <#= GetTupleTypeString(i) #> args = <#= GetTupleDefaultValue(i) #>;
 <# } #>
@@ -83,6 +84,8 @@ public static class DebounceExtensions
 <# if (i > 0) { #>
                 args = <#= GetTupleCreationExpression(i) #>;
 <# } #>
+                pending = true;
+
                 // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
                 // call kept every pending delay alive for the whole interval, which is the opposite of
                 // what a debounce is reached for on a high-frequency event.
@@ -90,12 +93,24 @@ public static class DebounceExtensions
                 {
 <# if (i > 0) { #>
                     <#= GetTupleTypeString(i) #> pendingArgs;
+<# } #>
                     lock (l)
                     {
+                        // A call that restarts the timer after it fired, but before this callback takes the
+                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
+                        if (!pending)
+                            return;
+
+                        pending = false;
+<# if (i > 0) { #>
                         pendingArgs = args;
+
+                        // The delegate lives as long as its owner: keeping the arguments of the last call
+                        // would keep them alive long after the action used them.
+                        args = <#= GetTupleDefaultValue(i) #>;
+<# } #>
                     }
 
-<# } #>
                     try
                     {
                         action(<#= GetTupleItemsString(i, "pendingArgs") #>);

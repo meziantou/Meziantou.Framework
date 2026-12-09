@@ -12,11 +12,6 @@ internal sealed class CSharpGeneratedFileWriter
     public string IndentationString { get; set; } = "\t";
     public int Indentation { get; set; }
 
-    public void EnsureFreeCapacity(int length)
-    {
-        _stringBuilder.EnsureCapacity(_stringBuilder.Capacity + length);
-    }
-
     public void WriteLine()
     {
         _stringBuilder.Append('\n');
@@ -36,7 +31,6 @@ internal sealed class CSharpGeneratedFileWriter
         }
 
         WriteIndentation();
-        EnsureFreeCapacity(text.Length + 1);
         _stringBuilder.Append(text);
         _stringBuilder.Append('\n');
         _mustIndent = true;
@@ -55,7 +49,6 @@ internal sealed class CSharpGeneratedFileWriter
         }
 
         WriteIndentation();
-        EnsureFreeCapacity(2);
         _stringBuilder.Append(text);
         _stringBuilder.Append('\n');
         _mustIndent = true;

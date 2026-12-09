@@ -72,11 +72,14 @@ if (!await runtime.IsSupportedAsync())
 The `docker` and `podman` runtimes connect wherever their command line is configured to (contexts, `DOCKER_HOST`).
 The Docker Engine API runtime finds the daemon the way the docker CLI does, and uses the first source that is set:
 
-1. `DOCKER_HOST`: `unix://`, `npipe://`, `tcp://`, `http://` or `https://`.
+1. `DOCKER_HOST`: `unix://`, `npipe://`, `tcp://`, `http://` or `https://`. As with the docker CLI, a `tcp://` address
+   without a port uses port 2375, with or without TLS, and an address without a host uses `localhost`:
+   `tcp://docker.example.com` is `tcp://docker.example.com:2375`, and `tcp://:2376` is `tcp://localhost:2376`.
 2. The docker context named by `DOCKER_CONTEXT`.
 3. The current context of `config.json` (`currentContext`, set by `docker context use`). The configuration directory is
    `DOCKER_CONFIG`, `~/.docker` by default. A context reached over TCP uses the TLS certificates stored with it, and
-   honors `skip-tls-verify`.
+   honors `skip-tls-verify`. Like the docker CLI, the runtime uses the address of a context as written: a `tcp://`
+   address without a port connects to port 80, or 443 with TLS, so write the port of the daemon in the context.
 4. Otherwise, or with the `default` context, the sockets of the usual distributions, in this order, and the
    `docker_engine` named pipe on Windows:
 

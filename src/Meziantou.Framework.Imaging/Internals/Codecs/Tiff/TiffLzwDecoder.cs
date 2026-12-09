@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -78,7 +79,7 @@ internal sealed class TiffLzwDecoder : IDisposable
 
     /// <summary>Decodes one block.</summary>
     /// <param name="source">The compressed block.</param>
-    /// <param name="destination">The buffer to fill.</param>
+    /// <param name="destination">The buffer to fill. The bytes past the ones produced may be changed too.</param>
     /// <param name="written">The number of bytes produced: the length of <paramref name="destination"/>, or fewer when the block ends first.</param>
     /// <returns><see langword="false"/> when a code is malformed.</returns>
     public bool TryDecode(ReadOnlySpan<byte> source, Span<byte> destination, out int written)
@@ -102,13 +103,29 @@ internal sealed class TiffLzwDecoder : IDisposable
         written = 0;
         while (written < destination.Length)
         {
-            while (bitCount < codeSize)
+            if (bitCount < codeSize)
             {
-                if (position == source.Length)
-                    return true;
+                if (position <= source.Length - sizeof(ulong))
+                {
+                    // Fills the buffer with as many whole bytes as it holds (6 or 7) in one read; the bits above the
+                    // buffered ones are shifted out
+                    var byteCount = (63 - bitCount) >> 3;
+                    bits = (bits << (byteCount * 8)) | (BinaryPrimitives.ReadUInt64BigEndian(source[position..]) >> (64 - (byteCount * 8)));
+                    bitCount += byteCount * 8;
+                    position += byteCount;
+                }
+                else
+                {
+                    do
+                    {
+                        if (position == source.Length)
+                            return true;
 
-                bits = (bits << 8) | source[position++];
-                bitCount += 8;
+                        bits = (bits << 8) | source[position++];
+                        bitCount += 8;
+                    }
+                    while (bitCount < codeSize);
+                }
             }
 
             bitCount -= codeSize;
@@ -163,7 +180,13 @@ internal sealed class TiffLzwDecoder : IDisposable
             {
                 count = Math.Min(lengths[code], destination.Length - written);
                 var stringOffset = offsets[code];
-                if (count <= 8)
+                if (count <= 8 && written <= destination.Length - 8)
+                {
+                    // One 8-byte copy: the string lies below written, and the bytes copied past it are overwritten by
+                    // the next codes, or are past the bytes the block produces
+                    BinaryPrimitives.WriteUInt64LittleEndian(destination[written..], BinaryPrimitives.ReadUInt64LittleEndian(destination[stringOffset..]));
+                }
+                else if (count <= 8)
                 {
                     for (var i = 0; i < count; i++)
                     {

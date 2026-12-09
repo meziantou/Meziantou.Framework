@@ -106,6 +106,118 @@ public sealed class PdfFontTests
         Assert.NotSame(font.Shape(text), font.Shape(text));
     }
 
+    [Theory]
+    [InlineData("noto-sans/NotoSans-Regular.subset.ttf", "Office AVATAR été “fine” — 1€")]
+    [InlineData("noto-sans-cjk/NotoSansCJKjp-Regular.subset.otf", "日本語のテキスト。")]
+    [InlineData("noto-naskh-arabic/NotoNaskhArabic-Regular.subset.ttf", "مرحبا 123")]
+    public void EmbeddedFontMeasuresAndShapesTheSameFromSeveralThreads(string fontPath, string sample)
+    {
+        // Every part of the sample, more short texts than the font keeps (it clears its caches, and the second pass
+        // measures again the texts it dropped), a text too long to be kept, and one too long for the font to keep the
+        // buffer that shaped it
+        var texts = new List<string>();
+        for (var start = 0; start < sample.Length; start++)
+        {
+            for (var end = start; end <= sample.Length; end++)
+            {
+                texts.Add(sample[start..end]);
+            }
+        }
+
+        var characters = sample.Distinct().ToArray();
+        texts.AddRange((from a in characters from b in characters from c in characters select string.Concat(a, b, c)).Take(600));
+        Assert.HasCountGreaterThan(512, texts.Distinct(StringComparer.Ordinal));
+
+        texts.Add(string.Concat(Enumerable.Repeat(sample, 20)));
+        texts.Add(string.Concat(Enumerable.Repeat(sample, 500)));
+
+        var reference = (EmbeddedPdfFont)PdfFont.Load(RepositoryPaths.Fonts / fontPath);
+        var expected = texts.Select(text => (Width: reference.GetTextWidth(text, 10), Shape: reference.Shape(text))).ToArray();
+
+        const int ThreadCount = 8;
+        var font = (EmbeddedPdfFont)PdfFont.Load(RepositoryPaths.Fonts / fontPath);
+        var results = new (double Width, ShapedText Shape)[ThreadCount][];
+        var errors = new Exception?[ThreadCount];
+        using var barrier = new Barrier(ThreadCount);
+        var threads = new Thread[ThreadCount];
+        for (var i = 0; i < ThreadCount; i++)
+        {
+            var index = i;
+            threads[i] = new Thread(() =>
+            {
+                try
+                {
+                    // Each thread measures the texts in another order, twice: measured, then kept
+                    var result = new (double Width, ShapedText Shape)[texts.Count];
+                    barrier.SignalAndWait();
+                    for (var pass = 0; pass < 2; pass++)
+                    {
+                        for (var j = 0; j < texts.Count; j++)
+                        {
+                            var textIndex = (j + (index * texts.Count / ThreadCount)) % texts.Count;
+                            result[textIndex] = (font.GetTextWidth(texts[textIndex], 10), font.Shape(texts[textIndex]));
+                        }
+                    }
+
+                    results[index] = result;
+                }
+                catch (Exception ex)
+                {
+                    errors[index] = ex;
+                }
+            });
+            threads[i].Start();
+        }
+
+        foreach (var thread in threads)
+        {
+            thread.Join();
+        }
+
+        Assert.All(errors, error => Assert.Null(error));
+        var scale = 1000d / font.Face.UnitsPerEm;
+        foreach (var result in results)
+        {
+            for (var i = 0; i < texts.Count; i++)
+            {
+                Assert.Equal(expected[i].Width, result[i].Width);
+                Assert.Equal(expected[i].Shape.Glyphs, result[i].Shape.Glyphs);
+                Assert.Equal(expected[i].Shape.TrailingAdjustment, result[i].Shape.TrailingAdjustment);
+                Assert.Equal(expected[i].Shape.Mappings, result[i].Shape.Mappings);
+                Assert.Equal(expected[i].Shape.NeedsActualText, result[i].Shape.NeedsActualText);
+                foreach (var glyph in result[i].Shape.Glyphs)
+                {
+                    Assert.Equal(Math.Round(Math.Max(0, font.Face.GetAdvanceWidth(glyph.Glyph)) * scale, 3, MidpointRounding.AwayFromZero), font.GetWidth(glyph.Glyph));
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void EmbeddedFontThrowsForAMissingGlyphEveryTime()
+    {
+        var font = (EmbeddedPdfFont)PdfFont.Load(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        var width = font.GetTextWidth("A", 10);
+
+        // The error is not kept: a short text (whose width is kept) and a long one
+        foreach (var text in (string[])["A中", new string('A', 300) + "中"])
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                var error = Assert.Throws<ArgumentException>(() => font.GetTextWidth(text, 10));
+                Assert.Contains("U+4E2D", error.Message, StringComparison.Ordinal);
+                Assert.Throws<ArgumentException>(() => font.Shape(text));
+            }
+        }
+
+        Assert.Equal(width, font.GetTextWidth("A", 10));
+
+        // A glyph the font does not have has no width
+        Assert.Equal(0, font.GetWidth(font.Face.GlyphCount));
+        Assert.Equal(0, font.GetWidth(-1));
+        Assert.Equal(0, font.GetWidth(int.MaxValue));
+    }
+
     [Fact]
     public void SymbolFontsUseTheirOwnEncoding()
     {

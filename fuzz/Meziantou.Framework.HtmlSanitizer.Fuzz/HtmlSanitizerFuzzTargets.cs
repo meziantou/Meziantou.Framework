@@ -13,8 +13,8 @@ namespace Meziantou.Framework.Sanitizers.Fuzz;
 /// the allowed ones, no attribute outside the allowed ones, no URL attribute and no srcset candidate whose decoded URL
 /// has a script scheme (javascript:, vbscript:, a data: URL that is not an image, a video or an audio), no comment
 /// unless they are allowed, nothing left open at the end of the output (a tag, a quoted value, a comment, a lone
-/// <c>&lt;</c>) and no <c>&lt;</c> in text. The output is also stable: sanitizing it again changes nothing, so a browser
-/// reads it back as the same elements.
+/// <c>&lt;</c>) and no <c>&lt;</c> in text. The output has no carriage return, which a browser would read back as a line
+/// feed. The output is also stable: sanitizing it again changes nothing, so a browser reads it back as the same elements.
 /// </summary>
 public static class HtmlSanitizerFuzzTargets
 {
@@ -57,7 +57,7 @@ public static class HtmlSanitizerFuzzTargets
     private static readonly string[] HtmlTokens =
     [
         "<", ">", "</", "/>", "<!--", "-->", "--!>", "<!", "<?", "<![CDATA[", "]]>", "=", "\"", "'", "`", " ", "\t", "\n", "\r", "\f", "\0", "&", "&amp;", "&lt;", "&gt;", "&quot;", "&#", "&#x", ";",
-        "&colon;", "&Tab;", "&NewLine;", "&comma;", "&#58;", "&#x3A;", "&#106;", "&#x6a", "&#44;", "&#9;", "&#x20;",
+        "&colon;", "&Tab;", "&NewLine;", "&comma;", "&#58;", "&#x3A;", "&#106;", "&#x6a", "&#44;", "&#9;", "&#x20;", "&#13;", "&#10;", "&#xD;", "&#13;&#10;",
         "<p>", "</p>", "<a href=", "<img src=", "<img srcset=", " srcset=", " href=", " src=", " xlink:href=", " cite=", " background=", " longdesc=", " class=", " title=", " onclick=", " onerror=", " style=", " aria-label=", " role=",
         "javascript:", "JaVaScRiPt:", "vbscript:", "data:", "data:text/html,", "data:image/png;base64,", "data:image/svg+xml;base64,", "http://", "https:", "mailto:", "//", "#", "?", ",", " 1x", " 2x", " 300w",
         "<script>", "</script>", "<style>", "</style>", "<svg>", "</svg>", "<math>", "<mtext>", "<mglyph>", "<table>", "</table>", "<td>", "<tr>", "<li>", "<form>", "</form>", "<b>", "</b>", "<div>", "</div>",
@@ -193,6 +193,7 @@ public static class HtmlSanitizerFuzzTargets
 
         try
         {
+            FuzzAssert.False(sanitized.Contains('\r', StringComparison.Ordinal), "The output contains a carriage return, which a browser reads back as a line feed");
             CheckOutput(sanitizer, sanitized);
         }
         catch (FuzzAssertionException ex)
@@ -840,6 +841,8 @@ public static class HtmlSanitizerFuzzTargets
             "<table><caption>c</caption><colgroup><col></colgroup><thead><tr><th>h</th></tr></thead><tbody><tr><td>d</td></tr></tbody><tfoot><tr><td>f</td></tr></tfoot></table>",
             "<ruby>a<rp>(</rp><rt>b</rt><rp>)</rp></ruby><bdo dir='rtl'>x</bdo><abbr title='t'>a</abbr><q cite='/x'>q</q><del datetime='2020'>d</del><ins>i</ins><map name='m'><area href='/a'></map>",
             "<div>\u00E9\u4E2D\U0001F600 \uD800 <b title='\uDC00'>x</b></div>",
+            "a&#13;b&#13;&#10;c&#13;&#13;&#10;d", "<p title='a&#13;b&#13;&#10;c&#13;&#13;&#10;d'>x</p>", "<pre>&#13;&#10;x</pre>", "<pre><object>&#13;</object>&#10;x</pre>",
+            "x&#13;<script></script>&#10;y", "x&#13;<!---->&#10;y", "<b>x&#13;</b>&#10;y",
         ];
 
         return fragments;

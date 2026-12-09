@@ -73,6 +73,7 @@ public class HtmlSanitizerTests
         Assert.Equal("<p>&lt;script&gt;</p>", sanitizer.SanitizeHtmlFragment("<p>&lt;script&gt;</p>"));
         Assert.Equal("<p>a &lt; b &amp; c</p>", sanitizer.SanitizeHtmlFragment("<p>a < b & c</p>"));
         Assert.Equal("<b></b>", sanitizer.SanitizeHtmlFragment("<b><!--"));
+        Assert.Equal("<pre>a\nb\nc</pre>", sanitizer.SanitizeHtmlFragment("<pre>a&#13;&#10;b&#13;c</pre>"));
         #endregion
     }
 
@@ -340,9 +341,26 @@ public class HtmlSanitizerTests
     [InlineData("a &amp; b", "a &amp; b")]
     [InlineData("a & b", "a &amp; b")]
     [InlineData("<p>a < b</p>", "<p>a &lt; b</p>")]
-    // A browser reads a carriage return as a line feed, so a decoded one is written as a line feed
-    [InlineData("a&#13;b&#13;&#10;c", "a\nb\n\nc")]
+    // A browser reads a carriage return followed by a line feed as a single line feed, and any other carriage return as
+    // a line feed, so a decoded one is written the way it is read back
+    [InlineData("a&#13;b", "a\nb")]
+    [InlineData("a&#13;&#10;b", "a\nb")]
+    [InlineData("a&#13;&#13;&#10;b", "a\n\nb")]
+    [InlineData("a&#13;b&#13;&#10;c", "a\nb\nc")]
+    [InlineData("a&#10;&#13;b", "a\n\nb")]
+    [InlineData("&#13;&#10;", "\n")]
+    [InlineData("<pre>a&#13;&#10;b</pre>", "<pre>a\nb</pre>")]
+    [InlineData("<pre>&#13;&#10;x</pre>", "<pre>\n\nx</pre>")]
     [InlineData("<p title='a&#13;b'>x</p>", "<p title=\"a\nb\">x</p>")]
+    [InlineData("<p title='a&#13;&#10;b'>x</p>", "<p title=\"a\nb\">x</p>")]
+    [InlineData("<p title='a&#13;&#13;&#10;b'>x</p>", "<p title=\"a\n\nb\">x</p>")]
+    // Texts are written next to each other when the nodes between them are removed, so a carriage return at the end of
+    // one and a line feed at the start of the next one are read back as a single line feed
+    [InlineData("x&#13;<script></script>&#10;y", "x\ny")]
+    [InlineData("x&#13;<object></object>&#10;y", "x\ny")]
+    [InlineData("x&#13;<script></script>&#10;<script></script>&#10;y", "x\n\ny")]
+    [InlineData("<pre><object>&#13;</object>&#10;x</pre>", "<pre>\n\nx</pre>")]
+    [InlineData("<b>x&#13;</b>&#10;y", "<b>x\n</b>\ny")]
     // The parser ignores a line feed that directly follows <pre>, so a text that starts with one gets a second one
     [InlineData("<pre>\n\nx</pre>", "<pre>\n\nx</pre>")]
     [InlineData("<pre>\nx</pre>", "<pre>x</pre>")]
@@ -411,6 +429,8 @@ public class HtmlSanitizerTests
             "<math><mtext><table><mglyph><style><img src=x onerror=alert(1)>",
             "<form><p>a</p>b<span>c</span></form>", "<p title=a\"b'c>x</p>",
             "a&#13;b", "<p title='a&#13;b'>x</p>", "x&#13;<script></script>&#10;y",
+            "a&#13;&#10;b", "a&#13;&#13;&#10;b", "<p title='a&#13;&#10;b'>x</p>", "<pre>&#13;&#10;x</pre>",
+            "<pre><object>&#13;</object>&#10;x</pre>", "x&#13;<!---->&#10;y",
             "<pre>\n\nx</pre>", "<pre><object>\nx</object></pre>", "<pre>&#10;&#10;x</pre>",
         ];
 
@@ -438,6 +458,7 @@ public class HtmlSanitizerTests
             "<math>", "<div>", "</div>", "<span title=\"", "\">", "<iframe>", "</iframe>",
             "<p>", "</p>", "<li>", "<dd>", "<dt>", "<ul>", "<table>", "</table>", "<tbody>", "<tr>", "<td>", "<caption>", "<col>",
             "<template>", "</template>", "<object>", "</object>", "<select>", "<rt>", "<rp>", "<ruby>", "<h1>", "<hr>",
+            "<pre>", "&#13;", "&#10;", "\n",
         ];
 
         var random = new Random(Seed: 20260827);
@@ -473,6 +494,8 @@ public class HtmlSanitizerTests
     [InlineData("<p>a<!-- comment -->b</p>", "<p>a<!-- comment -->b</p>")]
     // A comment can never be closed by its own content, so it cannot escape
     [InlineData("<p><!--a--!>b--></p>", "<p><!--a-->b--&gt;</p>")]
+    // The kept comment separates the carriage return from the line feed, so each one is read back as a line feed
+    [InlineData("x&#13;<!---->&#10;y", "x\n<!---->\ny")]
     public void Sanitize_AllowComments(string html, string expectedResult)
     {
         var sanitizer = new HtmlSanitizer { AllowComments = true };

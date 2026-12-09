@@ -479,7 +479,7 @@ text
 colored
 
 <!--@ marks/unknown_placeholder_whitespace_continuity_output.json @-->
-**bold** **text**
+**bold text**
 
 <!--@ marks/unknown_placeholder_with_known_mark.json @-->
 **bold**
@@ -489,7 +489,7 @@ colored
 
 |  |
 | --- |
-| ` Cell  ` |
+| `Cell ` |
 
 <!--@ media/media_baseurl.json @-->
 

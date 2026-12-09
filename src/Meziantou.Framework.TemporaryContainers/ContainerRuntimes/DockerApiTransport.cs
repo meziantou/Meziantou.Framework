@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.IO.Pipes;
 using System.Net;
 using System.Net.Security;
@@ -10,6 +11,14 @@ namespace Meziantou.Framework.TemporaryContainers.Internals;
 
 internal static class DockerApiTransport
 {
+    /// <summary>The port of a <c>tcp://</c> address of <c>DOCKER_HOST</c> that has none, with or without TLS, as in the docker CLI.</summary>
+    private const int DefaultTcpPort = 2375;
+
+    /// <summary>The host of a <c>tcp://</c> address of <c>DOCKER_HOST</c> that has none, as in the docker CLI.</summary>
+    private const string DefaultTcpHost = "localhost";
+
+    private static readonly SearchValues<char> TcpAuthorityTerminators = SearchValues.Create("/\\?#");
+
     /// <summary>A daemon to connect to. The certificates of <see cref="Tls"/> are loaded by <see cref="TlsCredentials.Load"/>, and belong to the connection.</summary>
     internal sealed class Endpoint
     {
@@ -359,8 +368,21 @@ internal static class DockerApiTransport
         return Encoding.UTF8.GetString(body);
     }
 
-    internal static bool TryParseDockerHost(string dockerHost, TlsSettings? tls, [NotNullWhen(true)] out Endpoint? endpoint, string source = "DOCKER_HOST")
+    /// <summary>Reads the address of a daemon, as <c>DOCKER_HOST</c> or a docker context writes it.</summary>
+    /// <param name="dockerHost">The address: <c>unix://</c>, <c>npipe://</c>, <c>tcp://</c>, <c>http://</c> or <c>https://</c>.</param>
+    /// <param name="tls">The TLS configuration of a <c>tcp://</c> address, or <see langword="null"/> for plain HTTP.</param>
+    /// <param name="endpoint">The endpoint, when the address is supported.</param>
+    /// <param name="source">Where the address comes from, for the messages.</param>
+    /// <param name="isContextHost">
+    /// Whether the address is the host of a docker context. The docker CLI completes <c>DOCKER_HOST</c> (<c>opts.ParseHost</c>): it trims the white spaces,
+    /// and in a <c>tcp://</c> address, a missing host is <c>localhost</c> and a missing port is <see cref="DefaultTcpPort"/>, with or without TLS. It keeps the host
+    /// of a context as written, and its HTTP client then connects to the default port of the scheme: 80, or 443 with TLS.
+    /// </param>
+    internal static bool TryParseDockerHost(string dockerHost, TlsSettings? tls, [NotNullWhen(true)] out Endpoint? endpoint, string source = "DOCKER_HOST", bool isContextHost = false)
     {
+        if (!isContextHost)
+            dockerHost = dockerHost.Trim();
+
         if (dockerHost.StartsWith("unix://", StringComparison.OrdinalIgnoreCase))
         {
             var path = dockerHost["unix://".Length..];
@@ -388,7 +410,11 @@ internal static class DockerApiTransport
         {
             // A daemon reached over TCP speaks TLS when the CLI is configured for it, plain HTTP otherwise.
             var scheme = tls is null ? "http://" : "https://";
-            if (Uri.TryCreate(scheme + dockerHost["tcp://".Length..], UriKind.Absolute, out var tcpUri))
+            var address = dockerHost["tcp://".Length..];
+            if (!isContextHost)
+                address = CompleteTcpAddress(address);
+
+            if (Uri.TryCreate(scheme + address, UriKind.Absolute, out var tcpUri))
             {
                 endpoint = Endpoint.ForHttp(tcpUri, tls, source);
                 return true;
@@ -403,6 +429,50 @@ internal static class DockerApiTransport
 
         endpoint = null;
         return false;
+    }
+
+    /// <summary>
+    /// Completes the part of a <c>tcp://</c> address of <c>DOCKER_HOST</c> that follows the scheme, as the docker CLI does (<c>opts.ParseTCPAddr</c>):
+    /// a missing host is <c>localhost</c>, and a missing or empty port is <see cref="DefaultTcpPort"/>. An explicit port is kept, even the default port of the scheme.
+    /// </summary>
+    private static string CompleteTcpAddress(string address)
+    {
+        // The authority ends where Uri ends it, which reads a backslash as a slash
+        var authorityLength = address.AsSpan().IndexOfAny(TcpAuthorityTerminators);
+        if (authorityLength < 0)
+            authorityLength = address.Length;
+
+        var authority = address.AsSpan(0, authorityLength);
+        var hostStart = authority.LastIndexOf('@') + 1;
+        var hostAndPort = authority[hostStart..];
+
+        ReadOnlySpan<char> host;
+        ReadOnlySpan<char> port;
+        if (hostAndPort.StartsWith('['))
+        {
+            // The colons of an IPv6 address do not separate the port
+            var end = hostAndPort.IndexOf(']');
+            if (end < 0 || (end + 1 < hostAndPort.Length && hostAndPort[end + 1] is not ':'))
+                return address;
+
+            host = hostAndPort[..(end + 1)];
+            port = end + 1 < hostAndPort.Length ? hostAndPort[(end + 2)..] : [];
+        }
+        else
+        {
+            var separator = hostAndPort.LastIndexOf(':');
+            host = separator < 0 ? hostAndPort : hostAndPort[..separator];
+            port = separator < 0 ? [] : hostAndPort[(separator + 1)..];
+        }
+
+        if (!host.IsEmpty && !port.IsEmpty)
+            return address;
+
+        var userInfo = authority[..hostStart];
+        var path = address.AsSpan(authorityLength);
+        return port.IsEmpty
+            ? string.Create(CultureInfo.InvariantCulture, $"{userInfo}{(host.IsEmpty ? DefaultTcpHost : host)}:{DefaultTcpPort}{path}")
+            : string.Create(CultureInfo.InvariantCulture, $"{userInfo}{DefaultTcpHost}:{port}{path}");
     }
 
     /// <summary>A connection the daemon took over, whose write side can be closed on its own.</summary>

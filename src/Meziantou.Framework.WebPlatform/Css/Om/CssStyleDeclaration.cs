@@ -433,8 +433,34 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
         var last = values.FindLastIndex(v => v is not CssPreservedToken { Type: CssTokenType.Whitespace });
         var originalText = first >= 0 ? preprocessed[values[first].Start..Math.Min(values[last].End, preprocessed.Length)] : CssPropertyRegistry.IsCustomProperty(property) ? " " : "";
 
-        return ParseValue(atRule, property, values, originalText, preprocessed) ?? (quirks ? ParseQuirkyValue(atRule, NormalizePropertyName(property), values) : null);
+        // A value without leading or trailing whitespace has the same component values as the declaration of the same text
+        // (whose leading and trailing whitespace is removed, see AppendDeclaration), unless it ends at the end of the input
+        // with a value that the end of a declaration would not end (an unclosed function, block, string or url, or an escaped
+        // EOF): its parsed value is shared with the declarations
+        List<CssLonghandValue>? longhands;
+        if (first == 0 && last == values.Count - 1 && originalText.Length <= ParsedValueCache.MaxTextLength && IsClosedAtEndOfFile(values[last], originalText, preprocessed))
+        {
+            var cache = ParsedValueCache.Declarations;
+            if (!cache.TryGetValue(atRule, property, originalText, out longhands))
+            {
+                longhands = ParseValue(atRule, property, values, originalText, preprocessed);
+                cache.Add(atRule, property, originalText, longhands);
+            }
+        }
+        else
+        {
+            longhands = ParseValue(atRule, property, values, originalText, preprocessed);
+        }
+
+        return longhands ?? (quirks ? ParseQuirkyValue(atRule, NormalizePropertyName(property), values) : null);
     }
+
+    /// <summary>
+    /// Returns whether the last component value of a value is closed, so that the value has the same component values as the
+    /// same text followed by ";": it does not end at the end of the input, or <see cref="FixupEndOfFile"/> does not change it.
+    /// </summary>
+    private static bool IsClosedAtEndOfFile(CssComponentValue last, string text, string source)
+        => last.End < source.Length || IsUnchangedAtEndOfFile(last, text) || (!last.Unterminated && string.Equals(FixupEndOfFile(text, last, source, closeBlocks: false), text, StringComparison.Ordinal));
 
     /// <summary>
     /// Parses a value that is invalid in standards mode as a value of a document in quirks mode, where the quirky lengths
@@ -786,6 +812,19 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
     }
 
     /// <summary>
+    /// Returns whether the last component value of a value that ends at the end of the input is closed, and
+    /// <see cref="FixupEndOfFile"/> does not change the text of the value, without allocating the text: a closed function
+    /// or block, or a token other than a string or a url that does not end with an escaped EOF (e.g. "none" in "display:none").
+    /// </summary>
+    private static bool IsUnchangedAtEndOfFile(CssComponentValue last, ReadOnlySpan<char> text) => last switch
+    {
+        { Unterminated: true } => false,
+        CssPreservedToken { Type: CssTokenType.String or CssTokenType.BadString or CssTokenType.Url or CssTokenType.BadUrl } => false,
+        CssPreservedToken => CountTrailingBackslashes(text) % 2 == 0,
+        _ => true,
+    };
+
+    /// <summary>
     /// Fixes the original text of a value that ends at the end of the input
     /// (https://drafts.csswg.org/css-syntax-3/#consume-escaped-code-point): an escaped EOF is U+FFFD (it is ignored in
     /// strings), and the unclosed strings and urls are closed. The unclosed functions and blocks are closed in the value of a
@@ -883,7 +922,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
                         text = text[..^1];
                     }
 
-                    if (!text.EndsWith(quote, StringComparison.Ordinal) || text.Length == 1 || escapedEof || CountTrailingBackslashes(text[..^1]) % 2 == 1 || preserved.Start == source.Length - 1)
+                    if (!text.EndsWith(quote, StringComparison.Ordinal) || text.Length == 1 || escapedEof || CountTrailingBackslashes(text.AsSpan()[..^1]) % 2 == 1 || preserved.Start == source.Length - 1)
                     {
                         text += quote;
                     }
@@ -898,7 +937,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
                     }
 
                     // An escaped ")" does not close the url (e.g. "url(red\)")
-                    if (!text.EndsWith(')', StringComparison.Ordinal) || CountTrailingBackslashes(text[..^1]) % 2 == 1)
+                    if (!text.EndsWith(')', StringComparison.Ordinal) || CountTrailingBackslashes(text.AsSpan()[..^1]) % 2 == 1)
                     {
                         text += ")";
                     }
@@ -913,7 +952,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
                         text = text[..^1];
                     }
 
-                    if (!text.EndsWith(')', StringComparison.Ordinal) || CountTrailingBackslashes(text[..^1]) % 2 == 1)
+                    if (!text.EndsWith(')', StringComparison.Ordinal) || CountTrailingBackslashes(text.AsSpan()[..^1]) % 2 == 1)
                     {
                         text += ")";
                     }
@@ -998,7 +1037,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
         }
     }
 
-    private static int CountTrailingBackslashes(string text)
+    private static int CountTrailingBackslashes(ReadOnlySpan<char> text)
     {
         var count = 0;
         for (var i = text.Length - 1; i >= 0 && text[i] == '\\'; i--)
@@ -1223,10 +1262,18 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
         var values = declaration.ValueSpan;
         var text = values.IsEmpty ? default : source.AsSpan(values[0].Start..Math.Min(values[^1].End, source.Length)).Trim(" \t\n");
         string? originalText = null;
-        var endOfFile = !values.IsEmpty && values[^1].End >= source.Length;
-        if (endOfFile)
+        var cacheable = text.Length <= ParsedValueCache.MaxTextLength;
+
+        // A value that ends at the end of the input (e.g. the last declaration of a style attribute, usually not followed by
+        // ";") has the same component values as the same text followed by ";", and shares its parsed value, when its last
+        // function or block is closed and the fixup does not change its text. An unclosed function or block is kept as written
+        // in the value of another property than a custom property (e.g. "calc(1px"): its text is not changed, but its
+        // component values differ from the ones of the text followed by ";"
+        if (!values.IsEmpty && values[^1].End >= source.Length && !IsUnchangedAtEndOfFile(values[^1], text))
         {
-            originalText = FixupEndOfFile(text.ToString(), values[^1], source, closeBlocks: CssPropertyRegistry.IsCustomProperty(name));
+            var last = values[^1];
+            originalText = FixupEndOfFile(text.ToString(), last, source, closeBlocks: CssPropertyRegistry.IsCustomProperty(name));
+            cacheable &= !last.Unterminated && text.SequenceEqual(originalText);
             text = originalText;
         }
 
@@ -1241,7 +1288,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
         // The parsed value only depends on the text of the value: the declarations repeated in the style sheets and the style
         // attributes (e.g. display: none) are parsed once. The text is only allocated when the value is not cached.
         List<CssLonghandValue>? longhands;
-        if (!endOfFile && text.Length <= ParsedValueCache.MaxTextLength)
+        if (cacheable)
         {
             var cache = ParsedValueCache.Declarations;
             if (!cache.TryGetValue(atRule, name, text, out longhands))

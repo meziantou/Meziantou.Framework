@@ -74,6 +74,7 @@ on:
           - tagged-values
           - tds-server
           - templating
+          - temporary-containers
           - text-diff
           - toml
           - type-converter
@@ -144,7 +145,7 @@ env:
       { "project": "Meziantou.Framework.CodeDom.Fuzz",             "component": "codedom",               "day": 2 },
       { "project": "Meziantou.Framework.CodeOwners.Fuzz",          "component": "codeowners",            "day": 1 },
       { "project": "Meziantou.Framework.CommandLine.Fuzz",         "component": "command-line",          "day": 1 },
-      { "project": "Meziantou.Framework.Compression.Fuzz",         "component": "compression",           "day": 5 },
+      { "project": "Meziantou.Framework.Compression.Fuzz",         "component": "compression",           "day": 5, "shards": 2 },
       { "project": "Meziantou.Framework.Csv.Fuzz",                 "component": "csv",                   "day": 3 },
       { "project": "Meziantou.Framework.DependencyScanning.Fuzz",  "component": "dependency-scanning",   "day": 0 },
       { "project": "Meziantou.Framework.Diagrams.Fuzz",            "component": "diagrams",              "day": 2 },
@@ -187,6 +188,7 @@ env:
       { "project": "Meziantou.Framework.TaggedValues.Analyzer.Fuzz", "component": "tagged-values",       "day": 3 },
       { "project": "Meziantou.Framework.TdsServer.Fuzz",           "component": "tds-server",            "day": 4 },
       { "project": "Meziantou.Framework.Templating.Fuzz",          "component": "templating",            "day": 5 },
+      { "project": "Meziantou.Framework.TemporaryContainers.Fuzz", "component": "temporary-containers",  "day": 1 },
       { "project": "Meziantou.Framework.TextDiff.Fuzz",            "component": "text-diff",             "day": 0 },
       { "project": "Meziantou.Framework.Toml.Fuzz",                "component": "toml",                  "day": 4 },
       { "project": "Meziantou.Framework.TypeConverter.Fuzz",       "component": "type-converter",        "day": 3 },

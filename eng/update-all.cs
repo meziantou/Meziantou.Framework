@@ -4,6 +4,7 @@
 #:project ../src/Meziantou.Framework.LLMContext/Meziantou.Framework.LLMContext.csproj
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.IO.Enumeration;
 using System.Security;
 using System.Security.Cryptography;
 using System.Text.Encodings.Web;
@@ -2461,7 +2462,7 @@ ToolSet PrepareTools(FullPath rootPath, string targetFramework, IReadOnlyList<Fu
     var outdatedProjects = new List<FullPath>();
     foreach (var project in projectsToEvaluate.Where(project => requiredProjects.Contains(project) || !cachedHelp.ContainsKey(project)))
     {
-        if (previousStates.TryGetValue(project, out var state) && state.Fingerprint == fingerprints[project] && (!(state.IsExecutable || requiredProjects.Contains(project)) || IsBuilt(state.Command)))
+        if (previousStates.TryGetValue(project, out var state) && state.Fingerprint == fingerprints[project] && (!(state.IsExecutable || requiredProjects.Contains(project)) || IsBuilt(state)))
         {
             evaluations[project] = (state.IsExecutable, state.Command);
         }
@@ -2492,17 +2493,46 @@ ToolSet PrepareTools(FullPath rootPath, string targetFramework, IReadOnlyList<Fu
     WriteIfNotLlm($"[update-all] Tools ready in {stopwatch.Elapsed.TotalSeconds:F2}s");
 
     // The fingerprints were computed before the build: a file that changes during the build makes the next run build again.
-    // The state of a tool that was not evaluated, because its --help output is in the cache, does not change.
+    // The state of a tool that was not evaluated, because its --help output is in the cache, does not change. The outputs of
+    // all the projects to build are read after the build, which can rewrite the outputs of a project that another one references.
     foreach (var (project, evaluation) in evaluations)
     {
-        previousStates[project] = new ToolBuildState(fingerprints[project], evaluation.IsExecutable, evaluation.Command);
+        var outputs = projectsToBuild.Contains(project) ? GetOutputs(evaluation.Command) : null;
+        previousStates[project] = new ToolBuildState(fingerprints[project], evaluation.IsExecutable, evaluation.Command, outputs);
     }
 
     WriteToolBuildStates(statePath, previousStates);
     return new ToolSet(commandLineTools, projectsToBuild.ToDictionary(project => project, project => evaluations[project].Command), helpCacheKeys, cachedHelp);
 
-    // The 'dotnet run' command of a project whose properties prevent starting its apphost cannot be checked: it is always built
-    static bool IsBuilt(ToolCommand command) => command.Arguments.Length is 0 && File.Exists(command.FileName);
+    // The sources having the same content as at the last build is not enough: another build of the project, from other sources,
+    // can have replaced its outputs since then (sources changed, built in the IDE, then restored)
+    static bool IsBuilt(ToolBuildState state) => state.Outputs is not null && state.Outputs == GetOutputs(state.Command);
+
+    // The files of the output folder of the tool, by size and date: a build that writes a file changes its date. The 'dotnet run'
+    // command of a project whose properties prevent starting its apphost cannot be checked: it is always built.
+    static string? GetOutputs(ToolCommand command)
+    {
+        if (command.Arguments.Length is not 0 || !File.Exists(command.FileName))
+            return null;
+
+        try
+        {
+            var directory = FullPath.FromPath(command.FileName).Parent;
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Select(FullPath.FromPath).OrderBy(path => path.Value, StringComparer.Ordinal))
+            {
+                var info = new FileInfo(file);
+                hash.AppendData(Encoding.UTF8.GetBytes($"{file.MakePathRelativeTo(directory).Replace('\\', '/')} {info.Length} {info.LastWriteTimeUtc.Ticks}\n"));
+            }
+
+            return Convert.ToHexString(hash.GetHashAndReset());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A file was deleted or replaced while this method read the folder
+            return null;
+        }
+    }
 }
 
 static Dictionary<FullPath, ToolBuildState> ReadToolBuildStates(FullPath path)
@@ -2516,7 +2546,8 @@ static Dictionary<FullPath, ToolBuildState> ReadToolBuildStates(FullPath path)
             {
                 if (node is JsonObject state && state["fingerprint"] is JsonValue fingerprint && state["isExecutable"] is JsonValue isExecutable && state["fileName"] is JsonValue fileName && state["arguments"] is JsonArray arguments)
                 {
-                    states[FullPath.FromPath(project)] = new ToolBuildState(fingerprint.GetValue<string>(), isExecutable.GetValue<bool>(), new ToolCommand(fileName.GetValue<string>(), [.. arguments.Select(argument => argument?.GetValue<string>() ?? "")]));
+                    var outputs = state["outputs"] is JsonValue outputsValue ? outputsValue.GetValue<string>() : null;
+                    states[FullPath.FromPath(project)] = new ToolBuildState(fingerprint.GetValue<string>(), isExecutable.GetValue<bool>(), new ToolCommand(fileName.GetValue<string>(), [.. arguments.Select(argument => argument?.GetValue<string>() ?? "")]), outputs);
                 }
             }
         }
@@ -2540,6 +2571,7 @@ static void WriteToolBuildStates(FullPath path, Dictionary<FullPath, ToolBuildSt
             ["isExecutable"] = state.IsExecutable,
             ["fileName"] = state.Command.FileName,
             ["arguments"] = new JsonArray([.. state.Command.Arguments.Select(argument => (JsonNode?)argument)]),
+            ["outputs"] = state.Outputs,
         };
     }
 
@@ -2846,7 +2878,8 @@ internal sealed record ToolSet(
     IReadOnlyDictionary<FullPath, string> HelpCacheKeys,
     IReadOnlyDictionary<FullPath, List<(string[] CommandPath, string HelpText)>> CachedHelp);
 
-internal sealed record ToolBuildState(string Fingerprint, bool IsExecutable, ToolCommand Command);
+// Outputs identifies the files of the output folder after the last build, or is null when they cannot be checked
+internal sealed record ToolBuildState(string Fingerprint, bool IsExecutable, ToolCommand Command, string? Outputs);
 
 // The --help output of the command-line tools, shared by the runs of the user on the machine. A new worktree, whose
 // artifacts folder is empty, reuses the output of the tools whose input files have the same content as in another
@@ -2963,7 +2996,7 @@ internal sealed class BuildInputs(FullPath rootPath)
     private static readonly HashSet<string> NonPathItemNames = new(StringComparer.Ordinal) { "PackageReference", "PackageVersion", "GlobalPackageReference", "FrameworkReference", "Using", "InternalsVisibleTo" };
 
     private readonly Dictionary<FullPath, string> _fileHashes = [];
-    private readonly Dictionary<FullPath, string> _directoryHashes = [];
+    private readonly Dictionary<(FullPath Directory, string FileNamePattern, bool IncludeMarkdown), string> _directoryHashes = [];
     private readonly Dictionary<FullPath, BuildFileReference[]> _references = [];
 
     // Changes when the content of a file that the build of the project reads changes. Compares contents, not dates: the
@@ -2973,7 +3006,8 @@ internal sealed class BuildInputs(FullPath rootPath)
         var projects = new HashSet<FullPath>();
         var buildFiles = new HashSet<(FullPath File, FullPath ProjectDirectory)>();
         var files = new HashSet<FullPath> { rootPath / "global.json", rootPath / "NuGet.Config" };
-        var directories = new HashSet<FullPath>();
+        var directories = new HashSet<(FullPath Directory, string FileNamePattern)>();
+        var projectDirectories = new HashSet<FullPath>();
         var pendingProjects = new Queue<FullPath>();
         pendingProjects.Enqueue(project);
         while (pendingProjects.TryDequeue(out var current))
@@ -2982,7 +3016,7 @@ internal sealed class BuildInputs(FullPath rootPath)
                 continue;
 
             var projectDirectory = current.Parent;
-            directories.Add(projectDirectory);
+            projectDirectories.Add(projectDirectory);
             AddBuildFile(current, projectDirectory);
             for (var directory = projectDirectory; directory == rootPath || directory.IsChildOf(rootPath); directory = directory.Parent)
             {
@@ -2994,10 +3028,19 @@ internal sealed class BuildInputs(FullPath rootPath)
         }
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        AppendLine(hash, "update-all-tools-v1 " + targetFramework);
-        foreach (var directory in directories.OrderBy(path => path.Value, StringComparer.Ordinal))
+        AppendLine(hash, "update-all-tools-v2 " + targetFramework);
+
+        // The build of a project does not read the Markdown files of its folder (readme, documentation), which the readme and
+        // snippets steps rewrite after the fingerprints are computed. A project that embeds one names it in an item, which
+        // adds the file, or the files of the folder that the pattern can match, to the fingerprint.
+        foreach (var directory in projectDirectories.OrderBy(path => path.Value, StringComparer.Ordinal))
         {
-            AppendLine(hash, GetRelativePath(directory) + "/ " + GetDirectoryHash(directory));
+            AppendLine(hash, "project " + GetRelativePath(directory) + "/ " + GetDirectoryHash(directory, "*", includeMarkdown: false));
+        }
+
+        foreach (var (directory, fileNamePattern) in directories.OrderBy(item => item.Directory.Value, StringComparer.Ordinal).ThenBy(item => item.FileNamePattern, StringComparer.Ordinal))
+        {
+            AppendLine(hash, "items " + GetRelativePath(directory) + "/" + fileNamePattern + " " + GetDirectoryHash(directory, fileNamePattern, includeMarkdown: true));
         }
 
         foreach (var file in files.OrderBy(path => path.Value, StringComparer.Ordinal))
@@ -3027,8 +3070,10 @@ internal sealed class BuildInputs(FullPath rootPath)
                 var wildcardIndex = value.AsSpan().IndexOfAny('*', '?');
                 if (wildcardIndex >= 0)
                 {
-                    // The folder of the part of the pattern that has no wildcard
-                    directories.Add(FullPath.Combine(baseDirectory, value[..(value.AsSpan(0, wildcardIndex).LastIndexOf('/') + 1)]));
+                    // The files of the folder of the part of the pattern that has no wildcard, in any subfolder, whose name
+                    // matches the last segment of the pattern ('**/*.tt' matches the .tt files of the folder of the project)
+                    var fileNamePattern = value[(value.AsSpan().LastIndexOf('/') + 1)..];
+                    directories.Add((FullPath.Combine(baseDirectory, value[..(value.AsSpan(0, wildcardIndex).LastIndexOf('/') + 1)]), fileNamePattern is "**" ? "*" : fileNamePattern));
                     continue;
                 }
 
@@ -3043,7 +3088,7 @@ internal sealed class BuildInputs(FullPath rootPath)
                 }
                 else if (Directory.Exists(target))
                 {
-                    directories.Add(target);
+                    directories.Add((target, "*"));
                 }
                 else
                 {
@@ -3057,9 +3102,9 @@ internal sealed class BuildInputs(FullPath rootPath)
 
     private static void AppendLine(IncrementalHash hash, string value) => hash.AppendData(Encoding.UTF8.GetBytes(value + "\n"));
 
-    private string GetDirectoryHash(FullPath directory)
+    private string GetDirectoryHash(FullPath directory, string fileNamePattern, bool includeMarkdown)
     {
-        if (_directoryHashes.TryGetValue(directory, out var result))
+        if (_directoryHashes.TryGetValue((directory, fileNamePattern, includeMarkdown), out var result))
             return result;
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -3067,6 +3112,9 @@ internal sealed class BuildInputs(FullPath rootPath)
         {
             foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Select(FullPath.FromPath).OrderBy(path => path.Value, StringComparer.Ordinal))
             {
+                if (!FileSystemName.MatchesSimpleExpression(fileNamePattern, file.Name, ignoreCase: true) || (!includeMarkdown && string.Equals(file.Extension, ".md", StringComparison.OrdinalIgnoreCase)))
+                    continue;
+
                 AppendLine(hash, file.MakePathRelativeTo(directory).Replace('\\', '/') + " " + GetFileHash(file));
             }
         }
@@ -3076,7 +3124,7 @@ internal sealed class BuildInputs(FullPath rootPath)
         }
 
         result = Convert.ToHexString(hash.GetHashAndReset());
-        _directoryHashes[directory] = result;
+        _directoryHashes[(directory, fileNamePattern, includeMarkdown)] = result;
         return result;
     }
 

@@ -1953,6 +1953,49 @@ public sealed class TiffCodecTests
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void LzwDecoderAgreesWithTheReferenceDecoderOnRandomStreams()
+    {
+        // The strips of predictor output (small differences: short strings), of noise, and of random valid codes (long
+        // strings, malformed codes, clears), whole or truncated, into destinations of every size around their output,
+        // pre-filled with garbage: the bytes the decoder reports must be the bytes of the reference decoder
+        var random = new Random(20261208);
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(LzwDecoderAgreesWithTheReferenceDecoderOnRandomStreams));
+        using var decoder = new TiffLzwDecoder(scope);
+        for (var iteration = 0; iteration < 600; iteration++)
+        {
+            var stream = (iteration % 3) switch
+            {
+                0 => TiffReferenceCodecs.EncodeLzw(LzwSamples(random, predictor: true)),
+                1 => TiffReferenceCodecs.EncodeLzw(LzwSamples(random, predictor: false)),
+                _ => RandomLzwCodes(random),
+            };
+
+            if (random.Next(4) == 0)
+            {
+                stream = stream[..random.Next(stream.Length + 1)];
+            }
+
+            TiffReferenceCodecs.TryDecodeLzw(stream, int.MaxValue, out var full);
+            var capacity = random.Next(5) switch
+            {
+                0 => full.Length,
+                1 => full.Length + random.Next(1, 20),
+                2 => random.Next(Math.Min(full.Length, 16) + 1),
+                _ => random.Next(full.Length + 1),
+            };
+
+            var expectedResult = TiffReferenceCodecs.TryDecodeLzw(stream, capacity, out var expected);
+            var destination = new byte[capacity];
+            random.NextBytes(destination);
+            var result = decoder.TryDecode(stream, destination, out var written);
+            Assert.Equal(expectedResult, result);
+            Assert.Equal(expected.Length, written);
+            Assert.Equal(expected, destination[..written]);
+        }
+    }
+
+    [Fact]
     public void MalformedLzwDataIsReportedAndTheOldBitOrderIsRejectedExplicitly()
     {
         static byte[] Page(string bits) => new TiffFileBuilder().AddPage(new TiffPageSpec { Width = 4, Height = 1, Compression = 5, EncodedBlocks = [TiffReferenceCodecs.PackBitString(bits)], Samples = [] }).Build();
@@ -4656,6 +4699,95 @@ public sealed class TiffCodecTests
             state = (state * 1664525) + 1013904223;
             destination[i] = (byte)(state >> 24);
         }
+    }
+
+    /// <summary>Builds the samples of an LZW strip: the output of the horizontal predictor (mostly 0, 1 and -1), or noise.</summary>
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    private static byte[] LzwSamples(Random random, bool predictor)
+    {
+        var samples = new byte[random.Next(12000)];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            samples[i] = predictor
+                ? random.Next(10) switch
+                {
+                    < 5 => (byte)0,
+                    < 7 => (byte)1,
+                    < 9 => (byte)255,
+                    _ => (byte)random.Next(256),
+                }
+                : (byte)random.Next(256);
+        }
+
+        return samples;
+    }
+
+    /// <summary>
+    /// Builds an LZW strip of random codes that the table holds (with the entry being defined, so strings grow long),
+    /// with a few clear codes, malformed codes and end of information codes, and the code sizes of a decoder.
+    /// </summary>
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    private static byte[] RandomLzwCodes(Random random)
+    {
+        var bits = new StringBuilder();
+        var codeSize = 9;
+        var nextCode = 258;
+        var afterClear = true;
+        void Write(int code) => bits.Append(Convert.ToString(code, 2).PadLeft(codeSize, '0'));
+
+        Write(256);
+        var count = random.Next(4000);
+        for (var i = 0; i < count; i++)
+        {
+            var kind = random.Next(10000);
+            if (kind < 3)
+            {
+                Write(256);
+                codeSize = 9;
+                nextCode = 258;
+                afterClear = true;
+                continue;
+            }
+
+            if (kind < 4)
+            {
+                // A code the table does not hold yet, or a table code right after a clear
+                Write(afterClear ? 258 : Math.Min(nextCode + 1 + random.Next(4), (1 << codeSize) - 1));
+                continue;
+            }
+
+            if (kind < 5)
+            {
+                Write(257);
+                continue;
+            }
+
+            if (afterClear)
+            {
+                Write(random.Next(256));
+                afterClear = false;
+                continue;
+            }
+
+            var code = random.Next(Math.Min(nextCode + 1, 4096));
+            if (code is 256 or 257)
+            {
+                code = random.Next(256);
+            }
+
+            Write(code);
+            if (nextCode < 4096)
+            {
+                nextCode++;
+                if (nextCode > (1 << codeSize) - 2 && codeSize < 12)
+                {
+                    codeSize++;
+                }
+            }
+        }
+
+        Write(257);
+        return TiffReferenceCodecs.PackBitString(bits.ToString());
     }
 
     /// <summary>Builds a sequence of bytes in which no pair of consecutive bytes appears twice.</summary>

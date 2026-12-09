@@ -82,6 +82,7 @@ public static partial class ImagingFuzzTargets
         new("imaging-color-matrix", ColorMatrixTarget) { Seeds = GetColorMatrixSeeds, Dictionary = Tokens },
         new("imaging-resize-float", ResizeFloatTarget) { Seeds = GetResizeFloatSeeds, Dictionary = Tokens },
         new("imaging-tiff-planes", TiffPlanesTarget) { Seeds = GetTiffPlanesSeeds, Dictionary = Tokens },
+        new("imaging-tiff-lzw", TiffLzwTarget) { Seeds = GetTiffLzwSeeds, Dictionary = TiffLzwTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-jpeg2000-encoder", Jpeg2000EncoderTarget) { Seeds = GetJpeg2000EncoderSeeds, Dictionary = Tokens },
         new("imaging-webp-encoder", WebPEncoderTarget) { Seeds = GetWebPEncoderSeeds, Dictionary = Tokens },
         new("imaging-jxl-layers", JpegXlLayersTarget) { Seeds = GetJpegXlLayersSeeds, Dictionary = JpegXlLayerTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },

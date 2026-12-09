@@ -240,6 +240,21 @@ internal static class Workloads
               return a.reduce((s, v) => s + v, 0) + a.indexOf(2) + a.lastIndexOf(1) + huge.join('').length;
             }
             """,
+        ["ArrayIndexOf"] = """
+            const numbers = Array.from({ length: 10000 }, (_, i) => i * 1.5);
+            const strings = Array.from({ length: 10000 }, (_, i) => 'k' + i);
+            const objects = Array.from({ length: 10000 }, (_, i) => ({ i }));
+            const mixed = Array.from({ length: 10000 }, (_, i) => i % 2 ? i : 'k' + i);
+            function run() {
+              let n = 0;
+              for (let i = 0; i < 10; i++) {
+                n += numbers.indexOf(14998.5) + numbers.lastIndexOf(0) + numbers.indexOf(-1) + (numbers.includes(NaN) ? 1 : 0);
+                n += strings.indexOf('k9999') + (strings.includes(undefined) ? 1 : 0);
+                n += objects.lastIndexOf(objects[0]) + mixed.indexOf(9999);
+              }
+              return n;
+            }
+            """,
         ["ArrayQueue"] = """
             function run() {
               const queue = []; for (let i = 0; i < 20000; i++) queue.push(i);

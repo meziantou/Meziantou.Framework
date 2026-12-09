@@ -24,6 +24,11 @@ namespace Meziantou.Framework.Pdf.JavaScript;
 /// </remarks>
 public sealed class PdfFormScriptSession : IDisposable
 {
+    // The functions of the viewers, parsed and compiled once for all the sessions: a prepared script is immutable, and each
+    // session runs it in its own realm
+    private static readonly Lazy<JsPreparedScript> Prelude = new(() => JsPreparedScript.Parse(ReadResource("Prelude.js")));
+    private static readonly Lazy<JsPreparedScript> FormApi = new(() => JsPreparedScript.Parse(ReadResource("FormApi.js")));
+
     private readonly PdfInteractiveForm _form;
     private readonly PdfFormScriptOptions _options;
     private readonly JsEngine _engine;
@@ -92,8 +97,8 @@ public sealed class PdfFormScriptSession : IDisposable
             _realm.GlobalObject.SetProperty("__pdf", host);
         }
 
-        _realm.Execute(ReadResource("Prelude.js"));
-        var api = _realm.Execute(ReadResource("FormApi.js"));
+        _realm.Execute(Prelude.Value);
+        var api = _realm.Execute(FormApi.Value);
         using (_engine.Enter())
         {
             var apiObject = api.AsObject();

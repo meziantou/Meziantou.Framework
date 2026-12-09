@@ -178,6 +178,7 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-css", data => Css(FuzzText.Decode(data))) { Seeds = () => GetSeeds("css"), Dictionary = CssTokens },
         new("webplatform-selectors", data => Selectors(FuzzText.Decode(data))) { Seeds = () => GetSeeds("selectors"), Dictionary = SelectorsTokens },
         new("webplatform-sibling-selectors", data => SiblingSelectors(FuzzText.Decode(data))) { Seeds = GetSiblingSelectorsSeeds, Dictionary = SiblingSelectorsTokens },
+        new("webplatform-style-sheet-list", data => StyleSheetLists(FuzzText.Decode(data))) { Seeds = GetStyleSheetListSeeds, Dictionary = StyleSheetListTokens },
         new("webplatform-attribute-invalidation", data => AttributeInvalidation(FuzzText.Decode(data))) { Seeds = GetAttributeInvalidationSeeds, Dictionary = AttributeInvalidationTokens },
         new("webplatform-style", data => Style(FuzzText.Decode(data.Length > StyleMaxLength ? data[..StyleMaxLength] : data))) { Seeds = () => GetSeeds("style"), Dictionary = StyleTokens },
         new("webplatform-layout-style-groups", data => LayoutStyleGroups(FuzzText.Decode(data.Length > LayoutStyleGroupsMaxLength ? data[..LayoutStyleGroupsMaxLength] : data))) { Seeds = GetLayoutStyleGroupsSeeds, Dictionary = LayoutStyleGroupsTokens },

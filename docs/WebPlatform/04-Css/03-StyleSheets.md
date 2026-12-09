@@ -41,6 +41,9 @@ Assert.Equal(2, standalone.CssRules.Count);
   properties are dropped, and the values are serialized (`#2563eb` reads as `rgb(37, 99, 235)`).
 - [InsertRule](cref:Meziantou.Framework.WebPlatform.Css.Om.CssStyleSheet.InsertRule) and [DeleteRule](cref:Meziantou.Framework.WebPlatform.Css.Om.CssStyleSheet.DeleteRule) change the rules; `Style.SetProperty` and `Style.RemoveProperty` change the declarations.
   In a browsing context, the computed styles follow.
+- [Document.StyleSheets](cref:Meziantou.Framework.WebPlatform.Dom.Document.StyleSheets) and [ShadowRoot.StyleSheets](cref:Meziantou.Framework.WebPlatform.Dom.ShadowRoot.StyleSheets) are live: they follow the elements inserted, removed or moved in
+  the tree, and the changes of their texts and attributes. Reading them after a change of an attribute or of a text
+  does not walk the whole tree, only the nodes that can have a style sheet.
 - `new CssStyleSheet()` with [ReplaceSync](cref:Meziantou.Framework.WebPlatform.Css.Om.CssStyleSheet.ReplaceSync) parses CSS without a document. Assign it to [Document.AdoptedStyleSheets](cref:Meziantou.Framework.WebPlatform.Dom.Document.AdoptedStyleSheets) to
   apply it to a document.
 

@@ -78,7 +78,7 @@ internal sealed class JitCompiler
     private static readonly MethodInfo GetIsUndefined = typeof(JsValue).GetProperty(nameof(JsValue.IsUndefined))!.GetMethod!;
     private static readonly MethodInfo GetIsNullOrUndefined = typeof(JsValue).GetProperty(nameof(JsValue.IsNullOrUndefined))!.GetMethod!;
 
-    private readonly FunctionTemplate _template;
+    private readonly JitCodeKey _key;
     private readonly int[] _code;
     private readonly int[] _depths;
     private readonly bool[] _isEntryPoint;
@@ -101,25 +101,32 @@ internal sealed class JitCompiler
     private LocalBuilder _synced = null!;
     private ILLabel _return;
 
-    private JitCompiler(FunctionTemplate template)
+    private JitCompiler(JitCodeKey key)
     {
-        _template = template;
-        _code = template.Code;
+        _key = key;
+        _code = key.Code;
         _depths = new int[_code.Length];
         _isEntryPoint = new bool[_code.Length];
-        _bufferType = JitFrameBuffers.GetBufferType(template.RegisterCount + template.MaxStack);
+        _bufferType = JitFrameBuffers.GetBufferType(key.RegisterCount + key.MaxStack);
     }
 
     /// <summary>Gets whether the runtime can compile code (false with Native AOT).</summary>
     public static bool IsSupported => RuntimeFeature.IsDynamicCodeSupported;
 
-    /// <summary>Compiles the bytecode of a function (compiled by <see cref="FunctionTemplate.EnsureCompiled"/>); null when it cannot be compiled.</summary>
-    public static JitCode? Compile(FunctionTemplate template)
+    /// <summary>Gets whether the bytecode of a function (compiled by <see cref="FunctionTemplate.EnsureCompiled"/>) may be compiled: the runtime can compile code, and the function is not too large.</summary>
+    public static bool CanCompile(FunctionTemplate template) => IsSupported && template.Code.Length <= MaxCodeLength;
+
+    /// <summary>
+    /// Compiles bytecode; null when it cannot be compiled. The compiler reads only the key (the IL references no object, and
+    /// the constants, the keys, the objects and the inline caches are read from the frame when the code runs), so the code
+    /// can run the frames of every function whose key is equal (<see cref="JitCodeCache"/>).
+    /// </summary>
+    public static JitCode? Compile(JitCodeKey key)
     {
-        if (!RuntimeFeature.IsDynamicCodeSupported || template.Code.Length > MaxCodeLength)
+        if (!RuntimeFeature.IsDynamicCodeSupported || key.Code.Length > MaxCodeLength)
             return null;
 
-        var compiler = new JitCompiler(template);
+        var compiler = new JitCompiler(key);
         if (!compiler.Analyze())
             return null;
 
@@ -151,7 +158,7 @@ internal sealed class JitCompiler
 
             // The registers are accessed without bounds checks
             if (op is OpCode.LoadLocal or OpCode.StoreLocal or OpCode.LoadLocalChecked or OpCode.StoreLocalChecked or OpCode.IncrementLocal or OpCode.DecrementLocal
-                && (uint)code[pc + 1] >= (uint)_template.RegisterCount)
+                && (uint)code[pc + 1] >= (uint)_key.RegisterCount)
             {
                 return false;
             }
@@ -164,7 +171,7 @@ internal sealed class JitCompiler
         var pending = new Stack<(int Pc, int Depth)>();
         pending.Push((0, 0));
         _isEntryPoint[0] = true;
-        foreach (var handler in _template.Handlers)
+        foreach (var handler in _key.Handlers)
         {
             if ((uint)handler.Target >= (uint)code.Length)
                 return false;
@@ -192,7 +199,7 @@ internal sealed class JitCompiler
             var op = (OpCode)code[pc];
             var operandCount = BytecodeBuilder.GetOperandCount(op);
             var after = depth + BytecodeBuilder.GetStackEffect(op, operandCount > 0 ? code[pc + 1] : 0);
-            if (after < 0 || after > _template.MaxStack || depth > _template.MaxStack)
+            if (after < 0 || after > _key.MaxStack || depth > _key.MaxStack)
                 return false;
 
             var next = pc + 1 + operandCount;
@@ -253,8 +260,8 @@ internal sealed class JitCompiler
         var code = _code;
         var dirtyRegisters = new ulong[code.Length];
         var dirtyStack = new ulong[code.Length];
-        var trackRegisters = _template.RegisterCount <= 64;
-        var trackStack = _template.MaxStack <= 64;
+        var trackRegisters = _key.RegisterCount <= 64;
+        var trackStack = _key.MaxStack <= 64;
         var pending = new Stack<int>();
         for (var pc = 0; pc < code.Length; pc++)
         {
@@ -363,7 +370,7 @@ internal sealed class JitCompiler
     [RequiresDynamicCode("The compiled code is a DynamicMethod")]
     private JitCode? Emit()
     {
-        var method = new DynamicMethod("js:" + _template.Name, returnType: null, [typeof(Frame), typeof(JsEngine)], typeof(JitCompiler).Module, skipVisibility: true);
+        var method = new DynamicMethod("js:" + _key.Name, returnType: null, [typeof(Frame), typeof(JsEngine)], typeof(JitCompiler).Module, skipVisibility: true);
         _il = method.GetILGenerator(_code.Length * 16);
         _labels = new ILLabel[_code.Length];
         for (var pc = 0; pc < _code.Length; pc++)
@@ -407,7 +414,7 @@ internal sealed class JitCompiler
         il.Emit(EmitOpCodes.Ldarg_0);
         il.Emit(EmitOpCodes.Call, FrameGetValues);
         il.Emit(EmitOpCodes.Stloc, _values);
-        il.Emit(EmitOpCodes.Ldc_I4, _template.RegisterCount);
+        il.Emit(EmitOpCodes.Ldc_I4, _key.RegisterCount);
         il.Emit(EmitOpCodes.Ldarg_0);
         il.Emit(EmitOpCodes.Call, FrameGetArgumentCount);
         il.Emit(EmitOpCodes.Add);
@@ -493,9 +500,9 @@ internal sealed class JitCompiler
             il.Emit(EmitOpCodes.Pop);
             il.Emit(EmitOpCodes.Ldloc, _values);
             il.Emit(EmitOpCodes.Ldloca, _buffer);
-            EmitInt(_template.RegisterCount);
+            EmitInt(_key.RegisterCount);
             il.Emit(EmitOpCodes.Ldloc, _stackBase);
-            EmitInt(_template.MaxStack);
+            EmitInt(_key.MaxStack);
             il.Emit(EmitOpCodes.Ldloc, _synced);
             EmitCall(nameof(JsInterpreter.JitSpillFrameOnException));
             il.BeginCatchBlock(exceptionType: null);
@@ -511,12 +518,12 @@ internal sealed class JitCompiler
     /// <summary>Copies the registers of the frame to the buffer.</summary>
     private void EmitLoadRegisters()
     {
-        if (_buffer is null || _template.RegisterCount == 0)
+        if (_buffer is null || _key.RegisterCount == 0)
             return;
 
-        if (_template.RegisterCount <= InlineCopyLimit)
+        if (_key.RegisterCount <= InlineCopyLimit)
         {
-            for (var register = 0; register < _template.RegisterCount; register++)
+            for (var register = 0; register < _key.RegisterCount; register++)
             {
                 EmitBufferReference(register);
                 _il.Emit(EmitOpCodes.Ldloc, _values);
@@ -531,7 +538,7 @@ internal sealed class JitCompiler
         var il = _il;
         il.Emit(EmitOpCodes.Ldloc, _values);
         il.Emit(EmitOpCodes.Ldloca, _buffer);
-        EmitInt(_template.RegisterCount);
+        EmitInt(_key.RegisterCount);
         EmitCall(nameof(JsInterpreter.JitLoadRegisters));
     }
 
@@ -545,7 +552,7 @@ internal sealed class JitCompiler
         {
             for (var slot = 0; slot < depth; slot++)
             {
-                EmitBufferReference(_template.RegisterCount + slot);
+                EmitBufferReference(_key.RegisterCount + slot);
                 _il.Emit(EmitOpCodes.Ldloc, _values);
                 EmitAbsoluteIndex(slot);
                 _il.Emit(EmitOpCodes.Ldelem, typeof(JsValue));
@@ -558,7 +565,7 @@ internal sealed class JitCompiler
         var il = _il;
         il.Emit(EmitOpCodes.Ldloc, _values);
         il.Emit(EmitOpCodes.Ldloca, _buffer);
-        EmitInt(_template.RegisterCount);
+        EmitInt(_key.RegisterCount);
         il.Emit(EmitOpCodes.Ldloc, _stackBase);
         EmitInt(depth);
         EmitCall(nameof(JsInterpreter.JitLoadStack));
@@ -598,7 +605,7 @@ internal sealed class JitCompiler
                 _il.Emit(EmitOpCodes.Ldloc, _values);
                 EmitAbsoluteIndex(slot);
                 _il.Emit(EmitOpCodes.Ldelema, typeof(JsValue));
-                EmitBufferReference(_template.RegisterCount + slot);
+                EmitBufferReference(_key.RegisterCount + slot);
                 _il.Emit(EmitOpCodes.Ldobj, typeof(JsValue));
                 _il.Emit(EmitOpCodes.Call, Store);
             }
@@ -611,7 +618,7 @@ internal sealed class JitCompiler
         il.Emit(EmitOpCodes.Ldloca, _buffer);
         il.Emit(EmitOpCodes.Ldc_I8, (long)dirtyRegisters);
         il.Emit(EmitOpCodes.Ldc_I8, (long)dirtyStack);
-        EmitInt(_template.RegisterCount);
+        EmitInt(_key.RegisterCount);
         il.Emit(EmitOpCodes.Ldloc, _stackBase);
         EmitInt(depth);
         EmitCall(nameof(JsInterpreter.JitSpillFrame));
@@ -1361,7 +1368,7 @@ internal sealed class JitCompiler
     {
         if (_buffer is not null)
         {
-            EmitBufferReference(_template.RegisterCount + depth);
+            EmitBufferReference(_key.RegisterCount + depth);
         }
         else
         {

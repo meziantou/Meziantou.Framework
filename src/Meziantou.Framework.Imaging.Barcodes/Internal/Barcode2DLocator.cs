@@ -17,6 +17,8 @@ namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 internal static class Barcode2DLocator
 {
 
+    private static readonly (double Cos, double Sin)[] BullseyeRayDirections = CreateBullseyeRayDirections();
+
     private static readonly (int Height, int Width)[] DataMatrixSizes =
     [
         (10, 10), (12, 12), (14, 14), (16, 16), (18, 18), (20, 20), (22, 22), (24, 24), (26, 26), (32, 32), (36, 36), (40, 40),
@@ -611,7 +613,10 @@ internal static class Barcode2DLocator
 
             for (var c = 5; c + 4 < runs.Length; position += runs[c] + runs[c + 1], c += 2)
             {
-                if (!IsBullseye(runs, c, 3))
+                // Equal runs are within half their mean of it, or within 1 of it: two of them, at least 1 wide inside the
+                // line, are never more than 3 times as wide as each other. Most runs are not in a bullseye.
+                var (before, middle, after) = (runs[c - 1], runs[c], runs[c + 1]);
+                if (middle > 3 * before || before > 3 * middle || middle > 3 * after || after > 3 * middle || !IsBullseye(runs, c, 3))
                     continue;
 
                 var isFullRange = IsBullseye(runs, c, 5);
@@ -724,32 +729,50 @@ internal static class Barcode2DLocator
     // The inner dark ring (2 modules from the center) is a square: it is farthest from the center at its corners
     private static double EstimateBullseyeAngle(BinaryImage image, PointD center, double moduleSize)
     {
+        var directions = BullseyeRayDirections;
         var bestAngle = 0d;
         var bestScore = double.MinValue;
         for (var tenths = 0; tenths < 900; tenths += 5)
         {
-            var angle = tenths / 10.0 * Math.PI / 180;
             var score = 0d;
             for (var k = 0; k < 4; k++)
             {
-                score += GetInnerRingRadius(image, center, moduleSize, angle + (Math.PI / 4) + (k * Math.PI / 2));
+                score += GetInnerRingRadius(image, center, moduleSize, directions[((tenths / 5) * 4) + k]);
             }
 
             if (score > bestScore)
             {
                 bestScore = score;
-                bestAngle = angle;
+                bestAngle = GetBullseyeAngle(tenths);
             }
         }
 
         return bestAngle;
     }
 
-    private static double GetInnerRingRadius(BinaryImage image, PointD center, double moduleSize, double angle)
+    private static double GetBullseyeAngle(int tenths) => tenths / 10.0 * Math.PI / 180;
+
+    // The cosine and the sine of the rays of EstimateBullseyeAngle: the 4 diagonals of each angle, every half degree
+    private static (double Cos, double Sin)[] CreateBullseyeRayDirections()
+    {
+        var directions = new (double Cos, double Sin)[180 * 4];
+        for (var tenths = 0; tenths < 900; tenths += 5)
+        {
+            for (var k = 0; k < 4; k++)
+            {
+                var angle = GetBullseyeAngle(tenths) + (Math.PI / 4) + (k * Math.PI / 2);
+                directions[((tenths / 5) * 4) + k] = (Math.Cos(angle), Math.Sin(angle));
+            }
+        }
+
+        return directions;
+    }
+
+    private static double GetInnerRingRadius(BinaryImage image, PointD center, double moduleSize, (double Cos, double Sin) direction)
     {
         var step = Math.Max(0.2, moduleSize / 10);
-        var dx = Math.Cos(angle) * step;
-        var dy = Math.Sin(angle) * step;
+        var dx = direction.Cos * step;
+        var dy = direction.Sin * step;
         var transitions = 0;
         var dark = true;
         for (var i = 1; i * step < moduleSize * 5; i++)

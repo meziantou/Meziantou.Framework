@@ -281,7 +281,7 @@ internal static class PdfImageDecoder
         return DecodeSamples(data, dictionary, colorSpace, decodeArray, width, height, bitsPerComponent, cache);
     }
 
-    private static DecodedImage DecodeSamples(byte[] data, PdfDictionary dictionary, RenderColorSpace colorSpace, double[] decodeArray, int width, int height, int bitsPerComponent, RenderCache cache)
+    public static DecodedImage DecodeSamples(byte[] data, PdfDictionary dictionary, RenderColorSpace colorSpace, double[] decodeArray, int width, int height, int bitsPerComponent, RenderCache cache)
     {
         // The samples are decoded row by row to the pixels of the image: an image of 8-bit samples does not need more
         // memory than its pixels
@@ -338,6 +338,12 @@ internal static class PdfImageDecoder
                         }
                     }
 
+                    return;
+                }
+
+                if (bitsPerComponent <= 8 && alpha is null && colorSpace == RenderColorSpace.Rgb)
+                {
+                    DecodeRgbSamples(rows, data, decodeArray, colorKey, rowBytes, bitsPerComponent, cache);
                     return;
                 }
 
@@ -399,6 +405,91 @@ internal static class PdfImageDecoder
         }
 
         return Finish(image, dictionary, cache);
+    }
+
+    /// <summary>
+    /// Decodes the samples of a DeviceRGB image of up to 8 bits per component: DeviceRGB keeps the decoded components, so
+    /// a table per component maps a sample to its byte, and a table per component says whether a sample is in the range of
+    /// the color key mask (0xFF) or not (0).
+    /// </summary>
+    private static void DecodeRgbSamples(PixelAccessor<Rgba32> rows, byte[] data, double[] decodeArray, double[]? colorKey, long rowBytes, int bitsPerComponent, RenderCache cache)
+    {
+        const int RowsPerBatch = 16;
+        var width = rows.Width;
+        var height = rows.Height;
+        var maxValue = (1 << bitsPerComponent) - 1;
+        var tableLength = maxValue + 1;
+        var colors = new byte[3 * tableLength];
+        var keys = new byte[3 * tableLength];
+        for (var component = 0; component < 3; component++)
+        {
+            for (var sample = 0; sample <= maxValue; sample++)
+            {
+                var index = (component * tableLength) + sample;
+                colors[index] = RenderColorSpace.ToByte(Decode(sample, maxValue, decodeArray[2 * component], decodeArray[(2 * component) + 1]));
+
+                // A color key mask: the pixels whose samples are all in the ranges are not painted (8.9.6.4)
+                if (colorKey is not null && sample >= colorKey[2 * component] && sample <= colorKey[(2 * component) + 1])
+                {
+                    keys[index] = 0xFF;
+                }
+            }
+        }
+
+        var red = colors.AsSpan(0, tableLength);
+        var green = colors.AsSpan(tableLength, tableLength);
+        var blue = colors.AsSpan(2 * tableLength, tableLength);
+        var redKey = keys.AsSpan(0, tableLength);
+        var greenKey = keys.AsSpan(tableLength, tableLength);
+        var blueKey = keys.AsSpan(2 * tableLength, tableLength);
+        for (var y = 0; y < height; y += RowsPerBatch)
+        {
+            var rowCount = Math.Min(RowsPerBatch, height - y);
+            for (var r = 0; r < rowCount; r++)
+            {
+                var row = rows.GetRowSpan(y + r);
+                var rowStart = (y + r) * rowBytes;
+                if (rowStart + rowBytes > data.Length)
+                {
+                    // The data ends in the row: the missing samples are 0
+                    for (var x = 0; x < width; x++)
+                    {
+                        var s0 = ReadSample(data, rowStart, 3 * x, bitsPerComponent);
+                        var s1 = ReadSample(data, rowStart, (3 * x) + 1, bitsPerComponent);
+                        var s2 = ReadSample(data, rowStart, (3 * x) + 2, bitsPerComponent);
+                        row[x] = new Rgba32(red[s0], green[s1], blue[s2], (byte)~(redKey[s0] & greenKey[s1] & blueKey[s2]));
+                    }
+                }
+                else if (bitsPerComponent == 8)
+                {
+                    var source = data.AsSpan((int)rowStart, 3 * width);
+                    for (var x = 0; x < row.Length; x++)
+                    {
+                        var s0 = source[3 * x];
+                        var s1 = source[(3 * x) + 1];
+                        var s2 = source[(3 * x) + 2];
+                        row[x] = new Rgba32(red[s0], green[s1], blue[s2], (byte)~(redKey[s0] & greenKey[s1] & blueKey[s2]));
+                    }
+                }
+                else
+                {
+                    var source = data.AsSpan((int)rowStart, (int)rowBytes);
+                    var bit = 0;
+                    for (var x = 0; x < row.Length; x++)
+                    {
+                        var s0 = (source[bit >> 3] >> (8 - bitsPerComponent - (bit & 7))) & maxValue;
+                        bit += bitsPerComponent;
+                        var s1 = (source[bit >> 3] >> (8 - bitsPerComponent - (bit & 7))) & maxValue;
+                        bit += bitsPerComponent;
+                        var s2 = (source[bit >> 3] >> (8 - bitsPerComponent - (bit & 7))) & maxValue;
+                        bit += bitsPerComponent;
+                        row[x] = new Rgba32(red[s0], green[s1], blue[s2], (byte)~(redKey[s0] & greenKey[s1] & blueKey[s2]));
+                    }
+                }
+            }
+
+            cache.Charge(width * rowCount / 1024);
+        }
     }
 
     /// <summary>
@@ -476,7 +567,7 @@ internal static class PdfImageDecoder
     }
 
     /// <summary>Decodes a soft mask (its gray values) or an explicit mask (a stencil: 0 shows the image) to alpha values at the size of the image.</summary>
-    private static byte[]? DecodeMaskSamples(PdfStream mask, RenderCache cache, int width, int height, bool stencil)
+    public static byte[]? DecodeMaskSamples(PdfStream mask, RenderCache cache, int width, int height, bool stencil)
     {
         var dictionary = mask.Dictionary;
         var maskWidth = (int)Math.Clamp(dictionary.GetInteger(PdfNames.Width, 0), 0, int.MaxValue);
@@ -499,9 +590,18 @@ internal static class PdfImageDecoder
             image.Frames[0].CopyPixelDataTo(gray);
 
             // The decode array maps the values of a JPEG soft mask; it is ignored for JPEG 2000 data (7.4.9)
-            values = !stencil && filters[^1].Value is "DCTDecode" && (low, high) is not (0, 1)
-                ? [.. gray.Select(pixel => RenderColorSpace.ToByte(Decode(pixel.Value, 255, low, high)))]
-                : [.. gray.Select(pixel => pixel.Value)];
+            var table = new byte[256];
+            var decoded = !stencil && filters[^1].Value is "DCTDecode" && (low, high) is not (0, 1);
+            for (var value = 0; value < table.Length; value++)
+            {
+                table[value] = decoded ? RenderColorSpace.ToByte(Decode(value, 255, low, high)) : (byte)value;
+            }
+
+            values = new byte[gray.Length];
+            for (var i = 0; i < gray.Length; i++)
+            {
+                values[i] = table[gray[i].Value];
+            }
         }
         else
         {
@@ -513,15 +613,23 @@ internal static class PdfImageDecoder
             var maxValue = (1 << bitsPerComponent) - 1;
             var rowBytes = (((long)maskWidth * bitsPerComponent) + 7) / 8;
             values = new byte[maskWidth * maskHeight];
+
+            // The alpha of every sample value, computed once up to 8 bits per component
+            var table = bitsPerComponent <= 8 ? new byte[maxValue + 1] : null;
+            if (table is not null)
+            {
+                for (var sample = 0; sample <= maxValue; sample++)
+                {
+                    table[sample] = ToMaskValue(sample, maxValue, low, high, stencil);
+                }
+            }
+
             for (var y = 0; y < maskHeight; y++)
             {
                 for (var x = 0; x < maskWidth; x++)
                 {
                     var sample = ReadSample(data, y * rowBytes, x, bitsPerComponent);
-                    var value = Decode(sample, maxValue, low, high);
-
-                    // An explicit mask paints where its decoded sample is 0
-                    values[(y * maskWidth) + x] = stencil ? (value < 0.5 ? (byte)255 : (byte)0) : RenderColorSpace.ToByte(value);
+                    values[(y * maskWidth) + x] = table is not null ? table[sample] : ToMaskValue(sample, maxValue, low, high, stencil);
                 }
             }
         }
@@ -543,6 +651,13 @@ internal static class PdfImageDecoder
 
         cache.Charge((long)width * height / 1024);
         return result;
+
+        // An explicit mask paints where its decoded sample is 0
+        static byte ToMaskValue(int sample, int maxValue, double low, double high, bool stencil)
+        {
+            var value = Decode(sample, maxValue, low, high);
+            return stencil ? (value < 0.5 ? (byte)255 : (byte)0) : RenderColorSpace.ToByte(value);
+        }
     }
 
     private static int ReadSample(byte[] data, long rowStart, int index, int bitsPerComponent)

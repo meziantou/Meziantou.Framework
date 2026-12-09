@@ -99,6 +99,9 @@ public static partial class PdfFuzzTargets
     private static readonly string[] Jbig2Tokens = ["\0", "\0\0\0\0", "\u00FF", "\u00FF\u00FF", "\u00AA", "\u0055", "\u000F", "\u00F0", "\u0018"];
 
     // The markers of JPEG and JPEG 2000, and the names of the boxes of a JPEG 2000 file
+    // The headers of pdf-image-rgb-samples (8 bits, inverted, with a color key) and the sample values that end ranges
+    private static readonly string[] ImageRgbSampleTokens = ["\u0007", "\u000F", "\u0017", "'", "g", "\u0000", "ÿ", "\u0080", "\u007F", "\u0001", "\u000Fð"];
+
     private static readonly string[] ImageTokens =
     [
         "\u00FF\u00D8", "\u00FF\u00D9", "\u00FF\u00C0", "\u00FF\u00C1", "\u00FF\u00C2", "\u00FF\u00C4", "\u00FF\u00DA", "\u00FF\u00DB", "\u00FF\u00EE", "Adobe", "JFIF",
@@ -177,6 +180,7 @@ public static partial class PdfFuzzTargets
         new("pdf-pdfa-conversion-levels", PdfAConversionLevels) { Seeds = GetPdfAConversionLevelSeeds, Dictionary = PdfAConversionTokens },
         new("pdf-pdfa-output-profile", PdfAOutputProfile) { Seeds = GetOutputProfileSeeds, Dictionary = ["acsp", "prtr", "mntr", "RGB ", "CMYK", "GRAY", "XYZ ", "Lab ", "A2B0", "kTRC"] },
         new("pdf-image-samples", ImageSamples) { Seeds = GetImageSamplesSeeds, Dictionary = ImageTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("pdf-image-rgb-samples", ImageRgbSamples) { Seeds = GetImageRgbSamplesSeeds, Dictionary = ImageRgbSampleTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         .. DocumentTargets,
         .. TextSearchTargets,
         .. SigningTargets,
@@ -2098,6 +2102,141 @@ public static partial class PdfFuzzTargets
             image.Save(stream, encoder);
             return new FuzzSeed(name, stream.ToArray());
         }
+    }
+
+    /// <summary>
+    /// The input is a header and the samples of an image. The first byte gives the bits per component of a DeviceRGB image
+    /// (1 to 8), its decode array (default, inverted, or read from the input) and whether it has a color key mask (read from
+    /// the input); the next two its width, its height (1 to 32) and the bits per component of a mask (1, 2, 4, 8 or 16). The
+    /// samples may end before the last row (an explicit mask, of 1 bit per sample, is read from the same samples when the
+    /// first byte has 0x40). DeviceRGB images are decoded with tables: the pixels are those of the conversion
+    /// per pixel of a color space that converts as DeviceRGB does. The values of a mask are those of its decode array.
+    /// </summary>
+    private static void ImageRgbSamples(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 3)
+            return;
+
+        var bitsPerComponent = (data[0] & 7) + 1;
+        var decodeKind = (data[0] >> 3) & 3;
+        var hasColorKey = (data[0] & 0x20) != 0;
+        var stencil = (data[0] & 0x40) != 0;
+        var width = (data[1] & 31) + 1;
+        var height = (data[2] & 31) + 1;
+
+        // An explicit mask has 1 bit per sample
+        var maskBitsPerComponent = stencil ? 1 : 1 << ((data[1] >> 5) % 5);
+        data = data[3..];
+        var decodeArray = decodeKind switch
+        {
+            0 => new double[] { 0, 1, 0, 1, 0, 1 },
+            1 => [1, 0, 1, 0, 1, 0],
+            _ => ReadNumbers(ref data, 6, value => (sbyte)value / 64.0),
+        };
+        var dictionary = new PdfDictionary();
+        if (hasColorKey)
+        {
+            dictionary[PdfNames.Mask] = PdfArray.FromNumbers(ReadNumbers(ref data, 6, value => value * (1 << bitsPerComponent) / 256.0));
+        }
+
+        var samples = data.ToArray();
+        using var cache = new Rendering.RenderCache(RenderOptions);
+        var image = Rendering.Images.PdfImageDecoder.DecodeSamples(samples, dictionary, Rendering.Colors.RenderColorSpace.Rgb, decodeArray, width, height, bitsPerComponent, cache);
+        var expected = Rendering.Images.PdfImageDecoder.DecodeSamples(samples, dictionary, new ConvertedAsDeviceRgbSpace(), decodeArray, width, height, bitsPerComponent, cache);
+        var pixels = new Imaging.Rgba32[width * height];
+        var expectedPixels = new Imaging.Rgba32[width * height];
+        image.Image.Frames[0].CopyPixelDataTo(pixels);
+        expected.Image.Frames[0].CopyPixelDataTo(expectedPixels);
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            FuzzAssert.Equal(expectedPixels[i], pixels[i], "The pixels of the tables are not those of the conversion per pixel");
+        }
+
+        var (low, high) = (decodeArray[0], decodeArray[1]);
+        var mask = new PdfStream(new PdfDictionary
+        {
+            [PdfNames.Width] = PdfInteger.Get(width),
+            [PdfNames.Height] = PdfInteger.Get(height),
+            [PdfNames.BitsPerComponent] = PdfInteger.Get(maskBitsPerComponent),
+            [PdfNames.Decode] = PdfArray.FromNumbers(low, high),
+        });
+        mask.SetData(samples);
+        var values = Rendering.Images.PdfImageDecoder.DecodeMaskSamples(mask, cache, width, height, stencil);
+        FuzzAssert.True(values is not null, "The mask was not decoded");
+        var maxValue = (1 << maskBitsPerComponent) - 1;
+        var rowBits = ((width * maskBitsPerComponent) + 7) / 8 * 8L;
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                // A sample whose bytes are not all in the data is 0
+                var bit = (y * rowBits) + ((long)x * maskBitsPerComponent);
+                var sample = 0;
+                for (var i = 0; i < maskBitsPerComponent && ((bit + maskBitsPerComponent - 1) >> 3) < samples.Length; i++)
+                {
+                    sample = (sample << 1) | ((samples[(bit + i) >> 3] >> (7 - (int)((bit + i) & 7))) & 1);
+                }
+
+                var decoded = low + (sample * (high - low) / maxValue);
+                var value = stencil ? (decoded < 0.5 ? (byte)255 : (byte)0) : Rendering.Colors.RenderColorSpace.ToByte(decoded);
+                FuzzAssert.Equal(value, values[(y * width) + x], "The value of the mask is not its decoded sample");
+            }
+        }
+
+        static double[] ReadNumbers(ref ReadOnlySpan<byte> data, int count, Func<byte, double> convert)
+        {
+            var result = new double[count];
+            for (var i = 0; i < count; i++)
+            {
+                result[i] = i < data.Length ? convert(data[i]) : 0;
+            }
+
+            data = data[Math.Min(count, data.Length)..];
+            return result;
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetImageRgbSamplesSeeds()
+    {
+        // The cases of the tests of the renderer: every bit depth, the three kinds of decode arrays, with and without a color
+        // key mask, the data complete or truncated (with a stencil mask)
+        for (var bitsPerComponent = 1; bitsPerComponent <= 8; bitsPerComponent++)
+        {
+            for (var decode = 0; decode < 3; decode++)
+            {
+                foreach (var colorKey in new[] { false, true })
+                {
+                    foreach (var truncated in new[] { false, true })
+                    {
+                        const int Width = 13;
+                        const int Height = 18;
+                        var header = new byte[]
+                        {
+                            (byte)((bitsPerComponent - 1) | (decode << 3) | (colorKey ? 0x20 : 0) | (truncated ? 0x40 : 0)),
+                            (byte)((Width - 1) | ((bitsPerComponent % 5) << 5)),
+                            Height - 1,
+                        };
+                        var numbers = decode == 2 ? new byte[] { 13, 45, 224, 96, 58, 6 } : [];
+                        var key = colorKey ? new byte[] { 0, 128, 32, 255, 0, 200 } : [];
+                        var samples = new byte[((Width * 3 * bitsPerComponent) + 7) / 8 * (truncated ? Height / 2 : Height)];
+                        for (var i = 0; i < samples.Length; i++)
+                        {
+                            samples[i] = (byte)((i * 37) + (bitsPerComponent * 11));
+                        }
+
+                        yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"bpc{bitsPerComponent}-decode{decode}{(colorKey ? "-key" : "")}{(truncated ? "-truncated" : "")}"), (byte[])[.. header, .. numbers, .. key, .. samples]);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>A color space that converts as DeviceRGB does, but is not DeviceRGB: its images take the conversion per pixel.</summary>
+    private sealed class ConvertedAsDeviceRgbSpace : Rendering.Colors.RenderColorSpace
+    {
+        public override int ComponentCount => 3;
+
+        public override Rendering.Colors.RgbColor ToRgb(ReadOnlySpan<double> components) => Rgb.ToRgb(components);
     }
 
     private static IEnumerable<FuzzSeed> GetCMapSeeds()

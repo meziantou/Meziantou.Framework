@@ -13,11 +13,15 @@ public class TextMeasureBenchmarks
 
     private FontFaceTextMeasurer _fontFace = null!;
 
+    // The font of the FontFace benchmarks: Liberation Sans has few layout lookups, Noto Sans has the lookups of a font of many scripts
+    [Params("LiberationSans-Regular.woff2", "NotoSans-Regular.subset.ttf")]
+    public string FontFile { get; set; } = "LiberationSans-Regular.woff2";
+
     [GlobalSetup]
     public void Setup()
     {
         var environment = new PooledFontEnvironment(FontResourceLimits.Default, 64 * 1024 * 1024);
-        var face = FontLoader.Load(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "LiberationSans-Regular.woff2")), environment)[0];
+        var face = FontLoader.Load(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", FontFile)), environment)[0];
         _fontFace = new FontFaceTextMeasurer(face);
     }
 
@@ -41,4 +45,7 @@ public class TextMeasureBenchmarks
 
     [Benchmark]
     public int FontFace_Wrap() => TextFitting.Wrap(_fontFace, Paragraph, Font, 150).Count;
+
+    [Benchmark]
+    public string? FontFace_Truncate() => TextFitting.Truncate(_fontFace, Paragraph, Font, 150);
 }

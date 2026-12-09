@@ -292,6 +292,23 @@ public sealed class ScenePdfRendererTests
     }
 
     [Fact]
+    public void ClusterLayoutDoesNotDependOnTheTextsLaidOutBefore()
+    {
+        // The shaping of the faces is kept from a text to the next one: a scene drawn again, once every face was shaped,
+        // gives the same document as the first time
+        var fonts = SceneFontCollection.Load(Path.Combine(TestData, "LiberationSans-Regular.woff2"), Path.Combine(TestData, "LiberationSans-Bold.woff2"), Path.Combine(TestData, "NotoSansThai-Regular.ttf"));
+        var scene = new Scene(300, 200, fonts.FontFamily) { Fonts = fonts };
+        scene.Root.Add(new SceneText(10, 20, "ffi office AV", new SceneFont(16), SceneColor.Black) { LetterSpacing = 2 });
+        scene.Root.Add(new SceneText(10, 50, "สวัสดี ffi", new SceneFont(16, Weight: SceneFont.BoldWeight), SceneColor.Black) { WordSpacing = 3 });
+        scene.Root.Add(new SceneText(290, 80, "MM ffi", new SceneFont(16), SceneColor.Black) { Direction = SceneTextDirection.RightToLeft });
+        scene.Root.Add(new SceneText(10, 110, "ffi office AV", new SceneFont(16), SceneColor.Black));
+        scene.Root.Add(new SceneText(0, 0, "ffi office", new SceneFont(16), SceneColor.Black) { Path = new PathBuilder().MoveTo(10, 150).LineTo(250, 170).Build() });
+
+        var first = Uncompressed(scene.ToPdf());
+        Assert.Equal(first, Uncompressed(scene.ToPdf()));
+    }
+
+    [Fact]
     public void TextOnAPath()
     {
         // A text along a horizontal path from 10 to 60: the characters beyond its end are not drawn

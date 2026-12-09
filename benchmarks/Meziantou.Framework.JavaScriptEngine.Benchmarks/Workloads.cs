@@ -348,6 +348,20 @@ internal static class Workloads
               return s;
             }
             """,
+        ["TemplateLiterals"] = """
+            const classes = ['card', 'card card-primary', 'card card-secondary is-active', 'card is-hidden'];
+            const titles = ['Lorem ipsum dolor sit amet', 'Consectetur adipiscing', 'Sed do eiusmod tempor', 'Ut labore et dolore'];
+            const notes = ['magna aliqua', 'Ut enim ad minim veniam', 'quis nostrud', 'exercitation ullamco laboris'];
+            function run() {
+              const n = 10000;
+              let length = 0;
+              for (let i = 0; i < n; i++) {
+                const a = classes[i & 3], b = titles[i & 3], c = notes[i & 3];
+                length += `item ${i} of ${n} (${i*2})`.length + `<div class="${a}">${b}</div><span>${c}</span>`.length;
+              }
+              return length;
+            }
+            """,
     };
 
     /// <summary>The scripts of the cold start measurements (the cold command): the first use of the Intl data.</summary>

@@ -313,6 +313,14 @@ internal static partial class JsInterpreter
         }
     }
 
+    /// <summary>(index, literalLength) substitutions[0..index) length value -> substitutions[0..index] length; <paramref name="first"/> is the slot of the first substitution.</summary>
+    internal static void JitTemplateToString(ref JsValue first, int index, int literalLength)
+        => TemplateToString(unsafe(MemoryMarshal.CreateSpan(ref first, index + 2)), literalLength);
+
+    /// <summary>(count, template) substitutions[0..count) length -> string; <paramref name="first"/> is the slot of the first substitution.</summary>
+    internal static void JitTemplateConcat(Frame frame, ref JsValue first, int count, int template)
+        => first = JsValue.FromJsString(JsString.ConcatTemplate(((TemplateParts)frame.Code.Objects[template]).Strings, unsafe(MemoryMarshal.CreateReadOnlySpan(ref first, count))));
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void JitEqual(ref JsValue left, JsValue right, int negate)
     {

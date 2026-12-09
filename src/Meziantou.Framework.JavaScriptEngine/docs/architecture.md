@@ -60,6 +60,12 @@ Strings: `JsString.Create(string)`, `JsString.Concat(a, b)` (ropes), `jsString.T
 `JsValue.FromJsString(s)` to wrap one. A string longer than `JsString.MaxLength` must throw a RangeError (check with
 `JsString.CanConcat`).
 
+A template literal builds its string once: `OpCode.TemplateToString` converts each substitution right after it is
+evaluated (a number stays a number) and keeps the length of the string so far on the stack, so the RangeError of a too
+long string comes before the next substitution, as with a chain of `+`; `OpCode.TemplateConcat` then copies the parts
+shorter than 64 characters to one flat string and joins the longer ones without copying them (`JsString.ConcatTemplate`).
+A tagged template does not use them.
+
 ## Property keys and descriptors
 
 `PropertyKey` is a struct: an array index (`uint` < 2^32-1, `IsArrayIndex`), a string or a `JsSymbol`. It has implicit

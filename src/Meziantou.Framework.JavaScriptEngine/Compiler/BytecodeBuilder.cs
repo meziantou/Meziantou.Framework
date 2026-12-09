@@ -531,6 +531,7 @@ internal sealed class BytecodeBuilder
                 or OpCode.DefinePrivateMethod or OpCode.CreateElementDecoration
                 or OpCode.ThrowError
                 or OpCode.StoreResolved
+                or OpCode.TemplateToString or OpCode.TemplateConcat
                 => 2,
             OpCode.LoadContextChecked or OpCode.StoreContextChecked or OpCode.ThrowConstAssignContext or OpCode.LoadImport
                 or OpCode.StoreGlobal
@@ -571,7 +572,7 @@ internal sealed class BytecodeBuilder
                 or OpCode.InstanceOf or OpCode.In => -1,
             OpCode.PrivateIn => 0,
             OpCode.Negate or OpCode.ToNumber or OpCode.ToNumeric or OpCode.BitwiseNot or OpCode.LogicalNot or OpCode.TypeOf
-                or OpCode.Increment or OpCode.Decrement or OpCode.ToStringValue or OpCode.ToPropertyKey or OpCode.ToObject or OpCode.RequireObjectCoercible => 0,
+                or OpCode.Increment or OpCode.Decrement or OpCode.ToPropertyKey or OpCode.ToObject or OpCode.RequireObjectCoercible => 0,
             OpCode.Jump => 0,
             OpCode.JumpIfTrue or OpCode.JumpIfFalse => -1,
             >= OpCode.JumpIfLessThan and <= OpCode.JumpIfStrictNotEqual => -2,
@@ -643,6 +644,8 @@ internal sealed class BytecodeBuilder
             OpCode.DefineClassFieldComputed or OpCode.DefinePrivateField => -3,
             OpCode.SetFunctionName or OpCode.SetFunctionNameComputed => -1,
             OpCode.GetTemplateObject or OpCode.CreateRegExp => 1,
+            OpCode.TemplateToString => 0,
+            OpCode.TemplateConcat => -firstOperand,
             OpCode.GetIterator or OpCode.GetAsyncIterator => 0,
             OpCode.IteratorNext or OpCode.IteratorNextOrUndefined => 0,
             OpCode.IteratorRest => 0,

@@ -112,8 +112,9 @@ public sealed class PdfFontTests
     [InlineData("noto-naskh-arabic/NotoNaskhArabic-Regular.subset.ttf", "مرحبا 123")]
     public void EmbeddedFontMeasuresAndShapesTheSameFromSeveralThreads(string fontPath, string sample)
     {
-        // Every part of the sample (more texts than the font keeps), a text too long to be kept, and one too long for
-        // the font to keep the buffer that shaped it
+        // Every part of the sample, more short texts than the font keeps (it clears its caches, and the second pass
+        // measures again the texts it dropped), a text too long to be kept, and one too long for the font to keep the
+        // buffer that shaped it
         var texts = new List<string>();
         for (var start = 0; start < sample.Length; start++)
         {
@@ -122,6 +123,10 @@ public sealed class PdfFontTests
                 texts.Add(sample[start..end]);
             }
         }
+
+        var characters = sample.Distinct().ToArray();
+        texts.AddRange((from a in characters from b in characters from c in characters select string.Concat(a, b, c)).Take(600));
+        Assert.HasCountGreaterThan(512, texts.Distinct(StringComparer.Ordinal));
 
         texts.Add(string.Concat(Enumerable.Repeat(sample, 20)));
         texts.Add(string.Concat(Enumerable.Repeat(sample, 500)));

@@ -121,6 +121,24 @@ internal static class Workloads
             const items = Array.from({ length: 900 }, (_, i) => i % 3 === 0 ? new Rect(i) : i % 3 === 1 ? new Square(i) : { tag: 'p', w: i, h: 3, area() { return this.w + this.h; } });
             function run() { let s = 0; for (let j = 0; j < 20; j++) { for (const o of items) { s += o.w + o.area(); o.h = o.h; } } return s; }
             """,
+        ["Setters"] = """
+            class Point { constructor() { this._x = 0; } get x() { return this._x; } set x(value) { this._x = value; } }
+            const p = new Point();
+            function run() { for (let i = 0; i < 100000; i++) { p.x = i; } return p._x; }
+            """,
+        ["SettersPrototype"] = """
+            const proto = { set x(value) { this._x = value; } };
+            const o = Object.create(proto); o._x = 0;
+            function run() { for (let i = 0; i < 100000; i++) { o.x = i; } return o._x; }
+            """,
+        ["SettersPolymorphic"] = """
+            class A { constructor() { this._x = 0; } set x(value) { this._x = value; } }
+            class B extends A { constructor() { super(); this.b = 1; } }
+            class C { constructor() { this._x = 0; } set x(value) { this._x = value + 1; } }
+            const own = { _x: 0 }; Object.defineProperty(own, 'x', { set(value) { this._x = value; } });
+            const items = [new A(), new B(), new C(), own];
+            function run() { let s = 0; for (let i = 0; i < 25000; i++) { for (const o of items) { o.x = i; } } for (const o of items) { s += o._x; } return s; }
+            """,
         ["Megamorphic"] = """
             const items = Array.from({ length: 1200 }, (_, i) => { const o = {}; o['p' + (i % 24)] = i; o.value = i; o.next = null; return o; });
             function run() { let s = 0; for (let j = 0; j < 20; j++) { for (const o of items) { s += o.value; o.next = o; } } return s; }

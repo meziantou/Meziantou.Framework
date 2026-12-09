@@ -157,6 +157,39 @@ public sealed class UpstreamDnsClientFactoryTests
         Assert.Empty(addresses);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BootstrapDnsResolver_BudgetRunsOut_ReturnsNoAddress(bool synchronous)
+    {
+        await using var unresponsiveServer1 = new FakeBootstrapDnsServer();
+        await using var unresponsiveServer2 = new FakeBootstrapDnsServer();
+        await using var unresponsiveServer3 = new FakeBootstrapDnsServer();
+        await using var server = new FakeBootstrapDnsServer(FakeBootstrapDnsServer.A, FakeBootstrapDnsServer.Aaaa);
+        var resolver = new BootstrapDnsResolver([unresponsiveServer1.EndPoint, unresponsiveServer2.EndPoint, unresponsiveServer3.EndPoint, server.EndPoint], TimeProvider.System);
+
+        var addresses = synchronous ? resolver.Resolve("dns.example") : await resolver.ResolveAsync("dns.example", XunitCancellationToken);
+
+        Assert.Empty(addresses);
+        Assert.Empty(server.ReceivedQueryTypes);
+    }
+
+    [Fact]
+    public async Task BootstrapDnsResolver_CallerCancelsAfterTheAAnswer_ThrowsOperationCanceledException()
+    {
+        await using var server = new FakeBootstrapDnsServer(FakeBootstrapDnsServer.A);
+        var resolver = new BootstrapDnsResolver([server.EndPoint], TimeProvider.System);
+        using var cancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+
+        var resolveTask = resolver.ResolveAsync("dns.example", cancellationTokenSource.Token).AsTask();
+        await server.AnswerSent.WaitAsync(XunitCancellationToken);
+
+        // Cancel once the client has read the A answer, and long before the AAAA query times out
+        cancellationTokenSource.CancelAfter(TimeSpan.FromMilliseconds(200));
+
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await resolveTask);
+    }
+
     [Fact]
     public async Task BootstrapDnsResolver_CallerCancels_ThrowsOperationCanceledException()
     {
@@ -183,6 +216,7 @@ public sealed class UpstreamDnsClientFactoryTests
         private readonly UdpClient _client = new(new IPEndPoint(IPAddress.Loopback, 0));
         private readonly CancellationTokenSource _stop = new();
         private readonly ConcurrentQueue<ushort> _receivedQueryTypes = new();
+        private readonly TaskCompletionSource _answerSent = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly ushort[] _answeredQueryTypes;
         private readonly Task _receiveLoop;
 
@@ -195,6 +229,8 @@ public sealed class UpstreamDnsClientFactoryTests
         public IPEndPoint EndPoint => (IPEndPoint)_client.Client.LocalEndPoint!;
 
         public IReadOnlyCollection<ushort> ReceivedQueryTypes => _receivedQueryTypes;
+
+        public Task AnswerSent => _answerSent.Task;
 
         public async ValueTask DisposeAsync()
         {
@@ -229,6 +265,7 @@ public sealed class UpstreamDnsClientFactoryTests
                 if (_answeredQueryTypes.Contains(queryType))
                 {
                     await _client.SendAsync(CreateResponse(request.Buffer, questionEnd, queryType), request.RemoteEndPoint, _stop.Token);
+                    _answerSent.TrySetResult();
                 }
             }
         }

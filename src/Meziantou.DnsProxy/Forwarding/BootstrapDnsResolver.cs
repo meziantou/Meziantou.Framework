@@ -105,14 +105,17 @@ internal sealed class BootstrapDnsResolver
             }
 
             var addresses = await QueryBootstrapServerAsync(bootstrapServer, host, linked.Token).ConfigureAwait(false);
+
+            // The queries swallow the cancellation of the linked token, whether it comes from the budget or from the
+            // caller. Running out of budget means that no server answered, but the caller's cancellation must reach the
+            // caller, even when one query type answered before it: that partial answer must not be returned and cached.
+            cancellationToken.ThrowIfCancellationRequested();
             if (addresses.Count > 0)
             {
                 return addresses;
             }
         }
 
-        // The queries swallow the cancellation of the linked token, whether it comes from the budget or from the caller.
-        // Running out of budget means that no server answered, but the caller's cancellation must reach the caller.
         cancellationToken.ThrowIfCancellationRequested();
         return [];
     }

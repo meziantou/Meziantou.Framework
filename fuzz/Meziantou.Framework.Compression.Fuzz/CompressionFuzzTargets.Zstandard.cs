@@ -23,7 +23,7 @@ public static partial class CompressionFuzzTargets
 
     /// <summary>
     /// <c>options, data</c>: when bit 0 of <c>options</c> is clear, <c>data</c> are Zstandard frames. When it is set (on .NET 11
-    /// only), <c>ZstandardStream</c> compresses <c>data</c> at the level <c>ZstandardLevels[(options &gt;&gt; 1) % 4]</c>; when
+    /// only), <c>ZstandardStream</c> compresses <c>data</c> (its first MiB) at the level <c>ZstandardLevels[(options &gt;&gt; 1) % 4]</c>; when
     /// bit 3 is set too, the 3 bytes before <c>data</c> corrupt the frame: the byte at the position of the first 2
     /// (little-endian, modulo the length of the frame) is XORed with the third. The decoder rejects invalid data with an
     /// <see cref="InvalidDataException"/>, decodes the same bytes into a buffer of their exact length as into a buffer that
@@ -45,6 +45,13 @@ public static partial class CompressionFuzzTargets
             var corrupt = (options & 8) is not 0;
             var position = corrupt ? FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8) : 0;
             var mask = corrupt ? FuzzInput.ReadByte(ref data) : (byte)0;
+
+            // The decoder below returns at most MaxDecodedLength bytes
+            if (data.Length > MaxDecodedLength)
+            {
+                data = data[..MaxDecodedLength];
+            }
+
             using (var output = new MemoryStream())
             {
                 using (var zstd = new ZstandardStream(output, new ZstandardCompressionOptions { Quality = ZstandardLevels[(options >> 1) % 4] }, leaveOpen: true))

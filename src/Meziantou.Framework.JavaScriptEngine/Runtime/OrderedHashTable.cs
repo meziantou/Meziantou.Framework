@@ -311,6 +311,8 @@ internal sealed class OrderedHashTable
             return (int)hash;
         }
 
+        // Twice as many buckets as slots: with well-distributed hashes, a lookup of a missing key then examines about half
+        // an entry instead of one (4 bytes more per slot)
         private static int GetBucketCount(int capacity)
         {
             var count = 1;
@@ -319,7 +321,7 @@ internal sealed class OrderedHashTable
                 count <<= 1;
             }
 
-            return count;
+            return count * 2;
         }
 
         public int Find(JsValue key) => Find(key, GetHash(key));

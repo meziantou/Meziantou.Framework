@@ -450,12 +450,7 @@
     "total": 8
   },
   "webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html": {
-    "harness": "TIMEOUT",
-    "total": 3,
-    "failures": {
-      "Calling setSinkId() on a running AudioContext should fire both state and sink change events.": "TIMEOUT",
-      "setSinkId() promise should resolve before the sinkchange event is fired.": "NOTRUN"
-    }
+    "total": 3
   },
   "webaudio/the-audio-api/the-audiocontext-interface/audiocontext-state-change-after-close.http.window.js": {
     "total": 3

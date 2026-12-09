@@ -118,7 +118,9 @@ a task of the event loop.
   the audio output devices that `navigator.mediaDevices.enumerateDevices()` lists (the outputs of a captured microphone,
   and the devices chosen with `selectAudioOutput()`). Another identifier is an `error` event at the construction, and a
   `NotFoundError` for `setSinkId()`, which also requires the `speaker-selection` permissions policy feature (a
-  `NotAllowedError`). The rendered audio is not played on a device.
+  `NotAllowedError`). `setSinkId()` suspends a running context while it changes the device: `statechange` is fired
+  (`suspended`), then the promise is resolved and `sinkchange` is fired, then `statechange` (`running`); the time of the
+  context does not go back. The rendered audio is not played on a device.
 - **`playbackStats`**: `totalDuration` is the time during which the context ran since its first render quantum, the
   underruns are the skipped times, and the latencies are `baseLatency + outputLatency`. The values do not change until
   the next microtask checkpoint.

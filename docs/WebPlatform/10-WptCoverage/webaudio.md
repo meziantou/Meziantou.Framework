@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of webaudio, and why the tes
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 291 | 301 | 0 | 97% |
+| [Stable](#stable-tests) | 292 | 301 | 0 | 97% |
 | [Tentative](#tentative-tests) | 2 | 5 | 0 | 40% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 9 | 9 | 0 | 100% |
-| **All** | **302** | **315** | **0** | **96%** |
+| **All** | **303** | **315** | **0** | **96%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 - **NOT IMPLEMENTED**: 4
 - **REQUIRES**: 3
   - `media`: 3
-- **TEST RUNNER**: 2
+- **TEST RUNNER**: 1
 
 ## Stable tests
 
@@ -90,7 +90,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`the-audio-api/the-audiocontext-interface/audiocontext-rendersizehint.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-rendersizehint.html) | Pass | 19 / 19 |  |  |
 | [`the-audio-api/the-audiocontext-interface/audiocontext-sinkid-constructor.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-constructor.https.html) | Pass | 5 / 5 |  |  |
 | [`the-audio-api/the-audiocontext-interface/audiocontext-sinkid-setsinkid.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-setsinkid.https.html) | Pass | 8 / 8 |  |  |
-| [`the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html) | Timeout | 1 / 3 | TEST RUNNER | the capture backend of the runner has no audio output device: the test waits for the change of the output to a device listed by `enumerateDevices()` and times out |
+| [`the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html) | Pass | 3 / 3 |  |  |
 | [`the-audio-api/the-audiocontext-interface/audiocontext-state-change-after-close.http.window.js`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-state-change-after-close.http.window.js) | Pass | 3 / 3 |  |  |
 | [`the-audio-api/the-audiocontext-interface/audiocontext-suspend-resume-close.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-suspend-resume-close.html) | Fail | 5 / 6 | TEST BUG | `testMultiContextInput` expects the buffers of a `ScriptProcessorNode` created without buffer size to have 2048 frames: the size is chosen by the implementation (https://webaudio.github.io/web-audio-api/#dom-baseaudiocontext-createscriptprocessor), and the 3 buffers of the library are shorter. The audio of the stream is not buffered while the context is suspended |
 | [`the-audio-api/the-audiocontext-interface/audiocontext-suspend-resume.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-suspend-resume.html) | Pass | 4 / 4 |  |  |

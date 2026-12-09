@@ -662,6 +662,12 @@ internal sealed class BoxFragment : Fragment
     /// <summary>The number of the layout pass that created the fragment (<see cref="LayoutContext.Pass"/>), set by <see cref="LayoutContext.LayoutBox"/>.</summary>
     internal int LayoutPass { get; set; }
 
+    /// <summary>
+    /// The layout whose fragment may be discarded that returned the fragment last in its pass (<see cref="LayoutContext.CurrentLayoutUse"/>),
+    /// or 0, set by <see cref="LayoutContext.LayoutBox"/>: see <see cref="LayoutContext.IsOnlyUsedByDiscardedLayouts"/>.
+    /// </summary>
+    internal int LayoutUse { get; set; }
+
     /// <summary>The constraints of a sticky positioned box, to compute its offset for any scroll position (#347), or null.</summary>
     public StickyPositionConstraints? StickyConstraints
     {

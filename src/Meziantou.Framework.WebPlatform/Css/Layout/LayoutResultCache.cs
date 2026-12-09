@@ -25,8 +25,9 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 /// <see cref="LayoutContext.PreventLayoutCaching"/>: the sizes of the size containers and of the grid tracks, the boxes of the
 /// cues of a video, the boxes laid out by a layout API class, the multi-column and paged layouts), when its fragment has
 /// absolutely positioned descendants whose containing block is an ancestor (they are laid out by it), and when the box is laid
-/// out in a fragmentation context. A fragment is returned at most once per layout pass (a parent keeps the offsets of its
-/// child fragments in them): a second layout of the box in the same pass lays it out again. The parents set the offsets of
+/// out in a fragmentation context. A fragment is returned again in the same pass only when the layouts that used it were discarded
+/// (e.g. a grid item measured, then laid out in its grid area, see <see cref="CanReuseInPass"/>): a parent keeps the offsets
+/// of its child fragments in them, and a fragment has one parent. The parents set the offsets of
 /// the fragments they place, and some change the offsets of the children of the fragments (e.g. the alignment of the contents
 /// of a table cell): the offsets of the children of a fragment are restored when it is used again.
 /// </para>
@@ -43,8 +44,7 @@ internal static class LayoutResultCache
         if ((space.MeasuresIntrinsicBlockSize ? box.MeasureLayoutResult : box.LayoutResult) is not { } entry || !CanCache(context, box, space))
             return false;
 
-        // (a fragment is returned once per pass: its parent sets its offset)
-        if (entry.Generation != context.Engine.LayoutCacheGeneration || entry.Pass == context.Pass || entry.InitialContainingBlockSize != context.InitialContainingBlockSize || entry.ViewportSize != context.ViewportSize)
+        if (entry.Generation != context.Engine.LayoutCacheGeneration || entry.InitialContainingBlockSize != context.InitialContainingBlockSize || entry.ViewportSize != context.ViewportSize)
             return false;
 
         var blockFormattingContext = space.BlockFormattingContext;
@@ -52,6 +52,9 @@ internal static class LayoutResultCache
             return false;
 
         if (blockFormattingContext is not null && entry.StartMargins != blockFormattingContext.CurrentMargin)
+            return false;
+
+        if (entry.Pass == context.Pass && !CanReuseInPass(context, entry))
             return false;
 
         entry.Pass = context.Pass;
@@ -210,6 +213,39 @@ internal static class LayoutResultCache
             return path.ToString();
         }
     }
+
+    /// <summary>
+    /// Returns whether the fragment of a result that was already returned in this pass can be returned again (e.g. the contents of
+    /// a grid item measured with an indefinite block size, then laid out in its grid area). A fragment has one parent and one
+    /// offset, and the layout that uses it sets them (and its used margins...): it is returned again only when the layouts that
+    /// use it are discarded.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The layout result cache keeps a single fragment per box: the fragment returned again is the one the previous user placed.
+    /// When that user is discarded (a measure whose fragment is dropped once its size is read, or a layout of a grid or flex
+    /// item replaced by a new layout of the item, see <see cref="LayoutContext.DiscardLayoutUse"/>), nothing reads or places the
+    /// fragment again: the new user makes it its child, and restores the state of its layout (see <see cref="BoxFragment.PrepareForReuse"/>),
+    /// as for the result of a previous pass. When the previous user is kept, or is still laying out (it may read the fragment
+    /// again), the box is laid out again: a discarded user laid out after it would change the parent and the offset of a fragment
+    /// of the fragment tree of the pass. The fragments of the ancestors of the fragment returned in this pass since then are
+    /// checked too (see <see cref="LayoutContext.IsOnlyUsedByDiscardedLayouts"/>): an ancestor returned again by the cache made
+    /// the fragment its child again.
+    /// </para>
+    /// <para>
+    /// The layout can build boxes again during the pass (see <see cref="BoxTree.ContentsVersion"/>): the contents of a size
+    /// container styled with its size, and the boxes it changes outside of it (the top layer, the <c>::first-letter</c> boxes
+    /// of its ancestors). A container laid out in several sizes in the pass (e.g. measured, then laid out in its grid area)
+    /// builds its contents again for each size its queries distinguish, which detaches the boxes the previous layouts laid out.
+    /// No fragment is returned again in such a pass (as before the cache returned fragments again in a pass): a fragment would
+    /// be valid only while the boxes it was laid out from are in the tree, and the layout of the document without the cache
+    /// (the verification of the incremental layout, see <see cref="DescribeDifference"/>) builds the contents again too, so its
+    /// fragments are of other boxes. These passes are rare (the styles of the contents depend on the size of the container
+    /// only when it changes), and the next passes use the results as usual.
+    /// </para>
+    /// </remarks>
+    private static bool CanReuseInPass(LayoutContext context, LayoutResultCacheEntry entry)
+        => context.Engine.BoxTree?.ContentsVersion == context.BoxTreeContentsVersion && context.IsOnlyUsedByDiscardedLayouts(entry.Fragment);
 
     /// <summary>Whether the result of the layout of a box in a constraint space can be kept or used.</summary>
     private static bool CanCache(LayoutContext context, ContainerBox box, in ConstraintSpace space)

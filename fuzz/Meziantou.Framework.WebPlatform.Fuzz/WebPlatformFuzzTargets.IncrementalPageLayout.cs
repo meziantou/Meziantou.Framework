@@ -1,0 +1,102 @@
+using System.Globalization;
+using System.Text;
+using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.WebPlatform.Css.Layout;
+using Meziantou.Framework.WebPlatform.Dom;
+
+namespace Meziantou.Framework.WebPlatform.Fuzz;
+
+/// <summary>
+/// The target of the layout result cache in the pages laid out by a grid or a flex container, which lay out their items more
+/// than once per pass (to measure them, then in their grid areas or flex lines): the layout of a box can return the fragment of
+/// a previous layout of the same pass (see <c>LayoutResultCache.CanReuseInPass</c>). Each group of 2 characters of the input
+/// toggles a class of an element of a page, then lays out the document with the verification of the incremental layout
+/// (<see cref="LayoutEngine.VerifyIncrementalLayout"/>: the layout is computed again without the cache and compared), and at the
+/// end the layout is compared with the one of a new document parsed from the serialization of the document.
+/// </summary>
+public static partial class WebPlatformFuzzTargets
+{
+    private const int IncrementalPageLayoutMaxLength = 128;
+
+    // (the size container has a fixed width: its size is the same in each of its layouts in a pass, see LayoutResultCache)
+    private const string IncrementalPageLayoutStyleSheet = """
+        body { margin: 4px } p { margin: 4px 0 } .g { display: grid; grid-template-columns: 1fr 80px; gap: 4px } .f { display: flex; gap: 4px }
+        .c { flex-direction: column } .x { flex: 1; min-width: 0 } .w { width: 50% } .b { font-size: 24px } .m { margin: 6px 3px }
+        .n { display: none } .s { align-self: start; justify-self: start } .h { height: 60px } .i { display: inline-block } .p { padding: 5px 2px }
+        .q { container-type: inline-size; width: 120px; flex: none; justify-self: start } @container (width < 150px) { .b { color: green; padding-left: 7px } }
+        """;
+
+    private const string IncrementalPageLayoutBody = "<header id=e1>head</header><main id=e2 class=x><section id=e3><p id=e4>a a a</p><p id=e5>b <span id=e6>c</span></p><div id=e7><p>d</p><ul><li>x<li>y</ul></div></section></main><aside id=e8><p id=e9>side text</p></aside>";
+
+    private const int IncrementalPageLayoutElementCount = 10;
+
+    private static readonly string[] IncrementalPageLayoutClasses = ["g", "f", "c", "x", "w", "b", "m", "n", "s", "h", "i", "p", "q"];
+
+    private static string[] IncrementalPageLayoutTokens => [.. Enumerable.Range(0, 13).Select(static i => ((char)('a' + i)).ToString())];
+
+    public static void IncrementalPageLayout(string input)
+    {
+        if (input.Length > IncrementalPageLayoutMaxLength)
+        {
+            input = input[..IncrementalPageLayoutMaxLength];
+        }
+
+        var previousLayout = LayoutEngine.VerifyIncrementalLayout;
+        LayoutEngine.VerifyIncrementalLayout = true;
+        try
+        {
+            using var context = new BrowsingContext(new BrowsingContextOptions { TimeProvider = FrozenTimeProvider.Instance, Viewport = new ViewportOptions { Width = 400, Height = 300 } });
+            var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html><style>" + IncrementalPageLayoutStyleSheet + "</style><body id=e0 class=g>" + IncrementalPageLayoutBody);
+            var layoutEngine = document.GetLayoutEngine();
+            layoutEngine.EnsureLayout();
+            for (var i = 0; i + 1 < input.Length; i += 2)
+            {
+                var element = document.GetElementById("e" + Index(input[i], IncrementalPageLayoutElementCount).ToString(CultureInfo.InvariantCulture))!;
+                element.ClassList.Toggle(IncrementalPageLayoutClasses[Index(input[i + 1], IncrementalPageLayoutClasses.Length)]);
+
+                // (the layout is verified when it is updated)
+                layoutEngine.EnsureLayout();
+            }
+
+            // The layout is the one of a new document
+            using var expectedContext = new BrowsingContext(new BrowsingContextOptions { TimeProvider = FrozenTimeProvider.Instance, Viewport = new ViewportOptions { Width = 400, Height = 300 } });
+            var expected = expectedContext.Navigate("https://example.com/", _ => "<!DOCTYPE html>" + document.DocumentElement!.OuterHtml);
+            FuzzAssert.Equal(expected.GetLayoutEngine().Dump(), layoutEngine.Dump(), "The layout is not the layout of a new document");
+        }
+        finally
+        {
+            LayoutEngine.VerifyIncrementalLayout = previousLayout;
+        }
+
+        static int Index(char value, int count) => (int)((uint)(value - 'a') % (uint)count);
+    }
+
+    private static IEnumerable<FuzzSeed> GetIncrementalPageLayoutSeeds()
+    {
+        // (element, class) as indexes: e0 is the body (a grid), e2 the main column, e3 its section, e8 the sidebar
+        (int Element, int Class)[][] values =
+        [
+            // A grid page: the contents of the items are measured for the rows, then laid out in their grid areas
+            [(4, 5), (5, 6), (4, 5), (9, 5), (7, 4), (6, 10)],
+
+            // A flex page (the body becomes a flex container), then a column flex container
+            [(0, 0), (0, 1), (4, 5), (9, 11), (2, 3), (0, 2), (5, 6), (8, 9), (3, 8)],
+
+            // A size container in the main column of the grid, then of the flex page
+            [(3, 12), (4, 5), (3, 5), (9, 5), (0, 0), (0, 1), (5, 5), (3, 12)],
+
+            // Items that are not stretched, hidden, inline-blocks, sized by a percentage
+            [(2, 8), (4, 5), (8, 7), (4, 5), (8, 7), (7, 10), (3, 4), (5, 9), (2, 8)],
+        ];
+        for (var i = 0; i < values.Length; i++)
+        {
+            var text = new StringBuilder();
+            foreach (var (element, @class) in values[i])
+            {
+                text.Append((char)('a' + element)).Append((char)('a' + @class));
+            }
+
+            yield return new FuzzSeed("incremental-page-layout-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(text.ToString()));
+        }
+    }
+}

@@ -1498,34 +1498,35 @@ internal sealed partial class BoxTreeBuilder
         if (content is "none")
             return;
 
-        // https://drafts.csswg.org/css-lists-3/#list-style-position-property: "If the list item is an inline box, this value is
-        // equivalent to inside"
-        var outside = style.Layout.Text.ListStylePosition == ListStylePosition.Outside && parent.Display is not { Outside: DisplayOutside.Inline, Inside: DisplayInside.Flow };
-        var display = outside ? new Display(DisplayBox.Normal, DisplayOutside.Inline, DisplayInside.FlowRoot) : Display.Inline;
         ContainerBox box;
         if (content is not ("normal" or ""))
         {
-            box = new ContainerBox(ContainerBoxKind.Normal, style, display, element, name) { IsOutsideMarker = outside };
+            box = CreateMarkerBox(element, parent, style, name);
             AppendContent(box, style, element, name, content);
         }
         else if (style.GetComputedValue("list-style-image") is { } image && image != "none" && !Om.CssImageFetching.IsInvalidImage(element.NodeDocument, image))
         {
             // https://drafts.csswg.org/css-lists-3/#image-marker: "If the specified image is valid, ...". The marker of a list item
             // whose image cannot be loaded is the one of its list-style-type (the boxes are built again when the fetch fails)
-            box = new ContainerBox(ContainerBoxKind.Normal, style, display, element, name) { IsOutsideMarker = outside };
+            box = CreateMarkerBox(element, parent, style, name);
             box.AppendChild(new ContainerBox(ContainerBoxKind.Replaced, GetAnonymousStyle(style), Display.Inline, element, name) { GeneratedImage = image });
         }
-        else if (MarkerSymbols.Get(style.GetComputedValue("list-style-type")) is not MarkerSymbol.None and var symbol)
+        else if (style.GetComputedValue("list-style-type") is var listStyleType && listStyleType is "none" or "")
+        {
+            // No marker (list-style: none): the counters, which only the marker string would read, are not computed
+            return;
+        }
+        else if (MarkerSymbols.Get(listStyleType) is not MarkerSymbol.None and var symbol)
         {
             // As in Blink and Gecko, the bullets and the disclosure triangles are shapes, not the glyphs of the marker string: a
             // replaced box of the size of the symbol (see MarkerSymbols). The margins of an inside marker are the ones of Blink
-            box = new ContainerBox(ContainerBoxKind.Normal, style, display, element, name) { IsOutsideMarker = outside };
-            var symbolStyle = outside ? GetAnonymousStyle(style) : GetInsideMarkerSymbolStyle(style, symbol);
+            box = CreateMarkerBox(element, parent, style, name);
+            var symbolStyle = box.IsOutsideMarker ? GetAnonymousStyle(style) : GetInsideMarkerSymbolStyle(style, symbol);
             box.AppendChild(new ContainerBox(ContainerBoxKind.Replaced, symbolStyle, Display.Inline, element, name) { MarkerSymbol = symbol });
         }
         else if (GetMarkerString(element, style, originatingPseudoElement) is { Length: > 0 } text)
         {
-            box = new ContainerBox(ContainerBoxKind.Normal, style, display, element, name) { IsOutsideMarker = outside };
+            box = CreateMarkerBox(element, parent, style, name);
             box.AppendChild(new TextRun(style, element, name, TextRunKind.Generated, node: null, text, 0, text.Length));
         }
         else
@@ -1540,6 +1541,19 @@ internal sealed partial class BoxTreeBuilder
         }
 
         FixupContainer(box);
+    }
+
+    /// <summary>
+    /// Creates the box of a ::marker: an outside marker is an inline-block positioned by the layout; an inside marker is an
+    /// inline box.
+    /// </summary>
+    private static ContainerBox CreateMarkerBox(Element element, ContainerBox parent, ComputedStyle style, string name)
+    {
+        // https://drafts.csswg.org/css-lists-3/#list-style-position-property: "If the list item is an inline box, this value is
+        // equivalent to inside"
+        var outside = style.Layout.Text.ListStylePosition == ListStylePosition.Outside && parent.Display is not { Outside: DisplayOutside.Inline, Inside: DisplayInside.Flow };
+        var display = outside ? new Display(DisplayBox.Normal, DisplayOutside.Inline, DisplayInside.FlowRoot) : Display.Inline;
+        return new ContainerBox(ContainerBoxKind.Normal, style, display, element, name) { IsOutsideMarker = outside };
     }
 
     private static readonly object InsideMarkerBulletStyleKey = new();

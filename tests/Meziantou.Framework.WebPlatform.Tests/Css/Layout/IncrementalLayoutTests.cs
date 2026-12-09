@@ -176,6 +176,19 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Fact]
+    public void ListItemsWithoutMarker_TheCountersAreComputedWhenTheyAreRead()
+    {
+        // The list items without marker do not read the counters: the boxes that read them later see the counters of the document
+        var document = Parse("<style>li { list-style: none } .decimal { list-style: decimal } .counter::before { content: counter(list-item) '. ' }</style><ol id=list><li id=a>a<li id=b>b</ol><ol start=5><li>c</ol>");
+        AssertIncremental(document, () => Find(document, "#list").Prepend(document.CreateElement("li")), patched: null);
+        AssertIncremental(document, () => Find(document, "#b").ClassList.Add("decimal"), patched: null);
+        AssertIncremental(document, () => Find(document, "#a").ClassList.Add("counter"), patched: null);
+        var dump = BoxTree.Dump(document.GetLayoutEngine().BoxTree!.Viewport!);
+        Assert.Contains("\"2. \"", dump, StringComparison.Ordinal);
+        Assert.Contains("\"3. \"", dump, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Quotes_BuildTheTreeAgain()
     {
         var document = Parse("<style>.on { color: green }</style><q>a</q><p id=p>b</p>");

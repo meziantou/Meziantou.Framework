@@ -39,6 +39,57 @@ public class LayoutBenchmarks
 }
 
 /// <summary>
+/// Lays out a document of 1,000 list items. Each iteration loads a new document and computes its styles (not measured), so the
+/// box tree (the <c>::marker</c> boxes and the counters) and the layout are measured. The scenarios are the list items without
+/// marker (<c>list-style: none</c>), with decimal markers, and a mix of both whose <c>::before</c> shows a counter.
+/// </summary>
+[MemoryDiagnoser]
+public class ListLayoutBenchmarks
+{
+    private const int ItemCount = 1000;
+
+    private string _html = "";
+    private BrowsingContext? _context;
+    private Document _document = null!;
+
+    [Params("none", "decimal", "mixed")]
+    public string Markers { get; set; } = "";
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        var style = Markers switch
+        {
+            "none" => "li { list-style: none }",
+            "decimal" => "li { list-style: decimal }",
+            _ => "ol { counter-reset: item } li { counter-increment: item } li:nth-child(odd) { list-style: none } li::before { content: counter(item) '. ' }",
+        };
+
+        var items = string.Concat(Enumerable.Range(0, ItemCount).Select(i => "<li>Item " + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "</li>"));
+        _html = "<!DOCTYPE html><style>" + style + "</style><ol>" + items + "</ol>";
+    }
+
+    [IterationSetup]
+    public void SetupDocument()
+    {
+        _context?.Dispose();
+        _context = new BrowsingContext();
+        _document = _context.Navigate("https://example.com/", _ => _html);
+        var window = _document.DefaultView!;
+        foreach (var element in _document.QuerySelectorAll("*"))
+        {
+            _ = window.GetComputedStyle((Element)element).GetPropertyValue("display");
+        }
+    }
+
+    [GlobalCleanup]
+    public void Cleanup() => _context?.Dispose();
+
+    [Benchmark]
+    public object? LayoutList() => _document.GetLayoutEngine().EnsureLayout();
+}
+
+/// <summary>
 /// Resizes the outer grid of nested grids in a subgrid, with a size container inside (WPT
 /// css/css-grid/subgrid/nested-grid-subgrid-resize.html): each operation lays out the document twice (200px, then 100px).
 /// </summary>

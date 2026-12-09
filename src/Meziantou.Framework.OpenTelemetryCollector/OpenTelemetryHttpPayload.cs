@@ -156,6 +156,9 @@ internal static class OpenTelemetryHttpPayload
             var outputLength = 0;
             var copiedLength = 0;
             var identifierByteCount = 0;
+
+            // Allocated once: a stackalloc in the loop would keep a buffer for each identifier until the method returns
+            Span<byte> identifierBytes = stackalloc byte[16];
             do
             {
                 var valueIdentifierByteCount = identifierByteCount;
@@ -225,8 +228,7 @@ internal static class OpenTelemetryHttpPayload
                         }
                         else if (valueIdentifierByteCount > 0 && value.Length == valueIdentifierByteCount * 2)
                         {
-                            Span<byte> bytes = stackalloc byte[16];
-                            if (Convert.FromHexString(value, bytes, out _, out var written) is OperationStatus.Done && written == valueIdentifierByteCount)
+                            if (Convert.FromHexString(value, identifierBytes, out _, out var written) is OperationStatus.Done && written == valueIdentifierByteCount)
                             {
                                 output ??= ArrayPool<byte>.Shared.Rent(data.Length);
 
@@ -234,7 +236,7 @@ internal static class OpenTelemetryHttpPayload
                                 data[copiedLength..valueStart].CopyTo(output.AsSpan(outputLength));
                                 outputLength += valueStart - copiedLength;
 
-                                Base64.EncodeToUtf8(bytes[..valueIdentifierByteCount], output.AsSpan(outputLength), out _, out var base64Length);
+                                Base64.EncodeToUtf8(identifierBytes[..valueIdentifierByteCount], output.AsSpan(outputLength), out _, out var base64Length);
                                 outputLength += base64Length;
                                 copiedLength = valueStart + value.Length;
                             }

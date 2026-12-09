@@ -1329,12 +1329,24 @@ public sealed class OpenTelemetryReceiverTests
     [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropNewestSpans)]
     public async Task TailSampler_LowerBoundsOfExpiration_GiveTheResultsOfAFullScan(OpenTelemetryTailBufferOverflowPolicy overflowPolicy)
     {
+        var sampledCount = 0;
+        var dispatchedCount = 0;
+        var timedOutCount = 0;
         for (var seed = 0; seed < 20; seed++)
         {
             var expected = await RunTailSamplerScenarioAsync(seed, overflowPolicy, disableExpirationLowerBounds: true);
             var actual = await RunTailSamplerScenarioAsync(seed, overflowPolicy, disableExpirationLowerBounds: false);
             Assert.Equal(expected, actual);
+
+            sampledCount += expected.Count(line => line.StartsWith("sample ", StringComparison.Ordinal));
+            dispatchedCount += expected.Count(line => line.StartsWith("dispatch ", StringComparison.Ordinal));
+            timedOutCount += expected.Count(line => line.Contains("timedOut=True", StringComparison.Ordinal));
         }
+
+        // The scenarios accept and reject traces, and some of them time out
+        Assert.True(dispatchedCount > 0);
+        Assert.True(sampledCount > dispatchedCount);
+        Assert.True(timedOutCount > 0);
     }
 
     private static readonly string[] JsonNormalizationInputs =
@@ -1540,7 +1552,8 @@ public sealed class OpenTelemetryReceiverTests
             ShouldSample = (context, _) =>
             {
                 log.Add($"sample {context.TraceId} {context.HandlerContext.Method} timedOut={context.TimedOut} spans={context.Spans.Count} root={context.IsRootSpanObserved} first={context.FirstSpanReceivedAt:O} at={context.EvaluationTime:O}");
-                return ValueTask.FromResult(context.TraceId[^1] is not '0');
+                // The trace ids differ in their first byte: its low nibble keeps 15 traces out of 16
+                return ValueTask.FromResult(context.TraceId[1] is not '0');
             },
         };
 

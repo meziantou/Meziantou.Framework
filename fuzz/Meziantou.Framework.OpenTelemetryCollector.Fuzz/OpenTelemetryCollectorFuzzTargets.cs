@@ -126,7 +126,8 @@ public static class OpenTelemetryCollectorFuzzTargets
             ShouldSample = (context, _) =>
             {
                 log.Add($"sample {context.TraceId} {context.HandlerContext.Method} timedOut={context.TimedOut} spans={context.Spans.Count} root={context.IsRootSpanObserved} first={context.FirstSpanReceivedAt:O} at={context.EvaluationTime:O}");
-                return ValueTask.FromResult(context.TraceId[^1] is not '0');
+                // The trace ids differ in their first byte: its low nibble keeps 15 traces out of 16
+                return ValueTask.FromResult(context.TraceId[1] is not '0');
             },
         };
 

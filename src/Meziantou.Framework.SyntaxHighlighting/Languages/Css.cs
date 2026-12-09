@@ -5,7 +5,7 @@ namespace Meziantou.Framework.SyntaxHighlighting.Languages;
 
 internal static class Css
 {
-    private static readonly string[] HtmlTags =
+    internal static readonly string[] HtmlTags =
     [
         "a","abbr","address","article","aside","audio","b","blockquote","body","button",
         "canvas","caption","cite","code","dd","del","details","dfn","div","dl","dt","em",
@@ -16,7 +16,7 @@ internal static class Css
         "table","tbody","td","textarea","tfoot","th","thead","time","tr","ul","var","video",
     ];
 
-    private static readonly string[] SvgTags =
+    internal static readonly string[] SvgTags =
     [
         "defs","g","marker","mask","pattern","svg","switch","symbol","feBlend","feColorMatrix",
         "feComponentTransfer","feComposite","feConvolveMatrix","feDiffuseLighting",
@@ -36,7 +36,7 @@ internal static class Css
         "scripting","update","width","min-width","max-width","min-height","max-height",
     ]);
 
-    private static readonly string[] PseudoClasses = SortDescending(
+    internal static readonly string[] PseudoClasses = SortDescending(
     [
         "active","any-link","blank","checked","current","default","defined","dir","disabled",
         "drop","empty","enabled","first","first-child","first-of-type","fullscreen","future",
@@ -48,13 +48,13 @@ internal static class Css
         "target","target-within","user-invalid","valid","visited","where",
     ]);
 
-    private static readonly string[] PseudoElements = SortDescending(
+    internal static readonly string[] PseudoElements = SortDescending(
     [
         "after","backdrop","before","cue","cue-region","first-letter","first-line",
         "grammar-error","marker","part","placeholder","selection","slotted","spelling-error",
     ]);
 
-    private static readonly string[] Units = SortDescending(
+    internal static readonly string[] Units = SortDescending(
     [
         "%","em","ex","ch","rem","cap","ic","lh","rlh",
         "vw","vh","vi","vb","vmin","vmax",
@@ -67,7 +67,7 @@ internal static class Css
         "Hz","kHz","dpi","dpcm","dppx","x",
     ]);
 
-    private static readonly string[] Attributes = SortDescending(
+    internal static readonly string[] Attributes = SortDescending(
     [
         "accent-color","align-content","align-items","align-self","alignment-baseline","all",
         "anchor-name","animation","animation-composition","animation-delay","animation-direction",
@@ -187,6 +187,14 @@ internal static class Css
         return arr;
     }
 
+    // The grammar is case-insensitive, and .NET does not factor the shared prefixes of an alternation under
+    // RegexOptions.IgnoreCase, so these lists are written as prefix trees, which pick the same word.
+    internal static readonly string UnitsRe = CommonModes.PrefixTree(Units, caseInsensitive: true);
+    internal static readonly string PseudoClassesRe = CommonModes.PrefixTree(PseudoClasses, caseInsensitive: true);
+    internal static readonly string PseudoElementsRe = CommonModes.PrefixTree(PseudoElements, caseInsensitive: true);
+    internal static readonly string AttributesRe = CommonModes.PrefixTree(Attributes, caseInsensitive: true);
+    internal static readonly string TagsRe = CommonModes.PrefixTree(HtmlTags.Concat(SvgTags), caseInsensitive: true);
+
     public static CompiledMode Instance { get; } = Compiler.Compile(CreateMode());
 
     private static Mode CreateMode()
@@ -205,7 +213,7 @@ internal static class Css
         var cssNumberMode = new Mode
         {
             Scope = "number",
-            Begin = CommonModes.NumberRe + @"(" + string.Join('|', Units) + @")?",
+            Begin = CommonModes.NumberRe + @"(" + UnitsRe + @")?",
         };
         var cssVariable = new Mode { Scope = "attr", Begin = @"--[A-Za-z_][A-Za-z0-9_-]*" };
 
@@ -219,8 +227,8 @@ internal static class Css
             Scope = "selector-pseudo",
             Variants =
             [
-                new Mode { Begin = ":(" + string.Join('|', PseudoClasses) + ")" },
-                new Mode { Begin = ":(:)?(" + string.Join('|', PseudoElements) + ")" },
+                new Mode { Begin = ":(" + PseudoClassesRe + ")" },
+                new Mode { Begin = ":(:)?(" + PseudoElementsRe + ")" },
             ],
         };
 
@@ -309,10 +317,10 @@ internal static class Css
                 attributeSelector,
                 selectorPseudo,
                 cssVariable,
-                new() { Scope = "attribute", Begin = @"\b(" + string.Join('|', Attributes) + @")\b" },
+                new() { Scope = "attribute", Begin = @"\b(" + AttributesRe + @")\b" },
                 attributeValue,
                 atRule,
-                new() { Scope = "selector-tag", Begin = @"\b(" + string.Join('|', HtmlTags.Concat(SvgTags)) + @")\b" },
+                new() { Scope = "selector-tag", Begin = @"\b(" + TagsRe + @")\b" },
             ],
         };
     }

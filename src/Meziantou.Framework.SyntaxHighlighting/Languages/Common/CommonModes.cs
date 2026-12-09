@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Meziantou.Framework.SyntaxHighlighting.Engine;
 
 namespace Meziantou.Framework.SyntaxHighlighting.Languages.Common;
@@ -65,6 +66,95 @@ internal static class CommonModes
         // every position of a run of characters that cannot start the pattern.
         start ??= run;
         return "(?=[" + start + @"])(?:\G|(?<!" + startAssertion + "[" + start + @"](?:(?!\G)[" + run + "])*?))";
+    }
+
+    /// <summary>
+    /// A pattern that matches one of <paramref name="words"/>, written as a prefix tree: <c>b(?:order(?:-top)?|ox)</c>
+    /// rather than <c>border-top|border|box</c>. It has no capturing group.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// .NET does not factor the shared prefixes of an alternation under <see cref="RegexOptions.IgnoreCase"/>, so a long
+    /// list of words is tried word by word at every position. The tree tests each character once.
+    /// </para>
+    /// <para>
+    /// At a given position, the words that can match are prefixes of one another. The tree tries the longest first,
+    /// then backtracks to the shorter ones when the rest of the pattern fails, like an alternation whose longer words
+    /// come before their prefixes (an ordinal descending sort). When <paramref name="caseInsensitive"/> is set, the
+    /// words are lowercased so that the words that differ only by case share their branch. They must then be ASCII:
+    /// two different lowercase ASCII characters are never equal when the case is ignored, so at most one branch of a
+    /// node can match a character, which makes the words that match prefixes of one another.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="caseInsensitive"/> is set and a word is not ASCII.</exception>
+    public static string PrefixTree(IEnumerable<string> words, bool caseInsensitive)
+    {
+        var root = new PrefixTreeNode();
+        foreach (var word in words)
+        {
+            if (caseInsensitive && !Ascii.IsValid(word))
+                throw new ArgumentException($"The word '{word}' is not ASCII.", nameof(words));
+
+            var node = root;
+            foreach (var c in caseInsensitive ? word.ToLowerInvariant() : word)
+            {
+                if (!node.Children.TryGetValue(c, out var child))
+                {
+                    child = new PrefixTreeNode();
+                    node.Children.Add(c, child);
+                }
+
+                node = child;
+            }
+
+            node.IsWord = true;
+        }
+
+        var sb = new StringBuilder();
+        AppendPrefixTree(sb, root);
+        return sb.ToString();
+    }
+
+    private static void AppendPrefixTree(StringBuilder sb, PrefixTreeNode node)
+    {
+        if (node.Children.Count == 0)
+            return;
+
+        // The end of a word comes after the longer words, which are tried first
+        var group = node.IsWord || node.Children.Count > 1;
+        if (group)
+        {
+            sb.Append("(?:");
+        }
+
+        var first = true;
+        foreach (var (c, child) in node.Children)
+        {
+            if (!first)
+            {
+                sb.Append('|');
+            }
+
+            first = false;
+            sb.Append(Regex.Escape(c.ToString()));
+            AppendPrefixTree(sb, child);
+        }
+
+        if (group)
+        {
+            sb.Append(')');
+            if (node.IsWord)
+            {
+                sb.Append('?');
+            }
+        }
+    }
+
+    private sealed class PrefixTreeNode
+    {
+        public SortedDictionary<char, PrefixTreeNode> Children { get; } = [];
+
+        public bool IsWord { get; set; }
     }
 
     public static readonly Mode BackslashEscape = new()

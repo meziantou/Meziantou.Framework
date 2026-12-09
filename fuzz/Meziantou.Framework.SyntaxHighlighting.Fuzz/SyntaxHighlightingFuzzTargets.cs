@@ -1,5 +1,8 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.SyntaxHighlighting.Languages;
+using Meziantou.Framework.SyntaxHighlighting.Languages.Common;
 
 namespace Meziantou.Framework.SyntaxHighlighting.Fuzz;
 
@@ -63,11 +66,17 @@ public static class SyntaxHighlightingFuzzTargets
 
     private static readonly string[] MainLanguages = ["csharp", "javascript", "typescript", "html", "xml", "bash", "shell", "sql", "json", "yaml", "markdown", "python", "css", "cpp", "php", "ruby", "rust", "go", "java", "powershell"];
 
+    // What follows a list of words in the grammars: nothing, the end of a word, a character that does not continue it, ...
+    private static readonly string[] PrefixTreeSuffixes = ["", @"\b", "(?![a-z-])", "$", @"\s*\("];
+
+    private static readonly string[] PrefixTreeTokens = [",", "-", "_", ":", "(", " ", "\n", "%", "a", "ab", "abc", "A", "AB", "border", "-top", "-color", "k", "K", "K", "é", "\U0001F600"];
+
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
         new("highlight", Highlight) { Seeds = GetSeeds, Dictionary = Tokens },
         new("highlight-language-name", HighlightLanguageName) { Seeds = GetLanguageNameSeeds, Dictionary = [.. Tokens, .. Languages] },
         new("highlight-class-prefix", HighlightClassPrefix) { Seeds = GetClassPrefixSeeds, Dictionary = [.. Tokens, .. ClassPrefixes.Where(prefix => prefix.Length > 0), "hljs", "language-", "\0"] },
+        new("highlight-prefix-tree", HighlightPrefixTree) { Seeds = GetPrefixTreeSeeds, Dictionary = PrefixTreeTokens },
     ];
 
     /// <summary>
@@ -358,5 +367,84 @@ public static class SyntaxHighlightingFuzzTargets
         }
     }
 
-    private static FuzzSeed CreateSeed(string name, int languageIndex, byte flags, string text) => FuzzSeed.FromText(name, [(byte)languageIndex, (byte)(languageIndex >> 8), flags], text);
+    /// <summary>
+    /// The input is a byte of options (the low bit ignores the case, the other bits select what follows the words), the
+    /// words separated by commas up to a 0 byte, then the text. <c>CommonModes.PrefixTree</c> rejects a word that is not
+    /// ASCII with an <see cref="ArgumentException"/> when the case is ignored, and otherwise matches like the alternation
+    /// of the words from the longest to the shortest: at a position, the words that match are prefixes of one another, and
+    /// both patterns try the longest first. The matches are compared from every position of the start of the text.
+    /// </summary>
+    private static void HighlightPrefixTree(ReadOnlySpan<byte> data)
+    {
+        var flags = FuzzInput.ReadByte(ref data);
+        var caseInsensitive = (flags & 1) != 0;
+        var suffix = PrefixTreeSuffixes[(flags >> 1) % PrefixTreeSuffixes.Length];
+        var words = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0)).Split(',');
+        var text = FuzzText.Decode(data);
+        var isValid = !caseInsensitive || words.All(word => Ascii.IsValid(word));
+
+        string tree;
+        try
+        {
+            tree = CommonModes.PrefixTree(words, caseInsensitive);
+        }
+        catch (ArgumentException ex) when (ex.GetType() == typeof(ArgumentException))
+        {
+            FuzzAssert.False(isValid, $"The words are rejected: {ex.Message}");
+            return;
+        }
+
+        FuzzAssert.True(isValid, "A word that is not ASCII is accepted when the case is ignored");
+
+        var alternation = string.Join('|', words
+            .Select(word => caseInsensitive ? word.ToLowerInvariant() : word)
+            .Distinct(StringComparer.Ordinal)
+            .OrderByDescending(word => word.Length)
+            .Select(Regex.Escape));
+        var options = RegexOptions.Multiline | RegexOptions.CultureInvariant | (caseInsensitive ? RegexOptions.IgnoreCase : RegexOptions.None);
+        var expected = new Regex("(" + alternation + ")" + suffix, options, Timeout.InfiniteTimeSpan);
+        var actual = new Regex("(" + tree + ")" + suffix, options, Timeout.InfiniteTimeSpan);
+
+        // A match can scan the whole text, so only the first positions are tried, to keep an input linear
+        var end = Math.Min(text.Length, 256);
+        for (var start = 0; start <= end; start++)
+        {
+            FuzzAssert.Equal(DescribeMatch(expected.Match(text, start)), DescribeMatch(actual.Match(text, start)), $"The prefix tree '{tree}' does not match like the alternation '{alternation}' from the position {start}");
+        }
+    }
+
+    private static string DescribeMatch(Match match) => match.Success ? match.Index + ":" + match.Groups[1].Value + ":" + match.Value : "none";
+
+    private static IEnumerable<FuzzSeed> GetPrefixTreeSeeds()
+    {
+        // The lists of the CSS grammar, with what follows them there, on a style sheet (case-insensitive)
+        (string Name, IEnumerable<string> Words, int Suffix)[] lists =
+        [
+            ("css-units", Css.Units, 0),
+            ("css-pseudo-classes", Css.PseudoClasses, 0),
+            ("css-pseudo-elements", Css.PseudoElements, 0),
+            ("css-attributes", Css.Attributes, 1),
+            ("css-tags", Css.HtmlTags.Concat(Css.SvgTags), 1),
+        ];
+        const string StyleSheet = "BODY, div > p:first-child::before, a:Hover { border-top-color: #fff; margin: 1.5EM 2px 10% 0; Font-Size: 3rem; }\nsvg feGaussianBlur { transition: all 2s; } li:nth-last-of-type(2n) {}\n";
+        foreach (var (name, words, suffix) in lists)
+        {
+            yield return FuzzSeed.FromText(name, [(byte)(1 | (suffix << 1)), .. FuzzText.Encode(string.Join(',', words)), 0], StyleSheet);
+        }
+
+        // Words that are prefixes of one another, with every suffix, matched with and without the case
+        const string Words = "border,border-top,border-top-color,box,b,,a-,ab";
+        const string Text = "border-top-colors BORDER-TOP Box b-a- ab(a b\nborder-to Border-Top-Color(Ka é";
+        for (var suffix = 0; suffix < PrefixTreeSuffixes.Length; suffix++)
+        {
+            yield return FuzzSeed.FromText("words-" + suffix, [(byte)(suffix << 1), .. FuzzText.Encode(Words), 0], Text);
+            yield return FuzzSeed.FromText("words-ignore-case-" + suffix, [(byte)(1 | (suffix << 1)), .. FuzzText.Encode(Words), 0], Text);
+        }
+
+        // A word that is not ASCII: accepted with the case, rejected without
+        yield return FuzzSeed.FromText("non-ascii", [0, .. FuzzText.Encode("café,cafe,\U0001F600"), 0], "café cafe \U0001F600");
+        yield return FuzzSeed.FromText("non-ascii-ignore-case", [1, .. FuzzText.Encode("café,cafe"), 0], "CAFÉ");
+    }
+
+    private static FuzzSeed CreateSeed(string name, int languageIndex, byte flags, string text) =>FuzzSeed.FromText(name, [(byte)languageIndex, (byte)(languageIndex >> 8), flags], text);
 }

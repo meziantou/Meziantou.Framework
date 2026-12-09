@@ -142,15 +142,18 @@ internal sealed class RawTdsConnection : IDisposable
     public static byte[] CreateSqlBatch(string commandText) => System.Text.Encoding.Unicode.GetBytes(commandText);
 
     /// <summary>Creates a single-packet TDS message.</summary>
-    public static byte[] CreateTdsMessage(byte packetType, ReadOnlySpan<byte> payload)
+    public static byte[] CreateTdsMessage(byte packetType, ReadOnlySpan<byte> payload) => CreateTdsPacket(packetType, status: 0x01, packetId: 1, payload);
+
+    /// <summary>Creates a TDS packet with the given status: 0x01 ends the message, and 0x02 (with 0x01) asks the server to ignore it.</summary>
+    public static byte[] CreateTdsPacket(byte packetType, byte status, byte packetId, ReadOnlySpan<byte> payload)
     {
-        var message = new byte[8 + payload.Length];
-        message[0] = packetType;
-        message[1] = 0x01; // end of message
-        BinaryPrimitives.WriteUInt16BigEndian(message.AsSpan(2, 2), (ushort)message.Length);
-        message[6] = 1; // packet id
-        payload.CopyTo(message.AsSpan(8));
-        return message;
+        var packet = new byte[8 + payload.Length];
+        packet[0] = packetType;
+        packet[1] = status;
+        BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(2, 2), (ushort)packet.Length);
+        packet[6] = packetId;
+        payload.CopyTo(packet.AsSpan(8));
+        return packet;
     }
 
     /// <summary>Returns the number of the first ERROR token of a response, or <see langword="null"/> when it has none.</summary>
@@ -161,7 +164,13 @@ internal sealed class RawTdsConnection : IDisposable
 
     public async Task SendMessageAsync(byte packetType, byte[] payload)
     {
-        await Stream.WriteAsync(CreateTdsMessage(packetType, payload), _timeout.Token);
+        await SendAsync(CreateTdsMessage(packetType, payload));
+    }
+
+    /// <summary>Sends bytes as-is, such as the packets of <see cref="CreateTdsPacket"/>.</summary>
+    public async Task SendAsync(byte[] data)
+    {
+        await Stream.WriteAsync(data, _timeout.Token);
     }
 
     /// <summary>Reads a TDS packet, which can be a part of a message.</summary>

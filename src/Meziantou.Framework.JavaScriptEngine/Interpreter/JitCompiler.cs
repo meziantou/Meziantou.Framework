@@ -75,6 +75,8 @@ internal sealed class JitCompiler
     private static readonly MethodInfo GetTrue = typeof(JsValue).GetProperty(nameof(JsValue.True))!.GetMethod!;
     private static readonly MethodInfo GetFalse = typeof(JsValue).GetProperty(nameof(JsValue.False))!.GetMethod!;
     private static readonly MethodInfo GetHole = typeof(JsValue).GetProperty(nameof(JsValue.Hole), BindingFlags.Static | BindingFlags.NonPublic)!.GetMethod!;
+    private static readonly MethodInfo GetIsUndefined = typeof(JsValue).GetProperty(nameof(JsValue.IsUndefined))!.GetMethod!;
+    private static readonly MethodInfo GetIsNullOrUndefined = typeof(JsValue).GetProperty(nameof(JsValue.IsNullOrUndefined))!.GetMethod!;
 
     private readonly FunctionTemplate _template;
     private readonly int[] _code;
@@ -940,6 +942,20 @@ internal sealed class JitCompiler
                 EmitCall(nameof(JsInterpreter.JitToBoolean));
                 _il.Emit(op == OpCode.JumpIfTrueKeep ? EmitOpCodes.Brtrue : EmitOpCodes.Brfalse, _labels[operand1]);
                 break;
+            case OpCode.JumpIfNullishKeep:
+            case OpCode.JumpIfNotNullishKeep:
+                // Optional chains and ??: as in the interpreter, not a loop (no check of the limits)
+                EmitSlot(d - 1);
+                _il.Emit(EmitOpCodes.Call, GetIsNullOrUndefined);
+                _il.Emit(op == OpCode.JumpIfNullishKeep ? EmitOpCodes.Brtrue : EmitOpCodes.Brfalse, _labels[operand1]);
+                break;
+            case OpCode.JumpIfNotUndefinedKeep:
+            case OpCode.JumpIfUndefinedPop:
+                // Default values: JumpIfUndefinedPop pops the value when it jumps (the depth at its target is one less)
+                EmitSlot(d - 1);
+                _il.Emit(EmitOpCodes.Call, GetIsUndefined);
+                _il.Emit(op == OpCode.JumpIfUndefinedPop ? EmitOpCodes.Brtrue : EmitOpCodes.Brfalse, _labels[operand1]);
+                break;
             case >= OpCode.JumpIfLessThan and <= OpCode.JumpIfStrictNotEqual:
                 EmitSlotValue(d - 2);
                 EmitSlotValue(d - 1);
@@ -1029,6 +1045,27 @@ internal sealed class JitCompiler
             case OpCode.RequireObjectCoercibleBase:
                 EmitSlotValue(d - 2);
                 EmitCall(nameof(JsInterpreter.JitRequireObjectCoercibleBase));
+                break;
+            case OpCode.GetPrivate when operand1 >= 0:
+                // The private name is in an environment (a negative depth: it is on the stack, the interpreter runs the instruction)
+                _il.Emit(EmitOpCodes.Ldarg_0);
+                EmitSlot(d - 1);
+                EmitInt(operand1);
+                EmitInt(operand2);
+                EmitCall(nameof(JsInterpreter.JitGetPrivate));
+                break;
+            case OpCode.SetPrivate when operand1 >= 0:
+                _il.Emit(EmitOpCodes.Ldarg_0);
+                EmitSlot(d - 2);
+                EmitSlotValue(d - 1);
+                EmitInt(operand1);
+                EmitInt(operand2);
+                EmitCall(nameof(JsInterpreter.JitSetPrivate));
+                break;
+            case OpCode.InstanceOf:
+                EmitSlot(d - 2);
+                EmitSlotValue(d - 1);
+                EmitCall(nameof(JsInterpreter.JitInstanceOf));
                 break;
             case OpCode.DefineField:
                 _il.Emit(EmitOpCodes.Ldarg_0);
@@ -1176,6 +1213,7 @@ internal sealed class JitCompiler
             or OpCode.LoadLocal or OpCode.StoreLocal or OpCode.LoadContext or OpCode.StoreContext
             or OpCode.LoadArgument or OpCode.LoadArgumentsLength or OpCode.PopScope
             or OpCode.JumpIfTrue or OpCode.JumpIfFalse or OpCode.JumpIfTrueKeep or OpCode.JumpIfFalseKeep
+            or OpCode.JumpIfNullishKeep or OpCode.JumpIfNotNullishKeep or OpCode.JumpIfNotUndefinedKeep or OpCode.JumpIfUndefinedPop
             || (op == OpCode.Jump && operand1 > pc);
     }
 

@@ -965,6 +965,26 @@ public sealed class AdfToMarkdownTests
             "`In progress`");
     }
 
+    [Theory]
+    [InlineData(@"a\n#1")]
+    [InlineData(@"a\r\n#1")]
+    [InlineData(@"a\r#1")]
+    public void StatusLineEndingIsWrittenAsASpace(string text)
+    {
+        AssertMarkdown(
+            Doc(Paragraph($$$"""{"type":"status","attrs":{"text":"{{{text}}}","color":"blue"}}""")),
+            "`a #1`");
+    }
+
+    [Fact]
+    public void StatusLineEndingIsWrittenAsASpaceWithCustomFormat()
+    {
+        AssertMarkdown(
+            Doc(Paragraph("""{"type":"status","attrs":{"text":"a\n# b","color":"blue"}}""")),
+            "**a # b**",
+            new AdfToMarkdownOptions { StatusFormat = "**{text}**" });
+    }
+
     [Fact]
     public void StatusWithCustomFormat()
     {

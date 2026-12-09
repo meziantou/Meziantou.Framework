@@ -597,9 +597,10 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
     private string ConvertStatus(AdfStatus status)
     {
         // The text is inserted verbatim: the default format wraps it in a code span, where escaping
-        // would show the backslashes.
+        // would show the backslashes. For the same reason, its line endings become spaces, as the parser reads
+        // them in a code span: the escaping of the line starts would add a backslash after them.
         return options.StatusFormat
-            .Replace("{text}", status.Text, StringComparison.Ordinal)
+            .Replace("{text}", MarkdownHelper.ReplaceLineEndingsWithSpaces(status.Text), StringComparison.Ordinal)
             .Replace("{color}", status.Color ?? "", StringComparison.Ordinal);
     }
 

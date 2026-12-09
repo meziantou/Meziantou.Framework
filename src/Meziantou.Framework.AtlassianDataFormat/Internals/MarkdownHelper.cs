@@ -262,6 +262,12 @@ internal static class MarkdownHelper
         return string.Concat(text[..start], opening, text[start..end], closing, text[end..]);
     }
 
+    /// <summary>Replaces the line endings of the Markdown syntax (LF, CR and CRLF) with spaces.</summary>
+    public static string ReplaceLineEndingsWithSpaces(string text)
+    {
+        return text.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ');
+    }
+
     /// <summary>Wraps text in a code span, using a backtick fence long enough for the content.</summary>
     public static string CodeSpan(string text)
     {
@@ -269,7 +275,7 @@ internal static class MarkdownHelper
             return "``";
 
         // The parser reads a line ending of a code span as a space, and the line it would start could start a block
-        text = text.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ');
+        text = ReplaceLineEndingsWithSpaces(text);
 
         var fence = CreateFence(text, '`', minimumLength: 1);
 

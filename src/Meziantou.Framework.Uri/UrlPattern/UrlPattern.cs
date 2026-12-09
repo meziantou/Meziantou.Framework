@@ -377,36 +377,32 @@ public sealed class UrlPattern
 
     internal UrlPatternResult? Match(in UrlPatternMatchInput input)
     {
-        var protocolMatch = _protocolComponent.RegularExpression.Match(input.Protocol);
-        if (!protocolMatch.Success)
+        // The checks of the trivial components reject most inputs before any regular expression runs
+        if (!CanMatch(in input))
             return null;
 
-        var usernameMatch = _usernameComponent.RegularExpression.Match(input.Username);
-        if (!usernameMatch.Success)
+        if (!_protocolComponent.TryMatch(input.Protocol, out var protocolMatch))
             return null;
 
-        var passwordMatch = _passwordComponent.RegularExpression.Match(input.Password);
-        if (!passwordMatch.Success)
+        if (!_usernameComponent.TryMatch(input.Username, out var usernameMatch))
             return null;
 
-        var hostnameMatch = _hostnameComponent.RegularExpression.Match(input.Hostname);
-        if (!hostnameMatch.Success)
+        if (!_passwordComponent.TryMatch(input.Password, out var passwordMatch))
             return null;
 
-        var portMatch = _portComponent.RegularExpression.Match(input.Port);
-        if (!portMatch.Success)
+        if (!_hostnameComponent.TryMatch(input.Hostname, out var hostnameMatch))
             return null;
 
-        var pathnameMatch = _pathnameComponent.RegularExpression.Match(input.Pathname);
-        if (!pathnameMatch.Success)
+        if (!_portComponent.TryMatch(input.Port, out var portMatch))
             return null;
 
-        var searchMatch = _searchComponent.RegularExpression.Match(input.Search);
-        if (!searchMatch.Success)
+        if (!_pathnameComponent.TryMatch(input.Pathname, out var pathnameMatch))
             return null;
 
-        var hashMatch = _hashComponent.RegularExpression.Match(input.Hash);
-        if (!hashMatch.Success)
+        if (!_searchComponent.TryMatch(input.Search, out var searchMatch))
+            return null;
+
+        if (!_hashComponent.TryMatch(input.Hash, out var hashMatch))
             return null;
 
         return new UrlPatternResult(
@@ -421,19 +417,20 @@ public sealed class UrlPattern
             CreateComponentResult(input.Hash, hashMatch, _hashComponent));
     }
 
-    private static UrlPatternComponentResult CreateComponentResult(string input, Match match, UrlPatternComponent component)
+    private static UrlPatternComponentResult CreateComponentResult(string input, Match? match, UrlPatternComponent component)
     {
         var groupNameList = component.GroupNameList;
         var groups = new Dictionary<string, string?>(StringComparer.Ordinal);
 
         // The GroupNameList contains the names in order, and they correspond to
         // positional groups in the regex (1-indexed, since group 0 is the full match).
+        // There is no match only for a component without group.
         for (var i = 0; i < groupNameList.Count; i++)
         {
             var groupName = groupNameList[i];
             // Groups are 1-indexed in regex (group 0 is the full match)
             var groupIndex = i + 1;
-            if (groupIndex < match.Groups.Count)
+            if (match is not null && groupIndex < match.Groups.Count)
             {
                 var group = match.Groups[groupIndex];
                 groups[groupName] = group.Success && (group.Length > 0 || !component.EmptyGroupIsUnmatchedList[i]) ? group.Value : null;
@@ -449,32 +446,33 @@ public sealed class UrlPattern
 
     internal bool IsMatch(in UrlPatternMatchInput input)
     {
-        if (!_protocolComponent.RegularExpression.IsMatch(input.Protocol))
-            return false;
-
-        if (!_usernameComponent.RegularExpression.IsMatch(input.Username))
-            return false;
-
-        if (!_passwordComponent.RegularExpression.IsMatch(input.Password))
-            return false;
-
-        if (!_hostnameComponent.RegularExpression.IsMatch(input.Hostname))
-            return false;
-
-        if (!_portComponent.RegularExpression.IsMatch(input.Port))
-            return false;
-
-        if (!_pathnameComponent.RegularExpression.IsMatch(input.Pathname))
-            return false;
-
-        if (!_searchComponent.RegularExpression.IsMatch(input.Search))
-            return false;
-
-        if (!_hashComponent.RegularExpression.IsMatch(input.Hash))
-            return false;
-
-        return true;
+        // The checks of the trivial components reject most inputs before any regular expression runs
+        return CanMatch(in input) &&
+            _protocolComponent.ConfirmMatch(input.Protocol) &&
+            _usernameComponent.ConfirmMatch(input.Username) &&
+            _passwordComponent.ConfirmMatch(input.Password) &&
+            _hostnameComponent.ConfirmMatch(input.Hostname) &&
+            _portComponent.ConfirmMatch(input.Port) &&
+            _pathnameComponent.ConfirmMatch(input.Pathname) &&
+            _searchComponent.ConfirmMatch(input.Search) &&
+            _hashComponent.ConfirmMatch(input.Hash);
     }
+
+    private bool CanMatch(in UrlPatternMatchInput input)
+    {
+        return _protocolComponent.CanMatch(input.Protocol) &&
+            _usernameComponent.CanMatch(input.Username) &&
+            _passwordComponent.CanMatch(input.Password) &&
+            _hostnameComponent.CanMatch(input.Hostname) &&
+            _portComponent.CanMatch(input.Port) &&
+            _pathnameComponent.CanMatch(input.Pathname) &&
+            _searchComponent.CanMatch(input.Search) &&
+            _hashComponent.CanMatch(input.Hash);
+    }
+
+    /// <summary>Gets the components, in the order of the URL: protocol, username, password, hostname, port, pathname, search and hash.</summary>
+    internal UrlPatternComponent[] GetComponents() =>
+        [_protocolComponent, _usernameComponent, _passwordComponent, _hostnameComponent, _portComponent, _pathnameComponent, _searchComponent, _hashComponent];
 
     /// <summary>Processes a URLPatternInit to resolve base URL and fill in defaults.</summary>
     /// <remarks>

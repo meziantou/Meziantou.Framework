@@ -21,6 +21,10 @@ public sealed class FontFaceTextMeasurer : ITextMeasurer
     private GlyphBuffer? _buffer;
     private FontResourceLimits? _bufferLimits;
 
+    // What the shaping computes from the faces alone (the plans of the runs, the digests of the lookups), kept from a text
+    // to the next one and used under the lock
+    private readonly ShapingCache _cache = new();
+
     /// <summary>Initializes a new instance of the <see cref="FontFaceTextMeasurer"/> class.</summary>
     /// <param name="regular">The face of the regular text, loaded with <see cref="FontLoader"/>.</param>
     /// <param name="bold">The face of the bold text, or <see langword="null"/> to measure bold text with <paramref name="regular"/>.</param>
@@ -122,7 +126,8 @@ public sealed class FontFaceTextMeasurer : ITextMeasurer
         lock (_lock)
         {
             GlyphBuffer buffer;
-            if (text.Length > MaxReusedBufferLength)
+            var isOwnBuffer = text.Length > MaxReusedBufferLength;
+            if (isOwnBuffer)
             {
                 // A long text gets a buffer of its own: the measurer does not keep its arrays
                 buffer = new GlyphBuffer(face.Data.Limits);
@@ -138,20 +143,31 @@ public sealed class FontFaceTextMeasurer : ITextMeasurer
                 buffer = _buffer;
             }
 
-            foreach (var run in TextShaper.SplitRuns(text))
+            try
             {
-                var span = text.AsSpan(run.Index, run.Length);
-                buffer.Clear();
-                TextShaper.AddText(buffer, span);
-                TextShaper.Shape(buffer, face, run.Script, languages: [], run.IsRightToLeft, features: spacing.Letter is 0 ? [] : NoLigatures);
-                var info = buffer.Info;
-                for (var i = 0; i < buffer.Length; i++)
+                foreach (var run in TextShaper.SplitRuns(text))
                 {
-                    units += buffer.Positions[i].XAdvance;
-                    if ((spacing.Letter != 0 || spacing.Word != 0) && (i is 0 || info[i].Cluster != info[i - 1].Cluster))
+                    var span = text.AsSpan(run.Index, run.Length);
+                    buffer.Clear();
+                    TextShaper.AddText(buffer, span);
+                    TextShaper.Shape(buffer, face, run.Script, languages: [], run.IsRightToLeft, features: spacing.Letter is 0 ? [] : NoLigatures, cache: _cache);
+                    var info = buffer.Info;
+                    for (var i = 0; i < buffer.Length; i++)
                     {
-                        spacingWidth += spacing.Letter + (TextSpacing.IsWordSeparator(span[info[i].Cluster]) ? spacing.Word : 0);
+                        units += buffer.Positions[i].XAdvance;
+                        if ((spacing.Letter != 0 || spacing.Word != 0) && (i is 0 || info[i].Cluster != info[i - 1].Cluster))
+                        {
+                            spacingWidth += spacing.Letter + (TextSpacing.IsWordSeparator(span[info[i].Cluster]) ? spacing.Word : 0);
+                        }
                     }
+                }
+            }
+            finally
+            {
+                // The applier the cache keeps refers to the buffer it shaped: it must not keep the buffer of a long text alive
+                if (isOwnBuffer)
+                {
+                    _cache.Trim();
                 }
             }
         }

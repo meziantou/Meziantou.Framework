@@ -440,10 +440,70 @@ public sealed class DockerRuntimeAdapterTests
     [Theory]
     [InlineData("tcp://10.0.0.1:2375", "http://10.0.0.1:2375/")]
     [InlineData("http://10.0.0.1:2375", "http://10.0.0.1:2375/")]
+    [InlineData("tcp://docker.example.com", "http://docker.example.com:2375/")]
+    [InlineData("tcp://[2001:db8::1]", "http://[2001:db8::1]:2375/")]
     public void TryParseDockerHost_ResolvesTheEndpoint(string dockerHost, string expectedDisplayName)
     {
         Assert.True(DockerApiTransport.TryParseDockerHost(dockerHost, tls: null, out var endpoint));
         Assert.Equal(expectedDisplayName, endpoint.DisplayName);
+    }
+
+    [Theory]
+    [InlineData("tcp://docker.example.com", "docker.example.com", 2375)]
+    [InlineData("tcp://docker.example.com:", "docker.example.com", 2375)]
+    [InlineData("tcp://docker.example.com/", "docker.example.com", 2375)]
+    [InlineData("tcp://user@docker.example.com", "docker.example.com", 2375)]
+    [InlineData("tcp://docker.example.com:80", "docker.example.com", 80)]
+    [InlineData("tcp://[2001:db8::1]", "[2001:db8::1]", 2375)]
+    [InlineData("tcp://[2001:db8::1]:", "[2001:db8::1]", 2375)]
+    [InlineData("tcp://[2001:db8::1]:80", "[2001:db8::1]", 80)]
+    [InlineData("tcp://:2376", "localhost", 2376)]
+    [InlineData("tcp://", "localhost", 2375)]
+    [InlineData(" tcp://docker.example.com\t", "docker.example.com", 2375)]
+    [InlineData("tcp://[2001:db8::1]\n", "[2001:db8::1]", 2375)]
+    public void TryParseDockerHost_CompletesATcpAddressLikeTheDockerCli(string dockerHost, string expectedHost, int expectedPort)
+    {
+        Assert.True(DockerApiTransport.TryParseDockerHost(dockerHost, tls: null, out var endpoint));
+        Assert.Equal(expectedHost, endpoint.BaseAddress.Host);
+        Assert.Equal(expectedPort, endpoint.BaseAddress.Port);
+    }
+
+    [Theory]
+    [InlineData("tcp://docker.example.com", "https://docker.example.com:2375/")]
+    [InlineData("tcp://[2001:db8::1]", "https://[2001:db8::1]:2375/")]
+    public void TryParseDockerHost_UsesTheDefaultPortOfTheCliWithTls(string dockerHost, string expectedDisplayName)
+    {
+        // The docker CLI completes a missing port with 2375 even with TLS: 2376 is only the port of its default host
+        var tls = new DockerApiTransport.TlsSettings(FullPath.FromPath("/certs"));
+
+        Assert.True(DockerApiTransport.TryParseDockerHost(dockerHost, tls, out var endpoint));
+
+        Assert.Equal(expectedDisplayName, endpoint.DisplayName);
+        Assert.Same(tls, endpoint.Tls);
+    }
+
+    [Fact]
+    public void TryParseDockerHost_KeepsAnExplicitDefaultPortWithTls()
+    {
+        var tls = new DockerApiTransport.TlsSettings(FullPath.FromPath("/certs"));
+
+        Assert.True(DockerApiTransport.TryParseDockerHost("tcp://docker.example.com:443", tls, out var endpoint));
+
+        Assert.Equal(443, endpoint.BaseAddress.Port);
+    }
+
+    [Theory]
+    [InlineData("tcp://docker.example.com", false, 80)]
+    [InlineData("tcp://docker.example.com", true, 443)]
+    [InlineData("tcp://docker.example.com:2376", true, 2376)]
+    public void TryParseDockerHost_KeepsTheHostOfAContextAsWritten(string dockerHost, bool useTls, int expectedPort)
+    {
+        // The docker CLI does not complete the host of a context: its HTTP client connects to the default port of the scheme
+        var tls = useTls ? new DockerApiTransport.TlsSettings(FullPath.FromPath("/certs")) : null;
+
+        Assert.True(DockerApiTransport.TryParseDockerHost(dockerHost, tls, out var endpoint, isContextHost: true));
+
+        Assert.Equal(expectedPort, endpoint.BaseAddress.Port);
     }
 
     [Theory]
@@ -599,6 +659,30 @@ public sealed class DockerRuntimeAdapterTests
         var endpoint = Assert.Single(result.Endpoints);
         Assert.Equal("http://docker-host:2375/", endpoint.DisplayName);
         Assert.Equal("DOCKER_HOST", endpoint.Source);
+    }
+
+    [Fact]
+    public void Discover_CompletesTheTcpAddressOfDockerHost()
+    {
+        using var home = TemporaryDirectory.Create();
+        var discovery = CreateDiscovery(home, new() { ["DOCKER_HOST"] = "tcp://docker-host", ["DOCKER_TLS_VERIFY"] = "1" });
+
+        var endpoint = Assert.Single(discovery.Discover().Endpoints);
+
+        Assert.Equal("https://docker-host:2375/", endpoint.DisplayName);
+    }
+
+    [Fact]
+    public void Discover_KeepsTheTcpAddressOfAContextAsWritten()
+    {
+        using var home = TemporaryDirectory.Create();
+        CreateContext(home, "remote", "tcp://remote");
+        var discovery = CreateDiscovery(home, new() { ["DOCKER_CONTEXT"] = "remote" });
+
+        var endpoint = Assert.Single(discovery.Discover().Endpoints);
+
+        Assert.Equal(80, endpoint.BaseAddress.Port);
+        Assert.Equal("docker context 'remote'", endpoint.Source);
     }
 
     [Fact]

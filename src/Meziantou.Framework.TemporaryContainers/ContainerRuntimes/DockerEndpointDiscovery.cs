@@ -151,7 +151,7 @@ internal sealed class DockerEndpointDiscovery
         if (skipTlsVerify || File.Exists(tlsDirectory / "ca.pem") || File.Exists(tlsDirectory / "cert.pem"))
             tls = new DockerApiTransport.TlsSettings(tlsDirectory, VerifyServerCertificate: !skipTlsVerify);
 
-        if (DockerApiTransport.TryParseDockerHost(host, tls, out endpoint, source: $"docker context '{contextName}'"))
+        if (DockerApiTransport.TryParseDockerHost(host, tls, out endpoint, source: $"docker context '{contextName}'", isContextHost: true))
         {
             error = null;
             return true;

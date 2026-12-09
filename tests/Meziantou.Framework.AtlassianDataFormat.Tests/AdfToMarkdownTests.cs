@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Meziantou.Framework.Markdown;
 
 namespace Meziantou.Framework.AtlassianDataFormat.Tests;
 
@@ -329,6 +330,16 @@ public sealed class AdfToMarkdownTests
         AssertMarkdown(Doc(Paragraph(Text("a`b", """{"type":"code"}"""))), "``a`b``");
     }
 
+    [Theory]
+    [InlineData(" a ", "`  a  `")]
+    [InlineData("`a", "`` `a ``")]
+    [InlineData(" a", "` a`")]
+    [InlineData(" ", "` `")]
+    public void InlineCodeIsPaddedOnlyWhenTheParserWouldRemoveASpace(string text, string expected)
+    {
+        AssertMarkdown(Doc(Paragraph($"""{Text("x")},{Text(text, """{"type":"code"}""")},{Text("y")}""")), "x" + expected + "y");
+    }
+
     [Fact]
     public void Link()
     {
@@ -433,6 +444,182 @@ public sealed class AdfToMarkdownTests
     public void LeadingHashIsEscaped()
     {
         AssertMarkdown(Doc(Paragraph(Text("# not a heading"))), @"\# not a heading");
+    }
+
+    [Theory]
+    [InlineData("1. not a list", @"1\. not a list")]
+    [InlineData("2024) not a list", @"2024\) not a list")]
+    [InlineData("1.", @"1\.")]
+    [InlineData("+ not a list", @"\+ not a list")]
+    [InlineData("- not a list", @"\- not a list")]
+    [InlineData("-", @"\-")]
+    [InlineData("=", @"\=")]
+    [InlineData("== ", @"\==")]
+    [InlineData("> not a quote", @"\> not a quote")]
+    [InlineData("    not code", "not code")]
+    [InlineData(@"\tnot code", "not code")]
+    [InlineData("   1. not a list", @"1\. not a list")]
+    [InlineData("+1, 3.14, 1234567890. and = b", "+1, 3.14, 1234567890. and = b")]
+    [InlineData("See 1. and + b", "See 1. and + b")]
+    public void LineStartIsEscaped(string text, string expected)
+    {
+        AssertMarkdown(Doc(Paragraph(Text(text))), expected);
+    }
+
+    [Theory]
+    [InlineData("1. item", @"1\. item")]
+    [InlineData("# title", @"\# title")]
+    [InlineData("+ item", @"\+ item")]
+    [InlineData("===", @"\===")]
+    [InlineData("---", @"\-\-\-")]
+    [InlineData("    code", "code")]
+    public void LineStartAfterAHardBreakIsEscaped(string text, string expected)
+    {
+        AssertMarkdown(Doc(Paragraph($$"""{{Text("first")}},{"type":"hardBreak"},{{Text(text)}}""")), "first  \n" + expected);
+    }
+
+    [Fact]
+    public void LineStartAfterALineEndingOfTheTextIsEscaped()
+    {
+        AssertMarkdown(Doc(Paragraph(Text(@"a\r\n1. b\r+ c\n  # d"))), "a\n1\\. b\n\\+ c\n\\# d");
+    }
+
+    [Fact]
+    public void LineStartSplitOverTwoNodesIsEscaped()
+    {
+        // The underline is dropped, so the text of the two nodes is written side by side
+        AssertMarkdown(Doc(Paragraph($"""{Text("1")},{Text(". not a list", """{"type":"underline"}""")}""")), @"1\. not a list");
+    }
+
+    [Fact]
+    public void LineStartInEmphasisIsNotEscaped()
+    {
+        AssertMarkdown(Doc(Paragraph(Text("1. bold", """{"type":"strong"}"""))), "**1. bold**");
+    }
+
+    [Fact]
+    public void TextInTheMiddleOfALineIsNotEscapedAsALineStart()
+    {
+        AssertMarkdown(Doc(Paragraph($"""{Text("Issue ")},{Text("#1", """{"type":"strong"}""")},{Text(" - done")}""")), "Issue **#1** - done");
+    }
+
+    [Fact]
+    public void LineStartOfAListItemIsEscaped()
+    {
+        AssertMarkdown(
+            Doc($$"""{"type":"bulletList","content":[{"type":"listItem","content":[{{Paragraph(Text("1. not a nested list"))}}]}]}"""),
+            @"- 1\. not a nested list");
+    }
+
+    [Theory]
+    [InlineData("1. Introduction", "# 1. Introduction")]
+    [InlineData("# not a closing sequence", "# # not a closing sequence")]
+    [InlineData("#", @"# \#")]
+    [InlineData("Issue ##", @"# Issue \##")]
+    [InlineData("C#", "# C#")]
+    public void HeadingTextIsEscaped(string text, string expected)
+    {
+        AssertMarkdown(Doc($$"""{"type":"heading","attrs":{"level":1},"content":[{{Text(text)}}]}"""), expected);
+    }
+
+    [Fact]
+    public void SetextHeadingTextIsEscaped()
+    {
+        AssertMarkdown(
+            Doc($$"""{"type":"heading","attrs":{"level":2},"content":[{{Text("1. Introduction")}}]}"""),
+            "1\\. Introduction\n----------------",
+            new AdfToMarkdownOptions { HeadingStyle = AdfHeadingStyle.Setext });
+    }
+
+    [Theory]
+    [InlineData("&amp; &copy; &#169; &#xA9;", @"\&amp; \&copy; \&#169; \&#xA9;")]
+    [InlineData("R&D, a & b, &copy and &;", "R&D, a & b, &copy and &;")]
+    public void CharacterReferenceIsEscaped(string text, string expected)
+    {
+        AssertMarkdown(Doc(Paragraph(Text(text))), expected);
+    }
+
+    [Fact]
+    public void CharacterReferenceSplitOverTwoNodesIsEscaped()
+    {
+        AssertMarkdown(Doc(Paragraph($"""{Text("&amp")},{Text(";", """{"type":"textColor","attrs":{"color":"#ff0000"}}""")}""")), @"\&amp;");
+    }
+
+    [Fact]
+    public void LineEndingOfInlineCodeIsWrittenAsASpace()
+    {
+        AssertMarkdown(Doc(Paragraph(Text(@"a\n1. b", """{"type":"code"}"""))), "`a 1. b`");
+    }
+
+    [Theory]
+    [InlineData("1. a")]
+    [InlineData("2024) a")]
+    [InlineData("+ a")]
+    [InlineData("- a")]
+    [InlineData("* a")]
+    [InlineData("# a")]
+    [InlineData("###### a")]
+    [InlineData("#")]
+    [InlineData("a #")]
+    [InlineData("> a")]
+    [InlineData("=")]
+    [InlineData("===")]
+    [InlineData("---")]
+    [InlineData("- - -")]
+    [InlineData("___")]
+    [InlineData("    a")]
+    [InlineData("\ta")]
+    [InlineData("   1) a")]
+    [InlineData("```")]
+    [InlineData("~~~")]
+    [InlineData("<div>")]
+    [InlineData("[a]: b")]
+    [InlineData("&amp; &copy; &#169; &#x41;")]
+    [InlineData("a\n1. b\r\n# c\r+ d")]
+    [InlineData("a\n\n    b")]
+    [InlineData("a  \nb")]
+    [InlineData("a\\")]
+    public void MarkdownIsReadBackAsTheTextOfTheDocument(string text)
+    {
+        AdfNode[] Inlines(string value) => [new AdfText { Text = "x" }, new AdfHardBreak(), new AdfText { Text = value }];
+
+        var document = new AdfDocument
+        {
+            Content =
+            [
+                new AdfParagraph { Content = [new AdfText { Text = text }] },
+                new AdfParagraph { Content = Inlines(text) },
+                new AdfParagraph { Content = [new AdfText { Text = "1" }, new AdfText { Text = text, Marks = [new AdfUnderlineMark()] }] },
+                new AdfHeading { Level = 1, Content = [new AdfText { Text = text }] },
+                new AdfBulletList { Content = [new AdfListItem { Content = [new AdfParagraph { Content = Inlines(text) }] }] },
+                new AdfOrderedList { Content = [new AdfListItem { Content = [new AdfParagraph { Content = [new AdfText { Text = text }] }] }] },
+                new AdfBlockquote { Content = [new AdfParagraph { Content = Inlines(text) }] },
+                new AdfParagraph { Content = [new AdfText { Text = text, Marks = [new AdfCodeMark()] }] },
+            ],
+        };
+
+        var code = text.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ');
+        var expected = string.Join('\n', text, "x", text, "1" + text, text, "x", text, text, "x", text, code);
+        foreach (var options in new[] { new AdfToMarkdownOptions(), new AdfToMarkdownOptions { HeadingStyle = AdfHeadingStyle.Setext, LineBreakStyle = AdfLineBreakStyle.Backslash } })
+        {
+            var markdown = document.ToMarkdown(options);
+            var tree = MarkdownSyntaxTree.ParseText(markdown);
+            Assert.Equal(GetLines(expected), GetLines(MarkdownPlainTextRenderer.ToPlainText(tree)));
+
+            // The text only adds paragraphs, with its empty lines: a code block would read as the same text
+            var nodes = tree.GetRoot().DescendantNodes().ToList();
+            Assert.DoesNotContain(nodes, node => node is MarkdownCodeBlockSyntax or MarkdownHtmlBlockSyntax or MarkdownThematicBreakSyntax or MarkdownRawHtmlSyntax);
+            Assert.HasCount(1, nodes.OfType<MarkdownHeadingSyntax>());
+            Assert.HasCount(2, nodes.OfType<MarkdownListItemSyntax>());
+            Assert.HasCount(1, nodes.OfType<MarkdownBlockQuoteSyntax>());
+        }
+
+        // The parser removes the spaces and the tabs that start or end a line, and the empty lines
+        static string[] GetLines(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n')
+            .Split('\n')
+            .Select(line => line.Trim(' ', '\t'))
+            .Where(line => line.Length > 0)
+            .ToArray();
     }
 
     // --- Headings ---
@@ -776,6 +963,26 @@ public sealed class AdfToMarkdownTests
         AssertMarkdown(
             Doc(Paragraph("""{"type":"status","attrs":{"text":"In progress","color":"blue"}}""")),
             "`In progress`");
+    }
+
+    [Theory]
+    [InlineData(@"a\n#1")]
+    [InlineData(@"a\r\n#1")]
+    [InlineData(@"a\r#1")]
+    public void StatusLineEndingIsWrittenAsASpace(string text)
+    {
+        AssertMarkdown(
+            Doc(Paragraph($$$"""{"type":"status","attrs":{"text":"{{{text}}}","color":"blue"}}""")),
+            "`a #1`");
+    }
+
+    [Fact]
+    public void StatusLineEndingIsWrittenAsASpaceWithCustomFormat()
+    {
+        AssertMarkdown(
+            Doc(Paragraph("""{"type":"status","attrs":{"text":"a\n# b","color":"blue"}}""")),
+            "**a # b**",
+            new AdfToMarkdownOptions { StatusFormat = "**{text}**" });
     }
 
     [Fact]

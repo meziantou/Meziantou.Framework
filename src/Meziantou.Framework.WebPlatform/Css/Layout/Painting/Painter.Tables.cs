@@ -290,7 +290,8 @@ internal sealed partial class Painter
     /// <summary>Paints the collapsed borders of the tables whose last block-level descendant was just painted.</summary>
     private void PaintPendingCollapsedBorders(Fragment fragment)
     {
-        if (_pendingCollapsedBorders is null || !_pendingCollapsedBorders.Remove(fragment, out var grids))
+        // (a lookup in the empty dictionary would compute the hash code of every painted fragment)
+        if (_pendingCollapsedBorders is null || _pendingCollapsedBorders.Count == 0 || !_pendingCollapsedBorders.Remove(fragment, out var grids))
             return;
 
         for (var i = grids.Count - 1; i >= 0; i--)

@@ -783,6 +783,11 @@ public partial class Document : Node
                 return;
         }
 
+        // The adopted nodes may have changed in the old document: the caches of their trees that depend on the tree version of
+        // the document (e.g. the collections of getElementsByTagName(), the nodes of the style sheets of a shadow root) must
+        // not be valid when the nodes come back in this document
+        TreeVersion++;
+
         // The shadow roots of the adopted nodes keep their ID maps, which the new document must maintain
         if (oldDocument.HasIdMaps)
         {

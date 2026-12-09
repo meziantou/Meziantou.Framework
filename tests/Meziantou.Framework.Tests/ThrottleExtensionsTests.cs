@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.Tests;
@@ -114,6 +115,41 @@ public class ThrottleExtensionsTests
 
         Assert.Equal(100, callCount);
         Assert.Equal(1, timeProvider.TimersCreated);
+    }
+
+    [Fact]
+    public void Throttle_DoesNotKeepTheArgumentsAliveAfterTheInvocation()
+    {
+        var timeProvider = new FakeTimeProvider();
+        var callCount = 0;
+        WeakReference? argumentOfACallDuringTheInvocation = null;
+        Action<object>? throttled = null;
+        throttled = ((Action<object>)(_ =>
+        {
+            callCount++;
+            argumentOfACallDuringTheInvocation ??= CallWithNewObject(throttled!);
+        })).Throttle(TimeSpan.FromSeconds(1), timeProvider);
+
+        var argument = CallWithNewObject(throttled);
+        timeProvider.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(1, callCount);
+        Assert.NotNull(argumentOfACallDuringTheInvocation);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.False(argument.IsAlive);
+        Assert.False(argumentOfACallDuringTheInvocation.IsAlive);
+        GC.KeepAlive(throttled);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference CallWithNewObject(Action<object> action)
+    {
+        var value = new object();
+        action(value);
+        return new WeakReference(value);
     }
 
     private sealed class CountingTimeProvider(TimeProvider inner) : TimeProvider

@@ -84,6 +84,22 @@ public sealed class LegacyCollectionTests
     }
 
     [Fact]
+    public void HtmlCollection_AdoptedByAnotherDocumentAndBack()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");
+        var other = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");
+        var div = document.CreateElement("div");
+        var items = div.GetElementsByTagName("li");
+        Assert.Equal(0u, items.Length);
+
+        // The element changes in the other document, then comes back in its document, whose tree did not change
+        other.AdoptNode(div);
+        div.AppendChild(other.CreateElement("li"));
+        document.AdoptNode(div);
+        Assert.Equal(1u, items.Length);
+    }
+
+    [Fact]
     public void HtmlCollection_NamedItems_FollowTheChanges()
     {
         var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><div><p name=a></p><p id=a></p><p id=b name=c></p><svg name=d></svg></div>");

@@ -24,6 +24,8 @@ public static partial class EmailFuzzTargets
 
     private static readonly string[] MimeEncodingTokens = ["QUJD", "QQ==", "QUI=", "=", "==", "-", "_", "+", "/", "\r\n", "\n", " ", "\t", "=\r\n", "=E9", "=4", "=\r", "= \r\n"];
 
+    private static readonly string[] MimeBoundaryTokens = ["XYZ", "-", "--", "--XYZ", "--XYZ--", "\r\n", "\n", "\r", " ", "\t"];
+
     private static readonly MimeReadOptions MimeOptions = new() { MaxDepth = 16, MaxParts = 256, MaxSize = 1024 * 1024 };
 
     private static IReadOnlyList<FuzzTarget> MimeTargets { get; } =
@@ -32,6 +34,7 @@ public static partial class EmailFuzzTargets
         new("mime-roundtrip", MimeRoundTrip) { Seeds = GetMimeSeeds, Dictionary = MimeTokens },
         new("mime-encodings", MimeEncodings) { Seeds = GetMimeEncodingSeeds, Dictionary = MimeTokens },
         new("mime-encodings-reference", MimeEncodingsReference) { Seeds = GetMimeEncodingReferenceSeeds, Dictionary = MimeEncodingTokens },
+        new("mime-boundary-reference", MimeBoundary) { Seeds = GetMimeBoundarySeeds, Dictionary = MimeBoundaryTokens },
     ];
 
     private static void MimeRead(ReadOnlySpan<byte> data)
@@ -139,6 +142,27 @@ public static partial class EmailFuzzTargets
         FuzzAssert.True(MimeEncodingReference.EncodeQuotedPrintable(data).AsSpan().SequenceEqual(MimeEncoding.EncodeQuotedPrintable(data)), "Quoted-printable encodes differently from the reference");
         FuzzAssert.True(MimeEncodingReference.DecodeQuotedPrintable(data).AsSpan().SequenceEqual(MimeEncoding.DecodeQuotedPrintable(data)), "Quoted-printable decodes differently from the reference");
         FuzzAssert.True(MimeEncodingReference.DecodeQuotedPrintable(data, encodedWord: true).AsSpan().SequenceEqual(MimeEncoding.DecodeQuotedPrintable(data, encodedWord: true)), "An encoded word decodes differently from the reference");
+    }
+
+    /// <summary>
+    /// The search of the delimiter lines of a multipart finds the lines of the line-by-line search it replaced, and stops at
+    /// the same position. The first byte is the length of the boundary (up to 63 bytes, longer than the bytes the parser searches), followed by the boundary, then the content.
+    /// </summary>
+    private static void MimeBoundary(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+        {
+            return;
+        }
+
+        var boundaryLength = Math.Min(data[0] % 64, data.Length - 1);
+        byte[] delimiter = [.. "--"u8, .. data.Slice(1, boundaryLength)];
+        var content = data[(1 + boundaryLength)..];
+
+        var expected = MimeBoundaryReference.Scan(content, delimiter);
+        var actual = MimeBoundaryReference.ScanWithParser(content, delimiter);
+        FuzzAssert.Equal(string.Join(',', expected.Lines), string.Join(',', actual.Lines), "The delimiter lines differ from the line-by-line search");
+        FuzzAssert.Equal(expected.Position, actual.Position, "The search of the delimiter lines stops at a different position");
     }
 
     private static List<string> DescribeMime(MimeMessage message)
@@ -268,5 +292,20 @@ public static partial class EmailFuzzTargets
         yield return FuzzSeed.FromText("base64-url", "-_-_+/+/\r\n");
         yield return FuzzSeed.FromText("base64-garbage", "QUJD!QUJD\fQU\vJD.");
         yield return FuzzSeed.FromText("quoted-printable", "caf=C3=A9 =\r\nsoft = break= \r\nend=4 =4G a_b \t\r\nlast\t");
+    }
+
+    private static IEnumerable<FuzzSeed> GetMimeBoundarySeeds()
+    {
+        // The length of the boundary, the boundary, then the content of the multipart
+        yield return FuzzSeed.FromText("crlf", [3], "XYZpreamble\r\n--XYZ\r\nContent-Type: text/plain\r\n\r\nHello --XYZ\r\n--XYZ \t\r\n\r\nWorld\r\n--XYZx\r\n--XYZ--\r\nepilogue\r\n--XYZ\r\n");
+        yield return FuzzSeed.FromText("lf", [3], "XYZ--XYZ\npart\n--XYZ--  \n");
+        yield return FuzzSeed.FromText("unclosed", [3], "XYZ--XYZ\npart\n--XYZ-\n--XYZ");
+        yield return FuzzSeed.FromText("nested", [5], "outer--outer\r\nContent-Type: multipart/mixed; boundary=inner\r\n\r\n--inner\r\n\r\na\r\n--inner--\r\n--outer--");
+        yield return FuzzSeed.FromText("dashes", [2], "----------\n--- --\n------\n");
+        yield return FuzzSeed.FromText("line-feed-in-boundary", [3], "a\nb--a\nb\n");
+
+        // A boundary longer than the bytes the parser searches, and a line that starts with these bytes only
+        const string LongBoundary = "XYZ-XYZ-XYZ-XYZ-XYZ-XYZ-XYZ-XYZ-XYZ";
+        yield return FuzzSeed.FromText("long-boundary", [(byte)LongBoundary.Length], $"{LongBoundary}--{LongBoundary[..31]}x\n--{LongBoundary}\npart\n--{LongBoundary}--\n");
     }
 }

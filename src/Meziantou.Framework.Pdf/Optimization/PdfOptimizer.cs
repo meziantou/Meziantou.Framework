@@ -252,7 +252,7 @@ public static class PdfOptimizer
         }
 
         PlanActions(catalog, "the document", pageIndex: null, actions);
-        if (IsJavaScriptAction(catalog.GetResolved(OpenActionName), depth: 0))
+        if (IsJavaScriptAction(catalog.GetResolved(OpenActionName)))
         {
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, "Remove the JavaScript open action of the document", () => catalog.Remove(OpenActionName)));
         }
@@ -325,11 +325,11 @@ public static class PdfOptimizer
             if (!visited.Add(item))
                 continue;
 
-            if (IsJavaScriptAction(item.GetResolved(ActionName), depth: 0))
+            if (IsJavaScriptAction(item.GetResolved(ActionName)))
             {
                 actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the JavaScript action of the bookmark {item.GetText(PdfNames.Title)}", () =>
                 {
-                    if (!IsJavaScriptAction(item.GetResolved(ActionName), depth: 0))
+                    if (!IsJavaScriptAction(item.GetResolved(ActionName)))
                         return false;
 
                     item[ActionName] = RemoveJavaScriptActions(item.GetResolved(ActionName) as PdfDictionary);
@@ -356,7 +356,7 @@ public static class PdfOptimizer
         // The actions that are only in the model: the action of an item that is not saved yet
         foreach (var item in GetLoadedOutlineItems(document))
         {
-            if (item.Action is { } action && IsJavaScriptAction(action.Dictionary, depth: 0) && !(item.Dictionary is { } dictionary && IsJavaScriptAction(dictionary.GetResolved(ActionName), depth: 0)))
+            if (item.Action is { } action && IsJavaScriptAction(action.Dictionary) && !(item.Dictionary is { } dictionary && IsJavaScriptAction(dictionary.GetResolved(ActionName))))
             {
                 actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the JavaScript action of the bookmark {item.Title}", () => RemoveJavaScriptActions(document, item)));
             }
@@ -365,7 +365,7 @@ public static class PdfOptimizer
 
     private static bool RemoveJavaScriptActions(PdfDocument document, PdfOutlineItem item)
     {
-        if (item.Action is not { } action || !IsJavaScriptAction(action.Dictionary, depth: 0))
+        if (item.Action is not { } action || !IsJavaScriptAction(action.Dictionary))
             return false;
 
         item.Action = PdfAction.Read(document, RemoveJavaScriptActions(action.Dictionary));
@@ -402,7 +402,7 @@ public static class PdfOptimizer
     /// <summary>Plans the removal of the JavaScript actions of a dictionary: its action (<c>/A</c>) and its additional actions (<c>/AA</c>, 12.6.3).</summary>
     private static void PlanActions(PdfDictionary owner, string description, int? pageIndex, List<PdfOptimizationAction> actions)
     {
-        if (IsJavaScriptAction(owner.GetResolved(ActionName), depth: 0))
+        if (IsJavaScriptAction(owner.GetResolved(ActionName)))
         {
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the JavaScript action of {description}", () => owner.Remove(ActionName), pageIndex));
         }
@@ -411,7 +411,7 @@ public static class PdfOptimizer
         {
             foreach (var trigger in additional.Keys.ToList())
             {
-                if (IsJavaScriptAction(additional.GetResolved(trigger), depth: 0))
+                if (IsJavaScriptAction(additional.GetResolved(trigger)))
                 {
                     actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the JavaScript action /{trigger.Value} of {description}", () =>
                     {
@@ -429,31 +429,45 @@ public static class PdfOptimizer
     }
 
     /// <summary>Gets a value indicating whether an action runs JavaScript, itself or in the actions that follow it (<c>/Next</c>, 12.6.2).</summary>
-    private static bool IsJavaScriptAction(PdfObject? value, int depth)
+    /// <remarks>
+    /// The actions that follow an action form a graph in a broken file (an array that contains itself, through a
+    /// reference, several times): it is walked breadth first, each object once, so that the time is linear in its size.
+    /// Breadth first reaches each object at its smallest depth, so the result is the same as walking every path up to
+    /// <see cref="MaxActionDepth"/>.
+    /// </remarks>
+    private static bool IsJavaScriptAction(PdfObject? value)
     {
-        if (depth > MaxActionDepth)
+        if (value is not (PdfDictionary or PdfArray))
             return false;
 
-        switch (value)
+        var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+        var pending = new Queue<(PdfObject? Value, int Depth)>();
+        pending.Enqueue((value, 0));
+        while (pending.TryDequeue(out var item))
         {
-            case PdfDictionary action:
-                if (action.GetName(PdfNames.S)?.Value == "JavaScript")
-                    return true;
+            if (item.Depth > MaxActionDepth || item.Value is not (PdfDictionary or PdfArray) || !visited.Add(item.Value))
+                continue;
 
-                return IsJavaScriptAction(action.GetResolved(NextName), depth + 1);
-
-            case PdfArray array:
-                for (var i = 0; i < array.Count; i++)
-                {
-                    if (IsJavaScriptAction(array.GetResolved(i), depth + 1))
+            switch (item.Value)
+            {
+                case PdfDictionary action:
+                    if (action.GetName(PdfNames.S)?.Value == "JavaScript")
                         return true;
-                }
 
-                return false;
+                    pending.Enqueue((action.GetResolved(NextName), item.Depth + 1));
+                    break;
 
-            default:
-                return false;
+                case PdfArray array:
+                    for (var i = 0; i < array.Count; i++)
+                    {
+                        pending.Enqueue((array.GetResolved(i), item.Depth + 1));
+                    }
+
+                    break;
+            }
         }
+
+        return false;
     }
 
     private static void PlanAttachments(PdfDocument document, List<PdfOptimizationAction> actions)

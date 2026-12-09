@@ -110,6 +110,39 @@ public sealed class TextMeasurerTests
     }
 
     [Fact]
+    public void FontFace_ReusedMeasurerMeasuresAsNewMeasurers()
+    {
+        // The measurer keeps what the shaping computes from each face: the faces, the scripts, the directions and the
+        // features of the texts it measured before do not change the metrics of the next one
+        var regular = LoadFace("LiberationSans-Regular.woff2");
+        var bold = LoadFace("LiberationSans-Bold.woff2");
+        var italic = LoadFace("LiberationSans-Italic.woff2");
+        var fonts = new SceneFontCollection(regular, bold, italic, LoadFace("LiberationMono-Regular.woff2"), LoadFace("NotoSansThai-Regular.ttf"));
+        Func<FontFaceTextMeasurer>[] factories = [() => new FontFaceTextMeasurer(fonts), () => new FontFaceTextMeasurer(regular.Face, bold.Face, italic.Face, boldItalic: null)];
+        string[] texts = ["ffi office AV To", "สวัสดี ffi", "שלום abc", "Wave", string.Concat(Enumerable.Repeat("AV To ffi ", 150)), ""];
+        SceneFont[] sceneFonts = [new(12), new(14, Weight: SceneFont.BoldWeight), new(10, Italic: true), new(11, Family: "Liberation Mono")];
+        (double Letter, double Word)[] spacings = [(0, 0), (1.5, 0), (0, 2), (2, 3)];
+        foreach (var factory in factories)
+        {
+            var measurer = factory();
+            for (var pass = 0; pass < 2; pass++)
+            {
+                foreach (var spacing in spacings)
+                {
+                    foreach (var font in sceneFonts)
+                    {
+                        foreach (var text in texts)
+                        {
+                            var expected = factory().Measure(text, font, spacing.Letter, spacing.Word);
+                            Assert.Equal(expected, measurer.Measure(text, font, spacing.Letter, spacing.Word));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void FontFace_UsesTheFaceOfTheStyle()
     {
         var environment = new PooledFontEnvironment(FontResourceLimits.Default, 64 * 1024 * 1024);

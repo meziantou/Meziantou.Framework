@@ -285,13 +285,34 @@ internal sealed class OrderedHashTable
 
         public static Storage Empty(bool hasValues) => new(hasValues);
 
+        /// <summary>Gets the hash of a canonicalized key.</summary>
+        /// <remarks>
+        /// The hash of a double is the xor of its two halves: the low half of an integer up to 2^21 is zero, and its high
+        /// half ends with zeros, so the low bits that select the bucket are the same for many small integers. The finalizer
+        /// of MurmurHash3 (fmix32) mixes all the bits into the low ones; it is a bijection, so it adds no collision. The
+        /// hashes of the other keys (strings, objects, symbols) are already well distributed.
+        /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static int GetHash(JsValue key)
         {
-            var hash = key.GetHashCode();
-            return hash ^ (hash >>> 16);
+            if (!key.IsNumber)
+            {
+                var keyHash = key.GetHashCode();
+                return keyHash ^ (keyHash >>> 16);
+            }
+
+            // double.GetHashCode gives the same hash to all the NaN values, and CanonicalizeKey changes -0 to +0
+            var hash = (uint)key.NumberValue.GetHashCode();
+            hash ^= hash >> 16;
+            hash = unchecked(hash * 0x85EBCA6B);
+            hash ^= hash >> 13;
+            hash = unchecked(hash * 0xC2B2AE35);
+            hash ^= hash >> 16;
+            return (int)hash;
         }
 
+        // Twice as many buckets as slots: with well-distributed hashes, a lookup of a missing key then examines about half
+        // an entry instead of one (4 bytes more per slot)
         private static int GetBucketCount(int capacity)
         {
             var count = 1;
@@ -300,7 +321,7 @@ internal sealed class OrderedHashTable
                 count <<= 1;
             }
 
-            return count;
+            return count * 2;
         }
 
         public int Find(JsValue key) => Find(key, GetHash(key));

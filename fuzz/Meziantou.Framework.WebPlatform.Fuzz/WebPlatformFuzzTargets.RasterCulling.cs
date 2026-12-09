@@ -1,0 +1,110 @@
+using System.Text;
+using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Imaging;
+using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Imaging;
+using Meziantou.Framework.WebPlatform.Rendering;
+
+namespace Meziantou.Framework.WebPlatform.Fuzz;
+
+public static partial class WebPlatformFuzzTargets
+{
+    private const int RasterCullingMaxLength = 4096;
+
+    private static readonly ImagingRenderingBackend RasterCullingBackend = new();
+
+    private static string[] RasterCullingTokens =>
+    [
+        "<div>", "<p>", "<span>", "<svg>", "<canvas>", " style='", "'", ";", ":", "<style>", "</style>", "{", "}", "position: absolute", "left:", "top:",
+        "width:", "height:", "font-size:", "font: bold oblique 20deg 40px Ahem", "line-height:", "overflow: hidden", "border-radius:", "border: 8px dashed red",
+        "outline: 6px solid", "box-shadow: 0 50px 10px 5px blue", "text-shadow: 0 40px 6px green", "-webkit-text-stroke: 3px", "filter: blur(4px)",
+        "filter: drop-shadow(0 -100px 2px red)", "backdrop-filter: invert(1)", "mix-blend-mode: multiply", "opacity: 0.5", "clip-path: circle(40%)",
+        "transform: rotate(30deg)", "transform: scale(3)", "transform: perspective(100px) rotateX(60deg)", "transform-origin: top", "writing-mode: vertical-rl",
+        "text-combine-upright: all", "font-family: serif", "-1000px", "1000px", "200px", "50%", "Ég",
+    ];
+
+    /// <summary>
+    /// Takes a screenshot of the viewport of a document scrolled to a position, with the drawings outside of the bitmap culled and
+    /// without culling: the pixels are the same. The first byte of the input selects the device pixel ratio, the next two the
+    /// scroll position; the rest is the document.
+    /// </summary>
+    public static void RasterCulling(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 3)
+            return;
+
+        var devicePixelRatio = (data[0] & 1) != 0 ? 1.5 : 1;
+        var scrollTop = data[1] * 8;
+        var scrollLeft = data[2] * 4;
+        var html = FuzzText.Decode(data.Length > RasterCullingMaxLength ? data[3..RasterCullingMaxLength] : data[3..]);
+        using var context = new BrowsingContext(new BrowsingContextOptions
+        {
+            TimeProvider = FrozenTimeProvider.Instance,
+            Viewport = new ViewportOptions { Width = 160, Height = 120, DevicePixelRatio = devicePixelRatio },
+            RenderingBackend = RasterCullingBackend,
+        });
+        var document = context.Navigate("https://example.com/", _ => html);
+        if (document.DocumentElement is not { } root)
+            return;
+
+        var width = (int)Math.Round(160 * devicePixelRatio, MidpointRounding.AwayFromZero);
+        var height = (int)Math.Round(120 * devicePixelRatio, MidpointRounding.AwayFromZero);
+
+        // The position of the input, and one half a viewport further (the drawings at the edges of the first one are inside)
+        foreach (var (left, top) in new[] { (scrollLeft, scrollTop), (scrollLeft + 80, scrollTop + 60) })
+        {
+            root.ScrollLeft = left;
+            root.ScrollTop = top;
+            if (document.PaintScreenshot(transparentCanvas: false, fullPage: false) is not { } displayList)
+                return;
+
+            displayList = displayList.WithTransform(DisplayMatrix.Scale(devicePixelRatio, devicePixelRatio));
+            using var expected = new Image<Rgba64>(width, height);
+            using var actual = new Image<Rgba64>(width, height);
+            FuzzAssert.Equal(0, DisplayListRasterizer.Rasterize(RasterCullingBackend, expected.Frames[0], displayList, RenderingColorSpace.Srgb, cull: false), "nothing is culled without culling");
+            DisplayListRasterizer.Rasterize(RasterCullingBackend, actual.Frames[0], displayList, RenderingColorSpace.Srgb);
+
+            var expectedPixels = new Rgba64[width * height];
+            var actualPixels = new Rgba64[width * height];
+            expected.Frames[0].CopyPixelDataTo(expectedPixels);
+            actual.Frames[0].CopyPixelDataTo(actualPixels);
+            var index = expectedPixels.AsSpan().CommonPrefixLength(actualPixels);
+            FuzzAssert.True(index == expectedPixels.Length, $"the culling changes the pixel ({index % width}, {index / width}) of the viewport scrolled to ({left}, {top})");
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetRasterCullingSeeds()
+    {
+        // The drawings of the unit test of the culling (Viewport_DrawingsOutsideOfTheViewportAreCulledWithoutChangingThePixels), in a smaller viewport
+        const string Style = """
+            <style>
+              body { margin: 0; width: 700px; font: 16px/1.2 serif }
+              .row { position: relative; height: 120px }
+              .row > * { position: absolute; margin: 0 }
+            </style>
+            """;
+        string[] rows =
+        [
+            "<p style='width: 30px; height: 5px; font: 60px/5px sans-serif'>Ég</p><span style='left: 90px; top: 60px; font: bold oblique 20deg 30px/1 Ahem; -webkit-text-stroke: 3px navy; text-shadow: 0 50px 6px green'>XpX</span>",
+            "<div style='left: 10px; top: 30px; width: 50px; height: 20px; background: lime; border-radius: 8px; box-shadow: 0 90px 15px 6px blue'></div><div style='left: 100px; top: 90px; transform: rotate(35deg) scale(1.8)'>Rotated</div>",
+            "<div style='left: 20px; top: 110px; width: 30px; height: 30px; background: blue; filter: drop-shadow(0 -130px 3px red) blur(1px)'></div><div style='left: 90px; top: 70px; width: 100px; height: 100px; transform: perspective(80px) rotateX(70deg); transform-origin: top; background: gold'></div>",
+            "<div style='left: 10px; top: 10px; overflow: hidden; border-radius: 20px; width: 60px; height: 40px'>Clipped text clipped text clipped text</div><div style='left: 90px; top: 50px; clip-path: circle(40%); width: 80px; height: 80px; background: navy'></div>",
+            "<div style='left: 10px; top: 90px; border: 6px dashed purple; border-radius: 12px; outline: 4px solid orange; outline-offset: 6px; width: 40px; height: 20px'></div><div style='left: 100px; top: 80px; mix-blend-mode: multiply; opacity: 0.7; width: 60px; height: 60px; background: red'></div><div style='left: 110px; top: 90px; backdrop-filter: blur(3px) invert(1); width: 40px; height: 40px'></div>",
+            "<div style='left: 10px; top: 0; writing-mode: vertical-rl; font-size: 20px'>Vertical <span style='text-combine-upright: all'>2026</span></div><div style='left: 100px; top: 110px; width: 20px; height: 20px; background: green; filter: blur(8px)'></div>",
+        ];
+
+        var all = new StringBuilder(Style);
+        for (var i = 0; i < rows.Length; i++)
+        {
+            all.Append("<div class=row>").Append(rows[i]).Append("</div>");
+            yield return CreateRasterCullingSeed($"row-{i + 1}", flags: (byte)i, scrollTop: 0, scrollLeft: 0, Style + "<div class=row>" + rows[i] + "</div><div style='height: 400px'></div>");
+        }
+
+        var document = all.ToString();
+        yield return CreateRasterCullingSeed("all-top", flags: 0, scrollTop: 0, scrollLeft: 0, document);
+        yield return CreateRasterCullingSeed("all-middle", flags: 1, scrollTop: 37, scrollLeft: 25, document);
+        yield return CreateRasterCullingSeed("all-bottom", flags: 0, scrollTop: 80, scrollLeft: 120, document);
+
+        static FuzzSeed CreateRasterCullingSeed(string name, byte flags, byte scrollTop, byte scrollLeft, string html) => new(name, (byte[])[flags, scrollTop, scrollLeft, .. Encoding.UTF8.GetBytes(html)]);
+    }
+}

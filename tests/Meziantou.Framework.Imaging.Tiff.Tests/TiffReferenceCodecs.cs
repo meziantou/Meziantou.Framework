@@ -4,7 +4,8 @@ namespace Meziantou.Framework.Imaging.Tests;
 
 /// <summary>
 /// Reference encoders for the decoder tests, independent of the encoders of the library and written for clarity, not
-/// speed: the LZW algorithm of TIFF 6.0 (section 13) as the specification words it, with a table of strings; PackBits
+/// speed: the LZW algorithm of TIFF 6.0 (section 13) as the specification words it, with a table of strings, in both
+/// directions; PackBits
 /// (section 9) with a different run policy than the library; a packer of bit strings for the CCITT code words the
 /// tests spell out from the tables of ITU-T T.4 and T.6; and the floating-point predictor of TIFF Technical Note 3, in
 /// both directions.
@@ -77,6 +78,96 @@ internal static class TiffReferenceCodecs
 
         Write(257);
         return PackBitString(bits.ToString());
+    }
+
+    /// <summary>
+    /// Decompresses a strip with a table of strings, into at most <paramref name="capacity"/> bytes: the decoding stops
+    /// when the output is full (the last string is cut), at the end of information code, or when the data runs out. The
+    /// code size grows when the table reaches the entries 510, 1022 and 2046, and a full table takes no new entries.
+    /// </summary>
+    /// <returns><see langword="false"/> when a code is malformed before the output is full.</returns>
+    public static bool TryDecodeLzw(byte[] data, int capacity, out byte[] output)
+    {
+        var result = new List<byte>();
+        var success = Decode();
+        output = [.. result];
+        return success;
+
+        bool Decode()
+        {
+            var table = new List<byte[]>();
+            byte[]? previous;
+            int codeSize;
+            void Initialize()
+            {
+                table.Clear();
+                for (var i = 0; i < 258; i++)
+                {
+                    table.Add([(byte)i]);
+                }
+
+                codeSize = 9;
+                previous = null;
+            }
+
+            Initialize();
+            var bitPosition = 0L;
+            while (result.Count < capacity)
+            {
+                if (bitPosition + codeSize > data.Length * 8L)
+                    return true;
+
+                var code = 0;
+                for (var i = 0; i < codeSize; i++, bitPosition++)
+                {
+                    code = (code << 1) | ((data[(int)(bitPosition >> 3)] >> (7 - (int)(bitPosition & 7))) & 1);
+                }
+
+                if (code == 256)
+                {
+                    Initialize();
+                    continue;
+                }
+
+                if (code == 257)
+                    return true;
+
+                byte[] entry;
+                if (previous is null)
+                {
+                    if (code > 255)
+                        return false;
+
+                    entry = table[code];
+                }
+                else if (code < table.Count)
+                {
+                    entry = table[code];
+                }
+                else if (code == table.Count && table.Count < 4096)
+                {
+                    entry = [.. previous, previous[0]];
+                }
+                else
+                {
+                    return false;
+                }
+
+                result.AddRange(entry.AsSpan(0, Math.Min(entry.Length, capacity - result.Count)));
+                if (previous is not null && table.Count < 4096)
+                {
+                    table.Add([.. previous, entry[0]]);
+                    if (table.Count > (1 << codeSize) - 2 && codeSize < 12)
+                    {
+                        codeSize++;
+                    }
+                }
+
+                previous = entry;
+            }
+
+            return true;
+        }
     }
 
     /// <summary>Compresses a block row by row: every run of two or more equal bytes is a repeated run, everything else a literal run of one byte.</summary>

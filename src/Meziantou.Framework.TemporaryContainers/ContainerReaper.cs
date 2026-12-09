@@ -10,6 +10,9 @@ public sealed class ContainerReaper : IAsyncDisposable
 {
     private const int ReaperPort = 8080;
 
+    // The watchdog answers "ACK\n"; a longer line is not an acknowledgement, so there is no need to read all of it.
+    private const int MaxAnswerLength = 64;
+
     // The watchdog answers as soon as it is reachable; the timeout only matters when it never becomes reachable.
     private static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(30);
 
@@ -106,13 +109,32 @@ public sealed class ContainerReaper : IAsyncDisposable
         var stream = client.GetStream();
         await stream.WriteAsync(Encoding.UTF8.GetBytes(BuildFilter(sessionId)), cancellationToken).ConfigureAwait(false);
         await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        await ReadAcknowledgementAsync(stream, cancellationToken).ConfigureAwait(false);
+    }
 
-        var buffer = new byte[64];
-        var read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-        if (read == 0)
-            throw new IOException("The reaper closed the connection without answering.");
+    /// <summary>Reads the answer of the watchdog to a filter line, and throws unless it is an acknowledgement.</summary>
+    /// <remarks>The answer is one line, which a port forwarder (the proxy of Docker Desktop, an SSH tunnel) can deliver in several pieces. It is read one byte at a time, so the newline is consumed and nothing after it is: the rest of the stream belongs to the monitor of the connection.</remarks>
+    internal static async Task ReadAcknowledgementAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        var answer = new byte[MaxAnswerLength];
+        var length = 0;
+        while (length < answer.Length)
+        {
+            if (await stream.ReadAsync(answer.AsMemory(length, 1), cancellationToken).ConfigureAwait(false) == 0)
+            {
+                if (length == 0)
+                    throw new IOException("The reaper closed the connection without answering.");
 
-        var response = Encoding.UTF8.GetString(buffer, 0, read).Trim();
+                break;
+            }
+
+            if (answer[length] == (byte)'\n')
+                break;
+
+            length++;
+        }
+
+        var response = Encoding.UTF8.GetString(answer, 0, length).Trim();
         if (!string.Equals(response, "ACK", StringComparison.Ordinal))
             throw new InvalidOperationException($"The reaper did not acknowledge the filter. It answered '{response}'.");
     }

@@ -1,6 +1,8 @@
 using System.Formats.Tar;
 using System.Buffers.Binary;
 using System.Text;
+using System.Net;
+using System.Net.Sockets;
 using Meziantou.Framework.TemporaryContainers.Internals;
 
 namespace Meziantou.Framework.TemporaryContainers.Tests;
@@ -359,6 +361,67 @@ public sealed class DockerApiRuntimeTests
     public void Reaper_FiltersOnTheSessionLabel()
     {
         Assert.Equal("label=meziantou.tc.session%3Dabc\n", ContainerReaper.BuildFilter("abc"));
+    }
+
+    [Fact]
+    public async Task Reaper_ReadsTheAcknowledgementOneByteAtATime()
+    {
+        // Every read returns a single byte, so an answer is only accepted when it is read to the end of its line. The
+        // byte after the line belongs to the monitor of the connection, and must still be there.
+        using var stream = new OneByteAtATimeStream(Encoding.UTF8.GetBytes("ACK\nX"));
+
+        await ContainerReaper.ReadAcknowledgementAsync(stream, XunitCancellationToken);
+
+        Assert.Equal(4L, stream.Position);
+    }
+
+    [Fact]
+    public async Task Reaper_ReportsAConnectionClosedWithoutAnAnswer()
+    {
+        using var stream = new OneByteAtATimeStream([]);
+
+        await Assert.ThrowsAsync<IOException>(() => ContainerReaper.ReadAcknowledgementAsync(stream, XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData("NOPE\n")]
+    [InlineData("AC")]
+    [InlineData("ACK ACK ACK ACK ACK ACK ACK ACK ACK ACK ACK ACK ACK ACK ACK ACK ACK\n")]
+    public async Task Reaper_RejectsAnAnswerThatIsNotAnAcknowledgement(string answer)
+    {
+        using var stream = new OneByteAtATimeStream(Encoding.UTF8.GetBytes(answer));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ContainerReaper.ReadAcknowledgementAsync(stream, XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task Reaper_AcceptsAnAcknowledgementSplitAcrossReads()
+    {
+        // A port forwarder (the proxy of Docker Desktop, an SSH tunnel) can deliver the answer of the watchdog in pieces.
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var watchdog = Task.Run(async () =>
+        {
+            using var connection = await listener.AcceptTcpClientAsync(XunitCancellationToken);
+            var stream = connection.GetStream();
+            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+            var filter = await reader.ReadLineAsync(XunitCancellationToken);
+
+            await stream.WriteAsync("AC"u8.ToArray(), XunitCancellationToken);
+            await stream.FlushAsync(XunitCancellationToken);
+            await Task.Delay(TimeSpan.FromMilliseconds(100), XunitCancellationToken);
+            await stream.WriteAsync("K\n"u8.ToArray(), XunitCancellationToken);
+            return filter;
+        }, XunitCancellationToken);
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, XunitCancellationToken);
+        await ContainerReaper.SendFilterAsync(client, "abc", XunitCancellationToken);
+
+        Assert.Equal("label=meziantou.tc.session%3Dabc", await watchdog);
+
+        // The newline is consumed with the acknowledgement, so the connection has nothing left once the watchdog closes it.
+        Assert.Equal(0, await client.GetStream().ReadAsync(new byte[1], XunitCancellationToken));
     }
 
     [Fact]

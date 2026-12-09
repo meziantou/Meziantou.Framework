@@ -60,6 +60,12 @@ Strings: `JsString.Create(string)`, `JsString.Concat(a, b)` (ropes), `jsString.T
 `JsValue.FromJsString(s)` to wrap one. A string longer than `JsString.MaxLength` must throw a RangeError (check with
 `JsString.CanConcat`).
 
+A template literal builds its string once: `OpCode.TemplateToString` converts each substitution right after it is
+evaluated (a number stays a number) and keeps the length of the string so far on the stack, so the RangeError of a too
+long string comes before the next substitution, as with a chain of `+`; `OpCode.TemplateConcat` then copies the parts
+shorter than 64 characters to one flat string and joins the longer ones without copying them (`JsString.ConcatTemplate`).
+A tagged template does not use them.
+
 ## Property keys and descriptors
 
 `PropertyKey` is a struct: an array index (`uint` < 2^32-1, `IsArrayIndex`), a string or a `JsSymbol`. It has implicit
@@ -270,7 +276,12 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
 - Compiled code (`Interpreter/JitCompiler.cs`, helpers in `JsInterpreter.Jit.cs`): a function whose calls and loop
   iterations reach `JsEngineOptions.CompilationThreshold` (`FunctionTemplate.HotCount`, counted when the interpreter
   enters the frame and at the backward jumps) is compiled once to a `DynamicMethod` (`FunctionTemplate.JitCode`, shared
-  by the engines), when `RuntimeFeature.IsDynamicCodeSupported`. It is an accelerator of the interpreter, not a separate
+  by the engines), when `RuntimeFeature.IsDynamicCodeSupported`. The compiler gets only a `JitCodeKey` (the bytecode,
+  `RegisterCount`, `MaxStack`, the handlers and the name), never the template, the engine or the realm, and the IL
+  references no object: the constants, keys, objects, inline caches and flags are read from `frame.Code` at run time.
+  So the templates with equal keys share their code through `JitCodeCache.Shared` (an LRU of 64 entries, under a lock):
+  eval in a loop of same-shaped code (test262 evals each code unit) compiles once instead of once per script. A new
+  input of the compiler must be added to `JitCodeKey`. It is an accelerator of the interpreter, not a separate
   model: the depth of the operand stack is known at each instruction, and each instruction is a call of a small `Jit*`
   helper that the .NET JIT inlines, with the same semantics as the dispatch loop, or of `ExecuteCold`. In a function
   with a loop that stays in the compiled code (no call that pushes a frame), the registers and the operand stack are in

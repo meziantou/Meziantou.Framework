@@ -68,6 +68,18 @@ pipes without blocking a thread, where [Read](cref:Meziantou.Framework.InputSour
 The standard input is closed once the whole source is written, so a process that reads until the end of its input
 exits. Without [WithInputStream](cref:Meziantou.Framework.ProcessWrapper.WithInputStream), the standard input is not redirected.
 
+## Reuse a source
+
+A [ProcessWrapper](cref:Meziantou.Framework.ProcessWrapper) keeps its source, so each execution of the wrapper uses it, and so does each execution of a
+pipeline that contains the wrapper. Whether every execution gets the whole input depends on the source:
+
+- A string, bytes and a file can be read again. Each execution reads the whole input from the start, including
+  executions that run at the same time. A file is opened by each execution, so it sends the content of the file at that
+  time.
+- A `Stream`, a `TextReader` and a [ProcessPipe](cref:Meziantou.Framework.ProcessPipe) can be read only once. The first execution consumes them, and the
+  next executions get what remains, usually nothing. Before each execution, call
+  [WithInputStream](cref:Meziantou.Framework.ProcessWrapper.WithInputStream) with a new source.
+
 ## Connect two processes
 
 A [ProcessPipe](cref:Meziantou.Framework.ProcessPipe) connects the output of one process to the input of another one, as in the last example above. Add the

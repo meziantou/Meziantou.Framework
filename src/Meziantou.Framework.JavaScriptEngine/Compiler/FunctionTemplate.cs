@@ -80,7 +80,8 @@ internal sealed class FunctionTemplate
 
     /// <summary>
     /// Compiles the bytecode to .NET code; returns null when the code cannot be compiled. Two threads can compile the
-    /// same function at the same time: the code is the same, the first one is kept.
+    /// same function at the same time: the code is the same, the first one is kept. The code of a function with the same
+    /// bytecode compiled recently is reused (<see cref="Interpreter.JitCodeCache"/>).
     /// </summary>
     internal Interpreter.JitCode? CompileJitCode()
     {
@@ -91,7 +92,7 @@ internal sealed class FunctionTemplate
             Interpreter.JitCode? jitCode;
             try
             {
-                jitCode = Interpreter.JitCompiler.Compile(this);
+                jitCode = Interpreter.JitCodeCache.Shared.GetOrCompile(this);
             }
             catch (Exception ex) when (compile.Fail(ex))
             {

@@ -22,6 +22,9 @@ internal struct DrawingEdge
     /// <summary>The horizontal distance per unit of height, <c>(X1 - X0) / (Y1 - Y0)</c>.</summary>
     public double Slope;
 
-    /// <summary>The contribution to the winding number of the points to the right of the edge: +1 when the contour goes downward, -1 upward.</summary>
+    /// <summary>
+    /// The contribution to the winding number of the points to the right of the edge: +1 when the contour goes downward, -1
+    /// upward, or the sum of those of coincident edges that <see cref="CoverageRasterizer"/> merged into this one.
+    /// </summary>
     public int Direction;
 }

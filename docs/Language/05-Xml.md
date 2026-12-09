@@ -303,3 +303,8 @@ counter.Visit(XmlSyntaxTree.ParseText("<root><a><b></b></a><c /></root>").GetRoo
 Assert.Equal(3, counter.Count);
 ```
 <!-- endref -->
+
+The parser reads elements nested to any depth. [XmlSyntaxWalker](cref:Meziantou.Framework.Language.Xml.XmlSyntaxWalker) and [XmlSyntaxRewriter](cref:Meziantou.Framework.Language.Xml.XmlSyntaxRewriter) go one call deeper for each
+level, so on a document nested deeper than the stack can hold they throw an `InsufficientExecutionStackException`, which
+can be caught, rather than end the process with a stack overflow. XPath keeps its own stack:
+[SelectSyntaxNodes](cref:Meziantou.Framework.Language.Xml.XmlSyntaxNode.SelectSyntaxNodes) and [ReplaceNode](cref:Meziantou.Framework.Language.Xml.XmlDocumentSyntax.ReplaceNode) work at any depth.

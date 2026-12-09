@@ -85,8 +85,8 @@ An entry includes everything the engine does for it, not only the JavaScript cod
   to bound it. Bound the length of the source yourself when you do not want to parse a huge one at all.
 - The built-ins called by .NET: `engine.Call(repeat, "abcd", 1 << 26)` is stopped by `MemoryLimit` as
   `'abcd'.repeat(1 << 26)` is in a script.
-- The long operations of the built-ins (sorting a large typed array, normalizing or splitting a long string, joining a
-  large array...), which check the limits while they run.
+- The long operations of the built-ins (sorting a large typed array, normalizing or splitting a long string, joining or
+  searching a large array...), which check the limits while they run.
 - `Atomics.wait`: a blocking wait is bounded by the time left to the entry, and stops when the execution is canceled.
   Set [CanBlock](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.CanBlock) to `false` to forbid the blocking waits: `Atomics.wait` then throws a `TypeError`, as on the
   main thread of a browser. When the engine itself runs on the browser (WebAssembly), it never blocks, whatever the

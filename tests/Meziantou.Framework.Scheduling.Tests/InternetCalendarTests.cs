@@ -2243,6 +2243,52 @@ public sealed class InternetCalendarTests
         Assert.Equal(TimeSpan.FromHours(-3), timeZone.GetUtcOffset(new DateTime(5000, 12, 15, 16, 00, 00, DateTimeKind.Utc)));
     }
 
+    [Fact]
+    public void ToIcs_WritesAnOffsetOfAVTimeZoneLastingLessThanADay()
+    {
+        // The offset is -05:00 for 6 hours on the last Sunday of October (fuzz regression)
+        string[] lines =
+        [
+            "TZID:Test/Eastern",
+            "BEGIN:STANDARD",
+            "DTSTART:20001029T020000",
+            "TZOFFSETFROM:-0400",
+            "TZOFFSETTO:-0500",
+            "RRULE:FREQ=YEARLY;UNTIL=20601030T060000Z;BYMONTH=10;BYDAY=-1SU",
+            "END:STANDARD",
+            "BEGIN:DAYLIGHT",
+            "DTSTART:20001029T070000",
+            "TZOFFSETFROM:-0500",
+            "TZOFFSETTO:-0400",
+            "RRULE:FREQ=YEARLY;UNTIL=20601030T120000Z;BYMONTH=10;BYDAY=-1SU",
+            "END:DAYLIGHT",
+        ];
+
+        var calendar = InternetCalendar.Parse(CreateIcsWithTimeZone(lines, "DTSTART;TZID=Test/Eastern:20050319T120000"));
+        var timeZone = Assert.Single(calendar.Events).TimeZone;
+        Assert.NotNull(timeZone);
+
+        var ics = calendar.ToIcs();
+        Assert.Contains("\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU;UNTIL=20591026T060000Z\r\n", ics);
+        Assert.Contains("\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU;UNTIL=20591026T120000Z\r\n", ics);
+
+        var reparsed = Assert.Single(InternetCalendar.Parse(ics).Events).TimeZone;
+        Assert.NotNull(reparsed);
+        foreach (var (utc, offset) in new[]
+        {
+            (new DateTime(2024, 10, 27, 05, 59, 59, DateTimeKind.Utc), -4),
+            (new DateTime(2024, 10, 27, 06, 00, 00, DateTimeKind.Utc), -5),
+            (new DateTime(2024, 10, 27, 11, 59, 59, DateTimeKind.Utc), -5),
+            (new DateTime(2024, 10, 27, 12, 00, 00, DateTimeKind.Utc), -4),
+            (new DateTime(2059, 10, 26, 06, 00, 00, DateTimeKind.Utc), -5),
+            (new DateTime(2060, 10, 31, 06, 00, 00, DateTimeKind.Utc), -4),
+        })
+        {
+            Assert.Equal(TimeSpan.FromHours(offset), timeZone.GetUtcOffset(utc), $"{utc:O}");
+            Assert.Equal(TimeSpan.FromHours(offset), reparsed.GetUtcOffset(utc), $"{utc:O}");
+        }
+    }
+
     [Theory]
     [InlineData("+0429", "+0330", "BYMONTH=9;BYMONTHDAY=22", "+0330", "+0430", "BYMONTH=3;BYMONTHDAY=4")]
     [InlineData("+0430", "+0330", "BYMONTH=6;BYMONTHDAY=22", "+0330", "+0429", "BYMONTH=1;BYMONTHDAY=4")]

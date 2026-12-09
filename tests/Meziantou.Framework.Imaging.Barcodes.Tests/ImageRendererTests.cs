@@ -1747,13 +1747,20 @@ public sealed class ImageRendererTests
     public void DarkComponents_MatchAFloodFillOfThePixels()
     {
         var random = new Random(42);
-        foreach (var (width, height, density) in new[] { (1, 1, 2), (5, 1, 2), (1, 5, 2), (20, 20, 2), (37, 29, 3), (64, 48, 5), (50, 50, 10) })
+        // Sparse to dense random pixels, whose regions touch by their sides and by their corners, then the patterns with the
+        // most runs: a checkerboard of pixels (one region by their corners) and stripes of a pixel (a region per stripe)
+        foreach (var (width, height, density) in new[] { (1, 1, 2), (5, 1, 2), (1, 5, 2), (20, 20, 2), (37, 29, 3), (64, 48, 5), (50, 50, 10), (61, 40, -1), (60, 41, -2) })
         {
-            // Sparse to dense pixels: the regions touch by their sides and by their corners
             var pixels = new bool[width * height];
             for (var i = 0; i < pixels.Length; i++)
             {
-                pixels[i] = random.Next(density) is not 0;
+                var (x, y) = (i % width, i / width);
+                pixels[i] = density switch
+                {
+                    -1 => (x + y) % 2 is 0,
+                    -2 => x % 2 is 0,
+                    _ => random.Next(density) is not 0,
+                };
             }
 
             using var binary = CreateBinaryImage(width, height, (x, y) => pixels[(y * width) + x]);

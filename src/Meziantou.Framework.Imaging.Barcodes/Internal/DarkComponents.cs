@@ -10,15 +10,17 @@ namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 /// </summary>
 internal sealed class DarkComponents : IDisposable
 {
-    // The buffers come from the shared pool: one for the runs, one for the regions and one for the order of the runs
+    // The buffers come from the shared pool: the runs, the index of the first run of each row, and the regions. A run takes
+    // 12 bytes: at most 6 bytes a pixel, for one dark pixel out of two.
     private Run[] _runs;
     private int _runCount;
+    private int[] _rowStarts;
     private Region[] _regions = [];
-    private int[] _runOrder = [];
 
-    private DarkComponents(int capacity)
+    private DarkComponents(int capacity, int height)
     {
         _runs = ArrayPool<Run>.Shared.Rent(capacity);
+        _rowStarts = ArrayPool<int>.Shared.Rent(height + 1);
     }
 
     /// <summary>Gets the number of regions.</summary>
@@ -26,7 +28,7 @@ internal sealed class DarkComponents : IDisposable
 
     public static DarkComponents Create(BinaryImage image, CancellationToken cancellationToken)
     {
-        var components = new DarkComponents(Math.Max(16, 16 * image.Height));
+        var components = new DarkComponents(Math.Max(16, 16 * image.Height), image.Height);
         try
         {
             components.Label(image, cancellationToken);
@@ -53,22 +55,28 @@ internal sealed class DarkComponents : IDisposable
     /// <returns>The first and the last row of the region: its rows are contiguous.</returns>
     public (int FirstRow, int LastRow) GetRowExtents(int component, int[] minimums, int[] maximums)
     {
+        ref readonly var region = ref _regions[component];
+        var row = region.FirstRow;
         var previousRow = -1;
-        var end = _regions[component].RunEnd;
-        for (var i = component is 0 ? 0 : _regions[component - 1].RunEnd; i < end; i++)
+        for (var run = region.FirstRun; run >= 0; run = _runs[run].Next)
         {
-            ref readonly var run = ref _runs[_runOrder[i]];
-            if (run.Row != previousRow)
+            // The runs of a region come in their order: the row of a run is the last row that starts before it
+            while (run >= _rowStarts[row + 1])
             {
-                minimums[run.Row] = run.Start;
-                previousRow = run.Row;
+                row++;
+            }
+
+            if (row != previousRow)
+            {
+                minimums[row] = _runs[run].Start;
+                previousRow = row;
             }
 
             // The runs of a row come from the left: the last one ends the row
-            maximums[run.Row] = run.End - 1;
+            maximums[row] = _runs[run].End - 1;
         }
 
-        return (_regions[component].FirstRow, _regions[component].LastRow);
+        return (region.FirstRow, region.LastRow);
     }
 
     public void Dispose()
@@ -78,17 +86,17 @@ internal sealed class DarkComponents : IDisposable
             ArrayPool<Run>.Shared.Return(_runs);
         }
 
+        if (_rowStarts.Length > 0)
+        {
+            ArrayPool<int>.Shared.Return(_rowStarts);
+        }
+
         if (_regions.Length > 0)
         {
             ArrayPool<Region>.Shared.Return(_regions);
         }
 
-        if (_runOrder.Length > 0)
-        {
-            ArrayPool<int>.Shared.Return(_runOrder);
-        }
-
-        (_runs, _regions, _runOrder) = ([], [], []);
+        (_runs, _rowStarts, _regions) = ([], [], []);
     }
 
     private void Label(BinaryImage image, CancellationToken cancellationToken)
@@ -103,13 +111,14 @@ internal sealed class DarkComponents : IDisposable
                 cancellationToken.ThrowIfCancellationRequested();
                 var runs = image.GetRowRuns(y, buffer);
                 var first = _runCount;
+                _rowStarts[y] = first;
                 var x = 0;
                 for (var i = 0; i < runs.Length; i++)
                 {
                     // The runs alternate from a light one
                     if ((i & 1) is 1 && runs[i] > 0)
                     {
-                        Add(x, x + runs[i], y);
+                        Add(x, x + runs[i]);
                     }
 
                     x += runs[i];
@@ -134,6 +143,8 @@ internal sealed class DarkComponents : IDisposable
 
                 (previousFirst, previousEnd) = (first, _runCount);
             }
+
+            _rowStarts[image.Height] = _runCount;
         }
         finally
         {
@@ -141,7 +152,7 @@ internal sealed class DarkComponents : IDisposable
         }
     }
 
-    private void Add(int start, int end, int y)
+    private void Add(int start, int end)
     {
         if (_runCount == _runs.Length)
         {
@@ -151,17 +162,18 @@ internal sealed class DarkComponents : IDisposable
             _runs = larger;
         }
 
-        _runs[_runCount] = new Run { Start = start, End = end, Row = y, Parent = _runCount };
+        _runs[_runCount] = new Run { Start = start, End = end, Next = _runCount };
         _runCount++;
     }
 
+    // While the runs are labeled, Next is the parent of the run in the union-find
     private int Find(int run)
     {
-        while (_runs[run].Parent != run)
+        while (_runs[run].Next != run)
         {
             // Path halving
-            _runs[run].Parent = _runs[_runs[run].Parent].Parent;
-            run = _runs[run].Parent;
+            _runs[run].Next = _runs[_runs[run].Next].Next;
+            run = _runs[run].Next;
         }
 
         return run;
@@ -173,11 +185,11 @@ internal sealed class DarkComponents : IDisposable
         var (rootA, rootB) = (Find(a), Find(b));
         if (rootA != rootB)
         {
-            _runs[Math.Max(rootA, rootB)].Parent = Math.Min(rootA, rootB);
+            _runs[Math.Max(rootA, rootB)].Next = Math.Min(rootA, rootB);
         }
     }
 
-    // Numbers the regions in the order of their first run, and lists the runs of each region in their order
+    // Numbers the regions in the order of their first run, and links the runs of each region in their order
     private void Group()
     {
         // A run that is not a root points to a run before it, of the same region, whose region is known: the parent becomes
@@ -185,37 +197,41 @@ internal sealed class DarkComponents : IDisposable
         var count = 0;
         for (var run = 0; run < _runCount; run++)
         {
-            var parent = _runs[run].Parent;
-            _runs[run].Parent = parent == run ? count++ : _runs[parent].Parent;
+            var parent = _runs[run].Next;
+            _runs[run].Next = parent == run ? count++ : _runs[parent].Next;
         }
 
         Count = count;
         _regions = ArrayPool<Region>.Shared.Rent(Math.Max(1, count));
         _regions.AsSpan(0, count).Clear();
+        var row = 0;
         for (var run = 0; run < _runCount; run++)
         {
-            ref var region = ref _regions[_runs[run].Parent];
-            if (region.RunEnd++ is 0)
+            while (run >= _rowStarts[row + 1])
             {
-                region.FirstRow = _runs[run].Row;
+                row++;
             }
 
-            region.LastRow = _runs[run].Row;
+            ref var region = ref _regions[_runs[run].Next];
+            if (region.PixelCount is 0)
+            {
+                region.FirstRow = row;
+            }
+
+            region.LastRow = row;
             region.PixelCount += _runs[run].End - _runs[run].Start;
         }
 
-        // A counting sort of the runs by region keeps the order of the runs of each region. The ends of the regions are
-        // their starts while the runs are placed, then their ends.
-        var total = 0;
+        // The runs of each region are linked from the last one backward: the region becomes the next run of the region
         for (var i = 0; i < count; i++)
         {
-            (_regions[i].RunEnd, total) = (total, total + _regions[i].RunEnd);
+            _regions[i].FirstRun = -1;
         }
 
-        _runOrder = ArrayPool<int>.Shared.Rent(Math.Max(1, _runCount));
-        for (var run = 0; run < _runCount; run++)
+        for (var run = _runCount - 1; run >= 0; run--)
         {
-            _runOrder[_regions[_runs[run].Parent].RunEnd++] = run;
+            ref var region = ref _regions[_runs[run].Next];
+            (_runs[run].Next, region.FirstRun) = (region.FirstRun, run);
         }
     }
 
@@ -224,10 +240,9 @@ internal sealed class DarkComponents : IDisposable
     {
         public int Start;
         public int End;
-        public int Row;
 
-        // The parent in the union-find, then the region
-        public int Parent;
+        // The parent in the union-find, then the region, then the next run of the region or -1
+        public int Next;
     }
 
     [StructLayout(LayoutKind.Auto)]
@@ -236,8 +251,6 @@ internal sealed class DarkComponents : IDisposable
         public int PixelCount;
         public int FirstRow;
         public int LastRow;
-
-        // The number of runs, then the end of the runs of the region in the order of the runs
-        public int RunEnd;
+        public int FirstRun;
     }
 }

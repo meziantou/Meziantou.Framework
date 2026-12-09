@@ -632,6 +632,9 @@ public partial class HtmlMediaElement
             // The range of the timeline that is played from the current position
             (_playedRanges ??= []).Add(new MediaTimeRange(_currentPlaybackPosition, _currentPlaybackPosition));
             _playedRangeIsOpen = true;
+
+            // (the audio output reads the position from which the player starts)
+            OnAudioPlaybackChanged();
             player.Play();
             SchedulePlaybackTimer();
             OnVideoFrameMayChange();
@@ -648,6 +651,7 @@ public partial class HtmlMediaElement
             _playedRangeIsOpen = false;
             _playbackTimerGeneration++;
             player.Pause();
+            OnAudioPlaybackChanged();
             if (reachedEnd)
             {
                 // (the last advance of the normal playback processes the cues: see OnPlaybackPositionChanged)
@@ -914,6 +918,7 @@ public partial class HtmlMediaElement
         _isAdvancing = false;
         _playbackTimerGeneration++;
         player.Pause();
+        OnAudioPlaybackChanged();
         player.Seek(newPlaybackPosition);
         _currentPlaybackPosition = newPlaybackPosition;
         if (player is MediaSourcePlayer)

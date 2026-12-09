@@ -507,6 +507,9 @@ sealed class MyPlayer(MediaResource resource) : MediaPlayer(resource.TimeProvide
   (`MediaVideoFrame`: RGBA pixels). The playback members have a default implementation that decodes nothing: the position
   advances with the clock of the event loop (`BrowsingContextOptions.TimeProvider`) at the playback rate, up to the
   duration, so a backend that only reads the metadata of the resources is enough to run the scripts of a page. A player
+  that decodes the audio gives it with `AudioSampleRate`, `AudioChannelCount` and `ReadAudio()` (the samples at a
+  position of the media timeline): the element plays them in sync with its playback for a `MediaElementAudioSourceNode`
+  (at the volume of the element) and for the audio tracks of `captureStream()`. A player
   whose state changes by itself (a streamed resource, an error) calls `NotifyStateChanged()`, from any thread.
 - **The resource selection** ([algorithm](https://html.spec.whatwg.org/multipage/media.html#concept-media-load-algorithm)):
   `load()`, the `src` attribute, `srcObject` (a `MediaStream`, a `Blob`, a `MediaSource` or a `MediaSourceHandle`, see
@@ -595,7 +598,8 @@ Media Capture and Streams (https://w3c.github.io/mediacapture-main/) is implemen
   `environment`, or the empty string for a missing or invalid value). The files of a file input come from
   `BrowsingContextOptions.ShowFilePicker`: the library does not capture them.
 - **From elements**: `canvas.captureStream()` (`CanvasCaptureMediaStreamTrack`), `video.captureStream()` and
-  `audio.captureStream()` (the audio of the resources is not decoded; the tracks of the capture are removed when the resource of
+  `audio.captureStream()` (the audio tracks have the audio of the element while it plays, whatever its volume: the decoded
+  audio that the media player gives, `MediaPlayer.ReadAudio()`, or the audio of the stream it plays; the tracks of the capture are removed when the resource of
   the element is reset), `ImageCapture` (`grabFrame()`, `takePhoto()`, `getPhotoCapabilities()` and `getPhotoSettings()`,
   which are rejected with an `OperationError` when the track is stopped before their task: the photos come from the
   `ImageCaptureProvider` of `BrowsingContextOptions.ImageCapture` when it has photo capabilities for the track, else they

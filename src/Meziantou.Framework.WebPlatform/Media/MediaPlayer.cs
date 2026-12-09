@@ -255,6 +255,28 @@ public abstract class MediaPlayer : IDisposable
     public virtual bool ProvidesVideoFrames => true;
 
     /// <summary>
+    /// Gets the sample rate of the decoded audio of the resource (<see cref="ReadAudio"/>), in hertz, or 0 when the player does
+    /// not give the audio (the default): a <c>MediaElementAudioSourceNode</c> of the element and the audio tracks of its
+    /// <c>captureStream()</c> then output silence.
+    /// </summary>
+    public virtual int AudioSampleRate => 0;
+
+    /// <summary>Gets the number of channels of the decoded audio of the resource (<see cref="ReadAudio"/>), or 0 when the player does not give the audio (the default).</summary>
+    public virtual int AudioChannelCount => 0;
+
+    /// <summary>
+    /// Reads the decoded audio of the enabled audio tracks at a position of the media timeline, at the intrinsic speed of the
+    /// resource and before the volume of the element is applied: linear PCM from -1 to 1, interleaved
+    /// (<see cref="AudioChannelCount"/> samples per frame). The frames outside the resource are silence. The media element
+    /// plays them in sync with its current playback position for the consumers of its audio (a
+    /// <c>MediaElementAudioSourceNode</c>, which applies the volume of the element, and the audio tracks of
+    /// <c>captureStream()</c>). The default implementation writes silence.
+    /// </summary>
+    /// <param name="position">The index of the first frame at <see cref="AudioSampleRate"/>: the frame <c>n</c> is at the time <c>n / AudioSampleRate</c> of the media timeline. It can be negative.</param>
+    /// <param name="destination">The samples to write: a whole number of frames.</param>
+    public virtual void ReadAudio(long position, Span<float> destination) => destination.Clear();
+
+    /// <summary>
     /// Gets the number of video frames that have been displayed or dropped since the resource was loaded
     /// (<c>VideoPlaybackQuality.totalVideoFrames</c>, https://w3c.github.io/media-playback-quality/). The default is 0:
     /// nothing is decoded.

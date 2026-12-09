@@ -193,6 +193,7 @@ public partial class HtmlMediaElement
     {
         _playbackTimerGeneration++;
         _isAdvancing = false;
+        _audioOutput = null;
         if (_player is { } player)
         {
             _player = null;
@@ -1143,6 +1144,7 @@ public partial class HtmlMediaElement
         player.PlaybackRate = _playbackRate;
         player.SetPreservesPitch(_preservesPitch);
         UpdatePlayerVolume();
+        CreateAudioOutputForConsumers();
         player.SetStateChangedCallback(() => eventLoop.QueueTask(() =>
         {
             if (ReferenceEquals(_player, player))

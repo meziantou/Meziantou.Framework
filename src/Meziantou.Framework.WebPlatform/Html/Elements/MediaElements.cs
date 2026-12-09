@@ -478,6 +478,7 @@ public partial class HtmlMediaElement
         if (_player is { } player)
         {
             player.PlaybackRate = value;
+            OnAudioPlaybackChanged();
         }
 
         // An extreme playbackRate mutes the element (:muted)

@@ -249,6 +249,22 @@ public sealed class MediaElementTests : IDisposable
 
         public override MediaVideoFrame? GetVideoFrame() => VideoWidth > 0 ? _frame ??= new MediaVideoFrame(1, 1, new byte[] { 0, 128, 0, 255 }) : null;
 
+        // The audio of "tone=1": 1000 frames per second, mono, whose samples give their position on the media timeline
+        public override int AudioSampleRate => GetInt("tone") == 1 ? 1000 : 0;
+
+        public override int AudioChannelCount => GetInt("tone") == 1 ? 1 : 0;
+
+        public override void ReadAudio(long position, Span<float> destination)
+        {
+            for (var i = 0; i < destination.Length; i++)
+            {
+                var frame = position + i;
+                destination[i] = frame >= 0 && frame < Duration * 1000 ? GetToneSample(frame) : 0;
+            }
+        }
+
+        public static float GetToneSample(long frame) => (frame + 1) / 10000f;
+
         public void Notify() => NotifyStateChanged();
 
         public override void OnDataReceived(ReadOnlyMemory<byte> content, bool isComplete)
@@ -648,6 +664,42 @@ public sealed class MediaElementTests : IDisposable
         Assert.InRange(video.CurrentTime, 3.8, 4.2);
     }
 
+    [Fact]
+    public void AudioOutput_PlaysTheAudioOfThePlayerWhileTheElementPlays()
+    {
+        var document = Load("<audio src='/sound?duration=5&audio=1&tone=1'></audio>");
+        var audio = Media<HtmlAudioElement>(document);
+        Advance(0.1);
+        var output = audio.GetAudioOutput()!;
+        Assert.Equal(1000, output.AudioSampleRate);
+        Assert.Equal(1, output.AudioChannelCount);
+
+        // Silence while the element is paused
+        var position = output.AudioPosition;
+        var samples = new float[100];
+        output.ReadAudio(position, samples);
+        Assert.All(samples, sample => Assert.Equal(0, sample));
+        position += samples.Length;
+
+        // The audio of the player from the position where the playback starts, whatever the volume of the element
+        audio.Volume = 0.5;
+        _ = audio.Play();
+        Advance(0.5);
+        samples = new float[400];
+        output.ReadAudio(position, samples);
+        Assert.Equal(Enumerable.Range(0, 400).Select(i => FakeMediaPlayer.GetToneSample(i)), samples);
+        position += samples.Length;
+
+        // After a pause, the audio played before the pause is followed by silence
+        audio.Pause();
+        Advance(0.1);
+        samples = new float[1000];
+        output.ReadAudio(position, samples);
+        var played = samples.TakeWhile(sample => sample != 0).ToArray();
+        Assert.Equal(Enumerable.Range(400, played.Length).Select(i => FakeMediaPlayer.GetToneSample(i)), played);
+        Assert.InRange(played.Length, 50, 150);
+        Assert.All(samples.Skip(played.Length), sample => Assert.Equal(0, sample));
+    }
     [Theory]
     [InlineData("visible")]
     [InlineData("moved")]

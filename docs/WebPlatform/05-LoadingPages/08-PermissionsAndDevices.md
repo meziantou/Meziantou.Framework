@@ -255,8 +255,10 @@ track in a Web Audio graph. The media elements play a stream assigned to `srcObj
 seeked, once a [MediaBackend](cref:Meziantou.Framework.WebPlatform.Media.MediaBackend) enables their processing model
 (see [Audio and video](12-AudioAndVideo.md)).
 `MediaRecorder` records the streams with the codecs of a codec backend (see
-[Audio and video codecs](10-AudioAndVideoCodecs.md#record-a-stream)). The audio of the media elements is not decoded (the
-media backend gives no audio), so `createMediaElementSource()` outputs silence.
+[Audio and video codecs](10-AudioAndVideoCodecs.md#record-a-stream)). `createMediaElementSource()` and the audio tracks
+of `captureStream()` play the audio of a media element: the audio of the stream it plays, or the decoded audio of its
+resource when the media backend gives it (`MetadataMediaBackend` decodes nothing, so they are silent; see
+[Audio and video](12-AudioAndVideo.md)).
 
 ### Photos and camera controls
 

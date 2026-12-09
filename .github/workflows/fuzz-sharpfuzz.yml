@@ -145,7 +145,7 @@ env:
       { "project": "Meziantou.Framework.CodeDom.Fuzz",             "component": "codedom",               "day": 2 },
       { "project": "Meziantou.Framework.CodeOwners.Fuzz",          "component": "codeowners",            "day": 1 },
       { "project": "Meziantou.Framework.CommandLine.Fuzz",         "component": "command-line",          "day": 1 },
-      { "project": "Meziantou.Framework.Compression.Fuzz",         "component": "compression",           "day": 5 },
+      { "project": "Meziantou.Framework.Compression.Fuzz",         "component": "compression",           "day": 5, "shards": 2 },
       { "project": "Meziantou.Framework.Csv.Fuzz",                 "component": "csv",                   "day": 3 },
       { "project": "Meziantou.Framework.DependencyScanning.Fuzz",  "component": "dependency-scanning",   "day": 0 },
       { "project": "Meziantou.Framework.Diagrams.Fuzz",            "component": "diagrams",              "day": 2 },

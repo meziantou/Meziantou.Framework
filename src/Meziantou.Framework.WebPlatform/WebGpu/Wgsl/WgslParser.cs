@@ -803,7 +803,12 @@ internal sealed class WgslParser
         WgslExpression target;
         if (token.Kind == WgslTokenKind.Identifier && IsCallAhead())
         {
-            var call = (WgslCallExpression)ParsePrimaryExpression();
+            if (ParsePrimaryExpression() is not WgslCallExpression call)
+            {
+                Fail("expected a function call");
+                return null;
+            }
+
             if (Current.Is(";") || Current.Is(")") || Current.Kind == WgslTokenKind.EndOfFile)
             {
                 statement = new WgslCallStatement { Call = call };
@@ -864,6 +869,10 @@ internal sealed class WgslParser
     /// <summary>Whether the identifier at the current position starts a call: <c>ident template_list? (</c>.</summary>
     private bool IsCallAhead()
     {
+        // 'true' and 'false' are literals (keywords), not the name of a function or of a type
+        if (Current.Text is "true" or "false")
+            return false;
+
         var offset = 1;
         if (Peek().Kind == WgslTokenKind.TemplateArgsStart)
         {

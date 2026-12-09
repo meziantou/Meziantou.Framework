@@ -21,7 +21,8 @@ The SVG, image and PDF renderers draw the same scene the same way, except in the
 - **Clipping paths.** A clipping path of one shape is a clipping path of PDF. The others (several shapes, a text, a
   clipping path cut by another one) are soft masks, which the viewers draw with the antialiasing of the transparency.
 - **The opacity and the mask of a shape** apply to its fill and to its stroke separately: where they overlap, the shape
-  is a little more opaque than in SVG. A group is drawn as a whole.
+  is a little more opaque than in SVG. A group is drawn as a whole, and so is a text with a mask or cut by a clipping
+  path that is a soft mask: the mask applies once to the text, rather than to each of its glyphs.
 - **Fonts.** Without the fonts of the scene, the texts are drawn with the standard Helvetica fonts, which are not
   embedded and only have the characters of Western European languages: the other characters are drawn as question
   marks. A face that cannot be embedded (a license that forbids it, CFF2 or bitmap outlines) is replaced by Helvetica.

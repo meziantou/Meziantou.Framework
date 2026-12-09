@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.JavaScriptEngine;
 
@@ -28,6 +29,12 @@ public partial class JsObject
     private const long NumberHoleBits = 0x7FF8_DEAD_BEEF_0001;
 
     private static readonly double NumberHole = BitConverter.Int64BitsToDouble(NumberHoleBits);
+
+    // The bits of -0
+    private const long NegativeZeroBits = long.MinValue;
+
+    // The number of slots that a search of the dense elements reads between two counts of the work (see JsEngine.CountCurrentWork)
+    private const int DenseSearchChunkLength = 4096;
 
     // The storage of a large array is in the large object heap, where the allocations count toward a gen2 collection. The
     // storages of this size come from the shared array pools, and the storage that a growth replaces goes back to them
@@ -462,6 +469,218 @@ public partial class JsObject
         {
             if (!IsDenseHole((int)i))
                 return i;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// The first index in [start, end) whose element matches the value, -1 when there is none: IsStrictlyEqual (indexOf:
+    /// a hole never matches) or SameValueZero (includes: a hole is undefined). The indices after the storage are holes.
+    /// The work is counted by chunks of <see cref="DenseSearchChunkLength"/> slots, so that the limits can stop a long search.
+    /// </summary>
+    internal long IndexOfDenseElement(JsValue value, long start, long end, bool sameValueZero)
+    {
+        var scanEnd = Math.Min(end, DenseCapacity);
+        for (var chunkStart = start; chunkStart < scanEnd; chunkStart += DenseSearchChunkLength)
+        {
+            var count = (int)Math.Min(DenseSearchChunkLength, scanEnd - chunkStart);
+            JsEngine.CountCurrentWork(count);
+            var index = IndexOfDenseElement(value, _elementStart + (int)chunkStart, count, sameValueZero);
+            if (index >= 0)
+                return chunkStart + index;
+        }
+
+        // The holes after the storage are undefined for includes
+        var holesStart = Math.Max(start, scanEnd);
+        if (sameValueZero && value.IsUndefined && holesStart < end)
+            return holesStart;
+
+        return -1;
+    }
+
+    /// <summary>
+    /// The last index in [0, start] whose element is strictly equal to the value (lastIndexOf: a hole never matches), -1
+    /// when there is none. The work is counted as in <see cref="IndexOfDenseElement(JsValue, long, long, bool)"/>.
+    /// </summary>
+    internal long LastIndexOfDenseElement(JsValue value, long start)
+    {
+        for (var chunkEnd = Math.Min(start + 1, DenseCapacity); chunkEnd > 0; chunkEnd -= DenseSearchChunkLength)
+        {
+            var count = (int)Math.Min(DenseSearchChunkLength, chunkEnd);
+            var chunkStart = chunkEnd - count;
+            JsEngine.CountCurrentWork(count);
+            var index = LastIndexOfDenseElement(value, _elementStart + (int)chunkStart, count);
+            if (index >= 0)
+                return chunkStart + index;
+        }
+
+        return -1;
+    }
+
+    // The index in the slots [position, position + count) of the storage, -1 when no element matches
+    private int IndexOfDenseElement(JsValue value, int position, int count, bool sameValueZero)
+    {
+        switch (_elementKind)
+        {
+            case ElementKind.Number:
+                {
+                    var bits = unsafe(MemoryMarshal.Cast<double, long>(((double[])_elements!).AsSpan(position, count)));
+                    if (!value.IsNumber)
+                        return sameValueZero && value.IsUndefined ? bits.IndexOf(NumberHoleBits) : -1;
+
+                    var number = value.NumberValue;
+                    if (number == 0)
+                        return bits.IndexOfAny(0L, NegativeZeroBits);
+
+                    // Equal numbers that are not 0 or NaN have the same bits (a hole is a NaN)
+                    if (!double.IsNaN(number))
+                        return bits.IndexOf(BitConverter.DoubleToInt64Bits(number));
+
+                    if (!sameValueZero)
+                        return -1;
+
+                    for (var i = 0; i < bits.Length; i++)
+                    {
+                        var element = bits[i];
+                        if (double.IsNaN(BitConverter.Int64BitsToDouble(element)) && element != NumberHoleBits)
+                            return i;
+                    }
+
+                    return -1;
+                }
+
+            case ElementKind.Reference:
+                {
+                    // The storage has no number
+                    if (value.IsNumber)
+                        return -1;
+
+                    var cells = ((CellSlot[])_elements!).AsSpan(position, count);
+                    var cell = value.Cell;
+                    if (value.Kind is JsValueKind.String or JsValueKind.BigInt)
+                    {
+                        for (var i = 0; i < cells.Length; i++)
+                        {
+                            var element = cells[i].Cell;
+                            if (!ReferenceEquals(element, HoleCell.Instance) && JsOperations.IsStrictlyEqual(new JsValue(element), value))
+                                return i;
+                        }
+
+                        return -1;
+                    }
+
+                    if (sameValueZero && cell is null)
+                    {
+                        for (var i = 0; i < cells.Length; i++)
+                        {
+                            var element = cells[i].Cell;
+                            if (element is null || ReferenceEquals(element, HoleCell.Instance))
+                                return i;
+                        }
+
+                        return -1;
+                    }
+
+                    // The other values are equal when they are the same cell (a hole is never the searched value)
+                    for (var i = 0; i < cells.Length; i++)
+                    {
+                        if (ReferenceEquals(cells[i].Cell, cell))
+                            return i;
+                    }
+
+                    return -1;
+                }
+
+            case ElementKind.Mixed:
+                {
+                    var values = ((JsValue[])_elements!).AsSpan(position, count);
+                    if (sameValueZero)
+                    {
+                        var isUndefined = value.IsUndefined;
+                        for (var i = 0; i < values.Length; i++)
+                        {
+                            var element = values[i];
+                            if (element.IsHole ? isUndefined : JsOperations.SameValueZero(element, value))
+                                return i;
+                        }
+                    }
+                    else
+                    {
+                        for (var i = 0; i < values.Length; i++)
+                        {
+                            var element = values[i];
+                            if (!element.IsHole && JsOperations.IsStrictlyEqual(element, value))
+                                return i;
+                        }
+                    }
+
+                    return -1;
+                }
+        }
+
+        return -1;
+    }
+
+    // The last index in the slots [position, position + count) of the storage of an element strictly equal to the value, -1 when there is none
+    private int LastIndexOfDenseElement(JsValue value, int position, int count)
+    {
+        switch (_elementKind)
+        {
+            case ElementKind.Number:
+                {
+                    if (!value.IsNumber)
+                        return -1;
+
+                    var bits = unsafe(MemoryMarshal.Cast<double, long>(((double[])_elements!).AsSpan(position, count)));
+                    var number = value.NumberValue;
+                    if (number == 0)
+                        return bits.LastIndexOfAny(0L, NegativeZeroBits);
+
+                    // NaN is not equal to itself, and a hole is a NaN
+                    return double.IsNaN(number) ? -1 : bits.LastIndexOf(BitConverter.DoubleToInt64Bits(number));
+                }
+
+            case ElementKind.Reference:
+                {
+                    if (value.IsNumber)
+                        return -1;
+
+                    var cells = ((CellSlot[])_elements!).AsSpan(position, count);
+                    var cell = value.Cell;
+                    if (value.Kind is JsValueKind.String or JsValueKind.BigInt)
+                    {
+                        for (var i = cells.Length - 1; i >= 0; i--)
+                        {
+                            var element = cells[i].Cell;
+                            if (!ReferenceEquals(element, HoleCell.Instance) && JsOperations.IsStrictlyEqual(new JsValue(element), value))
+                                return i;
+                        }
+
+                        return -1;
+                    }
+
+                    for (var i = cells.Length - 1; i >= 0; i--)
+                    {
+                        if (ReferenceEquals(cells[i].Cell, cell))
+                            return i;
+                    }
+
+                    return -1;
+                }
+
+            case ElementKind.Mixed:
+                {
+                    var values = ((JsValue[])_elements!).AsSpan(position, count);
+                    for (var i = values.Length - 1; i >= 0; i--)
+                    {
+                        var element = values[i];
+                        if (!element.IsHole && JsOperations.IsStrictlyEqual(element, value))
+                            return i;
+                    }
+
+                    return -1;
+                }
         }
 
         return -1;

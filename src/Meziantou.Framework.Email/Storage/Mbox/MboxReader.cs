@@ -19,6 +19,9 @@ namespace Meziantou.Framework.Email.Storage;
 /// </example>
 public static class MboxReader
 {
+    /// <summary>The capacity above which the buffer of the messages is not kept for the next message, so a large message does not hold its memory until the end of the enumeration.</summary>
+    private const int MaxRetainedBufferCapacity = 16 * 1024 * 1024;
+
     private static ReadOnlySpan<byte> FromPrefix => "From "u8;
 
     /// <summary>Reads the messages of an mbox file.</summary>
@@ -83,9 +86,11 @@ public static class MboxReader
             }
         }
 
+        // One buffer for the messages, emptied for each one: a message is copied to an array of its size, so the buffer is never exposed
+        var content = new MemoryStream();
         while (fromLine is not null)
         {
-            using var content = new MemoryStream();
+            content.SetLength(0);
             string? next = null;
             long nextOffset = 0;
             var useContentLength = options.Format is MboxFormat.Mboxcl or MboxFormat.Mboxcl2;
@@ -172,6 +177,11 @@ public static class MboxReader
 
             // The blank line before the next From line separates the messages
             var bytes = content.ToArray();
+            if (content.Capacity > MaxRetainedBufferCapacity)
+            {
+                content = new MemoryStream();
+            }
+
             var length = bytes.Length;
             if (next is not null || options.Format is MboxFormat.Mboxcl or MboxFormat.Mboxcl2 || length > 0)
             {

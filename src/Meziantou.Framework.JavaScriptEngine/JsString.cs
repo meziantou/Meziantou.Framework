@@ -107,22 +107,30 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
     {
         Debug.Assert(strings.Length == substitutions.Length + 1, "A template has one more text than substitutions");
         var builder = new TemplateBuilder(stackalloc char[TemplateBuilder.InitialCapacity]);
-        for (var i = 0; i < substitutions.Length; i++)
+        try
         {
-            builder.Append(strings[i]);
-            var substitution = substitutions[i];
-            if (substitution.IsNumber)
+            for (var i = 0; i < substitutions.Length; i++)
             {
-                builder.Append(substitution.NumberValue);
+                builder.Append(strings[i]);
+                var substitution = substitutions[i];
+                if (substitution.IsNumber)
+                {
+                    builder.Append(substitution.NumberValue);
+                }
+                else
+                {
+                    builder.Append((JsString)substitution.Cell!);
+                }
             }
-            else
-            {
-                builder.Append((JsString)substitution.Cell!);
-            }
-        }
 
-        builder.Append(strings[^1]);
-        return builder.ToJsString();
+            builder.Append(strings[^1]);
+            return builder.ToJsString();
+        }
+        finally
+        {
+            // The memory limit of the script can stop the build
+            builder.Dispose();
+        }
     }
 
     public override string ToString()
@@ -303,13 +311,17 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
         public JsString ToJsString()
         {
             Flush();
+            return _result ?? Empty;
+        }
+
+        /// <summary>Returns the buffer rented from the pool, if any.</summary>
+        public void Dispose()
+        {
             if (_rented is not null)
             {
                 ArrayPool<char>.Shared.Return(_rented);
                 _rented = null;
             }
-
-            return _result ?? Empty;
         }
 
         /// <summary>Gets the free characters after the flat string (at least <paramref name="count"/>), where the characters of a single string are copied first.</summary>
@@ -318,7 +330,10 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
             var required = (long)_chunkLength + count;
             if (required > _chunk.Length)
             {
-                var rented = ArrayPool<char>.Shared.Rent((int)Math.Min(Math.Max(required, (long)_chunk.Length * 2), Array.MaxLength));
+                // The memory limit of the script is checked before a large buffer is rented
+                var capacity = (int)Math.Min(Math.Max(required, (long)_chunk.Length * 2), Array.MaxLength);
+                JsEngine.EnsureCurrentCanAllocate((long)capacity * sizeof(char));
+                var rented = ArrayPool<char>.Shared.Rent(capacity);
                 if (_chunkString is null)
                 {
                     _chunk[.._chunkLength].CopyTo(rented);

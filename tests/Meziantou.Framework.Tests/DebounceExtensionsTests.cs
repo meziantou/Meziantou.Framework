@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.Tests;
@@ -124,15 +125,62 @@ public sealed class DebounceExtensionsTests
         Assert.Equal("boom", Assert.Throws<InvalidOperationException>(() => timeProvider.Advance(TimeSpan.FromSeconds(1))).Message);
     }
 
+    [Fact]
+    public void Debounce_DoesNotKeepTheArgumentsAliveAfterTheInvocation()
+    {
+        var timeProvider = new FakeTimeProvider();
+        var callCount = 0;
+        var debounced = ((Action<object>)(_ => callCount++)).Debounce(TimeSpan.FromSeconds(1), timeProvider);
+
+        var argument = CallWithNewObject(debounced);
+        timeProvider.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(1, callCount);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.False(argument.IsAlive);
+        GC.KeepAlive(debounced);
+    }
+
+    [Fact]
+    public void Debounce_TimerCallbackWithNoPendingCallDoesNotInvokeTheAction()
+    {
+        var timeProvider = new CountingTimeProvider(new FakeTimeProvider());
+        var observed = new List<string>();
+        var debounced = ((Action<string>)observed.Add).Debounce(TimeSpan.FromSeconds(1), timeProvider);
+
+        debounced("a");
+
+        // A call that restarts the timer after it fired, but before its callback takes the lock, is consumed by
+        // that callback, and the timer then fires once more with no pending call
+        timeProvider.LastCallback!(null);
+        timeProvider.LastCallback!(null);
+
+        Assert.Equal(["a"], observed);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference CallWithNewObject(Action<object> action)
+    {
+        var value = new object();
+        action(value);
+        return new WeakReference(value);
+    }
+
     private sealed class CountingTimeProvider(TimeProvider inner) : TimeProvider
     {
         private int _timersCreated;
 
         public int TimersCreated => Volatile.Read(ref _timersCreated);
 
+        public TimerCallback? LastCallback { get; private set; }
+
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
             Interlocked.Increment(ref _timersCreated);
+            LastCallback = callback;
             return inner.CreateTimer(callback, state, dueTime, period);
         }
 

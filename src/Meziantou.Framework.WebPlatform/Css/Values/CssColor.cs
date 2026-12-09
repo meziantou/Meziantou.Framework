@@ -113,6 +113,9 @@ internal sealed class CssColor
     /// </summary>
     internal static OutOfRangeRgbScope KeepOutOfRangeRgb() => new(enable: true);
 
+    /// <summary>Whether the current thread is in a scope of <see cref="KeepOutOfRangeRgb"/>.</summary>
+    internal static bool KeepsOutOfRangeRgb => s_keepOutOfRangeRgb;
+
     internal readonly struct OutOfRangeRgbScope : IDisposable
     {
         private readonly bool _previous;

@@ -38,7 +38,7 @@ public static class SyntaxHighlightingFuzzTargets
         "//", "/*", "*/", "<!--", "-->", "\"\"\"", "'''", "```", "${", "#{", "{{", "}}", "{%", "%}", "<%", "%>", "<?", "?>", "<![CDATA[", "]]>", "</", "/>", "=>", "->", "::", "...", "--", "#!",
         "&amp;", "&lt;", "</span>", "<span class=\"", "<script>", "</script>", "<style>", "</style>",
         "if", "else", "for", "while", "return", "function", "def", "class", "end", "let", "var", "const", "true", "false", "null", "nil", "SELECT", "FROM", "WHERE", "import", "#include", "package",
-        "TODO:", "FIXME:", "css`", "html`", "gql`", "](", "][", "](http://", "Get-", "ConvertTo-", "rb'''",
+        "TODO:", "FIXME:", "ToDo:", "note:", "hac\u212A:", "f\u0131xme:", "\u212A", "css`", "html`", "gql`", "](", "][", "](http://", "Get-", "ConvertTo-", "rb'''",
         "0x1F", "1e10", "3.14", "\u00E9", "\u4E2D", "\U0001F600", "\u2028", "\uFEFF", "\uD800",
     ];
 
@@ -58,6 +58,7 @@ public static class SyntaxHighlightingFuzzTargets
         "\u00E9\u4E2D\U0001F600 \\\U0001F600 $\U0001F600 ?\U0001F600 #\U0001F600 x '\U0001F600' \"\u2028\" \t\r\n<>&\"' \uD800 x \uDC00",
         "[section]\nkey = value ; c\n# c\nmov eax, [ebx+4] ; c\nlabel: jmp label\nserver { listen 80; location / { proxy_pass http://x; } }\nFROM alpine:3\nRUN echo hi && \\\n  ls\n",
         "<?php echo \"<b>$x</b>\"; ?>\n{% if x %}{{ y | upper }}{% endif %}\n<%= @x %>\n@model M\n@{ var a = 1; }\n<template><div :class=\"c\" @click=\"f\">{{ x }}</div></template>\n",
+        "<!-- ToDo: HAC\u212A: f\u0131xme: XXX: --> /* note: OPTIMIZE: */ // Bug: x\n# todo: HACK: \u212A\n-- fixme: x\n' Note: x\nREM TODO: x\n{# hack: #} <# todo: #> ; FIXME: x\n",
     ];
 
     private static readonly string[] MainLanguages = ["csharp", "javascript", "typescript", "html", "xml", "bash", "shell", "sql", "json", "yaml", "markdown", "python", "css", "cpp", "php", "ruby", "rust", "go", "java", "powershell"];

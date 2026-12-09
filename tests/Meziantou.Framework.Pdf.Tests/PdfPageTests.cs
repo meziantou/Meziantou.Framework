@@ -2020,21 +2020,27 @@ public sealed class PdfPageTests
         Assert.True(erased is > 100 and < 170, $"{erased} pixels erased");
     }
 
-    [Fact]
-    public void Redact_ErasesThePixelsUnderTheAreaOfASkewedImage()
+    [Theory]
+    [InlineData(50, -5, 10, 100, 20, 10, 30, 40, 50, 80)]
+
+    // The sides of the area cross the boundaries of the rows on whole pixels every 3 rows (x = column + 10 - row / 3,
+    // y = 30 - row), and its top and bottom are boundaries of rows
+    [InlineData(40, 0, 10, 30, 0, 0, 15, 6, 31, 21)]
+    public void Redact_ErasesThePixelsUnderTheAreaOfASkewedImage(double a, double b, double c, double d, double e, double f, double left, double bottom, double right, double top)
     {
         // A skewed image of 40 x 30 pixels: the area is a parallelogram in the pixels of the image, and its box is larger
         const int Width = 40;
         const int Height = 30;
-        var matrix = new PdfMatrix(50, -5, 10, 100, 20, 10);
-        var area = new PdfRectangle(30, 40, 50, 80);
+        var matrix = new PdfMatrix(a, b, c, d, e, f);
+        var area = new PdfRectangle(left, bottom, right, top);
         var document = CreateRedactionDocument(string.Create(CultureInfo.InvariantCulture, $"q {matrix.A} {matrix.B} {matrix.C} {matrix.D} {matrix.E} {matrix.F} cm BI /W {Width} /H {Height} /CS /G /BPC 8 /F /AHx ID {new string('F', 2 * Width * Height)}> EI Q"));
 
         document.Pages[0].Redact([area], new PdfRedactionOptions { FillColor = null });
 
         using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages()[0].Decode()!;
-        var erased = 0;
-        var kept = 0;
+        var inside = 0;
+        var overlapping = 0;
+        var outside = 0;
         for (var y = 0; y < Height; y++)
         {
             for (var x = 0; x < Width; x++)
@@ -2042,26 +2048,36 @@ public sealed class PdfPageTests
                 // The corners of the cell of the pixel in the page: (0, 0) is the lower-left corner of the last row
                 PdfPoint[] corners = [Transform(x, y + 1), Transform(x + 1, y + 1), Transform(x + 1, y), Transform(x, y)];
                 var isErased = image.Frames[0][x, y].A == 0;
-                if (corners.All(corner => corner.X > area.Left && corner.X < area.Right && corner.Y > area.Bottom && corner.Y < area.Top))
+                if (corners.All(IsStrictlyInside))
                 {
                     Assert.True(isErased, $"The pixel ({x}, {y}) inside the area is not erased");
-                    erased++;
+                    inside++;
                 }
                 else if (corners.All(corner => corner.X < area.Left) || corners.All(corner => corner.X > area.Right) || corners.All(corner => corner.Y < area.Bottom) || corners.All(corner => corner.Y > area.Top))
                 {
+                    // A cell that only touches the area along a side or at a corner is not checked: the rounding of the
+                    // inverse matrix can erase it, which shows nothing more than keeping it
                     Assert.False(isErased, $"The pixel ({x}, {y}) outside the area is erased");
-                    kept++;
+                    outside++;
+                }
+                else if (Enumerable.Range(0, 64).Any(i => IsStrictlyInside(Transform(x + (((i % 8) + 0.5) / 8), y + (((i / 8) + 0.5) / 8)))))
+                {
+                    // A cell partly under the area: the part under the area must not stay readable
+                    Assert.True(isErased, $"The pixel ({x}, {y}) partly under the area is not erased");
+                    overlapping++;
                 }
             }
         }
 
-        Assert.True(erased > 0 && kept > 0, $"{erased} pixels inside the area, {kept} pixels outside");
+        Assert.True(inside > 0 && overlapping > 0 && outside > 0, $"{inside} pixels inside the area, {overlapping} pixels partly under it, {outside} pixels outside");
 
-        // The corner of the grid of the pixels in the page: the unit square of the image has the last row at the bottom
-        PdfPoint Transform(int column, int row)
+        bool IsStrictlyInside(PdfPoint point) => point.X > area.Left && point.X < area.Right && point.Y > area.Bottom && point.Y < area.Top;
+
+        // A point of the grid of the pixels in the page: the unit square of the image has the last row at the bottom
+        PdfPoint Transform(double column, double row)
         {
-            var u = (double)column / Width;
-            var v = 1 - ((double)row / Height);
+            var u = column / Width;
+            var v = 1 - (row / Height);
             return new((matrix.A * u) + (matrix.C * v) + matrix.E, (matrix.B * u) + (matrix.D * v) + matrix.F);
         }
     }

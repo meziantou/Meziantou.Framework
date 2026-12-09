@@ -93,14 +93,7 @@ internal static class ObjectBuiltins
             if (source.IsNullOrUndefined)
                 continue;
 
-            var from = JsOperations.ToObject(source);
-            foreach (var key in from.OwnPropertyKeys())
-            {
-                if (from.GetOwnProperty(key, out var descriptor) && descriptor.Enumerable)
-                {
-                    to.Set(key, from.Get(key), throwOnFailure: true);
-                }
-            }
+            PropertyOperations.CopyEnumerableOwnProperties(to, JsOperations.ToObject(source), excludedKeys: default, useSet: true);
         }
 
         return toValue;

@@ -393,7 +393,53 @@ internal static class PropertyOperations
         if (source.IsNullOrUndefined)
             return;
 
-        var from = JsOperations.ToObject(source);
+        CopyEnumerableOwnProperties(target, JsOperations.ToObject(source), excludedKeys, useSet: false);
+    }
+
+    /// <summary>
+    /// Copies the enumerable own properties of <paramref name="from"/>, in the order of its [[OwnPropertyKeys]], except
+    /// <paramref name="excludedKeys"/>: with [[Set]] (Object.assign, <paramref name="useSet"/>) or CreateDataPropertyOrThrow
+    /// (CopyDataProperties).
+    /// </summary>
+    /// <remarks>
+    /// The keys of an ordinary object whose own properties are all in its shape are the keys of the shape (the strings,
+    /// then the symbols): no list is built. While the object still has this shape when a key is visited, the value of a
+    /// data property is the value of its slot ([[GetOwnProperty]] and [[Get]] run no code). A setter of the target or a
+    /// getter of the source may change the source: the shape is checked again for each key, and from the key where it
+    /// changed, as for an accessor or a lazy property, [[GetOwnProperty]] and [[Get]] are used.
+    /// </remarks>
+    public static void CopyEnumerableOwnProperties(JsObject target, JsObject from, ReadOnlySpan<PropertyKey> excludedKeys, bool useSet)
+    {
+        if (from.GetOrdinaryShapeForEnumeration() is { } shape)
+        {
+            var count = shape.Count;
+            var hasSymbols = false;
+            for (var i = 0; i < count; i++)
+            {
+                if (shape.GetKey(i).IsSymbol)
+                {
+                    hasSymbols = true;
+                }
+                else
+                {
+                    CopyShapeProperty(target, from, shape, i, excludedKeys, useSet);
+                }
+            }
+
+            if (hasSymbols)
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    if (shape.GetKey(i).IsSymbol)
+                    {
+                        CopyShapeProperty(target, from, shape, i, excludedKeys, useSet);
+                    }
+                }
+            }
+
+            return;
+        }
+
         foreach (var key in from.OwnPropertyKeys())
         {
             if (excludedKeys.Contains(key))
@@ -401,9 +447,46 @@ internal static class PropertyOperations
 
             if (from.GetOwnProperty(key, out var descriptor) && descriptor.Enumerable)
             {
-                var value = from.Get(key);
-                target.CreateDataPropertyOrThrow(key, value);
+                CopyProperty(target, key, from.Get(key), useSet);
             }
+        }
+    }
+
+    private static void CopyShapeProperty(JsObject target, JsObject from, Shape shape, int slot, ReadOnlySpan<PropertyKey> excludedKeys, bool useSet)
+    {
+        var key = shape.GetKey(slot);
+        if (excludedKeys.Contains(key))
+            return;
+
+        JsValue value;
+        var flags = shape.GetFlags(slot);
+        if (ReferenceEquals(from.Map, shape) && (flags & (PropertyFlags.Accessor | PropertyFlags.Lazy)) == 0)
+        {
+            if ((flags & PropertyFlags.Enumerable) == 0)
+                return;
+
+            value = from.GetValueForCache(slot, inTable: false);
+        }
+        else
+        {
+            if (!from.GetOwnProperty(key, out var descriptor) || !descriptor.Enumerable)
+                return;
+
+            value = from.Get(key);
+        }
+
+        CopyProperty(target, key, value, useSet);
+    }
+
+    private static void CopyProperty(JsObject target, in PropertyKey key, JsValue value, bool useSet)
+    {
+        if (useSet)
+        {
+            target.Set(key, value, throwOnFailure: true);
+        }
+        else
+        {
+            target.CreateDataPropertyOrThrow(key, value);
         }
     }
 

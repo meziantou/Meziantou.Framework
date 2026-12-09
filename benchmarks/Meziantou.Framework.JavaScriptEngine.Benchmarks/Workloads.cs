@@ -205,6 +205,37 @@ internal static class Workloads
             function sum(...items) { let s = 0; for (const v of items) s += v; return s; }
             function run() { let s = 0; for (let i = 0; i < 2000; i++) { s += Math.max(...values) + sum(...values, i); } return s; }
             """,
+        ["ObjectAssign"] = """
+            const defaults = { host: 'localhost', port: 80, secure: false, timeout: 1000, retries: 3, verbose: false, [Symbol.for('id')]: 1 };
+            function run() {
+              let s = 0;
+              for (let i = 0; i < 5000; i++) {
+                const options = Object.assign({}, defaults, { port: i, timeout: i * 2 });
+                s += options.port + options.retries + options.timeout;
+              }
+              return s;
+            }
+            """,
+        ["ObjectSpread"] = """
+            function reducer(state, action) {
+              switch (action.type) {
+                case 'increment': return { ...state, count: state.count + action.by };
+                case 'rename': return { ...state, name: action.name };
+                default: return state;
+              }
+            }
+            const actions = [{ type: 'increment', by: 2 }, { type: 'rename', name: 'n' }, { type: 'noop' }];
+            function run() {
+              let state = { count: 0, name: '', items: null, enabled: true, mode: 'a', version: 1 };
+              let s = 0;
+              for (let i = 0; i < 5000; i++) {
+                state = reducer(state, actions[i % 3]);
+                const { count, ...rest } = state;
+                s += count + rest.version;
+              }
+              return s;
+            }
+            """,
         ["ArgumentsApply"] = """
             function total() { let s = 0; for (let i = 0; i < arguments.length; i++) s += arguments[i]; return s; }
             function forward() { return total.apply(null, arguments); }

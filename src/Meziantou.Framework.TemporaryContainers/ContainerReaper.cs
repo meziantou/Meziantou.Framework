@@ -109,10 +109,13 @@ public sealed class ContainerReaper : IAsyncDisposable
         var stream = client.GetStream();
         await stream.WriteAsync(Encoding.UTF8.GetBytes(BuildFilter(sessionId)), cancellationToken).ConfigureAwait(false);
         await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        await ReadAcknowledgementAsync(stream, cancellationToken).ConfigureAwait(false);
+    }
 
-        // The answer is one line, which a port forwarder (the proxy of Docker Desktop, an SSH tunnel) can deliver in
-        // several pieces. It is read one byte at a time, so the newline is consumed and nothing after it is: the rest of
-        // the stream belongs to the monitor of the connection.
+    /// <summary>Reads the answer of the watchdog to a filter line, and throws unless it is an acknowledgement.</summary>
+    /// <remarks>The answer is one line, which a port forwarder (the proxy of Docker Desktop, an SSH tunnel) can deliver in several pieces. It is read one byte at a time, so the newline is consumed and nothing after it is: the rest of the stream belongs to the monitor of the connection.</remarks>
+    internal static async Task ReadAcknowledgementAsync(Stream stream, CancellationToken cancellationToken)
+    {
         var answer = new byte[MaxAnswerLength];
         var length = 0;
         while (length < answer.Length)

@@ -140,9 +140,10 @@ memory:
 The temporary files are only readable by the current user, since a file can hold secrets.
 
 With the Docker Engine API, [CopyFromContainerAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.CopyFromContainerAsync) treats the content of the container as
-untrusted, like `docker cp` does. A symbolic link is copied as a link, never followed, even when it points outside the
-destination: a hard link to a symbolic link becomes the same link. An entry whose path climbs out of the destination, or
-goes through a link, fails with an `InvalidOperationException`.
+untrusted, like `docker cp` does. When the source is a symbolic link, the file or directory it points to in the container
+is copied. Inside a copied directory, a symbolic link is copied as a link, never followed, even when it points outside
+the destination: a hard link to a symbolic link becomes the same link. An entry whose path climbs out of the
+destination, or goes through a link, fails with an `InvalidOperationException`.
 
 To give files to the container before it starts, a [bind mount](04-Configuration/05-VolumesAndMounts.md) is often
 simpler.

@@ -203,6 +203,19 @@ internal static class ArrayOperations
     }
 
     /// <summary>
+    /// Gets whether the elements [0, length) of an object can be read from its dense storage only: an array or an ordinary
+    /// object whose elements are all in the dense storage, and whose prototypes have no elements. An index after the
+    /// storage, or a hole, is then an absent property whose value is undefined, and reading the elements runs no code.
+    /// </summary>
+    public static bool HasOnlyDenseElementsInChain(JsObject obj, long length)
+    {
+        return length <= uint.MaxValue
+            && (obj is JsArray || (!obj.IsExotic && obj is not JsHostObject))
+            && obj.HasOnlyDenseElements
+            && PrototypesHaveNoElements(obj);
+    }
+
+    /// <summary>
     /// The first index in [k, length) of an element that may exist, when reading the absent elements of the object runs no
     /// code (an array or an ordinary object whose prototypes have no elements), so that a loop can skip the holes; k
     /// otherwise. The result is computed when it is used: the code run by the loop may add elements.

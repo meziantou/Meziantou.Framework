@@ -260,6 +260,35 @@ public sealed class DockerApiRuntimeTests
     }
 
     [Fact]
+    public async Task ExtractToDirectoryAsync_DoesNotReadThroughALinkOfTheArchiveForAHardLink()
+    {
+        // A link to a file outside of the destination, then a hard link to the link, as 'ln -s ... link; ln -P link
+        // hardlink' produces: copying the target of the hard link would copy the host file into the destination.
+        using var destination = TemporaryDirectory.Create();
+        using var outside = TemporaryDirectory.Create();
+        var secret = outside.FullPath / "secret.txt";
+        await File.WriteAllTextAsync(secret, "secret", XunitCancellationToken);
+        using var archive = await CreateArchiveAsync(writer =>
+        {
+            writer.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "link") { LinkName = secret });
+            writer.WriteEntry(new PaxTarEntry(TarEntryType.HardLink, "data/hardlink") { LinkName = "link" });
+            writer.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "relative") { LinkName = "data/hardlink" });
+            writer.WriteEntry(new PaxTarEntry(TarEntryType.HardLink, "data/relative") { LinkName = "relative" });
+        });
+
+        await DockerApiTarArchive.ExtractToDirectoryAsync(archive, destination.FullPath, stripFirstSegment: false, XunitCancellationToken);
+
+        // The hard links are the links themselves, with the same target, like 'docker cp' extracts them.
+        Assert.Equal(secret.Value, new FileInfo(destination.FullPath / "data" / "hardlink").LinkTarget);
+        Assert.Equal("data/hardlink", new FileInfo(destination.FullPath / "data" / "relative").LinkTarget);
+        foreach (var file in Directory.EnumerateFiles(destination.FullPath, "*", SearchOption.AllDirectories))
+        {
+            if (new FileInfo(file).LinkTarget is null)
+                Assert.NotEqual("secret", await File.ReadAllTextAsync(file, XunitCancellationToken));
+        }
+    }
+
+    [Fact]
     public async Task CreateForDirectoryAsync_KeepsTheExecutableBitAndTheLinks()
     {
         global::Xunit.Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows files have no executable bit.");

@@ -17,6 +17,16 @@ internal readonly record struct DisplayColor(float R, float G, float B, float A)
     /// <summary>Transparent black.</summary>
     public static DisplayColor Transparent => default;
 
+    /// <summary>The longest text of a color memoized by <see cref="Parse(string)"/> (the longer values are rarely repeated).</summary>
+    private const int MaxParsedColorLength = 256;
+
+    /// <summary>The number of colors memoized by <see cref="Parse(string)"/> above which they are forgotten.</summary>
+    private const int MaxParsedColorCount = 1024;
+
+    /// <summary>The colors parsed by <see cref="Parse(string)"/> on the current thread, by text (null when the text is not a color).</summary>
+    [ThreadStatic]
+    private static Dictionary<string, DisplayColor?>? s_parsedColors;
+
     /// <summary>Opaque black.</summary>
     public static DisplayColor Black { get; } = new(0, 0, 0, 1);
 
@@ -162,8 +172,27 @@ internal readonly record struct DisplayColor(float R, float G, float B, float A)
                 return White;
         }
 
-        return CssValueComputer.ParseCssColorValue(value) is { } color ? FromCss(color) : null;
+        // The result only depends on the text (currentcolor, the system colors and light-dark() use their initial values), except
+        // in the scopes that change how the colors are converted: the colors of the animations and of the other gamuts are not memoized
+        if (CurrentGamutScope is not null || CssColor.KeepsOutOfRangeRgb || value.Length > MaxParsedColorLength)
+            return ParseUncached(value);
+
+        var colors = s_parsedColors ??= new Dictionary<string, DisplayColor?>(StringComparer.Ordinal);
+        if (colors.TryGetValue(value, out var result))
+            return result;
+
+        result = ParseUncached(value);
+        if (colors.Count >= MaxParsedColorCount)
+        {
+            colors.Clear();
+        }
+
+        colors[value] = result;
+        return result;
     }
+
+    /// <summary>Parses a used color serialized by the style engine without the memoized colors of <see cref="Parse(string)"/>.</summary>
+    internal static DisplayColor? ParseUncached(string value) => CssValueComputer.ParseCssColorValue(value) is { } color ? FromCss(color) : null;
 
     /// <summary>Returns the color as <c>#rrggbb</c>, or <c>#rrggbbaa</c> when it is not opaque (the components are clamped and rounded to 8 bits).</summary>
     public override string ToString()

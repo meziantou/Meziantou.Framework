@@ -18,15 +18,20 @@ internal sealed class BootstrapDnsResolver
     private static readonly TimeSpan TotalBudget = TimeSpan.FromSeconds(5);
 
     private readonly ConcurrentDictionary<string, CacheEntry> _cache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly IReadOnlyList<IPAddress> _bootstrapServers;
+    private readonly IReadOnlyList<IPEndPoint> _bootstrapServers;
     private readonly TimeProvider _timeProvider;
 
-    public BootstrapDnsResolver(IReadOnlyList<IPAddress> bootstrapServers, TimeProvider timeProvider)
+    public BootstrapDnsResolver(IReadOnlyList<IPEndPoint> bootstrapServers, TimeProvider timeProvider)
     {
         _bootstrapServers = bootstrapServers;
         _timeProvider = timeProvider;
     }
 
+    /// <summary>
+    /// Resolves <paramref name="host"/>, trying the bootstrap servers in order. A server that fails or does not answer in
+    /// time is skipped, and the result is empty when no server answers within <see cref="TotalBudget"/>.
+    /// </summary>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public async ValueTask<IReadOnlyList<IPAddress>> ResolveAsync(string host, CancellationToken cancellationToken)
     {
         if (IPAddress.TryParse(host, out var literal))
@@ -100,16 +105,22 @@ internal sealed class BootstrapDnsResolver
             }
 
             var addresses = await QueryBootstrapServerAsync(bootstrapServer, host, linked.Token).ConfigureAwait(false);
+
+            // The queries swallow the cancellation of the linked token, whether it comes from the budget or from the
+            // caller. Running out of budget means that no server answered, but the caller's cancellation must reach the
+            // caller, even when one query type answered before it: that partial answer must not be returned and cached.
+            cancellationToken.ThrowIfCancellationRequested();
             if (addresses.Count > 0)
             {
                 return addresses;
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         return [];
     }
 
-    private static async Task<IReadOnlyList<IPAddress>> QueryBootstrapServerAsync(IPAddress bootstrapServer, string host, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyList<IPAddress>> QueryBootstrapServerAsync(IPEndPoint bootstrapServer, string host, CancellationToken cancellationToken)
     {
         using var client = new DnsClient(bootstrapServer.ToString(), DnsClientProtocol.Udp, new DnsClientOptions
         {
@@ -138,8 +149,10 @@ internal sealed class BootstrapDnsResolver
             var response = await client.QueryAsync(host, queryType, cancellationToken).ConfigureAwait(false);
             return [.. response.Answers.GetIPAddresses()];
         }
-        catch (Exception ex) when (ex is DnsProtocolException or OperationCanceledException or SocketException or IOException)
+        catch (Exception ex) when (ex is DnsProtocolException or TimeoutException or OperationCanceledException or SocketException or IOException)
         {
+            // DnsClient throws TimeoutException when the server does not answer within QueryTimeout. Like the other
+            // failures, it must not discard the answer to the other query type, nor prevent trying the next server.
             return [];
         }
     }

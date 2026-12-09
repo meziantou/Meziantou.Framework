@@ -31,7 +31,10 @@ Choose according to how you read the current file:
   some tools cannot read the end of the current file.
 - [OnRoll](cref:Meziantou.Extensions.Logging.LogFileCompressionMode.OnRoll) keeps the current file readable by the usual text tools. The compression runs on the thread that writes the
   messages, so rolling a big file delays the next messages. When a file cannot be compressed, the plain text file is
-  kept. The file being written when the application stops is not rolled, so it stays a plain text file.
+  kept. An existing compressed file is never overwritten: the name of a plain text file is not reused while its
+  compressed file exists, and when the compressed file appears anyway, for instance created by another process, the
+  plain text file is kept instead. The file being written when the application stops is not rolled, so it stays a
+  plain text file.
 
 ## Interactions with the other options
 

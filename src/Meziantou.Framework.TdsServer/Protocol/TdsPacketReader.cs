@@ -61,6 +61,17 @@ internal static class TdsPacketReader
 
                 if ((status & TdsPacketStatus.EndOfMessage) == TdsPacketStatus.EndOfMessage)
                 {
+                    if ((status & TdsPacketStatus.Ignore) == TdsPacketStatus.Ignore)
+                    {
+                        // The client canceled the message while it was sending it: SqlClient does so when an async
+                        // command is canceled or times out in the middle of a request that spans several packets,
+                        // and sends an ATTENTION next. The message is incomplete, so processing it could run a part of
+                        // a batch or a procedure call with missing parameters: discard it and read the next one.
+                        messageType = null;
+                        payloadLength = 0;
+                        continue;
+                    }
+
                     break;
                 }
             }

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 
 namespace Meziantou.Framework.Mermaid.Internals.SequenceDiagrams;
@@ -45,6 +46,36 @@ internal sealed class SequenceDiagramParser
         "option", "break", "note", "over", "activate", "deactivate", "title", "autonumber", "off", "links", "link", "properties", "details",
         "sequenceDiagram", "accTitle", "accDescr",
     };
+
+    /// <summary>The characters that start an arrow: a name ends only before one of them, or before a delimiter.</summary>
+    private static readonly SearchValues<char> ArrowStartCharacters = SearchValues.Create(string.Concat(Arrows.Select(arrow => arrow.Text[0]).Distinct()));
+
+    /// <summary>The keywords that open a block, the longest first when one starts another.</summary>
+    private static readonly (string Keyword, SequenceBlockKind Kind)[] BlockKeywords =
+    [
+        ("loop", SequenceBlockKind.Loop),
+        ("rect", SequenceBlockKind.Rectangle),
+        ("opt", SequenceBlockKind.Optional),
+        ("alt", SequenceBlockKind.Alternative),
+        ("par_over", SequenceBlockKind.ParallelOverlap),
+        ("par", SequenceBlockKind.Parallel),
+        ("critical", SequenceBlockKind.Critical),
+        ("break", SequenceBlockKind.Break),
+    ];
+
+    /// <summary>The keywords that start a section of a block, and the kinds of blocks that accept them.</summary>
+    private static readonly (string Keyword, SequenceBlockKind[] Kinds)[] SectionKeywords =
+    [
+        ("else", [SequenceBlockKind.Alternative]),
+        ("and", [SequenceBlockKind.Parallel, SequenceBlockKind.ParallelOverlap]),
+        ("option", [SequenceBlockKind.Critical]),
+    ];
+
+    /// <summary>The keywords of the actor menus, which are ignored.</summary>
+    private static readonly string[] MenuKeywords = ["links", "link", "properties", "details"];
+
+    /// <summary>The prefixes that set the wrapping of a text.</summary>
+    private static readonly string[] WrapPrefixes = [":wrap:", ":nowrap:", "wrap:", "nowrap:"];
 
     private readonly ParseContext _context;
     private readonly Scanner _scanner;
@@ -177,7 +208,7 @@ internal sealed class SequenceDiagramParser
             return;
         }
 
-        foreach (var (keyword, kind) in new[] { ("loop", SequenceBlockKind.Loop), ("rect", SequenceBlockKind.Rectangle), ("opt", SequenceBlockKind.Optional), ("alt", SequenceBlockKind.Alternative), ("par_over", SequenceBlockKind.ParallelOverlap), ("par", SequenceBlockKind.Parallel), ("critical", SequenceBlockKind.Critical), ("break", SequenceBlockKind.Break) })
+        foreach (var (keyword, kind) in BlockKeywords)
         {
             if (TryConsumeKeyword(keyword))
             {
@@ -186,7 +217,7 @@ internal sealed class SequenceDiagramParser
             }
         }
 
-        foreach (var (keyword, kinds) in new[] { ("else", new[] { SequenceBlockKind.Alternative }), ("and", new[] { SequenceBlockKind.Parallel, SequenceBlockKind.ParallelOverlap }), ("option", new[] { SequenceBlockKind.Critical }) })
+        foreach (var (keyword, kinds) in SectionKeywords)
         {
             if (TryConsumeKeyword(keyword))
             {
@@ -238,7 +269,7 @@ internal sealed class SequenceDiagramParser
             return;
         }
 
-        foreach (var keyword in new[] { "links", "link", "properties", "details" })
+        foreach (var keyword in MenuKeywords)
         {
             if (StartsWithKeyword(keyword) && IsMenuStatement(keyword.Length))
             {
@@ -594,7 +625,7 @@ internal sealed class SequenceDiagramParser
         SkipSpaces();
         var senderConnection = TryConsumeConnection();
         var arrowStart = _scanner.Position;
-        var arrow = Array.FindIndex(Arrows, item => _scanner.StartsWith(item.Text));
+        var arrow = FindArrow();
         if (arrow < 0)
             throw _scanner.Error($"Unexpected '{_scanner.Describe()}': an arrow such as '->>' is expected.");
 
@@ -609,7 +640,7 @@ internal sealed class SequenceDiagramParser
             {
                 activates = true;
             }
-            else if (_scanner.Current == '-' && Array.FindIndex(Arrows, item => _scanner.StartsWith(item.Text)) < 0)
+            else if (_scanner.Current == '-' && FindArrow() < 0)
             {
                 _scanner.Position++;
                 deactivates = true;
@@ -754,8 +785,7 @@ internal sealed class SequenceDiagramParser
         var i = start;
         while (i < text.Length && text[i] is not ('\n' or ';' or ':' or ',' or '+' or '#') && !_scanner.IsCommentAt(i) && !(text[i] == '(' && i + 1 < text.Length && text[i + 1] == ')'))
         {
-            var position = i;
-            if (Array.Exists(Arrows, item => string.CompareOrdinal(text, position, item.Text, 0, item.Text.Length) == 0))
+            if (ArrowStartCharacters.Contains(text[i]) && IsArrowAt(text, i))
                 break;
 
             i++;
@@ -767,6 +797,30 @@ internal sealed class SequenceDiagramParser
             throw _scanner.Error(start, $"Unexpected '{_scanner.Describe()}': a participant is expected.");
 
         return name;
+    }
+
+    /// <summary>Indicates whether an arrow starts at a position of the text.</summary>
+    private static bool IsArrowAt(string text, int position)
+    {
+        foreach (var arrow in Arrows)
+        {
+            if (string.CompareOrdinal(text, position, arrow.Text, 0, arrow.Text.Length) == 0)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Gets the index of the arrow that starts at the current position, or -1 when there is none.</summary>
+    private int FindArrow()
+    {
+        for (var i = 0; i < Arrows.Length; i++)
+        {
+            if (_scanner.StartsWith(Arrows[i].Text))
+                return i;
+        }
+
+        return -1;
     }
 
     /// <summary>Reads the identifier of a declaration, <c>destroy</c> or <c>activate</c>: the rest of the statement.</summary>
@@ -800,7 +854,7 @@ internal sealed class SequenceDiagramParser
     /// <summary>Removes the <c>wrap:</c> and <c>nowrap:</c> prefixes, which set the wrapping of a text in Mermaid.</summary>
     private static string StripWrap(string text)
     {
-        foreach (var prefix in new[] { ":wrap:", ":nowrap:", "wrap:", "nowrap:" })
+        foreach (var prefix in WrapPrefixes)
         {
             if (text.StartsWith(prefix, StringComparison.Ordinal))
                 return text[prefix.Length..];

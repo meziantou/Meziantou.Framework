@@ -5,6 +5,23 @@ namespace Meziantou.Framework.Mermaid.Internals.Flowcharts;
 /// <summary>Parses the <c>flowchart</c> and <c>graph</c> diagrams of Mermaid.</summary>
 internal sealed class FlowchartParser
 {
+    /// <summary>The delimiters of the shapes of a vertex, the longest first: the opening one, and the closing ones that tell the shape.</summary>
+    private static readonly (string Open, (string Close, FlowchartNodeShape Shape)[] Closes)[] Shapes =
+    [
+        ("(((", [(")))", FlowchartNodeShape.DoubleCircle)]),
+        ("((", [("))", FlowchartNodeShape.Circle)]),
+        ("([", [("])", FlowchartNodeShape.Stadium)]),
+        ("(", [(")", FlowchartNodeShape.RoundedRectangle)]),
+        ("[[", [("]]", FlowchartNodeShape.FramedRectangle)]),
+        ("[(", [(")]", FlowchartNodeShape.Cylinder)]),
+        ("[/", [("/]", FlowchartNodeShape.LeanRight), ("\\]", FlowchartNodeShape.TrapezoidBaseBottom)]),
+        ("[\\", [("\\]", FlowchartNodeShape.LeanLeft), ("/]", FlowchartNodeShape.TrapezoidBaseTop)]),
+        ("[", [("]", FlowchartNodeShape.Rectangle)]),
+        ("{{", [("}}", FlowchartNodeShape.Hexagon)]),
+        ("{", [("}", FlowchartNodeShape.Diamond)]),
+        (">", [("]", FlowchartNodeShape.Odd)]),
+    ];
+
     private readonly ParseContext _context;
     private readonly Scanner _scanner;
     private readonly FlowchartDiagram _diagram = new();
@@ -529,23 +546,7 @@ internal sealed class FlowchartParser
             return;
         }
 
-        (string Open, (string Close, FlowchartNodeShape Shape)[] Closes)[] shapes =
-        [
-            ("(((", [(")))", FlowchartNodeShape.DoubleCircle)]),
-            ("((", [("))", FlowchartNodeShape.Circle)]),
-            ("([", [("])", FlowchartNodeShape.Stadium)]),
-            ("(", [(")", FlowchartNodeShape.RoundedRectangle)]),
-            ("[[", [("]]", FlowchartNodeShape.FramedRectangle)]),
-            ("[(", [(")]", FlowchartNodeShape.Cylinder)]),
-            ("[/", [("/]", FlowchartNodeShape.LeanRight), ("\\]", FlowchartNodeShape.TrapezoidBaseBottom)]),
-            ("[\\", [("\\]", FlowchartNodeShape.LeanLeft), ("/]", FlowchartNodeShape.TrapezoidBaseTop)]),
-            ("[", [("]", FlowchartNodeShape.Rectangle)]),
-            ("{{", [("}}", FlowchartNodeShape.Hexagon)]),
-            ("{", [("}", FlowchartNodeShape.Diamond)]),
-            (">", [("]", FlowchartNodeShape.Odd)]),
-        ];
-
-        foreach (var (open, closes) in shapes)
+        foreach (var (open, closes) in Shapes)
         {
             if (!_scanner.TryConsume(open))
                 continue;

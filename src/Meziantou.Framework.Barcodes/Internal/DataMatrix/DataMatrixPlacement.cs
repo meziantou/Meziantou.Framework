@@ -32,13 +32,11 @@ internal readonly ref struct DataMatrixPlacement
         return bits;
     }
 
-    /// <summary>Reads the codewords from the mapping matrix, in the placement order.</summary>
-    public static int[] Read(bool[,] mapping, int codewordCount)
+    /// <summary>Reads the codewords from the mapping matrix, given row by row, in the placement order.</summary>
+    public static int[] Read(bool[] mapping, int rows, int columns, int codewordCount)
     {
         var codewords = new int[codewordCount];
-        var rows = mapping.GetLength(0);
-        var columns = mapping.GetLength(1);
-        var placement = new DataMatrixPlacement(codewords, rows, columns, GetModules(mapping), new bool[rows * columns], isReading: true);
+        var placement = new DataMatrixPlacement(codewords, rows, columns, mapping.AsSpan(0, rows * columns), new bool[rows * columns], isReading: true);
         placement.Place();
         return codewords;
     }

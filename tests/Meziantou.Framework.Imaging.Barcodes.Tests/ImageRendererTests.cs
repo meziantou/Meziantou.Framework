@@ -1744,6 +1744,84 @@ public sealed class ImageRendererTests
 
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void DarkComponents_MatchAFloodFillOfThePixels()
+    {
+        var random = new Random(42);
+        // Sparse to dense random pixels, whose regions touch by their sides and by their corners, then the patterns with the
+        // most runs: a checkerboard of pixels (one region by their corners) and stripes of a pixel (a region per stripe)
+        foreach (var (width, height, density) in new[] { (1, 1, 2), (5, 1, 2), (1, 5, 2), (20, 20, 2), (37, 29, 3), (64, 48, 5), (50, 50, 10), (61, 40, -1), (60, 41, -2) })
+        {
+            var pixels = new bool[width * height];
+            for (var i = 0; i < pixels.Length; i++)
+            {
+                var (x, y) = (i % width, i / width);
+                pixels[i] = density switch
+                {
+                    -1 => (x + y) % 2 is 0,
+                    -2 => x % 2 is 0,
+                    _ => random.Next(density) is not 0,
+                };
+            }
+
+            using var binary = CreateBinaryImage(width, height, (x, y) => pixels[(y * width) + x]);
+            using var components = Internal.DarkComponents.Create(binary, CancellationToken.None);
+
+            // The regions of a flood fill, in the order of their first pixel
+            var labels = new int[width * height];
+            var expected = new List<List<(int X, int Y)>>();
+            for (var y = 0; y < height; y++)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    if (!pixels[(y * width) + x] || labels[(y * width) + x] is not 0)
+                        continue;
+
+                    var region = new List<(int X, int Y)>();
+                    var stack = new Stack<(int X, int Y)>();
+                    labels[(y * width) + x] = expected.Count + 1;
+                    stack.Push((x, y));
+                    while (stack.Count > 0)
+                    {
+                        var (px, py) = stack.Pop();
+                        region.Add((px, py));
+                        for (var ny = py - 1; ny <= py + 1; ny++)
+                        {
+                            for (var nx = px - 1; nx <= px + 1; nx++)
+                            {
+                                if (nx >= 0 && nx < width && ny >= 0 && ny < height && pixels[(ny * width) + nx] && labels[(ny * width) + nx] is 0)
+                                {
+                                    labels[(ny * width) + nx] = expected.Count + 1;
+                                    stack.Push((nx, ny));
+                                }
+                            }
+                        }
+                    }
+
+                    expected.Add(region);
+                }
+            }
+
+            Assert.Equal(expected.Count, components.Count);
+            var minimums = new int[height];
+            var maximums = new int[height];
+            for (var i = 0; i < expected.Count; i++)
+            {
+                var region = expected[i];
+                var expectedRows = region.Select(pixel => pixel.Y).Distinct().Order().ToList();
+                Assert.Equal(region.Count, components.GetPixelCount(i));
+                Assert.Equal(expectedRows.Count, components.GetRowCount(i));
+                Assert.Equal((expectedRows[0], expectedRows[^1]), components.GetRowExtents(i, minimums, maximums));
+                foreach (var y in expectedRows)
+                {
+                    Assert.Equal(region.Where(pixel => pixel.Y == y).Min(pixel => pixel.X), minimums[y]);
+                    Assert.Equal(region.Where(pixel => pixel.Y == y).Max(pixel => pixel.X), maximums[y]);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void BinaryImage_RowRuns_MatchThePixelsOfEachRow()
     {
         var random = new Random(42);

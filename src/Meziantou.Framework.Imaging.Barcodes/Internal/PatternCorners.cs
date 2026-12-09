@@ -23,14 +23,15 @@ internal static class PatternCorners
         // The edge is `transitions` - 0.5 modules from the center along the axes, √2 more at the corners; the perspective
         // can stretch it
         var maximum = moduleSize * (transitions + 1) * 2.5;
-        var points = new List<(double Angle, PointD Point)>(RayCount);
+        Span<PointD> points = stackalloc PointD[RayCount];
+        var count = 0;
         for (var k = 0; k < RayCount; k++)
         {
             var angle = k * 2 * Math.PI / RayCount;
             var dx = Math.Cos(angle);
             var dy = Math.Sin(angle);
             var dark = centerIsDark;
-            var count = 0;
+            var changes = 0;
             for (var distance = step; distance < maximum; distance += step)
             {
                 var isDark = image.IsDark(center.X + (dx * distance), center.Y + (dy * distance));
@@ -38,45 +39,74 @@ internal static class PatternCorners
                     continue;
 
                 dark = isDark;
-                if (++count == transitions)
+                if (++changes == transitions)
                 {
                     var edge = distance - (step / 2);
-                    points.Add((angle, new PointD(center.X + (dx * edge), center.Y + (dy * edge))));
+                    points[count++] = new PointD(center.X + (dx * edge), center.Y + (dy * edge));
                     break;
                 }
             }
         }
 
-        if (points.Count < RayCount * 3 / 4)
+        if (count < RayCount * 3 / 4)
             return null;
 
-        return FitQuadrilateral(points, center);
+        return FitQuadrilateral(points[..count], center);
     }
 
-    private static PointD[]? FitQuadrilateral(List<(double Angle, PointD Point)> points, PointD center)
+    // The loops pick the first point of the largest or smallest value, and compare the values as Enumerable.MaxBy,
+    // Enumerable.MinBy and Enumerable.OrderBy do (double.CompareTo)
+    private static PointD[]? FitQuadrilateral(ReadOnlySpan<PointD> points, PointD center)
     {
         // Rough corners: the farthest point from the center, the farthest from it, then the farthest on each side of the
         // diagonal between them
-        var c0 = points.MaxBy(point => point.Point.DistanceTo(center)).Point;
-        var c2 = points.MaxBy(point => point.Point.DistanceTo(c0)).Point;
+        var c0 = points[GetFarthest(points, center)];
+        var c2 = points[GetFarthest(points, c0)];
         var dx = c2.X - c0.X;
         var dy = c2.Y - c0.Y;
         double Side(PointD point) => (dx * (point.Y - c0.Y)) - (dy * (point.X - c0.X));
-        var positive = points.Where(point => Side(point.Point) > 0).ToList();
-        var negative = points.Where(point => Side(point.Point) < 0).ToList();
-        if (positive.Count is 0 || negative.Count is 0)
+        var (c1, c1Side, hasPositive) = (default(PointD), 0d, false);
+        var (c3, c3Side, hasNegative) = (default(PointD), 0d, false);
+        foreach (var point in points)
+        {
+            var side = Side(point);
+            if (side > 0 && (!hasPositive || side.CompareTo(c1Side) > 0))
+            {
+                (c1, c1Side, hasPositive) = (point, side, true);
+            }
+            else if (side < 0 && (!hasNegative || side.CompareTo(c3Side) < 0))
+            {
+                (c3, c3Side, hasNegative) = (point, side, true);
+            }
+        }
+
+        if (!hasPositive || !hasNegative)
             return null;
 
-        var c1 = positive.MaxBy(point => Side(point.Point)).Point;
-        var c3 = negative.MinBy(point => Side(point.Point)).Point;
-        PointD[] corners = [c0, c1, c2, c3];
+        // Clockwise in the image (y down): the angles from the center increase. A stable insertion sort of the 4 corners.
+        Span<PointD> ordered = [c0, c1, c2, c3];
+        Span<double> angles = stackalloc double[4];
+        for (var i = 0; i < 4; i++)
+        {
+            angles[i] = Math.Atan2(ordered[i].Y - center.Y, ordered[i].X - center.X);
+        }
 
-        // Clockwise in the image (y down): the angles from the center increase
-        var ordered = corners.OrderBy(corner => Math.Atan2(corner.Y - center.Y, corner.X - center.X)).ToArray();
+        for (var i = 1; i < 4; i++)
+        {
+            var (corner, angle) = (ordered[i], angles[i]);
+            var j = i - 1;
+            for (; j >= 0 && angles[j].CompareTo(angle) > 0; j--)
+            {
+                (ordered[j + 1], angles[j + 1]) = (ordered[j], angles[j]);
+            }
+
+            (ordered[j + 1], angles[j + 1]) = (corner, angle);
+        }
 
         // Each side: a line through the edge points between its two corners, away from the corners where the edge is
         // rounded by the blur
-        var lines = new (PointD Point, PointD Direction)?[4];
+        Span<(PointD Point, PointD Direction)?> lines = stackalloc (PointD Point, PointD Direction)?[4];
+        Span<PointD> sidePoints = stackalloc PointD[points.Length];
         for (var side = 0; side < 4; side++)
         {
             var from = ordered[side];
@@ -85,19 +115,19 @@ internal static class PatternCorners
             if (length < 2)
                 return null;
 
-            var sidePoints = new List<PointD>();
-            foreach (var (_, point) in points)
+            var sideCount = 0;
+            foreach (var point in points)
             {
                 // The projection on the side, and the distance to it
                 var t = (((point.X - from.X) * (to.X - from.X)) + ((point.Y - from.Y) * (to.Y - from.Y))) / (length * length);
                 var distance = Math.Abs(((to.X - from.X) * (point.Y - from.Y)) - ((to.Y - from.Y) * (point.X - from.X))) / length;
                 if (t is > 0.15 and < 0.85 && distance < length * 0.15)
                 {
-                    sidePoints.Add(point);
+                    sidePoints[sideCount++] = point;
                 }
             }
 
-            lines[side] = sidePoints.Count >= 3 ? Geometry.FitLine(sidePoints) : null;
+            lines[side] = sideCount >= 3 ? Geometry.FitLine(sidePoints[..sideCount]) : null;
         }
 
         var result = new PointD[4];
@@ -112,6 +142,22 @@ internal static class PatternCorners
         }
 
         return IsConvex(result) ? result : null;
+    }
+
+    private static int GetFarthest(ReadOnlySpan<PointD> points, PointD from)
+    {
+        var best = 0;
+        var bestDistance = points[0].DistanceTo(from);
+        for (var i = 1; i < points.Length; i++)
+        {
+            var distance = points[i].DistanceTo(from);
+            if (distance.CompareTo(bestDistance) > 0)
+            {
+                (best, bestDistance) = (i, distance);
+            }
+        }
+
+        return best;
     }
 
     private static bool IsConvex(PointD[] corners)

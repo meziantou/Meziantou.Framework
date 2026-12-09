@@ -184,8 +184,7 @@ internal static class QRCodeLocator
                 continue;
 
             var size = 17 + (4 * candidate);
-            var affine = Homography.Create([new(3.5, 3.5), new(size - 3.5, 3.5), new(3.5, size - 3.5)], [topLeft.Point, topRight.Point, bottomLeft.Point]);
-            if (affine is null)
+            if (Homography.Create([new(3.5, 3.5), new(size - 3.5, 3.5), new(3.5, size - 3.5)], [topLeft.Point, topRight.Point, bottomLeft.Point]) is not { } affine)
                 continue;
 
             // The timing patterns between the finder patterns alternate: a cheap check of the version, and of the triangle
@@ -485,7 +484,7 @@ internal static class QRCodeLocator
             finder.X + ((column - 3.5) * moduleSize * u.X) + ((row - 3.5) * moduleSize * v.X),
             finder.Y + ((column - 3.5) * moduleSize * u.Y) + ((row - 3.5) * moduleSize * v.Y));
 
-        return Homography.Create([new(0, 0), new(10, 0), new(0, 10)], [At(0, 0), At(10, 0), At(0, 10)])!;
+        return Homography.Create([new(0, 0), new(10, 0), new(0, 10)], [At(0, 0), At(10, 0), At(0, 10)])!.Value;
     }
 
     /// <summary>

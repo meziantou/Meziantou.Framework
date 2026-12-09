@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 
 /// <summary>Geometry helpers of the locators: convex hulls and minimum-area rectangles of pixel regions.</summary>
@@ -214,19 +216,21 @@ internal static class Geometry
     }
 
     // The line through points, by principal component analysis: the direction of the largest variance
-    public static (PointD Point, PointD Direction) FitLine(List<PointD> points)
+    public static (PointD Point, PointD Direction) FitLine(List<PointD> points) => FitLine(CollectionsMarshal.AsSpan(points));
+
+    public static (PointD Point, PointD Direction) FitLine(ReadOnlySpan<PointD> points)
     {
         // The means, summed in the order of the points from the first one, as Enumerable.Average does
         var meanX = points[0].X;
         var meanY = points[0].Y;
-        for (var i = 1; i < points.Count; i++)
+        for (var i = 1; i < points.Length; i++)
         {
             meanX += points[i].X;
             meanY += points[i].Y;
         }
 
-        meanX /= points.Count;
-        meanY /= points.Count;
+        meanX /= points.Length;
+        meanY /= points.Length;
         double xx = 0, xy = 0, yy = 0;
         foreach (var point in points)
         {

@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Barcodes.Internal.Pdf417;
 
@@ -41,7 +42,7 @@ internal static class Pdf417Decoder
         correctedErrorCount = 0;
         var height = modules.GetLength(0);
         var width = modules.GetLength(1);
-        if ((width - 1) % Pdf417Patterns.CodewordWidth is not 0 || ((width - 1) / Pdf417Patterns.CodewordWidth) - 4 is < 1 or > 30)
+        if (!IsSymbolWidth(width))
             return $"A matrix {width} modules wide is not the width of a PDF417 symbol.";
 
         var columns = ((width - 1) / Pdf417Patterns.CodewordWidth) - 4;
@@ -66,42 +67,45 @@ internal static class Pdf417Decoder
         return TryDecodeRows(rows, columns, data, out correctedErrorCount);
     }
 
+    /// <summary>Gets whether a row of this many modules can be a row of a symbol: 1 to 30 data columns.</summary>
+    public static bool IsSymbolWidth(int width) => (width - 1) % Pdf417Patterns.CodewordWidth is 0 && ((width - 1) / Pdf417Patterns.CodewordWidth) - 4 is >= 1 and <= 30;
+
     /// <summary>Decodes the rows of modules of a symbol, 1 for dark, each from the start pattern to the stop pattern.</summary>
     public static string? TryDecodeRows(IReadOnlyList<int[]> rows, int columns, DecodedDataBuilder data, out int correctedErrorCount)
     {
         correctedErrorCount = 0;
 
         // The votes of the rows: the value of each codeword, and the row count, column count and level of the indicators
-        var votes = new Dictionary<(int Row, int Column), Dictionary<int, int>>();
-        var rowCountVotes = new Dictionary<int, int>();
-        var levelVotes = new Dictionary<int, int>();
-        var columnCountVotes = new Dictionary<int, int>();
+        // (values below 30). A vote for a codeword is a key of its row, its column and its value, sorted after the rows.
+        var votes = new Votes(columns);
+        Span<int> rowCountVotes = stackalloc int[30];
+        Span<int> levelVotes = stackalloc int[30];
+        Span<int> columnCountVotes = stackalloc int[30];
+        rowCountVotes.Clear();
+        levelVotes.Clear();
+        columnCountVotes.Clear();
+        var values = new (int Cluster, int Value)[columns + 2];
         foreach (var row in rows)
         {
-            ReadRow(row, columns, votes, rowCountVotes, levelVotes, columnCountVotes);
+            ReadRow(row, columns, values, ref votes, rowCountVotes, levelVotes, columnCountVotes);
         }
-
-        if (rowCountVotes.Count is 0 || levelVotes.Count is 0)
-            return "The row indicators of the PDF417 symbol cannot be read.";
 
         var rowsValue = GetMostVoted(rowCountVotes);
         var levelValue = GetMostVoted(levelVotes);
+        if (rowsValue < 0 || levelValue < 0)
+            return "The row indicators of the PDF417 symbol cannot be read.";
+
         var rowCount = (rowsValue * 3) + (levelValue % 3) + 1;
         var level = levelValue / 3;
-        if (columnCountVotes.Count > 0 && GetMostVoted(columnCountVotes) + 1 != columns)
+        var columnCountValue = GetMostVoted(columnCountVotes);
+        if (columnCountValue >= 0 && columnCountValue + 1 != columns)
             return "The row indicators of the PDF417 symbol do not match its width.";
 
         if (rowCount is < 3 or > 90 || level > 8 || rowCount * columns > 928)
             return "The row indicators of the PDF417 symbol are not valid.";
 
         var codewords = new int[rowCount * columns];
-        for (var row = 0; row < rowCount; row++)
-        {
-            for (var column = 0; column < columns; column++)
-            {
-                codewords[(row * columns) + column] = votes.TryGetValue((row, column), out var values) ? GetMostVoted(values) : 0;
-            }
-        }
+        votes.GetMostVoted(codewords);
 
         var errorCorrectionCount = Pdf417ErrorCorrection.GetCodewordCount(level);
         if (errorCorrectionCount >= codewords.Length)
@@ -119,7 +123,7 @@ internal static class Pdf417Decoder
         return DecodeData(codewords.AsSpan(1, dataCount - 1), data);
     }
 
-    private static void ReadRow(int[] row, int columns, Dictionary<(int Row, int Column), Dictionary<int, int>> votes, Dictionary<int, int> rowCountVotes, Dictionary<int, int> levelVotes, Dictionary<int, int> columnCountVotes)
+    private static void ReadRow(int[] row, int columns, (int Cluster, int Value)[] values, ref Votes votes, Span<int> rowCountVotes, Span<int> levelVotes, Span<int> columnCountVotes)
     {
         var width = Pdf417Patterns.CodewordWidth;
         if (ReadPattern(row, 0, width) != Pdf417Patterns.StartPattern)
@@ -127,15 +131,11 @@ internal static class Pdf417Decoder
 
         // The left and right row indicators give the row number and, depending on the cluster, the row count, the column
         // count or the error correction level (ISO/IEC 15438, 5.6)
-        var values = new (int Cluster, int Value)[columns + 2];
+        Span<int> clusterCounts = stackalloc int[3];
+        clusterCounts.Clear();
         for (var i = 0; i < values.Length; i++)
         {
             values[i] = Pdf417Patterns.TryGetCodeword(ReadPattern(row, width * (i + 1), width), out var cluster, out var value) ? (cluster, value) : (-1, -1);
-        }
-
-        var clusterCounts = new int[3];
-        foreach (var (cluster, _) in values)
-        {
             if (cluster >= 0)
             {
                 clusterCounts[cluster]++;
@@ -146,7 +146,7 @@ internal static class Pdf417Decoder
         if (best is 0)
             return;
 
-        var rowCluster = Array.IndexOf(clusterCounts, best);
+        var rowCluster = clusterCounts.IndexOf(best);
         var (leftCluster, left) = values[0];
         var (rightCluster, right) = values[^1];
         var rowGroup = leftCluster == rowCluster ? left / 30 : rightCluster == rowCluster ? right / 30 : -1;
@@ -156,32 +156,21 @@ internal static class Pdf417Decoder
         var rowNumber = (rowGroup * 3) + rowCluster;
         if (leftCluster == rowCluster)
         {
-            AddIndicator(rowCluster switch { 0 => rowCountVotes, 1 => levelVotes, _ => columnCountVotes }, left % 30);
+            (rowCluster switch { 0 => rowCountVotes, 1 => levelVotes, _ => columnCountVotes })[left % 30]++;
         }
 
         if (rightCluster == rowCluster)
         {
-            AddIndicator(rowCluster switch { 0 => columnCountVotes, 1 => rowCountVotes, _ => levelVotes }, right % 30);
+            (rowCluster switch { 0 => columnCountVotes, 1 => rowCountVotes, _ => levelVotes })[right % 30]++;
         }
 
         for (var column = 0; column < columns; column++)
         {
             var (cluster, value) = values[column + 1];
-            if (cluster != rowCluster)
-                continue;
-
-            if (!votes.TryGetValue((rowNumber, column), out var counts))
+            if (cluster == rowCluster)
             {
-                counts = [];
-                votes[(rowNumber, column)] = counts;
+                votes.Add(rowNumber, column, value);
             }
-
-            counts[value] = counts.GetValueOrDefault(value) + 1;
-        }
-
-        static void AddIndicator(Dictionary<int, int> counts, int value)
-        {
-            counts[value] = counts.GetValueOrDefault(value) + 1;
         }
     }
 
@@ -199,20 +188,78 @@ internal static class Pdf417Decoder
         return value;
     }
 
-    private static int GetMostVoted(Dictionary<int, int> votes)
+    // The value with the most votes, the smallest one of a tie, or -1 without votes
+    private static int GetMostVoted(ReadOnlySpan<int> votes)
     {
         var best = -1;
         var bestCount = 0;
-        foreach (var (value, count) in votes)
+        for (var value = 0; value < votes.Length; value++)
         {
-            if (count > bestCount || (count == bestCount && value < best))
+            if (votes[value] > bestCount)
             {
                 best = value;
-                bestCount = count;
+                bestCount = votes[value];
             }
         }
 
         return best;
+    }
+
+    // The votes for the codewords: a key of the row, the column and the value of each vote
+    [StructLayout(LayoutKind.Auto)]
+    private struct Votes(int columns)
+    {
+        private const int ValueBits = 10;
+
+        private long[] _keys = [];
+        private int _count;
+
+        public void Add(int row, int column, int value)
+        {
+            if (_count == _keys.Length)
+            {
+                Array.Resize(ref _keys, Math.Max(64, 2 * _keys.Length));
+            }
+
+            _keys[_count++] = ((((long)row * columns) + column) << ValueBits) | (long)value;
+        }
+
+        /// <summary>
+        /// Writes the most voted value of each codeword of the symbol, the smallest one of a tie, or 0 without votes: the
+        /// sorted keys of a codeword come in the order of their values.
+        /// </summary>
+        public readonly void GetMostVoted(Span<int> codewords)
+        {
+            codewords.Clear();
+            var keys = _keys.AsSpan(0, _count);
+            keys.Sort();
+            var i = 0;
+            while (i < keys.Length)
+            {
+                var cell = keys[i] >> ValueBits;
+                var (bestValue, bestCount) = (0, 0);
+                while (i < keys.Length && keys[i] >> ValueBits == cell)
+                {
+                    var key = keys[i];
+                    var count = 0;
+                    while (i < keys.Length && keys[i] == key)
+                    {
+                        count++;
+                        i++;
+                    }
+
+                    if (count > bestCount)
+                    {
+                        (bestValue, bestCount) = ((int)(key & ((1 << ValueBits) - 1)), count);
+                    }
+                }
+
+                if (cell < codewords.Length)
+                {
+                    codewords[(int)cell] = bestValue;
+                }
+            }
+        }
     }
 
     private static string? DecodeData(ReadOnlySpan<int> codewords, DecodedDataBuilder data)

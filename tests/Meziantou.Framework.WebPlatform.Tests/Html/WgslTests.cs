@@ -217,6 +217,10 @@ public sealed class WgslTests
     [InlineData("enable subgroup_size_control; @compute @workgroup_size(6) @subgroup_size(6) fn main() { }", "power of two")]
     [InlineData("enable subgroup_size_control; @compute @workgroup_size(4) @subgroup_size(4.0) fn main() { }", "integer")]
     [InlineData("enable subgroup_size_control; @fragment @subgroup_size(4) fn main() -> @location(0) vec4f { return vec4f(); }", "@subgroup_size")]
+    [InlineData("fn f() { false(1); }", "reserved word")]
+    [InlineData("fn f() { true(1) = 1; }", "reserved word")]
+    [InlineData("fn f() { for (false(); false; ) { } }", "reserved word")]
+    [InlineData("fn f() { for (; false; true()) { } }", "reserved word")]
     public void Compile_Invalid(string source, string expectedMessage)
     {
         var error = CompileError(source);

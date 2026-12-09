@@ -6,11 +6,7 @@ internal static partial class LayeredLayout
     {
         var layering = BuildLayerMatrix(graph);
         PositionY(graph, layering);
-        var xs = PositionX(graph, layering);
-        foreach (var (node, x) in xs)
-        {
-            node.X = x;
-        }
+        PositionX(graph, layering);
     }
 
     private static void PositionY(LayoutGraph graph, List<List<LayoutNode>> layering)
@@ -32,74 +28,209 @@ internal static partial class LayeredLayout
     /// The coordinate assignment of Brandes and Köpf: four alignments (up or down, left or right) of the nodes into vertical
     /// blocks, compacted horizontally, and balanced; the inner segments of the long edges stay straight.
     /// </summary>
-    private static Dictionary<LayoutNode, double> PositionX(LayoutGraph graph, List<List<LayoutNode>> layering)
+    /// <remarks>
+    /// The nodes are numbered in the order of the layer matrix (<see cref="LayoutNode.PositionIndex"/>), so the alignments work on
+    /// arrays. The order of the nodes of an alignment is the order of its layers: where the result depends on the order of the
+    /// nodes (the first of 0 and -0 is the minimum), the nodes are enumerated in this order.
+    /// </remarks>
+    private static void PositionX(LayoutGraph graph, List<List<LayoutNode>> layering)
     {
         var conflicts = new HashSet<(int, int)>();
         FindType1Conflicts(layering, conflicts);
         FindType2Conflicts(layering, conflicts);
 
-        var alignments = new List<Dictionary<LayoutNode, double>>(4);
-        foreach (var vertical in new[] { true, false })
+        foreach (var node in graph.Nodes)
         {
-            var adjusted = vertical ? layering : [.. Enumerable.Reverse(layering)];
-            foreach (var right in new[] { false, true })
+            node.PositionIndex = -1;
+        }
+
+        var nodeCount = 0;
+        foreach (var layer in layering)
+        {
+            nodeCount += layer.Count;
+        }
+
+        var nodes = new LayoutNode[nodeCount];
+        var layers = new int[layering.Count][];
+        var index = 0;
+        for (var i = 0; i < layering.Count; i++)
+        {
+            var layer = layering[i];
+            var indices = new int[layer.Count];
+            for (var j = 0; j < layer.Count; j++)
             {
-                var layers = right ? adjusted.Select(layer => Enumerable.Reverse(layer).ToList()).ToList() : adjusted;
-                var (root, align) = VerticalAlignment(layers, conflicts, useUpperNeighbors: vertical);
-                var xs = HorizontalCompaction(graph, layers, root, align, right);
+                layer[j].PositionIndex = index;
+                nodes[index] = layer[j];
+                indices[j] = index;
+                index++;
+            }
+
+            layers[i] = indices;
+        }
+
+        var alignments = new double[4][];
+        var orders = new int[4][];
+        var alignment = 0;
+        foreach (var vertical in (ReadOnlySpan<bool>)[true, false])
+        {
+            var adjusted = vertical ? layers : ReverseCopy(layers);
+            foreach (var right in (ReadOnlySpan<bool>)[false, true])
+            {
+                var alignmentLayers = adjusted;
                 if (right)
                 {
-                    foreach (var key in xs.Keys.ToList())
+                    alignmentLayers = new int[adjusted.Length][];
+                    for (var i = 0; i < adjusted.Length; i++)
                     {
-                        xs[key] = -xs[key];
+                        alignmentLayers[i] = ReverseCopy(adjusted[i]);
                     }
                 }
 
-                alignments.Add(xs);
+                var root = VerticalAlignment(nodes, alignmentLayers, conflicts, useUpperNeighbors: vertical);
+                var blockXs = HorizontalCompaction(graph, nodes, alignmentLayers, root, right);
+                var xs = new double[nodeCount];
+                for (var v = 0; v < nodeCount; v++)
+                {
+                    xs[v] = right ? -blockXs[root[v]] : blockXs[root[v]];
+                }
+
+                var order = new int[nodeCount];
+                var position = 0;
+                foreach (var layer in alignmentLayers)
+                {
+                    layer.CopyTo(order, position);
+                    position += layer.Length;
+                }
+
+                alignments[alignment] = xs;
+                orders[alignment] = order;
+                alignment++;
             }
         }
 
-        var smallest = alignments.MinBy(xs =>
-        {
-            var max = double.NegativeInfinity;
-            var min = double.PositiveInfinity;
-            foreach (var (node, x) in xs)
-            {
-                max = Math.Max(max, x + (node.Width / 2));
-                min = Math.Min(min, x - (node.Width / 2));
-            }
-
-            return max - min;
-        })!;
-
-        // Align the four layouts on the smallest one: the left alignments on its left edge, the right ones on its right edge
-        var alignMin = smallest.Values.Min();
-        var alignMax = smallest.Values.Max();
-        for (var i = 0; i < alignments.Count; i++)
+        // The alignment of the smallest width; the first one when several have the same width
+        var smallest = 0;
+        var smallestWidth = 0.0;
+        for (var i = 0; i < alignments.Length; i++)
         {
             var xs = alignments[i];
-            if (xs == smallest || xs.Count is 0)
+            var max = double.NegativeInfinity;
+            var min = double.PositiveInfinity;
+            for (var v = 0; v < nodeCount; v++)
+            {
+                max = Math.Max(max, xs[v] + (nodes[v].Width / 2));
+                min = Math.Min(min, xs[v] - (nodes[v].Width / 2));
+            }
+
+            var width = max - min;
+            if (i is 0 || width.CompareTo(smallestWidth) < 0)
+            {
+                smallest = i;
+                smallestWidth = width;
+            }
+        }
+
+        // Align the four layouts on the smallest one: the left alignments on its left edge, the right ones on its right edge
+        var alignMin = Min(alignments[smallest], orders[smallest]);
+        var alignMax = Max(alignments[smallest], orders[smallest]);
+        for (var i = 0; i < alignments.Length; i++)
+        {
+            var xs = alignments[i];
+            if (i == smallest || nodeCount is 0)
                 continue;
 
             var isLeft = i % 2 == 0;
-            var delta = isLeft ? alignMin - xs.Values.Min() : alignMax - xs.Values.Max();
+            var delta = isLeft ? alignMin - Min(xs, orders[i]) : alignMax - Max(xs, orders[i]);
             if (delta != 0)
             {
-                foreach (var key in xs.Keys.ToList())
+                for (var v = 0; v < nodeCount; v++)
                 {
-                    xs[key] += delta;
+                    xs[v] += delta;
                 }
             }
         }
 
-        var result = new Dictionary<LayoutNode, double>();
-        foreach (var node in alignments[0].Keys)
+        // The average of the two median values; the sort is stable, as Enumerable.Order is, which decides between 0 and -0
+        Span<double> values = stackalloc double[4];
+        for (var v = 0; v < nodeCount; v++)
         {
-            var values = alignments.Select(xs => xs[node]).Order().ToArray();
-            result[node] = (values[1] + values[2]) / 2;
+            for (var i = 0; i < values.Length; i++)
+            {
+                var value = alignments[i][v];
+                var j = i - 1;
+                while (j >= 0 && values[j].CompareTo(value) > 0)
+                {
+                    values[j + 1] = values[j];
+                    j--;
+                }
+
+                values[j + 1] = value;
+            }
+
+            nodes[v].X = (values[1] + values[2]) / 2;
         }
 
-        return result;
+        static T[] ReverseCopy<T>(T[] array)
+        {
+            var result = (T[])array.Clone();
+            Array.Reverse(result);
+            return result;
+        }
+
+        // Enumerable.Min: the first of equal values wins, and NaN wins over the other values
+        static double Min(double[] xs, int[] order)
+        {
+            if (order.Length is 0)
+                throw new InvalidOperationException("Sequence contains no elements");
+
+            var value = xs[order[0]];
+            if (double.IsNaN(value))
+                return value;
+
+            for (var i = 1; i < order.Length; i++)
+            {
+                var x = xs[order[i]];
+                if (x < value)
+                {
+                    value = x;
+                }
+                else if (double.IsNaN(x))
+                {
+                    return x;
+                }
+            }
+
+            return value;
+        }
+
+        // Enumerable.Max: the first of equal values wins, and NaN loses to the other values
+        static double Max(double[] xs, int[] order)
+        {
+            if (order.Length is 0)
+                throw new InvalidOperationException("Sequence contains no elements");
+
+            var i = 0;
+            var value = xs[order[0]];
+            while (double.IsNaN(value))
+            {
+                i++;
+                if (i == order.Length)
+                    return value;
+
+                value = xs[order[i]];
+            }
+
+            for (i++; i < order.Length; i++)
+            {
+                var x = xs[order[i]];
+                if (x > value)
+                {
+                    value = x;
+                }
+            }
+
+            return value;
+        }
     }
 
     private static void AddConflict(HashSet<(int, int)> conflicts, LayoutNode v, LayoutNode w) => conflicts.Add(v.Id < w.Id ? (v.Id, w.Id) : (w.Id, v.Id));
@@ -195,14 +326,16 @@ internal static partial class LayeredLayout
         }
     }
 
-    private static (Dictionary<LayoutNode, LayoutNode> Root, Dictionary<LayoutNode, LayoutNode> Align) VerticalAlignment(List<List<LayoutNode>> layering, HashSet<(int, int)> conflicts, bool useUpperNeighbors)
+    /// <summary>Aligns each node with a median neighbor in the previous layer, forming vertical blocks.</summary>
+    /// <returns>The root (top node) of the block of each node.</returns>
+    private static int[] VerticalAlignment(LayoutNode[] nodes, int[][] layering, HashSet<(int, int)> conflicts, bool useUpperNeighbors)
     {
-        var root = new Dictionary<LayoutNode, LayoutNode>();
-        var align = new Dictionary<LayoutNode, LayoutNode>();
-        var position = new Dictionary<LayoutNode, int>();
+        var root = new int[nodes.Length];
+        var align = new int[nodes.Length];
+        var position = new int[nodes.Length];
         foreach (var layer in layering)
         {
-            for (var i = 0; i < layer.Count; i++)
+            for (var i = 0; i < layer.Length; i++)
             {
                 root[layer[i]] = layer[i];
                 align[layer[i]] = layer[i];
@@ -211,27 +344,30 @@ internal static partial class LayeredLayout
         }
 
         // The distinct neighbors of a node, sorted by position, the first occurrence first for equal positions
-        var neighbors = new List<(int Position, int Index, LayoutNode Node)>();
-        var seen = new HashSet<LayoutNode>();
+        var neighbors = new List<(int Position, int Index, int Node)>();
+        var seen = new int[nodes.Length]; // seen[n] == stamp: n is already a neighbor of the current node
+        var stamp = 0;
         foreach (var layer in layering)
         {
             var previousIndex = -1;
             foreach (var v in layer)
             {
                 neighbors.Clear();
-                var edges = useUpperNeighbors ? v.InEdges : v.OutEdges;
+                stamp++;
+                var node = nodes[v];
+                var edges = useUpperNeighbors ? node.InEdges : node.OutEdges;
                 foreach (var edge in edges)
                 {
-                    var neighbor = useUpperNeighbors ? edge.V : edge.W;
-                    if (position.TryGetValue(neighbor, out var neighborPosition) && (edges.Count is 1 || seen.Add(neighbor)))
+                    var neighbor = (useUpperNeighbors ? edge.V : edge.W).PositionIndex;
+                    if (neighbor >= 0 && seen[neighbor] != stamp)
                     {
-                        neighbors.Add((neighborPosition, neighbors.Count, neighbor));
+                        seen[neighbor] = stamp;
+                        neighbors.Add((position[neighbor], neighbors.Count, neighbor));
                     }
                 }
 
                 if (edges.Count > 1)
                 {
-                    seen.Clear();
                     neighbors.Sort((a, b) => a.Position != b.Position ? a.Position.CompareTo(b.Position) : a.Index.CompareTo(b.Index));
                 }
 
@@ -242,7 +378,7 @@ internal static partial class LayeredLayout
                 for (int i = (int)Math.Floor(middle), last = (int)Math.Ceiling(middle); i <= last; i++)
                 {
                     var w = neighbors[i].Node;
-                    if (align[v] == v && previousIndex < position[w] && !HasConflict(conflicts, v, w))
+                    if (align[v] == v && previousIndex < position[w] && !HasConflict(conflicts, node, nodes[w]))
                     {
                         align[w] = v;
                         align[v] = root[v] = root[w];
@@ -252,43 +388,50 @@ internal static partial class LayeredLayout
             }
         }
 
-        return (root, align);
+        return root;
     }
 
-    private static Dictionary<LayoutNode, double> HorizontalCompaction(LayoutGraph graph, List<List<LayoutNode>> layering, Dictionary<LayoutNode, LayoutNode> root, Dictionary<LayoutNode, LayoutNode> align, bool reverseSeparation)
+    /// <summary>Places the blocks as far left as their separations allow, then moves them right toward their successors.</summary>
+    /// <returns>The x coordinate of each root of a block, indexed by node.</returns>
+    private static double[] HorizontalCompaction(LayoutGraph graph, LayoutNode[] nodes, int[][] layering, int[] root, bool reverseSeparation)
     {
         // The block graph: an edge from the root of a block to the root of the next block of a layer, with their separation
-        var blockNodes = new List<LayoutNode>();
-        var blockNodeSet = new HashSet<LayoutNode>();
-        var blockEdges = new Dictionary<(LayoutNode, LayoutNode), double>();
-        var blockIn = new Dictionary<LayoutNode, List<LayoutNode>>();
-        var blockOut = new Dictionary<LayoutNode, List<LayoutNode>>();
+        var blockNodes = new List<int>();
+        var blockIn = new List<int>?[nodes.Length];
+        var blockOut = new List<int>?[nodes.Length];
+        var edgeSources = new List<int>();
+        var edgeTargets = new List<int>();
+        var separations = new List<double>();
+        var blockEdges = new Dictionary<(int, int), int>();
         foreach (var layer in layering)
         {
-            LayoutNode? u = null;
+            var u = -1;
             foreach (var v in layer)
             {
                 var vRoot = root[v];
-                if (blockNodeSet.Add(vRoot))
+                if (blockIn[vRoot] is null)
                 {
                     blockNodes.Add(vRoot);
                     blockIn[vRoot] = [];
                     blockOut[vRoot] = [];
                 }
 
-                if (u is not null)
+                if (u >= 0)
                 {
                     var uRoot = root[u];
-                    var separation = reverseSeparation ? Separation(graph, v, u) : Separation(graph, u, v);
+                    var separation = reverseSeparation ? Separation(graph, nodes[v], nodes[u]) : Separation(graph, nodes[u], nodes[v]);
                     if (blockEdges.TryGetValue((uRoot, vRoot), out var existing))
                     {
-                        blockEdges[(uRoot, vRoot)] = Math.Max(existing, separation);
+                        separations[existing] = Math.Max(separations[existing], separation);
                     }
                     else
                     {
-                        blockEdges[(uRoot, vRoot)] = separation;
-                        blockOut[uRoot].Add(vRoot);
-                        blockIn[vRoot].Add(uRoot);
+                        blockEdges.Add((uRoot, vRoot), separations.Count);
+                        blockOut[uRoot]!.Add(separations.Count);
+                        blockIn[vRoot]!.Add(separations.Count);
+                        edgeSources.Add(uRoot);
+                        edgeTargets.Add(vRoot);
+                        separations.Add(separation);
                     }
                 }
 
@@ -296,60 +439,65 @@ internal static partial class LayeredLayout
             }
         }
 
-        var xs = new Dictionary<LayoutNode, double>();
-        Iterate(node => blockIn[node], node =>
+        // The nodes are visited in the same order in both passes: the order depends only on the block graph
+        var xs = new double[nodes.Length];
+        var visited = new bool[nodes.Length];
+        var stack = new List<int>(blockNodes.Count);
+        foreach (var node in Iterate(blockIn, edgeSources))
         {
             var value = 0.0;
-            foreach (var predecessor in blockIn[node])
+            foreach (var edge in blockIn[node]!)
             {
-                value = Math.Max(value, xs.GetValueOrDefault(predecessor) + blockEdges[(predecessor, node)]);
+                value = Math.Max(value, xs[edgeSources[edge]] + separations[edge]);
             }
 
             xs[node] = value;
-        });
-
-        var borderType = reverseSeparation ? BorderSide.Left : BorderSide.Right;
-        Iterate(node => blockOut[node], node =>
-        {
-            var min = double.PositiveInfinity;
-            foreach (var successor in blockOut[node])
-            {
-                min = Math.Min(min, xs.GetValueOrDefault(successor) - blockEdges[(node, successor)]);
-            }
-
-            if (!double.IsPositiveInfinity(min) && node.BorderType != borderType)
-            {
-                xs[node] = Math.Max(xs.GetValueOrDefault(node), min);
-            }
-        });
-
-        var result = new Dictionary<LayoutNode, double>();
-        foreach (var v in align.Keys)
-        {
-            result[v] = xs.GetValueOrDefault(root[v]);
         }
 
-        return result;
-
-        void Iterate(Func<LayoutNode, List<LayoutNode>> next, Action<LayoutNode> setX)
+        var borderType = reverseSeparation ? BorderSide.Left : BorderSide.Right;
+        foreach (var node in Iterate(blockOut, edgeTargets))
         {
-            var stack = new List<LayoutNode>(blockNodes);
-            var visited = new HashSet<LayoutNode>();
+            var min = double.PositiveInfinity;
+            foreach (var edge in blockOut[node]!)
+            {
+                min = Math.Min(min, xs[edgeTargets[edge]] - separations[edge]);
+            }
+
+            if (!double.IsPositiveInfinity(min) && nodes[node].BorderType != borderType)
+            {
+                xs[node] = Math.Max(xs[node], min);
+            }
+        }
+
+        return xs;
+
+        // The nodes to set, in order: a node is set each time it is popped after its neighbors were pushed
+        List<int> Iterate(List<int>?[] next, List<int> nextNodes)
+        {
+            var result = new List<int>();
+            Array.Clear(visited);
+            stack.Clear();
+            stack.AddRange(blockNodes);
             while (stack.Count > 0)
             {
                 var element = stack[^1];
                 stack.RemoveAt(stack.Count - 1);
-                if (visited.Contains(element))
+                if (visited[element])
                 {
-                    setX(element);
+                    result.Add(element);
                 }
                 else
                 {
-                    visited.Add(element);
+                    visited[element] = true;
                     stack.Add(element);
-                    stack.AddRange(next(element));
+                    foreach (var edge in next[element]!)
+                    {
+                        stack.Add(nextNodes[edge]);
+                    }
                 }
             }
+
+            return result;
         }
     }
 

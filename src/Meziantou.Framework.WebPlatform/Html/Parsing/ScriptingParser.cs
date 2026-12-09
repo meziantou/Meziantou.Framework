@@ -108,9 +108,11 @@ internal abstract class ScriptingParser
         if (IsFinished)
             return;
 
+        // The pending parsing-blocking script never runs (https://whatpr.org/html/12758/parsing.html#abort-a-parser)
         if (_parsingBlockingScript is not null)
         {
             _parsingBlockingScript.ReadyToBeParserExecutedCallback = null;
+            _parsingBlockingScript.DiscardScriptOfAbortedParser();
             _parsingBlockingScript = null;
         }
 

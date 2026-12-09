@@ -10,6 +10,8 @@ namespace Meziantou.DnsProxy.Forwarding;
 
 internal sealed class UpstreamDnsClientFactory : IUpstreamDnsClientProvider, IDisposable
 {
+    private const int BootstrapDnsPort = 53;
+
     private readonly List<UpstreamDnsClientInfo> _upstreams;
     private readonly IReadOnlyList<IUpstreamDnsClient> _clients;
 
@@ -166,8 +168,8 @@ internal sealed class UpstreamDnsClientFactory : IUpstreamDnsClientProvider, IDi
     private static BootstrapDnsResolver? CreateBootstrapResolver(DnsProxyOptions options, TimeProvider timeProvider)
     {
         var bootstrapServers = options.BootstrapDnsServers
-            .Select(server => IPAddress.TryParse(server, out var address) ? address : null)
-            .OfType<IPAddress>()
+            .Select(server => IPAddress.TryParse(server, out var address) ? new IPEndPoint(address, BootstrapDnsPort) : null)
+            .OfType<IPEndPoint>()
             .ToArray();
         if (bootstrapServers.Length == 0)
             return null;

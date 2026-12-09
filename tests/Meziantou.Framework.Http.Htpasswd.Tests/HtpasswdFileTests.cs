@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using Meziantou.Framework.Hashing;
 
@@ -354,6 +355,82 @@ public sealed class HtpasswdFileTests
 
         Assert.True(htpasswd.VerifyCredentials("alice", "This is just a test"));
         Assert.False(htpasswd.VerifyCredentials("alice", "invalid"));
+    }
+
+    [Theory]
+    [InlineData("$apr1$salt1234$k3J5yKYW6TlGmTytnkXbQ0", "password")]
+    [InlineData("$1$salt1234$HJCsv4hSeVLHo3hVyl4nh0", "password")]
+    [InlineData("$5$rounds=5000$toolongsaltstrin$Un/5jzAHMgOGZ5.mWJpuVolil07guHPvOW8mGRcvxa5", "This is just a test")]
+    [InlineData("$6$rounds=5000$toolongsaltstrin$lQ8jolhgVRVhY4b5pZKaysCLi0QBxGoNeKQzQ3glMhwllF7oGDZxUhx1yxdYcz/e1JSbq3y6JMxxl8audkUEm0", "This is just a test")]
+    public void CryptReference_ShouldComputeTheKnownHashes(string hash, string password)
+    {
+        var parts = hash.Split('$');
+        var actual = parts[1] switch
+        {
+            "apr1" or "1" => HtpasswdCryptReference.Md5Crypt(password, parts[2], "$" + parts[1] + "$"),
+            _ => HtpasswdCryptReference.ShaCrypt(password, parts[3], rounds: 5000, roundsCustom: true, useSha512: parts[1] is "6"),
+        };
+
+        Assert.Equal(hash, actual);
+    }
+
+    [Theory]
+    [InlineData("$apr1$", 1)]
+    [InlineData("$1$", 2)]
+    [InlineData("$5$", 3)]
+    [InlineData("$6$", 4)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void VerifyCredentials_ShouldAgreeWithTheReferenceCryptImplementation(string prefix, int seed)
+    {
+        const string Hash64Characters = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+        string[] characterSets =
+        [
+            "abcdefghijklmnopqrstuvwxyz0123456789 !:$#",
+            "éèàçüßøæœ€£¥",
+            "日本語中文한국어",
+        ];
+
+        // Characters outside the BMP, and unpaired surrogates, which UTF-8 encodes as U+FFFD
+        string[] otherCharacters = [char.ConvertFromUtf32(0x1F512), char.ConvertFromUtf32(0x10000), ((char)0xD800).ToString(), ((char)0xDFFF).ToString()];
+
+        var isShaCrypt = prefix is "$5$" or "$6$";
+        var random = new Random(seed);
+        for (var iteration = 0; iteration < 64; iteration++)
+        {
+            // Passwords up to 400 characters, so their UTF-8 encoding is often more than 255 bytes
+            var passwordLength = iteration % 4 is 0 ? random.Next(200, 401) : random.Next(0, 40);
+            var password = new StringBuilder();
+            while (password.Length < passwordLength)
+            {
+                var set = random.Next(characterSets.Length + 1);
+                if (set == characterSets.Length)
+                {
+                    password.Append(otherCharacters[random.Next(otherCharacters.Length)]);
+                }
+                else
+                {
+                    password.Append(characterSets[set][random.Next(characterSets[set].Length)]);
+                }
+            }
+
+            var salt = new string(random.GetItems(Hash64Characters.AsSpan(), random.Next(0, (isShaCrypt ? 16 : 8) + 1)));
+            string hash;
+            if (isShaCrypt)
+            {
+                var roundsCustom = random.Next(4) is not 0;
+                var rounds = roundsCustom ? random.Next(1000, 3001) : 5000;
+                hash = HtpasswdCryptReference.ShaCrypt(password.ToString(), salt, rounds, roundsCustom, useSha512: prefix is "$6$");
+            }
+            else
+            {
+                hash = HtpasswdCryptReference.Md5Crypt(password.ToString(), salt, prefix);
+            }
+
+            var htpasswd = HtpasswdFile.Parse("alice:" + hash);
+            Assert.True(htpasswd.VerifyCredentials("alice", password.ToString()), $"{hash} does not verify its password");
+            Assert.True(htpasswd.VerifyCredentials("alice".AsSpan(), password.ToString().AsSpan()), $"{hash} does not verify its password as a span");
+            Assert.False(htpasswd.VerifyCredentials("alice", password + "x"), $"{hash} verifies a wrong password");
+        }
     }
 
     [Theory]

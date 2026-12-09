@@ -9,7 +9,8 @@ namespace Meziantou.Framework.Http.Htpasswd.Fuzz;
 /// An htpasswd file is parsed with every overload of <see cref="HtpasswdFile"/>, and the entries are compared with a
 /// reference parser of the format. Verifying a password against any entry never throws, whatever its hash looks like,
 /// and agrees with an oracle for the schemes that have one (bcrypt through <see cref="Bcrypt.Verify(string, string)"/>,
-/// <c>{SHA}</c> through the BCL, plaintext). Files written from a username and a password always verify.
+/// <c>{SHA}</c> through the BCL, plaintext). Files written from a username and a password always verify, and so do the
+/// crypt hashes (<c>$apr1$</c>, <c>$1$</c>, <c>$5$</c>, <c>$6$</c>) computed by <see cref="HtpasswdCryptReference"/>.
 /// </summary>
 public static partial class HtpasswdFuzzTargets
 {
@@ -23,6 +24,7 @@ public static partial class HtpasswdFuzzTargets
 
     private const int MaxPasswordLength = 1024;
     private const int MaxVerifiedEntries = 8;
+    private const string Hash64Characters = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
     private static readonly string[] BcryptPrefixes = ["$2a$", "$2b$", "$2y$"];
     private static readonly string[] CryptPrefixes = ["$apr1$", "$1$", "$5$", "$6$"];
@@ -39,6 +41,7 @@ public static partial class HtpasswdFuzzTargets
     [
         new("htpasswd-parse", Parse) { Seeds = GetParseSeeds, Dictionary = Tokens },
         new("htpasswd-roundtrip", RoundTrip) { Seeds = GetRoundTripSeeds, Dictionary = Tokens },
+        new("htpasswd-crypt", Crypt) { Seeds = GetCryptSeeds, Dictionary = Tokens },
     ];
 
     /// <summary>
@@ -146,6 +149,42 @@ public static partial class HtpasswdFuzzTargets
         {
             FuzzAssert.False(file.VerifyCredentials(username, wrongPassword), $"A wrong password is accepted for {FuzzAssert.Format(username)}");
         }
+    }
+
+    /// <summary>
+    /// The first byte selects the crypt scheme (<c>$apr1$</c>, <c>$1$</c>, <c>$5$</c>, <c>$6$</c>) and whether a SHA-crypt
+    /// hash names its rounds, the next two bytes the number of rounds. Then come the salt, up to a NUL byte and reduced to
+    /// the characters and the length the scheme accepts, and the password. The hash computed by
+    /// <see cref="HtpasswdCryptReference"/> verifies the password and rejects a different one.
+    /// </summary>
+    private static void Crypt(ReadOnlySpan<byte> data)
+    {
+        var options = FuzzInput.ReadByte(ref data);
+        var roundsValue = (FuzzInput.ReadByte(ref data) << 8) | FuzzInput.ReadByte(ref data);
+        var salt = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0));
+        var password = FuzzText.Decode(data);
+
+        var prefix = CryptPrefixes[options & 0x03];
+        var isShaCrypt = prefix is "$5$" or "$6$";
+        salt = string.Concat(salt.Where(c => Hash64Characters.Contains(c, StringComparison.Ordinal)).Take(isShaCrypt ? 16 : 8));
+        password = password[..Math.Min(password.Length, isShaCrypt ? MaxShaCryptPasswordLength : MaxPasswordLength)];
+
+        string hash;
+        if (isShaCrypt)
+        {
+            var roundsCustom = (options & 0x04) is not 0;
+            var rounds = roundsCustom ? 1000 + (roundsValue % 2001) : 5000;
+            hash = HtpasswdCryptReference.ShaCrypt(password, salt, rounds, roundsCustom, useSha512: prefix is "$6$");
+        }
+        else
+        {
+            hash = HtpasswdCryptReference.Md5Crypt(password, salt, prefix);
+        }
+
+        var file = HtpasswdFile.Parse("alice:" + hash);
+        FuzzAssert.True(file.VerifyCredentials("alice", password), $"{FuzzAssert.Format(hash)} does not verify its password {FuzzAssert.Format(password)}");
+        FuzzAssert.True(file.VerifyCredentials("alice".AsSpan(), password.AsSpan()), $"{FuzzAssert.Format(hash)} does not verify its password {FuzzAssert.Format(password)} as spans");
+        FuzzAssert.False(file.VerifyCredentials("alice", password + "x"), $"{FuzzAssert.Format(hash)} verifies a wrong password");
     }
 
     private static void CheckVerify(HtpasswdFile file, HtpasswdFile[] others, string username, string hash, string password)
@@ -339,6 +378,24 @@ public static partial class HtpasswdFuzzTargets
         yield return FuzzSeed.FromText("long-password", [1], "alice\0" + new string('a', 100) + "\0");
         yield return FuzzSeed.FromText("too-long-password", [3], "alice\0" + new string('a', MaxPasswordLength + 1) + "\0");
         yield return FuzzSeed.FromText("unpaired-surrogate", [0], "alice\0pass\uD800word\0");
+    }
+
+    private static IEnumerable<FuzzSeed> GetCryptSeeds()
+    {
+        // The hashes of the unit tests: "$apr1$salt1234$...", "$1$salt1234$..." for "password", and SHA-crypt with 5000 rounds
+        // and the salt "toolongsaltstrin" for "This is just a test"
+        yield return FuzzSeed.FromText("apr1", [0, 0, 0], "salt1234\0password");
+        yield return FuzzSeed.FromText("md5", [1, 0, 0], "salt1234\0password");
+        yield return FuzzSeed.FromText("sha256", [2, 0, 0], "toolongsaltstrin\0This is just a test");
+        yield return FuzzSeed.FromText("sha512", [3, 0, 0], "toolongsaltstrin\0This is just a test");
+        yield return FuzzSeed.FromText("sha256-rounds", [6, 0x0F, 0xA0], "toolongsaltstrin\0This is just a test");
+        yield return FuzzSeed.FromText("sha512-rounds", [7, 0x01, 0x00], "saltstring\0Hello world!");
+        yield return FuzzSeed.FromText("empty", [1, 0, 0], "\0");
+        yield return FuzzSeed.FromText("invalid-salt-characters", [0, 0, 0], "s$a:l t!\0password");
+        yield return FuzzSeed.FromText("unicode", [3, 0, 0], "abc\0mot de passe 🔒 日本語");
+        yield return FuzzSeed.FromText("unpaired-surrogate", [2, 0, 0], "abc\0pass\uD800word");
+        yield return FuzzSeed.FromText("long-password-md5", [0, 0, 0], "./09AZaz\0" + new string('é', 300));
+        yield return FuzzSeed.FromText("long-password-sha512", [7, 0, 0], "./09AZaz\0" + new string('a', MaxShaCryptPasswordLength));
     }
 
     /// <summary>Gets the htpasswd contents of the unit tests: the string literals, as files when they hold an entry, as the hash of an entry otherwise.</summary>

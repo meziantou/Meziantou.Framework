@@ -98,6 +98,12 @@ internal sealed class CoverageRasterizer : IDisposable
     /// <summary>The number of positions the changes of a height span from which they are recorded, and the walk jumps between them (see <see cref="Walk"/>).</summary>
     private const int MinJumpingWalkSpan = 32;
 
+    /// <summary>
+    /// The number of edges from which the coincident ones are merged (see <see cref="MergeCoincidentEdges"/>): fewer edges
+    /// cannot cross each other often enough for the merge to pay for itself.
+    /// </summary>
+    internal const int MinMergedEdgeCount = 256;
+
     // The kinds of the entries of ChangeEvents
     private const int Removal = 0;
     private const int Insertion = 1;
@@ -489,6 +495,11 @@ internal sealed class CoverageRasterizer : IDisposable
             ClipHeights(edges);
         }
 
+        if (edges.Count >= MinMergedEdgeCount)
+        {
+            MergeCoincidentEdges(edges);
+        }
+
         _edgeBytes = edges.RawBytes;
         _evenOdd = fillRule == FillRule.EvenOdd;
         _cancellationToken = cancellationToken;
@@ -681,7 +692,7 @@ internal sealed class CoverageRasterizer : IDisposable
         if (edges.Length == 1)
         {
             ref readonly var edge = ref edges[0];
-            if (edge.X0 != edge.X1 || !IsWhole(edge.X0) || !IsWhole(edge.Y0) || !IsWhole(edge.Y1))
+            if (edge.X0 != edge.X1 || Math.Abs(edge.Direction) != 1 || !IsWhole(edge.X0) || !IsWhole(edge.Y0) || !IsWhole(edge.Y1))
                 return false;
 
             left = (int)Math.Clamp(edge.X0, 0, _width);
@@ -694,7 +705,7 @@ internal sealed class CoverageRasterizer : IDisposable
 
         ref readonly var first = ref edges[0];
         ref readonly var second = ref edges[1];
-        if (first.X0 != first.X1 || second.X0 != second.X1 || first.Y0 != second.Y0 || first.Y1 != second.Y1 || first.Direction != -second.Direction || first.X0 == second.X0)
+        if (first.X0 != first.X1 || second.X0 != second.X1 || first.Y0 != second.Y0 || first.Y1 != second.Y1 || first.Direction != -second.Direction || Math.Abs(first.Direction) != 1 || first.X0 == second.X0)
             return false;
 
         if (!IsWhole(first.X0) || !IsWhole(second.X0) || !IsWhole(first.Y0) || !IsWhole(first.Y1))
@@ -769,6 +780,67 @@ internal sealed class CoverageRasterizer : IDisposable
             }
 
             list[kept++] = edge;
+        }
+
+        edges.Truncate(kept);
+    }
+
+    /// <summary>
+    /// Replaces the edges that have the same ends by one edge whose direction is the sum of theirs, and removes those whose
+    /// directions add up to zero. The winding number of every point is the same, and so are the areas: coincident edges
+    /// are crossed together. A path that passes many times at the same place (the same curve drawn again and again) would
+    /// otherwise put as many copies of each edge in the sweep line, and every crossing of two of its edges would be as many
+    /// times as many crossings of their copies: the time would grow with the square of the number of copies.
+    /// </summary>
+    /// <exception cref="ImageResourceLimitException">The scratch exceeds the allocation limit.</exception>
+    private void MergeCoincidentEdges(EdgeBuilder edges)
+    {
+        var list = edges.Edges;
+
+        // An open-addressing table of the indexes of the first edge of each set of ends, plus one (zero is an empty
+        // entry), at most half full. It lives in the order of the edges, which Begin fills afterward
+        var tableSize = (int)BitOperations.RoundUpToPowerOf2((uint)list.Length * 2);
+        EnsureCapacity(ref _order, ref _orderBytes, ref _orderCapacity, tableSize, sizeof(int));
+        var table = Order[..tableSize];
+        table.Clear();
+        var mask = tableSize - 1;
+        var merged = false;
+        for (var i = 0; i < list.Length; i++)
+        {
+            ref var edge = ref list[i];
+            var entry = HashCode.Combine(edge.X0, edge.Y0, edge.X1, edge.Y1) & mask;
+            while (true)
+            {
+                var index = table[entry] - 1;
+                if (index < 0)
+                {
+                    table[entry] = i + 1;
+                    break;
+                }
+
+                ref var other = ref list[index];
+                if (other.X0 == edge.X0 && other.Y0 == edge.Y0 && other.X1 == edge.X1 && other.Y1 == edge.Y1)
+                {
+                    other.Direction += edge.Direction;
+                    edge.Direction = 0;
+                    merged = true;
+                    break;
+                }
+
+                entry = (entry + 1) & mask;
+            }
+        }
+
+        if (!merged)
+            return;
+
+        var kept = 0;
+        for (var i = 0; i < list.Length; i++)
+        {
+            if (list[i].Direction != 0)
+            {
+                list[kept++] = list[i];
+            }
         }
 
         edges.Truncate(kept);

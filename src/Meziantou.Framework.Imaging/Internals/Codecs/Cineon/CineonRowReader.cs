@@ -35,6 +35,9 @@ internal sealed class CineonRowReader
     private readonly int _fieldsPerCell;
     private readonly int[] _channelOrder;
 
+    // The scaled value of every sample (8-bit samples for up to 8 bits, 16-bit ones above): null for 8 and 16-bit samples
+    private readonly ushort[]? _scaleTable;
+
     public CineonRowReader(bool bigEndian, int channels, int bits, int width, byte packing, bool usesPixelCells, int[] channelOrder)
     {
         _bigEndian = bigEndian;
@@ -68,6 +71,12 @@ internal sealed class CineonRowReader
 
         StoredLineLength = GetStoredLineLength(width, channels, bits, packing, usesPixelCells);
         SourcePixelFormat = PixelFormatWidening.GetWidenedFormat(DefaultPixelFormats.ForCineon(channels == 1, bits));
+        _scaleTable = bits switch
+        {
+            8 or 16 => null,
+            < 8 => SampleScaleTables.GetTo8Bit(bits),
+            _ => SampleScaleTables.GetTo16Bit(bits),
+        };
     }
 
     /// <summary>Gets the number of bytes of a stored line, without its end-of-line padding.</summary>
@@ -129,14 +138,28 @@ internal sealed class CineonRowReader
     {
         samples = samples[..SamplesPerLine];
         ReadSamples(stored, samples);
-        var max = (1u << _bits) - 1;
+
+        // Samples are masked to their depth, so they index the table; 8 and 16-bit samples are kept as they are
+        if (_scaleTable is { } table)
+        {
+            WriteRow(samples, destination, new SampleScaleTables.Table(table));
+        }
+        else
+        {
+            WriteRow(samples, destination, default(SampleScaleTables.Identity));
+        }
+    }
+
+    private void WriteRow<TScaler>(ReadOnlySpan<uint> samples, Span<byte> destination, TScaler scaler)
+        where TScaler : struct, SampleScaleTables.IScaler
+    {
         if (_bits <= 8)
         {
             if (_channels == 1)
             {
                 for (var x = 0; x < _width; x++)
                 {
-                    destination[x] = (byte)Scale(samples[x], max, 255);
+                    destination[x] = (byte)scaler.Scale(samples[x]);
                 }
 
                 return;
@@ -146,7 +169,7 @@ internal sealed class CineonRowReader
             {
                 for (var c = 0; c < 3; c++)
                 {
-                    destination[(x * 3) + c] = (byte)Scale(samples[(x * 3) + _channelOrder[c]], max, 255);
+                    destination[(x * 3) + c] = (byte)scaler.Scale(samples[(x * 3) + _channelOrder[c]]);
                 }
             }
 
@@ -158,7 +181,7 @@ internal sealed class CineonRowReader
         {
             for (var x = 0; x < _width; x++)
             {
-                wide[x] = (ushort)Scale(samples[x], max, 65535);
+                wide[x] = scaler.Scale(samples[x]);
             }
 
             return;
@@ -168,7 +191,7 @@ internal sealed class CineonRowReader
         {
             for (var c = 0; c < 3; c++)
             {
-                wide[(x * 4) + c] = (ushort)Scale(samples[(x * 3) + _channelOrder[c]], max, 65535);
+                wide[(x * 4) + c] = scaler.Scale(samples[(x * 3) + _channelOrder[c]]);
             }
 
             wide[(x * 4) + 3] = ushort.MaxValue;
@@ -237,8 +260,6 @@ internal sealed class CineonRowReader
         5 or 6 => 32,
         _ => 0,
     };
-
-    private static uint Scale(uint value, uint max, uint outputMax) => max == outputMax ? value : (uint)(((value * (ulong)outputMax) + (max / 2)) / max);
 
     private void ReadCell(ReadOnlySpan<byte> cell, int count, Span<uint> fields, uint mask)
     {

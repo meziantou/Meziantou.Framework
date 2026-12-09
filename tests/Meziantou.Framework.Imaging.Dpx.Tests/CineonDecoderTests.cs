@@ -1,3 +1,4 @@
+using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.TestHarness.Dpx;
 
@@ -372,6 +373,73 @@ public sealed class CineonDecoderTests
         finally
         {
             File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void EightBitScaleTableAgreesWithTheFormula(int bits)
+    {
+        var max = (1u << bits) - 1;
+        var table = SampleScaleTables.GetTo8Bit(bits);
+        Assert.HasCount((int)max + 1, table);
+        for (var value = 0u; value <= max; value++)
+        {
+            Assert.Equal((ushort)(((value * 255UL) + (max / 2)) / max), table[value]);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(4, false)]
+    [InlineData(7, true)]
+    [InlineData(8, false)]
+    [InlineData(9, true)]
+    [InlineData(10, false)]
+    [InlineData(10, true)]
+    [InlineData(12, false)]
+    [InlineData(15, true)]
+    [InlineData(16, false)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void SamplesOfARowAreScaledWithTheFormula(int bits, bool bigEndian)
+    {
+        var random = new Random(bits);
+        var max = (1u << bits) - 1;
+        var outputMax = bits <= 8 ? 255u : 65535u;
+        int[] channelOrder = [2, 0, 1];
+        foreach (var channels in new[] { 1, 3 })
+        {
+            foreach (var width in new[] { 1, 2, 3, 7, 64 })
+            {
+                var reader = new CineonRowReader(bigEndian, channels, bits, width, packing: 5, usesPixelCells: false, channelOrder);
+                var stored = new byte[reader.StoredLineLength];
+                random.NextBytes(stored);
+                var samples = new uint[reader.SamplesPerLine];
+                reader.ReadSamples(stored, samples);
+                var sampleBytes = bits <= 8 ? 1 : 2;
+                var pixelSamples = channels == 1 ? 1 : bits <= 8 ? 3 : 4;
+                var row = new byte[width * pixelSamples * sampleBytes];
+                reader.ReadRow(stored, row, new uint[reader.SamplesPerLine]);
+
+                for (var x = 0; x < width; x++)
+                {
+                    for (var c = 0; c < pixelSamples; c++)
+                    {
+                        var sample = channels == 1 ? samples[x] : samples[(x * 3) + channelOrder[c % 3]];
+                        var expected = c == 3 ? 65535u : (uint)(((sample * (ulong)outputMax) + (max / 2)) / max);
+                        var index = (x * pixelSamples) + c;
+                        var actual = sampleBytes == 1 ? row[index] : BitConverter.ToUInt16(row, index * 2);
+                        Assert.Equal(expected, actual);
+                    }
+                }
+            }
         }
     }
 

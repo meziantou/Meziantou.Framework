@@ -61,6 +61,8 @@ it has run, the next call schedules it again. Use it to refresh a progress displ
 
 - [Debounce](cref:Meziantou.Framework.DebounceExtensions.Debounce) and [Throttle](cref:Meziantou.Framework.ThrottleExtensions.Throttle) are extension methods on `Action` and `Action<T0, ...>` with up to 9 parameters for
   [Debounce](cref:Meziantou.Framework.DebounceExtensions.Debounce) and 10 for [Throttle](cref:Meziantou.Framework.ThrottleExtensions.Throttle). The action receives the arguments of the last call.
+- Once the action has run, the delegate no longer references the arguments, so they can be garbage collected while the
+  delegate is still in use.
 - With `TimeProvider.System`, the action runs on a thread-pool thread, not on the thread that called the delegate. In a
   UI application, dispatch to the UI thread inside the action.
 - The overloads that take a `TimeProvider` let tests control time, with `FakeTimeProvider` from the

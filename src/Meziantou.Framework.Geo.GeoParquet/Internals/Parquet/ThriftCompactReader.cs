@@ -24,7 +24,8 @@ internal ref struct ThriftCompactReader
     public const byte TypeMap = 11;
     public const byte TypeStruct = 12;
 
-    // The metadata of a file nests a few structures: deeper data is not Parquet metadata
+    // The metadata of a file nests a few structures: deeper data is not Parquet metadata. The lists, sets and maps that Skip
+    // reads count too, since it skips their elements recursively
     private const int MaxDepth = 32;
 
     private readonly ReadOnlySpan<byte> _data;
@@ -39,13 +40,9 @@ internal ref struct ThriftCompactReader
     public int Position { get; private set; }
 
     /// <summary>Starts reading a structure: the identifiers of its fields are deltas from 0.</summary>
-    public void BeginStruct()
-    {
-        if (++_depth > MaxDepth)
-            throw new FormatException("The metadata of the Parquet file is nested too deeply.");
-    }
+    public void BeginStruct() => BeginNested();
 
-    public void EndStruct() => _depth--;
+    public void EndStruct() => EndNested();
 
     /// <summary>Reads the header of the next field of a structure.</summary>
     /// <param name="fieldId">The identifier of the previous field, then of this field.</param>
@@ -161,15 +158,18 @@ internal ref struct ThriftCompactReader
                 break;
 
             case TypeList or TypeSet:
+                BeginNested();
                 var count = ReadListHeader(type, out var elementType);
                 for (var i = 0; i < count; i++)
                 {
                     SkipElement(elementType);
                 }
 
+                EndNested();
                 break;
 
             case TypeMap:
+                BeginNested();
                 var size = ReadVarint();
                 if (size > (ulong)(_data.Length - Position))
                     throw new FormatException("A map of the metadata of the Parquet file is truncated.");
@@ -184,6 +184,7 @@ internal ref struct ThriftCompactReader
                     }
                 }
 
+                EndNested();
                 break;
 
             case TypeStruct:
@@ -201,6 +202,14 @@ internal ref struct ThriftCompactReader
                 throw new FormatException($"The type {type} of a field of the metadata of the Parquet file is not valid.");
         }
     }
+
+    private void BeginNested()
+    {
+        if (++_depth > MaxDepth)
+            throw new FormatException("The metadata of the Parquet file is nested too deeply.");
+    }
+
+    private void EndNested() => _depth--;
 
     // In a list, a boolean takes a byte
     private void SkipElement(byte type)

@@ -20,7 +20,7 @@ internal static class PatienceDiff
         {
             occurrences.AsSpan(0, codeCount + 1).Clear();
             var search = new AnchorSearch(occurrences);
-            ComputeRange(left, 0, left.Length, right, 0, right.Length, budget, leftModified, rightModified, ref search);
+            ComputeRanges(left, right, budget, leftModified, rightModified, ref search);
         }
         finally
         {
@@ -28,64 +28,50 @@ internal static class PatienceDiff
         }
     }
 
-    private static void ComputeRange(
-        ReadOnlySpan<int> left,
-        int leftStart,
-        int leftEnd,
-        ReadOnlySpan<int> right,
-        int rightStart,
-        int rightEnd,
-        DiffBudget budget,
-        Span<bool> leftModified,
-        Span<bool> rightModified,
-        ref AnchorSearch search)
+    private static void ComputeRanges(ReadOnlySpan<int> left, ReadOnlySpan<int> right, DiffBudget budget, Span<bool> leftModified, Span<bool> rightModified, ref AnchorSearch search)
     {
-        while (leftStart < leftEnd && rightStart < rightEnd && left[leftStart] == right[rightStart])
+        // The regions left to diff wait on a stack of their own instead of the call stack. Recursing on the regions
+        // around the anchors overflowed it when they nest, each region holding one anchor and the next region, as the
+        // depth then grows with the size of the input.
+        var pending = new Stack<DiffRange>();
+        pending.Push(new DiffRange(0, left.Length, 0, right.Length));
+        while (pending.TryPop(out var range))
         {
-            leftModified[leftStart] = false;
-            rightModified[rightStart] = false;
-            leftStart++;
-            rightStart++;
+            var (leftStart, leftEnd, rightStart, rightEnd) = range;
+            while (leftStart < leftEnd && rightStart < rightEnd && left[leftStart] == right[rightStart])
+            {
+                leftModified[leftStart] = false;
+                rightModified[rightStart] = false;
+                leftStart++;
+                rightStart++;
+            }
+
+            while (leftStart < leftEnd && rightStart < rightEnd && left[leftEnd - 1] == right[rightEnd - 1])
+            {
+                leftEnd--;
+                rightEnd--;
+                leftModified[leftEnd] = false;
+                rightModified[rightEnd] = false;
+            }
+
+            // Every chunk starts as modified, so a region left once the time limit is reached is reported as replaced
+            if (leftStart >= leftEnd || rightStart >= rightEnd || budget.IsExpired())
+                continue;
+
+            var anchors = FindAnchors(left, leftStart, leftEnd, right, rightStart, rightEnd, ref search);
+            if (anchors.Count == 0)
+            {
+                MyersDiff.Compute(
+                    left[leftStart..leftEnd],
+                    right[rightStart..rightEnd],
+                    budget,
+                    leftModified[leftStart..leftEnd],
+                    rightModified[rightStart..rightEnd]);
+                continue;
+            }
+
+            DiffAlgorithmHelpers.PushRegionsAroundAnchors(pending, new DiffRange(leftStart, leftEnd, rightStart, rightEnd), anchors, leftModified, rightModified);
         }
-
-        while (leftStart < leftEnd && rightStart < rightEnd && left[leftEnd - 1] == right[rightEnd - 1])
-        {
-            leftEnd--;
-            rightEnd--;
-            leftModified[leftEnd] = false;
-            rightModified[rightEnd] = false;
-        }
-
-        // Every chunk starts as modified, so a region left once the time limit is reached is reported as replaced
-        if (leftStart >= leftEnd || rightStart >= rightEnd || budget.IsExpired())
-            return;
-
-        var anchors = FindAnchors(left, leftStart, leftEnd, right, rightStart, rightEnd, ref search);
-        if (anchors.Count == 0)
-        {
-            MyersDiff.Compute(
-                left[leftStart..leftEnd],
-                right[rightStart..rightEnd],
-                budget,
-                leftModified[leftStart..leftEnd],
-                rightModified[rightStart..rightEnd]);
-            return;
-        }
-
-        var previousLeft = leftStart;
-        var previousRight = rightStart;
-        foreach (var anchor in anchors)
-        {
-            ComputeRange(left, previousLeft, anchor.LeftIndex, right, previousRight, anchor.RightIndex, budget, leftModified, rightModified, ref search);
-
-            leftModified[anchor.LeftIndex] = false;
-            rightModified[anchor.RightIndex] = false;
-
-            previousLeft = anchor.LeftIndex + 1;
-            previousRight = anchor.RightIndex + 1;
-        }
-
-        ComputeRange(left, previousLeft, leftEnd, right, previousRight, rightEnd, budget, leftModified, rightModified, ref search);
     }
 
     private static List<Anchor> FindAnchors(ReadOnlySpan<int> left, int leftStart, int leftEnd, ReadOnlySpan<int> right, int rightStart, int rightEnd, ref AnchorSearch search)

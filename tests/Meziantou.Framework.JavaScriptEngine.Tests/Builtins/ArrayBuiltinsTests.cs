@@ -445,10 +445,132 @@ public sealed class ArrayBuiltinsTests
         Assert.True(CallArray(context, "includes", holes, JsValue.Undefined).AsBoolean());
         Assert.Equal(-1, CallArray(context, "indexOf", holes, JsValue.Undefined).AsNumber());
 
+        var withPrototypeElement = SparseArray(context, 1, null, 3);
+        var prototype = context.Array();
+        prototype.CreateDataPropertyOrThrow(new PropertyKey(1), "inherited");
+        withPrototypeElement.SetPrototypeOf(prototype);
+        Assert.Equal(1, CallArray(context, "indexOf", withPrototypeElement, "inherited").AsNumber());
+        Assert.False(CallArray(context, "includes", withPrototypeElement, JsValue.Undefined).AsBoolean());
+
         var found = CallArray(context, "findLast", context.Array(1, 2, 3, 4), context.Function((_, a) => a[0].AsNumber() % 2 == 1));
         Assert.Equal(3, found.AsNumber());
         Assert.Equal(-1, CallArray(context, "findIndex", context.Array(1), context.Function((_, _) => false)).AsNumber());
         Assert.Equal("c", CallArray(context, "at", context.Array("a", "b", "c"), -1).AsString());
+    }
+
+    [Fact]
+    public void SearchMethods_MatchTheGenericAlgorithm()
+    {
+        // indexOf, lastIndexOf and includes search the dense storage (numbers, references, mixed values) directly: the
+        // results are the ones of the algorithms of the specification, written in JavaScript (in, [[Get]], ===, SameValueZero)
+        using var engine = new JsEngine();
+        var result = engine.CreateRealm().Execute("""
+            const toInteger = v => Math.trunc(Number(v)) || 0;
+            const sameValueZero = (a, b) => a === b || (a !== a && b !== b);
+            function expectedIndexOf(o, x, from) {
+              const length = o.length; if (length === 0) return -1;
+              const n = toInteger(from); if (n === Infinity) return -1;
+              for (let k = n >= 0 ? n : Math.max(length + n, 0); k < length; k++) if (k in o && o[k] === x) return k;
+              return -1;
+            }
+            function expectedLastIndexOf(o, x, ...rest) {
+              const length = o.length; if (length === 0) return -1;
+              const n = rest.length ? toInteger(rest[0]) : length - 1; if (n === -Infinity) return -1;
+              for (let k = n >= 0 ? Math.min(n, length - 1) : length + n; k >= 0; k--) if (k in o && o[k] === x) return k;
+              return -1;
+            }
+            function expectedIncludes(o, x, from) {
+              const length = o.length; if (length === 0) return false;
+              const n = toInteger(from); if (n === Infinity) return false;
+              for (let k = n >= 0 ? n : Math.max(length + n, 0); k < length; k++) if (sameValueZero(o[k], x)) return true;
+              return false;
+            }
+
+            const obj = {};
+            const sym = Symbol('s');
+            const holes = (a, ...indices) => { for (const i of indices) delete a[i]; return a; };
+            const hiddenHole = new Float64Array(new BigUint64Array([0x7FF8DEADBEEF0001n]).buffer)[0];
+            const getter = { get() { return 'g'; }, configurable: true };
+            const arrays = {
+              numbers: holes([1, -0, 0, NaN, 2.5, 1, 7, 1e300, -Infinity, 1, 0], 6),
+              numberHoles: [, 1, , NaN, , -0],
+              holeBitsNaN: (() => { const a = [1, 2, 3]; a[1] = hiddenHole; return a; })(),
+              references: holes(['a', 'b', null, undefined, true, false, obj, sym, 10n, 'a', 'x' + 'y', obj, 'gone'], 12),
+              mixed: holes([1, 'a', undefined, NaN, -0, null, obj, 2n, 'a', 1, 0, 'gone'], 11),
+              lengthAfterStorage: (() => { const a = [1, 'a']; a.length = 6; return a; })(),
+              noStorage: new Array(5),
+              emptyArray: [],
+              shifted: (() => { const a = Array.from({ length: 10000 }, (_, i) => i * 0.5); a.shift(); a.shift(); return a; })(),
+              bigNumbers: holes(Array.from({ length: 10000 }, (_, i) => i * 0.5), 4095, 4096, 9000),
+              bigStrings: holes(Array.from({ length: 9000 }, (_, i) => 's' + i), 4096, 8191),
+              bigMixed: holes(Array.from({ length: 9000 }, (_, i) => i % 3 ? i : 's' + i), 4095, 8192),
+              arrayLike: { 0: 1, 1: 'a', 3: NaN, 4: undefined, 5: -0, length: 7 },
+              ownGetter: Object.defineProperty([1, 2, 3], 1, getter),
+              prototypeGetter: Object.setPrototypeOf(holes([1, 2, 3], 1), Object.defineProperty([], 1, getter)),
+              prototypeElement: Object.setPrototypeOf(holes([1, 2, 3], 1), Object.setPrototypeOf({ 1: 'p' }, Array.prototype)),
+              frozen: Object.freeze([1, 'a', NaN, , 0]),
+              proxy: new Proxy([1, 'a', NaN, , 0], {}),
+              string: Object('a1a'),
+              typedArray: new Float64Array([1, NaN, -0, 2]),
+            };
+
+            const extras = [undefined, null, NaN, 0, -0, 1, '1', 'a', 'xy', 'p', 'g', 10n, true, obj, sym, {}, 1e300, 's5', 3];
+            const fromIndices = [undefined, 0, 1, 2, -1, -3, 3.7, -0.5, NaN, '2', 100, -100, Infinity, -Infinity, 2 ** 40, -(2 ** 40)];
+            const bigFromIndices = [undefined, 0, 4095, 4097, -1, -5000, Infinity];
+            const errors = [];
+            const check = (name, call, actual, expected) => { if (!Object.is(actual, expected)) errors.push(name + '.' + call + ': ' + String(actual) + ' instead of ' + String(expected)); };
+            const describe = v => typeof v === 'symbol' ? 'symbol' : typeof v === 'bigint' ? v + 'n' : Object.is(v, -0) ? '-0' : typeof v === 'object' && v !== null ? 'object' : JSON.stringify(v) ?? String(v);
+            for (const [name, a] of Object.entries(arrays)) {
+              const big = a.length > 1000;
+              const values = big ? [a[0], a[1], a[4094], a[4095], a[4097], a[8191], a[a.length - 1], undefined, NaN, -0, 's5', 'missing'] : [...Array.from(a), ...extras];
+              for (const x of values) {
+                check(name, 'indexOf(' + describe(x) + ')', Array.prototype.indexOf.call(a, x), expectedIndexOf(a, x));
+                check(name, 'lastIndexOf(' + describe(x) + ')', Array.prototype.lastIndexOf.call(a, x), expectedLastIndexOf(a, x));
+                check(name, 'includes(' + describe(x) + ')', Array.prototype.includes.call(a, x), expectedIncludes(a, x));
+                for (const from of big ? bigFromIndices : fromIndices) {
+                  const call = '(' + describe(x) + ', ' + describe(from) + ')';
+                  check(name, 'indexOf' + call, Array.prototype.indexOf.call(a, x, from), expectedIndexOf(a, x, from));
+                  check(name, 'lastIndexOf' + call, Array.prototype.lastIndexOf.call(a, x, from), expectedLastIndexOf(a, x, from));
+                  check(name, 'includes' + call, Array.prototype.includes.call(a, x, from), expectedIncludes(a, x, from));
+                }
+              }
+
+              check(name, 'indexOf()', Array.prototype.indexOf.call(a), expectedIndexOf(a, undefined));
+              check(name, 'includes()', Array.prototype.includes.call(a), expectedIncludes(a, undefined));
+            }
+
+            errors.slice(0, 20).join('\n')
+            """);
+        Assert.Equal("", engine.ToString(result));
+    }
+
+    [Fact]
+    public void SearchMethods_FromIndexChangesTheArray()
+    {
+        // The length is read before fromIndex is converted: its valueOf can remove elements, add some to the prototypes or
+        // change the elements, and the search reads the elements as they are after the conversion
+        using var engine = new JsEngine();
+        var result = engine.CreateRealm().Execute("""
+            const truncated = [1, 2, 3, 4];
+            const truncatedIncludes = [1, 2, 3];
+            const inherited = [1, , 3];
+            const pushed = [1, 2];
+            const replaced = [1, 2, 3];
+            const results = [
+              truncated.indexOf(4, { valueOf() { truncated.length = 2; return 0; } }),
+              truncatedIncludes.includes(undefined, { valueOf() { truncatedIncludes.length = 1; return 0; } }),
+              inherited.indexOf('p', { valueOf() { Array.prototype[1] = 'p'; return 0; } }),
+              inherited.includes('p'),
+              inherited.lastIndexOf('p'),
+              pushed.lastIndexOf(9, { valueOf() { pushed.push(9); return 5; } }),
+              replaced.includes(3, { valueOf() { replaced[2] = 'x'; return 0; } }),
+              replaced.indexOf('x', { valueOf() { replaced[1] = 'x'; return 0; } }),
+            ];
+            delete Array.prototype[1];
+            results.push(inherited.indexOf('p'), inherited.includes(undefined));
+            results.join()
+            """);
+        Assert.Equal("-1,true,1,true,1,-1,false,1,-1,true", engine.ToString(result));
     }
 
     [Theory]

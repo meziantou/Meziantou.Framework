@@ -213,7 +213,8 @@ The parser keeps the shape the author most likely meant, so one mistake produces
 ## Walking a tree
 
 `XmlSyntaxWalker` visits a node and everything below it; `XmlSyntaxVisitor` dispatches on kind without recursing;
-`XmlSyntaxRewriter` builds a new tree from an old one.
+`XmlSyntaxRewriter` builds a new tree from an old one. The walker and the rewriter throw an
+`InsufficientExecutionStackException` on a document nested deeper than the stack can hold; XPath works at any depth.
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs;region=XmlSyntaxVisitor_ElementCounter;format=md-fenced-code-block;dedent=true -->
 ```csharp

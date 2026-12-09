@@ -145,6 +145,11 @@ clipping, blend modes, the scrollbars and the caret. The positions of the boxes 
 pixels as in Chromium: a box whose transform is not a translation is painted from the device pixel nearest to its
 position. See [Limitations](../09-Limitations.md) for what is not painted.
 
+The whole page is painted, but a screenshot only draws what can reach its pixels: the boxes, the borders and the text
+outside of the screenshot (beyond the reach of their shadows, blurs and strokes) are skipped. A screenshot of the
+viewport of a long page costs about as much as the viewport shows, and the pixels are the same as when everything is
+drawn. The content of the 3D transforms and of the elements with a `filter` is always drawn.
+
 The form controls look and measure as in Chromium. They use the font of the browsers (13.333px Arial, monospace in the
 `textarea` elements and the date and time fields), not the font of their parent, and they get the paddings, the borders
 and the margins of Chromium. The text fields, the `textarea` and `select` elements, the buttons and the color wells are

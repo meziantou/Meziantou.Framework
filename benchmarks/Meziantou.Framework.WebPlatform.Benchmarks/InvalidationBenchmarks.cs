@@ -23,6 +23,8 @@ public class InvalidationBenchmarks
     private readonly AnimationBenchmarkScenario _animation = new(InvalidationDocumentKind.Animation);
     private readonly AnimationBenchmarkScenario _transitions = new(InvalidationDocumentKind.Transitions);
     private Element _transitionsCard = null!;
+    private Window _window = null!;
+    private bool _dataAttribute;
     private bool _attributeToggle;
     private bool _ariaToggle;
 
@@ -39,6 +41,7 @@ public class InvalidationBenchmarks
         _ = _animation.RunFrame();
         _ = _transitions.RunFrame();
         _transitionsCard = _transitions.Document.GetElementById("card250")!;
+        _window = _document.DefaultView!;
     }
 
     [GlobalCleanup]
@@ -55,6 +58,18 @@ public class InvalidationBenchmarks
     {
         _card.ClassList.Toggle("highlight");
         return _document.GetLayoutEngine().EnsureLayout();
+    }
+
+    /// <summary>
+    /// Changes a data attribute of one card, which no selector depends on, then reads a computed style of the card: the style
+    /// sheets of the document are collected again after each change of the DOM.
+    /// </summary>
+    [Benchmark]
+    public string DataAttributeChangeComputedStyle()
+    {
+        _dataAttribute = !_dataAttribute;
+        _card.SetAttribute("data-x", _dataAttribute ? "1" : "2");
+        return _window.GetComputedStyle(_card).GetPropertyValue("color");
     }
 
     /// <summary>Changes the title and the role attributes of one card (no rule of the style sheet references them), then updates the layout.</summary>
@@ -284,6 +299,7 @@ internal static class InvalidationProfile
         Func<object?> action = scenario switch
         {
             "class" => benchmarks.ClassChange,
+            "data-attribute" => benchmarks.DataAttributeChangeComputedStyle,
             "attribute" => benchmarks.AttributeChange,
             "attribute-style" => benchmarks.AttributeChangeComputedStyle,
             "aria" => benchmarks.AriaAttributeChange,

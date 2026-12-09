@@ -34,6 +34,32 @@ internal static class Workloads
             class Vector { constructor(x, y) { this.x = x; this.y = y; } add(o) { return new Vector(this.x + o.x, this.y + o.y); } get length() { return Math.sqrt(this.x * this.x + this.y * this.y); } }
             function run() { let v = new Vector(0, 0); const d = new Vector(1, 2); for (let i = 0; i < 10000; i++) { v = v.add(d); } return v.length; }
             """,
+        ["OptionalChaining"] = """
+            const objects = [{ a: { b: { c: 1 } } }, { a: null }, { a: { b: { c: 2 } } }, { a: { b: undefined } }];
+            function run() {
+              let s = 0;
+              for (let i = 0; i < 20000; i++) {
+                const o = objects[i & 3];
+                s += o?.a?.b?.c ?? 0;
+                s += o.x ?? 1;
+              }
+              return s;
+            }
+            """,
+        ["PrivateFields"] = """
+            class Counter {
+              #count = 0;
+              #step = 1;
+              run(n) { for (let i = 0; i < n; i++) { this.#count = this.#count + this.#step; } return this.#count; }
+            }
+            const counter = new Counter();
+            function run() { return counter.run(20000); }
+            """,
+        ["InstanceOf"] = """
+            class Shape {} class Circle extends Shape {} class Square extends Shape {}
+            const shapes = [new Circle(), new Square(), {}, new Shape()];
+            function run() { let n = 0; for (let i = 0; i < 20000; i++) { const s = shapes[i & 3]; if (s instanceof Shape) n++; if (s instanceof Circle) n += 2; } return n; }
+            """,
         ["Json"] = """
             const text = JSON.stringify(Array.from({ length: 500 }, (_, i) => ({ id: i, name: 'item ' + i, tags: ['a', 'b'], nested: { value: i / 3 } })));
             function run() { return JSON.stringify(JSON.parse(text)).length; }
@@ -94,6 +120,24 @@ internal static class Workloads
             class Square extends Shape { constructor(i) { super(); this.kind = 1; this.w = i; this.h = i; } }
             const items = Array.from({ length: 900 }, (_, i) => i % 3 === 0 ? new Rect(i) : i % 3 === 1 ? new Square(i) : { tag: 'p', w: i, h: 3, area() { return this.w + this.h; } });
             function run() { let s = 0; for (let j = 0; j < 20; j++) { for (const o of items) { s += o.w + o.area(); o.h = o.h; } } return s; }
+            """,
+        ["Setters"] = """
+            class Point { constructor() { this._x = 0; } get x() { return this._x; } set x(value) { this._x = value; } }
+            const p = new Point();
+            function run() { for (let i = 0; i < 100000; i++) { p.x = i; } return p._x; }
+            """,
+        ["SettersPrototype"] = """
+            const proto = { set x(value) { this._x = value; } };
+            const o = Object.create(proto); o._x = 0;
+            function run() { for (let i = 0; i < 100000; i++) { o.x = i; } return o._x; }
+            """,
+        ["SettersPolymorphic"] = """
+            class A { constructor() { this._x = 0; } set x(value) { this._x = value; } }
+            class B extends A { constructor() { super(); this.b = 1; } }
+            class C { constructor() { this._x = 0; } set x(value) { this._x = value + 1; } }
+            const own = { _x: 0 }; Object.defineProperty(own, 'x', { set(value) { this._x = value; } });
+            const items = [new A(), new B(), new C(), own];
+            function run() { let s = 0; for (let i = 0; i < 25000; i++) { for (const o of items) { o.x = i; } } for (const o of items) { s += o._x; } return s; }
             """,
         ["Megamorphic"] = """
             const items = Array.from({ length: 1200 }, (_, i) => { const o = {}; o['p' + (i % 24)] = i; o.value = i; o.next = null; return o; });

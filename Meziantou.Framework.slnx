@@ -25,6 +25,7 @@
     <Project Path="benchmarks/Meziantou.Framework.HtmlToMarkdown.Benchmarks/Meziantou.Framework.HtmlToMarkdown.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Http.Caching.Benchmarks/Meziantou.Framework.Http.Caching.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Http.Hsts.Benchmarks/Meziantou.Framework.Http.Hsts.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.Http.Htpasswd.Benchmarks/Meziantou.Framework.Http.Htpasswd.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Http.ServerSideRequestForgery.Benchmarks/Meziantou.Framework.Http.ServerSideRequestForgery.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.HumanReadableSerializer.Benchmarks/Meziantou.Framework.HumanReadableSerializer.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Imaging.Benchmarks/Meziantou.Framework.Imaging.Benchmarks.csproj" />

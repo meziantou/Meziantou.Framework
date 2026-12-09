@@ -356,6 +356,56 @@ public sealed class HtpasswdFileTests
         Assert.False(htpasswd.VerifyCredentials("alice", "invalid"));
     }
 
+    // Hashes computed by "openssl passwd" (OpenSSL 4.1) with the scheme, the salt and the rounds of each hash. OpenSSL
+    // truncates a password to 256 bytes and computes no SHA-crypt hash of an empty password: the hashes marked as computed
+    // by the previous implementation of HtpasswdFile come from the version that allocated an array per round.
+    public static TheoryData<string, string> CryptHashes => new()
+    {
+        { "$apr1$abcdefgh$L.PT565ESX4Tp2bqNs7Ie.", "" },
+        { "$apr1$$qjtLUZpoiD4RwXIYf4qVb0", "password" },
+        { "$apr1$./09AZaz$ZdyZcGMHpgUWWLPbfqbKQ1", "mot de passe 🔒 日本語" },
+        { "$apr1$longpass$LfAU8/oslCOrA.EytM1o4/", new string('é', 300) }, // Previous implementation: 600 bytes
+        { "$1$abcdefgh$M55TzYaaccxVGbptZWaxX/", "" },
+        { "$1$./09AZaz$2Ryi4F10GRM5pyUUK2Nmk1", "mot de passe 🔒 日本語" },
+        { "$1$$3pJEpTV9Tjy9t2OEcetUQ.", new string('a', 300) }, // Previous implementation: 300 bytes
+        { "$5$saltstring$5B8vYYiY.CVt1RlTTf8KbXBH3hsxY/GNooZaBBGWEc5", "Hello world!" },
+        { "$5$toolongsaltstrin$1rCYqQLcQrKSqJ/EjeZW5zGuSDG32E6lJWH9HJ1dyA9", "mot de passe 🔒 日本語" },
+        { "$5$rounds=1000$abc$sP9FmVrTEqPcRDE7OxGDY0efugGF1dtCtqYcUsX9wmD", "" }, // Previous implementation: empty password
+        { "$5$rounds=12345$./09AZazxyz$YX4BvF.SxzQaSs4SpB2K0n6Fv71nRgP5XDpYu3PEfU5", new string('a', 300) }, // Previous implementation: 300 bytes
+        { "$5$$FFhlXna1M2ME0f9v8oSxa1.bKG0TSudj7d1X663Lvz9", new string('é', 300) }, // Previous implementation: 600 bytes
+        { "$6$abcdefghijklmnop$6.vC8ffobuN7AxcHvesxeeksF2DXFfpYyFt3PFU8pYpEQPhWFSN7hwaUQRfHg/LkfB3jIPEitUcU7ZTqjaQUp1", "" }, // Previous implementation: empty password
+        { "$6$rounds=1000$s$jbtx4dcK0e5AMq/AAIkoaVjEzclHg3e.8hSTCrMOo7ApYcDthinXT7L8zYmcFAwRLh6k6cm7OG4HPORJ5C8aR1", "mot de passe 🔒 日本語" },
+        { "$6$rounds=7777$$MxNMGA.WNrgAPY.r3EzZAcp606Vkw23EN/KHvE0lA3DUg5HCOnCx8AL4QdITNmQ4AtvRO9Vd6okYVLAEtecYg/", new string('a', 300) }, // Previous implementation: 300 bytes
+        { "$6$toolongsaltstrin$yDBJfrIWgkauZZCJ8LSKlfVvuGqvdAXH38jMMOvkwOoWQh0lxN5xy3svUCcQDVZs3WNZPKg0o/is9JKmUCWIK0", new string('é', 300) }, // Previous implementation: 600 bytes
+    };
+
+    [Theory]
+    [MemberData(nameof(CryptHashes))]
+    public void VerifyCredentials_ShouldValidateCryptHashes(string hash, string password)
+    {
+        var htpasswd = HtpasswdFile.Parse("alice:" + hash);
+
+        Assert.True(htpasswd.VerifyCredentials("alice", password));
+        Assert.True(htpasswd.VerifyCredentials("alice".AsSpan(), password.AsSpan()));
+        Assert.False(htpasswd.VerifyCredentials("alice", password + "x"));
+    }
+
+    [Theory]
+    [InlineData("$apr1$s$K2Ke9QX6y7aI.ftMoRKRx1")]
+    [InlineData("$1$s$HRmohnO1yT4O1iv12ng3z.")]
+    [InlineData("$5$x$Sl/Up6VYFLr46EUrT75g3zyUzmlY.5EsPHWHKhAece9")]
+    [InlineData("$6$x$1b1nw5NUOb0Gj3LtxwwNrkD7ghfnYP7js7x7qj0RGclIwPq7cxqRBVw0t0PN.NBWw1pzcYWei6BZse3yJ/CPE/")]
+    public void VerifyCredentials_ShouldHashAnUnpairedSurrogateAsTheReplacementCharacter(string hash)
+    {
+        // The hash of "pass", U+FFFD and "word", computed by OpenSSL: UTF-8 encodes an unpaired surrogate as U+FFFD
+        var htpasswd = HtpasswdFile.Parse("alice:" + hash);
+
+        Assert.True(htpasswd.VerifyCredentials("alice", "pass" + (char)0xFFFD + "word"));
+        Assert.True(htpasswd.VerifyCredentials("alice", "pass" + (char)0xD800 + "word"));
+        Assert.True(htpasswd.VerifyCredentials("alice", "pass" + (char)0xDFFF + "word"));
+        Assert.False(htpasswd.VerifyCredentials("alice", "password"));
+    }
+
     [Theory]
     [InlineData("Xassword")]
     [InlineData("passworX")]

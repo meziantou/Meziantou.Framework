@@ -253,6 +253,31 @@ public sealed class JsonPathEvaluateTests
         Assert.Equal(expectedReads, navigator.ElementsRead);
     }
 
+    [Theory]
+    [InlineData(1, true, 89)]
+    [InlineData(1, false, 89)]
+    [InlineData(2, true, 161)]
+    [InlineData(2, false, 857)]
+    [InlineData(3, true, 233)]
+    [InlineData(3, false, 7769)]
+    public void MaximumWork_CountsTheRootQueriesThatANavigatorThatIsNotPureEvaluatesAgain(int depth, bool pure, long expectedWork)
+    {
+        // A navigator that is not pure evaluates a query from the root again for each node a filter tests, so the work of
+        // nested filters such as $..[?$..[?$..[0]]] is multiplied by the size of the document at each level, rather than
+        // increased by it: the work budget bounds both
+        var expression = "$..[?@ == 9]";
+        for (var i = 1; i < depth; i++)
+        {
+            expression = $"$..[?{expression}]";
+        }
+
+        var path = JsonPath.Parse(expression);
+        var root = JsonNode.Parse("[[0,1],[2,3],[4,5]]");
+        var navigator = new EvaluationProbeNavigator { Pure = pure };
+        Assert.Empty(path.Evaluate(root, navigator, new JsonPathEvaluationOptions { MaximumWork = expectedWork }));
+        Assert.Throws<JsonPathEvaluationException>(() => path.Evaluate(root, navigator, new JsonPathEvaluationOptions { MaximumWork = expectedWork - 1 }));
+    }
+
     [Fact]
     public void ValueAndExistence_CacheIsEvaluationScoped()
     {

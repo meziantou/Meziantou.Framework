@@ -372,6 +372,20 @@ public sealed class StyleInvalidationTests : IDisposable
         Assert.Equal(fullCount, engine.FullInvalidationCount);
     }
 
+    [Theory]
+    [InlineData("title")]
+    [InlineData("data-size")]
+    public void AttributeChange_EscapedAttrFunction(string name)
+    {
+        // The name of the function is escaped (a\74tr is attr): the declared value keeps its spelling
+        var document = Parse("<style>#a { width: a\\74tr(" + name + " type(<length>), 10px) }</style><div id=a " + name + "=20px></div>");
+        Assert.Equal("20px", Get(document, "#a", "width"));
+        Find(document, "#a").SetAttribute(name, "40px");
+        Assert.Equal("40px", Get(document, "#a", "width"));
+        Find(document, "#a").RemoveAttribute(name);
+        Assert.Equal("10px", Get(document, "#a", "width"));
+    }
+
     [Fact]
     public void StyleAttributeChange_RestylesTheSubtree()
     {

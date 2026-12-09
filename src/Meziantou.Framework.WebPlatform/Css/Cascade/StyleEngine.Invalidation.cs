@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Css.Selectors;
+using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
 
@@ -300,7 +301,28 @@ internal sealed partial class StyleEngine
 
         return false;
 
-        static bool Contains(string? value) => value is not null && value.Contains("attr(", StringComparison.OrdinalIgnoreCase);
+        // (the name of a function can contain escapes, e.g. a\74tr() is attr(): a value with an escape is parsed, as in
+        // CssSubstitution.MayContainSubstitution)
+        static bool Contains(string? value) => value is not null
+            && (value.Contains("attr(", StringComparison.OrdinalIgnoreCase) || (value.Contains('\\', StringComparison.Ordinal) && ContainsAttrFunction(CssParser.ParseListOfComponentValues(value))));
+    }
+
+    /// <summary>Returns whether component values contain an <c>attr()</c> function.</summary>
+    private static bool ContainsAttrFunction(List<CssComponentValue> values)
+    {
+        foreach (var value in values)
+        {
+            switch (value)
+            {
+                case CssFunction function when Infra.InfraAscii.EqualsIgnoreAsciiCase(function.Name, "attr") || ContainsAttrFunction(function.Value):
+                    return true;
+
+                case CssSimpleBlock block when ContainsAttrFunction(block.Value):
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

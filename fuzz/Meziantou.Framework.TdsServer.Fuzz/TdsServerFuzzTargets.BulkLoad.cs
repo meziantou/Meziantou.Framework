@@ -254,11 +254,6 @@ public static partial class TdsServerFuzzTargets
                 bytes.AsSpan(1).CopyTo(magnitude);
                 return new TdsWire.DecodedDecimal(bytes[0] == 0, BinaryPrimitives.ReadUInt128LittleEndian(magnitude), scale);
 
-            // The parser truncates the 1/300 s ticks to the ticks of DateTime: round them up to get them back
-            case (TdsColumnType.DateTime, DateTime dateTime):
-                var ticks300 = ((dateTime.TimeOfDay.Ticks * 300) + TimeSpan.TicksPerSecond - 1) / TimeSpan.TicksPerSecond;
-                return new TdsWire.DecodedDateTime((dateTime.Date - new DateTime(1900, 1, 1, 0, 0, 0, DateTimeKind.Unspecified)).Days, (uint)ticks300);
-
             default:
                 return GetWireValue(columnType, value, scale, protocol);
         }

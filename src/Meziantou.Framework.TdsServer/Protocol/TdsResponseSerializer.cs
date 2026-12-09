@@ -52,6 +52,9 @@ internal static class TdsResponseSerializer
     // A token's length field is 16 bits, so a message has to leave room for the rest of the token body.
     private const int MaxTokenMessageLength = 32000;
 
+    /// <summary>The number of 1/300 seconds in a day, the unit of the time of a <c>datetime</c> value.</summary>
+    private const long SqlDateTimeUnitsPerDay = 300 * 60 * 60 * 24;
+
     private static readonly UInt128 MaxDecimalMagnitude = ComputeMaxDecimalMagnitude();
     private static readonly DateTime SqlEpoch = new(1900, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
     private static readonly byte[] DefaultCollation = [0x09, 0x04, 0xD0, 0x00, 0x34];
@@ -1103,10 +1106,7 @@ internal static class TdsResponseSerializer
                     writer.Write((byte)8);
                 }
 
-                var dateTime = ToDateTime(value);
-                var wholeDays = (int)(dateTime.Date - SqlEpoch).TotalDays;
-                writer.Write(wholeDays);
-                writer.Write((uint)(dateTime.TimeOfDay.Ticks * 300 / TimeSpan.TicksPerSecond));
+                WriteSqlDateTimeValue(writer, ToDateTime(value));
                 break;
             case TdsColumnType.DateTime2:
                 writer.Write((byte)8);
@@ -1482,6 +1482,26 @@ internal static class TdsResponseSerializer
         }
 
         return result - 1;
+    }
+
+    /// <summary>Writes a <c>datetime</c> value: the days since 1900-01-01, then the time of day in 1/300 seconds.</summary>
+    /// <remarks>
+    /// The time is rounded to the nearest 1/300 second, as SQL Server and <see cref="System.Data.SqlTypes.SqlDateTime"/>
+    /// do: .123 is sent as 37/300 (.1233) and the client reads .123, where truncating would give 36/300 (.120). A time
+    /// that rounds up to the end of the day, such as 23:59:59.999, is midnight of the next day.
+    /// </remarks>
+    private static void WriteSqlDateTimeValue(BinaryWriter writer, DateTime value)
+    {
+        var days = (value.Date - SqlEpoch).Days;
+        var units = ((value.TimeOfDay.Ticks * 300) + (TimeSpan.TicksPerSecond / 2)) / TimeSpan.TicksPerSecond;
+        if (units == SqlDateTimeUnitsPerDay)
+        {
+            days++;
+            units = 0;
+        }
+
+        writer.Write(days);
+        writer.Write((uint)units);
     }
 
     private static void WriteDateTime2Value(BinaryWriter writer, DateTime value)

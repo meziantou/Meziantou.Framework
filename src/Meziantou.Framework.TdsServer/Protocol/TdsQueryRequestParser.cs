@@ -16,6 +16,9 @@ internal static class TdsQueryRequestParser
     /// </remarks>
     private const int MaxDayCount = 3652058;
 
+    /// <summary>The number of 1/300 seconds in a day, the unit of the time of a <c>datetime</c> value.</summary>
+    private const uint SqlDateTimeUnitsPerDay = 300 * 60 * 60 * 24;
+
     /// <summary>The largest UTC offset, in minutes, that <see cref="DateTimeOffset"/> accepts.</summary>
     private const int MaxOffsetMinutes = 14 * 60;
 
@@ -829,8 +832,8 @@ internal static class TdsQueryRequestParser
     private static DateTime? TryReadSqlDateTime(ReadOnlySpan<byte> encoded)
     {
         var days = BinaryPrimitives.ReadInt32LittleEndian(encoded[..4]);
-        var timeOfDayTicks = BinaryPrimitives.ReadUInt32LittleEndian(encoded[4..8]) * TimeSpan.TicksPerSecond / 300;
-        if (timeOfDayTicks >= TimeSpan.TicksPerDay)
+        var units = BinaryPrimitives.ReadUInt32LittleEndian(encoded[4..8]);
+        if (units >= SqlDateTimeUnitsPerDay)
         {
             return null;
         }
@@ -841,7 +844,11 @@ internal static class TdsQueryRequestParser
             return null;
         }
 
-        return SqlEpoch.AddDays(days).AddTicks(timeOfDayTicks);
+        // Like SqlClient and SqlDateTime, round the time to the millisecond: 37/300 s is .123, the value the client sent,
+        // not .1233333. SqlDateTime computes (units / 0.3) + 0.5, and units * 10 / 3 never ends in a half, so the integer
+        // form gives the same result. The last unit of the day is 23:59:59.997, so the time stays in the day.
+        var milliseconds = ((units * 10L) + 1) / 3;
+        return SqlEpoch.AddDays(days).AddTicks(milliseconds * TimeSpan.TicksPerMillisecond);
     }
 
     private static int ReadUInt24LittleEndian(ReadOnlySpan<byte> value)

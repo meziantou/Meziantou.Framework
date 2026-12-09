@@ -148,6 +148,10 @@ The conversion methods return `null` for a SQL `NULL`, and for a value they cann
 The deprecated types are read as their replacements: `text` and `ntext` as `nvarchar`, and `image` as `varbinary`.
 SqlClient uses `ntext` when the statement or the parameter declarations of `sp_executesql` exceed 4000 characters.
 
+`datetime` and `smalldatetime` parameters are read as a `DateTime`. A `datetime` counts time in 1/300 seconds: as
+SqlClient does, the server rounds it to the millisecond, so a client that sends 12:30:45.123 gets a parameter of
+12:30:45.123, not 12:30:45.1233333.
+
 ### Incomplete parameters
 
 When the client sends a parameter whose type the server cannot decode, or a malformed request, [Parameters](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.Parameters) stops

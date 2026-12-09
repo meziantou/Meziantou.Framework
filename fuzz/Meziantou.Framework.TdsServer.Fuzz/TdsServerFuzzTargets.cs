@@ -1220,7 +1220,7 @@ public static partial class TdsServerFuzzTargets
                 TimeOnly time => time.ToTimeSpan(),
                 _ => (TimeSpan)value,
             },
-            TdsColumnType.DateTime => new TdsWire.DecodedDateTime((ToDateTime(value).Date - new DateTime(1900, 1, 1, 0, 0, 0, DateTimeKind.Unspecified)).Days, (uint)(ToDateTime(value).TimeOfDay.Ticks * 300 / TimeSpan.TicksPerSecond)),
+            TdsColumnType.DateTime => GetDateTimeWireValue(ToDateTime(value)),
             TdsColumnType.DateTime2 => ToDateTime(value),
             TdsColumnType.DateTimeOffset => value as DateTimeOffset? ?? new DateTimeOffset((DateTime)value, TimeSpan.Zero),
 
@@ -1249,6 +1249,18 @@ public static partial class TdsServerFuzzTargets
             DateTimeOffset dateTimeOffset => dateTimeOffset.DateTime,
             _ => (DateTime)value,
         };
+    }
+
+    /// <summary>
+    /// Gets the days since 1900-01-01 and the 1/300 seconds of a datetime value, rounded to the nearest as
+    /// <see cref="System.Data.SqlTypes.SqlDateTime"/> computes them. A time that rounds up to the end of the day is
+    /// midnight of the next day.
+    /// </summary>
+    private static TdsWire.DecodedDateTime GetDateTimeWireValue(DateTime value)
+    {
+        var days = (value.Date - new DateTime(1900, 1, 1, 0, 0, 0, DateTimeKind.Unspecified)).Days;
+        var ticks300 = (uint)(((double)value.TimeOfDay.Ticks / TimeSpan.TicksPerMillisecond * 0.3) + 0.5);
+        return ticks300 < 300 * 60 * 60 * 24 ? new(days, ticks300) : new(days + 1, 0);
     }
 
     private static void RunConnection(TdsServerOptions options, RecordingLogger logger, byte[] input, MemoryStream output, BulkLoadRecorder bulkLoads)
@@ -1397,6 +1409,17 @@ public static partial class TdsServerFuzzTargets
         catch (XmlException)
         {
             // Documented for a value that is not well-formed XML, or that declares a DTD
+        }
+
+        // A datetime counts 1/300 seconds, which the parser rounds to the millisecond as SqlClient does (a smalldatetime
+        // counts whole minutes). Sent back as a datetime, the value is unchanged.
+        if (parameter is { Type: TdsColumnType.DateTime, Value: DateTime dateTime })
+        {
+            FuzzAssert.Equal(0L, dateTime.Ticks % TimeSpan.TicksPerMillisecond, "A datetime parameter must be a whole number of milliseconds");
+            var wireValue = GetDateTimeWireValue(dateTime);
+            var position = 0;
+            var roundTrip = TdsQueryRequestParser.TryParseParameter(TdsWire.Parameter("@p", TdsWire.DateTimeN(wireValue.Days, wireValue.Ticks300)), ref position);
+            FuzzAssert.Equal<object?>(dateTime, roundTrip?.Value, "A datetime parameter must be unchanged once sent back as a datetime");
         }
     }
 
@@ -1665,6 +1688,16 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("rpc-ntext-length-overflow", [1, .. TdsWire.RpcPayload("p", TdsWire.Parameter("@v", [0x63, 0x04, 0x00, 0x00, 0x00, .. TdsWire.DefaultCollation, 0xFF, 0xFF, 0xFF, 0x7F]))]);
         yield return Seed("rpc-date-out-of-range", [1, .. TdsWire.RpcPayload("p", TdsWire.Parameter("@d", [0x28, 0x03, 0xFF, 0xFF, 0xFF]))]);
 
+        // .003, .007, .123, .997 and the last 1/300 second of a day (23:59:59.997), then one past the end of the day
+        yield return Seed("rpc-datetime-fractions", [1, .. TdsWire.RpcPayload(
+            "p",
+            TdsWire.Parameter("@a", TdsWire.DateTimeN(45000, 1)),
+            TdsWire.Parameter("@b", TdsWire.DateTimeN(45000, 2)),
+            TdsWire.Parameter("@c", TdsWire.DateTimeN(45000, 37)),
+            TdsWire.Parameter("@d", TdsWire.DateTimeN(45000, 299)),
+            TdsWire.Parameter("@e", TdsWire.DateTimeN(45000, (300 * 60 * 60 * 24) - 1)),
+            TdsWire.Parameter("@f", TdsWire.DateTimeN(45000, 300 * 60 * 60 * 24)))]);
+
         // The first byte selects the TDS version of the client from its third bit: the older ones read other types
         for (var version = 1; version < ClientTdsVersions.Length; version++)
         {
@@ -1908,6 +1941,26 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("long-binary", [6, 0, 0, 11, 1, 1, 0x83, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3]);
         yield return Seed("decimal-overflow", [3, 0, 0, 7, 2, 1, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 28]);
         yield return Seed("decimal-scales", [3, 0, 0, 0x87, 3, 1, 0x39, 0x30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 1, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0, 0]);
+
+        // datetime rounds to the nearest 1/300 second: .123, .997, .1234999, .999 (the next second) and 23:59:59.999 (the next day)
+        DateTime[] dateTimes =
+        [
+            new(2024, 1, 2, 3, 4, 5, 123, DateTimeKind.Unspecified),
+            new(2024, 1, 2, 3, 4, 5, 997, DateTimeKind.Unspecified),
+            new DateTime(2024, 1, 2, 3, 4, 5, 123, DateTimeKind.Unspecified).AddTicks(4999),
+            new(2024, 1, 2, 3, 4, 5, 999, DateTimeKind.Unspecified),
+            new(2024, 1, 2, 23, 59, 59, 999, DateTimeKind.Unspecified),
+        ];
+        yield return Seed("datetime-rounding", [3, 0, 0, (byte)Array.IndexOf(ColumnTypes, TdsColumnType.DateTime), (byte)dateTimes.Length, .. dateTimes.SelectMany(CreateDateTimeValue)]);
+
+        // A value selector (a DateTime, not another type), then the ticks the value is created from
+        static byte[] CreateDateTimeValue(DateTime value)
+        {
+            var bytes = new byte[9];
+            bytes[0] = 1;
+            BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(1), value.Ticks);
+            return bytes;
+        }
     }
 
     private static IEnumerable<FuzzSeed> GetStreamedResponseSeeds()

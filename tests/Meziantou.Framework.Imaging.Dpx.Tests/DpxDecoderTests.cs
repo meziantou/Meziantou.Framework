@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.TestHarness.Dpx;
 
@@ -390,6 +392,119 @@ public sealed class DpxDecoderTests
         using var clipped = Image.Load<Rgba64>(data, new ImageDecodeOptions { Conversion = new PixelConversionOptions { OutOfRangeSamples = OutOfRangeSampleHandling.Clip } });
         Assert.Equal(new Rgba64(65535, 65535, 65535, 65535), clipped.Frames[0][0, 0]);
         Assert.Throws<InvalidImageContentException>(() => Image.Load<Rgba64>(data.AsSpan(0, data.Length - 2).ToArray()).Dispose());
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(10)]
+    [InlineData(11)]
+    [InlineData(12)]
+    [InlineData(13)]
+    [InlineData(14)]
+    [InlineData(15)]
+    [InlineData(16)]
+    public void ScaleTableAgreesWithTheFormula(int bits)
+    {
+        var max = (1u << bits) - 1;
+        var table = SampleScaleTables.GetTo16Bit(bits);
+        Assert.HasCount((int)max + 1, table);
+        for (var value = 0u; value <= max; value++)
+        {
+            Assert.Equal(DpxRowReader.Scale(value, max), table[value]);
+        }
+
+        Assert.Same(table, SampleScaleTables.GetTo16Bit(bits));
+    }
+
+    [Theory]
+    [InlineData(DpxDescriptor.Luma, DpxPacking.FilledMethodA, true)]
+    [InlineData(DpxDescriptor.Luma, DpxPacking.FilledMethodA, false)]
+    [InlineData(DpxDescriptor.Luma, DpxPacking.FilledMethodB, true)]
+    [InlineData(DpxDescriptor.Luma, DpxPacking.FilledMethodB, false)]
+    [InlineData(DpxDescriptor.Rgb, DpxPacking.FilledMethodA, true)]
+    [InlineData(DpxDescriptor.Rgb, DpxPacking.FilledMethodA, false)]
+    [InlineData(DpxDescriptor.Rgb, DpxPacking.FilledMethodB, true)]
+    [InlineData(DpxDescriptor.Rgb, DpxPacking.FilledMethodB, false)]
+    [InlineData(DpxDescriptor.Rgba, DpxPacking.FilledMethodA, true)]
+    [InlineData(DpxDescriptor.Rgba, DpxPacking.FilledMethodA, false)]
+    [InlineData(DpxDescriptor.Rgba, DpxPacking.FilledMethodB, true)]
+    [InlineData(DpxDescriptor.Rgba, DpxPacking.FilledMethodB, false)]
+    [InlineData(DpxDescriptor.CbYCrY, DpxPacking.FilledMethodA, true)]
+    [InlineData(DpxDescriptor.CbYCrY, DpxPacking.FilledMethodB, false)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TenBitFilledComponentsMatchTheComponentAtATimeReference(DpxDescriptor descriptor, DpxPacking packing, bool bigEndian)
+    {
+        // Random words, padding bits included, for widths whose components fill the last word or leave one or two empty slots
+        var random = new Random(268);
+        var single = DpxFormat.IsSingleComponent(descriptor);
+        for (var width = 1; width <= 33; width++)
+        {
+            var reader = new DpxRowReader(bigEndian, descriptor, 10, packing, width, yCbCr: null);
+            var stored = new byte[reader.StoredLineLength];
+            random.NextBytes(stored);
+            var components = new uint[reader.ComponentsPerLine];
+            reader.ReadComponents(stored, components);
+
+            var top = packing == DpxPacking.FilledMethodB ? 20 : 22;
+            var bottom = packing == DpxPacking.FilledMethodB ? 0 : 2;
+            for (var i = 0; i < components.Length; i++)
+            {
+                var offset = i / 3 * 4;
+                var word = bigEndian ? BinaryPrimitives.ReadUInt32BigEndian(stored.AsSpan(offset)) : BinaryPrimitives.ReadUInt32LittleEndian(stored.AsSpan(offset));
+                var shift = single ? bottom + (10 * (i % 3)) : top - (10 * (i % 3));
+                Assert.Equal((word >> shift) & 0x3FF, components[i]);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(10, DpxPacking.FilledMethodA, true)]
+    [InlineData(10, DpxPacking.FilledMethodB, false)]
+    [InlineData(10, DpxPacking.Packed, true)]
+    [InlineData(12, DpxPacking.FilledMethodA, false)]
+    [InlineData(12, DpxPacking.FilledMethodB, true)]
+    [InlineData(12, DpxPacking.Packed, false)]
+    [InlineData(16, DpxPacking.FilledMethodA, true)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void DeepComponentsOfARowAreScaledWithTheFormula(int bits, DpxPacking packing, bool bigEndian)
+    {
+        var random = new Random(bits);
+        var max = (1u << bits) - 1;
+        foreach (var descriptor in new[] { DpxDescriptor.Luma, DpxDescriptor.Alpha, DpxDescriptor.Rgb, DpxDescriptor.Rgba, DpxDescriptor.Abgr })
+        {
+            foreach (var width in new[] { 1, 2, 3, 7, 64 })
+            {
+                var reader = new DpxRowReader(bigEndian, descriptor, bits, packing, width, yCbCr: null);
+                var stored = new byte[reader.StoredLineLength];
+                random.NextBytes(stored);
+                var components = new uint[reader.ComponentsPerLine];
+                reader.ReadComponents(stored, components);
+                var row = new byte[width * (reader.SourcePixelFormat == PixelFormat.Gray16 ? 1 : 4) * 2];
+                reader.ReadRow(stored, row, new uint[reader.ComponentsPerLine]);
+
+                for (var x = 0; x < width; x++)
+                {
+                    ushort[] expected = descriptor switch
+                    {
+                        DpxDescriptor.Luma => [DpxRowReader.Scale(components[x], max)],
+                        DpxDescriptor.Alpha => [0, 0, 0, DpxRowReader.Scale(components[x], max)],
+                        DpxDescriptor.Rgb => [DpxRowReader.Scale(components[x * 3], max), DpxRowReader.Scale(components[(x * 3) + 1], max), DpxRowReader.Scale(components[(x * 3) + 2], max), ushort.MaxValue],
+                        DpxDescriptor.Rgba => [DpxRowReader.Scale(components[x * 4], max), DpxRowReader.Scale(components[(x * 4) + 1], max), DpxRowReader.Scale(components[(x * 4) + 2], max), DpxRowReader.Scale(components[(x * 4) + 3], max)],
+                        _ => [DpxRowReader.Scale(components[(x * 4) + 3], max), DpxRowReader.Scale(components[(x * 4) + 2], max), DpxRowReader.Scale(components[(x * 4) + 1], max), DpxRowReader.Scale(components[x * 4], max)],
+                    };
+
+                    Assert.Equal(expected, Enumerable.Range(x * expected.Length, expected.Length).Select(i => BitConverter.ToUInt16(row, i * 2)).ToArray());
+                }
+            }
+        }
     }
 
     private static ushort Scale(uint value, int bits)

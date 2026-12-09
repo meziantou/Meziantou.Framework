@@ -823,7 +823,12 @@ internal sealed partial class DisplayListRasterizer
         var (deviceScaleX, deviceScaleY) = GetScaleFactors();
         var frame = image.GetFrame(_colorSpace, preserveRange: _floatTarget, _wideTarget);
         var sampling = GetSampling(draw.Sampling, scaleX * deviceScaleX, scaleY * deviceScaleY);
-        var sourceRect = RectangleD.FromLTRB(clippedLeft, clippedTop, clippedRight, clippedBottom);
+        // As in the browsers (Skia), the nearest pixel of a position exactly between two pixels is the first one: the positions
+        // are moved back by a fraction of a pixel (a pixel of the canvas whose center maps to the corner of four pixels of an
+        // image enlarged 2.5 times takes the pixel above and to the left of the corner)
+        var bias = sampling == D.ImageSampling.Nearest ? NearestTieBias : 0;
+        // (the rectangle is not moved before the first pixel of the image, which would be read)
+        var sourceRect = RectangleD.FromLTRB(Math.Max(clippedLeft - bias, 0), Math.Max(clippedTop - bias, 0), clippedRight - bias, clippedBottom - bias);
         if (composite == D.CompositeMode.SourceOver && blend == D.BlendMode.Normal)
         {
             Paint(canvas, _antiAliasEnabled, 0, (frame, sourceRect, destinationRect, sampling, opacity), static (c, state) => c.DrawImage(state.frame, state.sourceRect, state.destinationRect, state.sampling, state.opacity));
@@ -834,7 +839,7 @@ internal sealed partial class DisplayListRasterizer
         var region = new Meziantou.Framework.Imaging.Rectangle((int)Math.Floor(clippedLeft), (int)Math.Floor(clippedTop), (int)Math.Ceiling(clippedRight) - (int)Math.Floor(clippedLeft), (int)Math.Ceiling(clippedBottom) - (int)Math.Floor(clippedTop));
         var brush = new D.ImageBrush(frame)
         {
-            Transform = new AffineTransform(scaleX, 0, 0, scaleY, destinationLeft - (clippedLeft * scaleX), destinationTop - (clippedTop * scaleY)),
+            Transform = new AffineTransform(scaleX, 0, 0, scaleY, destinationLeft - ((clippedLeft - bias) * scaleX), destinationTop - ((clippedTop - bias) * scaleY)),
             SourceRegion = region,
             WrapMode = D.ImageWrapMode.Pad,
             Sampling = sampling,
@@ -845,6 +850,9 @@ internal sealed partial class DisplayListRasterizer
 
         Paint(canvas, _antiAliasEnabled, 0, (brush, destinationRect), static (c, state) => c.FillRectangle(state.brush, state.destinationRect));
     }
+
+    /// <summary>The offset of the positions of the nearest sampling, in pixels of the image (the smallest step of the 16.16 fixed-point positions of Skia).</summary>
+    private const double NearestTieBias = 1d / 65536;
 
     /// <summary>
     /// The interpolation of an image (https://drafts.csswg.org/css-images/#the-image-rendering): bilinear, and the average of

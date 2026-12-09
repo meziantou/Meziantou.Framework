@@ -473,7 +473,8 @@ operations (see [Paint worklet images](#paint-worklet-images)).
 - **Styles**: the colors are CSS colors (`currentcolor` is the color of the connected canvas element, else black),
   serialized as `#rrggbb` or `rgba()` for the legacy sRGB colors and as their CSS serialization otherwise; the gradients
   interpolate unpremultiplied (degenerate gradients paint nothing); the patterns are a snapshot of their image, with their
-  repetition and `setTransform()`; `imageSmoothingEnabled` and `imageSmoothingQuality` select the sampling of the images.
+  repetition and `setTransform()`; `imageSmoothingEnabled` and `imageSmoothingQuality` select the sampling of the images (as in the browsers, a pixel whose center falls exactly between two pixels of the
+  image takes the one before it when the images are not smoothed).
 - **Text**: `font` is parsed as the CSS `font` shorthand and computed by the style engine (a style of the canvas element
   inheriting from its computed font when it is connected, else from `10px sans-serif`; the variables and the
   element-dependent functions are invalid), and serialized with its size in px and without line height. The text is shaped

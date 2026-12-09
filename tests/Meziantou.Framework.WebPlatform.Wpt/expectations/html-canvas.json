@@ -3110,10 +3110,7 @@
     "total": 10
   },
   "html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_canvas.html": {
-    "total": 151,
-    "failures": {
-      "Test scenario 12: sx = -20, sy = -20, sw = 50, sh = 50, dx = 20, dy = 20, dw = 125, dh = 125 --- Pixel 82,82 should be blue.": "FAIL"
-    }
+    "total": 151
   },
   "html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_canvas_self.html": {
     "reftest": "PASS"

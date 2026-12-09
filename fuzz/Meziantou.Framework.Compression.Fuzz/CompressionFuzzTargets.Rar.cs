@@ -30,7 +30,61 @@ public static partial class CompressionFuzzTargets
         new("rar-reader", RarReaderTarget) { Seeds = GetRarArchiveSeeds, Dictionary = RarTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("rar5-unpack", Rar5UnpackTarget) { Seeds = () => GetRarUnpackSeeds(rar5: true), Dictionary = RarTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("rar29-unpack", Rar29UnpackTarget) { Seeds = () => GetRarUnpackSeeds(rar5: false), Dictionary = RarTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("rar-blake2sp", RarBlake2spTarget) { Seeds = GetRarBlake2spSeeds, Dictionary = RarTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
+
+    /// <summary>
+    /// <c>options, data</c>: the BLAKE2sp hash of <c>data</c>, the hash of RAR5 entries, computed at once, without the
+    /// vectorized code, and from chunks whose sizes come from <c>options</c>. The three hashes are equal.
+    /// </summary>
+    private static void RarBlake2spTarget(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+            return;
+
+        var options = data[0];
+        data = data[1..];
+        var expected = Convert.ToHexStringLower(Blake2sp.Hash(data));
+
+        var scalar = new Blake2sp(vectorize: false);
+        scalar.Append(data);
+        FuzzAssert.Equal(expected, Convert.ToHexStringLower(scalar.GetHash()), "The scalar code and the vectorized code of BLAKE2sp return other hashes");
+
+        // Chunks of 0 to 1100 bytes: around the 512-byte stripes and the 960 bytes that stay pending until the end
+        var incremental = new Blake2sp();
+        var chunk = 0;
+        while (!data.IsEmpty)
+        {
+            var count = Math.Min(data.Length, ((options + 1) * (chunk + 7) * 37) % 1101);
+            incremental.Append(data[..count]);
+            data = data[count..];
+            chunk++;
+        }
+
+        FuzzAssert.Equal(expected, Convert.ToHexStringLower(incremental.GetHash()), "BLAKE2sp returns another hash when the data are appended in chunks");
+    }
+
+    private static IEnumerable<FuzzSeed> GetRarBlake2spSeeds()
+    {
+        // The data of the unit tests, and the content of the RAR test files
+        foreach (var length in (int[])[0, 512, 513, 960, 961, 1500, 5120])
+        {
+            var data = new byte[length + 1];
+            for (var i = 1; i < data.Length; i++)
+            {
+                data[i] = (byte)((i - 1) % 251);
+            }
+
+            data[0] = (byte)length;
+            yield return new FuzzSeed("modulo251-" + length.ToString(System.Globalization.CultureInfo.InvariantCulture), data);
+        }
+
+        yield return new FuzzSeed("abc", "\u0000abc"u8.ToArray());
+        foreach (var (name, data) in GetRarTestFiles())
+        {
+            yield return new FuzzSeed(name, (byte[])[(byte)data.Length, .. data]);
+        }
+    }
 
     /// <summary>
     /// <c>options, data</c>: a RAR archive, read by <see cref="RarArchive"/> with the password <c>password</c> when bit 0 of

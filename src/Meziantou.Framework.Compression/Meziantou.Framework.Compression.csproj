@@ -13,7 +13,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The fuzz targets call the codecs directly -->
+    <!-- The fuzz targets and the benchmarks call the codecs directly -->
+    <InternalsVisibleTo Include="Meziantou.Framework.Compression.Benchmarks" />
     <InternalsVisibleTo Include="Meziantou.Framework.Compression.Fuzz" />
     <InternalsVisibleTo Include="Meziantou.Framework.Compression.Tests" />
   </ItemGroup>

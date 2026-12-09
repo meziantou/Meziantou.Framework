@@ -127,8 +127,7 @@ internal static class Barcode2DLocator
         var (width, height) = timing1 % 2 == 0 ? (count1, count2) : (count2, count1);
         foreach (var (h, w) in GetDataMatrixSizeCandidates(height, width))
         {
-            var transform = Homography.Create([new(0, 0), new(w, 0), new(w, h), new(0, h)], corners);
-            if (transform is null)
+            if (Homography.Create([new(0, 0), new(w, 0), new(w, h), new(0, h)], corners) is not { } transform)
                 continue;
 
             var modules = Sample(image, transform, h, w);
@@ -434,10 +433,10 @@ internal static class Barcode2DLocator
             {
                 var module = moduleSize * scale;
                 var origin = new PointD(center.X - (size / 2.0 * module * (u.X + v.X)), center.Y - (size / 2.0 * module * (u.Y + v.Y)));
-                var transform = Homography.Create(
+                var created = Homography.Create(
                     [new(0, 0), new(size, 0), new(0, size)],
                     [origin, new(origin.X + (size * module * u.X), origin.Y + (size * module * u.Y)), new(origin.X + (size * module * v.X), origin.Y + (size * module * v.Y))]);
-                if (transform is null)
+                if (created is not { } transform)
                     continue;
 
                 if (TryDecodeAztec(image, transform, size, compact) is { } result)
@@ -472,8 +471,7 @@ internal static class Barcode2DLocator
             var middle = (size / 2) + 0.5;
             var low = middle - ring - 0.5;
             var high = middle + ring + 0.5;
-            var transform = Homography.Create([new(low, low), new(high, low), new(high, high), new(low, high)], corners);
-            if (transform is null)
+            if (Homography.Create([new(low, low), new(high, low), new(high, high), new(low, high)], corners) is not { } transform)
                 return null;
 
             if (TryDecodeAztec(image, transform, size, compact) is { } result)

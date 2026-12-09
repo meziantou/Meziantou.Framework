@@ -41,7 +41,9 @@ the file:
 
 A message without a `Content-Length` header ends at the next `From ` line in the last two variants. The blank line
 before the `From ` line of the next message is not part of the message.
-[MessageOptions](cref:Meziantou.Framework.Email.Storage.MboxReadOptions.MessageOptions) limits the size of a message. A file that
+[MessageOptions](cref:Meziantou.Framework.Email.Storage.MboxReadOptions.MessageOptions) limits the size of a message: a larger
+message throws an [EmailResourceLimitException](cref:Meziantou.Framework.Email.EmailResourceLimitException), before its body is read
+when its `Content-Length` header gives a larger size. A file that
 does not start with a `From ` line throws an [InvalidEmailDataException](cref:Meziantou.Framework.Email.InvalidEmailDataException).
 
 ## Write a file

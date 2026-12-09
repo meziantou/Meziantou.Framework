@@ -136,6 +136,22 @@ public sealed class MboxTests
         Assert.Throws<EmailResourceLimitException>(() => MboxReader.ReadMessages(File.OpenRead(GetPath("mboxrd.mbox")), new MboxReadOptions { MessageOptions = new MimeReadOptions { MaxSize = 100 } }).ToList());
     }
 
+    [Theory]
+    [InlineData(MboxFormat.Mboxcl, "1000")]
+    [InlineData(MboxFormat.Mboxcl2, "1000")]
+    [InlineData(MboxFormat.Mboxcl, "9223372036854775807")]
+    [InlineData(MboxFormat.Mboxcl2, "9223372036854775807")]
+    public void Read_ContentLengthLargerThanMaxSize(MboxFormat format, string contentLength)
+    {
+        // The body is not read: the Content-Length header is enough to know the message is too large
+        var data = new byte[1024 * 1024];
+        data.AsSpan().Fill((byte)'a');
+        using var stream = new MemoryStream([.. Encoding.ASCII.GetBytes($"From a Mon Jan  1 00:00:00 2024\nContent-Length: {contentLength}\n\n"), .. data]);
+
+        Assert.Throws<EmailResourceLimitException>(() => MboxReader.ReadMessages(stream, new MboxReadOptions { Format = format, MessageOptions = new MimeReadOptions { MaxSize = 100 } }).ToList());
+        Assert.True(stream.Position < data.Length);
+    }
+
     [Fact]
     public void Maildir_Snippet()
     {

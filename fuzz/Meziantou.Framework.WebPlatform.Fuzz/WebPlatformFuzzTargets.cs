@@ -210,6 +210,7 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-svg-text-shapes", SvgTextShapes) { Seeds = GetSvgTextShapesSeeds, Dictionary = SvgTextShapeTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("webplatform-svg-length", data => SvgLengthValue(FuzzText.Decode(data.Length > SvgLengthMaxLength ? data[..SvgLengthMaxLength] : data))) { Seeds = GetSvgLengthSeeds, Dictionary = SvgLengthTokens },
         new("webplatform-svg-references", SvgReferences) { Seeds = GetSvgReferencesSeeds },
+        new("webplatform-display-color", data => DisplayColorParse(FuzzText.Decode(data.Length > DisplayColorMaxLength ? data[..DisplayColorMaxLength] : data))) { Seeds = GetDisplayColorSeeds, Dictionary = DisplayColorTokens },
         new("webplatform-smil-time", SmilTimeArithmetic) { Seeds = GetSmilTimeSeeds },
         new("webplatform-container-timing-region", ContainerTimingRegions) { Seeds = GetContainerTimingRegionSeeds },
         new("webplatform-token-list", data => TokenListMutations(FuzzText.Decode(data.Length > TokenListMaxLength ? data[..TokenListMaxLength] : data))) { Seeds = GetTokenListSeeds, Dictionary = TokenListTokens },

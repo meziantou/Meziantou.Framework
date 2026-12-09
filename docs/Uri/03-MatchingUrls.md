@@ -174,7 +174,8 @@ Assert.Throws<UrlPatternException>(() => UrlPattern.Create("/books/:id"));
 <!-- endref -->
 
 Create patterns once, at startup or when the configuration loads, and reuse them: parsing a pattern builds its regular
-expressions, while matching only runs them.
+expressions, while matching only runs them. A component that is a plain text (`example.com`) or a lone wildcard (`*`) is
+compared without running its regular expression.
 
 ## Next steps
 

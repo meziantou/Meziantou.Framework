@@ -5,6 +5,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Security;
+using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -43,6 +44,14 @@ for (var i = 0; i < args.Length; i++)
             Console.WriteLine("Available step names:");
             Console.WriteLine("  readme, trimmable, slnx, templates, snippets, docs, public-suffix, bom, validate-testprojects, all");
             Console.WriteLine("Default order: readme -> trimmable -> slnx -> templates -> snippets -> docs -> public-suffix -> bom");
+            Console.WriteLine();
+            Console.WriteLine("A tool is built only when the content of a file it depends on changed since its last build. Delete");
+            Console.WriteLine("artifacts/update-all/tools.json to build all of them. The --help output of the command-line tools is cached");
+            Console.WriteLine($"in {MachineWideLimits.SharedDirectory / "tool-help"}, shared by the worktrees: a cached tool is not built.");
+            Console.WriteLine();
+            Console.WriteLine("The runs of the user on the machine (all worktrees and clones) share these limits:");
+            Console.WriteLine($"  {MachineWideLimits.MaxBuildsVariable}: number of builds of the tools at the same time (default: 1)");
+            Console.WriteLine($"  {MachineWideLimits.MaxProcessesVariable}: number of other processes at the same time (default: the number of processors)");
             return 0;
 
         case "--output-path" when i + 1 < args.Length:
@@ -65,6 +74,10 @@ if (selectedSteps.Contains("all"))
 
 var rootPath = GetRepositoryRoot();
 
+// Two runs in the same folder build the same projects and fail on the files that the other run locks (MSB3026)
+using var runLock = new FileLockSemaphore(rootPath / "artifacts" / "update-all", "run", 1, "[update-all] Waiting for the other run of update-all in this folder to finish")
+    .Acquire();
+
 bool ShouldRunStep(string stepName) => selectedSteps.Count is 0 ? defaultSteps.Contains(stepName, StringComparer.OrdinalIgnoreCase) : selectedSteps.Contains(stepName);
 
 var latestTargetFramework = GetLatestTargetFramework(rootPath);
@@ -72,9 +85,13 @@ var documentationUrls = new Lazy<SortedDictionary<string, string>?>(() => GetDoc
 var templatingToolProject = rootPath / "src" / "Meziantou.Framework.Templating.Tool" / "Meziantou.Framework.Templating.Tool.csproj";
 var publicSuffixGeneratorProject = rootPath / "tools" / "Meziantou.Framework.Uri.PublicSuffix.Generator" / "Meziantou.Framework.Uri.PublicSuffix.Generator.csproj";
 
+// This script processes the --help output of the tools, so the cache of this output depends on the code that runs
+var scriptPath = AppContext.GetData("EntryPointFilePath") is string entryPointFilePath ? FullPath.FromPath(entryPointFilePath) : rootPath / "eng" / "update-all.cs";
+var toolHelpCache = new ToolHelpCache(MachineWideLimits.SharedDirectory / "tool-help", Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(scriptPath))));
+
 // The tools run by the steps are built by a single 'dotnet build', so MSBuild builds their shared dependencies once.
 // Concurrent builds of projects that share dependencies fail with file locks (MSB3026).
-var toolsTask = Task.FromResult(new ToolSet([], new Dictionary<FullPath, ToolCommand>()));
+var toolsTask = Task.FromResult(new ToolSet([], new Dictionary<FullPath, ToolCommand>(), new Dictionary<FullPath, string>(), new Dictionary<FullPath, List<(string[] CommandPath, string HelpText)>>()));
 if (ShouldRunStep(StepReadme) || ShouldRunStep(StepTemplates) || ShouldRunStep(StepPublicSuffix))
 {
     List<FullPath> requiredTools = [];
@@ -203,18 +220,35 @@ async Task RunTemplateStep(FullPath rootPath)
         .OrderBy(path => path.Value, StringComparer.Ordinal)
         .ToArray();
 
+    if (templateFiles.Length is 0)
+        return;
+
     var templatingTool = (await toolsTask).Commands[templatingToolProject];
-    Parallel.ForEach(templateFiles, templateFile =>
+
+    // Each process of the tool loads Roslyn to compile the code of its templates, so a single process transforms all of them
+    Console.WriteLine($"[update-all] Transforming {templateFiles.Length} templates");
+    if (TransformTemplates(templateFiles, retryDelays: []) is 0)
+        return;
+
+    // Transform the templates one by one to find the ones that fail
+    foreach (var templateFile in templateFiles)
     {
         var relativeTemplatePath = templateFile.MakePathRelativeTo(rootPath);
         Console.WriteLine($"[update-all] Transforming {relativeTemplatePath}");
-        var exitCode = RunProcessAndReturnExitCodeWithRetry(
+        if (TransformTemplates([templateFile], retryDelays: [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15)]) is not 0)
+        {
+            updatedFiles.Enqueue(relativeTemplatePath);
+        }
+    }
+
+    int TransformTemplates(FullPath[] files, TimeSpan[] retryDelays)
+    {
+        return RunProcessAndReturnExitCodeWithRetry(
             rootPath,
             templatingTool.FileName,
             [
                 .. templatingTool.Arguments,
-                "--input",
-                templateFile.Value,
+                .. files.SelectMany(file => (string[])["--input", file.Value]),
                 "--start-code-block-delimiter",
                 "<#",
                 "--end-code-block-delimiter",
@@ -224,13 +258,8 @@ async Task RunTemplateStep(FullPath rootPath)
                 "--line-ending",
                 "LF",
             ],
-            retryDelays: [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15)]);
-
-        if (exitCode != 0)
-        {
-            updatedFiles.Enqueue(relativeTemplatePath);
-        }
-    });
+            retryDelays);
+    }
 }
 
 // Fills the code examples of the XML documentation and of the readme files from regions of tests and samples, and
@@ -269,6 +298,7 @@ void RunUpdateSnippetsStep(FullPath rootPath)
 
     // The tool reports each file it rewrites on the standard output. Errors go to the standard error, which is not redirected.
     const string UpdatedFilePrefix = "Updating file ";
+    using var slot = MachineWideLimits.Processes.Acquire();
     using var process = Process.Start(psi)!;
     while (process.StandardOutput.ReadLine() is { } line)
     {
@@ -1030,6 +1060,7 @@ void RunValidateTestProjectsConfigurationStep(FullPath rootPath)
 
     static string[] DotNetBuildGetTfms(string projectPath)
     {
+        using var slot = MachineWideLimits.Processes.Acquire();
         using var process = Process.Start(new ProcessStartInfo("dotnet", $"msbuild \"{projectPath}\" -nologo -v:q -getProperty:TargetFramework -getProperty:TargetFrameworks")
         {
             RedirectStandardOutput = true,
@@ -1469,12 +1500,18 @@ async Task RunUpdateReadmeStep(FullPath rootPath)
         var helpSectionPattern = new Regex("(?<=<!-- help -->)(.*?)(?=<!-- help -->)", RegexOptions.Singleline | RegexOptions.ExplicitCapture, Timeout.InfiniteTimeSpan);
         var readmeUpdates = new ToolReadmeUpdate?[orderedToolProjects.Length];
         var commandReferences = new Dictionary<string, string>?[orderedToolProjects.Length];
-        Parallel.For(0, orderedToolProjects.Length, index =>
+        Parallel.For(0, orderedToolProjects.Length, new ParallelOptions { MaxDegreeOfParallelism = MachineWideLimits.Processes.Count }, index =>
         {
             var project = orderedToolProjects[index];
             WriteIfNotLlm($"[update-tool-readme] [{index + 1}/{orderedToolProjects.Length}] Generating help output for tool project: {project.Csproj}");
 
-            var helpSections = GetToolHelpSections(project.Csproj, tools.Commands[FullPath.FromPath(project.Csproj)], project.ToolName);
+            var csproj = FullPath.FromPath(project.Csproj);
+            if (!tools.CachedHelp.TryGetValue(csproj, out var helpSections))
+            {
+                helpSections = GetToolHelpSections(project.Csproj, tools.Commands[csproj], project.ToolName);
+                toolHelpCache.Set(tools.HelpCacheKeys[csproj], csproj.MakePathRelativeTo(rootPath).Replace('\\', '/'), helpSections);
+            }
+
             var helpMarkdown = BuildToolHelpMarkdown(helpSections);
             commandReferences[index] = BuildToolCommandReference(project.Csproj, helpSections);
 
@@ -1905,22 +1942,6 @@ static string EscapeMarkdownTableCell(string value)
         .Replace("\r\n", "<br />", StringComparison.Ordinal)
         .Replace("\n", "<br />", StringComparison.Ordinal)
         .Replace("\r", "<br />", StringComparison.Ordinal);
-}
-
-static int GetUpdateReadmeMaxDegreeOfParallelism()
-{
-    var value = Environment.GetEnvironmentVariable("UPDATE_README_MAX_PARALLELISM");
-    if (string.IsNullOrWhiteSpace(value))
-    {
-        return Environment.ProcessorCount;
-    }
-
-    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedValue) && parsedValue > 0)
-    {
-        return parsedValue;
-    }
-
-    throw new InvalidOperationException($"Environment variable UPDATE_README_MAX_PARALLELISM must be a positive integer. Current value: '{value}'.");
 }
 
 static List<(string[] CommandPath, string HelpText)> GetToolHelpSections(string csproj, ToolCommand tool, string? toolName)
@@ -2413,41 +2434,203 @@ ToolSet PrepareTools(FullPath rootPath, string targetFramework, IReadOnlyList<Fu
     }
 
     var projectsToEvaluate = requiredProjects.Concat(commandLineToolCandidates.Select(project => FullPath.FromPath(project.Csproj))).Distinct().ToArray();
-    var evaluations = new ConcurrentDictionary<FullPath, (bool IsExecutable, ToolCommand Command)>();
-    Parallel.ForEach(projectsToEvaluate, new ParallelOptions { MaxDegreeOfParallelism = GetUpdateReadmeMaxDegreeOfParallelism() }, csproj => evaluations[csproj] = EvaluateToolProject(csproj, targetFramework));
 
+    // Even when nothing changed, building the tools evaluates the ~60 projects they reference, which takes most of the
+    // run. A project whose input files have the same content as at its last build is neither evaluated nor built again.
+    var statePath = rootPath / "artifacts" / "update-all" / "tools.json";
+    var previousStates = ReadToolBuildStates(statePath);
+    var buildInputs = new BuildInputs(rootPath);
+    var fingerprints = projectsToEvaluate.ToDictionary(project => project, project => buildInputs.GetFingerprint(project, targetFramework));
+    var fingerprintElapsed = stopwatch.Elapsed;
+
+    // The readme step only needs the --help output of a command-line tool, so a tool whose output is in the cache is
+    // neither evaluated nor built, unless a step runs it (the templates step runs Templating.Tool)
+    var helpCacheKeys = commandLineToolCandidates
+        .Select(project => FullPath.FromPath(project.Csproj))
+        .ToDictionary(project => project, project => toolHelpCache.GetKey(fingerprints[project]));
+    var cachedHelp = new Dictionary<FullPath, List<(string[] CommandPath, string HelpText)>>();
+    foreach (var (project, key) in helpCacheKeys)
+    {
+        if (toolHelpCache.TryGet(key) is { } sections)
+        {
+            cachedHelp[project] = sections;
+        }
+    }
+
+    var evaluations = new Dictionary<FullPath, (bool IsExecutable, ToolCommand Command)>();
+    var outdatedProjects = new List<FullPath>();
+    foreach (var project in projectsToEvaluate.Where(project => requiredProjects.Contains(project) || !cachedHelp.ContainsKey(project)))
+    {
+        if (previousStates.TryGetValue(project, out var state) && state.Fingerprint == fingerprints[project] && (!(state.IsExecutable || requiredProjects.Contains(project)) || IsBuilt(state.Command)))
+        {
+            evaluations[project] = (state.IsExecutable, state.Command);
+        }
+        else
+        {
+            outdatedProjects.Add(project);
+        }
+    }
+
+    foreach (var (project, evaluation) in EvaluateToolProjects(rootPath, outdatedProjects, targetFramework))
+    {
+        evaluations[project] = evaluation;
+    }
+
+    // Only executables have their --help output in the cache
     var commandLineTools = commandLineToolCandidates
-        .Where(project => evaluations[FullPath.FromPath(project.Csproj)].IsExecutable)
+        .Where(project => cachedHelp.ContainsKey(FullPath.FromPath(project.Csproj)) || evaluations[FullPath.FromPath(project.Csproj)].IsExecutable)
         .OrderBy(project => project.Csproj, StringComparer.OrdinalIgnoreCase)
         .ToArray();
 
-    var projectsToBuild = requiredProjects.Concat(commandLineTools.Select(project => FullPath.FromPath(project.Csproj))).Distinct().ToArray();
-    WriteIfNotLlm($"[update-all] Building {projectsToBuild.Length} tool projects (evaluated {projectsToEvaluate.Length} projects in {stopwatch.Elapsed.TotalSeconds:F2}s)");
-    BuildProjects(rootPath, projectsToBuild, targetFramework);
+    var projectsToBuild = requiredProjects
+        .Concat(commandLineTools.Select(project => FullPath.FromPath(project.Csproj)).Where(project => !cachedHelp.ContainsKey(project)))
+        .Distinct()
+        .ToArray();
+    var outdatedProjectsToBuild = projectsToBuild.Where(outdatedProjects.Contains).ToArray();
+    WriteIfNotLlm($"[update-all] Tool projects: {cachedHelp.Count} with their --help output in the cache, {projectsToBuild.Length - outdatedProjectsToBuild.Length} up to date, {outdatedProjectsToBuild.Length} to build (fingerprints of the inputs in {fingerprintElapsed.TotalSeconds:F2}s, evaluation of {outdatedProjects.Count} projects in {(stopwatch.Elapsed - fingerprintElapsed).TotalSeconds:F2}s)");
+    BuildProjects(rootPath, outdatedProjectsToBuild, targetFramework);
     WriteIfNotLlm($"[update-all] Tools ready in {stopwatch.Elapsed.TotalSeconds:F2}s");
 
-    return new ToolSet(commandLineTools, projectsToBuild.ToDictionary(project => project, project => evaluations[project].Command));
+    // The fingerprints were computed before the build: a file that changes during the build makes the next run build again.
+    // The state of a tool that was not evaluated, because its --help output is in the cache, does not change.
+    foreach (var (project, evaluation) in evaluations)
+    {
+        previousStates[project] = new ToolBuildState(fingerprints[project], evaluation.IsExecutable, evaluation.Command);
+    }
+
+    WriteToolBuildStates(statePath, previousStates);
+    return new ToolSet(commandLineTools, projectsToBuild.ToDictionary(project => project, project => evaluations[project].Command), helpCacheKeys, cachedHelp);
+
+    // The 'dotnet run' command of a project whose properties prevent starting its apphost cannot be checked: it is always built
+    static bool IsBuilt(ToolCommand command) => command.Arguments.Length is 0 && File.Exists(command.FileName);
 }
 
-static (bool IsExecutable, ToolCommand Command) EvaluateToolProject(FullPath csproj, string targetFramework)
+static Dictionary<FullPath, ToolBuildState> ReadToolBuildStates(FullPath path)
 {
-    string[] arguments = ["msbuild", csproj, "-nologo", "-v:q", "-p:TargetFramework=" + targetFramework, "-getProperty:OutputKind", "-getProperty:OutputType", "-getProperty:RunCommand", "-getProperty:RunArguments", "-getProperty:RunWorkingDirectory"];
-    using var output = JsonDocument.Parse(RunProcessAndCaptureOutput("dotnet", arguments));
-    var properties = output.RootElement.GetProperty("Properties");
-    string GetProperty(string name) => properties.TryGetProperty(name, out var value) ? value.GetString() ?? "" : "";
+    var states = new Dictionary<FullPath, ToolBuildState>();
+    try
+    {
+        if (JsonNode.Parse(File.ReadAllText(path)) is JsonObject root)
+        {
+            foreach (var (project, node) in root)
+            {
+                if (node is JsonObject state && state["fingerprint"] is JsonValue fingerprint && state["isExecutable"] is JsonValue isExecutable && state["fileName"] is JsonValue fileName && state["arguments"] is JsonArray arguments)
+                {
+                    states[FullPath.FromPath(project)] = new ToolBuildState(fingerprint.GetValue<string>(), isExecutable.GetValue<bool>(), new ToolCommand(fileName.GetValue<string>(), [.. arguments.Select(argument => argument?.GetValue<string>() ?? "")]));
+                }
+            }
+        }
+    }
+    catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException or FormatException)
+    {
+        // First run, or a file this script cannot read anymore: build all the tools
+    }
 
-    var outputKind = GetProperty("OutputKind");
-    var isExecutable = outputKind is not ""
-        ? string.Equals(outputKind, "Exe", StringComparison.OrdinalIgnoreCase) || string.Equals(outputKind, "ConsoleApplication", StringComparison.OrdinalIgnoreCase)
-        : string.Equals(GetProperty("OutputType"), "Exe", StringComparison.OrdinalIgnoreCase);
+    return states;
+}
 
-    // Starting the apphost, as 'dotnet run' does, is much faster than 'dotnet run --no-build', which evaluates the project at each call.
-    // 'dotnet run' sets DOTNET_ROOT for this script, so the apphost finds the same runtime.
-    var runCommand = GetProperty("RunCommand");
-    var command = runCommand is not "" && GetProperty("RunArguments") is "" && GetProperty("RunWorkingDirectory") is ""
-        ? new ToolCommand(runCommand, [])
-        : new ToolCommand("dotnet", ["run", "--no-build", "--project", csproj, "--framework", targetFramework, "--"]);
-    return (isExecutable, command);
+static void WriteToolBuildStates(FullPath path, Dictionary<FullPath, ToolBuildState> states)
+{
+    var root = new JsonObject();
+    foreach (var (project, state) in states.OrderBy(item => item.Key.Value, StringComparer.Ordinal))
+    {
+        root[project.Value] = new JsonObject
+        {
+            ["fingerprint"] = state.Fingerprint,
+            ["isExecutable"] = state.IsExecutable,
+            ["fileName"] = state.Command.FileName,
+            ["arguments"] = new JsonArray([.. state.Command.Arguments.Select(argument => (JsonNode?)argument)]),
+        };
+    }
+
+    // Replace the file at once, so a run stopped while it writes does not leave a truncated file
+    var temporaryPath = path + ".tmp";
+    path.CreateParentDirectory();
+    using (var stream = File.Create(temporaryPath))
+    using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
+    {
+        root.WriteTo(writer);
+    }
+
+    File.Move(temporaryPath, path, overwrite: true);
+}
+
+// Evaluates the projects in a single MSBuild process, which reads the files of the SDK once for all the projects, instead
+// of a 'dotnet msbuild -getProperty' process per project. A target that CustomAfterMicrosoftCommonTargets imports into each
+// project returns its properties. The property is only set for this evaluation, so it does not change the build of the projects.
+static Dictionary<FullPath, (bool IsExecutable, ToolCommand Command)> EvaluateToolProjects(FullPath rootPath, IReadOnlyCollection<FullPath> projects, string targetFramework)
+{
+    var evaluations = new Dictionary<FullPath, (bool IsExecutable, ToolCommand Command)>();
+    if (projects.Count is 0)
+        return evaluations;
+
+    var directory = rootPath / "artifacts" / "update-all";
+    var targetsPath = directory / "run-info.targets";
+    var projectPath = directory / "evaluate-tools.proj";
+    Directory.CreateDirectory(directory);
+    File.WriteAllText(targetsPath, """
+        <Project>
+          <Target Name="UpdateAllGetRunInfo" Returns="@(UpdateAllRunInfo)">
+            <ItemGroup>
+              <UpdateAllRunInfo Include="RunInfo" ProjectPath="$(MSBuildProjectFullPath)" OutputKind="$(OutputKind)" OutputType="$(OutputType)" RunCommand="$(RunCommand)" RunArguments="$(RunArguments)" RunWorkingDirectory="$(RunWorkingDirectory)" />
+            </ItemGroup>
+          </Target>
+        </Project>
+
+        """);
+
+    var evaluationProject = new XElement("Project",
+        new XElement("ItemGroup", projects.Select(project => new XElement("ToolProject", new XAttribute("Include", EscapeMSBuild(project))))),
+        new XElement("Target",
+            new XAttribute("Name", "GetRunInfo"),
+            new XAttribute("Returns", "@(RunInfo)"),
+            new XElement("MSBuild",
+                new XAttribute("Projects", "@(ToolProject)"),
+                new XAttribute("Targets", "UpdateAllGetRunInfo"),
+                new XAttribute("Properties", $"TargetFramework={EscapeMSBuild(targetFramework)};CustomAfterMicrosoftCommonTargets={EscapeMSBuild(targetsPath)}"),
+                new XElement("Output", new XAttribute("TaskParameter", "TargetOutputs"), new XAttribute("ItemName", "RunInfo")))));
+    File.WriteAllText(projectPath, evaluationProject.ToString() + "\n");
+
+    using var output = JsonDocument.Parse(RunProcessAndCaptureOutput("dotnet", ["msbuild", projectPath, "-nologo", "-v:q", "-t:GetRunInfo", "-getTargetResult:GetRunInfo"]));
+    foreach (var item in output.RootElement.GetProperty("TargetResults").GetProperty("GetRunInfo").GetProperty("Items").EnumerateArray())
+    {
+        string GetMetadata(string name) => item.TryGetProperty(name, out var value) ? value.GetString() ?? "" : "";
+
+        var csproj = FullPath.FromPath(GetMetadata("ProjectPath"));
+        var outputKind = GetMetadata("OutputKind");
+        var isExecutable = outputKind is not ""
+            ? string.Equals(outputKind, "Exe", StringComparison.OrdinalIgnoreCase) || string.Equals(outputKind, "ConsoleApplication", StringComparison.OrdinalIgnoreCase)
+            : string.Equals(GetMetadata("OutputType"), "Exe", StringComparison.OrdinalIgnoreCase);
+
+        // Starting the apphost, as 'dotnet run' does, is much faster than 'dotnet run --no-build', which evaluates the project at each call.
+        // 'dotnet run' sets DOTNET_ROOT for this script, so the apphost finds the same runtime.
+        var runCommand = GetMetadata("RunCommand");
+        var command = runCommand is not "" && GetMetadata("RunArguments") is "" && GetMetadata("RunWorkingDirectory") is ""
+            ? new ToolCommand(runCommand, [])
+            : new ToolCommand("dotnet", ["run", "--no-build", "--project", csproj, "--framework", targetFramework, "--"]);
+        evaluations[csproj] = (isExecutable, command);
+    }
+
+    foreach (var project in projects)
+    {
+        if (!evaluations.ContainsKey(project))
+            throw new InvalidOperationException($"The evaluation of the tool projects did not return the properties of '{project}'.");
+    }
+
+    return evaluations;
+
+    // The characters that MSBuild expands in item specifications and in the list of properties of the MSBuild task
+    static string EscapeMSBuild(string value)
+    {
+        return value
+            .Replace("%", "%25", StringComparison.Ordinal)
+            .Replace("$", "%24", StringComparison.Ordinal)
+            .Replace("@", "%40", StringComparison.Ordinal)
+            .Replace("'", "%27", StringComparison.Ordinal)
+            .Replace(";", "%3B", StringComparison.Ordinal)
+            .Replace("?", "%3F", StringComparison.Ordinal)
+            .Replace("*", "%2A", StringComparison.Ordinal);
+    }
 }
 
 // 'dotnet build' takes a single project, so the projects are listed in a temporary solution. Building them together lets
@@ -2470,22 +2653,23 @@ static void BuildProjects(FullPath rootPath, IReadOnlyCollection<FullPath> proje
     // -mt (MSBuild multithreaded mode) builds the projects on threads of one process; it does not change the outputs.
     string[] buildArgs = ["build", solutionPath, "--framework", targetFramework, "-mt"];
     TimeSpan[] retryDelays = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15)];
-    _ = RunProcessAndCaptureOutput("dotnet", buildArgs, timeout: TimeSpan.FromMinutes(15), retryDelays: retryDelays);
+    // A build uses all the processors, in MSBuild and in the compiler server, so it takes a slot of the builds instead of the processes
+    _ = RunProcessAndCaptureOutput("dotnet", buildArgs, timeout: TimeSpan.FromMinutes(15), retryDelays: retryDelays, semaphore: MachineWideLimits.Builds);
 }
 
-static string RunProcessAndCaptureOutput(string fileName, string[] arguments, TimeSpan? timeout = null, IReadOnlyList<TimeSpan>? retryDelays = null)
+static string RunProcessAndCaptureOutput(string fileName, string[] arguments, TimeSpan? timeout = null, IReadOnlyList<TimeSpan>? retryDelays = null, FileLockSemaphore? semaphore = null)
 {
-    return RunProcessAndCaptureOutputs(fileName, arguments, timeout, retryDelays).StandardOutput;
+    return RunProcessAndCaptureOutputs(fileName, arguments, timeout, retryDelays, semaphore).StandardOutput;
 }
 
-static (string StandardOutput, string StandardError) RunProcessAndCaptureOutputs(string fileName, string[] arguments, TimeSpan? timeout = null, IReadOnlyList<TimeSpan>? retryDelays = null)
+static (string StandardOutput, string StandardError) RunProcessAndCaptureOutputs(string fileName, string[] arguments, TimeSpan? timeout = null, IReadOnlyList<TimeSpan>? retryDelays = null, FileLockSemaphore? semaphore = null)
 {
     retryDelays ??= [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3)];
     for (var attempt = 0; ; attempt++)
     {
         try
         {
-            return RunProcessAndCaptureOutputsCore(fileName, arguments, timeout);
+            return RunProcessAndCaptureOutputsCore(fileName, arguments, timeout, semaphore ?? MachineWideLimits.Processes);
         }
         catch (Exception ex) when ((ex is TimeoutException or InvalidOperationException) && attempt < retryDelays.Count)
         {
@@ -2497,8 +2681,10 @@ static (string StandardOutput, string StandardError) RunProcessAndCaptureOutputs
     }
 }
 
-static (string StandardOutput, string StandardError) RunProcessAndCaptureOutputsCore(string fileName, string[] arguments, TimeSpan? timeout = null)
+static (string StandardOutput, string StandardError) RunProcessAndCaptureOutputsCore(string fileName, string[] arguments, TimeSpan? timeout, FileLockSemaphore semaphore)
 {
+    // The timeout starts once the process starts, not while it waits for a slot
+    using var slot = semaphore.Acquire();
     var effectiveTimeout = timeout ?? TimeSpan.FromMinutes(2);
     var psi = new ProcessStartInfo(fileName)
     {
@@ -2606,6 +2792,7 @@ static int RunProcessAndReturnExitCode(FullPath workingDirectory, string fileNam
         psi.ArgumentList.Add(argument);
     }
 
+    using var slot = MachineWideLimits.Processes.Acquire();
     using var process = Process.Start(psi)!;
     process.WaitForExit();
     return process.ExitCode;
@@ -2652,7 +2839,100 @@ internal readonly record struct ToolProject(string Csproj, string? ToolName, str
 
 internal sealed record ToolCommand(string FileName, string[] Arguments);
 
-internal sealed record ToolSet(IReadOnlyList<ToolProject> CommandLineTools, IReadOnlyDictionary<FullPath, ToolCommand> Commands);
+// The command-line tools whose --help output is in the cache are not built, so they have no command
+internal sealed record ToolSet(
+    IReadOnlyList<ToolProject> CommandLineTools,
+    IReadOnlyDictionary<FullPath, ToolCommand> Commands,
+    IReadOnlyDictionary<FullPath, string> HelpCacheKeys,
+    IReadOnlyDictionary<FullPath, List<(string[] CommandPath, string HelpText)>> CachedHelp);
+
+internal sealed record ToolBuildState(string Fingerprint, bool IsExecutable, ToolCommand Command);
+
+// The --help output of the command-line tools, shared by the runs of the user on the machine. A new worktree, whose
+// artifacts folder is empty, reuses the output of the tools whose input files have the same content as in another
+// worktree, instead of building them and their dependencies. This script processes the output, so the key also contains
+// its content. CI starts with an empty cache, so it runs all the tools.
+internal sealed class ToolHelpCache(FullPath directory, string scriptHash)
+{
+    private static readonly TimeSpan Retention = TimeSpan.FromDays(30);
+
+    public string GetKey(string fingerprint) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fingerprint + " " + scriptHash)));
+
+    public List<(string[] CommandPath, string HelpText)>? TryGet(string key)
+    {
+        var path = directory / (key + ".json");
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllBytes(path));
+            var sections = new List<(string[] CommandPath, string HelpText)>();
+            foreach (var section in document.RootElement.GetProperty("sections").EnumerateArray())
+            {
+                sections.Add(([.. section.GetProperty("commandPath").EnumerateArray().Select(segment => segment.GetString() ?? "")], section.GetProperty("helpText").GetString() ?? ""));
+            }
+
+            // GetToolHelpSections returns a root section and no empty section: another entry was not written by it
+            if (!sections.Any(section => section.CommandPath.Length is 0) || sections.Any(section => string.IsNullOrWhiteSpace(section.HelpText)))
+                return null;
+
+            // Set deletes the entries that no run used for a while
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+            return sections;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    public void Set(string key, string project, List<(string[] CommandPath, string HelpText)> sections)
+    {
+        try
+        {
+            Directory.CreateDirectory(directory);
+
+            // Several runs can write the same entry at the same time
+            var temporaryPath = directory / $"{key}.{Guid.NewGuid():N}.tmp";
+            using (var stream = File.Create(temporaryPath))
+            using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
+            {
+                writer.WriteStartObject();
+                writer.WriteString("project", project);
+                writer.WriteStartArray("sections");
+                foreach (var (commandPath, helpText) in sections)
+                {
+                    writer.WriteStartObject();
+                    writer.WriteStartArray("commandPath");
+                    foreach (var segment in commandPath)
+                    {
+                        writer.WriteStringValue(segment);
+                    }
+
+                    writer.WriteEndArray();
+                    writer.WriteString("helpText", helpText);
+                    writer.WriteEndObject();
+                }
+
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+            }
+
+            File.Move(temporaryPath, directory / (key + ".json"), overwrite: true);
+
+            var expiration = DateTime.UtcNow - Retention;
+            foreach (var file in Directory.EnumerateFiles(directory))
+            {
+                if (File.GetLastWriteTimeUtc(file) < expiration)
+                {
+                    File.Delete(file);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The next run computes the output again
+        }
+    }
+}
 
 internal readonly record struct CommandHelpItem(string Name, string Description);
 
@@ -2667,4 +2947,280 @@ internal sealed record CommandHelp(
 internal readonly record struct ToolReadmeUpdate(string ToolReadme, string OriginalContent, string NewContent)
 {
     public bool HasChanges => !string.Equals(OriginalContent, NewContent, StringComparison.Ordinal);
+}
+
+// Finds the files that the build of a project reads, without MSBuild: the folders of the projects it references,
+// transitively, and the files that their project files and the shared build files (Directory.Build.*, global.json, ...)
+// name in Include, Update and Project attributes, such as the files of common/. The conditions are ignored, so the list
+// is a superset, but a path that uses an MSBuild property other than MSBuildThisFileDirectory is not followed. A missed
+// input only makes a local run reuse a tool built from older files: CI starts from an empty folder and builds all the tools.
+internal sealed class BuildInputs(FullPath rootPath)
+{
+    private static readonly string[] SharedBuildFileNames = ["Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props"];
+    private static readonly string[] PathAttributeNames = ["Include", "Update", "Project"];
+
+    // Items whose Include is a name, not a path
+    private static readonly HashSet<string> NonPathItemNames = new(StringComparer.Ordinal) { "PackageReference", "PackageVersion", "GlobalPackageReference", "FrameworkReference", "Using", "InternalsVisibleTo" };
+
+    private readonly Dictionary<FullPath, string> _fileHashes = [];
+    private readonly Dictionary<FullPath, string> _directoryHashes = [];
+    private readonly Dictionary<FullPath, BuildFileReference[]> _references = [];
+
+    // Changes when the content of a file that the build of the project reads changes. Compares contents, not dates: the
+    // templates step rewrites the generated files at each run, even when their content does not change.
+    public string GetFingerprint(FullPath project, string targetFramework)
+    {
+        var projects = new HashSet<FullPath>();
+        var buildFiles = new HashSet<(FullPath File, FullPath ProjectDirectory)>();
+        var files = new HashSet<FullPath> { rootPath / "global.json", rootPath / "NuGet.Config" };
+        var directories = new HashSet<FullPath>();
+        var pendingProjects = new Queue<FullPath>();
+        pendingProjects.Enqueue(project);
+        while (pendingProjects.TryDequeue(out var current))
+        {
+            if (!projects.Add(current))
+                continue;
+
+            var projectDirectory = current.Parent;
+            directories.Add(projectDirectory);
+            AddBuildFile(current, projectDirectory);
+            for (var directory = projectDirectory; directory == rootPath || directory.IsChildOf(rootPath); directory = directory.Parent)
+            {
+                foreach (var name in SharedBuildFileNames)
+                {
+                    AddBuildFile(directory / name, projectDirectory);
+                }
+            }
+        }
+
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        AppendLine(hash, "update-all-tools-v1 " + targetFramework);
+        foreach (var directory in directories.OrderBy(path => path.Value, StringComparer.Ordinal))
+        {
+            AppendLine(hash, GetRelativePath(directory) + "/ " + GetDirectoryHash(directory));
+        }
+
+        foreach (var file in files.OrderBy(path => path.Value, StringComparer.Ordinal))
+        {
+            AppendLine(hash, GetRelativePath(file) + " " + GetFileHash(file));
+        }
+
+        return Convert.ToHexString(hash.GetHashAndReset());
+
+        // A file imported by several projects can name different files for each of them
+        void AddBuildFile(FullPath path, FullPath projectDirectory)
+        {
+            files.Add(path);
+            if (!buildFiles.Add((path, projectDirectory)) || !File.Exists(path))
+                return;
+
+            foreach (var reference in GetReferences(path))
+            {
+                var value = reference.Path.Replace("$(MSBuildProjectDirectory)", projectDirectory.Value, StringComparison.Ordinal);
+                if (value.Contains("$(", StringComparison.Ordinal))
+                    continue;
+
+                // MSBuild reads the path of an import from the folder of the file that contains it, and the path of an
+                // item from the folder of the project, even when a shared build file contains the item
+                var isImport = reference.ElementName is "Import";
+                var baseDirectory = isImport ? path.Parent : projectDirectory;
+                var wildcardIndex = value.AsSpan().IndexOfAny('*', '?');
+                if (wildcardIndex >= 0)
+                {
+                    // The folder of the part of the pattern that has no wildcard
+                    directories.Add(FullPath.Combine(baseDirectory, value[..(value.AsSpan(0, wildcardIndex).LastIndexOf('/') + 1)]));
+                    continue;
+                }
+
+                var target = FullPath.Combine(baseDirectory, value);
+                if (isImport)
+                {
+                    AddBuildFile(target, projectDirectory);
+                }
+                else if (reference.ElementName is "ProjectReference")
+                {
+                    pendingProjects.Enqueue(target);
+                }
+                else if (Directory.Exists(target))
+                {
+                    directories.Add(target);
+                }
+                else
+                {
+                    files.Add(target);
+                }
+            }
+        }
+    }
+
+    private string GetRelativePath(FullPath path) => path.MakePathRelativeTo(rootPath).Replace('\\', '/');
+
+    private static void AppendLine(IncrementalHash hash, string value) => hash.AppendData(Encoding.UTF8.GetBytes(value + "\n"));
+
+    private string GetDirectoryHash(FullPath directory)
+    {
+        if (_directoryHashes.TryGetValue(directory, out var result))
+            return result;
+
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        if (Directory.Exists(directory))
+        {
+            foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Select(FullPath.FromPath).OrderBy(path => path.Value, StringComparer.Ordinal))
+            {
+                AppendLine(hash, file.MakePathRelativeTo(directory).Replace('\\', '/') + " " + GetFileHash(file));
+            }
+        }
+        else
+        {
+            AppendLine(hash, "missing");
+        }
+
+        result = Convert.ToHexString(hash.GetHashAndReset());
+        _directoryHashes[directory] = result;
+        return result;
+    }
+
+    private string GetFileHash(FullPath path)
+    {
+        if (_fileHashes.TryGetValue(path, out var result))
+            return result;
+
+        try
+        {
+            // Another step can write a file of the folder at the same time
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            result = Convert.ToHexString(SHA256.HashData(stream));
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            result = "missing";
+        }
+        catch (IOException)
+        {
+            // A process writes the file without sharing it: consider it changed
+            result = "locked " + Guid.NewGuid().ToString("N");
+        }
+
+        _fileHashes[path] = result;
+        return result;
+    }
+
+    // The paths of the Include, Update and Project attributes of a project or build file, with '/' separators, relative
+    // or absolute when they start with $(MSBuildThisFileDirectory)
+    private BuildFileReference[] GetReferences(FullPath path)
+    {
+        if (_references.TryGetValue(path, out var references))
+            return references;
+
+        var result = new List<BuildFileReference>();
+        try
+        {
+            var directory = path.Parent.Value + "/";
+            foreach (var element in XDocument.Load(path).Descendants())
+            {
+                var elementName = element.Name.LocalName;
+                if (NonPathItemNames.Contains(elementName))
+                    continue;
+
+                foreach (var attributeName in PathAttributeNames)
+                {
+                    var value = element.Attribute(attributeName)?.Value;
+                    if (value is null)
+                        continue;
+
+                    foreach (var item in value.Replace("$(MSBuildThisFileDirectory)", directory, StringComparison.Ordinal).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        if (!item.Contains("@(", StringComparison.Ordinal) && !item.Contains("%(", StringComparison.Ordinal))
+                        {
+                            result.Add(new BuildFileReference(elementName, item.Replace('\\', '/')));
+                        }
+                    }
+                }
+            }
+        }
+        catch (XmlException)
+        {
+            // The build fails on this file. Its content is part of the fingerprint, so the next run sees when it is fixed.
+        }
+
+        references = [.. result];
+        _references[path] = references;
+        return references;
+    }
+
+    private sealed record BuildFileReference(string ElementName, string Path);
+}
+
+// The agents that work in several worktrees run update-all at the same time, and each run builds the tools and starts dozens
+// of processes. These limits are shared by all the runs of the user on the machine, so the runs wait for each other instead
+// of slowing down the machine.
+internal static class MachineWideLimits
+{
+    public const string MaxBuildsVariable = "UPDATE_ALL_MAX_BUILDS";
+    public const string MaxProcessesVariable = "UPDATE_ALL_MAX_PROCESSES";
+
+    // The folder that the runs of the user on the machine share: the locks of the limits, and the cache of the --help output of the tools
+    public static readonly FullPath SharedDirectory = FullPath.FromPath(Path.GetTempPath()) / ("Meziantou.Framework.update-all." + Environment.UserName);
+
+    public static FileLockSemaphore Builds { get; } = Create("build", MaxBuildsVariable, defaultCount: 1, "builds of the tools");
+
+    public static FileLockSemaphore Processes { get; } = Create("process", MaxProcessesVariable, Environment.ProcessorCount, "processes");
+
+    private static FileLockSemaphore Create(string name, string variable, int defaultCount, string description)
+    {
+        var count = defaultCount;
+        var value = Environment.GetEnvironmentVariable(variable);
+        if (!string.IsNullOrWhiteSpace(value) && (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out count) || count <= 0))
+            throw new InvalidOperationException($"The environment variable {variable} must be a positive integer. Current value: '{value}'.");
+
+        return new FileLockSemaphore(SharedDirectory, name, count,$"[update-all] Waiting for other runs of update-all on this machine: {variable} limits the {description} at the same time to {count}");
+    }
+}
+
+// A semaphore shared by the processes of the machine. Each slot is a file, locked by opening it without sharing (flock on
+// Unix). The operating system releases the lock when the process exits, even when it crashes or is killed, and the
+// child processes do not inherit it.
+internal sealed class FileLockSemaphore(FullPath directory, string name, int count, string waitMessage)
+{
+    private int _nextSlot = Environment.ProcessId;
+    private int _isWaitReported;
+
+    public int Count => count;
+
+    public IDisposable Acquire()
+    {
+        // The processes and the threads start at different slots, so they do not all try the same files first
+        var firstSlot = Interlocked.Increment(ref _nextSlot) % count;
+        while (true)
+        {
+            // At the first use, or after a clean-up of the temporary folder
+            Directory.CreateDirectory(directory);
+            for (var i = 0; i < count; i++)
+            {
+                var slot = TryLock(directory / $"{name}-{(firstSlot + i) % count}.lock");
+                if (slot is not null)
+                    return slot;
+            }
+
+            if (Interlocked.Exchange(ref _isWaitReported, 1) is 0)
+            {
+                Console.WriteLine(waitMessage);
+            }
+
+            Thread.Sleep(200);
+        }
+    }
+
+    private static FileStream? TryLock(FullPath path)
+    {
+        try
+        {
+            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, bufferSize: 1);
+        }
+        catch (IOException)
+        {
+            // Another process, or another thread of this process, holds the slot
+            return null;
+        }
+    }
 }

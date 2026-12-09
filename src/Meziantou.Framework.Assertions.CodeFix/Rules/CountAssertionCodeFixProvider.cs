@@ -69,7 +69,7 @@ public sealed class CountAssertionCodeFixProvider : CodeFixProvider
 
         var newInvocationExpression = invocationExpression
             .WithExpression(ReplaceMethodName(invocationExpression.Expression, match.AssertionMethodName))
-            .WithArgumentList(CreateArgumentList(match.UseEmptyAssertion, expectedExpression, collectionExpression))
+            .WithArgumentList(CreateArgumentList(match, expectedExpression, collectionExpression))
             .WithAdditionalAnnotations(Formatter.Annotation);
         var newRoot = root.ReplaceNode(invocationExpression, newInvocationExpression);
         return document.WithSyntaxRoot(newRoot);
@@ -158,17 +158,22 @@ public sealed class CountAssertionCodeFixProvider : CodeFixProvider
         return SyntaxFactory.Identifier(identifier.LeadingTrivia, text, identifier.TrailingTrivia);
     }
 
-    private static ArgumentListSyntax CreateArgumentList(bool useEmptyAssertion, ExpressionSyntax expectedExpression, ExpressionSyntax collectionExpression)
+    private static ArgumentListSyntax CreateArgumentList(CountAssertionAnalyzerCommon.AssertionMatch match, ExpressionSyntax expectedExpression, ExpressionSyntax collectionExpression)
     {
-        if (useEmptyAssertion)
+        var arguments = new List<ArgumentSyntax>(capacity: 3);
+        if (!match.UseEmptyAssertion)
         {
-            return SyntaxFactory.ArgumentList([SyntaxFactory.Argument(collectionExpression.WithoutTrivia())]);
+            arguments.Add(SyntaxFactory.Argument(expectedExpression.WithoutTrivia()));
         }
 
-        return SyntaxFactory.ArgumentList(
-        [
-            SyntaxFactory.Argument(expectedExpression.WithoutTrivia()),
-            SyntaxFactory.Argument(collectionExpression.WithoutTrivia()),
-        ]);
+        arguments.Add(SyntaxFactory.Argument(collectionExpression.WithoutTrivia()));
+
+        // The count assertions take the message right after the collection, so a positional message keeps its meaning
+        if (match.MessageArgument?.Syntax is ArgumentSyntax messageArgument)
+        {
+            arguments.Add(messageArgument.WithoutTrivia());
+        }
+
+        return SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(arguments));
     }
 }

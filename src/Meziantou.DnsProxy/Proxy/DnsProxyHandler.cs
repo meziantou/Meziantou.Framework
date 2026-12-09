@@ -138,11 +138,18 @@ internal sealed class DnsProxyHandler
             return Complete(response, historyEntryBuilder, DnsResponseCode.ServerFailure, "UpstreamFailure");
         }
 
-        ApplyUpstreamResponse(forwardResult.Response!, response);
-        _dnsResponseCache.Store(question, queryEdnsOptions, response);
-
         historyEntryBuilder.Upstream = forwardResult.UpstreamEndpoint;
         historyEntryBuilder.LatencyMs = forwardResult.LatencyMs;
+        if (!TryApplyUpstreamResponse(forwardResult.Response!, response))
+        {
+            // Answering without the records that hold such a name would change the meaning of the answer. The name is logged
+            // in presentation format, where the control characters a label can hold are escaped.
+            _logger.LogWarning("The answer of {Upstream} for {QuestionName} contains a domain name with a label that holds a dot or a non-ASCII byte, which the proxy cannot forward", forwardResult.UpstreamEndpoint, DnsNameConverter.ConvertToClientName(question.Name));
+            return Complete(response, historyEntryBuilder, DnsResponseCode.ServerFailure, "UpstreamFailure");
+        }
+
+        _dnsResponseCache.Store(question, queryEdnsOptions, response);
+
         var result = response.ResponseCode is DnsResponseCode.ServerFailure or DnsResponseCode.Refused ? "UpstreamFailure" : "Forwarded";
         return Complete(response, historyEntryBuilder, response.ResponseCode, result);
     }
@@ -157,20 +164,31 @@ internal sealed class DnsProxyHandler
         return response;
     }
 
-    private static void ApplyUpstreamResponse(Meziantou.Framework.DnsClient.Response.DnsResponseMessage upstreamResponse, DnsMessage response)
+    /// <summary>
+    /// Copies the upstream answer to the response. Returns <see langword="false"/>, and leaves the sections of the response
+    /// empty, when a record has a domain name that DnsServer cannot represent (see <see cref="DnsNameConverter"/>).
+    /// </summary>
+    private static bool TryApplyUpstreamResponse(Meziantou.Framework.DnsClient.Response.DnsResponseMessage upstreamResponse, DnsMessage response)
     {
+        if (!TryAppendRecords(response.Answers, upstreamResponse.Answers)
+            || !TryAppendRecords(response.Authorities, upstreamResponse.Authorities)
+            || !TryAppendRecords(response.AdditionalRecords, upstreamResponse.AdditionalRecords))
+        {
+            response.Answers.Clear();
+            response.Authorities.Clear();
+            response.AdditionalRecords.Clear();
+            return false;
+        }
+
         response.ResponseCode = (DnsResponseCode)upstreamResponse.Header.ResponseCode;
         response.RecursionAvailable = upstreamResponse.Header.RecursionAvailable;
 
         // The AD bit is deliberately not forwarded: the proxy does not validate signatures itself, so it must not
         // claim the answer is authenticated. DNSSEC records are forwarded, so a client can validate for itself.
-
-        AppendRecords(response.Answers, upstreamResponse.Answers);
-        AppendRecords(response.Authorities, upstreamResponse.Authorities);
-        AppendRecords(response.AdditionalRecords, upstreamResponse.AdditionalRecords);
+        return true;
     }
 
-    private static void AppendRecords(ICollection<DnsResourceRecord> target, IEnumerable<Meziantou.Framework.DnsClient.Response.DnsRecord> records)
+    private static bool TryAppendRecords(ICollection<DnsResourceRecord> target, IEnumerable<Meziantou.Framework.DnsClient.Response.DnsRecord> records)
     {
         foreach (var record in records)
         {
@@ -181,8 +199,13 @@ internal sealed class DnsProxyHandler
                 continue;
             }
 
-            target.Add(DnsRecordConverter.ConvertToServerRecord(record));
+            if (!DnsRecordConverter.TryConvertToServerRecord(record, out var converted))
+                return false;
+
+            target.Add(converted);
         }
+
+        return true;
     }
 
     /// <summary>
@@ -314,7 +337,7 @@ internal sealed class DnsProxyHandler
                 RecursionDesired = true,
             };
             query.Questions.Add(new Meziantou.Framework.DnsClient.DnsQuestion(
-                question.Name,
+                DnsNameConverter.ConvertToClientName(question.Name),
                 (Meziantou.Framework.DnsClient.Query.DnsQueryType)question.Type,
                 (Meziantou.Framework.DnsClient.Query.DnsQueryClass)question.QueryClass));
 

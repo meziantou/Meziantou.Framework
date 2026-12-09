@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.DnsClient.Response;
 using Meziantou.Framework.DnsClient.Response.Records;
 using Meziantou.Framework.DnsServer.Protocol;
@@ -5,34 +6,56 @@ using Meziantou.Framework.DnsServer.Protocol.Records;
 
 namespace Meziantou.DnsProxy.Proxy;
 
+/// <summary>Converts the records of an upstream response (DnsClient) to the records the proxy answers with (DnsServer).</summary>
 internal static class DnsRecordConverter
 {
-    public static DnsResourceRecord ConvertToServerRecord(DnsRecord record)
+    /// <summary>Converts a record, and the domain names it holds, which are in presentation format (see <see cref="DnsNameConverter"/>).</summary>
+    /// <returns><see langword="false"/> when one of the names has a label that DnsServer cannot represent.</returns>
+    public static bool TryConvertToServerRecord(DnsRecord record, [NotNullWhen(true)] out DnsResourceRecord? result)
     {
-        return new DnsResourceRecord
+        var isValid = true;
+        var name = ConvertName(record.Name, ref isValid);
+        var data = ConvertRecordData(record, ref isValid);
+        if (!isValid)
         {
-            Name = record.Name,
+            result = null;
+            return false;
+        }
+
+        result = new DnsResourceRecord
+        {
+            Name = name,
             Type = (DnsQueryType)record.RecordType,
             Class = (DnsQueryClass)record.RecordClass,
             TimeToLive = record.TimeToLive,
-            Data = ConvertRecordData(record),
+            Data = data,
         };
+        return true;
     }
 
-    private static DnsResourceRecordData? ConvertRecordData(DnsRecord record)
+    private static string ConvertName(string name, ref bool isValid)
+    {
+        if (DnsNameConverter.TryConvertToServerName(name, out var result))
+            return result;
+
+        isValid = false;
+        return name;
+    }
+
+    private static DnsResourceRecordData? ConvertRecordData(DnsRecord record, ref bool isValid)
     {
         return record switch
         {
             DnsARecord a => new DnsARecordData { Address = a.Address },
             DnsAaaaRecord aaaa => new DnsAaaaRecordData { Address = aaaa.Address },
-            DnsCnameRecord cname => new DnsCnameRecordData { CanonicalName = cname.CanonicalName },
-            DnsMxRecord mx => new DnsMxRecordData { Preference = mx.Preference, Exchange = mx.Exchange },
-            DnsNsRecord ns => new DnsNsRecordData { NameServer = ns.NameServer },
-            DnsPtrRecord ptr => new DnsPtrRecordData { DomainName = ptr.DomainName },
+            DnsCnameRecord cname => new DnsCnameRecordData { CanonicalName = ConvertName(cname.CanonicalName, ref isValid) },
+            DnsMxRecord mx => new DnsMxRecordData { Preference = mx.Preference, Exchange = ConvertName(mx.Exchange, ref isValid) },
+            DnsNsRecord ns => new DnsNsRecordData { NameServer = ConvertName(ns.NameServer, ref isValid) },
+            DnsPtrRecord ptr => new DnsPtrRecordData { DomainName = ConvertName(ptr.DomainName, ref isValid) },
             DnsSoaRecord soa => new DnsSoaRecordData
             {
-                PrimaryNameServer = soa.PrimaryNameServer,
-                ResponsibleMailbox = soa.ResponsibleMailbox,
+                PrimaryNameServer = ConvertName(soa.PrimaryNameServer, ref isValid),
+                ResponsibleMailbox = ConvertName(soa.ResponsibleMailbox, ref isValid),
                 Serial = soa.Serial,
                 Refresh = soa.Refresh,
                 Retry = soa.Retry,
@@ -40,7 +63,7 @@ internal static class DnsRecordConverter
                 Minimum = soa.Minimum,
             },
             DnsTxtRecord txt => new DnsTxtRecordData { Text = txt.Text },
-            DnsSrvRecord srv => new DnsSrvRecordData { Priority = srv.Priority, Weight = srv.Weight, Port = srv.Port, Target = srv.Target },
+            DnsSrvRecord srv => new DnsSrvRecordData { Priority = srv.Priority, Weight = srv.Weight, Port = srv.Port, Target = ConvertName(srv.Target, ref isValid) },
             DnsNaptrRecord naptr => new DnsNaptrRecordData
             {
                 Order = naptr.Order,
@@ -48,7 +71,7 @@ internal static class DnsRecordConverter
                 Flags = naptr.Flags,
                 Services = naptr.Services,
                 Regexp = naptr.Regexp,
-                Replacement = naptr.Replacement,
+                Replacement = ConvertName(naptr.Replacement, ref isValid),
             },
             DnsCaaRecord caa => new DnsCaaRecordData { Flags = caa.Flags, Tag = caa.Tag, Value = caa.Value },
             DnsDnskeyRecord dnskey => new DnsDnskeyRecordData { Flags = dnskey.Flags, Protocol = dnskey.Protocol, Algorithm = dnskey.Algorithm, PublicKey = dnskey.PublicKey },
@@ -62,10 +85,10 @@ internal static class DnsRecordConverter
                 SignatureExpiration = rrsig.SignatureExpiration,
                 SignatureInception = rrsig.SignatureInception,
                 KeyTag = rrsig.KeyTag,
-                SignerName = rrsig.SignerName,
+                SignerName = ConvertName(rrsig.SignerName, ref isValid),
                 Signature = rrsig.Signature,
             },
-            DnsNsecRecord nsec => new DnsNsecRecordData { NextDomainName = nsec.NextDomainName, TypeBitMaps = nsec.TypeBitMaps.Select(t => (DnsQueryType)t).ToArray() },
+            DnsNsecRecord nsec => new DnsNsecRecordData { NextDomainName = ConvertName(nsec.NextDomainName, ref isValid), TypeBitMaps = nsec.TypeBitMaps.Select(t => (DnsQueryType)t).ToArray() },
             DnsNsec3Record nsec3 => new DnsNsec3RecordData
             {
                 HashAlgorithm = nsec3.HashAlgorithm,
@@ -93,7 +116,7 @@ internal static class DnsRecordConverter
             DnsSvcbRecord svcb => new DnsSvcbRecordData
             {
                 Priority = svcb.Priority,
-                TargetName = svcb.TargetName,
+                TargetName = ConvertName(svcb.TargetName, ref isValid),
                 Parameters = svcb.Parameters.Select(p => new Meziantou.Framework.DnsServer.Protocol.Records.DnsSvcParam { Key = p.Key, Value = p.Value }).ToArray(),
             },
             DnsLocRecord loc => new DnsLocRecordData
@@ -107,8 +130,8 @@ internal static class DnsRecordConverter
                 Altitude = loc.Altitude,
             },
             DnsHinfoRecord hinfo => new DnsHinfoRecordData { Cpu = hinfo.Cpu, Os = hinfo.Os },
-            DnsRpRecord rp => new DnsRpRecordData { Mailbox = rp.Mailbox, TxtDomainName = rp.TxtDomainName },
-            DnsDnameRecord dname => new DnsDnameRecordData { Target = dname.Target },
+            DnsRpRecord rp => new DnsRpRecordData { Mailbox = ConvertName(rp.Mailbox, ref isValid), TxtDomainName = ConvertName(rp.TxtDomainName, ref isValid) },
+            DnsDnameRecord dname => new DnsDnameRecordData { Target = ConvertName(dname.Target, ref isValid) },
             DnsOptRecord opt => new DnsOptRecordData
             {
                 Options = opt.Options.Select(o => new Meziantou.Framework.DnsServer.Protocol.Records.DnsEdnsOption { Code = o.Code, Data = o.Data }).ToArray(),

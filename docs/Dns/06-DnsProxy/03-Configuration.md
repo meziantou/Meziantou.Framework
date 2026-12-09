@@ -29,6 +29,9 @@ The scheme of the URL selects the transport:
   (5 seconds), `ServerFailure` or `Refused` moves on to the next one. `NoError` and `NameError` are answers: they are
   returned at once. When every upstream fails, the client gets the last `ServerFailure` or `Refused`, or
   `ServerFailure`.
+- The names of the answer are forwarded with the same bytes, spaces and backslashes included. A name with a label
+  that holds a dot or a byte above 0x7F cannot be forwarded: the client gets `ServerFailure`, which is not cached, and
+  the log has a warning.
 - There is no health tracking: an upstream that is down is tried again for each query, before the next one.
 - Where QUIC is not supported, a `quic://host` upstream is replaced by DNS over HTTPS to `https://host/dns-query`,
   with a warning in the log.

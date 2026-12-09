@@ -1,5 +1,5 @@
 <Project Sdk="Meziantou.NET.Sdk">
-  <!-- SharpFuzz targets of Meziantou.Framework.DnsServer, Meziantou.Framework.DnsClient and Meziantou.Framework.DnsFilter. See fuzz/README.md. -->
+  <!-- SharpFuzz targets of Meziantou.Framework.DnsServer, Meziantou.Framework.DnsClient, Meziantou.Framework.DnsFilter and Meziantou.DnsProxy. See fuzz/README.md. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
@@ -17,5 +17,6 @@
     <ProjectReference Include="..\..\src\Meziantou.Framework.DnsClient\Meziantou.Framework.DnsClient.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.DnsFilter\Meziantou.Framework.DnsFilter.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.DnsServer\Meziantou.Framework.DnsServer.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.DnsProxy\Meziantou.DnsProxy.csproj" />
   </ItemGroup>
 </Project>

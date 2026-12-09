@@ -97,6 +97,12 @@ the OPT record, and adds an OPT record when the response has none.
 
 ### Names
 
+A name is its labels joined with dots, as they are on the wire, without escape sequences: `My Printer._ipp._tcp.local`
+is the label `My Printer` followed by `_ipp`, `_tcp` and `local`, and a backslash is a backslash. A label cannot hold a
+dot: the server answers [FormError](cref:Meziantou.Framework.DnsServer.Protocol.DnsResponseCode.FormError) to a query whose name has one. This is not the presentation format of RFC 1035
+that [DnsClient](../03-DnsClient/03-Querying.md#names-with-special-characters) uses, where the same name is `My\032Printer._ipp._tcp.local`: decode the escape sequences of
+the names you copy from DnsClient records to a response.
+
 Names are ASCII on the wire. Convert internationalized names to their punycode form (`xn--...`) before putting them in
 a response: a name with non-ASCII characters throws [DnsProtocolException](cref:Meziantou.Framework.DnsServer.Protocol.DnsProtocolException) when the response is encoded, instead of
 being corrupted.

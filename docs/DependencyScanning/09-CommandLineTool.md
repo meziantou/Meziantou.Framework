@@ -71,7 +71,9 @@ The new version must be compatible with the current one:
   npm range like `>=1.0 <2.0` or a Git branch, is skipped. The update can move to a new major version.
 - For NuGet, npm, GitHub Actions and the .NET SDK, a stable version is never updated to a prerelease. A prerelease is
   updated to a stable version, or to a newer prerelease of the same version number.
-- An npm version keeps its prefix, such as `^` or `~`.
+- An npm version keeps its prefix, `^`, `~`, `>=` or `=`: `^1.0.0` is updated to `^3.1.0`. A range that starts with
+  `>`, `<` or `<=` is skipped: `>3.1.0` would exclude the new version, and `<2.0.0` or `<=2.0.0` is an upper bound
+  that the update must not move.
 - A Docker tag keeps its shape: `8.0` is only updated to tags with two numbers, such as `8.1`, and a suffix such as
   `-alpine` must be the same.
 - A GitHub Actions version keeps its `v` prefix and its number of components: `v4` is updated to `v5`, not to `v5.0.1`.

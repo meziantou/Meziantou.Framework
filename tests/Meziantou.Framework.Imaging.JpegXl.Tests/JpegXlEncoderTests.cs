@@ -877,6 +877,125 @@ public sealed class JpegXlEncoderTests
     }
 
     /// <summary>
+    /// The LZ77 window of the decoder starts small and doubles until it holds 2^20 values: a copy before the first value
+    /// (it reads zeros), copies that cross each growth of the window, and copies from the farthest distance once the window
+    /// wraps are read as a decoder that keeps every value reads them.
+    /// </summary>
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void Lz77CopiesAreReadBackAcrossTheGrowthOfTheWindow()
+    {
+        const int ContextCount = 3;
+        const int WindowSize = 1 << 20;
+        var random = new Random(20);
+
+        // A value, or a copy of Length values whose distance code is Value
+        var operations = new List<(int Context, uint Value, int Length)>();
+        var expected = new List<uint>(WindowSize + 200_000);
+        AddCopy(0, distanceCode: 6, length: 10_000);
+        while (expected.Count < WindowSize + 100_000)
+        {
+            var context = random.Next(ContextCount);
+            var kind = random.Next(10);
+            if (kind < 5)
+            {
+                for (var count = random.Next(1, 1000); count > 0; count--)
+                {
+                    var value = (uint)random.Next(1 << 12);
+                    operations.Add((context, value, 0));
+                    expected.Add(value);
+                }
+
+                continue;
+            }
+
+            var distanceCode = kind switch
+            {
+                5 => (uint)random.Next(16),
+                6 or 7 => (uint)random.Next(expected.Count),
+                8 => (uint)(WindowSize - 1 - random.Next(16)),
+                _ => (uint)random.Next(WindowSize, 1 << 24),
+            };
+            AddCopy(context, distanceCode, random.Next(3, 3000));
+        }
+
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(Lz77CopiesAreReadBackAcrossTheGrowthOfTheWindow));
+        using var code = new JpegXlModularEntropyCode(ContextCount, 256, searchConfigs: true, useLz77: true, scope);
+        using (var counter = code.CreateCounter())
+        {
+            foreach (var (context, value, length) in operations)
+            {
+                if (length == 0)
+                {
+                    counter.Add(context, value);
+                }
+                else
+                {
+                    counter.AddCopy(context, length, value);
+                }
+            }
+
+            code.AddCounts(counter);
+        }
+
+        code.Build();
+        using var writer = new LsbBitWriter(scope);
+        code.WriteDescription(writer);
+        using (var stream = new JpegXlEntropyCodeBuilder.StreamBuffer(scope))
+        {
+            foreach (var (context, value, length) in operations)
+            {
+                if (length == 0)
+                {
+                    code.Add(stream, context, value);
+                }
+                else
+                {
+                    code.AddCopy(stream, context, length, value);
+                }
+            }
+
+            code.WriteStream(stream, writer);
+        }
+
+        writer.Finish();
+        var data = writer.WrittenSpan.ToArray();
+        var reader = new JpegXlBitReader(data, 0, data.Length);
+        using var read = JpegXlEntropyCode.Read(reader, ContextCount, scope);
+        Assert.True(read.IsLz77Enabled);
+        using var decoder = new JpegXlEntropyDecoder(read, scope);
+        decoder.Begin(reader);
+        var index = 0;
+        foreach (var (context, _, length) in operations)
+        {
+            for (var i = 0; i < Math.Max(length, 1); i++)
+            {
+                var actual = decoder.Read(reader, context);
+                if (actual != expected[index])
+                    Assert.Fail($"Value {index}: {actual} is read, {expected[index]} is expected.");
+
+                index++;
+            }
+        }
+
+        Assert.Equal(expected.Count, index);
+        decoder.EnsureFinalState();
+        reader.EnsureNotOverrun();
+
+        // The distance of the decoder is the code plus one, at most the number of values decoded so far and the window size:
+        // a copy reads zeros before the first value
+        void AddCopy(int context, uint distanceCode, int length)
+        {
+            operations.Add((context, distanceCode, length));
+            var distance = (int)Math.Min(Math.Min(distanceCode + 1, (uint)expected.Count), WindowSize);
+            for (var i = 0; i < length; i++)
+            {
+                expected.Add(distance == 0 ? 0 : expected[^distance]);
+            }
+        }
+    }
+
+    /// <summary>
     /// The groups of a frame are coded by several workers when the configuration allows it (a frame of 600x300 pixels has
     /// six groups and more than the 65,536 pixels that several workers need): the file is the one of a single worker, for
     /// lossy and lossless output, the alpha channel that each group codes, and several passes.

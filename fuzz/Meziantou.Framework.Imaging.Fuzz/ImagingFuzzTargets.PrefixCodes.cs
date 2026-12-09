@@ -27,7 +27,9 @@ public static partial class ImagingFuzzTargets
 
         var lengths = new byte[histogram.Length];
         lengths.AsSpan().Fill(0xAA);
-        CanonicalHuffmanBuilder.BuildLengths(histogram, maxLength, lengths);
+        var scope = AllocationScope.Create(configuration: null);
+        CanonicalHuffmanBuilder.BuildLengths(scope, histogram, maxLength, lengths);
+        FuzzAssert.True(scope.LiveBytes == 0, $"The working memory ({scope.LiveBytes} bytes) is not released");
         var expected = ReferencePrefixCodeLengths(histogram, maxLength);
         FuzzAssert.True(lengths.AsSpan().SequenceEqual(expected), $"The lengths [{string.Join(", ", lengths)}] are not the reference lengths [{string.Join(", ", expected)}]");
 

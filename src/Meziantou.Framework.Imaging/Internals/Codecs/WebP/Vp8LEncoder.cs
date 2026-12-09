@@ -1321,7 +1321,7 @@ internal sealed partial class Vp8LEncoder : IDisposable
             return;
         }
 
-        CanonicalHuffmanBuilder.BuildLengths(histogram, Vp8LPrefixCodes.MaxCodeLength, lengths);
+        CanonicalHuffmanBuilder.BuildLengths(_scope, histogram, Vp8LPrefixCodes.MaxCodeLength, lengths);
         CanonicalHuffmanBuilder.BuildCodes(lengths, codes);
         WriteNormalCodeLengths(lengths);
         if (used == 1)
@@ -1406,7 +1406,7 @@ internal sealed partial class Vp8LEncoder : IDisposable
 
         Span<byte> codeLengths = stackalloc byte[19];
         Span<ushort> codes = stackalloc ushort[19];
-        CanonicalHuffmanBuilder.BuildLengths(histogram, 7, codeLengths);
+        CanonicalHuffmanBuilder.BuildLengths(_scope, histogram, 7, codeLengths);
         CanonicalHuffmanBuilder.BuildCodes(codeLengths, codes);
         var count19 = 19;
         while (count19 > 4 && codeLengths[CodeLengthCodeOrder[count19 - 1]] == 0)

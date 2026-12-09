@@ -1,5 +1,5 @@
-using System.Buffers;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -18,10 +18,11 @@ internal static class CanonicalHuffmanBuilder
     private const ulong KeyIndexMask = (1UL << KeyIndexBits) - 1;
 
     /// <summary>Computes the code lengths of a histogram.</summary>
+    /// <param name="scope">The scope that charges the working memory of alphabets of more than 64 used symbols.</param>
     /// <param name="histogram">The count of each symbol.</param>
     /// <param name="maxLength">The maximum code length (15 for symbols, 7 for the code-length code, 16 for JPEG).</param>
     /// <param name="lengths">Receives the length of each symbol: 0 for unused symbols; a single used symbol gets length 1 (a zero-bit code for the decoder).</param>
-    public static void BuildLengths(ReadOnlySpan<uint> histogram, int maxLength, Span<byte> lengths)
+    public static void BuildLengths(AllocationScope scope, ReadOnlySpan<uint> histogram, int maxLength, Span<byte> lengths)
     {
         lengths.Clear();
         var used = 0;
@@ -44,56 +45,41 @@ internal static class CanonicalHuffmanBuilder
             return;
         }
 
-        // The working memory: the used symbols, then the parent and depth of each node (5 ints per symbol), and the sort keys
-        // then the weight of each node (3 words per symbol); on the stack for small alphabets
-        int[]? rentedInts = null;
-        ulong[]? rentedWords = null;
-        Span<int> ints = used <= StackSymbols ? stackalloc int[StackSymbols * 5] : (rentedInts = ArrayPool<int>.Shared.Rent(used * 5));
-        Span<ulong> words = used <= StackSymbols ? stackalloc ulong[StackSymbols * 3] : (rentedWords = ArrayPool<ulong>.Shared.Rent(used * 3));
-        try
+        // The working memory: the sort keys then the weight of each node (3 words per symbol), and the used symbols, then the
+        // parent and depth of each node (5 ints per symbol); on the stack for small alphabets, else in a buffer of the scope
+        var wordBytes = used * 3 * sizeof(ulong);
+        using var workspace = used <= StackSymbols ? null : scope.Rent(wordBytes + (used * 5 * sizeof(int)), AllocationKind.Temporary, clear: false);
+        Span<ulong> words = workspace is null ? stackalloc ulong[StackSymbols * 3] : unsafe(MemoryMarshal.Cast<byte, ulong>(workspace.RawBuffer.AsSpan(0, wordBytes)));
+        Span<int> ints = workspace is null ? stackalloc int[StackSymbols * 5] : unsafe(MemoryMarshal.Cast<byte, int>(workspace.RawBuffer.AsSpan(wordBytes, used * 5 * sizeof(int))));
+        var nodeCount = (2 * used) - 1;
+        var symbols = ints[..used];
+        var parents = ints.Slice(used, nodeCount);
+        var depths = ints.Slice(used + nodeCount, nodeCount);
+        var keys = words[..used];
+        var weights = words.Slice(used, nodeCount);
+        var index = 0;
+        for (var i = 0; i < histogram.Length; i++)
         {
-            var nodeCount = (2 * used) - 1;
-            var symbols = ints[..used];
-            var parents = ints.Slice(used, nodeCount);
-            var depths = ints.Slice(used + nodeCount, nodeCount);
-            var keys = words[..used];
-            var weights = words.Slice(used, nodeCount);
-            var index = 0;
-            for (var i = 0; i < histogram.Length; i++)
+            if (histogram[i] != 0)
             {
-                if (histogram[i] != 0)
-                {
-                    symbols[index++] = i;
-                }
-            }
-
-            // Raise the smallest counts until the tree depth fits (the counts keep their relative order)
-            for (long minimum = 1; ; minimum *= 2)
-            {
-                // The sort key of a leaf: its count, then its index (the order of the symbols). The count is at most 2^32 (a
-                // larger minimum gives every leaf the same count, the shallowest tree), the index is below 2^31
-                for (var i = 0; i < used; i++)
-                {
-                    var count = (ulong)Math.Max(histogram[symbols[i]], minimum);
-                    Debug.Assert(count <= 1UL << 32);
-                    keys[i] = (count << KeyIndexBits) | (uint)i;
-                }
-
-                if (TryBuild(symbols, keys, maxLength, lengths, weights, parents, depths))
-                    return;
+                symbols[index++] = i;
             }
         }
-        finally
+
+        // Raise the smallest counts until the tree depth fits (the counts keep their relative order)
+        for (long minimum = 1; ; minimum *= 2)
         {
-            if (rentedInts is not null)
+            // The sort key of a leaf: its count, then its index (the order of the symbols). The count is at most 2^32 (a
+            // larger minimum gives every leaf the same count, the shallowest tree), the index is below 2^31
+            for (var i = 0; i < used; i++)
             {
-                ArrayPool<int>.Shared.Return(rentedInts);
+                var count = (ulong)Math.Max(histogram[symbols[i]], minimum);
+                Debug.Assert(count <= 1UL << 32);
+                keys[i] = (count << KeyIndexBits) | (uint)i;
             }
 
-            if (rentedWords is not null)
-            {
-                ArrayPool<ulong>.Shared.Return(rentedWords);
-            }
+            if (TryBuild(symbols, keys, maxLength, lengths, weights, parents, depths))
+                return;
         }
     }
 

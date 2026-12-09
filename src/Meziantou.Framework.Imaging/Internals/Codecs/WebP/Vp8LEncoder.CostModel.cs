@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Numerics;
 using System.Runtime.InteropServices;
 
@@ -41,7 +40,8 @@ internal sealed partial class Vp8LEncoder
     /// <returns>The number of tokens of the kept parse.</returns>
     /// <remarks>
     /// When a parse is kept, <paramref name="statistics"/> is replaced by new statistics the caller releases (the ones passed
-    /// in stay the caller's); the statistics of the parses that are not kept are released here.
+    /// in stay the caller's); the statistics of the parses that are not kept are released here. When a round fails, the
+    /// statistics of the parse kept so far are released and <paramref name="statistics"/> is left as it was.
     /// </remarks>
     private int ParseWithCostModel(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> links, Span<uint> tokens, int tokenCount, ref Statistics statistics)
     {
@@ -50,48 +50,61 @@ internal sealed partial class Vp8LEncoder
             return tokenCount;
 
         using var arrivalBuffer = RentScratch(count + 1L, out var arrivals);
-        var original = statistics;
-        var bestBits = Estimate(statistics);
-        for (var round = 0; round < _tools.CostModelRounds; round++)
+        var kept = statistics;
+        try
         {
-            using (var model = CreateCostModel(pixels, statistics, seedLiterals: round == 0 && _tools.SeedLiterals))
+            var bestBits = Estimate(kept);
+            for (var round = 0; round < _tools.CostModelRounds; round++)
             {
-                FindShortestPath(pixels, width, links, model, statistics.CacheBits, arrivals);
+                using (var model = CreateCostModel(pixels, kept, seedLiterals: round == 0 && _tools.SeedLiterals))
+                {
+                    FindShortestPath(pixels, width, links, in model, kept.CacheBits, arrivals);
+                }
+
+                var candidates = TraceArrivals(arrivals);
+                var candidateCount = candidates.Length;
+                var candidateStatistics = new Statistics(_scope, kept.CacheBits);
+                double bits;
+                try
+                {
+                    var sink = new StatisticsSink([candidateStatistics]);
+                    Replay(pixels, candidates, candidateCount, ref sink);
+                    bits = Estimate(candidateStatistics);
+                }
+                catch
+                {
+                    candidateStatistics.Dispose();
+                    throw;
+                }
+
+                if (bits >= bestBits)
+                {
+                    candidateStatistics.Dispose();
+                    break;
+                }
+
+                candidates[..candidateCount].CopyTo(tokens);
+                tokenCount = candidateCount;
+                if (kept != statistics)
+                {
+                    kept.Dispose();
+                }
+
+                kept = candidateStatistics;
+                bestBits = bits;
+            }
+        }
+        catch
+        {
+            if (kept != statistics)
+            {
+                kept.Dispose();
             }
 
-            var candidates = TraceArrivals(arrivals);
-            var candidateCount = candidates.Length;
-            var candidateStatistics = new Statistics(_scope, statistics.CacheBits);
-            double bits;
-            try
-            {
-                var sink = new StatisticsSink([candidateStatistics]);
-                Replay(pixels, candidates, candidateCount, ref sink);
-                bits = Estimate(candidateStatistics);
-            }
-            catch
-            {
-                candidateStatistics.Dispose();
-                throw;
-            }
-
-            if (bits >= bestBits)
-            {
-                candidateStatistics.Dispose();
-                break;
-            }
-
-            candidates[..candidateCount].CopyTo(tokens);
-            tokenCount = candidateCount;
-            if (statistics != original)
-            {
-                statistics.Dispose();
-            }
-
-            statistics = candidateStatistics;
-            bestBits = bits;
+            throw;
         }
 
+        statistics = kept;
         return tokenCount;
 
         double Estimate(Statistics value) => _tools.PrefixCodeEstimates ? value.EstimateCodedBits() : value.EstimateBits();
@@ -101,10 +114,10 @@ internal sealed partial class Vp8LEncoder
     private CostModel CreateCostModel(ReadOnlySpan<uint> pixels, Statistics statistics, bool seedLiterals)
     {
         if (!seedLiterals)
-            return new CostModel(statistics, pixels.Length);
+            return new CostModel(_scope, statistics, pixels.Length);
 
         using var seeded = SeedLiterals(pixels, statistics);
-        return new CostModel(seeded, pixels.Length);
+        return new CostModel(_scope, seeded, pixels.Length);
     }
 
     /// <summary>
@@ -128,7 +141,7 @@ internal sealed partial class Vp8LEncoder
         return seeded;
     }
 
-    private void FindShortestPath(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> links, CostModel model, int cacheBits, Span<uint> arrivals)
+    private void FindShortestPath(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> links, in CostModel model, int cacheBits, Span<uint> arrivals)
     {
         var count = pixels.Length;
 
@@ -256,7 +269,7 @@ internal sealed partial class Vp8LEncoder
             }
         }
 
-        static void AddMatch(Span<(int, int, double, int)> matches, ref int matchCount, int distance, int length, int width, CostModel model, ReadOnlySpan<byte> neighborCodes)
+        static void AddMatch(Span<(int, int, double, int)> matches, ref int matchCount, int distance, int length, int width, in CostModel model, ReadOnlySpan<byte> neighborCodes)
         {
             if (length < MinLength)
                 return;
@@ -387,26 +400,36 @@ internal sealed partial class Vp8LEncoder
     }
 
     /// <summary>The cost, in bits, of the symbols under the statistics of a parse.</summary>
-    /// <remarks>The costs are in pooled arrays (the entries read are set here), returned by <see cref="Dispose"/>.</remarks>
-    private sealed class CostModel : IDisposable
+    /// <remarks>The costs are in one buffer of the scope (the entries read are set here), released by <see cref="Dispose"/>.</remarks>
+    private readonly ref struct CostModel
     {
-        private readonly float[] _red = ArrayPool<float>.Shared.Rent(NumLiteralCodes);
-        private readonly float[] _blue = ArrayPool<float>.Shared.Rent(NumLiteralCodes);
-        private readonly float[] _alpha = ArrayPool<float>.Shared.Rent(NumLiteralCodes);
-        private readonly float[] _distance = ArrayPool<float>.Shared.Rent(NumDistanceCodes);
+        private readonly PooledBuffer _buffer;
+        private readonly Span<float> _red;
+        private readonly Span<float> _blue;
+        private readonly Span<float> _alpha;
+        private readonly Span<float> _distance;
 
         /// <summary>Initializes the costs of the symbols of <paramref name="statistics"/>, and of the lengths up to <paramref name="pixelCount"/>.</summary>
-        public CostModel(Statistics statistics, int pixelCount)
+        public CostModel(AllocationScope scope, Statistics statistics, int pixelCount)
         {
             var green = statistics.Green;
-            Green = ArrayPool<float>.Shared.Rent(green.Length);
-            ComputeSymbolCosts(green, Green.AsSpan(0, green.Length));
-            ComputeSymbolCosts(statistics.Red, _red.AsSpan(0, NumLiteralCodes));
-            ComputeSymbolCosts(statistics.Blue, _blue.AsSpan(0, NumLiteralCodes));
-            ComputeSymbolCosts(statistics.Alpha, _alpha.AsSpan(0, NumLiteralCodes));
-            ComputeSymbolCosts(statistics.Distance, _distance.AsSpan(0, NumDistanceCodes));
             var maxLength = Math.Min(MaxLength, pixelCount);
-            Lengths = ArrayPool<float>.Shared.Rent(maxLength + 1);
+            var costCount = green.Length + maxLength + 1 + (3 * NumLiteralCodes) + NumDistanceCodes;
+            _buffer = scope.Rent(costCount * sizeof(float), AllocationKind.Temporary, clear: false);
+            var costs = unsafe(MemoryMarshal.Cast<byte, float>(_buffer.RawBuffer.AsSpan()))[..costCount];
+            Green = costs[..green.Length];
+            costs = costs[green.Length..];
+            Lengths = costs[..(maxLength + 1)];
+            costs = costs[(maxLength + 1)..];
+            _red = costs[..NumLiteralCodes];
+            _blue = costs.Slice(NumLiteralCodes, NumLiteralCodes);
+            _alpha = costs.Slice(2 * NumLiteralCodes, NumLiteralCodes);
+            _distance = costs.Slice(3 * NumLiteralCodes, NumDistanceCodes);
+            ComputeSymbolCosts(green, Green);
+            ComputeSymbolCosts(statistics.Red, _red);
+            ComputeSymbolCosts(statistics.Blue, _blue);
+            ComputeSymbolCosts(statistics.Alpha, _alpha);
+            ComputeSymbolCosts(statistics.Distance, _distance);
             Lengths[0] = 0;
             for (var length = 1; length <= maxLength; length++)
             {
@@ -415,12 +438,12 @@ internal sealed partial class Vp8LEncoder
             }
         }
 
-        public float[] Green { get; }
+        public Span<float> Green { get; }
 
         /// <summary>Gets the cost of each length (its prefix and extra bits).</summary>
-        public float[] Lengths { get; }
+        public Span<float> Lengths { get; }
 
-        public double Literal(uint argb) => Green[(argb >> 8) & 0xFF] + _red[(argb >> 16) & 0xFF] + _blue[argb & 0xFF] + _alpha[argb >> 24];
+        public double Literal(uint argb) => Green[(int)((argb >> 8) & 0xFF)] + _red[(int)((argb >> 16) & 0xFF)] + _blue[(int)(argb & 0xFF)] + _alpha[(int)(argb >> 24)];
 
         public double DistanceCost(int code)
         {
@@ -428,14 +451,6 @@ internal sealed partial class Vp8LEncoder
             return _distance[prefix] + extraBits;
         }
 
-        public void Dispose()
-        {
-            ArrayPool<float>.Shared.Return(_red);
-            ArrayPool<float>.Shared.Return(_blue);
-            ArrayPool<float>.Shared.Return(_alpha);
-            ArrayPool<float>.Shared.Return(_distance);
-            ArrayPool<float>.Shared.Return(Green);
-            ArrayPool<float>.Shared.Return(Lengths);
-        }
+        public void Dispose() => _buffer.Dispose();
     }
 }

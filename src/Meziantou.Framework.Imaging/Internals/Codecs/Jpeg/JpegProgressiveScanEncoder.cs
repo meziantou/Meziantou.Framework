@@ -75,6 +75,7 @@ internal sealed class JpegProgressiveScanEncoder
         new(FirstComponent: 0, ComponentCount: 1, Ss: 1, Se: 63, Ah: 1, Al: 0),
     ];
 
+    private readonly AllocationScope _scope;
     private readonly uint[][] _histograms = [new uint[256], new uint[256]];
     private readonly JpegHuffmanEncoder?[] _tables = new JpegHuffmanEncoder?[2];
     private readonly int[] _predictions = new int[3];
@@ -87,6 +88,12 @@ internal sealed class JpegProgressiveScanEncoder
     private bool _counting;
     private int _endOfBandRun;
     private int _pendingBitCount;
+
+    /// <summary>Initializes an encoder whose Huffman tables are built in <paramref name="scope"/>.</summary>
+    public JpegProgressiveScanEncoder(AllocationScope scope)
+    {
+        _scope = scope;
+    }
 
     /// <summary>Gets the scans of an image, in the order they are written.</summary>
     /// <param name="grayscale"><see langword="true"/> for a single component, <see langword="false"/> for Y, Cb and Cr.</param>
@@ -181,7 +188,7 @@ internal sealed class JpegProgressiveScanEncoder
             for (var component = _scan.FirstComponent; component < _scan.FirstComponent + _scan.ComponentCount; component++)
             {
                 var table = GetTableIndex(component);
-                _tables[table] = JpegHuffmanCodeBuilder.Build(_histograms[table]);
+                _tables[table] = JpegHuffmanCodeBuilder.Build(_scope, _histograms[table]);
             }
         }
         else

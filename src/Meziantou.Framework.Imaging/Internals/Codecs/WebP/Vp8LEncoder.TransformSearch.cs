@@ -1,4 +1,4 @@
-using System.Buffers;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -63,7 +63,7 @@ internal sealed partial class Vp8LEncoder
     /// <summary>Chooses the mode of each tile by the cost of its residuals under the statistics of the tiles chosen before.</summary>
     private void ChoosePredictorsByCost(ReadOnlySpan<uint> argb, int width, int height, int bits, int tilesX, int tilesY, Span<uint> modes)
     {
-        using var statistics = new ResidualStatistics(channels: 4);
+        using var statistics = new ResidualStatistics(_scope, channels: 4);
 
         // A tile holds at most 2^bits x 2^bits pixels, fewer in a smaller image
         var tilePixels = Math.Min(1 << bits, width) * Math.Min(1 << bits, height);
@@ -119,7 +119,7 @@ internal sealed partial class Vp8LEncoder
         var tilesX = Vp8LDecoder.DivRoundUp(width, bits);
         var tilesY = Vp8LDecoder.DivRoundUp(height, bits);
         var elements = RentPixels((long)tilesX * tilesY);
-        using var statistics = new ResidualStatistics(channels: 2);
+        using var statistics = new ResidualStatistics(_scope, channels: 2);
         Span<int> greenToRedCandidates = stackalloc int[6];
         Span<(int GreenToBlue, int RedToBlue)> blueCandidates = stackalloc (int, int)[9];
         for (var ty = 0; ty < tilesY; ty++)
@@ -259,27 +259,33 @@ internal sealed partial class Vp8LEncoder
     /// The counts of the byte values of the channels of the residuals chosen so far, and the bit cost of each value
     /// (<c>log2(total / count)</c> scaled by <see cref="CostScale"/>, as of the last <see cref="Refresh"/>).
     /// </summary>
-    /// <remarks>The counts and costs are in pooled arrays (every entry is set here), returned by <see cref="Dispose"/>.</remarks>
-    private sealed class ResidualStatistics : IDisposable
+    /// <remarks>The counts and costs are in one buffer of the scope (every entry is set here), released by <see cref="Dispose"/>.</remarks>
+    private readonly ref struct ResidualStatistics
     {
         // The initial count of each residual value: small magnitudes are likely
         private static readonly int[] Priors = CreatePriors();
         private static readonly long PriorTotal = Priors.Sum(prior => (long)prior);
 
-        private readonly int[] _counts;
-        private readonly long[] _totals;
-        private readonly int[] _bits;
+        private readonly PooledBuffer _buffer;
+        private readonly Span<int> _counts;
+        private readonly Span<long> _totals;
+        private readonly Span<int> _bits;
         private readonly int _channels;
 
-        public ResidualStatistics(int channels)
+        public ResidualStatistics(AllocationScope scope, int channels)
         {
             _channels = channels;
-            _counts = ArrayPool<int>.Shared.Rent(channels * 256);
-            _totals = ArrayPool<long>.Shared.Rent(channels);
-            _bits = ArrayPool<int>.Shared.Rent(channels * 256);
+
+            // The totals first, so that they are aligned
+            _buffer = scope.Rent(channels * (sizeof(long) + (2 * 256 * sizeof(int))), AllocationKind.Temporary, clear: false);
+            var bytes = _buffer.RawBuffer.AsSpan();
+            _totals = unsafe(MemoryMarshal.Cast<byte, long>(bytes))[..channels];
+            var tables = unsafe(MemoryMarshal.Cast<byte, int>(bytes[(channels * sizeof(long))..]));
+            _counts = tables[..(channels * 256)];
+            _bits = tables.Slice(channels * 256, channels * 256);
             for (var channel = 0; channel < channels; channel++)
             {
-                Priors.CopyTo(_counts, channel * 256);
+                Priors.AsSpan().CopyTo(_counts[(channel * 256)..]);
                 _totals[channel] = PriorTotal;
             }
 
@@ -323,7 +329,7 @@ internal sealed partial class Vp8LEncoder
         /// <summary>Gets the bit cost (scaled) of residual pixels (4 channels: blue, green, red, alpha).</summary>
         public long Cost(ReadOnlySpan<uint> residuals)
         {
-            var bits = _bits.AsSpan(0, 4 * 256);
+            var bits = _bits[..(4 * 256)];
             long cost = 0;
             foreach (var residual in residuals)
             {
@@ -336,7 +342,7 @@ internal sealed partial class Vp8LEncoder
         /// <summary>Adds residual pixels (4 channels).</summary>
         public void Add(ReadOnlySpan<uint> residuals)
         {
-            var counts = _counts.AsSpan(0, 4 * 256);
+            var counts = _counts[..(4 * 256)];
             foreach (var residual in residuals)
             {
                 counts[(int)(residual & 0xFF)]++;
@@ -351,11 +357,6 @@ internal sealed partial class Vp8LEncoder
             }
         }
 
-        public void Dispose()
-        {
-            ArrayPool<int>.Shared.Return(_counts);
-            ArrayPool<long>.Shared.Return(_totals);
-            ArrayPool<int>.Shared.Return(_bits);
-        }
+        public void Dispose() => _buffer.Dispose();
     }
 }

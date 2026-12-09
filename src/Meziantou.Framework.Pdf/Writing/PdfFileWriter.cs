@@ -485,10 +485,14 @@ internal sealed partial class PdfFileWriter : IDisposable
 
         WriteObjectHeader(number, generation);
 
-        // The strings of an object are encrypted with the key of its number and generation (7.6.2)
+        // The strings of an object are encrypted with the key of its number and generation (7.6.2): the key and the AES
+        // instance are computed once for all its strings
         var security = encrypt ? _security : null;
-        PdfStringTransform? encryptString = security is null ? null : text => security.EncryptString(text, number, generation);
-        PdfObjectSerializer.Write(_output, value, references, encryptString);
+        using (var strings = security?.CreateStringCipher(number, generation))
+        {
+            PdfObjectSerializer.Write(_output, value, references, strings is null ? null : strings.Encrypt);
+        }
+
         _output.WriteAscii("\nendobj\n");
     }
 
@@ -549,8 +553,11 @@ internal sealed partial class PdfFileWriter : IDisposable
 
         dictionary[PdfNames.Length] = PdfInteger.Get(data.Length + suffix.Length);
         WriteObjectHeader(number, generation);
-        PdfStringTransform? encryptString = security is null ? null : text => security.EncryptString(text, number, generation);
-        PdfObjectSerializer.Write(_output, dictionary, references, encryptString);
+        using (var strings = security?.CreateStringCipher(number, generation))
+        {
+            PdfObjectSerializer.Write(_output, dictionary, references, strings is null ? null : strings.Encrypt);
+        }
+
         _output.WriteAscii("\nstream\n");
         if (isShared)
         {
@@ -572,8 +579,11 @@ internal sealed partial class PdfFileWriter : IDisposable
         dictionary[PdfNames.Length] = PdfInteger.Get(data.Length);
         WriteObjectHeader(number, generation);
         var security = encrypt ? _security : null;
-        PdfStringTransform? encryptString = security is null ? null : text => security.EncryptString(text, number, generation);
-        PdfObjectSerializer.Write(_output, dictionary, references, encryptString);
+        using (var strings = security?.CreateStringCipher(number, generation))
+        {
+            PdfObjectSerializer.Write(_output, dictionary, references, strings is null ? null : strings.Encrypt);
+        }
+
         _output.WriteAscii("\nstream\n");
         _output.Write(data.Input, data.Offset, data.Length);
         _output.WriteAscii("\nendstream\nendobj\n");

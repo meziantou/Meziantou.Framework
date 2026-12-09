@@ -368,18 +368,23 @@ internal sealed partial class SecurityHandler
     }
 
     /// <summary>Decrypts the strings and the streams of an object read from the file (7.6.2).</summary>
-    public PdfObject Decrypt(PdfObject value, int number, int generation) => Transform(value, number, generation, encrypt: false, depth: 0);
+    public PdfObject Decrypt(PdfObject value, int number, int generation)
+    {
+        using var strings = new ObjectCipher(this, _stringMethod, number, generation);
+        return Transform(value, strings, number, generation, encrypt: false, depth: 0);
+    }
 
     public byte[] DecryptString(ReadOnlySpan<byte> data, int number, int generation) => Apply(_stringMethod, data, number, generation, encrypt: false);
 
-    public byte[] EncryptString(ReadOnlySpan<byte> data, int number, int generation) => Apply(_stringMethod, data, number, generation, encrypt: true);
+    /// <summary>Creates the encryption of the strings of an object, to be disposed when the object is written: it is not thread-safe.</summary>
+    public ObjectCipher CreateStringCipher(int number, int generation) => new(this, _stringMethod, number, generation);
 
     public byte[] EncryptStream(ReadOnlySpan<byte> data, CryptMethod method, int number, int generation) => Apply(method, data, number, generation, encrypt: true);
 
     /// <summary>Gets a value indicating whether the strings of a dictionary are not encrypted: the signature of a signature dictionary (7.6.2).</summary>
     public static bool IsSignatureContents(PdfDictionary dictionary, PdfName key) => key == PdfNames.Contents && (dictionary.GetName(PdfNames.Type)?.Value is "Sig" or "DocTimeStamp" || dictionary.ContainsKey(ByteRangeName));
 
-    private PdfObject Transform(PdfObject value, int number, int generation, bool encrypt, int depth)
+    private PdfObject Transform(PdfObject value, ObjectCipher strings, int number, int generation, bool encrypt, int depth)
     {
         if (depth > 256)
             return value;
@@ -387,25 +392,25 @@ internal sealed partial class SecurityHandler
         switch (value)
         {
             case PdfString text:
-                return PdfString.FromBytes(Apply(_stringMethod, text.Span, number, generation, encrypt), text.IsHexadecimal);
+                return PdfString.FromBytes(strings.Apply(text.Span, encrypt), text.IsHexadecimal);
 
             case PdfArray array:
                 for (var i = 0; i < array.Count; i++)
                 {
                     if (array[i] is PdfString or PdfArray or PdfDictionary)
                     {
-                        array.SetParsed(i, Transform(array[i], number, generation, encrypt, depth + 1));
+                        array.SetParsed(i, Transform(array[i], strings, number, generation, encrypt, depth + 1));
                     }
                 }
 
                 return array;
 
             case PdfDictionary dictionary:
-                TransformDictionary(dictionary, number, generation, encrypt, depth);
+                TransformDictionary(dictionary, strings, number, generation, encrypt, depth);
                 return dictionary;
 
             case PdfStream stream:
-                TransformDictionary(stream.Dictionary, number, generation, encrypt, depth);
+                TransformDictionary(stream.Dictionary, strings, number, generation, encrypt, depth);
                 var method = GetStreamMethod(stream.Dictionary);
                 if (method != CryptMethod.None)
                 {
@@ -420,7 +425,7 @@ internal sealed partial class SecurityHandler
         }
     }
 
-    private void TransformDictionary(PdfDictionary dictionary, int number, int generation, bool encrypt, int depth)
+    private void TransformDictionary(PdfDictionary dictionary, ObjectCipher strings, int number, int generation, bool encrypt, int depth)
     {
         List<(PdfName Key, PdfObject Value)>? changes = null;
         foreach (var (key, item) in dictionary)
@@ -428,7 +433,7 @@ internal sealed partial class SecurityHandler
             if (item is not (PdfString or PdfArray or PdfDictionary) || IsSignatureContents(dictionary, key))
                 continue;
 
-            (changes ??= []).Add((key, Transform(item, number, generation, encrypt, depth + 1)));
+            (changes ??= []).Add((key, Transform(item, strings, number, generation, encrypt, depth + 1)));
         }
 
         if (changes is not null)
@@ -440,22 +445,11 @@ internal sealed partial class SecurityHandler
         }
     }
 
+    /// <summary>Encrypts or decrypts one string or stream of an object.</summary>
     private byte[] Apply(CryptMethod method, ReadOnlySpan<byte> data, int number, int generation, bool encrypt)
     {
-        switch (method)
-        {
-            case CryptMethod.Rc4:
-                return Rc4.Transform(GetObjectKey(number, generation, aes: false), data);
-
-            case CryptMethod.AesV2:
-                return encrypt ? EncryptAes(GetObjectKey(number, generation, aes: true), data) : DecryptAes(GetObjectKey(number, generation, aes: true), data);
-
-            case CryptMethod.AesV3:
-                return encrypt ? EncryptAes(_fileKey, data) : DecryptAes(_fileKey, data);
-
-            default:
-                return data.ToArray();
-        }
+        using var cipher = new ObjectCipher(this, method, number, generation);
+        return cipher.Apply(data, encrypt);
     }
 
     /// <summary>Algorithm 1 (7.6.3.3): the key of an object, from the file key and the number and generation of the object.</summary>
@@ -479,44 +473,130 @@ internal sealed partial class SecurityHandler
         return hash[..Math.Min(_fileKey.Length + 5, 16)];
     }
 
-    /// <summary>The data encrypted with AES in CBC mode, after a random initialization vector, with the padding of PKCS #7 (7.6.3.2).</summary>
-    private static byte[] EncryptAes(byte[] key, ReadOnlySpan<byte> data)
+    /// <summary>The data encrypted with AES in CBC mode, after a random initialization vector (one for each string or stream), with the padding of PKCS #7 (7.6.3.2).</summary>
+    internal static byte[] EncryptAes(Aes aes, ReadOnlySpan<byte> data)
     {
-        using var aes = Aes.Create();
-        aes.Key = key;
-        Span<byte> iv = stackalloc byte[16];
+        var result = new byte[16 + aes.GetCiphertextLengthCbc(data.Length, PaddingMode.PKCS7)];
+        var iv = result.AsSpan(0, 16);
         RandomNumberGenerator.Fill(iv);
-        var cipher = aes.EncryptCbc(data, iv, PaddingMode.PKCS7);
-        var result = new byte[16 + cipher.Length];
-        iv.CopyTo(result);
-        cipher.CopyTo(result, 16);
+        aes.EncryptCbc(data, iv, result.AsSpan(16), PaddingMode.PKCS7);
         return result;
     }
 
-    /// <summary>The data decrypted with AES: the files whose data is not a multiple of the block size or whose padding is wrong are read as far as possible.</summary>
-    private static byte[] DecryptAes(byte[] key, ReadOnlySpan<byte> data)
+    /// <summary>
+    /// The data decrypted with AES: the files whose data is not a multiple of the block size or whose padding is wrong are
+    /// read as far as possible. Short data (the strings) is decrypted on the stack in one call, then copied at its length;
+    /// otherwise the last block, which alone holds the padding, is decrypted first, so that the other blocks are decrypted
+    /// into the result without a copy.
+    /// </summary>
+    internal static byte[] DecryptAes(Aes aes, ReadOnlySpan<byte> data)
     {
+        const int MaxStackLength = 256;
         if (data.Length < 32)
             return [];
 
+        // The blocks after the initialization vector; the bytes after the last whole block are ignored
         var length = (data.Length - 16) / 16 * 16;
-        using var aes = Aes.Create();
-        byte[] plain;
+        var cipher = data.Slice(16, length);
         try
         {
-            aes.Key = key;
-            plain = aes.DecryptCbc(data.Slice(16, length), data[..16], PaddingMode.None);
+            if (length <= MaxStackLength)
+            {
+                // A call costs more than the decryption of a few blocks on .NET 10: one call decrypts all of them
+                Span<byte> plain = stackalloc byte[MaxStackLength];
+                plain = plain[..length];
+                aes.DecryptCbc(cipher, data[..16], plain, PaddingMode.None);
+                return plain[..(length - GetAesPaddingLength(plain[^16..]))].ToArray();
+            }
+
+            // In CBC mode, a block is decrypted with the previous block (or the initialization vector) as its vector
+            Span<byte> last = stackalloc byte[16];
+            aes.DecryptCbc(cipher[^16..], data.Slice(length - 16, 16), last, PaddingMode.None);
+            var kept = 16 - GetAesPaddingLength(last);
+            var result = new byte[length - 16 + kept];
+            if (length > 16)
+            {
+                aes.DecryptCbc(cipher[..^16], data[..16], result.AsSpan(0, length - 16), PaddingMode.None);
+            }
+
+            last[..kept].CopyTo(result.AsSpan(length - 16));
+            return result;
         }
         catch (CryptographicException ex)
         {
             throw new InvalidPdfContentException("The data cannot be decrypted", ex);
         }
 
-        var padding = plain[^1];
-        if (padding is >= 1 and <= 16 && padding <= plain.Length && plain.AsSpan(plain.Length - padding).IndexOfAnyExcept(padding) < 0)
-            return plain[..^padding];
+        // The padding of PKCS #7 in the last block: 1 to 16 bytes of its length, or none when it is not valid
+        static int GetAesPaddingLength(ReadOnlySpan<byte> last)
+        {
+            var padding = last[^1];
+            return padding is >= 1 and <= 16 && last[(16 - padding)..].IndexOfAnyExcept(padding) < 0 ? padding : 0;
+        }
+    }
 
-        return plain;
+    /// <summary>
+    /// The encryption of the strings and streams of one object: the key of the object and the <see cref="Aes"/> instance are
+    /// computed once, when the first string or stream needs them, and reused for the others. An instance is not thread-safe:
+    /// it is not shared across objects or threads.
+    /// </summary>
+    internal sealed class ObjectCipher(SecurityHandler handler, CryptMethod method, int number, int generation) : IDisposable
+    {
+        private byte[]? _rc4Key;
+        private Aes? _aes;
+
+        public byte[] Encrypt(ReadOnlySpan<byte> data) => Apply(data, encrypt: true);
+
+        public byte[] Apply(ReadOnlySpan<byte> data, bool encrypt)
+        {
+            switch (method)
+            {
+                case CryptMethod.Rc4:
+                    return Rc4.Transform(_rc4Key ??= handler.GetObjectKey(number, generation, aes: false), data);
+
+                case CryptMethod.AesV2 or CryptMethod.AesV3 when encrypt:
+                    return EncryptAes(_aes ??= CreateAes(), data);
+
+                case CryptMethod.AesV2 or CryptMethod.AesV3:
+                    // The data too short to hold a block is empty, even when the key is not valid
+                    if (data.Length < 32)
+                        return [];
+
+                    if (_aes is null)
+                    {
+                        try
+                        {
+                            _aes = CreateAes();
+                        }
+                        catch (CryptographicException ex)
+                        {
+                            throw new InvalidPdfContentException("The data cannot be decrypted", ex);
+                        }
+                    }
+
+                    return DecryptAes(_aes, data);
+
+                default:
+                    return data.ToArray();
+            }
+        }
+
+        public void Dispose() => _aes?.Dispose();
+
+        private Aes CreateAes()
+        {
+            var aes = Aes.Create();
+            try
+            {
+                aes.Key = method is CryptMethod.AesV2 ? handler.GetObjectKey(number, generation, aes: true) : handler._fileKey;
+                return aes;
+            }
+            catch
+            {
+                aes.Dispose();
+                throw;
+            }
+        }
     }
 
     private static byte[] EncryptKey(byte[] key, byte[] fileKey)

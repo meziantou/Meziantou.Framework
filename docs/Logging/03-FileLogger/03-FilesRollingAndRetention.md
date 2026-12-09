@@ -50,6 +50,14 @@ comes first, ordering the files by name orders them chronologically.
 When the name is already used, for instance by another process or because the file was rolled on its size, a suffix is
 added before the extension: `_001`, `_002`, and so on. Without [Append](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Append), every file is new, so two providers never
 write to the same file. A compressed file also gets the extension of its algorithm: see [Compression](04-Compression.md).
+When the files are compressed once they are rolled ([OnRoll](cref:Meziantou.Extensions.Logging.LogFileCompressionMode.OnRoll)), a name is also used when its compressed file exists
+(`2024-01-02-1234.log` is not reused while `2024-01-02-1234.log.gz` exists), so a new file never replaces a
+compressed one, whether it was created by the same run or by a previous one.
+
+A period has at most 1,000 names: the one without a suffix, then `_001` to `_999`. The compressed files keep their
+names, so they count. When all the names of the period are used, the next file cannot be created, and the messages
+are dropped until the next period starts or files are deleted (see [Errors](06-QueueAndFlushing.md#errors)). Choose
+[MaxFileSizeInBytes](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxFileSizeInBytes) and [RollInterval](cref:Meziantou.Extensions.Logging.RollInterval) so that a period needs fewer files.
 
 ## Start a new file
 

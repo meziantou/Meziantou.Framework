@@ -1348,11 +1348,19 @@ public sealed class JsEngineTests
     [InlineData("new Float64Array(1 << 22).sort()")]
     [InlineData("text.normalize('NFD')")]
     [InlineData("ascii.split('')")]
+    [InlineData("numbers.indexOf(2)")]
+    [InlineData("numbers.lastIndexOf(2)")]
+    [InlineData("numbers.includes(NaN)")]
+    [InlineData("letters.indexOf('b')")]
+    [InlineData("letters.includes(undefined)")]
+    [InlineData("mixed.lastIndexOf('b')")]
+    [InlineData("mixed.includes('b')")]
     public void ExecutionLimits_LongBuiltinsCheckTheCancellation(string code)
     {
         using var engine = new JsEngine();
         var realm = engine.CreateRealm();
         realm.Execute("var text = '\u00E9'.repeat(1 << 20); var ascii = 'a'.repeat(1 << 20);");
+        realm.Execute("var numbers = new Array(1 << 20).fill(1); var letters = ascii.split(''); var mixed = letters.slice(); mixed[0] = 1;");
         using var cancellation = new CancellationTokenSource();
         DefineCancel(realm, cancellation);
         var exception = Assert.Throws<JsTerminationException>(() =>

@@ -204,6 +204,11 @@ public static class ThrottleExtensions
                         lock (l)
                         {
                             pending = false;
+
+                            // The delegate lives as long as its owner: keeping the arguments of the last call
+                            // would keep them alive long after the action used them. This also clears the
+                            // arguments of the calls made while the action was running.
+                            args = default!;
                         }
                     }
                 }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -312,6 +317,11 @@ public static class ThrottleExtensions
                         lock (l)
                         {
                             pending = false;
+
+                            // The delegate lives as long as its owner: keeping the arguments of the last call
+                            // would keep them alive long after the action used them. This also clears the
+                            // arguments of the calls made while the action was running.
+                            args = default;
                         }
                     }
                 }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -423,6 +433,11 @@ public static class ThrottleExtensions
                         lock (l)
                         {
                             pending = false;
+
+                            // The delegate lives as long as its owner: keeping the arguments of the last call
+                            // would keep them alive long after the action used them. This also clears the
+                            // arguments of the calls made while the action was running.
+                            args = default;
                         }
                     }
                 }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -537,6 +552,11 @@ public static class ThrottleExtensions
                         lock (l)
                         {
                             pending = false;
+
+                            // The delegate lives as long as its owner: keeping the arguments of the last call
+                            // would keep them alive long after the action used them. This also clears the
+                            // arguments of the calls made while the action was running.
+                            args = default;
                         }
                     }
                 }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -654,6 +674,11 @@ public static class ThrottleExtensions
                         lock (l)
                         {
                             pending = false;
+
+                            // The delegate lives as long as its owner: keeping the arguments of the last call
+                            // would keep them alive long after the action used them. This also clears the
+                            // arguments of the calls made while the action was running.
+                            args = default;
                         }
                     }
                 }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -774,6 +799,11 @@ public static class ThrottleExtensions
                         lock (l)
                         {
                             pending = false;
+
+                            // The delegate lives as long as its owner: keeping the arguments of the last call
+                            // would keep them alive long after the action used them. This also clears the
+                            // arguments of the calls made while the action was running.
+                            args = default;
                         }
                     }
                 }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -897,6 +927,11 @@ public static class ThrottleExtensions
                         lock (l)
                         {
                             pending = false;
+
+                            // The delegate lives as long as its owner: keeping the arguments of the last call
+                            // would keep them alive long after the action used them. This also clears the
+                            // arguments of the calls made while the action was running.
+                            args = default;
                         }
                     }
                 }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -1023,6 +1058,11 @@ public static class ThrottleExtensions
                         lock (l)
                         {
                             pending = false;
+
+                            // The delegate lives as long as its owner: keeping the arguments of the last call
+                            // would keep them alive long after the action used them. This also clears the
+                            // arguments of the calls made while the action was running.
+                            args = default;
                         }
                     }
                 }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -1152,6 +1192,11 @@ public static class ThrottleExtensions
                         lock (l)
                         {
                             pending = false;
+
+                            // The delegate lives as long as its owner: keeping the arguments of the last call
+                            // would keep them alive long after the action used them. This also clears the
+                            // arguments of the calls made while the action was running.
+                            args = default;
                         }
                     }
                 }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -1284,6 +1329,11 @@ public static class ThrottleExtensions
                         lock (l)
                         {
                             pending = false;
+
+                            // The delegate lives as long as its owner: keeping the arguments of the last call
+                            // would keep them alive long after the action used them. This also clears the
+                            // arguments of the calls made while the action was running.
+                            args = default;
                         }
                     }
                 }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);

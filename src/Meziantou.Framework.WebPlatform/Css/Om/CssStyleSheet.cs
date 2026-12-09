@@ -497,6 +497,11 @@ public sealed class StyleSheetList : IReadOnlyList<CssStyleSheet>
     private List<CssStyleSheet> _sheets = [];
     private long _version = -1;
 
+    // The nodes of the tree that can have a style sheet, in tree order, and the tree version they were collected for
+    private List<Node> _owners = [];
+    private Document? _ownersDocument;
+    private int _ownersTreeVersion;
+
     internal StyleSheetList(Node root)
     {
         _root = root;
@@ -507,8 +512,18 @@ public sealed class StyleSheetList : IReadOnlyList<CssStyleSheet>
     {
         get
         {
-            // The style sheet of a processing instruction or of a link element is set when it is fetched, which does not mutate the tree
+            // The nodes that can have a style sheet only change when a node is inserted in or removed from a tree (the type of a
+            // node does not change), unlike their style sheets, which also depend on their text and their attributes
             var document = _root.NodeDocument;
+            if (!ReferenceEquals(document, _ownersDocument) || document.TreeVersion != _ownersTreeVersion)
+            {
+                _owners = CollectOwners();
+                _ownersDocument = document;
+                _ownersTreeVersion = document.TreeVersion;
+                _version = -1;
+            }
+
+            // The style sheet of a processing instruction or of a link element is set when it is fetched, which does not mutate the tree
             var version = ((long)document.StyleSheetsVersion << 32) | (uint)document.DomVersion;
             if (version != _version)
             {
@@ -518,31 +533,13 @@ public sealed class StyleSheetList : IReadOnlyList<CssStyleSheet>
                     sheets.AddRange(linkHeaderStyleSheets.OfType<CssStyleSheet>());
                 }
 
-                var node = _root.FirstChild;
-                while (node is not null)
+                foreach (var owner in _owners)
                 {
-                    if (node is Element element && element.GetLinkStyleSheet() is { } sheet)
+                    var sheet = owner is Element element ? element.GetLinkStyleSheet() : ((ProcessingInstruction)owner).Sheet;
+                    if (sheet is not null)
                     {
                         sheets.Add(sheet);
                     }
-                    else if (node is ProcessingInstruction { Sheet: { } processingInstructionSheet })
-                    {
-                        sheets.Add(processingInstructionSheet);
-                    }
-
-                    // Pre-order traversal of the tree (the shadow trees have their own style sheets)
-                    if (node.FirstChild is { } child)
-                    {
-                        node = child;
-                        continue;
-                    }
-
-                    while (node is not null && node != _root && node.NextSibling is null)
-                    {
-                        node = node.ParentNode;
-                    }
-
-                    node = node is null || node == _root ? null : node.NextSibling;
                 }
 
                 _sheets = sheets;
@@ -551,6 +548,39 @@ public sealed class StyleSheetList : IReadOnlyList<CssStyleSheet>
 
             return _sheets;
         }
+    }
+
+    /// <summary>
+    /// Returns the nodes of the tree that can have a style sheet (see <see cref="Element.GetLinkStyleSheet"/> and
+    /// <see cref="ProcessingInstruction.Sheet"/>), in tree order.
+    /// </summary>
+    private List<Node> CollectOwners()
+    {
+        var owners = new List<Node>();
+        var node = _root.FirstChild;
+        while (node is not null)
+        {
+            if (node is HtmlLinkElement or HtmlStyleElement or SvgStyleElement or ProcessingInstruction)
+            {
+                owners.Add(node);
+            }
+
+            // Pre-order traversal of the tree (the shadow trees have their own style sheets)
+            if (node.FirstChild is { } child)
+            {
+                node = child;
+                continue;
+            }
+
+            while (node is not null && node != _root && node.NextSibling is null)
+            {
+                node = node.ParentNode;
+            }
+
+            node = node is null || node == _root ? null : node.NextSibling;
+        }
+
+        return owners;
     }
 
     /// <summary>Returns the style sheet at the given index, or null when the index is out of range.</summary>

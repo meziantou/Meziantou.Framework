@@ -74,6 +74,14 @@ The screenshots are compared with the ones of Playwright by `ChromiumDiff --rend
 - A screenshot paints the current state of the document: the layout is computed when it is out of date, as by the geometry
   APIs (call it from the thread of the event loop, after the resources are loaded, e.g. after `RunUntilIdleAsync()`). The
   display list is cached by the document: two screenshots without change in between paint it once.
+- The rasterizer culls what the bitmap cannot show (`DisplayListRasterizer.Culling.cs`): a rectangle, a rounded rectangle,
+  a ring or a glyph run whose bounds, spread by the reach of its stroke and its blur (and, for the glyphs, by the larger of
+  4 ems and the `head` box of the font), are outside of the bitmap is skipped, and so is the scope of a rounded or path clip
+  outside of it. Nothing is culled under a 3D transform, in a layer with filters or backdrop filters, in the nested
+  rasterizers (patterns, filter images), for the operators that change the pixels where the drawing is transparent (copy,
+  clear, ...), nor for the fonts with color or bitmap glyphs. The pixels are the same as without culling (the unit test
+  `Viewport_DrawingsOutsideOfTheViewportAreCulledWithoutChangingThePixels` and the `webplatform-raster-culling` fuzz
+  target compare them).
 - The screenshots use the `ImagingRenderingBackend` of the browsing context. Without one, a temporary backend with the
   default options rasterizes the screenshot, but the images are not drawn (a document keeps the encoded bytes of its images
   only when its browsing context has a backend).

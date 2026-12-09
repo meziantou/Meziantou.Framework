@@ -182,6 +182,55 @@ public sealed class CssomTests
     }
 
     [Fact]
+    public void StyleSheets_TreeChanges()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><style>a {}</style><div><style>b {}</style></div>");
+        var div = document.QuerySelector("div")!;
+        var head = document.Head!;
+        var body = document.Body!;
+        Assert.Equal(["a", "b"], Selectors(document.StyleSheets));
+
+        var style = document.CreateElement("style");
+        style.TextContent = "c {}";
+        div.InsertBefore(style, div.FirstChild);
+        Assert.Equal(["a", "c", "b"], Selectors(document.StyleSheets));
+
+        // The style sheets also change with the texts and the attributes of the elements
+        style.TextContent = "d {}";
+        Assert.Equal(["a", "d", "b"], Selectors(document.StyleSheets));
+        style.SetAttribute("type", "text/plain");
+        Assert.Equal(["a", "b"], Selectors(document.StyleSheets));
+        style.RemoveAttribute("type");
+        Assert.Equal(["a", "d", "b"], Selectors(document.StyleSheets));
+
+        head.AppendChild(div);
+        Assert.Equal(["a", "d", "b"], Selectors(document.StyleSheets));
+        head.InsertBefore(div, head.FirstChild);
+        Assert.Equal(["d", "b", "a"], Selectors(document.StyleSheets));
+        div.Remove();
+        Assert.Equal(["a"], Selectors(document.StyleSheets));
+
+        // A shadow tree has its own style sheets
+        var host = body.AppendChild(document.CreateElement("div"));
+        var shadow = ((Element)host).AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        shadow.AppendChild(div);
+        Assert.Equal(["a"], Selectors(document.StyleSheets));
+        Assert.Equal(["d", "b"], Selectors(shadow.StyleSheets));
+
+        // The host is moved to another document, and back
+        var other = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");
+        other.Body!.AppendChild(host);
+        Assert.Equal(["d", "b"], Selectors(shadow.StyleSheets));
+        div.RemoveChild(style);
+        Assert.Equal(["b"], Selectors(shadow.StyleSheets));
+        body.AppendChild(host);
+        shadow.AppendChild(style);
+        Assert.Equal(["b", "d"], Selectors(shadow.StyleSheets));
+
+        static IEnumerable<string> Selectors(StyleSheetList sheets) => sheets.Select(sheet => ((CssStyleRule)sheet.CssRules[0]).SelectorText);
+    }
+
+    [Fact]
     public void StyleSheets()
     {
         var document = HtmlDocumentParser.ParseDocument("""

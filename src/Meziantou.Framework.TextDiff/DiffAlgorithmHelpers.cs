@@ -89,6 +89,38 @@ internal static class DiffAlgorithmHelpers
     }
 
     /// <summary>
+    /// Marks <paramref name="anchors"/>, ordered on both sides, as matched and pushes the regions of
+    /// <paramref name="range"/> around them on <paramref name="pending"/>.
+    /// </summary>
+    internal static void PushRegionsAroundAnchors(Stack<DiffRange> pending, DiffRange range, List<Anchor> anchors, Span<bool> leftModified, Span<bool> rightModified)
+    {
+        // Pushed in reverse, the region before the first anchor is popped first, and each region is diffed with the
+        // regions found in it before the next one: the order of the recursion this replaces. A time limit reached
+        // midway leaves the same regions undiffed.
+        var anchorsSpan = CollectionsMarshal.AsSpan(anchors);
+        var last = anchorsSpan[^1];
+        Push(pending, new DiffRange(last.LeftIndex + 1, range.LeftEnd, last.RightIndex + 1, range.RightEnd));
+        for (var i = anchorsSpan.Length - 1; i >= 0; i--)
+        {
+            var anchor = anchorsSpan[i];
+            leftModified[anchor.LeftIndex] = false;
+            rightModified[anchor.RightIndex] = false;
+
+            var (leftStart, rightStart) = i is 0 ? (range.LeftStart, range.RightStart) : (anchorsSpan[i - 1].LeftIndex + 1, anchorsSpan[i - 1].RightIndex + 1);
+            Push(pending, new DiffRange(leftStart, anchor.LeftIndex, rightStart, anchor.RightIndex));
+        }
+
+        static void Push(Stack<DiffRange> pending, DiffRange range)
+        {
+            // A region with an empty side has nothing to match: its chunks stay modified
+            if (range.HasChunksOnBothSides)
+            {
+                pending.Push(range);
+            }
+        }
+    }
+
+    /// <summary>
     /// Reduces candidate anchors, already ordered by their left index, to the longest subsequence whose right
     /// indexes also increase. Anchors that cross each other cannot all be kept: an anchor pair is only usable
     /// when it preserves the order of both sides.

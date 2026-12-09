@@ -70,15 +70,28 @@ public static class DebounceExtensions
 
         var l = new object();
         ITimer? timer = null;
+        var pending = false;
         return () =>
         {
             lock (l)
             {
+                pending = true;
+
                 // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
                 // call kept every pending delay alive for the whole interval, which is the opposite of
                 // what a debounce is reached for on a high-frequency event.
                 timer ??= timeProvider.CreateTimer(_ =>
                 {
+                    lock (l)
+                    {
+                        // A call that restarts the timer after it fired, but before this callback takes the
+                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
+                        if (!pending)
+                            return;
+
+                        pending = false;
+                    }
+
                     try
                     {
                         action();
@@ -150,12 +163,15 @@ public static class DebounceExtensions
 
         var l = new object();
         ITimer? timer = null;
+        var pending = false;
         T0 args = default!;
         return (arg0) =>
         {
             lock (l)
             {
                 args = arg0;
+                pending = true;
+
                 // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
                 // call kept every pending delay alive for the whole interval, which is the opposite of
                 // what a debounce is reached for on a high-frequency event.
@@ -164,7 +180,17 @@ public static class DebounceExtensions
                     T0 pendingArgs;
                     lock (l)
                     {
+                        // A call that restarts the timer after it fired, but before this callback takes the
+                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
+                        if (!pending)
+                            return;
+
+                        pending = false;
                         pendingArgs = args;
+
+                        // The delegate lives as long as its owner: keeping the arguments of the last call
+                        // would keep them alive long after the action used them.
+                        args = default!;
                     }
 
                     try
@@ -241,12 +267,15 @@ public static class DebounceExtensions
 
         var l = new object();
         ITimer? timer = null;
+        var pending = false;
         (T0, T1) args = default;
         return (arg0, arg1) =>
         {
             lock (l)
             {
                 args = (arg0, arg1);
+                pending = true;
+
                 // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
                 // call kept every pending delay alive for the whole interval, which is the opposite of
                 // what a debounce is reached for on a high-frequency event.
@@ -255,7 +284,17 @@ public static class DebounceExtensions
                     (T0, T1) pendingArgs;
                     lock (l)
                     {
+                        // A call that restarts the timer after it fired, but before this callback takes the
+                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
+                        if (!pending)
+                            return;
+
+                        pending = false;
                         pendingArgs = args;
+
+                        // The delegate lives as long as its owner: keeping the arguments of the last call
+                        // would keep them alive long after the action used them.
+                        args = default;
                     }
 
                     try
@@ -335,12 +374,15 @@ public static class DebounceExtensions
 
         var l = new object();
         ITimer? timer = null;
+        var pending = false;
         (T0, T1, T2) args = default;
         return (arg0, arg1, arg2) =>
         {
             lock (l)
             {
                 args = (arg0, arg1, arg2);
+                pending = true;
+
                 // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
                 // call kept every pending delay alive for the whole interval, which is the opposite of
                 // what a debounce is reached for on a high-frequency event.
@@ -349,7 +391,17 @@ public static class DebounceExtensions
                     (T0, T1, T2) pendingArgs;
                     lock (l)
                     {
+                        // A call that restarts the timer after it fired, but before this callback takes the
+                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
+                        if (!pending)
+                            return;
+
+                        pending = false;
                         pendingArgs = args;
+
+                        // The delegate lives as long as its owner: keeping the arguments of the last call
+                        // would keep them alive long after the action used them.
+                        args = default;
                     }
 
                     try
@@ -432,12 +484,15 @@ public static class DebounceExtensions
 
         var l = new object();
         ITimer? timer = null;
+        var pending = false;
         (T0, T1, T2, T3) args = default;
         return (arg0, arg1, arg2, arg3) =>
         {
             lock (l)
             {
                 args = (arg0, arg1, arg2, arg3);
+                pending = true;
+
                 // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
                 // call kept every pending delay alive for the whole interval, which is the opposite of
                 // what a debounce is reached for on a high-frequency event.
@@ -446,7 +501,17 @@ public static class DebounceExtensions
                     (T0, T1, T2, T3) pendingArgs;
                     lock (l)
                     {
+                        // A call that restarts the timer after it fired, but before this callback takes the
+                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
+                        if (!pending)
+                            return;
+
+                        pending = false;
                         pendingArgs = args;
+
+                        // The delegate lives as long as its owner: keeping the arguments of the last call
+                        // would keep them alive long after the action used them.
+                        args = default;
                     }
 
                     try
@@ -532,12 +597,15 @@ public static class DebounceExtensions
 
         var l = new object();
         ITimer? timer = null;
+        var pending = false;
         (T0, T1, T2, T3, T4) args = default;
         return (arg0, arg1, arg2, arg3, arg4) =>
         {
             lock (l)
             {
                 args = (arg0, arg1, arg2, arg3, arg4);
+                pending = true;
+
                 // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
                 // call kept every pending delay alive for the whole interval, which is the opposite of
                 // what a debounce is reached for on a high-frequency event.
@@ -546,7 +614,17 @@ public static class DebounceExtensions
                     (T0, T1, T2, T3, T4) pendingArgs;
                     lock (l)
                     {
+                        // A call that restarts the timer after it fired, but before this callback takes the
+                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
+                        if (!pending)
+                            return;
+
+                        pending = false;
                         pendingArgs = args;
+
+                        // The delegate lives as long as its owner: keeping the arguments of the last call
+                        // would keep them alive long after the action used them.
+                        args = default;
                     }
 
                     try
@@ -635,12 +713,15 @@ public static class DebounceExtensions
 
         var l = new object();
         ITimer? timer = null;
+        var pending = false;
         (T0, T1, T2, T3, T4, T5) args = default;
         return (arg0, arg1, arg2, arg3, arg4, arg5) =>
         {
             lock (l)
             {
                 args = (arg0, arg1, arg2, arg3, arg4, arg5);
+                pending = true;
+
                 // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
                 // call kept every pending delay alive for the whole interval, which is the opposite of
                 // what a debounce is reached for on a high-frequency event.
@@ -649,7 +730,17 @@ public static class DebounceExtensions
                     (T0, T1, T2, T3, T4, T5) pendingArgs;
                     lock (l)
                     {
+                        // A call that restarts the timer after it fired, but before this callback takes the
+                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
+                        if (!pending)
+                            return;
+
+                        pending = false;
                         pendingArgs = args;
+
+                        // The delegate lives as long as its owner: keeping the arguments of the last call
+                        // would keep them alive long after the action used them.
+                        args = default;
                     }
 
                     try
@@ -741,12 +832,15 @@ public static class DebounceExtensions
 
         var l = new object();
         ITimer? timer = null;
+        var pending = false;
         (T0, T1, T2, T3, T4, T5, T6) args = default;
         return (arg0, arg1, arg2, arg3, arg4, arg5, arg6) =>
         {
             lock (l)
             {
                 args = (arg0, arg1, arg2, arg3, arg4, arg5, arg6);
+                pending = true;
+
                 // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
                 // call kept every pending delay alive for the whole interval, which is the opposite of
                 // what a debounce is reached for on a high-frequency event.
@@ -755,7 +849,17 @@ public static class DebounceExtensions
                     (T0, T1, T2, T3, T4, T5, T6) pendingArgs;
                     lock (l)
                     {
+                        // A call that restarts the timer after it fired, but before this callback takes the
+                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
+                        if (!pending)
+                            return;
+
+                        pending = false;
                         pendingArgs = args;
+
+                        // The delegate lives as long as its owner: keeping the arguments of the last call
+                        // would keep them alive long after the action used them.
+                        args = default;
                     }
 
                     try
@@ -850,12 +954,15 @@ public static class DebounceExtensions
 
         var l = new object();
         ITimer? timer = null;
+        var pending = false;
         (T0, T1, T2, T3, T4, T5, T6, T7) args = default;
         return (arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7) =>
         {
             lock (l)
             {
                 args = (arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7);
+                pending = true;
+
                 // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
                 // call kept every pending delay alive for the whole interval, which is the opposite of
                 // what a debounce is reached for on a high-frequency event.
@@ -864,7 +971,17 @@ public static class DebounceExtensions
                     (T0, T1, T2, T3, T4, T5, T6, T7) pendingArgs;
                     lock (l)
                     {
+                        // A call that restarts the timer after it fired, but before this callback takes the
+                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
+                        if (!pending)
+                            return;
+
+                        pending = false;
                         pendingArgs = args;
+
+                        // The delegate lives as long as its owner: keeping the arguments of the last call
+                        // would keep them alive long after the action used them.
+                        args = default;
                     }
 
                     try
@@ -962,12 +1079,15 @@ public static class DebounceExtensions
 
         var l = new object();
         ITimer? timer = null;
+        var pending = false;
         (T0, T1, T2, T3, T4, T5, T6, T7, T8) args = default;
         return (arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8) =>
         {
             lock (l)
             {
                 args = (arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
+                pending = true;
+
                 // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
                 // call kept every pending delay alive for the whole interval, which is the opposite of
                 // what a debounce is reached for on a high-frequency event.
@@ -976,7 +1096,17 @@ public static class DebounceExtensions
                     (T0, T1, T2, T3, T4, T5, T6, T7, T8) pendingArgs;
                     lock (l)
                     {
+                        // A call that restarts the timer after it fired, but before this callback takes the
+                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
+                        if (!pending)
+                            return;
+
+                        pending = false;
                         pendingArgs = args;
+
+                        // The delegate lives as long as its owner: keeping the arguments of the last call
+                        // would keep them alive long after the action used them.
+                        args = default;
                     }
 
                     try

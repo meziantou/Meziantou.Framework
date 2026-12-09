@@ -109,6 +109,11 @@ never start an element, and markup that is already encoded stays encoded. Incomp
 reads it: an unterminated `<!--` is a comment that runs to the end of the fragment, and `<![CDATA[`, `<?` or `</0`
 start a bogus comment that ends at the first `>`.
 
+A carriage return written with a character reference (`&#13;`), in text or in an attribute value, is written as a
+line feed, the way a browser reads a carriage return in markup: `&#13;&#10;` becomes a single line feed, and any other
+`&#13;` becomes a line feed. This also applies when the carriage return and the line feed are separated by an element
+that is removed.
+
 <!-- ref:../../tests/Meziantou.Framework.HtmlSanitizer.Tests/HtmlSanitizerTests.cs;region=HtmlSanitizer_Text;format=md-fenced-code-block;dedent=true -->
 ```csharp
 var sanitizer = new HtmlSanitizer();
@@ -116,5 +121,6 @@ var sanitizer = new HtmlSanitizer();
 Assert.Equal("<p>&lt;script&gt;</p>", sanitizer.SanitizeHtmlFragment("<p>&lt;script&gt;</p>"));
 Assert.Equal("<p>a &lt; b &amp; c</p>", sanitizer.SanitizeHtmlFragment("<p>a < b & c</p>"));
 Assert.Equal("<b></b>", sanitizer.SanitizeHtmlFragment("<b><!--"));
+Assert.Equal("<pre>a\nb\nc</pre>", sanitizer.SanitizeHtmlFragment("<pre>a&#13;&#10;b&#13;c</pre>"));
 ```
 <!-- endref -->

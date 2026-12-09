@@ -33,6 +33,11 @@ public sealed class JobObjectLimits
         JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_PROCESS_MEMORY |
         JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_JOB_MEMORY;
 
+    // The job and the per-job time limit that GetLimits read. Setting the limit again adds the time already used to it,
+    // so SetLimits keeps the limit of this job instead when PerJobUserTimeLimit still has this value.
+    private JobObject? _perJobUserTimeLimitSource;
+    private long _perJobUserTimeLimitReadValue;
+
     /// <summary>Defines options for a job object.</summary>
     /// <value>The options for a job object.</value>
     public JobObjectLimitFlags Flags { get; set; }
@@ -43,6 +48,16 @@ public sealed class JobObjectLimits
 
     /// <summary>Gets or sets the per-job user-mode execution time limit, in 100-nanosecond ticks.</summary>
     /// <value>The per-job user-mode execution time limit, in 100-nanosecond ticks, or <see langword="null"/> to apply no limit.</value>
+    /// <remarks>
+    /// <para>
+    /// Windows adds the user-mode time that the processes of the job have already used to this limit when
+    /// <see cref="JobObject.SetLimits(JobObjectLimits)"/> sets it, and <see cref="JobObject.GetLimits"/> returns the sum.
+    /// </para>
+    /// <para>
+    /// When the value is still the one that <see cref="JobObject.GetLimits"/> read from a job, <see cref="JobObject.SetLimits(JobObjectLimits)"/>
+    /// on that same <see cref="JobObject"/> keeps the limit of the job as it is, instead of adding the time used again.
+    /// </para>
+    /// </remarks>
     public long? PerJobUserTimeLimit { get; set; }
 
     /// <summary>Gets or sets the minimum working set size for each process associated with the job.</summary>
@@ -79,7 +94,7 @@ public sealed class JobObjectLimits
     /// <value>The limit for the virtual memory that can be committed for the job, or <see langword="null"/> to apply no limit.</value>
     public nuint? JobMemoryLimit { get; set; }
 
-    internal JOB_OBJECT_LIMIT ComputeLimitFlags()
+    internal JOB_OBJECT_LIMIT ComputeLimitFlags(JobObject job)
     {
         var flags = (JOB_OBJECT_LIMIT)Flags;
 
@@ -87,7 +102,17 @@ public sealed class JobObjectLimits
             flags |= JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_PROCESS_TIME;
 
         if (PerJobUserTimeLimit.HasValue)
-            flags |= JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_JOB_TIME;
+        {
+            // Windows does not accept both flags
+            if (ReferenceEquals(_perJobUserTimeLimitSource, job) && PerJobUserTimeLimit.Value == _perJobUserTimeLimitReadValue)
+            {
+                flags |= JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_PRESERVE_JOB_TIME;
+            }
+            else
+            {
+                flags |= JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_JOB_TIME;
+            }
+        }
 
         if (MinimumWorkingSetSize.HasValue || MaximumWorkingSetSize.HasValue)
             flags |= JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_WORKINGSET;
@@ -113,17 +138,20 @@ public sealed class JobObjectLimits
         return flags;
     }
 
-    internal static JobObjectLimits FromNative(in JOBOBJECT_EXTENDED_LIMIT_INFORMATION info)
+    internal static JobObjectLimits FromNative(in JOBOBJECT_EXTENDED_LIMIT_INFORMATION info, JobObject source)
     {
         var basicLimits = info.BasicLimitInformation;
         var flags = basicLimits.LimitFlags;
         var hasWorkingSetLimit = flags.HasFlag(JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_WORKINGSET);
+        var hasPerJobUserTimeLimit = flags.HasFlag(JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_JOB_TIME);
 
         return new JobObjectLimits
         {
-            Flags = (JobObjectLimitFlags)(flags & ~PropertyLimitFlags),
+            _perJobUserTimeLimitSource = hasPerJobUserTimeLimit ? source : null,
+            _perJobUserTimeLimitReadValue = basicLimits.PerJobUserTimeLimit,
+            Flags = (JobObjectLimitFlags)(flags & ~(PropertyLimitFlags | JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_PRESERVE_JOB_TIME)),
             PerProcessUserTimeLimit = flags.HasFlag(JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_PROCESS_TIME) ? basicLimits.PerProcessUserTimeLimit : null,
-            PerJobUserTimeLimit = flags.HasFlag(JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_JOB_TIME) ? basicLimits.PerJobUserTimeLimit : null,
+            PerJobUserTimeLimit = hasPerJobUserTimeLimit ? basicLimits.PerJobUserTimeLimit : null,
             MinimumWorkingSetSize = hasWorkingSetLimit ? basicLimits.MinimumWorkingSetSize : null,
             MaximumWorkingSetSize = hasWorkingSetLimit ? basicLimits.MaximumWorkingSetSize : null,
             ActiveProcessLimit = flags.HasFlag(JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_ACTIVE_PROCESS) ? basicLimits.ActiveProcessLimit : null,

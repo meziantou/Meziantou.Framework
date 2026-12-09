@@ -117,6 +117,11 @@ Assert.Equal(4u, limits.ActiveProcessLimit);
 
 A limit that the job does not have is `null` in the result, so [SetLimits](cref:Meziantou.Framework.Win32.JobObject.SetLimits) sets the same limits again.
 
+A new [PerJobUserTimeLimit](cref:Meziantou.Framework.Win32.JobObjectLimits.PerJobUserTimeLimit) counts from the time of the call: Windows adds the user-mode time that the
+processes of the job have already used to it, and [GetLimits](cref:Meziantou.Framework.Win32.JobObject.GetLimits) returns the sum. [SetLimits](cref:Meziantou.Framework.Win32.JobObject.SetLimits) does not add that time
+again when the property still has the value that [GetLimits](cref:Meziantou.Framework.Win32.JobObject.GetLimits) read from the same [JobObject](cref:Meziantou.Framework.Win32.JobObject) instance: the job keeps its
+limit.
+
 ## Limit the CPU
 
 The CPU rate is a number of cycles per 10,000: 2,000 is 20% of the CPU.

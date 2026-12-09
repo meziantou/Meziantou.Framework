@@ -234,7 +234,7 @@ public sealed class JobObject : IDisposable
                     PerProcessUserTimeLimit = limits.PerProcessUserTimeLimit.GetValueOrDefault(),
                     PriorityClass = limits.PriorityClass.GetValueOrDefault(),
                     SchedulingClass = limits.SchedulingClass.GetValueOrDefault(),
-                    LimitFlags = limits.ComputeLimitFlags(),
+                    LimitFlags = limits.ComputeLimitFlags(this),
                 },
                 ProcessMemoryLimit = limits.ProcessMemoryLimit.GetValueOrDefault(),
                 JobMemoryLimit = limits.JobMemoryLimit.GetValueOrDefault(),
@@ -252,7 +252,8 @@ public sealed class JobObject : IDisposable
     /// <summary>Gets the limits of the job.</summary>
     /// <returns>
     /// The limits of the job. A limit that is not set is <see langword="null"/>, so passing the result to
-    /// <see cref="SetLimits(JobObjectLimits)"/> sets the same limits.
+    /// <see cref="SetLimits(JobObjectLimits)"/> of this instance sets the same limits, the per-job time limit included
+    /// (see <see cref="JobObjectLimits.PerJobUserTimeLimit"/>).
     /// </returns>
     /// <exception cref="Win32Exception">The limits could not be read. This happens when the handle does not have the <see cref="JobObjectAccessRights.Query"/> access right.</exception>
     /// <example>
@@ -286,7 +287,7 @@ public sealed class JobObject : IDisposable
                 throw new Win32Exception(err);
             }
 
-            return JobObjectLimits.FromNative(in info);
+            return JobObjectLimits.FromNative(in info, this);
         }
     }
 

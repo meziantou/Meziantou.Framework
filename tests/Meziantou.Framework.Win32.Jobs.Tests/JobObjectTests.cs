@@ -209,10 +209,78 @@ public class JobObjectTests
     [Fact, RunIf(TestOperatingSystems.Windows)]
     public void GetLimits_ReturnsTheLimitsOfSetLimits()
     {
-        const uint BelowNormalPriorityClass = 0x00004000;
+        using var job = new JobObject();
+        var expected = CreateLimitsWithEveryLimit();
+        job.SetLimits(expected);
+
+        var actual = job.GetLimits();
+        AssertSameLimits(expected, actual);
+
+        job.SetLimits(actual);
+        AssertSameLimits(expected, job.GetLimits());
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void GetLimits_SetLimits_RunningJob_KeepsTheLimits()
+    {
+        using var job = new JobObject();
+        var expected = CreateLimitsWithEveryLimit();
+        job.SetLimits(expected);
+
+        // Windows adds the user-mode time that the job has used to the per-job time limit when it sets the limit
+        using var process = Process.Start(new ProcessStartInfo("cmd.exe", "/c for /L %i in (0,0,1) do @rem") { UseShellExecute = false, CreateNoWindow = true });
+        Assert.NotNull(process);
+        try
+        {
+            job.AssignProcess(process);
+            var stopwatch = Stopwatch.StartNew();
+            while (job.GetBasicAccountingInformation().ThisPeriodTotalUserTime == TimeSpan.Zero)
+            {
+                Assert.False(stopwatch.Elapsed > TimeSpan.FromSeconds(30));
+                Thread.Sleep(10);
+            }
+
+            job.SetLimits(job.GetLimits());
+
+            AssertSameLimits(expected, job.GetLimits());
+        }
+        finally
+        {
+            job.Terminate();
+            process.WaitForExit();
+        }
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void SetLimits_ChangedPerJobUserTimeLimit_SetsTheNewLimit()
+    {
+        using var job = new JobObject();
+        job.SetLimits(new JobObjectLimits { PerJobUserTimeLimit = TimeSpan.FromMinutes(10).Ticks });
+
+        var limits = job.GetLimits();
+        limits.PerJobUserTimeLimit = TimeSpan.FromMinutes(20).Ticks;
+        job.SetLimits(limits);
+
+        Assert.Equal(TimeSpan.FromMinutes(20).Ticks, job.GetLimits().PerJobUserTimeLimit);
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void SetLimits_LimitsOfAnotherJob_SetsThePerJobUserTimeLimit()
+    {
+        using var otherJob = new JobObject();
+        otherJob.SetLimits(new JobObjectLimits { PerJobUserTimeLimit = TimeSpan.FromMinutes(10).Ticks });
 
         using var job = new JobObject();
-        var expected = new JobObjectLimits
+        job.SetLimits(otherJob.GetLimits());
+
+        Assert.Equal(TimeSpan.FromMinutes(10).Ticks, job.GetLimits().PerJobUserTimeLimit);
+    }
+
+    private static JobObjectLimits CreateLimitsWithEveryLimit()
+    {
+        const uint BelowNormalPriorityClass = 0x00004000;
+
+        return new JobObjectLimits
         {
             Flags = JobObjectLimitFlags.KillOnJobClose | JobObjectLimitFlags.DieOnUnhandledException | JobObjectLimitFlags.BreakawayOk,
             PerProcessUserTimeLimit = TimeSpan.FromMinutes(5).Ticks,
@@ -226,10 +294,10 @@ public class JobObjectTests
             ProcessMemoryLimit = 512 * 1024 * 1024,
             JobMemoryLimit = 1024 * 1024 * 1024,
         };
-        job.SetLimits(expected);
+    }
 
-        var actual = job.GetLimits();
-
+    private static void AssertSameLimits(JobObjectLimits expected, JobObjectLimits actual)
+    {
         Assert.Equal(expected.Flags, actual.Flags);
         Assert.Equal(expected.PerProcessUserTimeLimit, actual.PerProcessUserTimeLimit);
         Assert.Equal(expected.PerJobUserTimeLimit, actual.PerJobUserTimeLimit);

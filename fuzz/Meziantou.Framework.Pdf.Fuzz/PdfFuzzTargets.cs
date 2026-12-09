@@ -2653,6 +2653,19 @@ public static partial class PdfFuzzTargets
 
         var (lines, log) = Wrap(text, font, size, width, hyphenation, measureWholeTexts: false);
 
+        // The fonts are shared by the inputs: what an embedded font keeps (the widths of its glyphs and of the texts, the
+        // shaped texts, the storage of shaping) gives the width and the glyphs of a font that never measured a text
+        if (font is Fonts.EmbeddedPdfFont embedded && font.CanEncode(text))
+        {
+            var fresh = (Fonts.EmbeddedPdfFont)PdfFont.FromFace(embedded.Face);
+            FuzzAssert.Equal(fresh.GetTextWidth(text, 10), font.GetTextWidth(text, 10), "The width of a text depends on the texts the font measured before");
+            var expectedShape = fresh.Shape(text);
+            var actualShape = embedded.Shape(text);
+            FuzzAssert.True(expectedShape.Glyphs.AsSpan().SequenceEqual(actualShape.Glyphs) && expectedShape.Mappings.AsSpan().SequenceEqual(actualShape.Mappings), "The glyphs of a text depend on the texts the font shaped before");
+            FuzzAssert.Equal(expectedShape.TrailingAdjustment, actualShape.TrailingAdjustment, "The glyphs of a text depend on the texts the font shaped before");
+            FuzzAssert.Equal(expectedShape.NeedsActualText, actualShape.NeedsActualText, "The glyphs of a text depend on the texts the font shaped before");
+        }
+
         // Measuring the whole texts shapes the text of the line for each position of the hyphenator, on each line: the
         // time is cubic in the length of the text, so only the start of a long text is compared
         var comparedText = text;

@@ -34,6 +34,32 @@ internal static class Workloads
             class Vector { constructor(x, y) { this.x = x; this.y = y; } add(o) { return new Vector(this.x + o.x, this.y + o.y); } get length() { return Math.sqrt(this.x * this.x + this.y * this.y); } }
             function run() { let v = new Vector(0, 0); const d = new Vector(1, 2); for (let i = 0; i < 10000; i++) { v = v.add(d); } return v.length; }
             """,
+        ["OptionalChaining"] = """
+            const objects = [{ a: { b: { c: 1 } } }, { a: null }, { a: { b: { c: 2 } } }, { a: { b: undefined } }];
+            function run() {
+              let s = 0;
+              for (let i = 0; i < 20000; i++) {
+                const o = objects[i & 3];
+                s += o?.a?.b?.c ?? 0;
+                s += o.x ?? 1;
+              }
+              return s;
+            }
+            """,
+        ["PrivateFields"] = """
+            class Counter {
+              #count = 0;
+              #step = 1;
+              run(n) { for (let i = 0; i < n; i++) { this.#count = this.#count + this.#step; } return this.#count; }
+            }
+            const counter = new Counter();
+            function run() { return counter.run(20000); }
+            """,
+        ["InstanceOf"] = """
+            class Shape {} class Circle extends Shape {} class Square extends Shape {}
+            const shapes = [new Circle(), new Square(), {}, new Shape()];
+            function run() { let n = 0; for (let i = 0; i < 20000; i++) { const s = shapes[i & 3]; if (s instanceof Shape) n++; if (s instanceof Circle) n += 2; } return n; }
+            """,
         ["Json"] = """
             const text = JSON.stringify(Array.from({ length: 500 }, (_, i) => ({ id: i, name: 'item ' + i, tags: ['a', 'b'], nested: { value: i / 3 } })));
             function run() { return JSON.stringify(JSON.parse(text)).length; }

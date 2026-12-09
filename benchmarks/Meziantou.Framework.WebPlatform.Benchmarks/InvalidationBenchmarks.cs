@@ -23,6 +23,8 @@ public class InvalidationBenchmarks
     private readonly AnimationBenchmarkScenario _animation = new(InvalidationDocumentKind.Animation);
     private readonly AnimationBenchmarkScenario _transitions = new(InvalidationDocumentKind.Transitions);
     private Element _transitionsCard = null!;
+    private bool _attributeToggle;
+    private bool _ariaToggle;
 
     [GlobalSetup]
     public void Setup()
@@ -52,6 +54,34 @@ public class InvalidationBenchmarks
     public object? ClassChange()
     {
         _card.ClassList.Toggle("highlight");
+        return _document.GetLayoutEngine().EnsureLayout();
+    }
+
+    /// <summary>Changes the title and the role attributes of one card (no rule of the style sheet references them), then updates the layout.</summary>
+    [Benchmark]
+    public object? AttributeChange()
+    {
+        _attributeToggle = !_attributeToggle;
+        _card.SetAttribute("title", _attributeToggle ? "Selected card" : "Card");
+        _card.SetAttribute("role", _attributeToggle ? "region" : "group");
+        return _document.GetLayoutEngine().EnsureLayout();
+    }
+
+    /// <summary>Changes the title attribute of one card, then reads a property of its computed style (getComputedStyle).</summary>
+    [Benchmark]
+    public string AttributeChangeComputedStyle()
+    {
+        _attributeToggle = !_attributeToggle;
+        _card.SetAttribute("title", _attributeToggle ? "Selected card" : "Card");
+        return _document.DefaultView!.GetComputedStyle(_card).GetPropertyValue("color");
+    }
+
+    /// <summary>Toggles the aria-expanded attribute of one card (no rule of the style sheet references it), then updates the layout.</summary>
+    [Benchmark]
+    public object? AriaAttributeChange()
+    {
+        _ariaToggle = !_ariaToggle;
+        _card.SetAttribute("aria-expanded", _ariaToggle ? "true" : "false");
         return _document.GetLayoutEngine().EnsureLayout();
     }
 
@@ -254,6 +284,9 @@ internal static class InvalidationProfile
         Func<object?> action = scenario switch
         {
             "class" => benchmarks.ClassChange,
+            "attribute" => benchmarks.AttributeChange,
+            "attribute-style" => benchmarks.AttributeChangeComputedStyle,
+            "aria" => benchmarks.AriaAttributeChange,
             "row" => benchmarks.AppendTableRow,
             "offset" => () => benchmarks.OffsetTopAfterEachWrite(),
             "frame" => benchmarks.AnimationFrame,

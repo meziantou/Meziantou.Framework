@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.TemporaryContainers.Tests" />
+    <InternalsVisibleTo Include="Meziantou.Framework.TemporaryContainers.Fuzz" />
   </ItemGroup>
 
 </Project>

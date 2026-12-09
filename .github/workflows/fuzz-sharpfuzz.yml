@@ -74,6 +74,7 @@ on:
           - tagged-values
           - tds-server
           - templating
+          - temporary-containers
           - text-diff
           - toml
           - type-converter
@@ -187,6 +188,7 @@ env:
       { "project": "Meziantou.Framework.TaggedValues.Analyzer.Fuzz", "component": "tagged-values",       "day": 3 },
       { "project": "Meziantou.Framework.TdsServer.Fuzz",           "component": "tds-server",            "day": 4 },
       { "project": "Meziantou.Framework.Templating.Fuzz",          "component": "templating",            "day": 5 },
+      { "project": "Meziantou.Framework.TemporaryContainers.Fuzz", "component": "temporary-containers",  "day": 1 },
       { "project": "Meziantou.Framework.TextDiff.Fuzz",            "component": "text-diff",             "day": 0 },
       { "project": "Meziantou.Framework.Toml.Fuzz",                "component": "toml",                  "day": 4 },
       { "project": "Meziantou.Framework.TypeConverter.Fuzz",       "component": "type-converter",        "day": 3 },

@@ -100,8 +100,9 @@ public static class MboxReader
             {
                 if (inHeaders && useContentLength && contentLength is not null)
                 {
-                    // The headers are read: the body is the next Content-Length bytes
-                    if (content.Length + contentLength.Value > maxSize)
+                    // The headers are read: the body is the next Content-Length bytes. The header can be as large as
+                    // long.MaxValue: the sum of the lengths would overflow, so the check subtracts instead.
+                    if (contentLength.Value > maxSize - content.Length)
                     {
                         throw new EmailResourceLimitException($"A message is larger than the limit of {maxSize} bytes.");
                     }

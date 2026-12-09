@@ -4,6 +4,10 @@ namespace Meziantou.Framework.DnsClient.Query;
 public sealed class DnsQueryMessage
 {
     /// <summary>Gets or sets the query identifier. A random value is generated if not set.</summary>
+    /// <remarks>
+    /// A client that uses <see cref="DnsClientProtocol.Quic"/> ignores this value and sends 0, as RFC 9250 requires. It
+    /// then expects the response to have the identifier 0.
+    /// </remarks>
     public ushort? Id { get; set; }
 
     /// <summary>Gets or sets the operation code. Default is <see cref="DnsOpCode.Query"/>.</summary>

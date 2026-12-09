@@ -119,6 +119,10 @@ streams at once per connection. QUIC needs support from the operating system: wh
 warning and does not start its QUIC listeners; the other listeners run normally. `QuicListener.IsSupported` tells
 whether QUIC is available.
 
+The response has the message ID of the query, so a client that follows RFC 9250 sends 0 and gets 0 back. The listener
+does not reject a query with another ID, which RFC 9250 treats as a protocol error, so the clients that send a random
+ID keep working.
+
 ## Startup errors
 
 A listener that cannot bind its port (port in use, missing privileges) fails the start of the application: `app.Run()`

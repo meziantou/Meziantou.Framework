@@ -43,8 +43,8 @@ server.
 
 ## Response checks
 
-Every response is checked against the query it answers: the transaction ID, the QR (response) flag, the opcode and the
-question must match, or the call throws [DnsProtocolException](cref:Meziantou.Framework.DnsClient.DnsProtocolException). Over UDP, the socket is also connected to the server,
+Every response is checked against the query it answers: the transaction ID (always 0 over QUIC), the QR (response)
+flag, the opcode and the question must match, or the call throws [DnsProtocolException](cref:Meziantou.Framework.DnsClient.DnsProtocolException). Over UDP, the socket is also connected to the server,
 so the operating system drops datagrams that come from another address. A stray or forged datagram cannot be taken for
 the answer.
 

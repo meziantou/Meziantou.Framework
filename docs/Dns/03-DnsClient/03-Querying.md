@@ -174,6 +174,7 @@ Assert.False(response.Header.RecursionDesired);
   validation fails.
 - [EdnsOptions](cref:Meziantou.Framework.DnsClient.Query.DnsQueryMessage.EdnsOptions) sets the OPT record. When it is `null`, the client adds one with its options, unless [EnableEdns](cref:Meziantou.Framework.DnsClient.DnsClientOptions.EnableEdns) is
   `false`.
-- [Id](cref:Meziantou.Framework.DnsClient.Query.DnsQueryMessage.Id) is the transaction ID. When it is `null`, the client picks a random one.
+- [Id](cref:Meziantou.Framework.DnsClient.Query.DnsQueryMessage.Id) is the transaction ID. When it is `null`, the client picks a random one. A [Quic](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Quic) client ignores it
+  and sends 0, as RFC 9250 requires ([DNS over QUIC](02-Protocols.md#dns-over-quic)).
 - The client does not modify the message: it applies its options to a copy, so you can send the same message several
   times or with several clients.

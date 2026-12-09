@@ -118,6 +118,10 @@ catch (PlatformNotSupportedException)
 
 `QuicConnection.IsSupported` tells the same thing without creating a client.
 
+Over QUIC, each query has its own stream, which pairs it with its response, so the message ID is not used: RFC 9250
+requires it to be 0. The client always sends 0, even when [Id](cref:Meziantou.Framework.DnsClient.Query.DnsQueryMessage.Id) is set, and the response must have the ID 0. A
+response with another ID throws [DnsProtocolException](cref:Meziantou.Framework.DnsClient.DnsProtocolException).
+
 ## Truncated responses
 
 A UDP response is limited in size. When an answer does not fit, the server sets the truncation (TC) flag, and the

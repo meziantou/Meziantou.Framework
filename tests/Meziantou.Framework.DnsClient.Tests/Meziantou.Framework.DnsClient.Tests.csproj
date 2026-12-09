@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../common/QuicTestHelpers.cs" Link="QuicTestHelpers.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/Meziantou.Framework/Meziantou.Framework.csproj" />
     <ProjectReference Include="../../src/Meziantou.Framework.DnsClient/Meziantou.Framework.DnsClient.csproj" />
     <!-- The documentation examples query a DNS server running on the loopback interface -->

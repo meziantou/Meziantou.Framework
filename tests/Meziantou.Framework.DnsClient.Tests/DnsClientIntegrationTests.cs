@@ -4,7 +4,11 @@ using System.Net;
 using Meziantou.Framework.DnsClient.Query;
 using Meziantou.Framework.DnsClient.Response;
 using Meziantou.Framework.DnsClient.Response.Records;
+using System.Net.Quic;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using Meziantou.Framework.DnsClient.Transport;
 using Meziantou.Framework.DnsServer.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Logging;
@@ -816,6 +820,32 @@ public sealed class DnsClientIntegrationTests
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5359:Do Not Disable Certificate Validation", Justification = "The local server has a self-signed certificate")]
+    public async Task Local_Query_OverQuic_SendsMessageIdZero()
+    {
+        QuicTestHelpers.SkipIfServerTriggersFirewallPrompt();
+        if (!QuicListener.IsSupported || !QuicConnection.IsSupported)
+        {
+            global::Xunit.Assert.Skip("QUIC is not supported on this platform.");
+            return;
+        }
+
+        using var certificate = CreateSelfSignedCertificate();
+        await using var server = await LocalDnsServer.StartAsync(certificate);
+        using var transport = new DnsQuicTransport("127.0.0.1", server.QuicEndPoint!)
+        {
+            RemoteCertificateValidationCallback = (_, _, _, _) => true,
+        };
+        using var client = new DnsClient(transport, DnsClientProtocol.Quic, options: null);
+
+        var response = await client.QueryAsync("www.example.com", DnsQueryType.A, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, response.Header.Id);
+        Assert.Equal(IPAddress.Parse("192.0.2.10"), Assert.Single(response.Answers.OfType<DnsARecord>()).Address);
+        Assert.Equal([(ushort)0], server.QuicQueryIds);
+    }
+
+    [Fact]
     public async Task Local_ZoneTransfer_ReturnsTheWholeZone()
     {
         await using var server = LocalZoneTransferServer.Start();
@@ -1243,7 +1273,26 @@ public sealed class DnsClientIntegrationTests
         }
     }
 
-    /// <summary>A DNS server on the loopback interface that answers UDP and TCP queries for a small example.com zone.</summary>
+    private static X509Certificate2 CreateSelfSignedCertificate()
+    {
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=localhost", ecdsa, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.1")], critical: false));
+
+        var sanBuilder = new SubjectAlternativeNameBuilder();
+        sanBuilder.AddIpAddress(IPAddress.Loopback);
+        request.CertificateExtensions.Add(sanBuilder.Build());
+
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddHours(1));
+
+        // MsQuic built with OpenSSL (macOS, Linux) exports the certificate as PKCS #12, so the key must be exportable
+        return X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pfx), password: null, X509KeyStorageFlags.Exportable);
+    }
+
+    /// <summary>
+    /// A DNS server on the loopback interface that answers UDP and TCP queries, and DNS over QUIC queries when it has a
+    /// certificate, for a small example.com zone.
+    /// </summary>
     private sealed class LocalDnsServer : IAsyncDisposable
     {
         private static readonly ServerRecords.DnsSoaRecordData Soa = new()
@@ -1270,16 +1319,25 @@ public sealed class DnsClientIntegrationTests
         ];
 
         private readonly WebApplication _app;
+        private readonly ConcurrentQueue<ushort> _quicQueryIds;
 
-        private LocalDnsServer(WebApplication app, int port)
+        private LocalDnsServer(WebApplication app, int port, IPEndPoint? quicEndPoint, ConcurrentQueue<ushort> quicQueryIds)
         {
             _app = app;
+            _quicQueryIds = quicQueryIds;
             Address = "127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture);
+            QuicEndPoint = quicEndPoint;
         }
 
         public string Address { get; }
 
-        public static async Task<LocalDnsServer> StartAsync()
+        /// <summary>Gets the DNS over QUIC endpoint, or <see langword="null"/> when the server was started without a certificate.</summary>
+        public IPEndPoint? QuicEndPoint { get; }
+
+        /// <summary>Gets the message IDs of the queries the server received over QUIC.</summary>
+        public ushort[] QuicQueryIds => [.. _quicQueryIds];
+
+        public static async Task<LocalDnsServer> StartAsync(X509Certificate2? quicCertificate = null)
         {
             const int MaxAttempts = 10;
             for (var attempt = 1; ; attempt++)
@@ -1295,20 +1353,41 @@ public sealed class DnsClientIntegrationTests
                     port = ((IPEndPoint)socket.LocalEndPoint!).Port;
                 }
 
+                IPEndPoint? quicEndPoint = null;
+                if (quicCertificate is not null)
+                {
+                    using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                    socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+                    quicEndPoint = (IPEndPoint)socket.LocalEndPoint!;
+                }
+
                 var builder = WebApplication.CreateBuilder();
                 builder.Logging.ClearProviders();
                 builder.AddDnsServer(options =>
                 {
                     options.AddUdpListener(port, IPAddress.Loopback);
                     options.AddTcpListener(port, IPAddress.Loopback);
+                    if (quicEndPoint is not null && quicCertificate is not null)
+                    {
+                        options.AddQuicListener(quicEndPoint.Port, quicCertificate, IPAddress.Loopback);
+                    }
                 });
 
+                var quicQueryIds = new ConcurrentQueue<ushort>();
                 var app = builder.Build();
-                app.MapDnsHandler(HandleAsync);
+                app.MapDnsHandler((context, cancellationToken) =>
+                {
+                    if (context.Protocol is ServerHandler.DnsServerProtocol.Quic)
+                    {
+                        quicQueryIds.Enqueue(context.Query.Id);
+                    }
+
+                    return HandleAsync(context, cancellationToken);
+                });
                 try
                 {
                     await app.StartAsync();
-                    return new LocalDnsServer(app, port);
+                    return new LocalDnsServer(app, port, quicEndPoint, quicQueryIds);
                 }
                 catch (Exception exception) when (attempt < MaxAttempts && IsAddressAlreadyInUse(exception))
                 {

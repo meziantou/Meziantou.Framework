@@ -188,8 +188,8 @@ part that actually differs — two revisions of the same file are cheap whatever
 | Algorithm | Cost | Degrades when |
 |---|---|---|
 | `Myers` | `O(D²)`, `D` = edit distance | the two texts have little in common: 50 000 fully different lines take seconds |
-| `Patience` | anchor search, `Myers` on unanchored regions | no chunk is unique, so it falls back to `Myers` |
-| `Histogram` | anchor search, `Myers` on unanchored regions | every shared chunk is very frequent, so it falls back to `Myers` |
+| `Patience` | anchor search, `Myers` on unanchored regions | no chunk is unique, so it falls back to `Myers`; or each anchor search finds a single anchor and leaves almost the whole region to search again, which makes it quadratic |
+| `Histogram` | anchor search, `Myers` on unanchored regions | every shared chunk is very frequent, so it falls back to `Myers`; or each anchor search finds a single anchor and leaves almost the whole region to search again, which makes it quadratic |
 | `HuntSzymanski` | `O(r log n)`, `r` = matching pairs | many duplicate chunks, which makes `r` quadratic |
 
 There is no work limit: a diff of two large, unrelated texts runs to completion however long it

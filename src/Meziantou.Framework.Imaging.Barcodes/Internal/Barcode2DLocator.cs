@@ -422,15 +422,40 @@ internal static class Barcode2DLocator
         if (!HasOrientationMarks(image, center, u, v, moduleSize, compact ? 5 : 7))
             return null;
 
+        // The module size is measured on a few pixels: the error grows towards the edges of a large symbol
+        ReadOnlySpan<double> scales = [1, 0.99, 1.01, 0.98, 1.02];
+
+        // The bullseye is at the center of every size: it is checked once for each module size, on a transform from the
+        // center, before the transform of each size checks it again
+        Span<bool> hasBullseye = stackalloc bool[scales.Length];
+        for (var i = 0; i < scales.Length; i++)
+        {
+            var module = moduleSize * scales[i];
+            hasBullseye[i] = Homography.Create(
+                [new(0, 0), new(1, 0), new(0, 1)],
+                [center, new(center.X + (module * u.X), center.Y + (module * u.Y)), new(center.X + (module * v.X), center.Y + (module * v.Y))]) is { } centered && HasBullseye(image, centered, 0);
+        }
+
+        if (!hasBullseye.Contains(true))
+            return null;
+
         for (var layers = 1; layers <= (compact ? 4 : 32); layers++)
         {
             var size = GetAztecSize(compact, layers);
             if (size * moduleSize > 2 * Math.Max(image.Width, image.Height))
                 break;
 
-            // The module size is measured on a few pixels: the error grows towards the edges of a large symbol
-            foreach (var scale in (ReadOnlySpan<double>)[1, 0.99, 1.01, 0.98, 1.02])
+            for (var i = 0; i < scales.Length; i++)
             {
+                var scale = scales[i];
+                if (!hasBullseye[i])
+                {
+                    if (layers > 2 && scale is 1 && size * moduleSize * 0.01 < 0.25)
+                        break;
+
+                    continue;
+                }
+
                 var module = moduleSize * scale;
                 var origin = new PointD(center.X - (size / 2.0 * module * (u.X + v.X)), center.Y - (size / 2.0 * module * (u.Y + v.Y)));
                 var created = Homography.Create(
@@ -461,6 +486,12 @@ internal static class Barcode2DLocator
         if (PatternCorners.Find(image, center, moduleSize, transitions: ring + 1) is not { } corners)
             return null;
 
+        // The bullseye is at the center of every size: it is checked once on a transform from the center, before the
+        // transform of each size checks it again
+        var edge = ring + 0.5;
+        if (Homography.Create([new(-edge, -edge), new(edge, -edge), new(edge, edge), new(-edge, edge)], corners) is not { } centered || !HasBullseye(image, centered, 0))
+            return null;
+
         // The decoder finds the orientation: any corner can be the first one, clockwise
         for (var layers = 1; layers <= (compact ? 4 : 32); layers++)
         {
@@ -485,7 +516,7 @@ internal static class Barcode2DLocator
     // tried are wrong, and the bullseye is checked on 81 modules rather than on the whole symbol
     private static Barcode2DImageResult? TryDecodeAztec(BinaryImage image, Homography transform, int size, bool compact)
     {
-        if (!HasBullseye(image, transform, size))
+        if (!HasBullseye(image, transform, (size / 2) + 0.5))
             return null;
 
         var modules = Sample(image, transform, size, size);
@@ -501,18 +532,20 @@ internal static class Barcode2DLocator
     /// of another symbol, whose modules only look like a bullseye along a row and a column, can be read as an Aztec symbol
     /// that has few error correction codewords. A fifth of the modules can be wrong: the bullseye can be damaged.
     /// </summary>
-    private static bool HasBullseye(BinaryImage image, Homography transform, int size)
+    /// <param name="image">The image.</param>
+    /// <param name="transform">The transform of the modules to the image.</param>
+    /// <param name="center">The coordinate of the center of the central module, along both axes.</param>
+    private static bool HasBullseye(BinaryImage image, Homography transform, double center)
     {
         const int Radius = 4;
         const int MaximumErrors = ((2 * Radius) + 1) * ((2 * Radius) + 1) / 5;
-        var center = size / 2;
         var errors = 0;
         for (var y = -Radius; y <= Radius; y++)
         {
             for (var x = -Radius; x <= Radius; x++)
             {
                 var isDark = Math.Max(Math.Abs(x), Math.Abs(y)) % 2 is 0;
-                var point = transform.Transform(center + x + 0.5, center + y + 0.5);
+                var point = transform.Transform(center + x, center + y);
                 if (image.IsDark(point.X, point.Y) != isDark && ++errors > MaximumErrors)
                     return false;
             }

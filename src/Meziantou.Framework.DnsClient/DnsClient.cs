@@ -389,7 +389,9 @@ public sealed partial class DnsClient : IDisposable
 
         var clone = new DnsQueryMessage
         {
-            Id = message.Id,
+            // RFC 9250 section 4.2.1: over QUIC, the stream pairs a query with its response and the message ID must be
+            // 0. A server treats another value as a protocol error, so the ID of the message is not used.
+            Id = _protocol is DnsClientProtocol.Quic ? (ushort)0 : message.Id,
             OpCode = message.OpCode,
             RecursionDesired = message.RecursionDesired,
             CheckingDisabled = message.CheckingDisabled || localValidation,

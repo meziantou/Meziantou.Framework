@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Net;
 using Meziantou.Framework.DnsClient.Internal;
 using Meziantou.Framework.DnsClient.Protocol;
@@ -395,6 +396,58 @@ public sealed class DnsClientDnssecOptionsTests
 
         Assert.Equal(DnsResponseCode.NoError, response.Header.ResponseCode);
         Assert.Equal("example.com", response.Questions[0].Name);
+    }
+
+    [Fact]
+    public async Task QueryAsync_Quic_SendsMessageIdZeroAndAcceptsAResponseWithIdZero()
+    {
+        using var transport = new ScriptedTransport(query => DnsTestMessages.CreateEmptyResponse(query));
+        using var client = new DnsClient(transport, DnsClientProtocol.Quic, options: null);
+
+        var response = await client.QueryAsync("example.com", DnsQueryType.A, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, BinaryPrimitives.ReadUInt16BigEndian(transport.LastQuery));
+        Assert.Equal(0, response.Header.Id);
+        Assert.Equal(DnsResponseCode.NoError, response.Header.ResponseCode);
+    }
+
+    [Fact]
+    public async Task SendAsync_Quic_SendsMessageIdZeroWhenTheMessageHasAnId()
+    {
+        using var transport = new ScriptedTransport(query => DnsTestMessages.CreateEmptyResponse(query));
+        using var client = new DnsClient(transport, DnsClientProtocol.Quic, options: null);
+        var message = new DnsQueryMessage { Id = 0x1234 };
+        message.Questions.Add(new DnsQuestion("example.com", DnsQueryType.A));
+
+        var response = await client.SendAsync(message, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, BinaryPrimitives.ReadUInt16BigEndian(transport.LastQuery));
+        Assert.Equal(0, response.Header.Id);
+        Assert.Equal((ushort)0x1234, message.Id);
+    }
+
+    [Fact]
+    public async Task SendAsync_Udp_SendsTheIdOfTheMessage()
+    {
+        using var transport = new ScriptedTransport(query => DnsTestMessages.CreateEmptyResponse(query));
+        using var client = new DnsClient(transport, DnsClientProtocol.Udp, options: null);
+        var message = new DnsQueryMessage { Id = 0x1234 };
+        message.Questions.Add(new DnsQuestion("example.com", DnsQueryType.A));
+
+        var response = await client.SendAsync(message, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0x1234, BinaryPrimitives.ReadUInt16BigEndian(transport.LastQuery));
+        Assert.Equal(0x1234, response.Header.Id);
+    }
+
+    [Fact]
+    public async Task QueryAsync_Quic_ResponseWithANonZeroIdentifier_IsRejected()
+    {
+        // RFC 9250 section 4.3.3: a DoQ message with a nonzero ID is a protocol error
+        using var transport = new ScriptedTransport(query => MutateHeader(DnsTestMessages.CreateEmptyResponse(query), id: 0x1234));
+        using var client = new DnsClient(transport, DnsClientProtocol.Quic, options: null);
+
+        await Assert.ThrowsAsync<DnsProtocolException>(() => client.QueryAsync("example.com", DnsQueryType.A, TestContext.Current.CancellationToken));
     }
 
     [Fact]

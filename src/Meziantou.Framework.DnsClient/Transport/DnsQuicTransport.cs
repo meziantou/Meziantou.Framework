@@ -16,6 +16,12 @@ internal sealed class DnsQuicTransport : IDnsTransport
         _endpoint = endpoint;
     }
 
+    /// <summary>
+    /// Gets the callback that validates the certificate of the server, or <see langword="null"/> for the default
+    /// validation. The tests use it to trust the self-signed certificate of a server on the loopback interface.
+    /// </summary>
+    public RemoteCertificateValidationCallback? RemoteCertificateValidationCallback { get; init; }
+
     public async Task<DnsTransportResponse> SendAsync(byte[] query, CancellationToken cancellationToken)
     {
         if (!QuicConnection.IsSupported)
@@ -30,6 +36,7 @@ internal sealed class DnsQuicTransport : IDnsTransport
             {
                 TargetHost = _host,
                 ApplicationProtocols = [new SslApplicationProtocol("doq")],
+                RemoteCertificateValidationCallback = RemoteCertificateValidationCallback,
             },
         };
 

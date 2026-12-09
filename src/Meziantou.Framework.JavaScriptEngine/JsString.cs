@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 
@@ -94,6 +95,35 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
     }
 
     public static bool CanConcat(JsString left, JsString right) => (long)left.Length + right.Length <= MaxLength;
+
+    /// <summary>
+    /// Concatenates the parts of a template literal: the literal texts (one more than the substitutions) and the
+    /// substitutions between them, strings or numbers (written as Number::toString). The parts shorter than
+    /// <see cref="MinRopeLength"/> are copied, the consecutive ones to a single flat string; the longer parts are not
+    /// copied (as with <see cref="Concat"/>, building a string from a long one costs nothing): the result is a rope of
+    /// them and of the flat strings. The caller checked the length (it is at most <see cref="MaxLength"/>).
+    /// </summary>
+    public static JsString ConcatTemplate(ReadOnlySpan<JsString> strings, ReadOnlySpan<JsValue> substitutions)
+    {
+        Debug.Assert(strings.Length == substitutions.Length + 1, "A template has one more text than substitutions");
+        var builder = new TemplateBuilder(stackalloc char[TemplateBuilder.InitialCapacity]);
+        for (var i = 0; i < substitutions.Length; i++)
+        {
+            builder.Append(strings[i]);
+            var substitution = substitutions[i];
+            if (substitution.IsNumber)
+            {
+                builder.Append(substitution.NumberValue);
+            }
+            else
+            {
+                builder.Append((JsString)substitution.Cell!);
+            }
+        }
+
+        builder.Append(strings[^1]);
+        return builder.ToJsString();
+    }
 
     public override string ToString()
     {
@@ -220,6 +250,122 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
 
         // The number of characters in use
         public int Length = length;
+    }
+
+    /// <summary>The parts of a template literal (<see cref="ConcatTemplate"/>): the flat string being built, and the rope of the previous parts.</summary>
+    private ref struct TemplateBuilder
+    {
+        public const int InitialCapacity = 256;
+
+        // The characters of the flat string being built (the short parts since the last long one); when it is a single
+        // string, that string (its characters are not copied)
+        private Span<char> _chunk;
+        private char[]? _rented;
+        private int _chunkLength;
+        private JsString? _chunkString;
+        private JsString? _result;
+
+        public TemplateBuilder(Span<char> chunk)
+        {
+            _chunk = chunk;
+        }
+
+        public void Append(JsString value)
+        {
+            var length = value.Length;
+            if (length == 0)
+                return;
+
+            if (length >= MinRopeLength)
+            {
+                Flush();
+                AppendPart(value);
+                return;
+            }
+
+            if (_chunkLength == 0)
+            {
+                _chunkString = value;
+                _chunkLength = length;
+                return;
+            }
+
+            var chars = value.ToString();
+            chars.CopyTo(Reserve(length));
+            _chunkLength += length;
+        }
+
+        public void Append(double value)
+        {
+            _chunkLength += NumberFormatting.Format(value, Reserve(NumberFormatting.MaxLength));
+        }
+
+        public JsString ToJsString()
+        {
+            Flush();
+            if (_rented is not null)
+            {
+                ArrayPool<char>.Shared.Return(_rented);
+                _rented = null;
+            }
+
+            return _result ?? Empty;
+        }
+
+        /// <summary>Gets the free characters after the flat string (at least <paramref name="count"/>), where the characters of a single string are copied first.</summary>
+        private Span<char> Reserve(int count)
+        {
+            var required = (long)_chunkLength + count;
+            if (required > _chunk.Length)
+            {
+                var rented = ArrayPool<char>.Shared.Rent((int)Math.Min(Math.Max(required, (long)_chunk.Length * 2), Array.MaxLength));
+                if (_chunkString is null)
+                {
+                    _chunk[.._chunkLength].CopyTo(rented);
+                }
+
+                if (_rented is not null)
+                {
+                    ArrayPool<char>.Shared.Return(_rented);
+                }
+
+                _rented = rented;
+                _chunk = rented;
+            }
+
+            if (_chunkString is { } chunkString)
+            {
+                chunkString.ToString().CopyTo(_chunk);
+                _chunkString = null;
+            }
+
+            return _chunk[_chunkLength..];
+        }
+
+        private void Flush()
+        {
+            if (_chunkLength == 0)
+                return;
+
+            JsString part;
+            if (_chunkString is not null)
+            {
+                part = _chunkString;
+                _chunkString = null;
+            }
+            else
+            {
+                JsEngine.EnsureCurrentCanAllocate((long)_chunkLength * sizeof(char));
+                var chars = _chunk[.._chunkLength];
+                part = chars is [var c] && c < SingleCharacters.Length ? SingleCharacters[c] : new JsString(new string(chars));
+            }
+
+            _chunkLength = 0;
+            AppendPart(part);
+        }
+
+        // A rope joins a part of MinRopeLength characters or more (as the ropes Concat creates): only the long parts are not in the flat strings
+        private void AppendPart(JsString part) => _result = _result is null ? part : new JsString(_result, part);
     }
 
     private static JsString[] CreateSingleCharacters()

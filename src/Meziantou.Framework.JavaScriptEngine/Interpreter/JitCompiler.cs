@@ -874,6 +874,19 @@ internal sealed class JitCompiler
                 EmitSlot(d - 1);
                 EmitCall(nameof(JsInterpreter.JitToNumber));
                 break;
+            case OpCode.TemplateToString:
+                EmitSlot(d - operand1 - 2);
+                EmitInt(operand1);
+                EmitInt(operand2);
+                EmitCall(nameof(JsInterpreter.JitTemplateToString));
+                break;
+            case OpCode.TemplateConcat:
+                _il.Emit(EmitOpCodes.Ldarg_0);
+                EmitSlot(d - operand1 - 1);
+                EmitInt(operand1);
+                EmitInt(operand2);
+                EmitCall(nameof(JsInterpreter.JitTemplateConcat));
+                break;
             case OpCode.Equal:
             case OpCode.NotEqual:
                 EmitSlot(d - 2);

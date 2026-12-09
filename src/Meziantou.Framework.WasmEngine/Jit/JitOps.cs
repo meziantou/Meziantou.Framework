@@ -100,6 +100,32 @@ internal static unsafe class JitOps
         return memory.Is64 ? result : (int)result;
     }
 
+    /// <summary>
+    /// <c>memory.copy</c>, as the interpreter runs it (see <see cref="Machine"/>): the ranges may overlap. As for
+    /// <see cref="BulkMemoryFill"/>, the name is not the one of the operation (see <see cref="Op.MemoryCopy"/>).
+    /// </summary>
+    public static void BulkMemoryCopy(ManagedMemory destinationMemory, ManagedMemory sourceMemory, long destinationValue, long sourceValue, long countValue)
+    {
+        var destination = destinationMemory.Is64 ? (ulong)destinationValue : (uint)destinationValue;
+        var source = sourceMemory.Is64 ? (ulong)sourceValue : (uint)sourceValue;
+        var count = destinationMemory.Is64 && sourceMemory.Is64 ? (ulong)countValue : (uint)countValue;
+        var sourcePointer = sourceMemory.GetRange(source, count);
+        var destinationPointer = destinationMemory.GetRange(destination, count);
+        Buffer.MemoryCopy(sourcePointer, destinationPointer, (long)count, (long)count);
+    }
+
+    /// <summary>
+    /// <c>memory.fill</c>, as the interpreter runs it (see <see cref="Machine"/>). The name is not the one of the operation
+    /// (see <see cref="Op.MemoryFill"/>): the compiler would register a method named <c>MemoryFill</c> as a store, whose parameters it has.
+    /// </summary>
+    public static void BulkMemoryFill(ManagedMemory memory, long destinationValue, long value, long countValue)
+    {
+        var destination = memory.Is64 ? (ulong)destinationValue : (uint)destinationValue;
+        var count = memory.Is64 ? (ulong)countValue : (uint)countValue;
+        var pointer = memory.GetRange(destination, count);
+        new Span<byte>(pointer, (int)count).Fill((byte)value);
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static long I32Load(ManagedMemory memory, long address, long offset) => Unsafe.ReadUnaligned<int>(Address(memory, address, offset, 4));
 

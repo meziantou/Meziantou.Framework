@@ -38,7 +38,8 @@ public static partial class UriFuzzTargets
     /// <see cref="UrlPatternException"/>, and matching never throws. The pattern strings of the components are a fixed point:
     /// a pattern created from them has the same pattern strings and matches the same inputs. <c>IsMatch</c> agrees with
     /// <c>Match</c>, a match reports the components of the URL as the match-everything pattern does, a group is a substring
-    /// of its component, and ignoring the case only adds matches.
+    /// of its component, and ignoring the case only adds matches. A component that decides without its regular expression
+    /// (a wildcard, a fixed text) decides as its regular expression does.
     /// </summary>
     private static void UrlPatternTarget(ReadOnlySpan<byte> data)
     {
@@ -96,6 +97,8 @@ public static partial class UriFuzzTargets
         }
 
         FuzzAssert.Equal(pattern.HasRegExpGroups, fixedPoint.HasRegExpGroups, "The pattern created from the pattern strings does not have the same regexp groups");
+
+        CheckTrivialComponents(pattern, testCase);
 
         UrlPattern? ignoreCase = null;
         if (!testCase.IgnoreCase && !pattern.HasRegExpGroups)
@@ -247,6 +250,52 @@ public static partial class UriFuzzTargets
         {
             return null;
         }
+    }
+
+    private static void CheckTrivialComponents(UrlPattern pattern, PatternCase testCase)
+    {
+        var values = new List<string>();
+        for (var i = 0; i < ComponentNames.Length; i++)
+        {
+            values.Add(GetPatternString(pattern, i));
+        }
+
+        foreach (var input in testCase.Inputs)
+        {
+            var everything = input.Match(MatchAll, testCase.InputBaseUrl);
+            if (everything is not null)
+            {
+                for (var i = 0; i < ComponentNames.Length; i++)
+                {
+                    values.Add(GetComponent(everything, i).Input);
+                }
+            }
+        }
+
+        var components = pattern.GetComponents();
+        for (var i = 0; i < components.Length; i++)
+        {
+            var component = components[i];
+            if (!component.IsTrivial)
+                continue;
+
+            foreach (var value in values)
+            {
+                // A line feed is the only character "." does not match, and a fixed text matches neither a prefix nor another case
+                foreach (var candidate in new[] { value, value + "\n", "\n" + value, value + "x", value.Length > 0 ? value[..^1] : "", value.ToUpperInvariant() })
+                {
+                    var expected = component.RegularExpression.Match(candidate);
+                    FuzzAssert.Equal(expected.Success, component.IsMatch(candidate), $"The {ComponentNames[i]} {FuzzAssert.Format(candidate)} does not match {FuzzAssert.Format(component.PatternString)} as its regular expression does");
+                    if (expected.Success)
+                    {
+                        FuzzAssert.True(component.TryMatch(candidate, out var match), $"The {ComponentNames[i]} {FuzzAssert.Format(candidate)} matches {FuzzAssert.Format(component.PatternString)} without TryMatch");
+                        FuzzAssert.Equal(FormatRegexGroups(expected), match is null ? "" : FormatRegexGroups(match), $"The {ComponentNames[i]} groups of {FuzzAssert.Format(candidate)} differ from the ones of the regular expression");
+                    }
+                }
+            }
+        }
+
+        static string FormatRegexGroups(Match match) => string.Join(", ", match.Groups.Values.Skip(1).Select(group => group.Success ? FuzzAssert.Format(group.Value) : "unmatched"));
     }
 
     private static void CheckGroups(UrlPatternResult result)

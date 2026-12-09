@@ -232,9 +232,14 @@ styles builds it again. Which cached styles are discarded depends on the change:
 - **All the styles**: a change of a style sheet (through the CSSOM: `Document.StyleSheetsVersion`, or a style sheet of
   the document added, removed or changed), of the environment (the viewport, the user preferences), of the fonts, of the
   visited links, of the snapshots of the scroll-state queries and of the scroll markers, and the changes that are not
-  recorded: the other attribute changes (only the `class`, `id`, `style`, `data-*` and `aria-*` attributes are invalidated
-  by element: the other attributes may change the states of other elements, e.g. `disabled`, `href`, `lang`, `dir`, or their
-  presentational hints, e.g. the attributes of a `table` or of the `body` element), the insertion or the removal of the
+  recorded: the other attribute changes (only the `class`, `id` and `style` attributes, the presentation attributes of the
+  SVG elements and the attributes that only the selectors and `attr()` read are invalidated by element: the `data-*` and
+  `aria-*` attributes, and the `title`, `role`, `translate`, `accesskey`, `draggable`, `autocapitalize`, `inputmode`,
+  `enterkeyhint`, `tabindex` and microdata (`itemprop`, `itemscope`, `itemtype`, `itemid`, `itemref`) attributes of the HTML
+  elements other than `link`, `style`, `meta` and `base`, see `StyleEngine.IsSelectorOnlyAttribute`; the title of a `link`
+  or `style` element names the style sheet set of its style sheet, and the other attributes may change the states of other
+  elements, e.g. `disabled`, `href`, `lang`, `dir`, their presentational hints, e.g. the attributes of a `table` or of the
+  `body` element, or the boxes of their element, e.g. `alt`, `src`), the insertion or the removal of the
   elements of the head of the document, of the root and body elements, of the listed form-associated elements, the forms,
   the labels and the options, the changes of the children of the `select`, `option`, `datalist`, `details`, `fieldset`,
   `label`, `textarea`, `style`, `object`, media, `picture`, `map` and `frameset` elements, the insertion or the removal of the

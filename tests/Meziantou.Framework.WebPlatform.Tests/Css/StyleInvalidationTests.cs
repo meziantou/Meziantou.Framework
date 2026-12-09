@@ -241,6 +241,151 @@ public sealed class StyleInvalidationTests : IDisposable
         Assert.Equal("\"y\"", document.DefaultView!.GetComputedStyle(Find(document, "#a"), "::before").GetPropertyValue("content"));
     }
 
+    [Theory]
+    [InlineData("title")]
+    [InlineData("role")]
+    [InlineData("translate")]
+    [InlineData("accesskey")]
+    [InlineData("draggable")]
+    [InlineData("autocapitalize")]
+    [InlineData("inputmode")]
+    [InlineData("enterkeyhint")]
+    [InlineData("itemprop")]
+    [InlineData("itemscope")]
+    [InlineData("itemtype")]
+    [InlineData("itemid")]
+    [InlineData("itemref")]
+    [InlineData("tabindex")]
+    [InlineData("data-state")]
+    [InlineData("aria-expanded")]
+    public void AttributeChange_OnlyReadByTheSelectors_InvalidatesTheStylesElementByElement(string name)
+    {
+        var document = Parse("<style>.x { color: green }</style><div id=a><span id=b></span></div><div id=c></div>");
+        var engine = document.GetStyleEngine();
+        var before = ComputeAll(document);
+        var elementCount = engine.ElementInvalidationCount;
+        var fullCount = engine.FullInvalidationCount;
+
+        Find(document, "#a").SetAttribute(name, "1");
+        Assert.Empty(Restyled(document, before));
+        Find(document, "#a").RemoveAttribute(name);
+        Assert.Empty(Restyled(document, before));
+        Assert.Equal(elementCount + 2, engine.ElementInvalidationCount);
+        Assert.Equal(fullCount, engine.FullInvalidationCount);
+    }
+
+    [Theory]
+    [InlineData("lang")]
+    [InlineData("dir")]
+    [InlineData("hidden")]
+    [InlineData("alt")]
+    [InlineData("src")]
+    public void AttributeChange_ReadByTheStylesOfOtherElementsOrTheBoxes_InvalidatesAllTheStyles(string name)
+    {
+        var document = Parse("<div id=a><span id=b></span></div>");
+        var engine = document.GetStyleEngine();
+        _ = ComputeAll(document);
+        var fullCount = engine.FullInvalidationCount;
+
+        Find(document, "#a").SetAttribute(name, "x");
+        _ = ComputeAll(document);
+        Assert.Equal(fullCount + 1, engine.FullInvalidationCount);
+    }
+
+    [Theory]
+    [InlineData("<link id=a rel=stylesheet href='data:text/css,'>")]
+    [InlineData("<style id=a></style>")]
+    [InlineData("<meta id=a>")]
+    [InlineData("<base id=a>")]
+    public void TitleChange_OfAnElementOfTheHead_InvalidatesAllTheStyles(string element)
+    {
+        // The title of a link or style element is the name of the style sheet set of its style sheet
+        var document = Parse("<head>" + element + "</head><body><div id=b></div></body>");
+        var engine = document.GetStyleEngine();
+        _ = ComputeAll(document);
+        var fullCount = engine.FullInvalidationCount;
+
+        Find(document, "#a").SetAttribute("title", "x");
+        _ = ComputeAll(document);
+        Assert.Equal(fullCount + 1, engine.FullInvalidationCount);
+    }
+
+    [Fact]
+    public void TitleAndRoleChange_AttributeSelectors()
+    {
+        var document = Parse("<style>[title] { color: green } [role=button] > i { color: green }</style><div id=a><i id=b></i></div><div id=c><i id=d></i></div>");
+        var engine = document.GetStyleEngine();
+        var before = ComputeAll(document);
+        var fullCount = engine.FullInvalidationCount;
+
+        Find(document, "#a").SetAttribute("title", "x");
+        Find(document, "#a").SetAttribute("role", "button");
+        Assert.Equal(Green, Get(document, "#a", "color"));
+        Assert.Equal(Green, Get(document, "#b", "color"));
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#d", "color"));
+        Assert.Equal(["a", "b"], Restyled(document, before));
+
+        Find(document, "#a").RemoveAttribute("title");
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#a", "color"));
+        Assert.Equal(Green, Get(document, "#b", "color"));
+        Find(document, "#a").SetAttribute("role", "group");
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#b", "color"));
+        Assert.Equal(fullCount, engine.FullInvalidationCount);
+    }
+
+    [Fact]
+    public void RoleChange_Has()
+    {
+        var document = Parse("<style>.list:has([role=option]) { color: green } .list:has(> [role=option] + [role]) { background-color: green }</style><ul class=list id=list><li id=a></li><li id=b></li></ul><ul class=list id=other><li></li></ul>");
+        var engine = document.GetStyleEngine();
+        var before = ComputeAll(document);
+        var fullCount = engine.FullInvalidationCount;
+
+        Find(document, "#a").SetAttribute("role", "option");
+        Assert.Equal(Green, Get(document, "#list", "color"));
+        Assert.Equal("rgba(0, 0, 0, 0)", Get(document, "#list", "background-color"));
+        Find(document, "#b").SetAttribute("role", "option");
+        Assert.Equal(Green, Get(document, "#list", "background-color"));
+        Assert.DoesNotContain("other", Restyled(document, before));
+
+        Find(document, "#a").RemoveAttribute("role");
+        Assert.Equal(Green, Get(document, "#list", "color"));
+        Assert.Equal("rgba(0, 0, 0, 0)", Get(document, "#list", "background-color"));
+        Find(document, "#b").RemoveAttribute("role");
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#list", "color"));
+        Assert.Equal(fullCount, engine.FullInvalidationCount);
+    }
+
+    [Fact]
+    public void TitleChange_AttrFunction()
+    {
+        var document = Parse("<style>#a::before { content: attr(title) } #a { --label: attr(title) }</style><div id=a title=x></div>");
+        var engine = document.GetStyleEngine();
+        Assert.Equal("\"x\"", document.DefaultView!.GetComputedStyle(Find(document, "#a"), "::before").GetPropertyValue("content"));
+        var fullCount = engine.FullInvalidationCount;
+
+        Find(document, "#a").SetAttribute("title", "y");
+        Assert.Equal("\"y\"", document.DefaultView!.GetComputedStyle(Find(document, "#a"), "::before").GetPropertyValue("content"));
+        Assert.Equal("\"y\"", Get(document, "#a", "--label"));
+        Find(document, "#a").RemoveAttribute("title");
+        Assert.Equal("\"\"", document.DefaultView!.GetComputedStyle(Find(document, "#a"), "::before").GetPropertyValue("content"));
+        Assert.Equal(fullCount, engine.FullInvalidationCount);
+    }
+
+    [Theory]
+    [InlineData("title")]
+    [InlineData("data-size")]
+    public void AttributeChange_EscapedAttrFunction(string name)
+    {
+        // The name of the function is escaped (a\74tr is attr): the declared value keeps its spelling
+        var document = Parse("<style>#a { width: a\\74tr(" + name + " type(<length>), 10px) }</style><div id=a " + name + "=20px></div>");
+        Assert.Equal("20px", Get(document, "#a", "width"));
+        Find(document, "#a").SetAttribute(name, "40px");
+        Assert.Equal("40px", Get(document, "#a", "width"));
+        Find(document, "#a").RemoveAttribute(name);
+        Assert.Equal("10px", Get(document, "#a", "width"));
+    }
+
     [Fact]
     public void StyleAttributeChange_RestylesTheSubtree()
     {

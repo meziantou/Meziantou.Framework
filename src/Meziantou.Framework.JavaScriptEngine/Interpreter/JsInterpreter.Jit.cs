@@ -313,6 +313,14 @@ internal static partial class JsInterpreter
         }
     }
 
+    /// <summary>(index, literalLength) substitutions[0..index) length value -> substitutions[0..index] length; <paramref name="first"/> is the slot of the first substitution.</summary>
+    internal static void JitTemplateToString(ref JsValue first, int index, int literalLength)
+        => TemplateToString(unsafe(MemoryMarshal.CreateSpan(ref first, index + 2)), literalLength);
+
+    /// <summary>(count, template) substitutions[0..count) length -> string; <paramref name="first"/> is the slot of the first substitution.</summary>
+    internal static void JitTemplateConcat(Frame frame, ref JsValue first, int count, int template)
+        => first = JsValue.FromJsString(JsString.ConcatTemplate(((TemplateParts)frame.Code.Objects[template]).Strings, unsafe(MemoryMarshal.CreateReadOnlySpan(ref first, count))));
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void JitEqual(ref JsValue left, JsValue right, int negate)
     {
@@ -470,6 +478,27 @@ internal static partial class JsInterpreter
         SetProperty(frame, name, cache, target, value);
         JsValue.Store(ref target, value);
     }
+
+    /// <summary>object -> value: a private member whose name is in an environment.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void JitGetPrivate(Frame frame, ref JsValue slot, int depth, int index)
+    {
+        var privateName = GetPrivateName(frame, frame.Values, 0, depth, index);
+        JsValue.Store(ref slot, PrivateGet(slot, privateName));
+    }
+
+    /// <summary>object value -> value: a private member whose name is in an environment.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void JitSetPrivate(Frame frame, ref JsValue target, JsValue value, int depth, int index)
+    {
+        var privateName = GetPrivateName(frame, frame.Values, 0, depth, index);
+        PrivateSet(target, privateName, value);
+        JsValue.Store(ref target, value);
+    }
+
+    /// <summary>value target -> boolean</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void JitInstanceOf(ref JsValue value, JsValue target) => value = JsValue.FromBoolean(ObjectOperations.InstanceOf(value, target));
 
     /// <summary>object key -> value: the compiled code stores the result (in the buffer, where it needs no write barrier).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text.RegularExpressions;
 
 namespace Meziantou.Framework.SyntaxHighlighting.Engine;
@@ -136,6 +137,12 @@ internal static class Compiler
             cmode.BeginRe = CreateRegex(begin, context);
             cmode.BeginSlot = context.SlotCount++;
             cmode.BeginMatchesEverywhere = begin is MatchesEverywherePattern;
+
+            if (mode.BeginLiterals is { Count: > 0 } literals)
+            {
+                cmode.BeginLiterals = CreateLiteralSearchValues(literals, context);
+                cmode.BeginAtStartRe = CreateRegex(@"\G(?:" + begin + ")", context);
+            }
         }
 
         if (!string.IsNullOrEmpty(end))
@@ -198,9 +205,88 @@ internal static class Compiler
         // These run the begin pattern again at the start of the hit, which no longer is where the pattern matched.
         if (mode.BeginPreceding is not null && (mode.BeginParts is not null || mode.BeginKeywords is not null || mode.BeginGuard is not null || mode.EndSameAsBegin))
             throw new InvalidOperationException("A mode with BeginPreceding cannot use BeginParts, BeginKeywords, BeginGuard or EndSameAsBegin.");
+
+        // BeginKeywords replaces the begin pattern the literals describe.
+        if (mode.BeginLiterals is not null && (string.IsNullOrEmpty(mode.Begin ?? mode.Match) || mode.BeginParts is not null || mode.BeginKeywords is not null || mode.BeginLiterals.Any(string.IsNullOrEmpty)))
+            throw new InvalidOperationException("A mode with BeginLiterals must have a Begin or Match, cannot use BeginParts or BeginKeywords, and its literals cannot be empty.");
     }
 
     private static Regex CreateRegex(string pattern, CompilationContext context) => new(pattern, context.RegexOptions, context.MatchTimeout);
+
+    /// <summary>
+    /// Finds every position where the begin pattern can match one of <paramref name="literals"/>, as the regex engine
+    /// compares characters.
+    /// </summary>
+    /// <remarks>
+    /// In a case-insensitive grammar, the regex engine also matches characters that <see cref="StringComparison.OrdinalIgnoreCase"/>
+    /// does not consider equal, such as the Kelvin sign (U+212A) for <c>K</c>. Each literal is also searched with
+    /// those characters in its place. The opposite (a character that only <see cref="StringComparison.OrdinalIgnoreCase"/>
+    /// accepts) only gives a position where the begin pattern does not match, which the tokenizer then rejects.
+    /// </remarks>
+    private static SearchValues<string> CreateLiteralSearchValues(IReadOnlyList<string> literals, CompilationContext context)
+    {
+        if (!context.CaseInsensitive)
+            return SearchValues.Create([.. literals], StringComparison.Ordinal);
+
+        var allCharacters = string.Create(char.MaxValue + 1, state: 0, static (span, _) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                span[i] = (char)i;
+            }
+        });
+
+        var extraCharacters = new Dictionary<char, string>();
+        var variants = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var literal in literals)
+        {
+            AddVariants(literal.ToCharArray(), 0);
+        }
+
+        return SearchValues.Create([.. variants], StringComparison.OrdinalIgnoreCase);
+
+        void AddVariants(char[] literal, int index)
+        {
+            if (index == literal.Length)
+            {
+                variants.Add(new string(literal));
+                return;
+            }
+
+            var c = literal[index];
+            AddVariants(literal, index + 1);
+            foreach (var extra in GetExtraCharacters(c))
+            {
+                literal[index] = extra;
+                AddVariants(literal, index + 1);
+            }
+
+            literal[index] = c;
+        }
+
+        // The characters the regex engine matches for c, but OrdinalIgnoreCase does not.
+        string GetExtraCharacters(char c)
+        {
+            if (!extraCharacters.TryGetValue(c, out var result))
+            {
+                var regex = new Regex(Regex.Escape(c.ToString()), context.RegexOptions & ~RegexOptions.Compiled, DefaultMatchTimeout);
+                var sb = new StringBuilder();
+                foreach (var match in regex.EnumerateMatches(allCharacters))
+                {
+                    var other = allCharacters[match.Index];
+                    if (match.Length is 1 && !string.Equals(c.ToString(), other.ToString(), StringComparison.OrdinalIgnoreCase))
+                    {
+                        sb.Append(other);
+                    }
+                }
+
+                result = sb.ToString();
+                extraCharacters.Add(c, result);
+            }
+
+            return result;
+        }
+    }
 
     private static IReadOnlyList<Mode> Expand(Mode mode, Mode enclosing, CompilationContext context)
     {
@@ -232,6 +318,7 @@ internal static class Compiler
                     BeginScope = variant.BeginScope ?? mode.BeginScope,
                     BeginGuard = variant.BeginGuard ?? mode.BeginGuard,
                     BeginPreceding = variant.BeginPreceding ?? mode.BeginPreceding,
+                    BeginLiterals = variant.BeginLiterals,
                     SubLanguage = variant.SubLanguage ?? mode.SubLanguage,
                     RestartsSubLanguage = variant.RestartsSubLanguage || mode.RestartsSubLanguage,
                     BeginKeywords = variant.BeginKeywords ?? mode.BeginKeywords,

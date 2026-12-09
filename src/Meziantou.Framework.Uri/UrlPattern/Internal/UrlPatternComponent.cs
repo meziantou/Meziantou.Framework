@@ -10,13 +10,34 @@ namespace Meziantou.Framework.UrlPatternInternal;
 /// </remarks>
 internal sealed class UrlPatternComponent
 {
-    public UrlPatternComponent(string patternString, Regex regularExpression, List<string> groupNameList, List<bool> emptyGroupIsUnmatchedList, bool hasRegexpGroups)
+    // The regular expression of a component that matches anything: "*", "(.*)" or ":name(.*)"
+    private const string AnyRegularExpression = @"\A(.*)\z";
+
+    private readonly ComponentMatchKind _matchKind;
+    private readonly string? _literal;
+
+    private UrlPatternComponent(string patternString, Regex regularExpression, List<string> groupNameList, List<bool> emptyGroupIsUnmatchedList, bool hasRegexpGroups, ComponentMatchKind matchKind, string? literal)
     {
         PatternString = patternString;
         RegularExpression = regularExpression;
         GroupNameList = groupNameList;
         EmptyGroupIsUnmatchedList = emptyGroupIsUnmatchedList;
         HasRegexpGroups = hasRegexpGroups;
+        _matchKind = matchKind;
+        _literal = literal;
+    }
+
+    /// <summary>How a component decides whether an input matches.</summary>
+    private enum ComponentMatchKind
+    {
+        /// <summary>Only the regular expression can tell.</summary>
+        RegularExpression,
+
+        /// <summary>The regular expression is <c>\A(.*)\z</c>: it matches any input without a line feed, the only character <c>.</c> excludes.</summary>
+        AnyWithoutLineFeed,
+
+        /// <summary>The regular expression matches one string only, compared ordinally.</summary>
+        Literal,
     }
 
     /// <summary>Gets the pattern string.</summary>
@@ -83,7 +104,77 @@ internal sealed class UrlPatternComponent
             }
         }
 
-        return new UrlPatternComponent(patternString, regularExpression, nameList, emptyGroupIsUnmatchedList, hasRegexpGroups);
+        var (matchKind, literal) = GetMatchKind(regexpString, partList, options);
+        return new UrlPatternComponent(patternString, regularExpression, nameList, emptyGroupIsUnmatchedList, hasRegexpGroups, matchKind, literal);
+    }
+
+    /// <summary>Gets whether <see cref="IsMatch(string)"/> decides without running the regular expression.</summary>
+    public bool IsTrivial => _matchKind is not ComponentMatchKind.RegularExpression;
+
+    /// <summary>Gets whether the input can match the component, without running the regular expression when the component is trivial.</summary>
+    /// <param name="input">The component value.</param>
+    /// <returns>
+    /// <see langword="false"/> if the input does not match; <see langword="true"/> if it matches, or if only
+    /// <see cref="ConfirmMatch(string)"/> can tell.
+    /// </returns>
+    public bool CanMatch(string input)
+    {
+        return _matchKind switch
+        {
+            ComponentMatchKind.AnyWithoutLineFeed => !input.Contains('\n', StringComparison.Ordinal),
+            ComponentMatchKind.Literal => string.Equals(input, _literal, StringComparison.Ordinal),
+            _ => true,
+        };
+    }
+
+    /// <summary>Gets whether an input for which <see cref="CanMatch(string)"/> returned <see langword="true"/> matches the component.</summary>
+    /// <param name="input">The component value.</param>
+    /// <returns><see langword="true"/> if the input matches; otherwise, <see langword="false"/>.</returns>
+    public bool ConfirmMatch(string input) => _matchKind is not ComponentMatchKind.RegularExpression || RegularExpression.IsMatch(input);
+
+    /// <summary>Gets whether the input matches the component.</summary>
+    /// <param name="input">The component value.</param>
+    /// <returns><see langword="true"/> if the input matches; otherwise, <see langword="false"/>.</returns>
+    public bool IsMatch(string input) => CanMatch(input) && ConfirmMatch(input);
+
+    /// <summary>Matches an input for which <see cref="CanMatch(string)"/> returned <see langword="true"/>.</summary>
+    /// <param name="input">The component value.</param>
+    /// <param name="match">The match of the regular expression, to extract the groups from, or <see langword="null"/> if the component has no group.</param>
+    /// <returns><see langword="true"/> if the input matches; otherwise, <see langword="false"/>.</returns>
+    public bool TryMatch(string input, out Match? match)
+    {
+        if (_matchKind is ComponentMatchKind.Literal)
+        {
+            match = null;
+            return true;
+        }
+
+        match = RegularExpression.Match(input);
+        return match.Success;
+    }
+
+    /// <summary>Recognizes the components whose regular expression can be replaced with a simpler check.</summary>
+    private static (ComponentMatchKind MatchKind, string? Literal) GetMatchKind(string regexpString, List<Part> partList, PatternOptions options)
+    {
+        // The case does not matter to ".", and the regular expression has neither RegexOptions.Singleline nor RegexOptions.Multiline
+        if (regexpString == AnyRegularExpression)
+            return (ComponentMatchKind.AnyWithoutLineFeed, null);
+
+        // Each fixed-text part without modifier is escaped as is between \A and \z, so the regular expression matches only their concatenation
+        var literal = new StringBuilder();
+        foreach (var part in partList)
+        {
+            if (part.Type != PartType.FixedText || part.Modifier != PartModifier.None)
+                return (ComponentMatchKind.RegularExpression, null);
+
+            literal.Append(part.Value);
+        }
+
+        // Ignoring the case, a non-empty literal matches other strings, but the empty string still matches only itself
+        if (options.IgnoreCase && literal.Length > 0)
+            return (ComponentMatchKind.RegularExpression, null);
+
+        return (ComponentMatchKind.Literal, literal.ToString());
     }
 
     /// <summary>Generates a regular expression and name list from a part list.</summary>

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text.RegularExpressions;
 
 namespace Meziantou.Framework.SyntaxHighlighting.Engine;
@@ -15,6 +16,10 @@ internal sealed class CompiledMode
     public Regex? BeginRe;
     public Regex? EndRe;
     public Regex? IllegalRe;
+
+    // Set when the mode has BeginLiterals: the positions where BeginRe can match, and BeginRe anchored at the scan start.
+    public SearchValues<string>? BeginLiterals;
+    public Regex? BeginAtStartRe;
 
     // Set when BeginRe or EndRe is `\B|\b`, which matches the empty string wherever the scan starts.
     public bool BeginMatchesEverywhere;

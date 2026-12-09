@@ -860,6 +860,34 @@ public sealed class XmlSyntaxTreeTests
     }
 
     [Fact]
+    public void XPath_DeepNesting_DoesNotOverflowTheStack()
+    {
+        const int Depth = 100_000;
+        var text = "<a xmlns:p='urn:p'>" + string.Concat(Enumerable.Repeat("<a>", Depth - 1)) + "<p:b>x</p:b>" + string.Concat(Enumerable.Repeat("</a>", Depth));
+        var root = XmlSyntaxTree.ParseText(text).GetRoot();
+        var namespaces = new XmlNamespaceManager(new NameTable());
+        namespaces.AddNamespace("p", "urn:p");
+        var count = 0;
+        string? value = null;
+        string? updated = null;
+        Exception? exception = null;
+
+        var thread = new Thread(() => exception = Record.Exception(() =>
+        {
+            count = root.SelectSyntaxNodes("//a").Count();
+            value = root.CreateNavigator().Value;
+            updated = root.ReplaceNode("//p:b", namespaces, static node => ((XmlElementSyntax)node).WithName("p:c")).ToFullString();
+        }), maxStackSize: 256 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(exception);
+        Assert.Equal(Depth, count);
+        Assert.Equal("x", value);
+        Assert.Equal(text.Replace("<p:b>x</p:b>", "<p:c>x</p:c>", StringComparison.Ordinal), updated);
+    }
+
+    [Fact]
     public void ReplaceToken_WithLeadingTrivia_AddsSpaceBeforeAttributeName()
     {
         const string Text = "<root>\n  <book version = '1.0.0' />\n</root>";
@@ -1612,6 +1640,29 @@ public sealed class XmlSyntaxTreeTests
         var rewritten = new RenameRoot().Visit(tree.GetRoot());
 
         Assert.Equal("<renamed><item /></renamed>", rewritten?.ToFullString());
+    }
+
+    [Fact]
+    public void Rewriter_ThrowsRatherThanOverflowingTheStack()
+    {
+        const int Depth = 20_000;
+        var text = string.Concat(Enumerable.Repeat("<a>", Depth)) + string.Concat(Enumerable.Repeat("</a>", Depth));
+        var root = XmlSyntaxTree.ParseText(text).GetRoot();
+        Exception? exception = null;
+
+        var thread = new Thread(() => exception = Record.Exception(() => new RenameElement("a", "b").Visit(root)), maxStackSize: 256 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.IsType<InsufficientExecutionStackException>(exception);
+    }
+
+    [Fact]
+    public void Rewriter_ChangingNothing_ReturnsTheSameNodes()
+    {
+        var root = XmlSyntaxTree.ParseText("<?xml version='1.0'?><!-- c --><root a='1'><b>text<![CDATA[x]]></b><c/><?pi data?></root>").GetRoot();
+
+        Assert.Same(root, new XmlSyntaxRewriter().Visit(root));
     }
 
     [Fact]

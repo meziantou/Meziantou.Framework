@@ -22,11 +22,12 @@ public static class WasmEngineFuzzTargets
     private const int MaxMemorySize = 16 * 1024 * 1024;
 
     // The magic number and the version, the section ids, the types, and the opcodes of the control instructions, of the
-    // legacy exception handling instructions (try, catch, throw, rethrow, delegate, catch_all) and of try_table
-    private static readonly string[] BinaryTokens = ["\0asm\u0001\0\0\0", "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\u0008", "\u0009", "\u000A", "\u000B", "\u000C", "\u000D", "\u0002@", "\u0003@", "\u0004@", "\u0006@", "\u0006\u007F", "\u0007\u0000", "\u0008\u0000", "\u0009\u0000", "\u0018\u0000", "\u0018\u0001", "\u0019", "\u001F@", "\u000C\u0000", "\u000E", "`", "i", "\u007F", "~", "}", "|", "{", "p", "o", " \u0000", "A\u0000", "\u0010\u0000", "û", "ü", "ý", "þ"];
+    // legacy exception handling instructions (try, catch, throw, rethrow, delegate, catch_all) and of try_table, and the
+    // memory.copy and memory.fill instructions
+    private static readonly string[] BinaryTokens = ["\0asm\u0001\0\0\0", "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\u0008", "\u0009", "\u000A", "\u000B", "\u000C", "\u000D", "\u0002@", "\u0003@", "\u0004@", "\u0006@", "\u0006\u007F", "\u0007\u0000", "\u0008\u0000", "\u0009\u0000", "\u0018\u0000", "\u0018\u0001", "\u0019", "\u001F@", "\u000C\u0000", "\u000E", "`", "i", "\u007F", "~", "}", "|", "{", "p", "o", " \u0000", "A\u0000", "\u0010\u0000", "û", "ü", "ý", "þ", "ü\u000A\u0000\u0000", "ü\u000B\u0000"];
 
     // The keywords of the text format
-    private static readonly string[] TextTokens = ["(module", "(func", "(param", "(result", "(local", "(memory", "(table", "(global", "(export", "(import", "(tag", "(type", "(struct", "(array", "(field", "(mut", "(ref", "(elem", "(data", "(start", "shared", "i32", "i64", "f32", "f64", "v128", "funcref", "externref", "anyref", "exnref", "null", "local.get", "local.set", "global.get", "i32.const", "i64.const", "i32.add", "i32.load", "i32.store", "memory.grow", "table.grow", "call", "call_indirect", "return_call", "block", "loop", "if", "else", "end", "br", "br_if", "br_table", "unreachable", "try_table", "catch", "catch_all", "throw", "throw_ref", "try", "delegate", "rethrow", "struct.new", "array.new", "ref.null", "ref.func", "ref.i31", "any.convert_extern", "memory.atomic.notify", "memory.atomic.wait32", "(rec", "(sub", "final", "binary", "quote", "(@name", "(;", ";)", ";;", "nullref", "eqref", "i31ref", ")", "$f", "0", "1"];
+    private static readonly string[] TextTokens = ["(module", "(func", "(param", "(result", "(local", "(memory", "(table", "(global", "(export", "(import", "(tag", "(type", "(struct", "(array", "(field", "(mut", "(ref", "(elem", "(data", "(start", "shared", "i32", "i64", "f32", "f64", "v128", "funcref", "externref", "anyref", "exnref", "null", "local.get", "local.set", "global.get", "i32.const", "i64.const", "i32.add", "i32.load", "i32.store", "memory.grow", "memory.copy", "memory.fill", "table.grow", "call", "call_indirect", "return_call", "block", "loop", "if", "else", "end", "br", "br_if", "br_table", "unreachable", "try_table", "catch", "catch_all", "throw", "throw_ref", "try", "delegate", "rethrow", "struct.new", "array.new", "ref.null", "ref.func", "ref.i31", "any.convert_extern", "memory.atomic.notify", "memory.atomic.wait32", "(rec", "(sub", "final", "binary", "quote", "(@name", "(;", ";)", ";;", "nullref", "eqref", "i31ref", ")", "$f", "0", "1"];
 
     private static readonly WasmRuntime Runtime = new(new WasmRuntimeOptions { MaxMemorySize = MaxMemorySize, MaxStackSize = 256 * 1024 });
 
@@ -693,6 +694,33 @@ public static class WasmEngineFuzzTargets
               (memory (export "memory") 1 2)
               (func (export "grow") (result i32) (memory.grow (i32.const 1)))
               (func (export "store") (param i32 i32) (i32.store (local.get 0) (local.get 1))))
+            """),
+        ("bulk-memory", """
+            (module
+              (memory $m32 (export "m32") 1)
+              (memory $m64 (export "m64") i64 1)
+              (data (memory $m32) (i32.const 0) "\01\02\03\04\05\06\07\08\09\0a\0b\0c\0d\0e\0f\10")
+              (data (memory $m64) (i64.const 65520) "\f1\f2\f3\f4\f5\f6\f7\f8\f9\fa\fb\fc\fd\fe\ff\f0")
+              (func (export "copy_overlap") (result i64)
+                (memory.copy $m32 $m32 (i32.const 1) (i32.const 0) (i32.const 8))
+                (memory.copy $m32 $m32 (i32.const 0) (i32.const 3) (i32.const 8))
+                (i64.load $m32 (i32.const 0)))
+              (func (export "copy_end") (memory.copy $m32 $m32 (i32.const 65536) (i32.const 0) (i32.const 0)))
+              (func (export "copy_out_of_bounds") (memory.copy $m32 $m32 (i32.const 65530) (i32.const 0) (i32.const 7)))
+              (func (export "copy_minus_one") (memory.copy $m32 $m32 (i32.const 0) (i32.const -1) (i32.const 1)))
+              (func (export "fill") (result i64)
+                (memory.fill $m32 (i32.const 4) (i32.const 0x1ab) (i32.const 6))
+                (i64.load $m32 (i32.const 0)))
+              (func (export "fill_out_of_bounds") (memory.fill $m32 (i32.const 0) (i32.const 1) (i32.const -1)))
+              (func (export "copy64") (result i64)
+                (memory.copy $m64 $m64 (i64.const 65522) (i64.const 65520) (i64.const 14))
+                (i64.load $m64 (i64.const 65528)))
+              (func (export "copy64_high_bits") (memory.copy $m64 $m64 (i64.const 0x100000000) (i64.const 0) (i64.const 1)))
+              (func (export "fill64_high_bits") (memory.fill $m64 (i64.const 0) (i32.const 1) (i64.const 0x100000004)))
+              (func (export "copy_between") (result i64)
+                (memory.copy $m32 $m64 (i32.const 32) (i64.const 65520) (i32.const 16))
+                (memory.copy $m64 $m32 (i64.const 0) (i32.const 0) (i32.const 48))
+                (i64.load $m64 (i64.const 40))))
             """),
         ("loop", """(module (func (export "loop") (loop $l (br $l))))"""),
         ("recursion", """(module (func $f (export "f") (call $f)))"""),

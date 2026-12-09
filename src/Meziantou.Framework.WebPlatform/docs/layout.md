@@ -354,7 +354,9 @@ without layout, `min-width: auto`), `SvgBoundingBox` (`getBBox()`) and `Animatio
 `BoxTree.TryPatch` (`BoxTreeBuilder.Incremental.cs`) updates the tree after a change instead of building it again: the
 style engine records the changes since the tree was built (`BoxTreeChanges`, `StyleEngine.BoxTreeChanges.cs`): the elements
 whose styles or pseudo-element styles were discarded by the [invalidation by element](computed-style.md#invalidation), and
-the elements whose attributes, children or texts changed (the log of the document). The removed elements and the elements
+the elements whose attributes, children or texts changed (the log of the document; a change of an attribute that only the
+selectors and `attr()` read, e.g. `data-*`, `aria-*`, `title` or `role`, is not recorded: the elements whose styles it
+changed are). The removed elements and the elements
 that had no style (the inserted ones) are not recorded: their boxes are built with the boxes of their parent, whose children
 changed (more than 1,000 recorded elements build the whole tree again). The boxes of each changed element and of
 its descendants are built again in a temporary parent and replace its previous principal box; the other boxes are kept,
@@ -3085,7 +3087,11 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
   (also as a table cell, a flex item or a grid item) is fragmented by the outer columns. It is first laid out in the strip as
   if it was not fragmented (its size there gives the positions of the content after it); `MultiColumnState` (in
   `LayoutBox.LayoutState`) keeps what is needed to lay out its strip again, without fragmenting it, when the outer container
-  collects its possible breaks. The inner container is a parallel flow of the outer flow with its own cursor:
+  collects its possible breaks. Laying out the strip again multiplies the cost of the layout of the containers nested in it
+  at each level: a container nested in more than `MultiColumnFormattingContext.MaxNestedColumnsDepth` (4) fragmentation
+  contexts (`LayoutContext.MultiColumnDepth`, which the strip laid out again keeps) gets no `MultiColumnState`: its columns
+  are laid out as in a container that is not nested, and it is monolithic for the outer fragmentation contexts. The inner
+  container is a parallel flow of the outer flow with its own cursor:
   - In each outer fragmentainer, a row of columns is as tall as the block size that remains (less what remains of the block
     size of the inner container when it is definite): its content is balanced in it when it ends there (or the columns are
     filled, with `column-fill: auto`), else the row has `column-count` columns of that block size and the content continues in

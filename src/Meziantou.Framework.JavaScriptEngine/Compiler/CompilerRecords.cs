@@ -11,6 +11,12 @@ internal sealed record EvalDeclarations(string[] VarNames, string[] FunctionName
 /// <summary>The context of a direct eval call: what the code of the eval may use.</summary>
 internal sealed record EvalContext(bool IsStrict, bool AllowNewTarget, bool AllowSuperProperty, bool AllowSuperCall, bool InClassFieldInitializer, string[] PrivateNames);
 
+/// <summary>The literal texts of a template literal (<see cref="OpCode.TemplateConcat"/>): the cooked strings before, between and after the substitutions.</summary>
+internal sealed class TemplateParts(JsString[] strings)
+{
+    public JsString[] Strings { get; } = strings;
+}
+
 /// <summary>A template literal of a tagged template: its template object is created once per realm.</summary>
 internal sealed class TemplateSite(string?[] cooked, string[] raw)
 {

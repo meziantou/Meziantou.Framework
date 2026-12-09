@@ -20,6 +20,12 @@ internal sealed class Mode
     // with `[ ]*` or `.?`, which give the regex engine nothing to search for. Begin must satisfy the
     // condition described on PrecedingCharacters.
     public PrecedingCharacters? BeginPreceding { get; init; }
+    // Literals one of which starts at every position where Begin can match, compared as Begin compares
+    // characters (per character, ignoring case when the grammar does). The tokenizer searches for them with
+    // SearchValues and only runs Begin at the positions it finds, which avoids a slow scan of the whole input
+    // when the regex engine has nothing to search for (a lookahead over case-insensitive alternatives).
+    // Begin must not use `\G`. Not copied by the copy constructor, which is used to override Begin.
+    public IReadOnlyList<string>? BeginLiterals { get; init; }
     public string? SubLanguage { get; init; }
     // When set on a mode with a SubLanguage, the embedded language starts from its root instead of
     // resuming the state its previous region ended in, so an unterminated string in one region does not

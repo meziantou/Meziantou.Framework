@@ -479,6 +479,27 @@ internal static partial class JsInterpreter
         JsValue.Store(ref target, value);
     }
 
+    /// <summary>object -> value: a private member whose name is in an environment.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void JitGetPrivate(Frame frame, ref JsValue slot, int depth, int index)
+    {
+        var privateName = GetPrivateName(frame, frame.Values, 0, depth, index);
+        JsValue.Store(ref slot, PrivateGet(slot, privateName));
+    }
+
+    /// <summary>object value -> value: a private member whose name is in an environment.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void JitSetPrivate(Frame frame, ref JsValue target, JsValue value, int depth, int index)
+    {
+        var privateName = GetPrivateName(frame, frame.Values, 0, depth, index);
+        PrivateSet(target, privateName, value);
+        JsValue.Store(ref target, value);
+    }
+
+    /// <summary>value target -> boolean</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void JitInstanceOf(ref JsValue value, JsValue target) => value = JsValue.FromBoolean(ObjectOperations.InstanceOf(value, target));
+
     /// <summary>object key -> value: the compiled code stores the result (in the buffer, where it needs no write barrier).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static JsValue JitGetElement(Frame frame, JsValue target, JsValue key, int cache) => GetElement(frame, cache, target, key);

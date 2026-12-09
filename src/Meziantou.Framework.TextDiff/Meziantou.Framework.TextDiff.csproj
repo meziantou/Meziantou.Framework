@@ -10,4 +10,8 @@
     <GlobalizationSensitive>true</GlobalizationSensitive>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Meziantou.Framework.TextDiff.Tests" />
+  </ItemGroup>
+
 </Project>

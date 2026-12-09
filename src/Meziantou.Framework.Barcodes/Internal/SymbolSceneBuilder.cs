@@ -135,10 +135,24 @@ internal static class SymbolSceneBuilder
     // modules of the cleared area are not drawn.
     private static PathData? CreateDarkModulesPath(bool[,] modules, double left, double top, double moduleWidth, double moduleHeight, ModuleRectangle? cleared)
     {
+        // The rectangles are counted first: the builder then holds exactly their commands, and gives them to the path
+        // without growing or copying them
+        var rectangleCount = AddDarkModules(builder: null, modules, left, top, moduleWidth, moduleHeight, cleared);
+        if (rectangleCount is 0)
+            return null;
+
+        var builder = new PathBuilder(checked(rectangleCount * 5));
+        AddDarkModules(builder, modules, left, top, moduleWidth, moduleHeight, cleared);
+        return builder.Build();
+    }
+
+    /// <summary>Adds a rectangle per run of dark modules to <paramref name="builder"/>, when it is not <see langword="null"/>.</summary>
+    /// <returns>The number of rectangles.</returns>
+    private static int AddDarkModules(PathBuilder? builder, bool[,] modules, double left, double top, double moduleWidth, double moduleHeight, ModuleRectangle? cleared)
+    {
         var rows = modules.GetLength(0);
         var columns = modules.GetLength(1);
-        var builder = new PathBuilder();
-        var hasDarkModule = false;
+        var rectangleCount = 0;
         var row = 0;
         while (row < rows)
         {
@@ -178,14 +192,14 @@ internal static class SymbolSceneBuilder
                     column++;
                 }
 
-                builder.AddRectangle(left + (start * moduleWidth), y, (column - start) * moduleWidth, height);
-                hasDarkModule = true;
+                builder?.AddRectangle(left + (start * moduleWidth), y, (column - start) * moduleWidth, height);
+                rectangleCount++;
             }
 
             row += rowCount;
         }
 
-        return hasDarkModule ? builder.Build() : null;
+        return rectangleCount;
 
         static bool IsDrawn(bool[,] modules, int row, int column, int clearedStart, int clearedEnd) => modules[row, column] && (column < clearedStart || column >= clearedEnd);
     }

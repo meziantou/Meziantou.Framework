@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Meziantou.Framework.Language.Xml;
 
 /// <summary>Builds a new tree by visiting an old one and returning replacements.</summary>
@@ -16,6 +18,16 @@ namespace Meziantou.Framework.Language.Xml;
 /// </example>
 public class XmlSyntaxRewriter : XmlSyntaxVisitor<SyntaxNode?>
 {
+    /// <exception cref="InsufficientExecutionStackException">The document is nested too deeply to rewrite.</exception>
+    public override SyntaxNode? Visit(XmlSyntaxNode? node)
+    {
+        // The parser reads elements nested to any depth, deeper than the stack holds: this throws an exception that can
+        // be caught rather than overflowing the stack.
+        RuntimeHelpers.EnsureSufficientExecutionStack();
+
+        return base.Visit(node);
+    }
+
     /// <summary>Rewrites a token, putting the trivia around it through <see cref="VisitTrivia"/>.</summary>
     /// <remarks>
     /// Nothing else reaches a token's trivia, so an override of <see cref="VisitTrivia"/> would never be called if

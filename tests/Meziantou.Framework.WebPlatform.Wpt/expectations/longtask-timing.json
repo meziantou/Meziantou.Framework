@@ -57,11 +57,7 @@
     "total": 4
   },
   "longtask-timing/longtask-sync-xhr.html": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "A long synchronous XHR is a longtask": "TIMEOUT"
-    }
+    "total": 1
   },
   "longtask-timing/longtask-tojson.html": {
     "total": 1

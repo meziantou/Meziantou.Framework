@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of html/cross-origin-embedde
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 70 | 77 | 0 | 91% |
+| [Stable](#stable-tests) | 71 | 77 | 0 | 92% |
 | [Tentative](#tentative-tests) | 0 | 3 | 0 | 0% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **70** | **80** | **0** | **88%** |
+| **All** | **71** | **80** | **0** | **89%** |
 
 ## Failure reasons
 
@@ -21,7 +21,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **TEST BUG**: 4
 - **NOT IMPLEMENTED**: 5
-- **TEST RUNNER**: 1
 
 ## Stable tests
 
@@ -56,7 +55,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`credentialless/service-worker-coep-credentialless-proxy.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker-coep-credentialless-proxy.https.window.js) | Pass | 1 / 1 |  |  |
 | [`credentialless/service-worker-coep-none-proxy.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker-coep-none-proxy.https.window.js) | Pass | 1 / 1 |  |  |
 | [`credentialless/service-worker-race-network-and-fetch-handler.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker-race-network-and-fetch-handler.https.window.js) | Pass | 3 / 3 |  |  |
-| [`credentialless/service-worker-soft-update.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker-soft-update.https.window.js) | Fail | 0 / 1 | TEST RUNNER | the `resources/soft-update-sw.py` handler is not emulated (a service worker script served with `Cross-Origin-Embedder-Policy: credentialless`, whose content changes on every fetch so that navigating a controlled client soft-updates it): the registration fails because the script cannot be fetched |
+| [`credentialless/service-worker-soft-update.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker-soft-update.https.window.js) | Pass | 1 / 1 |  |  |
 | [`credentialless/service-worker.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/service-worker.https.window.js) | Pass | 5 / 5 |  |  |
 | [`credentialless/shared-worker.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/shared-worker.https.window.js) | Pass | 8 / 8 |  |  |
 | [`credentialless/video.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/video.https.window.js) | Pass | 6 / 6 |  |  |

@@ -117,10 +117,7 @@
     "total": 3
   },
   "html/cross-origin-embedder-policy/credentialless/service-worker-soft-update.https.window.js": {
-    "total": 1,
-    "failures": {
-      "A soft update keeps a credentialless service worker cross-origin isolated": "FAIL"
-    }
+    "total": 1
   },
   "html/cross-origin-embedder-policy/credentialless/service-worker.https.window.js": {
     "total": 5

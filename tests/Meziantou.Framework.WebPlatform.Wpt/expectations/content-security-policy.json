@@ -1391,10 +1391,7 @@
     "total": 1
   },
   "content-security-policy/img-src/revalidated_image_reports_once.html": {
-    "total": 1,
-    "failures": {
-      "Revalidating a cached image from another document reports the violation once": "FAIL"
-    }
+    "total": 1
   },
   "content-security-policy/img-src/shared-stylesheet-image-cache-bypass-strict-first.html": {
     "reftest": "PASS"

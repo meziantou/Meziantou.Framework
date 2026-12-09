@@ -219,11 +219,16 @@ internal static class QRCodeLocator
     private static QRCodeImageResult? TryDecode(BinaryImage image, Homography transform, int size, int version)
     {
         var modules = Sample(image, transform, size, size);
-        if (QRCodeDecoder.TryDecode(modules, out var result) && result.Type is QRCodeType.Standard && result.Version == version)
+        if (QRCodeDecoder.TryDecode(modules, out var result) && HasData(result) && result.Type is QRCodeType.Standard && result.Version == version)
             return new QRCodeImageResult(result, GetCorners(transform, size, size));
 
         return null;
     }
+
+    // A symbol of an image holds some text; an empty one is a misread. The modules sampled from the textures of a
+    // photograph, or from the data of another symbol, can be corrected into a symbol whose data starts with the
+    // terminator (ISO/IEC 18004, 7.4.9): only 3 or 4 zero bits, and the padding after it is not checked.
+    private static bool HasData(QRCodeDecodeResult result) => result.Text.Length > 0;
 
     // The outer corners of the finder patterns, in the order (-, -), (+, -), (+, +), (-, +) along the axes of the symbol
     private static PointD[]?[] GetFinderCorners(PatternCenter topLeft, PatternCenter topRight, PatternCenter bottomLeft, Func<PatternCenter, PointD[]?> getRawCorners)
@@ -399,7 +404,7 @@ internal static class QRCodeLocator
                     continue;
 
                 var modules = Sample(image, transform, size, size);
-                if (QRCodeDecoder.TryDecode(modules, out var result) && result.Type is QRCodeType.MicroQR && result.Version == (size - 9) / 2)
+                if (QRCodeDecoder.TryDecode(modules, out var result) && HasData(result) && result.Type is QRCodeType.MicroQR && result.Version == (size - 9) / 2)
                     return new QRCodeImageResult(result, GetCorners(transform, size, size));
             }
         }
@@ -444,7 +449,7 @@ internal static class QRCodeLocator
                 var refinedV = new PointD(-refinedU.Y * mirror, refinedU.X * mirror);
                 var transform = CreateTransform(finder, refinedU, refinedV, scale);
                 var modules = Sample(image, transform, height, width);
-                if (QRCodeDecoder.TryDecode(modules, out var result) && result.Type is QRCodeType.RMQR)
+                if (QRCodeDecoder.TryDecode(modules, out var result) && HasData(result) && result.Type is QRCodeType.RMQR)
                     return new QRCodeImageResult(result, GetCorners(transform, height, width));
             }
         }

@@ -26,7 +26,7 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
     {
         return node switch
         {
-            AdfParagraph paragraph => ConvertInlines(paragraph.Content),
+            AdfParagraph paragraph => ConvertTextBlock(paragraph.Content),
             AdfHeading heading => ConvertHeading(heading),
             AdfBlockquote blockquote => Quote(ConvertBlocks(blockquote.Content)),
             AdfCodeBlock codeBlock => ConvertCodeBlock(codeBlock),
@@ -42,13 +42,13 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
             AdfDecisionList decisionList => ConvertDecisionList(decisionList),
             AdfMediaGroup mediaGroup => MarkdownHelper.JoinBlocks(mediaGroup.Content.Select(ConvertBlock)),
             AdfMediaSingle mediaSingle => ConvertMediaSingle(mediaSingle),
-            AdfMedia media => ConvertMedia(media, media.Marks),
-            AdfCaption caption => ConvertInlines(caption.Content),
+            AdfMedia media => MarkdownHelper.EscapeLineStarts(ConvertMedia(media, media.Marks)),
+            AdfCaption caption => ConvertTextBlock(caption.Content),
             AdfLayoutSection layout => ConvertBlocks(layout.Content),
             AdfLayoutColumn column => ConvertBlocks(column.Content),
-            AdfBlockCard card => ConvertCard(card.Url, card.Data),
-            AdfEmbedCard card => ConvertCard(card.Url, data: null),
-            AdfExtension extension => extension.Text is { Length: > 0 } text ? MarkdownHelper.Escape(text) : "",
+            AdfBlockCard card => MarkdownHelper.EscapeLineStarts(ConvertCard(card.Url, card.Data)),
+            AdfEmbedCard card => MarkdownHelper.EscapeLineStarts(ConvertCard(card.Url, data: null)),
+            AdfExtension extension => extension.Text is { Length: > 0 } text ? MarkdownHelper.EscapeLineStarts(MarkdownHelper.Escape(text)) : "",
             AdfBodiedExtension extension => ConvertBlocks(extension.Content),
             AdfUnknownNode unknown => ConvertUnknown(unknown),
 
@@ -56,9 +56,12 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
             // nodes either, and converting them as such would convert them as blocks again, without end.
             AdfTableRow or AdfTableCell or AdfTableHeader => ConvertBlocks(node.Content),
             AdfTaskItem or AdfDecisionItem => ConvertItemContent(node.Content),
-            _ => ConvertInlines([node]),
+            _ => ConvertTextBlock([node]),
         };
     }
+
+    /// <summary>Converts the inline nodes of a block, such as a paragraph, so that its lines do not start another block.</summary>
+    private string ConvertTextBlock(IReadOnlyList<AdfNode> nodes) => MarkdownHelper.EscapeLineStarts(ConvertInlines(nodes));
 
     private string ConvertHeading(AdfHeading heading)
     {
@@ -68,11 +71,12 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
         // Setext headings can only represent the first two levels.
         if (options.HeadingStyle is AdfHeadingStyle.Setext && level <= 2 && text.Length > 0 && !text.Contains('\n', StringComparison.Ordinal))
         {
+            text = MarkdownHelper.EscapeLineStarts(text);
             var underline = new string(level is 1 ? '=' : '-', Math.Max(3, text.Length));
             return text + "\n" + underline;
         }
 
-        return text.Length == 0 ? new string('#', level) : new string('#', level) + " " + text;
+        return MarkdownHelper.AtxHeading(level, text);
     }
 
     private string ConvertCodeBlock(AdfCodeBlock codeBlock)
@@ -179,7 +183,7 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
                 return $"<details>\n{summary}\n\n{content}\n\n</details>";
 
             case AdfExpandStyle.Heading:
-                return escapedTitle is null ? content : MarkdownHelper.JoinBlocks(["### " + escapedTitle, content]);
+                return escapedTitle is null ? content : MarkdownHelper.JoinBlocks([MarkdownHelper.AtxHeading(3, escapedTitle), content]);
 
             default:
                 var body = escapedTitle is null
@@ -247,7 +251,7 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
                 return ConvertBlocks(content);
         }
 
-        return ConvertInlines(content);
+        return ConvertTextBlock(content);
     }
 
     private static bool IsInline(AdfNode node) => node.Kind is AdfNodeKind.Text or AdfNodeKind.HardBreak
@@ -265,14 +269,14 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
                 case AdfMedia media:
                     // A link on the mediaSingle applies to the media it wraps.
                     var marks = media.Marks.Count > 0 ? media.Marks : mediaSingle.Marks;
-                    blocks.Add(ConvertMedia(media, marks));
+                    blocks.Add(MarkdownHelper.EscapeLineStarts(ConvertMedia(media, marks)));
                     break;
 
                 case AdfCaption caption:
                     var text = ConvertInlines(caption.Content);
                     if (text.Length > 0)
                     {
-                        blocks.Add(Italic(text));
+                        blocks.Add(MarkdownHelper.EscapeLineStarts(Italic(text)));
                     }
 
                     break;
@@ -470,6 +474,10 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
     // Inlines
     // =========================================================================
 
+    /// <summary>
+    /// Converts inline nodes. The lines it returns are not escaped as the start of a block: see
+    /// <see cref="ConvertTextBlock"/>.
+    /// </summary>
     private string ConvertInlines(IReadOnlyList<AdfNode> nodes)
     {
         // Consecutive nodes carrying the same marks are merged so a single run of bold text does not
@@ -481,41 +489,63 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
             count--;
         }
 
-        var runs = new List<(StringBuilder Text, IReadOnlyList<AdfMark> Marks)>();
+        var runs = new List<(StringBuilder Markdown, IReadOnlyList<AdfMark> Marks)>();
+
+        // The text of consecutive text nodes is escaped at once: a construct can be split over two nodes, such as an
+        // entity reference ("&amp" and ";") or a strikethrough ("~" and "~").
+        var text = new StringBuilder();
         for (var i = 0; i < count; i++)
         {
             var node = nodes[i];
-            var content = ConvertInlineContent(node);
+            var content = node is AdfText textNode ? textNode.Text : ConvertInlineContent(node);
             if (content.Length == 0)
                 continue;
 
-            if (runs.Count > 0 && MarksEqual(runs[^1].Marks, node.Marks))
+            if (runs.Count == 0 || !MarksEqual(runs[^1].Marks, node.Marks))
             {
-                runs[^1].Text.Append(content);
+                FlushText();
+                runs.Add((new StringBuilder(), node.Marks));
+            }
+
+            if (node is AdfText)
+            {
+                text.Append(content);
             }
             else
             {
-                runs.Add((new StringBuilder(content), node.Marks));
+                FlushText();
+                runs[^1].Markdown.Append(content);
             }
         }
 
+        FlushText();
+
         var sb = new StringBuilder();
-        foreach (var (text, marks) in runs)
+        foreach (var (markdown, marks) in runs)
         {
-            sb.Append(ApplyMarks(text.ToString(), marks));
+            sb.Append(ApplyMarks(markdown.ToString(), marks));
         }
 
         // Trailing whitespace is meaningless at the end of a block, and two trailing spaces would
         // be read as a hard break.
         return sb.ToString().TrimEnd();
+
+        void FlushText()
+        {
+            if (text.Length == 0)
+                return;
+
+            // Text carrying a code mark is emitted verbatim: escaping does not apply inside a code span.
+            var value = text.ToString();
+            runs[^1].Markdown.Append(HasCodeMark(runs[^1].Marks) ? value : MarkdownHelper.Escape(value));
+            text.Clear();
+        }
     }
 
     private string ConvertInlineContent(AdfNode node)
     {
         return node switch
         {
-            // Text carrying a code mark is emitted verbatim: escaping does not apply inside a code span.
-            AdfText text => HasCodeMark(text.Marks) ? text.Text : MarkdownHelper.Escape(text.Text),
             AdfHardBreak => options.LineBreakStyle is AdfLineBreakStyle.Backslash ? "\\\n" : "  \n",
             AdfEmoji emoji => ConvertEmoji(emoji),
             AdfMention mention => ConvertMention(mention),
@@ -666,27 +696,26 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
         return null;
     }
 
+    /// <summary>
+    /// Returns whether two nodes are written with the same Markdown marks. The marks that <see cref="ApplyMark"/> drops do
+    /// not count: the text of nodes that differ only by them is written side by side anyway.
+    /// </summary>
     private static bool MarksEqual(IReadOnlyList<AdfMark> left, IReadOnlyList<AdfMark> right)
     {
-        if (left.Count != right.Count)
-            return false;
-
-        if (left.Count == 0)
+        if (left.Count == 0 && right.Count == 0)
             return true;
 
-        var leftKeys = left.Select(GetMarkKey).Order(StringComparer.Ordinal);
-        var rightKeys = right.Select(GetMarkKey).Order(StringComparer.Ordinal);
+        var leftKeys = left.Where(IsWritten).Select(GetMarkKey).Order(StringComparer.Ordinal);
+        var rightKeys = right.Where(IsWritten).Select(GetMarkKey).Order(StringComparer.Ordinal);
         return leftKeys.SequenceEqual(rightKeys, StringComparer.Ordinal);
+
+        static bool IsWritten(AdfMark mark) => mark is AdfCodeMark or AdfStrongMark or AdfEmphasisMark or AdfStrikeMark or AdfSubSupMark or AdfLinkMark;
     }
 
     private static string GetMarkKey(AdfMark mark) => mark switch
     {
         AdfLinkMark link => $"link|{link.Href}|{link.Title}",
         AdfSubSupMark subsup => $"subsup|{subsup.Type}",
-        AdfTextColorMark color => $"textColor|{color.Color}",
-        AdfBackgroundColorMark color => $"backgroundColor|{color.Color}",
-        AdfAnnotationMark annotation => $"annotation|{annotation.Id}",
-        AdfUnknownMark unknown => $"unknown|{unknown.TypeName}",
         _ => mark.Kind.ToString(),
     };
 

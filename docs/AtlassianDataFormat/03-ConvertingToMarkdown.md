@@ -255,11 +255,15 @@ Use [Throw](cref:Meziantou.Framework.AtlassianDataFormat.AdfUnknownNodeHandling.
 
 ## Other nodes and marks
 
-- **Text** is escaped, so characters such as `*` or `#` read as text. The text of a code mark is written as it is,
-  inside a code span.
+- **Text** is escaped, so characters such as `*`, `<` or the `&` of `&amp;` read as text. What starts a block only at
+  the start of a line, such as `#`, `+ `, `1.` or `===`, is escaped where a line starts: at the start of a paragraph or
+  a list item, and after a hard break. The spaces and the tabs that start a line are removed: Markdown ignores them,
+  and four of them would start a code block. The text of a code mark is written as it is, inside a code span, where a
+  line ending becomes a space.
 - **Cards** (`inlineCard`, `blockCard`, `embedCard`) become a link, named after the card when the document gives its
   name, or the bare URL otherwise.
 - **Extensions** become their text; a `bodiedExtension` becomes its content.
 - **Layouts** are flattened: the columns are written one after the other.
 - **Marks without a Markdown equivalent** (`underline`, `textColor`, `backgroundColor`, `annotation`, `border`,
-  `alignment`, `indentation`, `breakout`) are dropped, and their text is kept. `subsup` becomes `<sub>` or `<sup>`.
+  `alignment`, `indentation`, `breakout`) are dropped, and their text is kept, joined to the text around it. `subsup`
+  becomes `<sub>` or `<sup>`.

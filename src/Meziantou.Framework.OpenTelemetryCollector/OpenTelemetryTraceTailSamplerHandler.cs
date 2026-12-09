@@ -26,6 +26,18 @@ internal sealed class OpenTelemetryTraceTailSamplerHandler(TimeProvider timeProv
 
     private int _bufferedSpanCount;
 
+    // Lower bounds of the FirstSpanReceivedAt of the buffered traces and of the last-seen time of the dropped traces. A bound
+    // is lowered whenever an entry is added or updated, is kept when an entry is removed, and is recomputed when the
+    // entries are scanned. It never exceeds the timestamp of any entry, so when now - bound < MaxTraceDuration no entry can
+    // have expired and the scan, which runs on every request under the lock, is skipped. This also holds when the clock
+    // goes backwards: the comparison is the one the scan does, applied to a value that is not greater than any entry.
+    private DateTimeOffset _oldestBufferedAt = DateTimeOffset.MaxValue;
+    private DateTimeOffset _oldestDroppedAt = DateTimeOffset.MaxValue;
+
+    /// <summary>Gets or sets a value indicating whether the expired entries are searched on every call, as if the lower bounds were unknown.</summary>
+    /// <remarks>The tests set it to compare the results with and without the lower bounds.</remarks>
+    internal bool DisableExpirationLowerBounds { get; set; }
+
     public async ValueTask HandleAsync(
         OpenTelemetryHandlerContext context,
         ExportTraceServiceRequest request,
@@ -59,6 +71,7 @@ internal sealed class OpenTelemetryTraceTailSamplerHandler(TimeProvider timeProv
                 if (_droppedTraces.ContainsKey(traceId))
                 {
                     _droppedTraces[traceId] = now;
+                    LowerOldestDroppedAt(now);
                     rejectedSpanCount += entries.Count;
                     continue;
                 }
@@ -67,6 +80,10 @@ internal sealed class OpenTelemetryTraceTailSamplerHandler(TimeProvider timeProv
                 {
                     state = new BufferedTraceState(traceId, now);
                     _traces.Add(traceId, state);
+                    if (now < _oldestBufferedAt)
+                    {
+                        _oldestBufferedAt = now;
+                    }
                 }
 
                 state.LastContext = context;
@@ -190,7 +207,13 @@ internal sealed class OpenTelemetryTraceTailSamplerHandler(TimeProvider timeProv
         }
 
         var maxTraceDuration = tailSampling.MaxTraceDuration;
+        if (!DisableExpirationLowerBounds && now - _oldestDroppedAt < maxTraceDuration)
+        {
+            return;
+        }
+
         List<string>? expiredTraceIds = null;
+        var oldestRemaining = DateTimeOffset.MaxValue;
         foreach (var (traceId, lastSpanReceivedAt) in _droppedTraces)
         {
             if (now - lastSpanReceivedAt >= maxTraceDuration)
@@ -198,8 +221,13 @@ internal sealed class OpenTelemetryTraceTailSamplerHandler(TimeProvider timeProv
                 expiredTraceIds ??= [];
                 expiredTraceIds.Add(traceId);
             }
+            else if (lastSpanReceivedAt < oldestRemaining)
+            {
+                oldestRemaining = lastSpanReceivedAt;
+            }
         }
 
+        _oldestDroppedAt = oldestRemaining;
         if (expiredTraceIds is null)
         {
             return;
@@ -211,9 +239,18 @@ internal sealed class OpenTelemetryTraceTailSamplerHandler(TimeProvider timeProv
         }
     }
 
+    private void LowerOldestDroppedAt(DateTimeOffset lastSpanReceivedAt)
+    {
+        if (lastSpanReceivedAt < _oldestDroppedAt)
+        {
+            _oldestDroppedAt = lastSpanReceivedAt;
+        }
+    }
+
     private void MarkTraceAsDropped(string traceId, DateTimeOffset now)
     {
         _droppedTraces[traceId] = now;
+        LowerOldestDroppedAt(now);
         if (_droppedTraces.Count <= MaxDroppedTraceCount)
         {
             return;
@@ -239,14 +276,26 @@ internal sealed class OpenTelemetryTraceTailSamplerHandler(TimeProvider timeProv
         ArgumentNullException.ThrowIfNull(evaluations);
 
         var maxTraceDuration = tailSampling.MaxTraceDuration;
+        if (_traces.Count is 0 || (!DisableExpirationLowerBounds && now - _oldestBufferedAt < maxTraceDuration))
+        {
+            return;
+        }
+
         var traceIdsToEvaluate = new List<string>();
+        var oldestRemaining = DateTimeOffset.MaxValue;
         foreach (var (traceId, state) in _traces)
         {
             if (now - state.FirstSpanReceivedAt >= maxTraceDuration)
             {
                 traceIdsToEvaluate.Add(traceId);
             }
+            else if (state.FirstSpanReceivedAt < oldestRemaining)
+            {
+                oldestRemaining = state.FirstSpanReceivedAt;
+            }
         }
+
+        _oldestBufferedAt = oldestRemaining;
 
         foreach (var traceId in traceIdsToEvaluate)
         {
@@ -480,7 +529,7 @@ internal sealed class OpenTelemetryTraceTailSamplerHandler(TimeProvider timeProv
                         continue;
                     }
 
-                    var traceId = Convert.ToHexString(span.TraceId.ToByteArray());
+                    var traceId = Convert.ToHexString(span.TraceId.Span);
                     if (!traces.TryGetValue(traceId, out var traceEntries))
                     {
                         traceEntries = [];

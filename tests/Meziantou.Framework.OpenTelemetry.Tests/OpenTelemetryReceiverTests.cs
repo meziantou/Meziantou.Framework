@@ -1322,6 +1322,291 @@ public sealed class OpenTelemetryReceiverTests
         Assert.Fail("The condition was not met before the timeout");
     }
 
+#pragma warning disable CA5394 // The randomized tests are not security sensitive
+    [Theory]
+    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropWholeTrace)]
+    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropOldestSpans)]
+    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropNewestSpans)]
+    public async Task TailSampler_LowerBoundsOfExpiration_GiveTheResultsOfAFullScan(OpenTelemetryTailBufferOverflowPolicy overflowPolicy)
+    {
+        for (var seed = 0; seed < 20; seed++)
+        {
+            var expected = await RunTailSamplerScenarioAsync(seed, overflowPolicy, disableExpirationLowerBounds: true);
+            var actual = await RunTailSamplerScenarioAsync(seed, overflowPolicy, disableExpirationLowerBounds: false);
+            Assert.Equal(expected, actual);
+        }
+    }
+
+    private static readonly string[] JsonNormalizationInputs =
+    [
+        """{"resourceSpans":[{"scopeSpans":[{"spans":[{"traceId":"5B8EFFF798038103D269B633813FC60C","spanId":"EEE19B7EC3C1B174","parentSpanId":"EEE19B7EC3C1B173","name":"span"}]}]}]}""",
+        """{"resourceSpans":[{"scopeSpans":[{"spans":[{"traceId":"5b8efff798038103d269b633813fc60c","spanId":"eee19b7ec3c1b174","parentSpanId":"","name":"span"}]}]}]}""",
+        """{"resource_spans":[{"scope_spans":[{"spans":[{"trace_id":"5b8efff798038103d269b633813fc60c","span_id":"eee19b7ec3c1b174","parent_span_id":"eee19b7ec3c1b173"}]}]}]}""",
+        """{"resourceSpans":[{"scopeSpans":[{"spans":[{"traceId":"W47/95gDgQPSabYzgT/GDA==","spanId":"7uGbfsPBsXQ="}]}]}]}""",
+        """{"resourceSpans":[{"scopeSpans":[{"spans":[{"traceId":"5B8EFFF798038103D269B633813FC60","spanId":"EEE19B7EC3C1B1744","parentSpanId":"GEE19B7EC3C1B174"}]}]}]}""",
+        """{"resourceSpans":[{"scopeSpans":[{"spans":[{"traceId":5,"spanId":null,"parentSpanId":true}]}]}]}""",
+        """{"resourceSpans":[{"scopeSpans":[{"spans":[{"traceId":{"spanId":"EEE19B7EC3C1B174"},"spanId":["EEE19B7EC3C1B174"]}]}]}]}""",
+        """{"resourceSpans":[{"scopeSpans":[{"spans":[{"traceId":"5B8EFFF798038103D269B633813FC60C","spanId":"EEE19B7EC3C1B174"}]}]}]}""",
+        """{"resourceSpans":[{"scopeSpans":[{"spans":[{"spanId":"EEE19B7EC3C1B174","spanId":"EEE19B7EC3C1B175"}]}]}]}""",
+        """{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"a","name":"b"}]}]}]}""",
+        """{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"a"},{"name":"b"}]}],"scopeSpans":[]}]}""",
+        """{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"éé\n\t\/\"\\😀 é😀","kind":2,"startTimeUnixNano":"1700000000000000000","endTimeUnixNano":1700000000000000001}]}]}]}""",
+        """{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"\ud800"}]}]}]}""",
+        """{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"\udc00\ud800"}]}]}]}""",
+        """{"\ud800":1}""",
+        """{"resourceSpans":[{"scopeSpans":[{"spans":[{"kind":2.5,"droppedAttributesCount":1e400,"status":{"code":-0}}]}]}]}""",
+        """{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"body":{"stringValue":"from-json"},"traceId":"5B8EFFF798038103D269B633813FC60C","spanId":"EEE19B7EC3C1B174","severityNumber":"SEVERITY_NUMBER_INFO"}]}]}]}""",
+        """{"resourceMetrics":[{"scopeMetrics":[{"metrics":[{"name":"m","gauge":{"dataPoints":[{"asInt":"42","exemplars":[{"traceId":"5B8EFFF798038103D269B633813FC60C","spanId":"EEE19B7EC3C1B174"}]}]}}]}]}]}""",
+        """ { "resourceSpans" : [ { "scopeSpans" : [ { "spans" : [ { "traceId" : "5B8EFFF798038103D269B633813FC60C" } ] } ] } ] } """,
+        """{"unknown":{"traceId":"5B8EFFF798038103D269B633813FC60C"},"resourceSpans":[]}""",
+        """{"resourceSpans":["5B8EFFF798038103D269B633813FC60C"]}""",
+        """{"resourceSpans":{}}""",
+        """{}""",
+        """[]""",
+        """null""",
+        """5""",
+        """ "text" """,
+        """true""",
+        "",
+        " ",
+        """{} x""",
+        """{}{}""",
+        """{,}""",
+        """{"a":1,}""",
+        """{"a":[1,]}""",
+        """{"a":1 /* comment */}""",
+        "\uFEFF{}",
+        """{"a":"b""",
+        """{"a":"line""" + "\n" + """break"}""",
+        string.Concat(Enumerable.Repeat("""{"a":""", 63)) + "1" + new string('}', 63),
+        string.Concat(Enumerable.Repeat("""{"a":""", 64)) + "1" + new string('}', 64),
+        string.Concat(Enumerable.Repeat("""{"a":""", 65)) + "1" + new string('}', 65),
+        string.Concat(Enumerable.Repeat("""{"a":[""", 32)) + "1" + string.Concat(Enumerable.Repeat("]}", 32)),
+        "{" + string.Join(',', Enumerable.Range(0, 64).Select(i => $"\"p{i}\":{i}")) + "}",
+        "{" + string.Join(',', Enumerable.Range(0, 65).Select(i => $"\"p{i}\":{i}")) + "}",
+        "{" + string.Join(',', Enumerable.Range(0, 65).Select(i => $"\"p{i % 64}\":{i}")) + "}",
+    ];
+
+    public static TheoryData<string> JsonNormalizationCases => new(JsonNormalizationInputs);
+
+    [Theory]
+    [MemberData(nameof(JsonNormalizationCases))]
+    public void Json_Normalization_MatchesTheDocumentPath(string json)
+    {
+        AssertJsonNormalizationMatchesTheDocumentPath(Encoding.UTF8.GetBytes(json));
+    }
+
+    [Theory]
+    [InlineData("7B2261223A22FF227D")] // {"a":"\xFF"}
+    [InlineData("7B22FF223A317D")] // {"\xFF":1}
+    [InlineData("7B2261223A22C3227D")] // {"a":"\xC3"}, truncated sequence
+    [InlineData("7B2261223A22EDA080227D")] // {"a":"<encoded surrogate>"}
+    [InlineData("7B2261223A225C6E FF227D")] // {"a":"\n\xFF"}, escaped and invalid
+    [InlineData("7B2274726163654964223A22FF227D")] // {"traceId":"\xFF"}
+    [InlineData("EFBBBF7B7D")] // BOM {}
+    public void Json_Normalization_InvalidUtf8_MatchesTheDocumentPath(string hex)
+    {
+        AssertJsonNormalizationMatchesTheDocumentPath(Convert.FromHexString(hex.Replace(" ", "", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Json_Normalization_RandomMutations_MatchTheDocumentPath()
+    {
+        byte[][] tokens = [.. new[] { "{", "}", "[", "]", ",", ":", "\"", "\\", "\\u0041", "\\ud800", "é", "😀", "null", "true", "1e5", "-0", " ", "\"traceId\":", "\"spanId\":", "\"parent_span_id\":", "\"5B8EFFF798038103D269B633813FC60C\"", "\"EEE19B7EC3C1B174\"", "\"name\":" }.Select(Encoding.UTF8.GetBytes), [0xFF], [0xC3]];
+        byte[][] seeds = [.. JsonNormalizationInputs.Select(Encoding.UTF8.GetBytes).Where(seed => seed.Length > 0)];
+
+        var random = new Random(42);
+        for (var i = 0; i < 20_000; i++)
+        {
+            var data = new List<byte>(seeds[random.Next(seeds.Length)]);
+            var mutationCount = random.Next(1, 4);
+            for (var j = 0; j < mutationCount; j++)
+            {
+                var position = random.Next(data.Count + 1);
+                switch (random.Next(4))
+                {
+                    case 0:
+                        data.InsertRange(position, tokens[random.Next(tokens.Length)]);
+                        break;
+
+                    case 1 when position < data.Count:
+                        data.RemoveRange(position, random.Next(1, Math.Min(4, data.Count - position) + 1));
+                        break;
+
+                    case 2 when position < data.Count:
+                        data[position] = (byte)random.Next(256);
+                        break;
+
+                    default:
+                        var start = random.Next(data.Count + 1);
+                        var length = random.Next(0, data.Count - start + 1);
+                        data.InsertRange(position, data.GetRange(start, length));
+                        break;
+                }
+            }
+
+            AssertJsonNormalizationMatchesTheDocumentPath([.. data]);
+        }
+    }
+
+    [Fact]
+    public void Json_Normalization_UsualPayloadsAreConvertedInPlace()
+    {
+        var payload = """
+            {"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"café é"}}]},"scopeSpans":[{"spans":[{"traceId":"000102030405060708090a0b0c0d0e0f","spanId":"1011121314151617","parentSpanId":"","name":"json-span"}]}]}]}
+            """u8;
+
+        Assert.True(OpenTelemetryHttpPayload.TryNormalizeJsonInPlace(payload, out var json));
+        Assert.Equal("""{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"café é"}}]},"scopeSpans":[{"spans":[{"traceId":"AAECAwQFBgcICQoLDA0ODw==","spanId":"EBESExQVFhc=","parentSpanId":"","name":"json-span"}]}]}]}""", json);
+    }
+
+    private static void AssertJsonNormalizationMatchesTheDocumentPath(byte[] data)
+    {
+        var expected = Capture(() => OpenTelemetryHttpPayload.NormalizeJsonWithDocument(data));
+        var actual = Capture(() => OpenTelemetryHttpPayload.NormalizeJson(data));
+        AssertSameOutcome(expected, actual);
+        if (expected.Exception is not null)
+            return;
+
+        using (var expectedDocument = JsonDocument.Parse(expected.Value!))
+        using (var actualDocument = JsonDocument.Parse(actual.Value!))
+        {
+            Assert.True(AreEqual(expectedDocument.RootElement, actualDocument.RootElement), $"Input: {Convert.ToHexString(data)}\nExpected: {expected.Value}\nActual: {actual.Value}");
+        }
+
+        AssertSameOutcome(
+            Capture(() => OpenTelemetryHttpPayload.OtlpJsonParser.Parse<ExportTraceServiceRequest>(expected.Value!)),
+            Capture(() => OpenTelemetryHttpPayload.OtlpJsonParser.Parse<ExportTraceServiceRequest>(actual.Value!)));
+        AssertSameOutcome(
+            Capture(() => OpenTelemetryHttpPayload.OtlpJsonParser.Parse<ExportLogsServiceRequest>(expected.Value!)),
+            Capture(() => OpenTelemetryHttpPayload.OtlpJsonParser.Parse<ExportLogsServiceRequest>(actual.Value!)));
+        AssertSameOutcome(
+            Capture(() => OpenTelemetryHttpPayload.OtlpJsonParser.Parse<ExportMetricsServiceRequest>(expected.Value!)),
+            Capture(() => OpenTelemetryHttpPayload.OtlpJsonParser.Parse<ExportMetricsServiceRequest>(actual.Value!)));
+
+        // The numbers are compared as written: both paths copy them without parsing them
+        static bool AreEqual(JsonElement expected, JsonElement actual)
+        {
+            return (expected.ValueKind, actual.ValueKind) switch
+            {
+                (JsonValueKind.Object, JsonValueKind.Object) => expected.EnumerateObject().Select(property => property.Name).SequenceEqual(actual.EnumerateObject().Select(property => property.Name), StringComparer.Ordinal)
+                    && expected.EnumerateObject().Zip(actual.EnumerateObject()).All(pair => AreEqual(pair.First.Value, pair.Second.Value)),
+                (JsonValueKind.Array, JsonValueKind.Array) => expected.GetArrayLength() == actual.GetArrayLength() && expected.EnumerateArray().Zip(actual.EnumerateArray()).All(pair => AreEqual(pair.First, pair.Second)),
+                (JsonValueKind.String, JsonValueKind.String) => string.Equals(expected.GetString(), actual.GetString(), StringComparison.Ordinal),
+                (JsonValueKind.Number, JsonValueKind.Number) => string.Equals(expected.GetRawText(), actual.GetRawText(), StringComparison.Ordinal),
+                var (expectedKind, actualKind) => expectedKind == actualKind,
+            };
+        }
+
+        static (T? Value, Exception? Exception) Capture<T>(Func<T> func)
+        {
+            try
+            {
+                return (func(), null);
+            }
+            catch (Exception ex)
+            {
+                return (default, ex);
+            }
+        }
+
+        void AssertSameOutcome<T>((T? Value, Exception? Exception) expected, (T? Value, Exception? Exception) actual)
+        {
+            Assert.Equal(expected.Exception?.GetType(), actual.Exception?.GetType());
+            Assert.Equal(expected.Exception?.Message, actual.Exception?.Message);
+            if (expected.Exception is null && expected.Value is not string)
+            {
+                Assert.Equal(expected.Value, actual.Value);
+            }
+        }
+    }
+
+    private static async Task<List<string>> RunTailSamplerScenarioAsync(int seed, OpenTelemetryTailBufferOverflowPolicy overflowPolicy, bool disableExpirationLowerBounds)
+    {
+        var random = new Random(seed);
+        var timeProvider = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var handler = new OpenTelemetryTraceTailSamplerHandler(timeProvider, Microsoft.Extensions.Logging.Abstractions.NullLogger<OpenTelemetryTraceTailSamplerHandler>.Instance)
+        {
+            DisableExpirationLowerBounds = disableExpirationLowerBounds,
+        };
+
+        var log = new List<string>();
+        var tailSampler = new OpenTelemetryTailSampler
+        {
+            MaxTraceDuration = TimeSpan.FromSeconds(random.Next(1, 60)),
+            MaxBufferedSpansPerTrace = random.Next(1, 8),
+            MaxBufferedSpans = random.Next(1, 200),
+            OverflowPolicy = overflowPolicy,
+            ShouldSample = (context, _) =>
+            {
+                log.Add($"sample {context.TraceId} {context.HandlerContext.Method} timedOut={context.TimedOut} spans={context.Spans.Count} root={context.IsRootSpanObserved} first={context.FirstSpanReceivedAt:O} at={context.EvaluationTime:O}");
+                return ValueTask.FromResult(context.TraceId[^1] is not '0');
+            },
+        };
+
+        ValueTask Dispatch(OpenTelemetryHandlerContext context, ExportTraceServiceRequest request, CancellationToken cancellationToken)
+        {
+            log.Add($"dispatch {context.Method} {Convert.ToHexString(request.ToByteArray())}");
+            return ValueTask.CompletedTask;
+        }
+
+        var traceCount = random.Next(4, 300);
+        for (var i = 0; i < 3000; i++)
+        {
+            switch (random.Next(20))
+            {
+                case 0:
+                    // The clock can go backwards
+                    timeProvider.UtcNow += TimeSpan.FromMilliseconds(random.Next(-20_000, 60_000));
+                    break;
+
+                case 1:
+                    timeProvider.UtcNow += TimeSpan.FromMinutes(random.Next(-10, 11));
+                    break;
+
+                case 2:
+                    await handler.FlushTimedOutTracesAsync(tailSampler, Dispatch, XunitCancellationToken);
+                    log.Add($"flush {i}");
+                    break;
+
+                default:
+                    var scopeSpans = new ScopeSpans();
+                    var spanCount = random.Next(1, 5);
+                    for (var j = 0; j < spanCount; j++)
+                    {
+                        var traceId = new byte[16];
+                        BitConverter.TryWriteBytes(traceId, random.Next(traceCount));
+                        var spanId = new byte[8];
+                        random.NextBytes(spanId);
+                        scopeSpans.Spans.Add(new Span
+                        {
+                            TraceId = ByteString.CopyFrom(traceId),
+                            SpanId = ByteString.CopyFrom(spanId),
+                            ParentSpanId = random.Next(6) is 0 ? ByteString.Empty : ByteString.CopyFrom(spanId),
+                            Name = "span-" + j.ToString(CultureInfo.InvariantCulture),
+                        });
+                    }
+
+                    var request = new ExportTraceServiceRequest();
+                    request.ResourceSpans.Add(new ResourceSpans { ScopeSpans = { scopeSpans } });
+                    var partialSuccess = new OpenTelemetryPartialSuccess();
+                    await handler.HandleAsync(OpenTelemetryHandlerContext.CreateHttp("request-" + i.ToString(CultureInfo.InvariantCulture), partialSuccess), request, tailSampler, Dispatch, XunitCancellationToken);
+                    log.Add($"request {i} at {timeProvider.UtcNow:O} rejected={partialSuccess.RejectedCount} {partialSuccess.ErrorMessage}");
+                    break;
+            }
+        }
+
+        return log;
+    }
+#pragma warning restore CA5394
+
+    private sealed class ManualTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; } = utcNow;
+
+        public override DateTimeOffset GetUtcNow() => UtcNow;
+    }
+
     private static async Task<HttpResponseMessage> PostAsync(HttpClient httpClient, string endpoint, IMessage payload)
     {
         using var content = new ByteArrayContent(payload.ToByteArray());

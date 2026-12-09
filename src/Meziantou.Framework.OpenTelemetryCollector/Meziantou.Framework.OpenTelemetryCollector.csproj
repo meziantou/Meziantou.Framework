@@ -26,4 +26,10 @@
     <Protobuf Include="Otlp/Protos/opentelemetry/proto/collector/metrics/v1/metrics_service.proto" ProtoRoot="Otlp/Protos" GrpcServices="Both" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Meziantou.Framework.OpenTelemetry.Tests" />
+    <InternalsVisibleTo Include="Meziantou.Framework.OpenTelemetryCollector.Fuzz" />
+    <InternalsVisibleTo Include="Meziantou.Framework.OpenTelemetryCollector.Benchmarks" />
+  </ItemGroup>
+
 </Project>

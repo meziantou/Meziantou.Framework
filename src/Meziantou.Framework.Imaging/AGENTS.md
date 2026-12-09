@@ -1952,6 +1952,10 @@ thin public types over its `FontFace`.
   with a deliberately broken path that each setting runs the path it is meant to. `VectorizedKernelFallbackTests` runs
   `VectorizedKernelTests` again in a child process with each of these settings and `DOTNET_EnableHWIntrinsic=0` on x64
   (the CI legs included), so a kernel tested there has its narrower paths and its scalar fallback tested too.
+- `PngFilters` (`Internals/Codecs/Png/PngFilters.cs`) is also compiled into Meziantou.Framework.Pdf, in its namespace
+  (`MEZIANTOU_FRAMEWORK_PDF`), which reverses the PNG predictors of `FlateDecode` and `LZWDecode` with it: a change to it
+  changes both, and the tests of Pdf (`PdfFilterTests`, `PdfVectorizedFallbackTests`) compare it with the scalar reference of
+  the predictors.
 - A function that encodes a value with `Math.Pow` and rounds it to an 8-bit sample is replaced by its thresholds
   (`QuantizationThresholds`, built lazily from the scalar function and compared with it around every threshold): the
   linear-light `Store` of `WorkingSamples` and the linear-light compositing of drawing use it, and so do the 8-bit ICC

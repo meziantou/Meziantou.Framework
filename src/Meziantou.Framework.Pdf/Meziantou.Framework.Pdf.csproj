@@ -48,6 +48,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The vectorized PNG filters of the PNG codec, compiled in the namespace of this library: they reverse the PNG predictors of FlateDecode and LZWDecode -->
+    <Compile Include="..\Meziantou.Framework.Imaging\Internals\Codecs\Png\PngFilters.cs" Link="Filters\Shared\PngFilters.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The fonts that replace the standard fonts in the renderer: Liberation, subset by eng/pdf/update-substitution-fonts.cs -->
     <EmbeddedResource Include="Rendering\Fonts\Substitution\*.woff2" LogicalName="Meziantou.Framework.Pdf.Rendering.Fonts.%(Filename).woff2" />
   </ItemGroup>

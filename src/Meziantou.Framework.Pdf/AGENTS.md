@@ -174,6 +174,13 @@ Measured with `benchmarks/Meziantou.Framework.Pdf.Benchmarks`; each kept an outp
 - The writer checks the capacity of its buffer in `PdfByteWriter.WriteByte` itself, and writes the runs of a literal
   string that need no escape as blocks. The content builder formats the glyph identifiers of the `TJ` arrays in place;
   `EmbeddedFontUsage` records the glyphs in a bit set before its sorted set.
+- The PNG predictors (`Predictor.Unfilter`) reverse the Sub, Average and Paeth rows after the first one with the
+  vectorized filters of the PNG codec of Imaging (`PngFilters`, compiled into this library like the CCITT decoder): the
+  row is copied, then reconstructed in place. `Predictor.UnfilterScalar` is the reference they are compared with
+  (`PdfFilterTests`, the `pdf-png-predictor` fuzz target), and `PdfVectorizedFallbackTests` runs the filter tests again
+  with the instruction sets turned off. Reversing the rows of a 1024x1024 image of random bytes (`DecodePng` alone, AVX-512
+  machine) takes 0.05 to 0.07 times as long with Paeth for 3 and 4 bytes per pixel, 0.2 to 0.3 times with Sub, 0.8 with
+  Average (1.0 for 1 byte per pixel, which has no vector path) and 0.65 with Paeth for 1 byte per pixel.
 - The Adler-32 of `FlateDecode` is `Meziantou.Framework.Hashing.Adler32` (vectorized); the password hash of revision 6
   (`SecurityHandler.HashAes256`) reuses its buffers across its rounds.
 - `PdfRenderOptions.GlyphRendering = PdfGlyphRendering.Cached` fills the glyphs with `DrawingCanvas.FillGlyphOutline`:

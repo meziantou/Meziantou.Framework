@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.TemporaryContainers.Internals;
@@ -7,9 +8,9 @@ namespace Meziantou.Framework.TemporaryContainers.Fuzz;
 
 /// <summary>
 /// The <c>tcp://</c> addresses of <c>DOCKER_HOST</c> and of the docker contexts. An address of <c>DOCKER_HOST</c> is
-/// completed the way the docker CLI does: the default port of the scheme only comes from the address itself, the completed
-/// address reads back the same, and an address with an explicit port reads the same as the host of a context, which is not
-/// completed.
+/// trimmed and completed the way the docker CLI does: the default port of the scheme only comes from the address itself,
+/// the completed address reads back the same, and an address with an explicit port reads the same as the host of a context,
+/// which is not completed.
 /// </summary>
 public static partial class TemporaryContainersFuzzTargets
 {
@@ -19,7 +20,7 @@ public static partial class TemporaryContainersFuzzTargets
 
     private static readonly string[] Tokens =
     [
-        TcpScheme, ":", "[", "]", "@", "/", "\\", "?", "#", "%", "%25", ".", " ", "\t",
+        TcpScheme, "TCP://", ":", "[", "]", "@", "/", "\\", "?", "#", "%", "%25", ".", " ", "\t", "\n", "\r", "\u00A0",
         "localhost", "127.0.0.1", "::1", "2001:db8::1", "fe80::1", "docker.example.com", "user:password@",
         "0", "80", "443", "2375", "2376", "65535", "65536",
     ];
@@ -29,12 +30,16 @@ public static partial class TemporaryContainersFuzzTargets
         new("temporary-containers-docker-host-tcp", DockerHostTcp) { Seeds = GetDockerHostTcpSeeds, Dictionary = Tokens },
     ];
 
-    /// <summary>The input is an option byte (bit 0: TLS), then the address that follows <c>tcp://</c>, read as <c>DOCKER_HOST</c> and as the host of a context.</summary>
+    /// <summary>
+    /// The input is an option byte (bit 0: TLS), then the value of <c>DOCKER_HOST</c>, read as <c>DOCKER_HOST</c> and as the host of a
+    /// context. The target only checks the <c>tcp://</c> addresses, with the white spaces around them.
+    /// </summary>
     private static void DockerHostTcp(ReadOnlySpan<byte> data)
     {
         var tls = (FuzzInput.ReadByte(ref data) & 1) is 0 ? null : Tls;
-        var address = FuzzInput.ReadText(data);
-        var dockerHost = TcpScheme + address;
+        var dockerHost = FuzzInput.ReadText(data);
+        if (!IsTcpAddress(dockerHost))
+            return;
 
         if (!DockerApiTransport.TryParseDockerHost(dockerHost, tls, out var endpoint))
         {
@@ -55,7 +60,7 @@ public static partial class TemporaryContainersFuzzTargets
         }
 
         // The docker CLI completes a missing port with 2375, with or without TLS: the default port of the scheme only comes from the address itself
-        FuzzAssert.True(!uri.IsDefaultPort || WritesPort(address, uri.Port), $"{FuzzText.Escape(dockerHost)} connects to the default port of the scheme: {uri}");
+        FuzzAssert.True(!uri.IsDefaultPort || WritesPort(dockerHost, uri.Port), $"{FuzzText.Escape(dockerHost)} connects to the default port of the scheme: {uri}");
 
         // The completed address is complete: it reads back the same
         var hostAndPort = uri.GetComponents(UriComponents.HostAndPort, UriFormat.UriEscaped);
@@ -87,22 +92,68 @@ public static partial class TemporaryContainersFuzzTargets
         return false;
     }
 
+    /// <summary>Gets whether the value is a <c>tcp://</c> address once its white spaces are trimmed, as the docker CLI trims <c>DOCKER_HOST</c>.</summary>
+    private static bool IsTcpAddress(string value) => value.AsSpan().Trim().StartsWith(TcpScheme, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Gets the <c>tcp://</c> addresses of the unit tests, decoded from their string literals, with the white spaces around them.</summary>
     private static IEnumerable<FuzzSeed> GetDockerHostTcpSeeds()
     {
-        yield return FuzzSeed.FromText("empty", [0], "");
-
         var source = FuzzResources.ReadText(typeof(TemporaryContainersFuzzTargets).Assembly, "DockerRuntimeAdapterTests.cs");
         var index = 0;
-        foreach (Match match in TcpAddressRegex().Matches(source))
+        foreach (Match match in StringLiteralRegex().Matches(source))
         {
+            if (TryUnescape(match.Groups["value"].Value) is not { } dockerHost || !IsTcpAddress(dockerHost))
+                continue;
+
             index++;
-            var address = match.Groups["address"].Value;
-            yield return FuzzSeed.FromText("unit-test-" + index.ToString(CultureInfo.InvariantCulture), [0], address);
-            yield return FuzzSeed.FromText("unit-test-" + index.ToString(CultureInfo.InvariantCulture) + "-tls", [1], address);
+            var name = "unit-test-" + index.ToString(CultureInfo.InvariantCulture);
+            yield return FuzzSeed.FromText(name, [0], dockerHost);
+            yield return FuzzSeed.FromText(name + "-tls", [1], dockerHost);
         }
     }
 
-    // The tcp:// addresses the unit tests write as regular string literals
-    [GeneratedRegex("""(?<![@$"\\])"tcp://(?<address>[^"\\\r\n]*)"(?!")""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
-    private static partial Regex TcpAddressRegex();
+    private static string? TryUnescape(string literal)
+    {
+        var builder = new StringBuilder(literal.Length);
+        for (var i = 0; i < literal.Length; i++)
+        {
+            if (literal[i] is not '\\')
+            {
+                builder.Append(literal[i]);
+                continue;
+            }
+
+            i++;
+            switch (literal[i])
+            {
+                case '\\' or '"' or '\'':
+                    builder.Append(literal[i]);
+                    break;
+                case '0':
+                    builder.Append('\0');
+                    break;
+                case 't':
+                    builder.Append('\t');
+                    break;
+                case 'n':
+                    builder.Append('\n');
+                    break;
+                case 'r':
+                    builder.Append('\r');
+                    break;
+                case 'u' when i + 4 < literal.Length && int.TryParse(literal.AsSpan(i + 1, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var code):
+                    builder.Append((char)code);
+                    i += 4;
+                    break;
+                default:
+                    return null;
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    // A regular (not verbatim, not interpolated, not raw) string literal on one line
+    [GeneratedRegex("""(?<![@$"\\])"(?<value>(?:[^"\\\r\n]|\\.)*)"(?!")""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex StringLiteralRegex();
 }

@@ -33,6 +33,7 @@
     <Project Path="benchmarks/Meziantou.Framework.Language.Benchmarks/Meziantou.Framework.Language.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Markdown.Benchmarks/Meziantou.Framework.Markdown.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.MediaTags.Benchmarks/Meziantou.Framework.MediaTags.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.Mermaid.Benchmarks/Meziantou.Framework.Mermaid.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Pdf.Benchmarks/Meziantou.Framework.Pdf.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.ProcessWrapper.Benchmarks/Meziantou.Framework.ProcessWrapper.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.PublicApiGenerator.Benchmarks/Meziantou.Framework.PublicApiGenerator.Benchmarks.csproj" />

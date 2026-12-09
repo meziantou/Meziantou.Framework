@@ -21,6 +21,9 @@ internal sealed class LogFileWriter : IDisposable
     private readonly bool _compressWhileWriting;
     private readonly string _fileNameSuffix;
 
+    // When the files are compressed once they are rolled, the extension added to the name of the compressed file
+    private readonly string? _compressOnRollExtension;
+
     // Null once a write or a roll failed. WriteLine then tries to create a new file, so a transient
     // failure does not stop the logging for the lifetime of the process
     private FileStream? _fileStream;
@@ -42,6 +45,7 @@ internal sealed class LogFileWriter : IDisposable
         _newLineByteCount = Environment.NewLine.Length;
         _compressWhileWriting = options.Compression is not LogFileCompression.None && options.CompressionMode is LogFileCompressionMode.Continuous;
         _fileNameSuffix = _compressWhileWriting ? GetCompressionExtension(options.Compression) : "";
+        _compressOnRollExtension = options.Compression is not LogFileCompression.None && options.CompressionMode is LogFileCompressionMode.OnRoll ? GetCompressionExtension(options.Compression) : null;
 
         // Appending to a compressed file would create a file that most tools cannot read entirely
         _canAppend = options.Append && !_compressWhileWriting;
@@ -132,9 +136,9 @@ internal sealed class LogFileWriter : IDisposable
         _fileStream = null;
         OpenOrRecordFailure(now);
 
-        if (_options.Compression is not LogFileCompression.None && _options.CompressionMode is LogFileCompressionMode.OnRoll && previousFilePath is not null)
+        if (_compressOnRollExtension is not null && previousFilePath is not null)
         {
-            Compress(previousFilePath);
+            Compress(previousFilePath, previousFilePath + _compressOnRollExtension);
         }
 
         ApplyRetentionPolicy();
@@ -149,6 +153,11 @@ internal sealed class LogFileWriter : IDisposable
         for (var index = 0; index < MaxFileNameAttempts; index++)
         {
             var path = Path.Combine(_directory, GetFileName(now, index));
+
+            // Compressing a file on roll deletes it, which frees its name. Reusing the name would make the
+            // next roll compress the new file to the path of the existing compressed file
+            if (_compressOnRollExtension is not null && File.Exists(path + _compressOnRollExtension))
+                continue;
 
             // Only the first file can be appended to, the next ones are created by a roll and must be new
             var append = _canAppend;
@@ -262,12 +271,14 @@ internal sealed class LogFileWriter : IDisposable
         };
     }
 
-    private void Compress(string path)
+    private void Compress(string path, string compressedPath)
     {
         try
         {
+            // CreateNew never overwrites an existing compressed file, for instance one created by another process
+            // after the name of the current file was chosen. The uncompressed file is kept instead
             using (var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
-            using (var destination = new FileStream(path + GetCompressionExtension(_options.Compression), CreateStreamOptions(FileMode.Create, FileShare.None)))
+            using (var destination = new FileStream(compressedPath, CreateStreamOptions(FileMode.CreateNew, FileShare.None)))
             using (var compressedStream = CreateCompressionStream(destination))
             {
                 source.CopyTo(compressedStream);

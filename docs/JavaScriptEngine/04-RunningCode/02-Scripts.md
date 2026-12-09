@@ -146,9 +146,10 @@ Assert.Equal(7, error.Column);
 The engine compiles the source to bytecode, which an interpreter runs. A function that runs often, 1,000 calls or loop
 iterations by default, is then compiled to .NET code, which the .NET JIT compiles to machine code. The compiled
 code runs the same instructions without the dispatch of the interpreter. The code that gains the most spends its time
-in JavaScript itself: loops, arithmetic, local variables and property accesses. The code that spends its time in the
-built-ins (JSON, regular expressions, Intl...) runs at their speed either way, and a call from a JavaScript function to
-another one costs the same.
+in JavaScript itself: loops, arithmetic, local variables and property accesses, including optional chaining (`?.`),
+`??`, default values and private members (`#x`). The code that spends its time in the built-ins (JSON, regular
+expressions, Intl...) runs at their speed either way, and a call from a JavaScript function to another one costs the
+same.
 
 - The compilation changes nothing a script can observe: the results, the errors and their locations, the stack traces
   and the [limits](../07-LimitsAndSandboxing.md) are the same as with the interpreter.
@@ -158,6 +159,10 @@ another one costs the same.
   [Parse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.Parse), is a new script: its functions are counted
   and compiled again. Keep the prepared script of the code you run often (see
   [Reuse a compiled script](#reuse-a-compiled-script)).
+- The engines of the process reuse the .NET code of the functions compiled recently whose bytecode is the same: the
+  scripts that differ only by their values, such as the code that `eval` runs in a loop
+  (`eval("/" + character + "/")`), are compiled once. The values (strings, numbers, regular expressions, nested
+  functions) are read when the code runs, so each script still gets its own.
 - The compilation is skipped with Native AOT, where no code can be generated at run time, for the code compiled for a
   [debugger](05-Debugging.md), and for the very large functions: their code is interpreted.
 

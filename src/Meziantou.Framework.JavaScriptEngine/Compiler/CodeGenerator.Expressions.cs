@@ -244,21 +244,35 @@ internal sealed partial class CodeGenerator
     // Literals
     // ------------------------------------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// A template literal: the length of the string so far, then each substitution followed by its ToString (which adds its
+    /// length and the length of the next literal text), then the concatenation of the texts and the substitutions in a
+    /// single string. As with a chain of +, the RangeError of a too long string is thrown before the next substitution is
+    /// evaluated.
+    /// </summary>
     private void EmitTemplateLiteral(TemplateLiteral template)
     {
-        _builder.EmitPushString(template.Quasis[0].Cooked ?? "");
-        for (var i = 0; i < template.Expressions.Count; i++)
+        var count = template.Expressions.Count;
+        if (count == 0)
+        {
+            _builder.EmitPushString(template.Quasis[0].Cooked ?? "");
+            return;
+        }
+
+        var strings = new JsString[count + 1];
+        for (var i = 0; i < strings.Length; i++)
+        {
+            strings[i] = JsString.Create(template.Quasis[i].Cooked ?? "");
+        }
+
+        _builder.Emit(OpCode.PushInt, strings[0].Length);
+        for (var i = 0; i < count; i++)
         {
             EmitExpression(template.Expressions[i]);
-            _builder.Emit(OpCode.ToStringValue);
-            _builder.Emit(OpCode.Add);
-            var quasi = template.Quasis[i + 1].Cooked ?? "";
-            if (quasi.Length > 0)
-            {
-                _builder.EmitPushString(quasi);
-                _builder.Emit(OpCode.Add);
-            }
+            _builder.Emit(OpCode.TemplateToString, i, strings[i + 1].Length);
         }
+
+        _builder.Emit(OpCode.TemplateConcat, count, _builder.AddObject(new TemplateParts(strings)));
     }
 
     private void EmitTaggedTemplate(TaggedTemplateExpression tagged)

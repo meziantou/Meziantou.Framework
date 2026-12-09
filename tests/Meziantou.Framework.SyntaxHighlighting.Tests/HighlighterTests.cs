@@ -543,6 +543,116 @@ public class HighlighterTests
     }
 
     [Fact]
+    public void Compile_BeginLiteralsWithBeginKeywords_Throws()
+    {
+        Assert.Throws<InvalidOperationException>(() => Compiler.Compile(new Mode { Contains = [new Mode { BeginKeywords = ["a"], BeginLiterals = ["a"] }] }));
+    }
+
+    [Fact]
+    public void Compile_EmptyBeginLiteral_Throws()
+    {
+        Assert.Throws<InvalidOperationException>(() => Compiler.Compile(new Mode { Contains = [new Mode { Begin = "a", BeginLiterals = [""] }] }));
+    }
+
+    [Fact]
+    public void Highlight_BeginLiteralWherePatternDoesNotMatch_TriesTheNextOne()
+    {
+        // The lookbehind sees the characters before the literal: the first `ab` is rejected.
+        var grammar = Compiler.Compile(new Mode { Contains = [new Mode { Scope = "keyword", Begin = "(?<!x)ab", BeginLiterals = ["ab"] }] });
+
+        Assert.Equal("xab <span class=\"hljs-keyword\">ab</span>", Tokenizer.Highlight("xab ab", grammar, HighlightOptions.Default));
+    }
+
+    [Theory]
+    [InlineData("xml", "<!-- HAC\u212A: x -->")]
+    [InlineData("xml", "<!-- hac\u212A: x -->")]
+    [InlineData("css", "/* ToDo: x */")]
+    [InlineData("sql", "-- fixme: x")]
+    public void Highlight_CaseInsensitiveGrammar_FindsDocTagsInAnyCase(string language, string text)
+    {
+        Assert.Contains("hljs-doctag", SyntaxHighlighter.Highlight(text, language), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("xml", "<!-- f\u0131xme: x -->")]
+    [InlineData("xml", "<!-- F\u0130XME: x -->")]
+    [InlineData("csharp", "// todo: x")]
+    [InlineData("csharp", "// HAC\u212A: x")]
+    public void Highlight_TextThatIsNotADocTag_HasNoDocTag(string language, string text)
+    {
+        Assert.DoesNotContain("hljs-doctag", SyntaxHighlighter.Highlight(text, language), StringComparison.Ordinal);
+    }
+
+    // The tokenizer only runs the begin pattern of a mode with BeginLiterals where a literal starts: the output must be the
+    // one of the begin pattern alone, in every grammar, case-sensitive or not.
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void Highlight_BeginLiterals_GiveTheOutputOfTheBeginPatternAlone()
+    {
+        string[] fragments =
+        [
+            " ", "  ", "\n", "\r\n", "\t", "x", "a1", "word", "TODO", "todo", ":", " : ",
+            "TODO:", "todo:", "ToDo:", "FIXME:", "fixme:", "f\u0131xme:", "F\u0130XME:", "FIXM\u0130:", "NOTE:", "note:", "BUG:", "bUg:",
+            "OPTIMIZE:", "opt\u0131m\u0131ze:", "HACK:", "hack:", "HAC\u212A:", "hac\u212A:", "\u212A", "XXX:", "xXx:", "XX:", "TODO :", "TODOS:",
+            "//", "/*", "*/", "#", "--", "<!--", "-->", "'", "REM ", ";", "%", "{#", "#}", "<#", "#>", "(*", "*)", "{-", "-}", "\"", "<", ">", "</a>", "<a>",
+            "\u017F", "\u0131", "\u0130", "\u00E9", "\U0001F600",
+        ];
+
+        var random = new Random(20261209);
+        var docTags = 0;
+        foreach (var grammar in SyntaxHighlighter.GetSupportedLanguages().Select(LanguageRegistry.Get).Distinct())
+        {
+            var withoutLiterals = Compiler.Compile(grammar.Source);
+            RemoveBeginLiterals(withoutLiterals);
+            for (var i = 0; i < 40; i++)
+            {
+                var text = new StringBuilder();
+                var count = random.Next(1, 80);
+                for (var j = 0; j < count; j++)
+                {
+                    text.Append(fragments[random.Next(fragments.Length)]);
+                }
+
+                var options = new HighlightOptions { IgnoreIllegals = i % 2 is 0 };
+                var expected = Tokenizer.Highlight(text.ToString(), withoutLiterals, options);
+                var actual = Tokenizer.Highlight(text.ToString(), grammar, options);
+                Assert.Equal(expected, actual);
+                if (actual.Contains("hljs-doctag", StringComparison.Ordinal))
+                {
+                    docTags++;
+                }
+            }
+        }
+
+        // The texts must contain doc tags, or the comparison would not exercise the literals.
+        Assert.True(docTags > 100, $"Only {docTags} outputs contain a doc tag");
+
+        static void RemoveBeginLiterals(CompiledMode root)
+        {
+            var visited = new HashSet<CompiledMode>(ReferenceEqualityComparer.Instance);
+            var pending = new Stack<CompiledMode>();
+            pending.Push(root);
+            while (pending.TryPop(out var mode))
+            {
+                if (!visited.Add(mode))
+                    continue;
+
+                mode.BeginLiterals = null;
+                mode.BeginAtStartRe = null;
+                foreach (var child in mode.Contains)
+                {
+                    pending.Push(child);
+                }
+
+                if (mode.Starts is not null)
+                {
+                    pending.Push(mode.Starts);
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void GetSupportedLanguages_CoversEveryGrammar()
     {
         var grammars = SyntaxHighlighter.GetSupportedLanguages().Select(LanguageRegistry.Get).Distinct(ReferenceEqualityComparer.Instance).Count();

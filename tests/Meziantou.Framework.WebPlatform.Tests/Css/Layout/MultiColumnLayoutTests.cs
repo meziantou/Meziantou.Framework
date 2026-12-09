@@ -657,6 +657,35 @@ public sealed class MultiColumnLayoutTests : IDisposable
     }
 
     [Fact]
+    public void NestedMulticol_ContainersNestedTooDeeplyAreMonolithic()
+    {
+        // Each fragmentation context lays out the content of the containers nested in it again to fragment them: a container
+        // nested in more than 4 of them is monolithic (its columns are laid out as in a container that is not nested), so that
+        // the cost of the layout does not grow exponentially with the depth
+        static string CreateNestedContainers(int depth)
+        {
+            var html = "<div id=d0 style='width: 1600px; height: 100px; columns: 2; column-gap: 0; column-fill: auto'>";
+            for (var i = 1; i <= depth; i++)
+            {
+                html += $"<div id=d{i} style='columns: 2; column-gap: 0'>";
+            }
+
+            return html + "<div id=b style='height: 1600px'></div>";
+        }
+
+        // (the container nested in 4 fragmentation contexts is fragmented by them: 8 outer columns of 100px)
+        var document = Parse(CreateNestedContainers(4));
+        Assert.Equal(8, GetClientRects(document, "d4").Count);
+        Assert.Equal(Rect(700, 0, 100, 100), GetClientRects(document, "d4")[7]);
+        Assert.Equal(16, GetClientRects(document, "b").Count);
+
+        // (the container nested in 5 fragmentation contexts is laid out in a single column of the container that contains it)
+        document = Parse(CreateNestedContainers(16));
+        Assert.Equal([Rect(0, 0, 50, 800)], GetClientRects(document, "d5"));
+        Assert.Equal([Rect(0, 0, 800, 100)], GetClientRects(document, "d1"));
+    }
+
+    [Fact]
     public void NestedMulticol_AbsolutelyPositionedBoxesAreInTheSequenceOfTheInnerColumns()
     {
         // WPT css/css-break/out-of-flow-in-multicolumn-021.html: the box starts 250px after the start of its containing block, in

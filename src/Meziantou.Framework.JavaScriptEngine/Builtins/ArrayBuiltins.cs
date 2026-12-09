@@ -575,6 +575,9 @@ internal static class ArrayBuiltins
 
         var k = RelativeIndex(n, length);
         var searchElement = Arg(arguments, 0);
+        if (ArrayOperations.HasOnlyDenseElementsInChain(obj, length))
+            return obj.IndexOfDenseElement(searchElement, k, length, sameValueZero: true) >= 0;
+
         for (; k < length; k++)
         {
             var next = ArrayOperations.SkipHoles(obj, k, length);
@@ -605,7 +608,11 @@ internal static class ArrayBuiltins
             return -1;
 
         var searchElement = Arg(arguments, 0);
-        for (var k = RelativeIndex(n, length); k < length; k++)
+        var start = RelativeIndex(n, length);
+        if (ArrayOperations.HasOnlyDenseElementsInChain(obj, length))
+            return obj.IndexOfDenseElement(searchElement, start, length, sameValueZero: false);
+
+        for (var k = start; k < length; k++)
         {
             k = ArrayOperations.SkipHoles(obj, k, length);
             if (k >= length)
@@ -632,6 +639,9 @@ internal static class ArrayBuiltins
 
         var k = n >= 0 ? (long)Math.Min(n, length - 1) : (long)Math.Max(length + n, -1);
         var searchElement = Arg(arguments, 0);
+        if (ArrayOperations.HasOnlyDenseElementsInChain(obj, length))
+            return obj.LastIndexOfDenseElement(searchElement, k);
+
         for (; k >= 0; k--)
         {
             k = ArrayOperations.SkipHolesBackward(obj, k);

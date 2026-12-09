@@ -9,7 +9,8 @@ namespace Meziantou.Framework.Language.Fuzz;
 /// <summary>
 /// XML documents: the shared invariants (the parser has no depth limit, it keeps its own stack), and the agreement with
 /// System.Xml, which the library documents: a document System.Xml reads produces no diagnostic, with known exceptions.
-/// The formatter must be idempotent and produce a document without diagnostics.
+/// The formatter must be idempotent and produce a document without diagnostics. XPath must agree with the tree at any
+/// depth.
 /// </summary>
 internal static class XmlFuzzTargets
 {
@@ -40,6 +41,7 @@ internal static class XmlFuzzTargets
     [
         new("language-xml", Parse) { Seeds = GetSeeds, Dictionary = Tokens },
         new("language-xml-format", Format) { Seeds = GetSeeds, Dictionary = Tokens },
+        new("language-xml-xpath", XPath) { Seeds = GetSeeds, Dictionary = Tokens },
     ];
 
     private static void Parse(ReadOnlySpan<byte> data)
@@ -111,6 +113,39 @@ internal static class XmlFuzzTargets
         var shallowDiagnostics = ((XmlSyntaxTree)shallow.SyntaxTree!).GetDiagnostics().Where(diagnostic => !IsKnownDivergence(diagnostic)).ToList();
         FuzzAssert.True(shallowDiagnostics.Count == 0, $"The document formatted with MaxDepth = 2 {FuzzAssert.Format(shallowText)} has diagnostics: {Describe(shallowDiagnostics)}");
         FuzzAssert.Equal(shallowText, Formatter.Format(shallow, shallowOptions).ToFullString(), "Formatting the document formatted with MaxDepth = 2 changes it");
+    }
+
+    /// <summary>
+    /// XPath sees every element of the tree, in document order, and the value of the document is the text of its text
+    /// nodes. A rewriter that changes nothing returns the tree it was given. Neither depends on how deeply the elements
+    /// nest: the navigator keeps its own stack, and the rewriter throws the exception it documents.
+    /// </summary>
+    private static void XPath(ReadOnlySpan<byte> data)
+    {
+        var text = FuzzText.Decode(data);
+        var root = XmlSyntaxTree.ParseText(text).GetRoot();
+
+        var expected = root.DescendantNodes().Where(node => node is XmlElementSyntax or XmlEmptyElementSyntax).ToList();
+        var elements = root.SelectSyntaxNodes("//*").ToList();
+        FuzzAssert.True(elements.Count == expected.Count && elements.Zip(expected).All(pair => ReferenceEquals(pair.First, pair.Second)), $"//* selects {elements.Count} nodes, not the {expected.Count} elements of the tree in document order");
+
+        var textValue = string.Concat(root.SelectNodes("//text()").Select(node => node.Value));
+        FuzzAssert.Equal(textValue, root.CreateNavigator().Value, "The value of the document is not the text of its text nodes");
+
+        if (expected.Count > 0)
+        {
+            FuzzAssert.True(ReferenceEquals(expected[^1], root.SelectSingleSyntaxNode("(//*)[last()]")), "(//*)[last()] does not select the last element");
+            FuzzAssert.Equal(text, root.ReplaceNode("(//*)[last()]", static node => node).ToFullString(), "Replacing the last element with itself changes the text");
+        }
+
+        try
+        {
+            FuzzAssert.True(ReferenceEquals(root, new XmlSyntaxRewriter().Visit(root)), "A rewriter that changes nothing returns a new tree");
+        }
+        catch (InsufficientExecutionStackException)
+        {
+            // Documented by the rewriter for a tree nested too deeply to rewrite: the parser does not limit the depth
+        }
     }
 
     /// <summary>A document System.Xml reads produces no diagnostic, and a document without diagnostics is one System.Xml reads.</summary>
@@ -291,6 +326,9 @@ internal static class XmlFuzzTargets
             "<?xml version=\"1.0\"?><?xml version=\"1.0\"?><a/>",
             "\uFEFF<a>\r\n\t<b attr=\"line\nbreak\">&#x10FFFF;</b>\r</a>",
             "<a><b><c><d><e><f><g><h><i><j>deep</j></i></h></g></f></e></d></c></b></a>",
+
+            // Deeper than a recursive walk of a small stack can go, with a namespace declared at the top and used at the bottom
+            "<a xmlns:p='urn:p'>" + string.Concat(Enumerable.Repeat("<a>", 999)) + "<p:b>deep</p:b>" + string.Concat(Enumerable.Repeat("</a>", 1_000)),
         ];
 
         for (var i = 0; i < documents.Length; i++)

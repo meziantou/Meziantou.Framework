@@ -482,13 +482,86 @@ internal static partial class JsInterpreter
         return sp;
     }
 
-    private static int ExecuteToStringValue(Frame frame, int sp)
+    private static int ExecuteTemplateToString(Frame frame, int sp)
     {
         var values = frame.Values;
+        var code = frame.Code.Code;
         var pc = frame.Pc + 1;
-        values[sp - 1] = JsValue.FromJsString(JsOperations.ToJsString(values[sp - 1]));
+        var index = code[pc++];
+        var literalLength = code[pc++];
+        TemplateToString(values.AsSpan(sp - index - 2, index + 2), literalLength);
         frame.Pc = pc;
         return sp;
+    }
+
+    private static int ExecuteTemplateConcat(Frame frame, int sp)
+    {
+        var values = frame.Values;
+        var code = frame.Code.Code;
+        var pc = frame.Pc + 1;
+        var count = code[pc++];
+        var parts = (TemplateParts)frame.Code.Objects[code[pc++]];
+        sp -= count;
+        values[sp - 1] = JsValue.FromJsString(JsString.ConcatTemplate(parts.Strings, values.AsSpan(sp - 1, count)));
+        frame.Pc = pc;
+        return sp;
+    }
+
+    /// <summary>
+    /// TemplateToString on the slots [substitutions before, length, value]: the value is replaced by ToString(value), or
+    /// stays a number (written by TemplateConcat as ToString writes it), and takes the place of the length, which is
+    /// pushed after it with the length of the substitution and of the next literal text. A number counts as
+    /// <see cref="NumberFormatting.MaxLength"/> characters: the length is exact when it is near <see cref="JsString.MaxLength"/>.
+    /// </summary>
+    internal static void TemplateToString(Span<JsValue> slots, int literalLength)
+    {
+        var value = slots[^1];
+        JsValue substitution;
+        int length;
+        if (value.IsNumber)
+        {
+            substitution = value;
+            length = NumberFormatting.MaxLength;
+        }
+        else
+        {
+            var str = JsOperations.ToJsString(value);
+            substitution = JsValue.FromJsString(str);
+            length = str.Length;
+        }
+
+        var total = (long)slots[^2].NumberValue + length + literalLength;
+        if (total > JsString.MaxLength)
+        {
+            CheckTemplateLength(slots[..^2], substitution, total);
+        }
+
+        slots[^2] = substitution;
+        slots[^1] = new JsValue(total);
+    }
+
+    /// <summary>Throws the RangeError of a template literal whose length so far (the numbers counted as <see cref="NumberFormatting.MaxLength"/> characters) is too long once the numbers are written.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CheckTemplateLength(ReadOnlySpan<JsValue> substitutions, JsValue last, long total)
+    {
+        Span<char> buffer = stackalloc char[NumberFormatting.MaxLength];
+        foreach (var substitution in substitutions)
+        {
+            if (substitution.IsNumber)
+            {
+                total -= NumberFormatting.MaxLength - NumberFormatting.Format(substitution.NumberValue, buffer);
+            }
+        }
+
+        if (last.IsNumber)
+        {
+            total -= NumberFormatting.MaxLength - NumberFormatting.Format(last.NumberValue, buffer);
+        }
+
+        if (total > JsString.MaxLength)
+        {
+            StringOperations.ThrowInvalidLength();
+        }
     }
 
     private static int ExecuteToPropertyKey(Frame frame, int sp)

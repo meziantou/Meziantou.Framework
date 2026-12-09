@@ -128,3 +128,43 @@ public class NestedGridBenchmarks
         return wide + _container.OffsetWidth;
     }
 }
+
+/// <summary>
+/// Reads the innerText of the body of the Wikipedia article with its style sheets, once after the layout. Each iteration loads
+/// a new document, computes its styles and lays it out (not measured), so the first innerText is measured: the styles of the
+/// <c>::first-line</c> and <c>::first-letter</c> pseudo-elements of the block containers are not computed yet. The scenarios
+/// are the document without rule of these pseudo-elements, and with a <c>p::first-line</c> rule.
+/// </summary>
+[MemoryDiagnoser]
+public class InnerTextBenchmarks
+{
+    private string _html = "";
+    private BrowsingContext? _context;
+    private HtmlElement _body = null!;
+
+    [Params(false, true)]
+    public bool FirstLineRule { get; set; }
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        var html = BenchmarkData.Get("wikipedia-styled");
+        _html = FirstLineRule ? html.Replace("</head>", "<style>p::first-line { text-transform: uppercase }</style></head>", StringComparison.Ordinal) : html;
+    }
+
+    [IterationSetup]
+    public void SetupDocument()
+    {
+        _context?.Dispose();
+        _context = new BrowsingContext();
+        var document = _context.Navigate("https://example.com/", _ => _html);
+        _body = document.Body!;
+        _ = document.GetLayoutEngine().EnsureLayout();
+    }
+
+    [GlobalCleanup]
+    public void Cleanup() => _context?.Dispose();
+
+    [Benchmark]
+    public string InnerText() => _body.InnerText;
+}

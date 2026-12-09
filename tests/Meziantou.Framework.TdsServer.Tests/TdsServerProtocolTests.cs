@@ -6071,6 +6071,82 @@ public sealed class TdsServerProtocolTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RawClient_MessageEndingWithIgnore_IsDiscarded_AndTheAttentionIsAcknowledged(bool mars)
+    {
+        var commandTexts = new ConcurrentQueue<string?>();
+        await using var server = await ConnectionServer.StartAsync(
+            hosted: false,
+            new TdsServerOptions(),
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) =>
+            {
+                commandTexts.Enqueue(context.CommandText);
+                return ValueTask.FromResult(CreateScalarResultSet(TdsColumnType.NVarChar, context.CommandText!));
+            });
+
+        using var client = await RawTdsConnection.LoginAsync(server.Port, mars);
+        var sequenceNumber = 0u;
+        if (mars)
+        {
+            await client.SendSmpAsync(0x01, sessionId: 0, sequenceNumber: 0, window: 4);
+        }
+
+        // SqlClient cancels an async command that is still sending a request that spans several packets by sending
+        // the next packet with EOM and IGNORE, then an ATTENTION. The first packet holds a complete statement, which
+        // must not run.
+        var batch = RawTdsConnection.CreateSqlBatchWithHeaders("DELETE FROM customers; DELETE FROM orders");
+        var split = batch.Length - 20;
+        await SendAsync(RawTdsConnection.CreateTdsPacket(0x01, status: 0x00, packetId: 1, batch.AsSpan(..split)));
+        await SendAsync(RawTdsConnection.CreateTdsPacket(0x01, status: 0x03, packetId: 2, batch.AsSpan(split..)));
+        await SendAsync(RawTdsConnection.CreateTdsMessage(0x06, []));
+
+        // The only response is the acknowledgment of the attention: a DONE token with DONE_ATTN
+        var response = await ReadAsync();
+        Assert.HasCount(13, response);
+        Assert.Equal(0xFD, response[0]);
+        Assert.Equal(0x0020, BinaryPrimitives.ReadUInt16LittleEndian(response.AsSpan(1)));
+
+        // The connection keeps serving requests, and the handler only saw this one
+        await SendAsync(RawTdsConnection.CreateTdsMessage(0x01, RawTdsConnection.CreateSqlBatch("next")));
+        response = await ReadAsync();
+        Assert.True(ContainsUtf16(response, "next"));
+        Assert.Equal(["next"], commandTexts);
+
+        async Task SendAsync(byte[] packet)
+        {
+            if (mars)
+            {
+                await client.SendSmpAsync(0x08, sessionId: 0, ++sequenceNumber, window: 4, packet);
+            }
+            else
+            {
+                await client.SendAsync(packet);
+            }
+        }
+
+        async Task<byte[]> ReadAsync()
+        {
+            if (!mars)
+            {
+                return (await client.ReadMessageAsync()).Payload;
+            }
+
+            while (true)
+            {
+                var smp = await client.ReadSmpAsync();
+                if (smp.Flags is 0x08)
+                {
+                    // Each DATA packet carries one TDS packet, and these responses fit in one
+                    Assert.Equal(0x01, smp.Data[1] & 0x01);
+                    return smp.Data[8..];
+                }
+            }
+        }
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]

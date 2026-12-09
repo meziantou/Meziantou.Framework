@@ -420,6 +420,37 @@ internal static class Tokenizer
             return match;
         }
 
+        /// <summary>
+        /// The leftmost match of the begin pattern of <paramref name="child"/> at an index &gt;= <paramref name="from"/>.
+        /// </summary>
+        /// <remarks>
+        /// With <see cref="CompiledMode.BeginLiterals"/>, the pattern can only match where one of the literals starts, so
+        /// it only runs, anchored, at those positions. It gives the same match: the pattern sees the whole input from
+        /// each of them, as it does when the regex engine tries that position.
+        /// </remarks>
+        private bool ScanBegin(CompiledMode child, int from, out int index, out int length)
+        {
+            if (child.BeginLiterals is not { } literals)
+                return Scan(child.BeginRe!, from, out index, out length);
+
+            var cursor = from;
+            while (cursor < input.Length)
+            {
+                var offset = input.AsSpan(cursor).IndexOfAny(literals);
+                if (offset < 0)
+                    break;
+
+                if (Scan(child.BeginAtStartRe!, cursor + offset, out index, out length))
+                    return true;
+
+                cursor += offset + 1;
+            }
+
+            index = -1;
+            length = 0;
+            return false;
+        }
+
         private bool NextBegin(CompiledMode child, int from, out int index, out int length)
         {
             if (child.BeginPreceding is { } preceding)
@@ -430,7 +461,17 @@ internal static class Tokenizer
                 if (child.BeginMatchesEverywhere)
                     return MatchEmpty(from, out index, out length);
 
-                return NextMatch(child.BeginRe!, child.BeginSlot, from, out index, out length);
+                if (child.BeginLiterals is null)
+                    return NextMatch(child.BeginRe!, child.BeginSlot, from, out index, out length);
+
+                ref var cached = ref _scanCache[child.BeginSlot];
+                if (!cached.TryGet(from, out index, out length))
+                {
+                    ScanBegin(child, from, out index, out length);
+                    cached = new ScanEntry(from, index, length);
+                }
+
+                return index >= 0;
             }
 
             // For guarded modes (hljs's `on:begin` veto), walk forward through candidate matches until
@@ -441,7 +482,7 @@ internal static class Tokenizer
                 return index >= 0;
 
             var cursor = from;
-            while (Scan(child.BeginRe!, cursor, out index, out length))
+            while (ScanBegin(child, cursor, out index, out length))
             {
                 if (BeginGuards.Accept(child.BeginGuard, index, length, input, ref _closingTags))
                 {
@@ -476,7 +517,7 @@ internal static class Tokenizer
             if (entry.TryGet(from, out index, out length))
                 return index >= 0;
 
-            if (Scan(child.BeginRe!, from, out index, out length))
+            if (ScanBegin(child, from, out index, out length))
             {
                 var limit = Math.Max(from, index - preceding.MaxLength);
                 var start = index;

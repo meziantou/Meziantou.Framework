@@ -2632,6 +2632,16 @@ public sealed partial class BrowsingContext : IDisposable
             url = prefetchNavigationUrl;
         }
 
+        // As in the browsers, the credentials of the URL of a fetched document (https://user:pass@host/) authenticate its request
+        // but are not in the URL of the document: its relative URLs (e.g. of fetch(), which rejects the URLs that include
+        // credentials) do not inherit them
+        if (url.IncludesCredentials && url.Scheme is "http" or "https")
+        {
+            url = url.Clone();
+            url.Username = "";
+            url.Password = "";
+        }
+
         // The opener policy and the cross-origin resource policy of the responses of the fetch of a navigation are checked by
         // ProcessNavigationResponse. The response of a child navigable is checked by the frame-ancestors directives of its
         // policies, by the embedder policy of its container document and by its X-Frame-Options header.

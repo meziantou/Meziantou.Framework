@@ -1416,7 +1416,9 @@ is a network error. When a script engine is configured, the scripts can send req
   `Origin`, `Referer`, the Fetch Metadata headers (`Sec-Fetch-Dest`, `Sec-Fetch-Mode`, `Sec-Fetch-Site`, `Sec-Fetch-User`),
   the client hints (`Sec-CH-UA`, `Sec-CH-UA-Mobile`, `Sec-CH-UA-Platform` and the ones the origin opted into, see
   [Client hints](#client-hints)), the cache headers and `Authorization` (the credentials of the URL, tried once after a `401` response with a `WWW-Authenticate`
-  header, then remembered for the origin). `DocumentRequest.IncludeCredentials` tells whether the cookies should be sent
+  header, then remembered for the origin, in the caches of the top-level browsing context that the request loads or is made from). As in the
+  browsers, the URL of a document loaded from a URL with credentials (`https://user:pass@host/`) does not include them.
+  `DocumentRequest.IncludeCredentials` tells whether the cookies should be sent
   (the credentials mode of the request and the `withCredentials` attribute).
 - `DocumentResource.StatusText` is the status message (`statusText`); it is the reason phrase of the status by default.
   The values of the response headers are normalized, and a response whose headers are invalid is a network error.

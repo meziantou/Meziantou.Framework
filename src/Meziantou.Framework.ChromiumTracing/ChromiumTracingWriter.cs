@@ -30,10 +30,15 @@ public sealed partial class ChromiumTracingWriter : IAsyncDisposable
     private static readonly byte[] ArrayEnd = "\n]"u8.ToArray();
     private static readonly byte[] ArrayItemSeparator = ",\n"u8.ToArray();
 
+    // A serializer state whose buffer grew beyond this size is not kept, so that one large event
+    // does not keep its buffer alive for the lifetime of the writer.
+    private const int MaxCachedBufferCapacity = 64 * 1024;
+
     private readonly bool _streamOwned;
     private readonly Stream _stream;
     private readonly JsonSerializerOptions _jsonSerializerOptions;
     private readonly SemaphoreSlim _semaphore = new(initialCount: 1, maxCount: 1);
+    private SerializerState? _cachedSerializerState;
     private bool _hasItems;
     private bool _disposed;
 
@@ -184,6 +189,7 @@ public sealed partial class ChromiumTracingWriter : IAsyncDisposable
             // The stream must be released even when the closing bracket could not be written,
             // otherwise a failure at the very end leaks the file handle and its buffered content.
             _semaphore.Dispose();
+            Volatile.Write(ref _cachedSerializerState, value: null); // Releases the serialization buffer
 
             if (_streamOwned)
             {
@@ -206,23 +212,54 @@ public sealed partial class ChromiumTracingWriter : IAsyncDisposable
         // Serialize the event before writing anything to the stream. Writing the item separator first would
         // leave it dangling when the serialization fails, which makes the whole document unparsable.
         // Serializing outside the lock also keeps the critical section down to the stream writes.
-        var buffer = new ArrayBufferWriter<byte>();
-        using (var jsonWriter = new Utf8JsonWriter(buffer))
-        {
-            JsonSerializer.Serialize(jsonWriter, tracingEvent, tracingEvent.GetType(), _jsonSerializerOptions);
-        }
-
-        await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+        // The buffer and the JSON writer are reused across calls. Interlocked.Exchange gives the cached state to
+        // one call at a time; a concurrent call creates its own. The state is put back only once the stream no
+        // longer reads the buffer. [ThreadStatic] would not work: WriteAsync can yield and let another call
+        // running on the same thread overwrite the buffer.
+        var serializerState = Interlocked.Exchange(ref _cachedSerializerState, value: null) ?? new SerializerState();
         try
         {
-            await _stream.WriteAsync(_hasItems ? ArrayItemSeparator : ArrayStart, cancellationToken).ConfigureAwait(false);
-            await _stream.WriteAsync(buffer.WrittenMemory, cancellationToken).ConfigureAwait(false);
-            _hasItems = true;
+            var buffer = serializerState.Buffer;
+            var jsonWriter = serializerState.JsonWriter;
+
+            // Also clears the state left by a previous call that failed in the middle of the serialization
+            buffer.ResetWrittenCount();
+            jsonWriter.Reset(buffer);
+            JsonSerializer.Serialize(jsonWriter, tracingEvent, tracingEvent.GetType(), _jsonSerializerOptions);
+            jsonWriter.Flush();
+
+            await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await _stream.WriteAsync(_hasItems ? ArrayItemSeparator : ArrayStart, cancellationToken).ConfigureAwait(false);
+                await _stream.WriteAsync(buffer.WrittenMemory, cancellationToken).ConfigureAwait(false);
+                _hasItems = true;
+            }
+            finally
+            {
+                _semaphore.Release();
+            }
         }
         finally
         {
-            _semaphore.Release();
+            if (serializerState.Buffer.Capacity <= MaxCachedBufferCapacity)
+            {
+                Volatile.Write(ref _cachedSerializerState, serializerState);
+            }
         }
+    }
+
+    private sealed class SerializerState
+    {
+        public SerializerState()
+        {
+            Buffer = new ArrayBufferWriter<byte>();
+            JsonWriter = new Utf8JsonWriter(Buffer);
+        }
+
+        public ArrayBufferWriter<byte> Buffer { get; }
+
+        public Utf8JsonWriter JsonWriter { get; }
     }
 
     private static JsonSerializerOptions CreateSerializerOptions(JsonSerializerContext serializerContext)

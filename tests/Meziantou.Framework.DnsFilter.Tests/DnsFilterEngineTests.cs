@@ -1056,6 +1056,104 @@ public sealed class DnsFilterEngineTests
         Assert.False(new DnsFilterEngine(ruleSet).Evaluate("example.com").IsMatched);
     }
 
+    [Theory]
+    [InlineData(DnsFilterListFormat.Hosts, "0.0.0.0 Example.com", "e:example.com")]
+    [InlineData(DnsFilterListFormat.DomainsOnly, "Example.com.", "e:example.com")]
+    [InlineData(DnsFilterListFormat.AdBlock, "Example.com", "e:example.com")]
+    [InlineData(DnsFilterListFormat.AdBlock, "|example.com|", "e:example.com")]
+    [InlineData(DnsFilterListFormat.AdBlock, "||example.com^", "s:example.com")]
+    [InlineData(DnsFilterListFormat.AdBlock, "@@example.com", "@@e:example.com")]
+    [InlineData(DnsFilterListFormat.AdBlock, "@@||example.com^", "@@s:example.com")]
+    [InlineData(DnsFilterListFormat.AdBlock, "||пример.рф^", "s:xn--e1afmkfd.xn--p1ai")]
+    [InlineData(DnsFilterListFormat.AdBlock, "||ads-*.example.com^", @"r:^(?:.*\.)?ads-.*\.example\.com$")]
+    [InlineData(DnsFilterListFormat.AdBlock, "ads-*.example.com", @"r:^ads-.*\.example\.com$")]
+    [InlineData(DnsFilterListFormat.AdBlock, "@@||ads-*.example.com^", @"@@r:^(?:.*\.)?ads-.*\.example\.com$")]
+    [InlineData(DnsFilterListFormat.AdBlock, @"/ads[0-9]+\.example\.com/", @"r:ads[0-9]+\.example\.com")]
+    [InlineData(DnsFilterListFormat.AdBlock, @"@@/ads\.example\.com/", @"@@r:ads\.example\.com")]
+    [InlineData(DnsFilterListFormat.AdBlock, "||example.com^$badfilter", "s:example.com")]
+    [InlineData(DnsFilterListFormat.AdBlock, "@@||example.com^$badfilter", "@@s:example.com")]
+    [InlineData(DnsFilterListFormat.AdBlock, @"/ads\.example\.com/$badfilter", @"r:ads\.example\.com")]
+    [InlineData(DnsFilterListFormat.AdBlock, "||example.com^$important", "s:example.com$important")]
+    [InlineData(DnsFilterListFormat.AdBlock, "||example.com^$important,badfilter", "s:example.com$important")]
+    [InlineData(DnsFilterListFormat.AdBlock, "||example.com^$important,dnstype=AAAA|A", "s:example.com$dnstype=1|28,important")]
+    [InlineData(DnsFilterListFormat.AdBlock, "||example.com^$dnstype=~MX", "s:example.com$dnstype=~15")]
+    [InlineData(DnsFilterListFormat.AdBlock, "example.com$denyallow=B.com|a.com", "e:example.com$denyallow=a.com|b.com")]
+    [InlineData(DnsFilterListFormat.AdBlock, "||example.com^$dnsrewrite=NXDOMAIN", "s:example.com$dnsrewrite=nxdomain")]
+    [InlineData(DnsFilterListFormat.AdBlock, "||example.com^$client=192.168.1.0/24", "s:example.com$client=192.168.1.0/24")]
+    [InlineData(DnsFilterListFormat.AdBlock, "||example.com^$ctag=Device_PC", "s:example.com$ctag=device_pc")]
+    [InlineData(DnsFilterListFormat.AdBlock, "@@||ads-*.example.com^$important", @"@@r:^(?:.*\.)?ads-.*\.example\.com$$important")]
+    [InlineData(DnsFilterListFormat.AdBlock, @"/ads\.example\.com/$important", @"r:ads\.example\.com$important")]
+    public void BadFilterKey_IsTheNormalizedPatternAndModifiers(DnsFilterListFormat format, string text, string expectedKey)
+    {
+        var rule = Assert.Single(DnsFilterListReader.Parse(text, format));
+
+        Assert.Equal(expectedKey, rule.BadFilterKey);
+
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { expectedKey.ToUpperInvariant() };
+        Assert.True(rule.IsBadFilterKeyIn(keys.GetAlternateLookup<ReadOnlySpan<char>>()));
+        keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { expectedKey + "x" };
+        Assert.False(rule.IsBadFilterKeyIn(keys.GetAlternateLookup<ReadOnlySpan<char>>()));
+    }
+
+    [Theory]
+    [InlineData("example.com", false, "example.com")]
+    [InlineData("Example.com.", true, "||example.com^")]
+    public void BadFilterKey_OfACreatedRuleIsItsText(string domain, bool includeSubdomains, string expectedKey)
+    {
+        Assert.Equal(expectedKey, DnsFilterRule.CreateBlock(domain, includeSubdomains).BadFilterKey);
+        Assert.Equal("@@" + expectedKey, DnsFilterRule.CreateAllow(domain, includeSubdomains).BadFilterKey);
+    }
+
+    [Fact]
+    public void BadFilterKey_OfARuleWithALongPatternIsNotTruncated()
+    {
+        var pattern = "/" + string.Concat(Enumerable.Repeat(@"ads\.", 200)) + "example/";
+        var rule = Assert.Single(DnsFilterListReader.Parse(pattern, DnsFilterListFormat.AdBlock));
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { rule.BadFilterKey };
+
+        Assert.HasCountGreaterThan(512, rule.BadFilterKey);
+        Assert.True(rule.IsBadFilterKeyIn(keys.GetAlternateLookup<ReadOnlySpan<char>>()));
+    }
+
+    [Theory]
+    [InlineData(DnsFilterListFormat.Hosts, "0.0.0.0 example.com", "example.com$badfilter", "example.com", true)]
+    [InlineData(DnsFilterListFormat.DomainsOnly, "example.com", "|EXAMPLE.com|$badfilter", "example.com", true)]
+    [InlineData(DnsFilterListFormat.Hosts, "0.0.0.0 example.com", "||example.com^$badfilter", "example.com", false)]
+    [InlineData(DnsFilterListFormat.Hosts, "0.0.0.0 example.com", "@@example.com$badfilter", "example.com", false)]
+    [InlineData(DnsFilterListFormat.AdBlock, "example.com", "example.com$badfilter", "example.com", true)]
+    [InlineData(DnsFilterListFormat.AdBlock, "||example.com^", "||example.com^$badfilter", "sub.example.com", true)]
+    [InlineData(DnsFilterListFormat.AdBlock, "||example.com^", "example.com$badfilter", "example.com", false)]
+    [InlineData(DnsFilterListFormat.AdBlock, "||example.com^", "||example.com^$important,badfilter", "example.com", false)]
+    [InlineData(DnsFilterListFormat.AdBlock, "||example.com^$important", "||example.com^$badfilter", "example.com", false)]
+    [InlineData(DnsFilterListFormat.AdBlock, "||ads-*.example.com^", "||ADS-*.example.com^$badfilter", "ads-1.example.com", true)]
+    [InlineData(DnsFilterListFormat.AdBlock, "||ads-*.example.com^", "ads-*.example.com$badfilter", "ads-1.example.com", false)]
+    [InlineData(DnsFilterListFormat.AdBlock, @"/ads[0-9]+\.example\.com/", @"/ads[0-9]+\.example\.com/$badfilter", "ads1.example.com", true)]
+    [InlineData(DnsFilterListFormat.AdBlock, @"/ads[0-9]+\.example\.com/", @"/ads[0-9]*\.example\.com/$badfilter", "ads1.example.com", false)]
+    [InlineData(DnsFilterListFormat.AdBlock, @"/ads\.example\.com/$dnstype=A", @"/ads\.example\.com/$badfilter,dnstype=A", "ads.example.com", true)]
+    [InlineData(DnsFilterListFormat.AdBlock, "||example.com^$client=10.0.0.1", "||example.com^$client=10.0.0.2,badfilter", "example.com", false)]
+    public void Evaluate_BadFilter_DisablesOnlyTheRuleWithTheSameKey(DnsFilterListFormat format, string rule, string badFilter, string domain, bool disabled)
+    {
+        var ruleSet = new DnsFilterRuleSet();
+        ruleSet.AddFromList(rule, format);
+        ruleSet.AddFromList(badFilter, DnsFilterListFormat.AdBlock);
+        var client = new DnsClientInfo { Address = IPAddress.Parse("10.0.0.1") };
+
+        Assert.Equal(!disabled, new DnsFilterEngine(ruleSet).Evaluate(domain, DnsFilterQueryType.A, client).IsMatched);
+    }
+
+    [Theory]
+    [InlineData("example.com$badfilter")]
+    [InlineData("||example.com^$badfilter")]
+    public void Evaluate_BadFilter_DoesNotDisableACreatedRule(string badFilter)
+    {
+        var ruleSet = new DnsFilterRuleSet();
+        ruleSet.Add(DnsFilterRule.CreateBlock("example.com"));
+        ruleSet.Add(DnsFilterRule.CreateBlock("example.com", includeSubdomains: true));
+        ruleSet.AddFromList(badFilter, DnsFilterListFormat.AdBlock);
+
+        Assert.True(new DnsFilterEngine(ruleSet).Evaluate("example.com").IsMatched);
+    }
+
     [Fact]
     public void Evaluate_MoreSpecificRuleWinsWithinTheSamePriority()
     {

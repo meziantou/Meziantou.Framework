@@ -230,7 +230,6 @@ public static class DnsFilterListReader
                     OriginalText = content,
                     Action = DnsFilterAction.Block,
                     ExactDomain = domain,
-                    BadFilterKey = "e:" + domain,
                 });
             }
         }
@@ -259,7 +258,6 @@ public static class DnsFilterListReader
                 OriginalText = content,
                 Action = DnsFilterAction.Block,
                 ExactDomain = domain,
-                BadFilterKey = "e:" + domain,
             });
         }
 
@@ -433,9 +431,7 @@ public static class DnsFilterListReader
         if (!TryParseModifiers(modifiersPart, out var modifiers, out error, out detail))
             return false;
 
-        var key = (action is DnsFilterAction.Allow ? "@@" : "") + (matchSubdomains ? "s:" : "e:") + domain;
-
-        rule = CreateRule(text, action, matchSubdomains ? null : domain, matchSubdomains ? domain : null, pattern: null, requiredLiterals: null, patternSuffix: null, key, modifiers);
+        rule = CreateRule(text, action, matchSubdomains ? null : domain, matchSubdomains ? domain : null, pattern: null, requiredLiterals: null, patternSuffix: null, modifiers);
         return true;
     }
 
@@ -463,8 +459,7 @@ public static class DnsFilterListReader
             return false;
         }
 
-        var key = (action is DnsFilterAction.Allow ? "@@" : "") + "r:" + regexPattern;
-        rule = CreateRule(text, action, exactDomain: null, domainSuffix: null, regex, requiredLiterals, patternSuffix, key, modifiers);
+        rule = CreateRule(text, action, exactDomain: null, domainSuffix: null, regex, requiredLiterals, patternSuffix, modifiers);
         return true;
     }
 
@@ -476,7 +471,6 @@ public static class DnsFilterListReader
         Regex? pattern,
         string[]? requiredLiterals,
         string? patternSuffix,
-        string key,
         ModifierSet modifiers)
     {
         return new DnsFilterRule
@@ -490,7 +484,8 @@ public static class DnsFilterListReader
             Pattern = pattern,
             RequiredLiterals = requiredLiterals,
             PatternSuffix = patternSuffix,
-            BadFilterKey = key + modifiers.CanonicalSuffix,
+            // A rule without modifiers derives its key from the properties above when it is needed
+            ExplicitBadFilterKey = modifiers.CanonicalSuffix.Length is 0 ? null : DnsFilterRule.CreateBadFilterKey(action, exactDomain, domainSuffix, pattern, modifiers.CanonicalSuffix),
             AllowedDnsTypes = modifiers.AllowedDnsTypes,
             ExcludedDnsTypes = modifiers.ExcludedDnsTypes,
             DenyAllowDomains = modifiers.DenyAllowDomains,

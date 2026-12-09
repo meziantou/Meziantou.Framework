@@ -104,8 +104,8 @@ internal static class DnsFilterFuzzTargets
         DnsFilterRule[]? activeRules = null;
         if (rules.Length <= MaxReferenceRules)
         {
-            var disabledKeys = rules.Where(rule => rule.IsBadFilter && rule.BadFilterKey is not null).Select(rule => rule.BadFilterKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            activeRules = [.. rules.Where(rule => !rule.IsBadFilter && (rule.BadFilterKey is null || !disabledKeys.Contains(rule.BadFilterKey)))];
+            var disabledKeys = rules.Where(rule => rule.IsBadFilter).Select(rule => rule.BadFilterKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            activeRules = [.. rules.Where(rule => !rule.IsBadFilter && !disabledKeys.Contains(rule.BadFilterKey))];
             singleRuleEngines = [.. activeRules.Select(rule =>
             {
                 var single = new DnsFilterRuleSet();

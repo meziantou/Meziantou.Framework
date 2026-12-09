@@ -3603,6 +3603,31 @@ public sealed class TdsQueryEngineTests
     }
 
     [Fact]
+    public async Task SqlClient_QueryEngine_DateTimeParameter_WithMilliseconds_MatchesTheRow()
+    {
+        var queryEngineOptions = CreateQueryEngineOptions();
+        queryEngineOptions.AddQueryRoot("shipments", context => new[]
+        {
+            new Shipment(1, new DateTime(2024, 1, 2, 3, 4, 5, 123, DateTimeKind.Unspecified)),
+            new Shipment(2, new DateTime(2024, 1, 2, 3, 4, 5, 997, DateTimeKind.Unspecified)),
+        }.AsQueryable());
+
+        // datetime has a precision of 1/300 seconds: .123 is sent as 37/300 (.1233333), which is .123 once rounded
+        await ExecuteQuery(
+            queryEngineOptions,
+            command =>
+            {
+                command.CommandText = "SELECT Id FROM shipments WHERE ShippedAt = @shippedAt";
+                _ = command.Parameters.Add(new SqlParameter("@shippedAt", SqlDbType.DateTime) { Value = new DateTime(2024, 1, 2, 3, 4, 5, 123, DateTimeKind.Unspecified) });
+            },
+            """
+            Id
+            1
+            """,
+            expectedMaterializedQueries: null);
+    }
+
+    [Fact]
     public async Task SqlClient_QueryEngine_XmlMethod_Value_ReturnsScalarValue()
     {
         var queryEngineOptions = CreateQueryEngineOptions();
@@ -5940,6 +5965,8 @@ public sealed class TdsQueryEngineTests
     private sealed record XmlDocumentRow(int Id, string Payload);
 
     private sealed record Ticket(int Id, TicketStatus Status);
+
+    private sealed record Shipment(int Id, DateTime ShippedAt);
 
     private enum TicketStatus
     {

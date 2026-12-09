@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Data;
 using System.Data.Common;
+using System.Data.SqlTypes;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -1305,6 +1306,28 @@ public sealed class TdsServerProtocolTests
         Assert.Equal("<root />", values[9]);
     }
 
+    [Theory]
+    [InlineData("2024-01-02T03:04:05.1230000", "2024-01-02T03:04:05.1230000")]
+    [InlineData("2024-01-02T03:04:05.9970000", "2024-01-02T03:04:05.9970000")]
+    [InlineData("2024-01-02T03:04:05.1234999", "2024-01-02T03:04:05.1230000")]
+    [InlineData("2024-01-02T03:04:05.0010000", "2024-01-02T03:04:05.0000000")]
+    [InlineData("2024-01-02T03:04:05.0020000", "2024-01-02T03:04:05.0030000")]
+    [InlineData("2024-01-02T03:04:05.0050000", "2024-01-02T03:04:05.0070000")]
+    [InlineData("2024-01-02T03:04:05.9990000", "2024-01-02T03:04:06.0000000")]
+    [InlineData("2024-01-02T23:59:59.9990000", "2024-01-03T00:00:00.0000000")]
+    public async Task SqlClient_ResultSet_DateTimeColumn_IsRoundedToTheNearest300thOfASecond(string value, string expected)
+    {
+        var dateTime = DateTime.ParseExact(value, "O", CultureInfo.InvariantCulture);
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Value", TdsColumnType.DateTime));
+        resultSet.Rows.Add([dateTime]);
+
+        var values = await ReadRowAsync(resultSet);
+
+        Assert.Equal(DateTime.ParseExact(expected, "O", CultureInfo.InvariantCulture), values[0]);
+        Assert.Equal(new SqlDateTime(dateTime).Value, values[0]);
+    }
+
     [Fact]
     public async Task SqlClient_ResultSet_TypedColumns_NullValues()
     {
@@ -1995,6 +2018,51 @@ public sealed class TdsServerProtocolTests
 
         // The int parameter is sent last: before this fix the first undecodable type dropped everything after it.
         Assert.Equal(42, GetParameterValue(capturedContext, "@int", TdsColumnType.Int32));
+    }
+
+    [Theory]
+    [InlineData("2024-01-02T03:04:05.1230000", "2024-01-02T03:04:05.1230000")]
+    [InlineData("2024-01-02T03:04:05.9970000", "2024-01-02T03:04:05.9970000")]
+    [InlineData("2024-01-02T03:04:05.0020000", "2024-01-02T03:04:05.0030000")]
+    [InlineData("2024-01-02T03:04:05.9990000", "2024-01-02T03:04:06.0000000")]
+    [InlineData("2024-01-02T23:59:59.9990000", "2024-01-03T00:00:00.0000000")]
+    public async Task SqlClient_RpcParameter_DateTime_IsRoundedToTheMillisecond_AndEchoedUnchanged(string value, string expected)
+    {
+        var queryContextTask = new TaskCompletionSource<TdsQueryContext>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var options = new TdsServerOptions();
+        options.AddTcpListener(0, IPAddress.Loopback);
+
+        using var server = new TdsServer(
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) =>
+            {
+                if (context.RequestType != TdsQueryRequestType.Rpc)
+                {
+                    return ValueTask.FromResult(CreateScalarResultSet(TdsColumnType.Int32, 1));
+                }
+
+                queryContextTask.TrySetResult(context);
+                return ValueTask.FromResult(CreateScalarResultSet(TdsColumnType.DateTime, context.Parameters.First(parameter => parameter.Name == "@value").Value));
+            });
+
+        await server.StartAsync();
+
+        await using var connection = new SqlConnection(CreateConnectionString(Assert.Single(server.Ports)));
+        await connection.OpenAsync();
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT @value";
+        _ = command.Parameters.Add(new SqlParameter("@value", SqlDbType.DateTime) { Value = DateTime.ParseExact(value, "O", CultureInfo.InvariantCulture) });
+
+        var echoed = await command.ExecuteScalarAsync();
+        var capturedContext = await queryContextTask.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // SqlClient rounds the value to 1/300 seconds, and reads them back rounded to the millisecond, as the server does
+        var expectedValue = DateTime.ParseExact(expected, "O", CultureInfo.InvariantCulture);
+        Assert.Equal(expectedValue, GetParameterValue(capturedContext, "@value", TdsColumnType.DateTime));
+        Assert.Equal(expectedValue, echoed);
     }
 
     [Fact]

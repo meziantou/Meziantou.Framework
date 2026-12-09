@@ -106,6 +106,10 @@ The type of a column sets the SQL Server type the client receives, and how the v
 - [Char](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Char) and [NChar](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.NChar) columns have a fixed length, and their values are padded with spaces, as SQL Server
   stores them. The length is the [MaxLength](cref:Meziantou.Framework.Tds.Handler.TdsColumn.MaxLength) of the column, or else the length of the longest value. It
   cannot exceed 8,000 bytes (`char(8000)`, `nchar(4000)`).
+- `datetime` counts time in 1/300 seconds. As SQL Server does, the time of a `DateTime` column is rounded to the nearest
+  1/300 second, which the client reads rounded to the millisecond: 12:30:45.123 and 12:30:45.997 are read unchanged,
+  12:30:45.002 is read as 12:30:45.003, and 12:30:45.999 as 12:30:46, so 23:59:59.999 becomes midnight of the next day.
+  Use [DateTime2](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.DateTime2) to keep the full precision of a `DateTime`.
 - `json` is a recent SQL Server type. As SQL Server does, the server sends a [Json](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Json) column, or a `Json`
   output parameter, as `json` only to the clients that ask for it when they log in (the JSONSUPPORT feature of LOGIN7),
   such as `Microsoft.Data.SqlClient` 6.1 and later. The other clients, such as `Microsoft.Data.SqlClient` 5.x or tedious

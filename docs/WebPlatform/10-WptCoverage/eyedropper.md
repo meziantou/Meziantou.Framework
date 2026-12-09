@@ -19,16 +19,16 @@ description: "The results of the web-platform-tests of eyedropper, and why the t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 2
+- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`idlharness.https.window.js`](https://wpt.fyi/results/eyedropper/idlharness.https.window.js) | Fail | 2 / 9 | NOT IMPLEMENTED | EyeDropper API |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`idlharness.https.window.js`](https://wpt.fyi/results/eyedropper/idlharness.https.window.js) | Fail | 2 / 9 | C | NOT IMPLEMENTED | EyeDropper API |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`eye-dropper-abort-signal.tentative.https.html`](https://wpt.fyi/results/eyedropper/eye-dropper-abort-signal.tentative.https.html) | Error | 2 / 2 | NOT IMPLEMENTED | EyeDropper API |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`eye-dropper-abort-signal.tentative.https.html`](https://wpt.fyi/results/eyedropper/eye-dropper-abort-signal.tentative.https.html) | Error | 2 / 2 | C | NOT IMPLEMENTED | EyeDropper API |

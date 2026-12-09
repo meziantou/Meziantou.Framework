@@ -19,13 +19,13 @@ description: "The results of the web-platform-tests of proximity, and why the te
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 2
+- **TEST BUG**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`ProximitySensor-iframe-access.https.html`](https://wpt.fyi/results/proximity/ProximitySensor-iframe-access.https.html) | Error | 0 / 0 | TEST BUG | calls `run_generic_sensor_iframe_tests()` with the name of the sensor instead of the sensor data object that the current helpers expect, so `validate_sensor_data()` throws a `TypeError` |
-| [`ProximitySensor.https.html`](https://wpt.fyi/results/proximity/ProximitySensor.https.html) | Error | 0 / 0 | TEST BUG | calls `runGenericSensorTests()` with the arguments of a former version of the helpers and an undefined `verifyProximitySensorReading` function: the page throws a `ReferenceError` |
-| [`ProximitySensor_insecure_context.html`](https://wpt.fyi/results/proximity/ProximitySensor_insecure_context.html) | Pass | 1 / 1 |  |  |
-| [`idlharness.https.window.js`](https://wpt.fyi/results/proximity/idlharness.https.window.js) | Pass | 16 / 16 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`ProximitySensor-iframe-access.https.html`](https://wpt.fyi/results/proximity/ProximitySensor-iframe-access.https.html) | Error | 0 / 0 | none | TEST BUG | calls `run_generic_sensor_iframe_tests()` with the name of the sensor instead of the sensor data object that the current helpers expect, so `validate_sensor_data()` throws a `TypeError` |
+| [`ProximitySensor.https.html`](https://wpt.fyi/results/proximity/ProximitySensor.https.html) | Error | 0 / 0 | none | TEST BUG | calls `runGenericSensorTests()` with the arguments of a former version of the helpers and an undefined `verifyProximitySensorReading` function: the page throws a `ReferenceError` |
+| [`ProximitySensor_insecure_context.html`](https://wpt.fyi/results/proximity/ProximitySensor_insecure_context.html) | Pass | 1 / 1 |  |  |  |
+| [`idlharness.https.window.js`](https://wpt.fyi/results/proximity/idlharness.https.window.js) | Pass | 16 / 16 |  |  |  |

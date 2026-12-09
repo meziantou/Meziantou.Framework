@@ -17,15 +17,15 @@ description: "The results of the web-platform-tests of delegated-ink, and why th
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`delete-presentation-area.html`](https://wpt.fyi/results/delegated-ink/delete-presentation-area.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`delete-presentation-area.html`](https://wpt.fyi/results/delegated-ink/delete-presentation-area.html) | Pass | 1 / 1 |  |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`exception-thrown-bad-color.tentative.html`](https://wpt.fyi/results/delegated-ink/exception-thrown-bad-color.tentative.html) | Pass | 1 / 1 |  |  |
-| [`exception-thrown-diameter-less-than-or-equal-to-0.tentative.html`](https://wpt.fyi/results/delegated-ink/exception-thrown-diameter-less-than-or-equal-to-0.tentative.html) | Pass | 4 / 4 |  |  |
-| [`exception-thrown-untrusted-event.tentative.window.js`](https://wpt.fyi/results/delegated-ink/exception-thrown-untrusted-event.tentative.window.js) | Pass | 1 / 1 |  |  |
-| [`requestPresenter-returns-valid-promise.tentative.window.js`](https://wpt.fyi/results/delegated-ink/requestPresenter-returns-valid-promise.tentative.window.js) | Pass | 7 / 7 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`exception-thrown-bad-color.tentative.html`](https://wpt.fyi/results/delegated-ink/exception-thrown-bad-color.tentative.html) | Pass | 1 / 1 |  |  |  |
+| [`exception-thrown-diameter-less-than-or-equal-to-0.tentative.html`](https://wpt.fyi/results/delegated-ink/exception-thrown-diameter-less-than-or-equal-to-0.tentative.html) | Pass | 4 / 4 |  |  |  |
+| [`exception-thrown-untrusted-event.tentative.window.js`](https://wpt.fyi/results/delegated-ink/exception-thrown-untrusted-event.tentative.window.js) | Pass | 1 / 1 |  |  |  |
+| [`requestPresenter-returns-valid-promise.tentative.window.js`](https://wpt.fyi/results/delegated-ink/requestPresenter-returns-valid-promise.tentative.window.js) | Pass | 7 / 7 |  |  |  |

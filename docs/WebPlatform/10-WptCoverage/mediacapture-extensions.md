@@ -19,22 +19,22 @@ description: "The results of the web-platform-tests of mediacapture-extensions, 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 1
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`GUM-backgroundBlur.https.html`](https://wpt.fyi/results/mediacapture-extensions/GUM-backgroundBlur.https.html) | Pass | 8 / 8 |  |  |
-| [`GUM-eyeGazeCorrection.https.html`](https://wpt.fyi/results/mediacapture-extensions/GUM-eyeGazeCorrection.https.html) | Pass | 4 / 4 |  |  |
-| [`GUM-faceFraming.https.html`](https://wpt.fyi/results/mediacapture-extensions/GUM-faceFraming.https.html) | Pass | 4 / 4 |  |  |
-| [`MediaStream-in-dedicated-worker.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStream-in-dedicated-worker.https.html) | Pass | 9 / 9 |  |  |
-| [`MediaStreamTrack-audio-stats.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStreamTrack-audio-stats.https.html) | Disabled | – | NOT IMPLEMENTED | the frame counters of `MediaStreamTrackAudioStats` (`totalFrames`, `totalFramesDuration`, `deliveredFrames`, `deliveredFramesDuration`), which the editor's draft of Media Capture Extensions defines but not its IDL in webref (only the latencies): the test waits for them in an endless microtask loop (`await Promise.resolve()`), which never yields to the event loop, so the page hangs |
-| [`MediaStreamTrack-structured-clone.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStreamTrack-structured-clone.https.html) | Pass | 7 / 7 |  |  |
-| [`MediaStreamTrack-transfer-to-worker-attributes.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStreamTrack-transfer-to-worker-attributes.https.html) | Pass | 50 / 50 |  |  |
-| [`MediaStreamTrack-transfer-to-worker-clone.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStreamTrack-transfer-to-worker-clone.https.html) | Pass | 2 / 2 |  |  |
-| [`MediaStreamTrack-transfer-to-worker-data-holder.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStreamTrack-transfer-to-worker-data-holder.https.html) | Pass | 1 / 1 |  |  |
-| [`MediaStreamTrack-transfer-to-worker-mute.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStreamTrack-transfer-to-worker-mute.https.html) | Pass | 1 / 1 |  |  |
-| [`MediaStreamTrack-transfer-to-worker-source-lifetime.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStreamTrack-transfer-to-worker-source-lifetime.https.html) | Pass | 2 / 2 |  |  |
-| [`MediaStreamTrack-transfer-to-worker-teardown.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStreamTrack-transfer-to-worker-teardown.https.html) | Pass | 5 / 5 |  |  |
-| [`MediaStreamTrack-video-stats.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStreamTrack-video-stats.https.html) | Pass | 15 / 15 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`GUM-backgroundBlur.https.html`](https://wpt.fyi/results/mediacapture-extensions/GUM-backgroundBlur.https.html) | Pass | 8 / 8 |  |  |  |
+| [`GUM-eyeGazeCorrection.https.html`](https://wpt.fyi/results/mediacapture-extensions/GUM-eyeGazeCorrection.https.html) | Pass | 4 / 4 |  |  |  |
+| [`GUM-faceFraming.https.html`](https://wpt.fyi/results/mediacapture-extensions/GUM-faceFraming.https.html) | Pass | 4 / 4 |  |  |  |
+| [`MediaStream-in-dedicated-worker.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStream-in-dedicated-worker.https.html) | Pass | 9 / 9 |  |  |  |
+| [`MediaStreamTrack-audio-stats.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStreamTrack-audio-stats.https.html) | Disabled | – | C | NOT IMPLEMENTED | the frame counters of `MediaStreamTrackAudioStats` (`totalFrames`, `totalFramesDuration`, `deliveredFrames`, `deliveredFramesDuration`), which the editor's draft of Media Capture Extensions defines but not its IDL in webref (only the latencies): the test waits for them in an endless microtask loop (`await Promise.resolve()`), which never yields to the event loop, so the page hangs |
+| [`MediaStreamTrack-structured-clone.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStreamTrack-structured-clone.https.html) | Pass | 7 / 7 |  |  |  |
+| [`MediaStreamTrack-transfer-to-worker-attributes.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStreamTrack-transfer-to-worker-attributes.https.html) | Pass | 50 / 50 |  |  |  |
+| [`MediaStreamTrack-transfer-to-worker-clone.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStreamTrack-transfer-to-worker-clone.https.html) | Pass | 2 / 2 |  |  |  |
+| [`MediaStreamTrack-transfer-to-worker-data-holder.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStreamTrack-transfer-to-worker-data-holder.https.html) | Pass | 1 / 1 |  |  |  |
+| [`MediaStreamTrack-transfer-to-worker-mute.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStreamTrack-transfer-to-worker-mute.https.html) | Pass | 1 / 1 |  |  |  |
+| [`MediaStreamTrack-transfer-to-worker-source-lifetime.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStreamTrack-transfer-to-worker-source-lifetime.https.html) | Pass | 2 / 2 |  |  |  |
+| [`MediaStreamTrack-transfer-to-worker-teardown.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStreamTrack-transfer-to-worker-teardown.https.html) | Pass | 5 / 5 |  |  |  |
+| [`MediaStreamTrack-video-stats.https.html`](https://wpt.fyi/results/mediacapture-extensions/MediaStreamTrack-video-stats.https.html) | Pass | 15 / 15 |  |  |  |

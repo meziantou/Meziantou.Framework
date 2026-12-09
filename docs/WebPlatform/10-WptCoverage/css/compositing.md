@@ -19,101 +19,101 @@ description: "The results of the web-platform-tests of css/compositing, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2
-- **TEST BUG**: 2
+- **BUG**: 2 (2 passed by two browsers or more)
+- **TEST BUG**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`canvas-composite-modes.html`](https://wpt.fyi/results/css/compositing/canvas-composite-modes.html) | Fail | 12 / 15 | TEST BUG | `destination` and `plus-darker` are not operators of `globalCompositeOperation` (no browser supports them), and the expected alpha of `lighter` is not clamped to 1 |
-| [`inheritance.html`](https://wpt.fyi/results/css/compositing/inheritance.html) | Pass | 6 / 6 |  |  |
-| [`isolation/animation/isolation-no-interpolation.html`](https://wpt.fyi/results/css/compositing/isolation/animation/isolation-no-interpolation.html) | Pass | 42 / 42 |  |  |
-| [`mix-blend-mode/mix-blend-mode-creates-stacking-context.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-creates-stacking-context.html) | Fail | 0 / 1 | TEST BUG | the test expects the computed `z-index` not to be `auto` when `mix-blend-mode` creates a stacking context, but `z-index` computes to its specified value (https://drafts.csswg.org/css-position-4/#propdef-z-index): a stacking context does not change it; Edge fails too (wpt.fyi) |
-| [`mix-blend-mode/mix-blend-mode-parsing.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-parsing.html) | Pass | 17 / 17 |  |  |
-| [`parsing/background-blend-mode-computed-multiple.html`](https://wpt.fyi/results/css/compositing/parsing/background-blend-mode-computed-multiple.html) | Pass | 7 / 7 |  |  |
-| [`parsing/background-blend-mode-computed.html`](https://wpt.fyi/results/css/compositing/parsing/background-blend-mode-computed.html) | Pass | 19 / 19 |  |  |
-| [`parsing/background-blend-mode-invalid.html`](https://wpt.fyi/results/css/compositing/parsing/background-blend-mode-invalid.html) | Pass | 2 / 2 |  |  |
-| [`parsing/background-blend-mode-valid.html`](https://wpt.fyi/results/css/compositing/parsing/background-blend-mode-valid.html) | Pass | 17 / 17 |  |  |
-| [`parsing/isolation-computed.html`](https://wpt.fyi/results/css/compositing/parsing/isolation-computed.html) | Pass | 2 / 2 |  |  |
-| [`parsing/isolation-invalid.html`](https://wpt.fyi/results/css/compositing/parsing/isolation-invalid.html) | Pass | 2 / 2 |  |  |
-| [`parsing/isolation-valid.html`](https://wpt.fyi/results/css/compositing/parsing/isolation-valid.html) | Pass | 2 / 2 |  |  |
-| [`parsing/mix-blend-mode-computed.html`](https://wpt.fyi/results/css/compositing/parsing/mix-blend-mode-computed.html) | Pass | 16 / 16 |  |  |
-| [`parsing/mix-blend-mode-invalid.html`](https://wpt.fyi/results/css/compositing/parsing/mix-blend-mode-invalid.html) | Pass | 3 / 3 |  |  |
-| [`parsing/mix-blend-mode-valid.html`](https://wpt.fyi/results/css/compositing/parsing/mix-blend-mode-valid.html) | Pass | 16 / 16 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`canvas-composite-modes.html`](https://wpt.fyi/results/css/compositing/canvas-composite-modes.html) | Fail | 12 / 15 | none | TEST BUG | `destination` and `plus-darker` are not operators of `globalCompositeOperation` (no browser supports them), and the expected alpha of `lighter` is not clamped to 1 |
+| [`inheritance.html`](https://wpt.fyi/results/css/compositing/inheritance.html) | Pass | 6 / 6 |  |  |  |
+| [`isolation/animation/isolation-no-interpolation.html`](https://wpt.fyi/results/css/compositing/isolation/animation/isolation-no-interpolation.html) | Pass | 42 / 42 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-creates-stacking-context.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-creates-stacking-context.html) | Fail | 0 / 1 | none | TEST BUG | the test expects the computed `z-index` not to be `auto` when `mix-blend-mode` creates a stacking context, but `z-index` computes to its specified value (https://drafts.csswg.org/css-position-4/#propdef-z-index): a stacking context does not change it; Edge fails too (wpt.fyi) |
+| [`mix-blend-mode/mix-blend-mode-parsing.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-parsing.html) | Pass | 17 / 17 |  |  |  |
+| [`parsing/background-blend-mode-computed-multiple.html`](https://wpt.fyi/results/css/compositing/parsing/background-blend-mode-computed-multiple.html) | Pass | 7 / 7 |  |  |  |
+| [`parsing/background-blend-mode-computed.html`](https://wpt.fyi/results/css/compositing/parsing/background-blend-mode-computed.html) | Pass | 19 / 19 |  |  |  |
+| [`parsing/background-blend-mode-invalid.html`](https://wpt.fyi/results/css/compositing/parsing/background-blend-mode-invalid.html) | Pass | 2 / 2 |  |  |  |
+| [`parsing/background-blend-mode-valid.html`](https://wpt.fyi/results/css/compositing/parsing/background-blend-mode-valid.html) | Pass | 17 / 17 |  |  |  |
+| [`parsing/isolation-computed.html`](https://wpt.fyi/results/css/compositing/parsing/isolation-computed.html) | Pass | 2 / 2 |  |  |  |
+| [`parsing/isolation-invalid.html`](https://wpt.fyi/results/css/compositing/parsing/isolation-invalid.html) | Pass | 2 / 2 |  |  |  |
+| [`parsing/isolation-valid.html`](https://wpt.fyi/results/css/compositing/parsing/isolation-valid.html) | Pass | 2 / 2 |  |  |  |
+| [`parsing/mix-blend-mode-computed.html`](https://wpt.fyi/results/css/compositing/parsing/mix-blend-mode-computed.html) | Pass | 16 / 16 |  |  |  |
+| [`parsing/mix-blend-mode-invalid.html`](https://wpt.fyi/results/css/compositing/parsing/mix-blend-mode-invalid.html) | Pass | 3 / 3 |  |  |  |
+| [`parsing/mix-blend-mode-valid.html`](https://wpt.fyi/results/css/compositing/parsing/mix-blend-mode-valid.html) | Pass | 16 / 16 |  |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`background-blending/background-blend-mode-gradient-image.html`](https://wpt.fyi/results/css/compositing/background-blending/background-blend-mode-gradient-image.html) | Pass | 1 / 1 |  |  |
-| [`background-blending/background-blend-mode-plus-lighter.html`](https://wpt.fyi/results/css/compositing/background-blending/background-blend-mode-plus-lighter.html) | Pass | 1 / 1 |  |  |
-| [`isolation/isolation-establishes-stacking-context.html`](https://wpt.fyi/results/css/compositing/isolation/isolation-establishes-stacking-context.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-animation.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-animation.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-blended-element-interposed.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-blended-element-interposed.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-blended-element-overflow-hidden-and-border-radius.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-blended-element-overflow-hidden-and-border-radius.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-blended-element-overflow-scroll.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-blended-element-overflow-scroll.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-blended-element-with-transparent-pixels.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-blended-element-with-transparent-pixels.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-blended-with-3D-transform.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-blended-with-3D-transform.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-blended-with-transform-and-perspective.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-blended-with-transform-and-perspective.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-blending-with-sibling.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-blending-with-sibling.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-border-image.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-border-image.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-both-parent-and-blended-with-3D-transform.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-both-parent-and-blended-with-3D-transform.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-canvas-parent.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-canvas-parent.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-canvas-sibling.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-canvas-sibling.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-filter.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-filter.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-iframe-parent.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-iframe-parent.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-iframe-sibling.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-iframe-sibling.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-image.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-image.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-intermediate-element-overflow-hidden-and-border-radius.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-intermediate-element-overflow-hidden-and-border-radius.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-mask.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-mask.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-overflowing-child-of-blended-element.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-overflowing-child-of-blended-element.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-overflowing-child.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-overflowing-child.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-paragraph-background-image.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-paragraph-background-image.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-paragraph.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-paragraph.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-parent-element-overflow-hidden-and-border-radius-2.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-parent-element-overflow-hidden-and-border-radius-2.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-parent-element-overflow-hidden-and-border-radius.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-parent-element-overflow-hidden-and-border-radius.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-parent-element-overflow-scroll-blended-position-fixed.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-parent-element-overflow-scroll-blended-position-fixed.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-parent-element-overflow-scroll.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-parent-element-overflow-scroll.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-parent-with-3D-transform.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-parent-with-3D-transform.html) | Fail | 0 / 1 | BUG | 120 pixels of the row y=91 differ by up to 4 (no fuzziness is allowed): it is the top edge of the blended child, at a fraction of a pixel once projected by the `rotateX(20deg)` of its parent. The test blends the fuchsia child with `difference` once, with the coverage of the edge ((4,255,251)); the reference paints the fuchsia child and its yellow child over it, two antialiased layers with the same edge, which lets a part of the fuchsia show ((7,251,251)) |
-| [`mix-blend-mode/mix-blend-mode-parent-with-border-radius.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-parent-with-border-radius.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-parent-with-text.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-parent-with-text.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-plus-lighter-basic.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-plus-lighter-basic.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-plus-lighter-svg-basic.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-plus-lighter-svg-basic.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-plus-lighter-svg.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-plus-lighter-svg.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-plus-lighter.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-plus-lighter.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-root-element-group.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-root-element-group.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-rotated-clip.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-rotated-clip.html) | Fail | 0 / 1 | BUG | the `overlay` of the red child over the lime backdrop gives lime everywhere, but the 120 pixels of the antialiased diagonals of the rotated (45deg) overflow clip are (11,244,0) instead of lime (the test allows 1 level on 30 pixels): the lime background of the clipping box (the backdrop, in the isolated group of the rotated box) and the red child clipped by its overflow clip have the same coverage c on these pixels and are composited one after the other, so the child is blended with a partially transparent backdrop and c(1-c) of its red stays (two coverages of the same edge) |
-| [`mix-blend-mode/mix-blend-mode-script.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-script.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-sibling-with-3D-transform.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-sibling-with-3D-transform.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-simple.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-simple.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-stacking-context-001.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-stacking-context-001.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-stacking-context-002.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-stacking-context-002.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-stacking-context-creates-isolation.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-stacking-context-creates-isolation.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-svg.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-svg.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-video-sibling.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-video-sibling.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-video.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-video.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-with-transform-and-preserve-3D.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-with-transform-and-preserve-3D.html) | Pass | 1 / 1 |  |  |
-| [`root-element-background-image-transparency-001.html`](https://wpt.fyi/results/css/compositing/root-element-background-image-transparency-001.html) | Pass | 1 / 1 |  |  |
-| [`root-element-background-image-transparency-002.html`](https://wpt.fyi/results/css/compositing/root-element-background-image-transparency-002.html) | Pass | 1 / 1 |  |  |
-| [`root-element-background-image-transparency-003.html`](https://wpt.fyi/results/css/compositing/root-element-background-image-transparency-003.html) | Pass | 1 / 1 |  |  |
-| [`root-element-background-image-transparency-004.html`](https://wpt.fyi/results/css/compositing/root-element-background-image-transparency-004.html) | Pass | 1 / 1 |  |  |
-| [`root-element-background-margin-opacity.html`](https://wpt.fyi/results/css/compositing/root-element-background-margin-opacity.html) | Pass | 1 / 1 |  |  |
-| [`root-element-background-transparency.html`](https://wpt.fyi/results/css/compositing/root-element-background-transparency.html) | Pass | 1 / 1 |  |  |
-| [`root-element-blend-mode.html`](https://wpt.fyi/results/css/compositing/root-element-blend-mode.html) | Pass | 1 / 1 |  |  |
-| [`root-element-filter.html`](https://wpt.fyi/results/css/compositing/root-element-filter.html) | Pass | 1 / 1 |  |  |
-| [`root-element-opacity-change.html`](https://wpt.fyi/results/css/compositing/root-element-opacity-change.html) | Pass | 1 / 1 |  |  |
-| [`root-element-opacity.html`](https://wpt.fyi/results/css/compositing/root-element-opacity.html) | Pass | 1 / 1 |  |  |
-| [`svg/mix-blend-mode-in-svg-image.html`](https://wpt.fyi/results/css/compositing/svg/mix-blend-mode-in-svg-image.html) | Pass | 1 / 1 |  |  |
-| [`svg/mix-blend-mode-svg-rectangle.html`](https://wpt.fyi/results/css/compositing/svg/mix-blend-mode-svg-rectangle.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`background-blending/background-blend-mode-gradient-image.html`](https://wpt.fyi/results/css/compositing/background-blending/background-blend-mode-gradient-image.html) | Pass | 1 / 1 |  |  |  |
+| [`background-blending/background-blend-mode-plus-lighter.html`](https://wpt.fyi/results/css/compositing/background-blending/background-blend-mode-plus-lighter.html) | Pass | 1 / 1 |  |  |  |
+| [`isolation/isolation-establishes-stacking-context.html`](https://wpt.fyi/results/css/compositing/isolation/isolation-establishes-stacking-context.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-animation.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-animation.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-blended-element-interposed.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-blended-element-interposed.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-blended-element-overflow-hidden-and-border-radius.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-blended-element-overflow-hidden-and-border-radius.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-blended-element-overflow-scroll.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-blended-element-overflow-scroll.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-blended-element-with-transparent-pixels.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-blended-element-with-transparent-pixels.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-blended-with-3D-transform.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-blended-with-3D-transform.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-blended-with-transform-and-perspective.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-blended-with-transform-and-perspective.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-blending-with-sibling.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-blending-with-sibling.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-border-image.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-border-image.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-both-parent-and-blended-with-3D-transform.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-both-parent-and-blended-with-3D-transform.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-canvas-parent.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-canvas-parent.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-canvas-sibling.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-canvas-sibling.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-filter.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-filter.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-iframe-parent.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-iframe-parent.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-iframe-sibling.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-iframe-sibling.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-image.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-image.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-intermediate-element-overflow-hidden-and-border-radius.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-intermediate-element-overflow-hidden-and-border-radius.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-mask.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-mask.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-overflowing-child-of-blended-element.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-overflowing-child-of-blended-element.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-overflowing-child.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-overflowing-child.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-paragraph-background-image.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-paragraph-background-image.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-paragraph.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-paragraph.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-parent-element-overflow-hidden-and-border-radius-2.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-parent-element-overflow-hidden-and-border-radius-2.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-parent-element-overflow-hidden-and-border-radius.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-parent-element-overflow-hidden-and-border-radius.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-parent-element-overflow-scroll-blended-position-fixed.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-parent-element-overflow-scroll-blended-position-fixed.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-parent-element-overflow-scroll.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-parent-element-overflow-scroll.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-parent-with-3D-transform.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-parent-with-3D-transform.html) | Fail | 0 / 1 | C S | BUG | 120 pixels of the row y=91 differ by up to 4 (no fuzziness is allowed): it is the top edge of the blended child, at a fraction of a pixel once projected by the `rotateX(20deg)` of its parent. The test blends the fuchsia child with `difference` once, with the coverage of the edge ((4,255,251)); the reference paints the fuchsia child and its yellow child over it, two antialiased layers with the same edge, which lets a part of the fuchsia show ((7,251,251)) |
+| [`mix-blend-mode/mix-blend-mode-parent-with-border-radius.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-parent-with-border-radius.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-parent-with-text.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-parent-with-text.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-plus-lighter-basic.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-plus-lighter-basic.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-plus-lighter-svg-basic.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-plus-lighter-svg-basic.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-plus-lighter-svg.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-plus-lighter-svg.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-plus-lighter.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-plus-lighter.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-root-element-group.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-root-element-group.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-rotated-clip.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-rotated-clip.html) | Fail | 0 / 1 | C F | BUG | the `overlay` of the red child over the lime backdrop gives lime everywhere, but the 120 pixels of the antialiased diagonals of the rotated (45deg) overflow clip are (11,244,0) instead of lime (the test allows 1 level on 30 pixels): the lime background of the clipping box (the backdrop, in the isolated group of the rotated box) and the red child clipped by its overflow clip have the same coverage c on these pixels and are composited one after the other, so the child is blended with a partially transparent backdrop and c(1-c) of its red stays (two coverages of the same edge) |
+| [`mix-blend-mode/mix-blend-mode-script.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-script.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-sibling-with-3D-transform.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-sibling-with-3D-transform.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-simple.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-simple.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-stacking-context-001.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-stacking-context-001.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-stacking-context-002.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-stacking-context-002.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-stacking-context-creates-isolation.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-stacking-context-creates-isolation.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-svg.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-svg.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-video-sibling.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-video-sibling.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-video.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-video.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-with-transform-and-preserve-3D.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-with-transform-and-preserve-3D.html) | Pass | 1 / 1 |  |  |  |
+| [`root-element-background-image-transparency-001.html`](https://wpt.fyi/results/css/compositing/root-element-background-image-transparency-001.html) | Pass | 1 / 1 |  |  |  |
+| [`root-element-background-image-transparency-002.html`](https://wpt.fyi/results/css/compositing/root-element-background-image-transparency-002.html) | Pass | 1 / 1 |  |  |  |
+| [`root-element-background-image-transparency-003.html`](https://wpt.fyi/results/css/compositing/root-element-background-image-transparency-003.html) | Pass | 1 / 1 |  |  |  |
+| [`root-element-background-image-transparency-004.html`](https://wpt.fyi/results/css/compositing/root-element-background-image-transparency-004.html) | Pass | 1 / 1 |  |  |  |
+| [`root-element-background-margin-opacity.html`](https://wpt.fyi/results/css/compositing/root-element-background-margin-opacity.html) | Pass | 1 / 1 |  |  |  |
+| [`root-element-background-transparency.html`](https://wpt.fyi/results/css/compositing/root-element-background-transparency.html) | Pass | 1 / 1 |  |  |  |
+| [`root-element-blend-mode.html`](https://wpt.fyi/results/css/compositing/root-element-blend-mode.html) | Pass | 1 / 1 |  |  |  |
+| [`root-element-filter.html`](https://wpt.fyi/results/css/compositing/root-element-filter.html) | Pass | 1 / 1 |  |  |  |
+| [`root-element-opacity-change.html`](https://wpt.fyi/results/css/compositing/root-element-opacity-change.html) | Pass | 1 / 1 |  |  |  |
+| [`root-element-opacity.html`](https://wpt.fyi/results/css/compositing/root-element-opacity.html) | Pass | 1 / 1 |  |  |  |
+| [`svg/mix-blend-mode-in-svg-image.html`](https://wpt.fyi/results/css/compositing/svg/mix-blend-mode-in-svg-image.html) | Pass | 1 / 1 |  |  |  |
+| [`svg/mix-blend-mode-svg-rectangle.html`](https://wpt.fyi/results/css/compositing/svg/mix-blend-mode-svg-rectangle.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`background-blending/crashtests/bgblend-root-change.html`](https://wpt.fyi/results/css/compositing/background-blending/crashtests/bgblend-root-change.html) | Pass | 1 / 1 |  |  |
-| [`mix-blend-mode/mix-blend-mode-root-element-transform-crash.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-root-element-transform-crash.html) | Pass | 1 / 1 |  |  |
-| [`opacity-and-transform-animation-crash.html`](https://wpt.fyi/results/css/compositing/opacity-and-transform-animation-crash.html) | Pass | 1 / 1 |  |  |
-| [`root-element-background-contain-hidden-crash.html`](https://wpt.fyi/results/css/compositing/root-element-background-contain-hidden-crash.html) | Pass | 1 / 1 |  |  |
-| [`root-element-background-image-opaque-crash.html`](https://wpt.fyi/results/css/compositing/root-element-background-image-opaque-crash.html) | Pass | 1 / 1 |  |  |
-| [`root-element-filter-background-clip-text-crash.html`](https://wpt.fyi/results/css/compositing/root-element-filter-background-clip-text-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`background-blending/crashtests/bgblend-root-change.html`](https://wpt.fyi/results/css/compositing/background-blending/crashtests/bgblend-root-change.html) | Pass | 1 / 1 |  |  |  |
+| [`mix-blend-mode/mix-blend-mode-root-element-transform-crash.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-root-element-transform-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`opacity-and-transform-animation-crash.html`](https://wpt.fyi/results/css/compositing/opacity-and-transform-animation-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`root-element-background-contain-hidden-crash.html`](https://wpt.fyi/results/css/compositing/root-element-background-contain-hidden-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`root-element-background-image-opaque-crash.html`](https://wpt.fyi/results/css/compositing/root-element-background-image-opaque-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`root-element-filter-background-clip-text-crash.html`](https://wpt.fyi/results/css/compositing/root-element-filter-background-clip-text-crash.html) | Pass | 1 / 1 |  |  |  |

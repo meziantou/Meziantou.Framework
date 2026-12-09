@@ -19,18 +19,18 @@ description: "The results of the web-platform-tests of remote-playback, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 9
+- **NOT IMPLEMENTED**: 9 (8 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`cancel-watch-availability.html`](https://wpt.fyi/results/remote-playback/cancel-watch-availability.html) | Fail | 0 / 2 | NOT IMPLEMENTED | Remote Playback API |
-| [`disable-remote-playback-cancel-watch-availability-throws.html`](https://wpt.fyi/results/remote-playback/disable-remote-playback-cancel-watch-availability-throws.html) | Fail | 0 / 1 | NOT IMPLEMENTED | Remote Playback API |
-| [`disable-remote-playback-prompt-throws.html`](https://wpt.fyi/results/remote-playback/disable-remote-playback-prompt-throws.html) | Fail | 0 / 1 | NOT IMPLEMENTED | Remote Playback API |
-| [`disable-remote-playback-watch-availability-throws.html`](https://wpt.fyi/results/remote-playback/disable-remote-playback-watch-availability-throws.html) | Fail | 0 / 1 | NOT IMPLEMENTED | Remote Playback API |
-| [`idlharness.window.js`](https://wpt.fyi/results/remote-playback/idlharness.window.js) | Fail | 12 / 38 | NOT IMPLEMENTED | Remote Playback API |
-| [`prompt-in-detached-iframe.html`](https://wpt.fyi/results/remote-playback/prompt-in-detached-iframe.html) | Fail | 0 / 1 | NOT IMPLEMENTED | Remote Playback API |
-| [`watch-availability-callback-parameter.html`](https://wpt.fyi/results/remote-playback/watch-availability-callback-parameter.html) | Fail | 0 / 1 | NOT IMPLEMENTED | Remote Playback API |
-| [`watch-availability-initial-callback.html`](https://wpt.fyi/results/remote-playback/watch-availability-initial-callback.html) | Fail | 0 / 1 | NOT IMPLEMENTED | Remote Playback API |
-| [`watch-availability-promise-return-callback-id.html`](https://wpt.fyi/results/remote-playback/watch-availability-promise-return-callback-id.html) | Fail | 0 / 1 | NOT IMPLEMENTED | Remote Playback API |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`cancel-watch-availability.html`](https://wpt.fyi/results/remote-playback/cancel-watch-availability.html) | Fail | 0 / 2 | C S | NOT IMPLEMENTED | Remote Playback API |
+| [`disable-remote-playback-cancel-watch-availability-throws.html`](https://wpt.fyi/results/remote-playback/disable-remote-playback-cancel-watch-availability-throws.html) | Fail | 0 / 1 | C S | NOT IMPLEMENTED | Remote Playback API |
+| [`disable-remote-playback-prompt-throws.html`](https://wpt.fyi/results/remote-playback/disable-remote-playback-prompt-throws.html) | Fail | 0 / 1 | C S | NOT IMPLEMENTED | Remote Playback API |
+| [`disable-remote-playback-watch-availability-throws.html`](https://wpt.fyi/results/remote-playback/disable-remote-playback-watch-availability-throws.html) | Fail | 0 / 1 | C S | NOT IMPLEMENTED | Remote Playback API |
+| [`idlharness.window.js`](https://wpt.fyi/results/remote-playback/idlharness.window.js) | Fail | 12 / 38 | C S | NOT IMPLEMENTED | Remote Playback API |
+| [`prompt-in-detached-iframe.html`](https://wpt.fyi/results/remote-playback/prompt-in-detached-iframe.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | Remote Playback API |
+| [`watch-availability-callback-parameter.html`](https://wpt.fyi/results/remote-playback/watch-availability-callback-parameter.html) | Fail | 0 / 1 | C S | NOT IMPLEMENTED | Remote Playback API |
+| [`watch-availability-initial-callback.html`](https://wpt.fyi/results/remote-playback/watch-availability-initial-callback.html) | Fail | 0 / 1 | C S | NOT IMPLEMENTED | Remote Playback API |
+| [`watch-availability-promise-return-callback-id.html`](https://wpt.fyi/results/remote-playback/watch-availability-promise-return-callback-id.html) | Fail | 0 / 1 | C S | NOT IMPLEMENTED | Remote Playback API |

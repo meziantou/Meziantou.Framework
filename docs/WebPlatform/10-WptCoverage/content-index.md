@@ -19,11 +19,11 @@ description: "The results of the web-platform-tests of content-index, and why th
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 2
+- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`content-index.https.window.js`](https://wpt.fyi/results/content-index/content-index.https.window.js) | Fail | 0 / 6 | NOT IMPLEMENTED | Content Index API |
-| [`idlharness.https.any.js`](https://wpt.fyi/results/content-index/idlharness.https.any.js) | Fail | 24 / 62 | NOT IMPLEMENTED | Content Index API |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`content-index.https.window.js`](https://wpt.fyi/results/content-index/content-index.https.window.js) | Fail | 0 / 6 | C | NOT IMPLEMENTED | Content Index API |
+| [`idlharness.https.any.js`](https://wpt.fyi/results/content-index/idlharness.https.any.js) | Fail | 24 / 62 | C | NOT IMPLEMENTED | Content Index API |

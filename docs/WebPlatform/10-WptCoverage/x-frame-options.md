@@ -17,11 +17,11 @@ description: "The results of the web-platform-tests of x-frame-options, and why 
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`deny.html`](https://wpt.fyi/results/x-frame-options/deny.html) | Pass | 10 / 10 |  |  |
-| [`get-decode-split.html`](https://wpt.fyi/results/x-frame-options/get-decode-split.html) | Pass | 8 / 8 |  |  |
-| [`invalid.html`](https://wpt.fyi/results/x-frame-options/invalid.html) | Pass | 18 / 18 |  |  |
-| [`multiple.html`](https://wpt.fyi/results/x-frame-options/multiple.html) | Pass | 110 / 110 |  |  |
-| [`redirect.html`](https://wpt.fyi/results/x-frame-options/redirect.html) | Pass | 1 / 1 |  |  |
-| [`sameorigin.sub.html`](https://wpt.fyi/results/x-frame-options/sameorigin.sub.html) | Pass | 10 / 10 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`deny.html`](https://wpt.fyi/results/x-frame-options/deny.html) | Pass | 10 / 10 |  |  |  |
+| [`get-decode-split.html`](https://wpt.fyi/results/x-frame-options/get-decode-split.html) | Pass | 8 / 8 |  |  |  |
+| [`invalid.html`](https://wpt.fyi/results/x-frame-options/invalid.html) | Pass | 18 / 18 |  |  |  |
+| [`multiple.html`](https://wpt.fyi/results/x-frame-options/multiple.html) | Pass | 110 / 110 |  |  |  |
+| [`redirect.html`](https://wpt.fyi/results/x-frame-options/redirect.html) | Pass | 1 / 1 |  |  |  |
+| [`sameorigin.sub.html`](https://wpt.fyi/results/x-frame-options/sameorigin.sub.html) | Pass | 10 / 10 |  |  |  |

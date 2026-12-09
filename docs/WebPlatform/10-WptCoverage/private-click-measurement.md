@@ -19,10 +19,10 @@ description: "The results of the web-platform-tests of private-click-measurement
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 1
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`idlharness.window.js`](https://wpt.fyi/results/private-click-measurement/idlharness.window.js) | Fail | 15 / 17 | NOT IMPLEMENTED | Private Click Measurement |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`idlharness.window.js`](https://wpt.fyi/results/private-click-measurement/idlharness.window.js) | Fail | 15 / 17 | S | NOT IMPLEMENTED | Private Click Measurement |

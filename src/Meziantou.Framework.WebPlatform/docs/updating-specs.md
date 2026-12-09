@@ -76,8 +76,11 @@ Sources:
     that are missing once a change is merged.
   - `verify`: checks that `tests/Meziantou.Framework.WebPlatform.SpecData/` matches the checksums in `versions.json`
   - `wpt-coverage`: generates the WPT coverage pages of the documentation ([`docs/WebPlatform/10-WptCoverage/`](../../../docs/WebPlatform/10-WptCoverage/01-Overview.md))
-    from the WPT manifest and the expectations and reasons of `tests/Meziantou.Framework.WebPlatform.Wpt`. `--check`
+    from the WPT manifest and the expectations, reasons and results of the browsers of `tests/Meziantou.Framework.WebPlatform.Wpt`. `--check`
     fails if the committed files are outdated or if a test that does not pass has no reason.
+  - `wpt-browsers`: downloads the results of Chrome, Firefox and Safari on wpt.fyi (the first aligned runs after the pinned
+    WPT revision) and rewrites `tests/Meziantou.Framework.WebPlatform.Wpt/wpt-browsers.json` for the tests that the library
+    does not pass, which the coverage pages show ([Reasons](web-platform-tests.md#reasons)).
 - `tools/Meziantou.Framework.WebPlatform.SpecGen`: regenerates every `*.g.cs` file from `tests/Meziantou.Framework.WebPlatform.SpecData/`. `--check` fails if the committed files are outdated.
   - `ElementInterfacesGenerator` generates the HTML, SVG and MathML element classes (from the webref IDL and element
     definitions), the element factories, the reflected IDL attributes (`[Reflect]`, `[ReflectURL]`...), the enumerated
@@ -125,7 +128,7 @@ update the WPT expectations, add the reasons of the new failures to `wpt-reasons
 ([Reasons](web-platform-tests.md#reasons)), regenerate the WPT coverage pages, then commit.
 
 `eng/webplatform/update-wpt.sh` updates WPT to its latest release, rewrites the WPT expectations from the new results
-(`WPT_UPDATE_EXPECTATIONS=1`) and regenerates the coverage, which deletes the expectations of the tests removed or moved
+(`WPT_UPDATE_EXPECTATIONS=1`), downloads the results of the browsers for the new revision (`wpt-browsers`) and regenerates the coverage, which deletes the expectations of the tests removed or moved
 upstream, so the diff of `expectations/` lists the tests whose result changed and the tests that no longer exist. Remove
 the reasons that `wpt-coverage` reports as matching no test (the ones of the deleted tests). Add the reasons of the new failures to `wpt-reasons.json`; the script fails while a test that does not pass has
 no reason.

@@ -17,22 +17,22 @@ description: "The results of the web-platform-tests of console, and why the test
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`console-count-logging.html`](https://wpt.fyi/results/console/console-count-logging.html) | Pass | 1 / 1 |  |  |
-| [`console-countReset-logging.html`](https://wpt.fyi/results/console/console-countReset-logging.html) | Pass | 1 / 1 |  |  |
-| [`console-is-a-namespace.any.js`](https://wpt.fyi/results/console/console-is-a-namespace.any.js) | Pass | 8 / 8 |  |  |
-| [`console-label-conversion.any.js`](https://wpt.fyi/results/console/console-label-conversion.any.js) | Pass | 20 / 20 |  |  |
-| [`console-log-large-array.any.js`](https://wpt.fyi/results/console/console-log-large-array.any.js) | Pass | 2 / 2 |  |  |
-| [`console-log-symbol.any.js`](https://wpt.fyi/results/console/console-log-symbol.any.js) | Pass | 2 / 2 |  |  |
-| [`console-namespace-object-class-string.any.js`](https://wpt.fyi/results/console/console-namespace-object-class-string.any.js) | Pass | 8 / 8 |  |  |
-| [`console-number-format-specifiers-symbol.html`](https://wpt.fyi/results/console/console-number-format-specifiers-symbol.html) | Pass | 1 / 1 |  |  |
-| [`console-tests-historical.any.js`](https://wpt.fyi/results/console/console-tests-historical.any.js) | Pass | 6 / 6 |  |  |
-| [`console-timing-logging.html`](https://wpt.fyi/results/console/console-timing-logging.html) | Pass | 1 / 1 |  |  |
-| [`idlharness.any.js`](https://wpt.fyi/results/console/idlharness.any.js) | Pass | 56 / 56 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`console-count-logging.html`](https://wpt.fyi/results/console/console-count-logging.html) | Pass | 1 / 1 |  |  |  |
+| [`console-countReset-logging.html`](https://wpt.fyi/results/console/console-countReset-logging.html) | Pass | 1 / 1 |  |  |  |
+| [`console-is-a-namespace.any.js`](https://wpt.fyi/results/console/console-is-a-namespace.any.js) | Pass | 8 / 8 |  |  |  |
+| [`console-label-conversion.any.js`](https://wpt.fyi/results/console/console-label-conversion.any.js) | Pass | 20 / 20 |  |  |  |
+| [`console-log-large-array.any.js`](https://wpt.fyi/results/console/console-log-large-array.any.js) | Pass | 2 / 2 |  |  |  |
+| [`console-log-symbol.any.js`](https://wpt.fyi/results/console/console-log-symbol.any.js) | Pass | 2 / 2 |  |  |  |
+| [`console-namespace-object-class-string.any.js`](https://wpt.fyi/results/console/console-namespace-object-class-string.any.js) | Pass | 8 / 8 |  |  |  |
+| [`console-number-format-specifiers-symbol.html`](https://wpt.fyi/results/console/console-number-format-specifiers-symbol.html) | Pass | 1 / 1 |  |  |  |
+| [`console-tests-historical.any.js`](https://wpt.fyi/results/console/console-tests-historical.any.js) | Pass | 6 / 6 |  |  |  |
+| [`console-timing-logging.html`](https://wpt.fyi/results/console/console-timing-logging.html) | Pass | 1 / 1 |  |  |  |
+| [`idlharness.any.js`](https://wpt.fyi/results/console/idlharness.any.js) | Pass | 56 / 56 |  |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`console-timing-missing-label-warnings.tentative.html`](https://wpt.fyi/results/console/console-timing-missing-label-warnings.tentative.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`console-timing-missing-label-warnings.tentative.html`](https://wpt.fyi/results/console/console-timing-missing-label-warnings.tentative.html) | Pass | 1 / 1 |  |  |  |

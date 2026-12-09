@@ -19,34 +19,34 @@ description: "The results of the web-platform-tests of touch-events, and why the
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 3
+- **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`expose-legacy-touch-event-apis.html`](https://wpt.fyi/results/touch-events/expose-legacy-touch-event-apis.html) | Pass | 16 / 16 |  |  |
-| [`historical.html`](https://wpt.fyi/results/touch-events/historical.html) | Pass | 8 / 8 |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/touch-events/idlharness.window.js) | Fail | 100 / 128 | NOT IMPLEMENTED | the `ontouchstart`, `ontouchend`, `ontouchmove` and `ontouchcancel` event handlers of `GlobalEventHandlers` are not exposed: "expose legacy touch event APIs" is false, as in the desktop browsers (Chrome, Firefox and Safari fail these subtests too) |
-| [`multi-touch-interactions.html`](https://wpt.fyi/results/touch-events/multi-touch-interactions.html) | Pass | 73 / 73 |  |  |
-| [`multi-touch-interfaces.html`](https://wpt.fyi/results/touch-events/multi-touch-interfaces.html) | Pass | 511 / 511 |  |  |
-| [`multi-touch-touchmove.html`](https://wpt.fyi/results/touch-events/multi-touch-touchmove.html) | Pass | 1 / 1 |  |  |
-| [`pinch-zoom-change.html`](https://wpt.fyi/results/touch-events/pinch-zoom-change.html) | Pass | 1 / 1 |  |  |
-| [`single-tap-when-touchend-listener-use-sync-xhr.html`](https://wpt.fyi/results/touch-events/single-tap-when-touchend-listener-use-sync-xhr.html) | Pass | 1 / 1 |  |  |
-| [`single-touch-vertical-rl.html`](https://wpt.fyi/results/touch-events/single-touch-vertical-rl.html) | Pass | 1 / 1 |  |  |
-| [`single-touch.html`](https://wpt.fyi/results/touch-events/single-touch.html) | Pass | 227 / 227 |  |  |
-| [`touch-globaleventhandler-interface.html`](https://wpt.fyi/results/touch-events/touch-globaleventhandler-interface.html) | Fail | 1 / 3 | NOT IMPLEMENTED | the `ontouchstart`, `ontouchend`, `ontouchmove` and `ontouchcancel` event handlers of `GlobalEventHandlers` are not exposed: "expose legacy touch event APIs" is false, as in the desktop browsers (the precondition of the test) |
-| [`touch-touchevent-constructor.html`](https://wpt.fyi/results/touch-events/touch-touchevent-constructor.html) | Pass | 5 / 5 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`expose-legacy-touch-event-apis.html`](https://wpt.fyi/results/touch-events/expose-legacy-touch-event-apis.html) | Pass | 16 / 16 |  |  |  |
+| [`historical.html`](https://wpt.fyi/results/touch-events/historical.html) | Pass | 8 / 8 |  |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/touch-events/idlharness.window.js) | Fail | 100 / 128 | none | NOT IMPLEMENTED | the `ontouchstart`, `ontouchend`, `ontouchmove` and `ontouchcancel` event handlers of `GlobalEventHandlers` are not exposed: "expose legacy touch event APIs" is false, as in the desktop browsers (Chrome, Firefox and Safari fail these subtests too) |
+| [`multi-touch-interactions.html`](https://wpt.fyi/results/touch-events/multi-touch-interactions.html) | Pass | 73 / 73 |  |  |  |
+| [`multi-touch-interfaces.html`](https://wpt.fyi/results/touch-events/multi-touch-interfaces.html) | Pass | 511 / 511 |  |  |  |
+| [`multi-touch-touchmove.html`](https://wpt.fyi/results/touch-events/multi-touch-touchmove.html) | Pass | 1 / 1 |  |  |  |
+| [`pinch-zoom-change.html`](https://wpt.fyi/results/touch-events/pinch-zoom-change.html) | Pass | 1 / 1 |  |  |  |
+| [`single-tap-when-touchend-listener-use-sync-xhr.html`](https://wpt.fyi/results/touch-events/single-tap-when-touchend-listener-use-sync-xhr.html) | Pass | 1 / 1 |  |  |  |
+| [`single-touch-vertical-rl.html`](https://wpt.fyi/results/touch-events/single-touch-vertical-rl.html) | Pass | 1 / 1 |  |  |  |
+| [`single-touch.html`](https://wpt.fyi/results/touch-events/single-touch.html) | Pass | 227 / 227 |  |  |  |
+| [`touch-globaleventhandler-interface.html`](https://wpt.fyi/results/touch-events/touch-globaleventhandler-interface.html) | Fail | 1 / 3 | none | NOT IMPLEMENTED | the `ontouchstart`, `ontouchend`, `ontouchmove` and `ontouchcancel` event handlers of `GlobalEventHandlers` are not exposed: "expose legacy touch event APIs" is false, as in the desktop browsers (the precondition of the test) |
+| [`touch-touchevent-constructor.html`](https://wpt.fyi/results/touch-events/touch-touchevent-constructor.html) | Pass | 5 / 5 |  |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`hover-state-caused-by-compatibility-mouse-events.tentative.html`](https://wpt.fyi/results/touch-events/hover-state-caused-by-compatibility-mouse-events.tentative.html) | Pass | 14 / 14 |  |  |
-| [`mouseevents-after-touchend.tentative.html`](https://wpt.fyi/results/touch-events/mouseevents-after-touchend.tentative.html) | Fail | 6 / 7 | NOT IMPLEMENTED | a tap of two fingers: a `touchend` is fired per touch, and the compatibility mouse events and the click of the primary touch are fired; the tentative test expects one `touchend` with both touches and no mouse event (only Gecko passes) |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`hover-state-caused-by-compatibility-mouse-events.tentative.html`](https://wpt.fyi/results/touch-events/hover-state-caused-by-compatibility-mouse-events.tentative.html) | Pass | 14 / 14 |  |  |  |
+| [`mouseevents-after-touchend.tentative.html`](https://wpt.fyi/results/touch-events/mouseevents-after-touchend.tentative.html) | Fail | 6 / 7 | F | NOT IMPLEMENTED | a tap of two fingers: a `touchend` is fired per touch, and the compatibility mouse events and the click of the primary touch are fired; the tentative test expects one `touchend` with both touches and no mouse event (only Gecko passes) |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`touch-action-document-crash.html`](https://wpt.fyi/results/touch-events/touch-action-document-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`touch-action-document-crash.html`](https://wpt.fyi/results/touch-events/touch-action-document-crash.html) | Pass | 1 / 1 |  |  |  |

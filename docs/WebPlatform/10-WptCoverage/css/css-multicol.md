@@ -19,757 +19,757 @@ description: "The results of the web-platform-tests of css/css-multicol, and why
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2
-- **TEST BUG**: 1
-- **NOT IMPLEMENTED**: 2
+- **BUG**: 2 (0 passed by two browsers or more)
+- **TEST BUG**: 1 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2 (2 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`abspos-in-inline-containing-block-after-spanner.html`](https://wpt.fyi/results/css/css-multicol/abspos-in-inline-containing-block-after-spanner.html) | Pass | 2 / 2 |  |  |
-| [`abspos-in-inline-containing-block-fragmentation.html`](https://wpt.fyi/results/css/css-multicol/abspos-in-inline-containing-block-fragmentation.html) | Pass | 2 / 2 |  |  |
-| [`abspos-size-contained-in-inline-containing-block-balanced.html`](https://wpt.fyi/results/css/css-multicol/abspos-size-contained-in-inline-containing-block-balanced.html) | Pass | 2 / 2 |  |  |
-| [`animation/column-count-interpolation.html`](https://wpt.fyi/results/css/css-multicol/animation/column-count-interpolation.html) | Pass | 198 / 198 |  |  |
-| [`animation/column-rule-color-interpolation.html`](https://wpt.fyi/results/css/css-multicol/animation/column-rule-color-interpolation.html) | Pass | 152 / 152 |  |  |
-| [`animation/column-rule-width-interpolation.html`](https://wpt.fyi/results/css/css-multicol/animation/column-rule-width-interpolation.html) | Pass | 148 / 148 |  |  |
-| [`animation/column-width-interpolation.html`](https://wpt.fyi/results/css/css-multicol/animation/column-width-interpolation.html) | Pass | 222 / 222 |  |  |
-| [`animation/column-wrap-reset-interpolation.html`](https://wpt.fyi/results/css/css-multicol/animation/column-wrap-reset-interpolation.html) | Pass | 1 / 1 |  |  |
-| [`animation/columns-interpolation.html`](https://wpt.fyi/results/css/css-multicol/animation/columns-interpolation.html) | Pass | 384 / 384 |  |  |
-| [`animation/discrete-no-interpolation.html`](https://wpt.fyi/results/css/css-multicol/animation/discrete-no-interpolation.html) | Pass | 168 / 168 |  |  |
-| [`balance-grid-001.html`](https://wpt.fyi/results/css/css-multicol/balance-grid-001.html) | Pass | 1 / 1 |  |  |
-| [`block-in-inline-after-column-break-001.html`](https://wpt.fyi/results/css/css-multicol/block-in-inline-after-column-break-001.html) | Pass | 1 / 1 |  |  |
-| [`columns-shorthand-reset-wrap.html`](https://wpt.fyi/results/css/css-multicol/columns-shorthand-reset-wrap.html) | Pass | 3 / 3 |  |  |
-| [`filter-with-abspos.html`](https://wpt.fyi/results/css/css-multicol/filter-with-abspos.html) | Pass | 1 / 1 |  |  |
-| [`getclientrects-000.html`](https://wpt.fyi/results/css/css-multicol/getclientrects-000.html) | Pass | 6 / 6 |  |  |
-| [`getclientrects-001.html`](https://wpt.fyi/results/css/css-multicol/getclientrects-001.html) | Pass | 10 / 10 |  |  |
-| [`getclientrects-002.html`](https://wpt.fyi/results/css/css-multicol/getclientrects-002.html) | Pass | 9 / 9 |  |  |
-| [`getclientrects-003.html`](https://wpt.fyi/results/css/css-multicol/getclientrects-003.html) | Pass | 13 / 13 |  |  |
-| [`getclientrects-004.html`](https://wpt.fyi/results/css/css-multicol/getclientrects-004.html) | Pass | 13 / 13 |  |  |
-| [`getclientrects-005.html`](https://wpt.fyi/results/css/css-multicol/getclientrects-005.html) | Pass | 5 / 5 |  |  |
-| [`getclientrects-006.html`](https://wpt.fyi/results/css/css-multicol/getclientrects-006.html) | Pass | 5 / 5 |  |  |
-| [`getclientrects-007.html`](https://wpt.fyi/results/css/css-multicol/getclientrects-007.html) | Pass | 5 / 5 |  |  |
-| [`getclientrects-008.html`](https://wpt.fyi/results/css/css-multicol/getclientrects-008.html) | Pass | 4 / 4 |  |  |
-| [`going-out-of-flow-after-spanner.html`](https://wpt.fyi/results/css/css-multicol/going-out-of-flow-after-spanner.html) | Pass | 1 / 1 |  |  |
-| [`hit-test-child-under-perspective.html`](https://wpt.fyi/results/css/css-multicol/hit-test-child-under-perspective.html) | Pass | 1 / 1 |  |  |
-| [`hit-test-fragmented-overflow.html`](https://wpt.fyi/results/css/css-multicol/hit-test-fragmented-overflow.html) | Pass | 4 / 4 |  |  |
-| [`hit-test-in-vertical-rl.html`](https://wpt.fyi/results/css/css-multicol/hit-test-in-vertical-rl.html) | Pass | 1 / 1 |  |  |
-| [`hit-test-transformed-child.html`](https://wpt.fyi/results/css/css-multicol/hit-test-transformed-child.html) | Pass | 2 / 2 |  |  |
-| [`inheritance.html`](https://wpt.fyi/results/css/css-multicol/inheritance.html) | Pass | 14 / 14 |  |  |
-| [`multicol-fill-balance-007.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-007.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-008.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-008.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-009.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-009.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-010.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-010.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-011.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-011.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-012.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-012.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-013.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-013.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-014.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-014.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-015.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-015.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-016.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-016.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-019.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-019.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-020.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-020.html) | Fail | 0 / 1 | TEST BUG | a crash test of Blink (crbug.com/1289800) turned into a testharness test that relies on the saturation of the layout units of Blink: the content of the nested multi-column container is 1,234,567,990px tall, more than the largest length of Blink (2^25px), and is expected to fit in the two outer columns of 20,000,000px (`scrollWidth` 100); https://drafts.csswg.org/css-multicol-1/#overflow-columns creates additional columns in the inline direction for the content that does not fit in the columns of the container (`column-fill: auto` with a definite height), and CSS sets no limit to the lengths, so the outer container gets 62 columns (as the library lays it out) |
-| [`multicol-fill-balance-021.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-021.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-022.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-022.html) | Pass | 2 / 2 |  |  |
-| [`multicol-fill-balance-023.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-023.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-025.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-025.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-027.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-027.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-028.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-028.html) | Pass | 1 / 1 |  |  |
-| [`multicol-gap-animation-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-gap-animation-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-gap-animation-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-gap-animation-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-gap-animation-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-gap-animation-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-gap-percentage-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-gap-percentage-001.html) | Pass | 12 / 12 |  |  |
-| [`multicol-nested-006.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-006.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-012.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-012.html) | Pass | 1 / 1 |  |  |
-| [`multicol-overflow-positioned-transform-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-overflow-positioned-transform-001.html) | Pass | 3 / 3 |  |  |
-| [`multicol-overflow-transform-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-overflow-transform-001.html) | Pass | 3 / 3 |  |  |
-| [`multicol-percent-height-in-flex-item-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-percent-height-in-flex-item-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-016.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-016.html) | Pass | 1 / 1 |  |  |
-| [`nested-non-auto-inline-size-offset-top.html`](https://wpt.fyi/results/css/css-multicol/nested-non-auto-inline-size-offset-top.html) | Pass | 1 / 1 |  |  |
-| [`offsetProps-001.html`](https://wpt.fyi/results/css/css-multicol/offsetProps-001.html) | Pass | 4 / 4 |  |  |
-| [`offsetProps-002.html`](https://wpt.fyi/results/css/css-multicol/offsetProps-002.html) | Pass | 1 / 1 |  |  |
-| [`parsing/column-count-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-count-computed.html) | Pass | 4 / 4 |  |  |
-| [`parsing/column-count-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-count-invalid.html) | Pass | 6 / 6 |  |  |
-| [`parsing/column-count-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-count-valid.html) | Pass | 3 / 3 |  |  |
-| [`parsing/column-fill-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-fill-computed.html) | Pass | 3 / 3 |  |  |
-| [`parsing/column-fill-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-fill-invalid.html) | Pass | 2 / 2 |  |  |
-| [`parsing/column-fill-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-fill-valid.html) | Pass | 3 / 3 |  |  |
-| [`parsing/column-pseudo-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-pseudo-computed.html) | Pass | 4 / 4 |  |  |
-| [`parsing/column-pseudo-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-pseudo-invalid.html) | Pass | 6 / 6 |  |  |
-| [`parsing/column-pseudo-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-pseudo-valid.html) | Pass | 4 / 4 |  |  |
-| [`parsing/column-rule-color-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-color-computed.html) | Pass | 2 / 2 |  |  |
-| [`parsing/column-rule-color-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-color-invalid.html) | Pass | 2 / 2 |  |  |
-| [`parsing/column-rule-color-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-color-valid.html) | Pass | 2 / 2 |  |  |
-| [`parsing/column-rule-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-computed.html) | Pass | 6 / 6 |  |  |
-| [`parsing/column-rule-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-invalid.html) | Pass | 3 / 3 |  |  |
-| [`parsing/column-rule-shorthand.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-shorthand.html) | Pass | 12 / 12 |  |  |
-| [`parsing/column-rule-style-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-style-computed.html) | Pass | 9 / 9 |  |  |
-| [`parsing/column-rule-style-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-style-invalid.html) | Pass | 1 / 1 |  |  |
-| [`parsing/column-rule-style-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-style-valid.html) | Pass | 9 / 9 |  |  |
-| [`parsing/column-rule-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-valid.html) | Pass | 5 / 5 |  |  |
-| [`parsing/column-rule-width-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-width-computed.html) | Pass | 3 / 3 |  |  |
-| [`parsing/column-rule-width-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-width-invalid.html) | Pass | 4 / 4 |  |  |
-| [`parsing/column-rule-width-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-width-valid.html) | Pass | 5 / 5 |  |  |
-| [`parsing/column-span-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-span-computed.html) | Pass | 2 / 2 |  |  |
-| [`parsing/column-span-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-span-invalid.html) | Pass | 1 / 1 |  |  |
-| [`parsing/column-span-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-span-valid.html) | Pass | 3 / 3 |  |  |
-| [`parsing/column-width-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-width-computed.html) | Pass | 3 / 3 |  |  |
-| [`parsing/column-width-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-width-invalid.html) | Pass | 5 / 5 |  |  |
-| [`parsing/column-width-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-width-valid.html) | Pass | 3 / 3 |  |  |
-| [`parsing/columns-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/columns-computed.html) | Pass | 27 / 27 |  |  |
-| [`parsing/columns-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/columns-invalid.html) | Pass | 17 / 17 |  |  |
-| [`parsing/columns-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/columns-valid.html) | Pass | 24 / 24 |  |  |
-| [`resize-multicol-with-fixed-size-children-003.html`](https://wpt.fyi/results/css/css-multicol/resize-multicol-with-fixed-size-children-003.html) | Pass | 1 / 1 |  |  |
-| [`subpixel-column-progression.html`](https://wpt.fyi/results/css/css-multicol/subpixel-column-progression.html) | Pass | 4 / 4 |  |  |
-| [`table/balance-table-with-border-spacing.html`](https://wpt.fyi/results/css/css-multicol/table/balance-table-with-border-spacing.html) | Pass | 1 / 1 |  |  |
-| [`table/balance-table-with-fractional-height-row.html`](https://wpt.fyi/results/css/css-multicol/table/balance-table-with-fractional-height-row.html) | Pass | 1 / 1 |  |  |
-| [`zero-column-width-computed-style.html`](https://wpt.fyi/results/css/css-multicol/zero-column-width-computed-style.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`abspos-in-inline-containing-block-after-spanner.html`](https://wpt.fyi/results/css/css-multicol/abspos-in-inline-containing-block-after-spanner.html) | Pass | 2 / 2 |  |  |  |
+| [`abspos-in-inline-containing-block-fragmentation.html`](https://wpt.fyi/results/css/css-multicol/abspos-in-inline-containing-block-fragmentation.html) | Pass | 2 / 2 |  |  |  |
+| [`abspos-size-contained-in-inline-containing-block-balanced.html`](https://wpt.fyi/results/css/css-multicol/abspos-size-contained-in-inline-containing-block-balanced.html) | Pass | 2 / 2 |  |  |  |
+| [`animation/column-count-interpolation.html`](https://wpt.fyi/results/css/css-multicol/animation/column-count-interpolation.html) | Pass | 198 / 198 |  |  |  |
+| [`animation/column-rule-color-interpolation.html`](https://wpt.fyi/results/css/css-multicol/animation/column-rule-color-interpolation.html) | Pass | 152 / 152 |  |  |  |
+| [`animation/column-rule-width-interpolation.html`](https://wpt.fyi/results/css/css-multicol/animation/column-rule-width-interpolation.html) | Pass | 148 / 148 |  |  |  |
+| [`animation/column-width-interpolation.html`](https://wpt.fyi/results/css/css-multicol/animation/column-width-interpolation.html) | Pass | 222 / 222 |  |  |  |
+| [`animation/column-wrap-reset-interpolation.html`](https://wpt.fyi/results/css/css-multicol/animation/column-wrap-reset-interpolation.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/columns-interpolation.html`](https://wpt.fyi/results/css/css-multicol/animation/columns-interpolation.html) | Pass | 384 / 384 |  |  |  |
+| [`animation/discrete-no-interpolation.html`](https://wpt.fyi/results/css/css-multicol/animation/discrete-no-interpolation.html) | Pass | 168 / 168 |  |  |  |
+| [`balance-grid-001.html`](https://wpt.fyi/results/css/css-multicol/balance-grid-001.html) | Pass | 1 / 1 |  |  |  |
+| [`block-in-inline-after-column-break-001.html`](https://wpt.fyi/results/css/css-multicol/block-in-inline-after-column-break-001.html) | Pass | 1 / 1 |  |  |  |
+| [`columns-shorthand-reset-wrap.html`](https://wpt.fyi/results/css/css-multicol/columns-shorthand-reset-wrap.html) | Pass | 3 / 3 |  |  |  |
+| [`filter-with-abspos.html`](https://wpt.fyi/results/css/css-multicol/filter-with-abspos.html) | Pass | 1 / 1 |  |  |  |
+| [`getclientrects-000.html`](https://wpt.fyi/results/css/css-multicol/getclientrects-000.html) | Pass | 6 / 6 |  |  |  |
+| [`getclientrects-001.html`](https://wpt.fyi/results/css/css-multicol/getclientrects-001.html) | Pass | 10 / 10 |  |  |  |
+| [`getclientrects-002.html`](https://wpt.fyi/results/css/css-multicol/getclientrects-002.html) | Pass | 9 / 9 |  |  |  |
+| [`getclientrects-003.html`](https://wpt.fyi/results/css/css-multicol/getclientrects-003.html) | Pass | 13 / 13 |  |  |  |
+| [`getclientrects-004.html`](https://wpt.fyi/results/css/css-multicol/getclientrects-004.html) | Pass | 13 / 13 |  |  |  |
+| [`getclientrects-005.html`](https://wpt.fyi/results/css/css-multicol/getclientrects-005.html) | Pass | 5 / 5 |  |  |  |
+| [`getclientrects-006.html`](https://wpt.fyi/results/css/css-multicol/getclientrects-006.html) | Pass | 5 / 5 |  |  |  |
+| [`getclientrects-007.html`](https://wpt.fyi/results/css/css-multicol/getclientrects-007.html) | Pass | 5 / 5 |  |  |  |
+| [`getclientrects-008.html`](https://wpt.fyi/results/css/css-multicol/getclientrects-008.html) | Pass | 4 / 4 |  |  |  |
+| [`going-out-of-flow-after-spanner.html`](https://wpt.fyi/results/css/css-multicol/going-out-of-flow-after-spanner.html) | Pass | 1 / 1 |  |  |  |
+| [`hit-test-child-under-perspective.html`](https://wpt.fyi/results/css/css-multicol/hit-test-child-under-perspective.html) | Pass | 1 / 1 |  |  |  |
+| [`hit-test-fragmented-overflow.html`](https://wpt.fyi/results/css/css-multicol/hit-test-fragmented-overflow.html) | Pass | 4 / 4 |  |  |  |
+| [`hit-test-in-vertical-rl.html`](https://wpt.fyi/results/css/css-multicol/hit-test-in-vertical-rl.html) | Pass | 1 / 1 |  |  |  |
+| [`hit-test-transformed-child.html`](https://wpt.fyi/results/css/css-multicol/hit-test-transformed-child.html) | Pass | 2 / 2 |  |  |  |
+| [`inheritance.html`](https://wpt.fyi/results/css/css-multicol/inheritance.html) | Pass | 14 / 14 |  |  |  |
+| [`multicol-fill-balance-007.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-007.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-008.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-008.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-009.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-009.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-010.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-010.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-011.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-011.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-012.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-012.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-013.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-013.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-014.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-014.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-015.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-015.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-016.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-016.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-019.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-019.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-020.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-020.html) | Fail | 0 / 1 | C F S | TEST BUG | a crash test of Blink (crbug.com/1289800) turned into a testharness test that relies on the saturation of the layout units of Blink: the content of the nested multi-column container is 1,234,567,990px tall, more than the largest length of Blink (2^25px), and is expected to fit in the two outer columns of 20,000,000px (`scrollWidth` 100); https://drafts.csswg.org/css-multicol-1/#overflow-columns creates additional columns in the inline direction for the content that does not fit in the columns of the container (`column-fill: auto` with a definite height), and CSS sets no limit to the lengths, so the outer container gets 62 columns (as the library lays it out) |
+| [`multicol-fill-balance-021.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-021.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-022.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-022.html) | Pass | 2 / 2 |  |  |  |
+| [`multicol-fill-balance-023.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-023.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-025.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-025.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-027.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-027.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-028.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-028.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-gap-animation-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-gap-animation-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-gap-animation-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-gap-animation-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-gap-animation-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-gap-animation-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-gap-percentage-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-gap-percentage-001.html) | Pass | 12 / 12 |  |  |  |
+| [`multicol-nested-006.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-006.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-012.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-012.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-overflow-positioned-transform-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-overflow-positioned-transform-001.html) | Pass | 3 / 3 |  |  |  |
+| [`multicol-overflow-transform-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-overflow-transform-001.html) | Pass | 3 / 3 |  |  |  |
+| [`multicol-percent-height-in-flex-item-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-percent-height-in-flex-item-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-016.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-016.html) | Pass | 1 / 1 |  |  |  |
+| [`nested-non-auto-inline-size-offset-top.html`](https://wpt.fyi/results/css/css-multicol/nested-non-auto-inline-size-offset-top.html) | Pass | 1 / 1 |  |  |  |
+| [`offsetProps-001.html`](https://wpt.fyi/results/css/css-multicol/offsetProps-001.html) | Pass | 4 / 4 |  |  |  |
+| [`offsetProps-002.html`](https://wpt.fyi/results/css/css-multicol/offsetProps-002.html) | Pass | 1 / 1 |  |  |  |
+| [`parsing/column-count-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-count-computed.html) | Pass | 4 / 4 |  |  |  |
+| [`parsing/column-count-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-count-invalid.html) | Pass | 6 / 6 |  |  |  |
+| [`parsing/column-count-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-count-valid.html) | Pass | 3 / 3 |  |  |  |
+| [`parsing/column-fill-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-fill-computed.html) | Pass | 3 / 3 |  |  |  |
+| [`parsing/column-fill-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-fill-invalid.html) | Pass | 2 / 2 |  |  |  |
+| [`parsing/column-fill-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-fill-valid.html) | Pass | 3 / 3 |  |  |  |
+| [`parsing/column-pseudo-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-pseudo-computed.html) | Pass | 4 / 4 |  |  |  |
+| [`parsing/column-pseudo-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-pseudo-invalid.html) | Pass | 6 / 6 |  |  |  |
+| [`parsing/column-pseudo-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-pseudo-valid.html) | Pass | 4 / 4 |  |  |  |
+| [`parsing/column-rule-color-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-color-computed.html) | Pass | 2 / 2 |  |  |  |
+| [`parsing/column-rule-color-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-color-invalid.html) | Pass | 2 / 2 |  |  |  |
+| [`parsing/column-rule-color-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-color-valid.html) | Pass | 2 / 2 |  |  |  |
+| [`parsing/column-rule-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-computed.html) | Pass | 6 / 6 |  |  |  |
+| [`parsing/column-rule-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-invalid.html) | Pass | 3 / 3 |  |  |  |
+| [`parsing/column-rule-shorthand.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-shorthand.html) | Pass | 12 / 12 |  |  |  |
+| [`parsing/column-rule-style-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-style-computed.html) | Pass | 9 / 9 |  |  |  |
+| [`parsing/column-rule-style-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-style-invalid.html) | Pass | 1 / 1 |  |  |  |
+| [`parsing/column-rule-style-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-style-valid.html) | Pass | 9 / 9 |  |  |  |
+| [`parsing/column-rule-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-valid.html) | Pass | 5 / 5 |  |  |  |
+| [`parsing/column-rule-width-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-width-computed.html) | Pass | 3 / 3 |  |  |  |
+| [`parsing/column-rule-width-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-width-invalid.html) | Pass | 4 / 4 |  |  |  |
+| [`parsing/column-rule-width-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-rule-width-valid.html) | Pass | 5 / 5 |  |  |  |
+| [`parsing/column-span-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-span-computed.html) | Pass | 2 / 2 |  |  |  |
+| [`parsing/column-span-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-span-invalid.html) | Pass | 1 / 1 |  |  |  |
+| [`parsing/column-span-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-span-valid.html) | Pass | 3 / 3 |  |  |  |
+| [`parsing/column-width-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-width-computed.html) | Pass | 3 / 3 |  |  |  |
+| [`parsing/column-width-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-width-invalid.html) | Pass | 5 / 5 |  |  |  |
+| [`parsing/column-width-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/column-width-valid.html) | Pass | 3 / 3 |  |  |  |
+| [`parsing/columns-computed.html`](https://wpt.fyi/results/css/css-multicol/parsing/columns-computed.html) | Pass | 27 / 27 |  |  |  |
+| [`parsing/columns-invalid.html`](https://wpt.fyi/results/css/css-multicol/parsing/columns-invalid.html) | Pass | 17 / 17 |  |  |  |
+| [`parsing/columns-valid.html`](https://wpt.fyi/results/css/css-multicol/parsing/columns-valid.html) | Pass | 24 / 24 |  |  |  |
+| [`resize-multicol-with-fixed-size-children-003.html`](https://wpt.fyi/results/css/css-multicol/resize-multicol-with-fixed-size-children-003.html) | Pass | 1 / 1 |  |  |  |
+| [`subpixel-column-progression.html`](https://wpt.fyi/results/css/css-multicol/subpixel-column-progression.html) | Pass | 4 / 4 |  |  |  |
+| [`table/balance-table-with-border-spacing.html`](https://wpt.fyi/results/css/css-multicol/table/balance-table-with-border-spacing.html) | Pass | 1 / 1 |  |  |  |
+| [`table/balance-table-with-fractional-height-row.html`](https://wpt.fyi/results/css/css-multicol/table/balance-table-with-fractional-height-row.html) | Pass | 1 / 1 |  |  |  |
+| [`zero-column-width-computed-style.html`](https://wpt.fyi/results/css/css-multicol/zero-column-width-computed-style.html) | Pass | 1 / 1 |  |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`multicol-shrink-to-fit-wrappable-content.tentative.html`](https://wpt.fyi/results/css/css-multicol/multicol-shrink-to-fit-wrappable-content.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the max-content inline size of a multi-column container with `column-width` and `column-count: auto` is its `column-width` (the former css-sizing-3 definition, as in the browsers until now: the container is 60px wide); the tentative test expects the max-content size of its contents (220px) when it is larger than `column-width` (https://github.com/w3c/csswg-drafts/issues/4952, Chromium change crbug.com/587743393) |
-| [`scroll-width-height.tentative.html`](https://wpt.fyi/results/css/css-multicol/scroll-width-height.tentative.html) | Fail | 0 / 6 | NOT IMPLEMENTED | `scrollWidth`/`scrollHeight` of a fragmented box (the scrollable overflow of its fragments stitched together); the first fragment is used |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`multicol-shrink-to-fit-wrappable-content.tentative.html`](https://wpt.fyi/results/css/css-multicol/multicol-shrink-to-fit-wrappable-content.tentative.html) | Fail | 0 / 1 | C S | NOT IMPLEMENTED | the max-content inline size of a multi-column container with `column-width` and `column-count: auto` is its `column-width` (the former css-sizing-3 definition, as in the browsers until now: the container is 60px wide); the tentative test expects the max-content size of its contents (220px) when it is larger than `column-width` (https://github.com/w3c/csswg-drafts/issues/4952, Chromium change crbug.com/587743393) |
+| [`scroll-width-height.tentative.html`](https://wpt.fyi/results/css/css-multicol/scroll-width-height.tentative.html) | Fail | 0 / 6 | C S | NOT IMPLEMENTED | `scrollWidth`/`scrollHeight` of a fragmented box (the scrollable overflow of its fragments stitched together); the first fragment is used |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`abspos-after-spanner-static-pos.html`](https://wpt.fyi/results/css/css-multicol/abspos-after-spanner-static-pos.html) | Pass | 1 / 1 |  |  |
-| [`abspos-after-spanner.html`](https://wpt.fyi/results/css/css-multicol/abspos-after-spanner.html) | Pass | 1 / 1 |  |  |
-| [`abspos-autopos-contained-by-viewport-000.html`](https://wpt.fyi/results/css/css-multicol/abspos-autopos-contained-by-viewport-000.html) | Pass | 1 / 1 |  |  |
-| [`abspos-autopos-contained-by-viewport-001.html`](https://wpt.fyi/results/css/css-multicol/abspos-autopos-contained-by-viewport-001.html) | Pass | 1 / 1 |  |  |
-| [`abspos-containing-block-outside-spanner.html`](https://wpt.fyi/results/css/css-multicol/abspos-containing-block-outside-spanner.html) | Pass | 1 / 1 |  |  |
-| [`abspos-multicol-in-second-outer-clipped.html`](https://wpt.fyi/results/css/css-multicol/abspos-multicol-in-second-outer-clipped.html) | Pass | 1 / 1 |  |  |
-| [`always-balancing-before-column-span.html`](https://wpt.fyi/results/css/css-multicol/always-balancing-before-column-span.html) | Pass | 1 / 1 |  |  |
-| [`ancestor-toggle-spanner-001.html`](https://wpt.fyi/results/css/css-multicol/ancestor-toggle-spanner-001.html) | Pass | 1 / 1 |  |  |
-| [`ancestor-toggle-spanner-002.html`](https://wpt.fyi/results/css/css-multicol/ancestor-toggle-spanner-002.html) | Pass | 1 / 1 |  |  |
-| [`as-column-flex-item.html`](https://wpt.fyi/results/css/css-multicol/as-column-flex-item.html) | Pass | 1 / 1 |  |  |
-| [`auto-fill-auto-size-001-print.html`](https://wpt.fyi/results/css/css-multicol/auto-fill-auto-size-001-print.html) | Pass | 1 / 1 |  |  |
-| [`auto-fill-auto-size-002-print.html`](https://wpt.fyi/results/css/css-multicol/auto-fill-auto-size-002-print.html) | Pass | 1 / 1 |  |  |
-| [`balance-break-avoidance-000.html`](https://wpt.fyi/results/css/css-multicol/balance-break-avoidance-000.html) | Pass | 1 / 1 |  |  |
-| [`balance-break-avoidance-001.html`](https://wpt.fyi/results/css/css-multicol/balance-break-avoidance-001.html) | Pass | 1 / 1 |  |  |
-| [`balance-break-avoidance-002.html`](https://wpt.fyi/results/css/css-multicol/balance-break-avoidance-002.html) | Pass | 1 / 1 |  |  |
-| [`balance-grid-container.html`](https://wpt.fyi/results/css/css-multicol/balance-grid-container.html) | Pass | 1 / 1 |  |  |
-| [`balance-orphans-widows-000.html`](https://wpt.fyi/results/css/css-multicol/balance-orphans-widows-000.html) | Pass | 1 / 1 |  |  |
-| [`baseline-000.html`](https://wpt.fyi/results/css/css-multicol/baseline-000.html) | Pass | 1 / 1 |  |  |
-| [`baseline-001.html`](https://wpt.fyi/results/css/css-multicol/baseline-001.html) | Pass | 1 / 1 |  |  |
-| [`baseline-002.html`](https://wpt.fyi/results/css/css-multicol/baseline-002.html) | Pass | 1 / 1 |  |  |
-| [`baseline-003.html`](https://wpt.fyi/results/css/css-multicol/baseline-003.html) | Pass | 1 / 1 |  |  |
-| [`baseline-004.html`](https://wpt.fyi/results/css/css-multicol/baseline-004.html) | Pass | 1 / 1 |  |  |
-| [`baseline-005.html`](https://wpt.fyi/results/css/css-multicol/baseline-005.html) | Pass | 1 / 1 |  |  |
-| [`baseline-006.html`](https://wpt.fyi/results/css/css-multicol/baseline-006.html) | Pass | 1 / 1 |  |  |
-| [`baseline-007.html`](https://wpt.fyi/results/css/css-multicol/baseline-007.html) | Pass | 1 / 1 |  |  |
-| [`baseline-008.html`](https://wpt.fyi/results/css/css-multicol/baseline-008.html) | Pass | 1 / 1 |  |  |
-| [`broken-column-rule-1.html`](https://wpt.fyi/results/css/css-multicol/broken-column-rule-1.html) | Pass | 1 / 1 |  |  |
-| [`change-fragmentainer-size-000.html`](https://wpt.fyi/results/css/css-multicol/change-fragmentainer-size-000.html) | Pass | 1 / 1 |  |  |
-| [`change-fragmentainer-size-001.html`](https://wpt.fyi/results/css/css-multicol/change-fragmentainer-size-001.html) | Pass | 1 / 1 |  |  |
-| [`change-fragmentainer-size-002.html`](https://wpt.fyi/results/css/css-multicol/change-fragmentainer-size-002.html) | Pass | 1 / 1 |  |  |
-| [`change-fragmentainer-size-003.html`](https://wpt.fyi/results/css/css-multicol/change-fragmentainer-size-003.html) | Pass | 1 / 1 |  |  |
-| [`change-intrinsic-width.html`](https://wpt.fyi/results/css/css-multicol/change-intrinsic-width.html) | Pass | 1 / 1 |  |  |
-| [`change-transform-in-nested.html`](https://wpt.fyi/results/css/css-multicol/change-transform-in-nested.html) | Pass | 1 / 1 |  |  |
-| [`change-transform-in-second-column.html`](https://wpt.fyi/results/css/css-multicol/change-transform-in-second-column.html) | Pass | 1 / 1 |  |  |
-| [`change-transform-in-spanner.html`](https://wpt.fyi/results/css/css-multicol/change-transform-in-spanner.html) | Pass | 1 / 1 |  |  |
-| [`change-transform.html`](https://wpt.fyi/results/css/css-multicol/change-transform.html) | Pass | 1 / 1 |  |  |
-| [`column-balancing-paged-001-print.html`](https://wpt.fyi/results/css/css-multicol/column-balancing-paged-001-print.html) | Pass | 1 / 1 |  |  |
-| [`column-balancing-with-floats-001.html`](https://wpt.fyi/results/css/css-multicol/column-balancing-with-floats-001.html) | Pass | 1 / 1 |  |  |
-| [`column-balancing-with-floats-002.html`](https://wpt.fyi/results/css/css-multicol/column-balancing-with-floats-002.html) | Pass | 1 / 1 |  |  |
-| [`column-balancing-with-span-and-oof-001.html`](https://wpt.fyi/results/css/css-multicol/column-balancing-with-span-and-oof-001.html) | Pass | 1 / 1 |  |  |
-| [`column-balancing-with-span-and-oof-002.html`](https://wpt.fyi/results/css/css-multicol/column-balancing-with-span-and-oof-002.html) | Pass | 1 / 1 |  |  |
-| [`column-break-ink-overflow-after-spanner-001.html`](https://wpt.fyi/results/css/css-multicol/column-break-ink-overflow-after-spanner-001.html) | Pass | 1 / 1 |  |  |
-| [`column-count-used-001.html`](https://wpt.fyi/results/css/css-multicol/column-count-used-001.html) | Pass | 1 / 1 |  |  |
-| [`column-fill-balance-orthog-block-001.html`](https://wpt.fyi/results/css/css-multicol/column-fill-balance-orthog-block-001.html) | Pass | 1 / 1 |  |  |
-| [`column-height-001.html`](https://wpt.fyi/results/css/css-multicol/column-height-001.html) | Pass | 1 / 1 |  |  |
-| [`column-height-002.html`](https://wpt.fyi/results/css/css-multicol/column-height-002.html) | Pass | 1 / 1 |  |  |
-| [`column-height-003.html`](https://wpt.fyi/results/css/css-multicol/column-height-003.html) | Pass | 1 / 1 |  |  |
-| [`column-height-004.html`](https://wpt.fyi/results/css/css-multicol/column-height-004.html) | Pass | 1 / 1 |  |  |
-| [`column-height-005.html`](https://wpt.fyi/results/css/css-multicol/column-height-005.html) | Pass | 1 / 1 |  |  |
-| [`column-height-006.html`](https://wpt.fyi/results/css/css-multicol/column-height-006.html) | Pass | 1 / 1 |  |  |
-| [`column-height-007.html`](https://wpt.fyi/results/css/css-multicol/column-height-007.html) | Pass | 1 / 1 |  |  |
-| [`column-height-008.html`](https://wpt.fyi/results/css/css-multicol/column-height-008.html) | Pass | 1 / 1 |  |  |
-| [`column-height-009.html`](https://wpt.fyi/results/css/css-multicol/column-height-009.html) | Pass | 1 / 1 |  |  |
-| [`column-height-010.html`](https://wpt.fyi/results/css/css-multicol/column-height-010.html) | Pass | 1 / 1 |  |  |
-| [`column-height-011.html`](https://wpt.fyi/results/css/css-multicol/column-height-011.html) | Pass | 1 / 1 |  |  |
-| [`column-height-012.html`](https://wpt.fyi/results/css/css-multicol/column-height-012.html) | Pass | 1 / 1 |  |  |
-| [`column-height-013.html`](https://wpt.fyi/results/css/css-multicol/column-height-013.html) | Pass | 1 / 1 |  |  |
-| [`column-height-014.html`](https://wpt.fyi/results/css/css-multicol/column-height-014.html) | Pass | 1 / 1 |  |  |
-| [`column-height-015.html`](https://wpt.fyi/results/css/css-multicol/column-height-015.html) | Pass | 1 / 1 |  |  |
-| [`column-height-016.html`](https://wpt.fyi/results/css/css-multicol/column-height-016.html) | Pass | 1 / 1 |  |  |
-| [`column-height-017.html`](https://wpt.fyi/results/css/css-multicol/column-height-017.html) | Pass | 1 / 1 |  |  |
-| [`column-height-018.html`](https://wpt.fyi/results/css/css-multicol/column-height-018.html) | Pass | 1 / 1 |  |  |
-| [`column-height-019.html`](https://wpt.fyi/results/css/css-multicol/column-height-019.html) | Pass | 1 / 1 |  |  |
-| [`column-height-020.html`](https://wpt.fyi/results/css/css-multicol/column-height-020.html) | Pass | 1 / 1 |  |  |
-| [`column-height-021.html`](https://wpt.fyi/results/css/css-multicol/column-height-021.html) | Pass | 1 / 1 |  |  |
-| [`column-height-022.html`](https://wpt.fyi/results/css/css-multicol/column-height-022.html) | Pass | 1 / 1 |  |  |
-| [`column-height-023.html`](https://wpt.fyi/results/css/css-multicol/column-height-023.html) | Pass | 1 / 1 |  |  |
-| [`column-height-024.html`](https://wpt.fyi/results/css/css-multicol/column-height-024.html) | Pass | 1 / 1 |  |  |
-| [`column-height-025.html`](https://wpt.fyi/results/css/css-multicol/column-height-025.html) | Pass | 1 / 1 |  |  |
-| [`column-height-026.html`](https://wpt.fyi/results/css/css-multicol/column-height-026.html) | Pass | 1 / 1 |  |  |
-| [`column-height-027.html`](https://wpt.fyi/results/css/css-multicol/column-height-027.html) | Pass | 1 / 1 |  |  |
-| [`column-height-028.html`](https://wpt.fyi/results/css/css-multicol/column-height-028.html) | Pass | 1 / 1 |  |  |
-| [`column-height-029.html`](https://wpt.fyi/results/css/css-multicol/column-height-029.html) | Pass | 1 / 1 |  |  |
-| [`column-height-030.html`](https://wpt.fyi/results/css/css-multicol/column-height-030.html) | Pass | 1 / 1 |  |  |
-| [`column-pseudo-background-color.html`](https://wpt.fyi/results/css/css-multicol/column-pseudo-background-color.html) | Pass | 1 / 1 |  |  |
-| [`column-rule-001.html`](https://wpt.fyi/results/css/css-multicol/column-rule-001.html) | Pass | 1 / 1 |  |  |
-| [`column-rule-002.html`](https://wpt.fyi/results/css/css-multicol/column-rule-002.html) | Pass | 1 / 1 |  |  |
-| [`column-wrap-no-constraints-001.html`](https://wpt.fyi/results/css/css-multicol/column-wrap-no-constraints-001.html) | Pass | 1 / 1 |  |  |
-| [`column-wrap-no-constraints-002.html`](https://wpt.fyi/results/css/css-multicol/column-wrap-no-constraints-002.html) | Pass | 1 / 1 |  |  |
-| [`columnfill-auto-max-height-001.html`](https://wpt.fyi/results/css/css-multicol/columnfill-auto-max-height-001.html) | Pass | 1 / 1 |  |  |
-| [`columnfill-auto-max-height-002.html`](https://wpt.fyi/results/css/css-multicol/columnfill-auto-max-height-002.html) | Pass | 1 / 1 |  |  |
-| [`columnfill-auto-max-height-003.html`](https://wpt.fyi/results/css/css-multicol/columnfill-auto-max-height-003.html) | Pass | 1 / 1 |  |  |
-| [`composited-under-clip-under-multicol.html`](https://wpt.fyi/results/css/css-multicol/composited-under-clip-under-multicol.html) | Pass | 1 / 1 |  |  |
-| [`equal-gap-and-rule.html`](https://wpt.fyi/results/css/css-multicol/equal-gap-and-rule.html) | Pass | 1 / 1 |  |  |
-| [`fixed-in-multicol-with-transform-container.html`](https://wpt.fyi/results/css/css-multicol/fixed-in-multicol-with-transform-container.html) | Pass | 1 / 1 |  |  |
-| [`fixed-in-nested-multicol-with-transform-container.html`](https://wpt.fyi/results/css/css-multicol/fixed-in-nested-multicol-with-transform-container.html) | Pass | 1 / 1 |  |  |
-| [`fixed-in-nested-multicol-with-viewport-container.html`](https://wpt.fyi/results/css/css-multicol/fixed-in-nested-multicol-with-viewport-container.html) | Pass | 1 / 1 |  |  |
-| [`fixed-in-nested-multicol.html`](https://wpt.fyi/results/css/css-multicol/fixed-in-nested-multicol.html) | Pass | 1 / 1 |  |  |
-| [`fixed-size-child-with-overflow.html`](https://wpt.fyi/results/css/css-multicol/fixed-size-child-with-overflow.html) | Pass | 1 / 1 |  |  |
-| [`fixedpos-static-pos-with-viewport-cb-001.html`](https://wpt.fyi/results/css/css-multicol/fixedpos-static-pos-with-viewport-cb-001.html) | Pass | 1 / 1 |  |  |
-| [`fixedpos-static-pos-with-viewport-cb-002.html`](https://wpt.fyi/results/css/css-multicol/fixedpos-static-pos-with-viewport-cb-002.html) | Pass | 1 / 1 |  |  |
-| [`fixedpos-static-pos-with-viewport-cb-003.html`](https://wpt.fyi/results/css/css-multicol/fixedpos-static-pos-with-viewport-cb-003.html) | Pass | 1 / 1 |  |  |
-| [`float-and-block.html`](https://wpt.fyi/results/css/css-multicol/float-and-block.html) | Pass | 1 / 1 |  |  |
-| [`float-with-line-after-spanner.html`](https://wpt.fyi/results/css/css-multicol/float-with-line-after-spanner.html) | Pass | 1 / 1 |  |  |
-| [`increase-prev-sibling-height.html`](https://wpt.fyi/results/css/css-multicol/increase-prev-sibling-height.html) | Pass | 1 / 1 |  |  |
-| [`inline-block-and-column-span-all.html`](https://wpt.fyi/results/css/css-multicol/inline-block-and-column-span-all.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-size-001.html`](https://wpt.fyi/results/css/css-multicol/intrinsic-size-001.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-size-002.html`](https://wpt.fyi/results/css/css-multicol/intrinsic-size-002.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-size-003.html`](https://wpt.fyi/results/css/css-multicol/intrinsic-size-003.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-size-004.html`](https://wpt.fyi/results/css/css-multicol/intrinsic-size-004.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-size-005.html`](https://wpt.fyi/results/css/css-multicol/intrinsic-size-005.html) | Pass | 1 / 1 |  |  |
-| [`intrinsic-width-change-column-count.html`](https://wpt.fyi/results/css/css-multicol/intrinsic-width-change-column-count.html) | Pass | 1 / 1 |  |  |
-| [`large-actual-column-count.html`](https://wpt.fyi/results/css/css-multicol/large-actual-column-count.html) | Pass | 1 / 1 |  |  |
-| [`max-height-stretch-relayout.html`](https://wpt.fyi/results/css/css-multicol/max-height-stretch-relayout.html) | Pass | 1 / 1 |  |  |
-| [`move-with-text-after-paint.html`](https://wpt.fyi/results/css/css-multicol/move-with-text-after-paint.html) | Pass | 1 / 1 |  |  |
-| [`multicol-basic-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-basic-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-basic-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-basic-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-basic-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-basic-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-basic-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-basic-004.html) | Pass | 1 / 1 |  |  |
-| [`multicol-basic-005.xht`](https://wpt.fyi/results/css/css-multicol/multicol-basic-005.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-basic-006.xht`](https://wpt.fyi/results/css/css-multicol/multicol-basic-006.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-basic-007.xht`](https://wpt.fyi/results/css/css-multicol/multicol-basic-007.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-basic-008.xht`](https://wpt.fyi/results/css/css-multicol/multicol-basic-008.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-block-no-clip-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-block-no-clip-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-block-no-clip-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-block-no-clip-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-br-inside-avoidcolumn-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-br-inside-avoidcolumn-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-break-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-break-000.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-break-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-break-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-breaking-000.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-000.html) | Pass | 1 / 1 |  |  |
-| [`multicol-breaking-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-breaking-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-breaking-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-breaking-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-004.html) | Pass | 1 / 1 |  |  |
-| [`multicol-breaking-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-005.html) | Pass | 1 / 1 |  |  |
-| [`multicol-breaking-006.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-006.html) | Pass | 1 / 1 |  |  |
-| [`multicol-breaking-nobackground-000.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-nobackground-000.html) | Pass | 1 / 1 |  |  |
-| [`multicol-breaking-nobackground-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-nobackground-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-breaking-nobackground-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-nobackground-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-breaking-nobackground-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-nobackground-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-breaking-nobackground-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-nobackground-004.html) | Pass | 1 / 1 |  |  |
-| [`multicol-breaking-nobackground-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-nobackground-005.html) | Pass | 1 / 1 |  |  |
-| [`multicol-clip-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-clip-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-clip-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-clip-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-clip-scrolled-content-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-clip-scrolled-content-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-collapsing-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-collapsing-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-columns-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-columns-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-columns-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-003.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-columns-004.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-004.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-columns-005.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-005.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-columns-006.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-006.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-columns-007.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-007.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-columns-invalid-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-invalid-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-columns-invalid-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-invalid-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-columns-toolong-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-toolong-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-contained-absolute.html`](https://wpt.fyi/results/css/css-multicol/multicol-contained-absolute.html) | Pass | 1 / 1 |  |  |
-| [`multicol-containing-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-containing-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-containing-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-containing-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-containing-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-containing-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-count-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-count-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-count-computed-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-computed-003.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-count-computed-004.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-computed-004.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-count-computed-005.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-computed-005.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-count-negative-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-negative-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-count-negative-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-negative-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-count-non-integer-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-non-integer-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-count-non-integer-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-non-integer-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-count-non-integer-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-non-integer-003.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-dynamic-add-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-dynamic-add-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-dynamic-add-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-dynamic-add-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-dynamic-add-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-dynamic-add-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-dynamic-add-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-dynamic-add-004.html) | Pass | 1 / 1 |  |  |
-| [`multicol-dynamic-change-inside-break-inside-avoid-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-dynamic-change-inside-break-inside-avoid-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-fill-000.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-fill-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-auto-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-fill-auto-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-auto-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-fill-auto-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-auto-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-fill-auto-003.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-auto-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-auto-004.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-auto-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-auto-005.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-auto-block-children-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-fill-auto-block-children-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-auto-block-children-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-fill-auto-block-children-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-auto-block-children-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-auto-block-children-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-004.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-005.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-006.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-006.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-018.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-018.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-024.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-024.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-026.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-026.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-029.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-029.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-030.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-030.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-031.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-031.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-032.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-032.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-033.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-033.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-034.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-034.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-035.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-035.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-036.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-036.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-037.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-037.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-038.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-038.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-039.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-039.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-040.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-040.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-041.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-041.html) | Pass | 1 / 1 |  |  |
-| [`multicol-fill-balance-nested-000.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-nested-000.html) | Pass | 1 / 1 |  |  |
-| [`multicol-gap-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-gap-000.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-gap-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-gap-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-gap-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-gap-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-gap-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-gap-003.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-gap-fraction-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-gap-fraction-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-gap-fraction-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-gap-fraction-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-gap-large-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-gap-large-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-gap-large-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-gap-large-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-gap-negative-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-gap-negative-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-height-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-height-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-height-002-print.xht`](https://wpt.fyi/results/css/css-multicol/multicol-height-002-print.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-height-block-child-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-height-block-child-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-inherit-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-inherit-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-inherit-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-inherit-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-inherit-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-inherit-003.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-list-item-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-list-item-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-list-item-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-list-item-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-list-item-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-list-item-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-list-item-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-list-item-004.html) | Pass | 1 / 1 |  |  |
-| [`multicol-list-item-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-list-item-005.html) | Pass | 1 / 1 |  |  |
-| [`multicol-list-item-006.html`](https://wpt.fyi/results/css/css-multicol/multicol-list-item-006.html) | Pass | 1 / 1 |  |  |
-| [`multicol-list-item-007.html`](https://wpt.fyi/results/css/css-multicol/multicol-list-item-007.html) | Pass | 1 / 1 |  |  |
-| [`multicol-list-item-008.html`](https://wpt.fyi/results/css/css-multicol/multicol-list-item-008.html) | Pass | 1 / 1 |  |  |
-| [`multicol-margin-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-margin-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-margin-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-margin-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-margin-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-margin-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-margin-child-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-margin-child-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-nested-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-005.xht`](https://wpt.fyi/results/css/css-multicol/multicol-nested-005.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-007.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-007.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-008.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-008.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-009.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-009.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-010.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-010.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-011.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-011.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-013.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-013.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-014.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-014.html) | Fail | 0 / 1 | BUG | a float in a multi-column container that is nested in another one and fragmented by the outer columns: the floats are only pushed alone to the next column (by a new layout of the strip) in the containers that are not nested, so the float and the monolithic content after it, which are at the same position of the inner strip, are both moved to the next outer column, where the float is expected to stay in the next two columns of the first row |
-| [`multicol-nested-015.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-015.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-016.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-016.html) | Fail | 0 / 1 | BUG | a nested multi-column container (5 inner columns of 10px) that starts 70px down the first outer column (30px left): the 60px block fills the inner columns 1 and 2, and the three lines (inline-blocks 30px tall and 500% wide) cannot start the third inner column without violating `orphans: 2`/`widows: 2`, so the row ends after the second inner column and the lines and the last block are in the first inner column of the second outer column, as the comment of the test describes (the second outer column is all green). The inner columns 3 to 5 of the first outer column (30x30px) then show the red background of the outer container, where the reference is a filled green square: placing the lines in these columns (which would cover them) leaves the second outer column red instead, so the layout of the browsers that pass (Blink) is not reproduced by any analyzed placement |
-| [`multicol-nested-017.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-017.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-018.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-018.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-019.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-019.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-020.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-020.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-021.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-021.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-022.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-022.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-023.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-023.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-024.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-024.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-025.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-025.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-026.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-026.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-027.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-027.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-028.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-028.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-029.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-029.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-030.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-030.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-031.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-031.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-032.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-032.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-033.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-033.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-column-rule-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-nested-column-rule-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-column-rule-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-column-rule-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-column-rule-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-column-rule-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-margin-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-nested-margin-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-margin-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-nested-margin-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-margin-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-nested-margin-003.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-margin-004.xht`](https://wpt.fyi/results/css/css-multicol/multicol-nested-margin-004.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-nested-margin-005.xht`](https://wpt.fyi/results/css/css-multicol/multicol-nested-margin-005.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-on-broken-image-alt-text.html`](https://wpt.fyi/results/css/css-multicol/multicol-on-broken-image-alt-text.html) | Pass | 1 / 1 |  |  |
-| [`multicol-oof-inline-cb-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-oof-inline-cb-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-oof-inline-cb-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-oof-inline-cb-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-overflow-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-overflow-000.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-overflow-clip-auto-sized.html`](https://wpt.fyi/results/css/css-multicol/multicol-overflow-clip-auto-sized.html) | Pass | 1 / 1 |  |  |
-| [`multicol-overflow-clip-positioned.html`](https://wpt.fyi/results/css/css-multicol/multicol-overflow-clip-positioned.html) | Pass | 1 / 1 |  |  |
-| [`multicol-overflow-clip.html`](https://wpt.fyi/results/css/css-multicol/multicol-overflow-clip.html) | Pass | 1 / 1 |  |  |
-| [`multicol-overflowing-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-overflowing-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-reduce-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-reduce-000.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-000.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-003.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-004.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-004.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-color-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-color-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-color-inherit-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-color-inherit-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-color-inherit-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-color-inherit-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-dashed-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-dashed-000.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-dotted-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-dotted-000.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-double-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-double-000.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-fraction-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-fraction-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-fraction-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-fraction-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-fraction-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-fraction-003.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-groove-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-groove-000.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-hidden-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-hidden-000.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-inset-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-inset-000.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-large-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-large-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-nested-balancing-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-rule-nested-balancing-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-nested-balancing-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-rule-nested-balancing-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-nested-balancing-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-rule-nested-balancing-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-nested-balancing-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-rule-nested-balancing-004.html) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-none-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-none-000.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-outset-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-outset-000.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-percent-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-percent-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-px-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-px-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-ridge-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-ridge-000.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-samelength-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-samelength-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-shorthand-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-shorthand-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-shorthand-2.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-shorthand-2.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-solid-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-solid-000.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-rule-stacking-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-stacking-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-scroll-content.html`](https://wpt.fyi/results/css/css-multicol/multicol-scroll-content.html) | Pass | 1 / 1 |  |  |
-| [`multicol-shorthand-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-shorthand-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-span-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-000.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-003.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-004.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-005.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-006.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-006.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-007.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-007.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-008.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-008.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-009.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-009.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-010.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-010.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-011.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-011.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-012.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-012.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-013.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-013.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-014.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-014.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-015.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-015.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-017.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-017.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-018.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-018.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-019.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-019.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-020.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-020.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-block-sibling-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-block-sibling-003.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-button-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-button-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-button-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-button-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-button-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-button-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-children-height-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-children-height-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-children-height-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-children-height-004a.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-004a.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-children-height-004b.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-004b.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-children-height-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-005.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-children-height-006.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-006.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-children-height-007.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-007.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-children-height-008.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-008.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-children-height-009.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-009.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-children-height-010.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-010.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-children-height-011.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-011.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-children-height-012.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-012.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-children-height-013.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-013.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-add-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-add-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-add-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-add-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-004.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-add-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-005.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-add-006.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-006.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-add-007.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-007.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-add-008.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-008.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-add-009.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-009.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-add-010.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-010.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-add-011.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-011.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-add-012.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-012.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-add-013.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-013.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-add-014.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-014.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-remove-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-remove-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-remove-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-remove-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-remove-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-remove-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-remove-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-remove-004.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-remove-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-remove-005.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-remove-006.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-remove-006.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-dynamic-remove-007.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-remove-007.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-fieldset-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-fieldset-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-fieldset-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-fieldset-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-fieldset-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-fieldset-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-list-item-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-list-item-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-list-item-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-list-item-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-margin-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-margin-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-margin-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-margin-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-margin-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-margin-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-margin-bottom-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-margin-bottom-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-margin-nested-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-margin-nested-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-margin-nested-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-margin-nested-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-margin-nested-firstchild-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-margin-nested-firstchild-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-restyle-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-restyle-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-restyle-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-restyle-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-restyle-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-restyle-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-restyle-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-restyle-004.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-rule-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-rule-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-all-rule-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-rule-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-auto-size-in-vertical-writing-mode-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-auto-size-in-vertical-writing-mode-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-auto-size-in-vertical-writing-mode-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-auto-size-in-vertical-writing-mode-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-float-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-float-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-span-float-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-float-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-float-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-float-003.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-float-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-float-004.html) | Pass | 1 / 1 |  |  |
-| [`multicol-span-none-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-none-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-under-vertical-rl-scroll.html`](https://wpt.fyi/results/css/css-multicol/multicol-under-vertical-rl-scroll.html) | Pass | 1 / 1 |  |  |
-| [`multicol-width-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-width-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-width-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-003.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-width-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-width-004.html) | Pass | 1 / 1 |  |  |
-| [`multicol-width-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-width-005.html) | Pass | 1 / 1 |  |  |
-| [`multicol-width-ch-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-width-ch-001.html) | Pass | 1 / 1 |  |  |
-| [`multicol-width-count-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-count-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-width-count-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-count-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-width-invalid-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-invalid-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-width-large-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-large-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-width-large-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-large-002.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-width-negative-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-negative-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-width-small-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-small-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-zero-height-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-zero-height-001.xht) | Pass | 1 / 1 |  |  |
-| [`multicol-zero-height-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-zero-height-002.html) | Pass | 1 / 1 |  |  |
-| [`multicol-zero-height-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-zero-height-003.html) | Pass | 1 / 1 |  |  |
-| [`named-page.html`](https://wpt.fyi/results/css/css-multicol/named-page.html) | Pass | 1 / 1 |  |  |
-| [`nested-after-float-clearance.html`](https://wpt.fyi/results/css/css-multicol/nested-after-float-clearance.html) | Pass | 1 / 1 |  |  |
-| [`nested-at-outer-boundary-as-fieldset.html`](https://wpt.fyi/results/css/css-multicol/nested-at-outer-boundary-as-fieldset.html) | Pass | 1 / 1 |  |  |
-| [`nested-at-outer-boundary-as-float.html`](https://wpt.fyi/results/css/css-multicol/nested-at-outer-boundary-as-float.html) | Pass | 1 / 1 |  |  |
-| [`nested-at-outer-boundary-as-legend.html`](https://wpt.fyi/results/css/css-multicol/nested-at-outer-boundary-as-legend.html) | Pass | 1 / 1 |  |  |
-| [`nested-floated-multicol-with-monolithic-child.html`](https://wpt.fyi/results/css/css-multicol/nested-floated-multicol-with-monolithic-child.html) | Pass | 1 / 1 |  |  |
-| [`nested-oofs-in-relative-multicol.html`](https://wpt.fyi/results/css/css-multicol/nested-oofs-in-relative-multicol.html) | Pass | 1 / 1 |  |  |
-| [`nested-past-fragmentation-line.html`](https://wpt.fyi/results/css/css-multicol/nested-past-fragmentation-line.html) | Pass | 1 / 1 |  |  |
-| [`nested-with-padding-and-spanner.html`](https://wpt.fyi/results/css/css-multicol/nested-with-padding-and-spanner.html) | Pass | 1 / 1 |  |  |
-| [`nested-with-too-tall-line.html`](https://wpt.fyi/results/css/css-multicol/nested-with-too-tall-line.html) | Pass | 1 / 1 |  |  |
-| [`no-balancing-after-column-span.html`](https://wpt.fyi/results/css/css-multicol/no-balancing-after-column-span.html) | Pass | 1 / 1 |  |  |
-| [`non-adjacent-spanners-000.html`](https://wpt.fyi/results/css/css-multicol/non-adjacent-spanners-000.html) | Pass | 1 / 1 |  |  |
-| [`non-adjacent-spanners-001.html`](https://wpt.fyi/results/css/css-multicol/non-adjacent-spanners-001.html) | Pass | 1 / 1 |  |  |
-| [`oof-nested-in-single-column.html`](https://wpt.fyi/results/css/css-multicol/oof-nested-in-single-column.html) | Pass | 1 / 1 |  |  |
-| [`orthogonal-writing-mode-shrink-to-fit.html`](https://wpt.fyi/results/css/css-multicol/orthogonal-writing-mode-shrink-to-fit.html) | Pass | 1 / 1 |  |  |
-| [`orthogonal-writing-mode-spanner.html`](https://wpt.fyi/results/css/css-multicol/orthogonal-writing-mode-spanner.html) | Pass | 1 / 1 |  |  |
-| [`overflow-unsplittable-001.html`](https://wpt.fyi/results/css/css-multicol/overflow-unsplittable-001.html) | Pass | 1 / 1 |  |  |
-| [`overflow-unsplittable-002.html`](https://wpt.fyi/results/css/css-multicol/overflow-unsplittable-002.html) | Pass | 1 / 1 |  |  |
-| [`overflow-unsplittable-003.html`](https://wpt.fyi/results/css/css-multicol/overflow-unsplittable-003.html) | Pass | 1 / 1 |  |  |
-| [`page-property-ignored.html`](https://wpt.fyi/results/css/css-multicol/page-property-ignored.html) | Pass | 1 / 1 |  |  |
-| [`paint-containment-001.html`](https://wpt.fyi/results/css/css-multicol/paint-containment-001.html) | Pass | 1 / 1 |  |  |
-| [`parallel-flow-after-spanner-001.html`](https://wpt.fyi/results/css/css-multicol/parallel-flow-after-spanner-001.html) | Pass | 1 / 1 |  |  |
-| [`parallel-flow-after-spanner-002.html`](https://wpt.fyi/results/css/css-multicol/parallel-flow-after-spanner-002.html) | Pass | 1 / 1 |  |  |
-| [`relative-child-overflowing-column-gap.html`](https://wpt.fyi/results/css/css-multicol/relative-child-overflowing-column-gap.html) | Pass | 1 / 1 |  |  |
-| [`relative-child-overflowing-container.html`](https://wpt.fyi/results/css/css-multicol/relative-child-overflowing-container.html) | Pass | 1 / 1 |  |  |
-| [`remove-child-in-strict-containment-also-spanner.html`](https://wpt.fyi/results/css/css-multicol/remove-child-in-strict-containment-also-spanner.html) | Pass | 1 / 1 |  |  |
-| [`remove-inline-with-block-beside-spanners.html`](https://wpt.fyi/results/css/css-multicol/remove-inline-with-block-beside-spanners.html) | Pass | 1 / 1 |  |  |
-| [`remove-transform-descendant-becomes-spanner.html`](https://wpt.fyi/results/css/css-multicol/remove-transform-descendant-becomes-spanner.html) | Pass | 1 / 1 |  |  |
-| [`replaced-content-spanner-auto-width.html`](https://wpt.fyi/results/css/css-multicol/replaced-content-spanner-auto-width.html) | Pass | 1 / 1 |  |  |
-| [`resize-in-strict-containment-nested.html`](https://wpt.fyi/results/css/css-multicol/resize-in-strict-containment-nested.html) | Pass | 1 / 1 |  |  |
-| [`resize-multicol-with-fixed-size-children-002.html`](https://wpt.fyi/results/css/css-multicol/resize-multicol-with-fixed-size-children-002.html) | Pass | 1 / 1 |  |  |
-| [`resize-multicol-with-fixed-size-children.html`](https://wpt.fyi/results/css/css-multicol/resize-multicol-with-fixed-size-children.html) | Pass | 1 / 1 |  |  |
-| [`resize-with-text-after-paint.html`](https://wpt.fyi/results/css/css-multicol/resize-with-text-after-paint.html) | Pass | 1 / 1 |  |  |
-| [`spanner-fragmentation-000.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-000.html) | Pass | 1 / 1 |  |  |
-| [`spanner-fragmentation-001.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-001.html) | Pass | 1 / 1 |  |  |
-| [`spanner-fragmentation-002.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-002.html) | Pass | 1 / 1 |  |  |
-| [`spanner-fragmentation-003.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-003.html) | Pass | 1 / 1 |  |  |
-| [`spanner-fragmentation-004.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-004.html) | Pass | 1 / 1 |  |  |
-| [`spanner-fragmentation-005.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-005.html) | Pass | 1 / 1 |  |  |
-| [`spanner-fragmentation-006.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-006.html) | Pass | 1 / 1 |  |  |
-| [`spanner-fragmentation-007.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-007.html) | Pass | 1 / 1 |  |  |
-| [`spanner-fragmentation-008.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-008.html) | Pass | 1 / 1 |  |  |
-| [`spanner-fragmentation-009.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-009.html) | Pass | 1 / 1 |  |  |
-| [`spanner-fragmentation-010.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-010.html) | Pass | 1 / 1 |  |  |
-| [`spanner-fragmentation-011.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-011.html) | Pass | 1 / 1 |  |  |
-| [`spanner-fragmentation-012.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-012.html) | Pass | 1 / 1 |  |  |
-| [`spanner-in-child-after-parallel-flow-001.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-child-after-parallel-flow-001.html) | Pass | 1 / 1 |  |  |
-| [`spanner-in-child-after-parallel-flow-002.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-child-after-parallel-flow-002.html) | Pass | 1 / 1 |  |  |
-| [`spanner-in-child-after-parallel-flow-003.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-child-after-parallel-flow-003.html) | Pass | 1 / 1 |  |  |
-| [`spanner-in-child-after-parallel-flow-004.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-child-after-parallel-flow-004.html) | Pass | 1 / 1 |  |  |
-| [`spanner-in-opacity.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-opacity.html) | Pass | 1 / 1 |  |  |
-| [`subpixel-column-rule-width.tentative.html`](https://wpt.fyi/results/css/css-multicol/subpixel-column-rule-width.tentative.html) | Pass | 1 / 1 |  |  |
-| [`table/multicol-table-cell-001.xht`](https://wpt.fyi/results/css/css-multicol/table/multicol-table-cell-001.xht) | Pass | 1 / 1 |  |  |
-| [`table/multicol-table-cell-height-001.xht`](https://wpt.fyi/results/css/css-multicol/table/multicol-table-cell-height-001.xht) | Pass | 1 / 1 |  |  |
-| [`table/multicol-table-cell-height-002.xht`](https://wpt.fyi/results/css/css-multicol/table/multicol-table-cell-height-002.xht) | Pass | 1 / 1 |  |  |
-| [`table/multicol-table-cell-vertical-align-001.xht`](https://wpt.fyi/results/css/css-multicol/table/multicol-table-cell-vertical-align-001.xht) | Pass | 1 / 1 |  |  |
-| [`table/table-cell-as-multicol.html`](https://wpt.fyi/results/css/css-multicol/table/table-cell-as-multicol.html) | Pass | 1 / 1 |  |  |
-| [`table/table-cell-content-change-000.html`](https://wpt.fyi/results/css/css-multicol/table/table-cell-content-change-000.html) | Pass | 1 / 1 |  |  |
-| [`table/table-cell-content-change-001.html`](https://wpt.fyi/results/css/css-multicol/table/table-cell-content-change-001.html) | Pass | 1 / 1 |  |  |
-| [`table/table-cell-multicol-nested-001.html`](https://wpt.fyi/results/css/css-multicol/table/table-cell-multicol-nested-001.html) | Pass | 1 / 1 |  |  |
-| [`table/table-cell-multicol-nested-002.html`](https://wpt.fyi/results/css/css-multicol/table/table-cell-multicol-nested-002.html) | Pass | 1 / 1 |  |  |
-| [`table/table-cell-multicol-nested-003.html`](https://wpt.fyi/results/css/css-multicol/table/table-cell-multicol-nested-003.html) | Pass | 1 / 1 |  |  |
-| [`with-custom-layout-on-same-element.https.html`](https://wpt.fyi/results/css/css-multicol/with-custom-layout-on-same-element.https.html) | Pass | 1 / 1 |  |  |
-| [`zero-column-width-layout.html`](https://wpt.fyi/results/css/css-multicol/zero-column-width-layout.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`abspos-after-spanner-static-pos.html`](https://wpt.fyi/results/css/css-multicol/abspos-after-spanner-static-pos.html) | Pass | 1 / 1 |  |  |  |
+| [`abspos-after-spanner.html`](https://wpt.fyi/results/css/css-multicol/abspos-after-spanner.html) | Pass | 1 / 1 |  |  |  |
+| [`abspos-autopos-contained-by-viewport-000.html`](https://wpt.fyi/results/css/css-multicol/abspos-autopos-contained-by-viewport-000.html) | Pass | 1 / 1 |  |  |  |
+| [`abspos-autopos-contained-by-viewport-001.html`](https://wpt.fyi/results/css/css-multicol/abspos-autopos-contained-by-viewport-001.html) | Pass | 1 / 1 |  |  |  |
+| [`abspos-containing-block-outside-spanner.html`](https://wpt.fyi/results/css/css-multicol/abspos-containing-block-outside-spanner.html) | Pass | 1 / 1 |  |  |  |
+| [`abspos-multicol-in-second-outer-clipped.html`](https://wpt.fyi/results/css/css-multicol/abspos-multicol-in-second-outer-clipped.html) | Pass | 1 / 1 |  |  |  |
+| [`always-balancing-before-column-span.html`](https://wpt.fyi/results/css/css-multicol/always-balancing-before-column-span.html) | Pass | 1 / 1 |  |  |  |
+| [`ancestor-toggle-spanner-001.html`](https://wpt.fyi/results/css/css-multicol/ancestor-toggle-spanner-001.html) | Pass | 1 / 1 |  |  |  |
+| [`ancestor-toggle-spanner-002.html`](https://wpt.fyi/results/css/css-multicol/ancestor-toggle-spanner-002.html) | Pass | 1 / 1 |  |  |  |
+| [`as-column-flex-item.html`](https://wpt.fyi/results/css/css-multicol/as-column-flex-item.html) | Pass | 1 / 1 |  |  |  |
+| [`auto-fill-auto-size-001-print.html`](https://wpt.fyi/results/css/css-multicol/auto-fill-auto-size-001-print.html) | Pass | 1 / 1 |  |  |  |
+| [`auto-fill-auto-size-002-print.html`](https://wpt.fyi/results/css/css-multicol/auto-fill-auto-size-002-print.html) | Pass | 1 / 1 |  |  |  |
+| [`balance-break-avoidance-000.html`](https://wpt.fyi/results/css/css-multicol/balance-break-avoidance-000.html) | Pass | 1 / 1 |  |  |  |
+| [`balance-break-avoidance-001.html`](https://wpt.fyi/results/css/css-multicol/balance-break-avoidance-001.html) | Pass | 1 / 1 |  |  |  |
+| [`balance-break-avoidance-002.html`](https://wpt.fyi/results/css/css-multicol/balance-break-avoidance-002.html) | Pass | 1 / 1 |  |  |  |
+| [`balance-grid-container.html`](https://wpt.fyi/results/css/css-multicol/balance-grid-container.html) | Pass | 1 / 1 |  |  |  |
+| [`balance-orphans-widows-000.html`](https://wpt.fyi/results/css/css-multicol/balance-orphans-widows-000.html) | Pass | 1 / 1 |  |  |  |
+| [`baseline-000.html`](https://wpt.fyi/results/css/css-multicol/baseline-000.html) | Pass | 1 / 1 |  |  |  |
+| [`baseline-001.html`](https://wpt.fyi/results/css/css-multicol/baseline-001.html) | Pass | 1 / 1 |  |  |  |
+| [`baseline-002.html`](https://wpt.fyi/results/css/css-multicol/baseline-002.html) | Pass | 1 / 1 |  |  |  |
+| [`baseline-003.html`](https://wpt.fyi/results/css/css-multicol/baseline-003.html) | Pass | 1 / 1 |  |  |  |
+| [`baseline-004.html`](https://wpt.fyi/results/css/css-multicol/baseline-004.html) | Pass | 1 / 1 |  |  |  |
+| [`baseline-005.html`](https://wpt.fyi/results/css/css-multicol/baseline-005.html) | Pass | 1 / 1 |  |  |  |
+| [`baseline-006.html`](https://wpt.fyi/results/css/css-multicol/baseline-006.html) | Pass | 1 / 1 |  |  |  |
+| [`baseline-007.html`](https://wpt.fyi/results/css/css-multicol/baseline-007.html) | Pass | 1 / 1 |  |  |  |
+| [`baseline-008.html`](https://wpt.fyi/results/css/css-multicol/baseline-008.html) | Pass | 1 / 1 |  |  |  |
+| [`broken-column-rule-1.html`](https://wpt.fyi/results/css/css-multicol/broken-column-rule-1.html) | Pass | 1 / 1 |  |  |  |
+| [`change-fragmentainer-size-000.html`](https://wpt.fyi/results/css/css-multicol/change-fragmentainer-size-000.html) | Pass | 1 / 1 |  |  |  |
+| [`change-fragmentainer-size-001.html`](https://wpt.fyi/results/css/css-multicol/change-fragmentainer-size-001.html) | Pass | 1 / 1 |  |  |  |
+| [`change-fragmentainer-size-002.html`](https://wpt.fyi/results/css/css-multicol/change-fragmentainer-size-002.html) | Pass | 1 / 1 |  |  |  |
+| [`change-fragmentainer-size-003.html`](https://wpt.fyi/results/css/css-multicol/change-fragmentainer-size-003.html) | Pass | 1 / 1 |  |  |  |
+| [`change-intrinsic-width.html`](https://wpt.fyi/results/css/css-multicol/change-intrinsic-width.html) | Pass | 1 / 1 |  |  |  |
+| [`change-transform-in-nested.html`](https://wpt.fyi/results/css/css-multicol/change-transform-in-nested.html) | Pass | 1 / 1 |  |  |  |
+| [`change-transform-in-second-column.html`](https://wpt.fyi/results/css/css-multicol/change-transform-in-second-column.html) | Pass | 1 / 1 |  |  |  |
+| [`change-transform-in-spanner.html`](https://wpt.fyi/results/css/css-multicol/change-transform-in-spanner.html) | Pass | 1 / 1 |  |  |  |
+| [`change-transform.html`](https://wpt.fyi/results/css/css-multicol/change-transform.html) | Pass | 1 / 1 |  |  |  |
+| [`column-balancing-paged-001-print.html`](https://wpt.fyi/results/css/css-multicol/column-balancing-paged-001-print.html) | Pass | 1 / 1 |  |  |  |
+| [`column-balancing-with-floats-001.html`](https://wpt.fyi/results/css/css-multicol/column-balancing-with-floats-001.html) | Pass | 1 / 1 |  |  |  |
+| [`column-balancing-with-floats-002.html`](https://wpt.fyi/results/css/css-multicol/column-balancing-with-floats-002.html) | Pass | 1 / 1 |  |  |  |
+| [`column-balancing-with-span-and-oof-001.html`](https://wpt.fyi/results/css/css-multicol/column-balancing-with-span-and-oof-001.html) | Pass | 1 / 1 |  |  |  |
+| [`column-balancing-with-span-and-oof-002.html`](https://wpt.fyi/results/css/css-multicol/column-balancing-with-span-and-oof-002.html) | Pass | 1 / 1 |  |  |  |
+| [`column-break-ink-overflow-after-spanner-001.html`](https://wpt.fyi/results/css/css-multicol/column-break-ink-overflow-after-spanner-001.html) | Pass | 1 / 1 |  |  |  |
+| [`column-count-used-001.html`](https://wpt.fyi/results/css/css-multicol/column-count-used-001.html) | Pass | 1 / 1 |  |  |  |
+| [`column-fill-balance-orthog-block-001.html`](https://wpt.fyi/results/css/css-multicol/column-fill-balance-orthog-block-001.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-001.html`](https://wpt.fyi/results/css/css-multicol/column-height-001.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-002.html`](https://wpt.fyi/results/css/css-multicol/column-height-002.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-003.html`](https://wpt.fyi/results/css/css-multicol/column-height-003.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-004.html`](https://wpt.fyi/results/css/css-multicol/column-height-004.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-005.html`](https://wpt.fyi/results/css/css-multicol/column-height-005.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-006.html`](https://wpt.fyi/results/css/css-multicol/column-height-006.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-007.html`](https://wpt.fyi/results/css/css-multicol/column-height-007.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-008.html`](https://wpt.fyi/results/css/css-multicol/column-height-008.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-009.html`](https://wpt.fyi/results/css/css-multicol/column-height-009.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-010.html`](https://wpt.fyi/results/css/css-multicol/column-height-010.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-011.html`](https://wpt.fyi/results/css/css-multicol/column-height-011.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-012.html`](https://wpt.fyi/results/css/css-multicol/column-height-012.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-013.html`](https://wpt.fyi/results/css/css-multicol/column-height-013.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-014.html`](https://wpt.fyi/results/css/css-multicol/column-height-014.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-015.html`](https://wpt.fyi/results/css/css-multicol/column-height-015.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-016.html`](https://wpt.fyi/results/css/css-multicol/column-height-016.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-017.html`](https://wpt.fyi/results/css/css-multicol/column-height-017.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-018.html`](https://wpt.fyi/results/css/css-multicol/column-height-018.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-019.html`](https://wpt.fyi/results/css/css-multicol/column-height-019.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-020.html`](https://wpt.fyi/results/css/css-multicol/column-height-020.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-021.html`](https://wpt.fyi/results/css/css-multicol/column-height-021.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-022.html`](https://wpt.fyi/results/css/css-multicol/column-height-022.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-023.html`](https://wpt.fyi/results/css/css-multicol/column-height-023.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-024.html`](https://wpt.fyi/results/css/css-multicol/column-height-024.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-025.html`](https://wpt.fyi/results/css/css-multicol/column-height-025.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-026.html`](https://wpt.fyi/results/css/css-multicol/column-height-026.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-027.html`](https://wpt.fyi/results/css/css-multicol/column-height-027.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-028.html`](https://wpt.fyi/results/css/css-multicol/column-height-028.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-029.html`](https://wpt.fyi/results/css/css-multicol/column-height-029.html) | Pass | 1 / 1 |  |  |  |
+| [`column-height-030.html`](https://wpt.fyi/results/css/css-multicol/column-height-030.html) | Pass | 1 / 1 |  |  |  |
+| [`column-pseudo-background-color.html`](https://wpt.fyi/results/css/css-multicol/column-pseudo-background-color.html) | Pass | 1 / 1 |  |  |  |
+| [`column-rule-001.html`](https://wpt.fyi/results/css/css-multicol/column-rule-001.html) | Pass | 1 / 1 |  |  |  |
+| [`column-rule-002.html`](https://wpt.fyi/results/css/css-multicol/column-rule-002.html) | Pass | 1 / 1 |  |  |  |
+| [`column-wrap-no-constraints-001.html`](https://wpt.fyi/results/css/css-multicol/column-wrap-no-constraints-001.html) | Pass | 1 / 1 |  |  |  |
+| [`column-wrap-no-constraints-002.html`](https://wpt.fyi/results/css/css-multicol/column-wrap-no-constraints-002.html) | Pass | 1 / 1 |  |  |  |
+| [`columnfill-auto-max-height-001.html`](https://wpt.fyi/results/css/css-multicol/columnfill-auto-max-height-001.html) | Pass | 1 / 1 |  |  |  |
+| [`columnfill-auto-max-height-002.html`](https://wpt.fyi/results/css/css-multicol/columnfill-auto-max-height-002.html) | Pass | 1 / 1 |  |  |  |
+| [`columnfill-auto-max-height-003.html`](https://wpt.fyi/results/css/css-multicol/columnfill-auto-max-height-003.html) | Pass | 1 / 1 |  |  |  |
+| [`composited-under-clip-under-multicol.html`](https://wpt.fyi/results/css/css-multicol/composited-under-clip-under-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`equal-gap-and-rule.html`](https://wpt.fyi/results/css/css-multicol/equal-gap-and-rule.html) | Pass | 1 / 1 |  |  |  |
+| [`fixed-in-multicol-with-transform-container.html`](https://wpt.fyi/results/css/css-multicol/fixed-in-multicol-with-transform-container.html) | Pass | 1 / 1 |  |  |  |
+| [`fixed-in-nested-multicol-with-transform-container.html`](https://wpt.fyi/results/css/css-multicol/fixed-in-nested-multicol-with-transform-container.html) | Pass | 1 / 1 |  |  |  |
+| [`fixed-in-nested-multicol-with-viewport-container.html`](https://wpt.fyi/results/css/css-multicol/fixed-in-nested-multicol-with-viewport-container.html) | Pass | 1 / 1 |  |  |  |
+| [`fixed-in-nested-multicol.html`](https://wpt.fyi/results/css/css-multicol/fixed-in-nested-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`fixed-size-child-with-overflow.html`](https://wpt.fyi/results/css/css-multicol/fixed-size-child-with-overflow.html) | Pass | 1 / 1 |  |  |  |
+| [`fixedpos-static-pos-with-viewport-cb-001.html`](https://wpt.fyi/results/css/css-multicol/fixedpos-static-pos-with-viewport-cb-001.html) | Pass | 1 / 1 |  |  |  |
+| [`fixedpos-static-pos-with-viewport-cb-002.html`](https://wpt.fyi/results/css/css-multicol/fixedpos-static-pos-with-viewport-cb-002.html) | Pass | 1 / 1 |  |  |  |
+| [`fixedpos-static-pos-with-viewport-cb-003.html`](https://wpt.fyi/results/css/css-multicol/fixedpos-static-pos-with-viewport-cb-003.html) | Pass | 1 / 1 |  |  |  |
+| [`float-and-block.html`](https://wpt.fyi/results/css/css-multicol/float-and-block.html) | Pass | 1 / 1 |  |  |  |
+| [`float-with-line-after-spanner.html`](https://wpt.fyi/results/css/css-multicol/float-with-line-after-spanner.html) | Pass | 1 / 1 |  |  |  |
+| [`increase-prev-sibling-height.html`](https://wpt.fyi/results/css/css-multicol/increase-prev-sibling-height.html) | Pass | 1 / 1 |  |  |  |
+| [`inline-block-and-column-span-all.html`](https://wpt.fyi/results/css/css-multicol/inline-block-and-column-span-all.html) | Pass | 1 / 1 |  |  |  |
+| [`intrinsic-size-001.html`](https://wpt.fyi/results/css/css-multicol/intrinsic-size-001.html) | Pass | 1 / 1 |  |  |  |
+| [`intrinsic-size-002.html`](https://wpt.fyi/results/css/css-multicol/intrinsic-size-002.html) | Pass | 1 / 1 |  |  |  |
+| [`intrinsic-size-003.html`](https://wpt.fyi/results/css/css-multicol/intrinsic-size-003.html) | Pass | 1 / 1 |  |  |  |
+| [`intrinsic-size-004.html`](https://wpt.fyi/results/css/css-multicol/intrinsic-size-004.html) | Pass | 1 / 1 |  |  |  |
+| [`intrinsic-size-005.html`](https://wpt.fyi/results/css/css-multicol/intrinsic-size-005.html) | Pass | 1 / 1 |  |  |  |
+| [`intrinsic-width-change-column-count.html`](https://wpt.fyi/results/css/css-multicol/intrinsic-width-change-column-count.html) | Pass | 1 / 1 |  |  |  |
+| [`large-actual-column-count.html`](https://wpt.fyi/results/css/css-multicol/large-actual-column-count.html) | Pass | 1 / 1 |  |  |  |
+| [`max-height-stretch-relayout.html`](https://wpt.fyi/results/css/css-multicol/max-height-stretch-relayout.html) | Pass | 1 / 1 |  |  |  |
+| [`move-with-text-after-paint.html`](https://wpt.fyi/results/css/css-multicol/move-with-text-after-paint.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-basic-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-basic-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-basic-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-basic-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-basic-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-basic-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-basic-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-basic-004.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-basic-005.xht`](https://wpt.fyi/results/css/css-multicol/multicol-basic-005.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-basic-006.xht`](https://wpt.fyi/results/css/css-multicol/multicol-basic-006.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-basic-007.xht`](https://wpt.fyi/results/css/css-multicol/multicol-basic-007.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-basic-008.xht`](https://wpt.fyi/results/css/css-multicol/multicol-basic-008.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-block-no-clip-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-block-no-clip-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-block-no-clip-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-block-no-clip-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-br-inside-avoidcolumn-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-br-inside-avoidcolumn-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-break-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-break-000.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-break-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-break-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-breaking-000.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-000.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-breaking-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-breaking-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-breaking-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-breaking-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-004.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-breaking-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-005.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-breaking-006.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-006.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-breaking-nobackground-000.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-nobackground-000.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-breaking-nobackground-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-nobackground-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-breaking-nobackground-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-nobackground-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-breaking-nobackground-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-nobackground-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-breaking-nobackground-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-nobackground-004.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-breaking-nobackground-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-breaking-nobackground-005.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-clip-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-clip-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-clip-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-clip-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-clip-scrolled-content-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-clip-scrolled-content-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-collapsing-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-collapsing-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-columns-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-columns-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-columns-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-003.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-columns-004.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-004.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-columns-005.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-005.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-columns-006.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-006.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-columns-007.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-007.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-columns-invalid-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-invalid-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-columns-invalid-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-invalid-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-columns-toolong-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-columns-toolong-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-contained-absolute.html`](https://wpt.fyi/results/css/css-multicol/multicol-contained-absolute.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-containing-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-containing-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-containing-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-containing-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-containing-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-containing-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-count-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-count-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-count-computed-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-computed-003.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-count-computed-004.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-computed-004.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-count-computed-005.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-computed-005.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-count-negative-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-negative-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-count-negative-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-negative-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-count-non-integer-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-non-integer-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-count-non-integer-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-non-integer-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-count-non-integer-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-count-non-integer-003.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-dynamic-add-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-dynamic-add-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-dynamic-add-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-dynamic-add-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-dynamic-add-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-dynamic-add-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-dynamic-add-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-dynamic-add-004.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-dynamic-change-inside-break-inside-avoid-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-dynamic-change-inside-break-inside-avoid-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-fill-000.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-fill-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-auto-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-fill-auto-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-auto-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-fill-auto-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-auto-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-fill-auto-003.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-auto-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-auto-004.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-auto-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-auto-005.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-auto-block-children-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-fill-auto-block-children-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-auto-block-children-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-fill-auto-block-children-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-auto-block-children-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-auto-block-children-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-004.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-005.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-006.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-006.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-018.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-018.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-024.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-024.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-026.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-026.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-029.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-029.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-030.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-030.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-031.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-031.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-032.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-032.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-033.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-033.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-034.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-034.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-035.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-035.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-036.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-036.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-037.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-037.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-038.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-038.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-039.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-039.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-040.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-040.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-041.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-041.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-fill-balance-nested-000.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-nested-000.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-gap-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-gap-000.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-gap-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-gap-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-gap-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-gap-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-gap-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-gap-003.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-gap-fraction-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-gap-fraction-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-gap-fraction-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-gap-fraction-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-gap-large-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-gap-large-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-gap-large-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-gap-large-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-gap-negative-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-gap-negative-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-height-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-height-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-height-002-print.xht`](https://wpt.fyi/results/css/css-multicol/multicol-height-002-print.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-height-block-child-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-height-block-child-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-inherit-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-inherit-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-inherit-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-inherit-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-inherit-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-inherit-003.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-list-item-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-list-item-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-list-item-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-list-item-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-list-item-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-list-item-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-list-item-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-list-item-004.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-list-item-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-list-item-005.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-list-item-006.html`](https://wpt.fyi/results/css/css-multicol/multicol-list-item-006.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-list-item-007.html`](https://wpt.fyi/results/css/css-multicol/multicol-list-item-007.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-list-item-008.html`](https://wpt.fyi/results/css/css-multicol/multicol-list-item-008.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-margin-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-margin-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-margin-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-margin-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-margin-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-margin-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-margin-child-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-margin-child-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-nested-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-005.xht`](https://wpt.fyi/results/css/css-multicol/multicol-nested-005.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-007.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-007.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-008.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-008.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-009.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-009.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-010.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-010.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-011.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-011.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-013.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-013.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-014.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-014.html) | Fail | 0 / 1 | C | BUG | a float in a multi-column container that is nested in another one and fragmented by the outer columns: the floats are only pushed alone to the next column (by a new layout of the strip) in the containers that are not nested, so the float and the monolithic content after it, which are at the same position of the inner strip, are both moved to the next outer column, where the float is expected to stay in the next two columns of the first row |
+| [`multicol-nested-015.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-015.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-016.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-016.html) | Fail | 0 / 1 | C | BUG | a nested multi-column container (5 inner columns of 10px) that starts 70px down the first outer column (30px left): the 60px block fills the inner columns 1 and 2, and the three lines (inline-blocks 30px tall and 500% wide) cannot start the third inner column without violating `orphans: 2`/`widows: 2`, so the row ends after the second inner column and the lines and the last block are in the first inner column of the second outer column, as the comment of the test describes (the second outer column is all green). The inner columns 3 to 5 of the first outer column (30x30px) then show the red background of the outer container, where the reference is a filled green square: placing the lines in these columns (which would cover them) leaves the second outer column red instead, so the layout of the browsers that pass (Blink) is not reproduced by any analyzed placement |
+| [`multicol-nested-017.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-017.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-018.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-018.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-019.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-019.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-020.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-020.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-021.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-021.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-022.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-022.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-023.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-023.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-024.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-024.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-025.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-025.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-026.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-026.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-027.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-027.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-028.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-028.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-029.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-029.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-030.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-030.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-031.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-031.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-032.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-032.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-033.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-033.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-column-rule-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-nested-column-rule-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-column-rule-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-column-rule-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-column-rule-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-nested-column-rule-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-margin-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-nested-margin-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-margin-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-nested-margin-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-margin-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-nested-margin-003.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-margin-004.xht`](https://wpt.fyi/results/css/css-multicol/multicol-nested-margin-004.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-nested-margin-005.xht`](https://wpt.fyi/results/css/css-multicol/multicol-nested-margin-005.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-on-broken-image-alt-text.html`](https://wpt.fyi/results/css/css-multicol/multicol-on-broken-image-alt-text.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-oof-inline-cb-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-oof-inline-cb-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-oof-inline-cb-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-oof-inline-cb-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-overflow-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-overflow-000.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-overflow-clip-auto-sized.html`](https://wpt.fyi/results/css/css-multicol/multicol-overflow-clip-auto-sized.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-overflow-clip-positioned.html`](https://wpt.fyi/results/css/css-multicol/multicol-overflow-clip-positioned.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-overflow-clip.html`](https://wpt.fyi/results/css/css-multicol/multicol-overflow-clip.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-overflowing-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-overflowing-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-reduce-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-reduce-000.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-000.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-003.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-004.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-004.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-color-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-color-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-color-inherit-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-color-inherit-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-color-inherit-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-color-inherit-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-dashed-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-dashed-000.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-dotted-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-dotted-000.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-double-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-double-000.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-fraction-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-fraction-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-fraction-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-fraction-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-fraction-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-fraction-003.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-groove-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-groove-000.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-hidden-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-hidden-000.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-inset-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-inset-000.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-large-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-large-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-nested-balancing-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-rule-nested-balancing-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-nested-balancing-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-rule-nested-balancing-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-nested-balancing-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-rule-nested-balancing-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-nested-balancing-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-rule-nested-balancing-004.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-none-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-none-000.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-outset-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-outset-000.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-percent-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-percent-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-px-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-px-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-ridge-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-ridge-000.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-samelength-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-samelength-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-shorthand-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-shorthand-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-shorthand-2.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-shorthand-2.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-solid-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-solid-000.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-rule-stacking-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-rule-stacking-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-scroll-content.html`](https://wpt.fyi/results/css/css-multicol/multicol-scroll-content.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-shorthand-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-shorthand-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-000.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-000.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-003.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-004.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-005.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-006.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-006.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-007.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-007.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-008.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-008.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-009.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-009.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-010.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-010.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-011.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-011.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-012.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-012.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-013.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-013.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-014.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-014.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-015.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-015.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-017.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-017.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-018.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-018.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-019.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-019.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-020.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-020.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-block-sibling-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-block-sibling-003.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-button-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-button-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-button-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-button-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-button-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-button-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-children-height-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-children-height-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-children-height-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-children-height-004a.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-004a.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-children-height-004b.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-004b.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-children-height-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-005.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-children-height-006.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-006.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-children-height-007.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-007.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-children-height-008.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-008.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-children-height-009.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-009.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-children-height-010.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-010.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-children-height-011.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-011.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-children-height-012.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-012.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-children-height-013.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-children-height-013.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-add-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-add-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-add-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-add-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-004.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-add-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-005.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-add-006.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-006.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-add-007.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-007.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-add-008.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-008.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-add-009.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-009.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-add-010.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-010.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-add-011.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-011.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-add-012.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-012.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-add-013.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-013.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-add-014.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-add-014.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-remove-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-remove-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-remove-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-remove-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-remove-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-remove-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-remove-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-remove-004.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-remove-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-remove-005.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-remove-006.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-remove-006.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-dynamic-remove-007.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-dynamic-remove-007.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-fieldset-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-fieldset-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-fieldset-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-fieldset-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-fieldset-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-fieldset-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-list-item-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-list-item-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-list-item-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-list-item-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-margin-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-margin-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-margin-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-margin-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-margin-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-margin-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-margin-bottom-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-margin-bottom-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-margin-nested-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-margin-nested-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-margin-nested-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-margin-nested-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-margin-nested-firstchild-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-margin-nested-firstchild-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-restyle-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-restyle-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-restyle-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-restyle-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-restyle-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-restyle-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-restyle-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-restyle-004.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-rule-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-rule-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-all-rule-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-all-rule-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-auto-size-in-vertical-writing-mode-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-auto-size-in-vertical-writing-mode-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-auto-size-in-vertical-writing-mode-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-auto-size-in-vertical-writing-mode-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-float-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-float-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-float-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-float-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-float-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-float-003.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-float-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-span-float-004.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-span-none-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-span-none-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-under-vertical-rl-scroll.html`](https://wpt.fyi/results/css/css-multicol/multicol-under-vertical-rl-scroll.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-width-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-width-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-width-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-003.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-width-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-width-004.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-width-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-width-005.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-width-ch-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-width-ch-001.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-width-count-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-count-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-width-count-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-count-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-width-invalid-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-invalid-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-width-large-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-large-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-width-large-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-large-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-width-negative-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-negative-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-width-small-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-small-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-zero-height-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-zero-height-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`multicol-zero-height-002.html`](https://wpt.fyi/results/css/css-multicol/multicol-zero-height-002.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-zero-height-003.html`](https://wpt.fyi/results/css/css-multicol/multicol-zero-height-003.html) | Pass | 1 / 1 |  |  |  |
+| [`named-page.html`](https://wpt.fyi/results/css/css-multicol/named-page.html) | Pass | 1 / 1 |  |  |  |
+| [`nested-after-float-clearance.html`](https://wpt.fyi/results/css/css-multicol/nested-after-float-clearance.html) | Pass | 1 / 1 |  |  |  |
+| [`nested-at-outer-boundary-as-fieldset.html`](https://wpt.fyi/results/css/css-multicol/nested-at-outer-boundary-as-fieldset.html) | Pass | 1 / 1 |  |  |  |
+| [`nested-at-outer-boundary-as-float.html`](https://wpt.fyi/results/css/css-multicol/nested-at-outer-boundary-as-float.html) | Pass | 1 / 1 |  |  |  |
+| [`nested-at-outer-boundary-as-legend.html`](https://wpt.fyi/results/css/css-multicol/nested-at-outer-boundary-as-legend.html) | Pass | 1 / 1 |  |  |  |
+| [`nested-floated-multicol-with-monolithic-child.html`](https://wpt.fyi/results/css/css-multicol/nested-floated-multicol-with-monolithic-child.html) | Pass | 1 / 1 |  |  |  |
+| [`nested-oofs-in-relative-multicol.html`](https://wpt.fyi/results/css/css-multicol/nested-oofs-in-relative-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`nested-past-fragmentation-line.html`](https://wpt.fyi/results/css/css-multicol/nested-past-fragmentation-line.html) | Pass | 1 / 1 |  |  |  |
+| [`nested-with-padding-and-spanner.html`](https://wpt.fyi/results/css/css-multicol/nested-with-padding-and-spanner.html) | Pass | 1 / 1 |  |  |  |
+| [`nested-with-too-tall-line.html`](https://wpt.fyi/results/css/css-multicol/nested-with-too-tall-line.html) | Pass | 1 / 1 |  |  |  |
+| [`no-balancing-after-column-span.html`](https://wpt.fyi/results/css/css-multicol/no-balancing-after-column-span.html) | Pass | 1 / 1 |  |  |  |
+| [`non-adjacent-spanners-000.html`](https://wpt.fyi/results/css/css-multicol/non-adjacent-spanners-000.html) | Pass | 1 / 1 |  |  |  |
+| [`non-adjacent-spanners-001.html`](https://wpt.fyi/results/css/css-multicol/non-adjacent-spanners-001.html) | Pass | 1 / 1 |  |  |  |
+| [`oof-nested-in-single-column.html`](https://wpt.fyi/results/css/css-multicol/oof-nested-in-single-column.html) | Pass | 1 / 1 |  |  |  |
+| [`orthogonal-writing-mode-shrink-to-fit.html`](https://wpt.fyi/results/css/css-multicol/orthogonal-writing-mode-shrink-to-fit.html) | Pass | 1 / 1 |  |  |  |
+| [`orthogonal-writing-mode-spanner.html`](https://wpt.fyi/results/css/css-multicol/orthogonal-writing-mode-spanner.html) | Pass | 1 / 1 |  |  |  |
+| [`overflow-unsplittable-001.html`](https://wpt.fyi/results/css/css-multicol/overflow-unsplittable-001.html) | Pass | 1 / 1 |  |  |  |
+| [`overflow-unsplittable-002.html`](https://wpt.fyi/results/css/css-multicol/overflow-unsplittable-002.html) | Pass | 1 / 1 |  |  |  |
+| [`overflow-unsplittable-003.html`](https://wpt.fyi/results/css/css-multicol/overflow-unsplittable-003.html) | Pass | 1 / 1 |  |  |  |
+| [`page-property-ignored.html`](https://wpt.fyi/results/css/css-multicol/page-property-ignored.html) | Pass | 1 / 1 |  |  |  |
+| [`paint-containment-001.html`](https://wpt.fyi/results/css/css-multicol/paint-containment-001.html) | Pass | 1 / 1 |  |  |  |
+| [`parallel-flow-after-spanner-001.html`](https://wpt.fyi/results/css/css-multicol/parallel-flow-after-spanner-001.html) | Pass | 1 / 1 |  |  |  |
+| [`parallel-flow-after-spanner-002.html`](https://wpt.fyi/results/css/css-multicol/parallel-flow-after-spanner-002.html) | Pass | 1 / 1 |  |  |  |
+| [`relative-child-overflowing-column-gap.html`](https://wpt.fyi/results/css/css-multicol/relative-child-overflowing-column-gap.html) | Pass | 1 / 1 |  |  |  |
+| [`relative-child-overflowing-container.html`](https://wpt.fyi/results/css/css-multicol/relative-child-overflowing-container.html) | Pass | 1 / 1 |  |  |  |
+| [`remove-child-in-strict-containment-also-spanner.html`](https://wpt.fyi/results/css/css-multicol/remove-child-in-strict-containment-also-spanner.html) | Pass | 1 / 1 |  |  |  |
+| [`remove-inline-with-block-beside-spanners.html`](https://wpt.fyi/results/css/css-multicol/remove-inline-with-block-beside-spanners.html) | Pass | 1 / 1 |  |  |  |
+| [`remove-transform-descendant-becomes-spanner.html`](https://wpt.fyi/results/css/css-multicol/remove-transform-descendant-becomes-spanner.html) | Pass | 1 / 1 |  |  |  |
+| [`replaced-content-spanner-auto-width.html`](https://wpt.fyi/results/css/css-multicol/replaced-content-spanner-auto-width.html) | Pass | 1 / 1 |  |  |  |
+| [`resize-in-strict-containment-nested.html`](https://wpt.fyi/results/css/css-multicol/resize-in-strict-containment-nested.html) | Pass | 1 / 1 |  |  |  |
+| [`resize-multicol-with-fixed-size-children-002.html`](https://wpt.fyi/results/css/css-multicol/resize-multicol-with-fixed-size-children-002.html) | Pass | 1 / 1 |  |  |  |
+| [`resize-multicol-with-fixed-size-children.html`](https://wpt.fyi/results/css/css-multicol/resize-multicol-with-fixed-size-children.html) | Pass | 1 / 1 |  |  |  |
+| [`resize-with-text-after-paint.html`](https://wpt.fyi/results/css/css-multicol/resize-with-text-after-paint.html) | Pass | 1 / 1 |  |  |  |
+| [`spanner-fragmentation-000.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-000.html) | Pass | 1 / 1 |  |  |  |
+| [`spanner-fragmentation-001.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-001.html) | Pass | 1 / 1 |  |  |  |
+| [`spanner-fragmentation-002.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-002.html) | Pass | 1 / 1 |  |  |  |
+| [`spanner-fragmentation-003.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-003.html) | Pass | 1 / 1 |  |  |  |
+| [`spanner-fragmentation-004.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-004.html) | Pass | 1 / 1 |  |  |  |
+| [`spanner-fragmentation-005.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-005.html) | Pass | 1 / 1 |  |  |  |
+| [`spanner-fragmentation-006.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-006.html) | Pass | 1 / 1 |  |  |  |
+| [`spanner-fragmentation-007.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-007.html) | Pass | 1 / 1 |  |  |  |
+| [`spanner-fragmentation-008.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-008.html) | Pass | 1 / 1 |  |  |  |
+| [`spanner-fragmentation-009.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-009.html) | Pass | 1 / 1 |  |  |  |
+| [`spanner-fragmentation-010.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-010.html) | Pass | 1 / 1 |  |  |  |
+| [`spanner-fragmentation-011.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-011.html) | Pass | 1 / 1 |  |  |  |
+| [`spanner-fragmentation-012.html`](https://wpt.fyi/results/css/css-multicol/spanner-fragmentation-012.html) | Pass | 1 / 1 |  |  |  |
+| [`spanner-in-child-after-parallel-flow-001.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-child-after-parallel-flow-001.html) | Pass | 1 / 1 |  |  |  |
+| [`spanner-in-child-after-parallel-flow-002.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-child-after-parallel-flow-002.html) | Pass | 1 / 1 |  |  |  |
+| [`spanner-in-child-after-parallel-flow-003.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-child-after-parallel-flow-003.html) | Pass | 1 / 1 |  |  |  |
+| [`spanner-in-child-after-parallel-flow-004.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-child-after-parallel-flow-004.html) | Pass | 1 / 1 |  |  |  |
+| [`spanner-in-opacity.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-opacity.html) | Pass | 1 / 1 |  |  |  |
+| [`subpixel-column-rule-width.tentative.html`](https://wpt.fyi/results/css/css-multicol/subpixel-column-rule-width.tentative.html) | Pass | 1 / 1 |  |  |  |
+| [`table/multicol-table-cell-001.xht`](https://wpt.fyi/results/css/css-multicol/table/multicol-table-cell-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`table/multicol-table-cell-height-001.xht`](https://wpt.fyi/results/css/css-multicol/table/multicol-table-cell-height-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`table/multicol-table-cell-height-002.xht`](https://wpt.fyi/results/css/css-multicol/table/multicol-table-cell-height-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`table/multicol-table-cell-vertical-align-001.xht`](https://wpt.fyi/results/css/css-multicol/table/multicol-table-cell-vertical-align-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`table/table-cell-as-multicol.html`](https://wpt.fyi/results/css/css-multicol/table/table-cell-as-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`table/table-cell-content-change-000.html`](https://wpt.fyi/results/css/css-multicol/table/table-cell-content-change-000.html) | Pass | 1 / 1 |  |  |  |
+| [`table/table-cell-content-change-001.html`](https://wpt.fyi/results/css/css-multicol/table/table-cell-content-change-001.html) | Pass | 1 / 1 |  |  |  |
+| [`table/table-cell-multicol-nested-001.html`](https://wpt.fyi/results/css/css-multicol/table/table-cell-multicol-nested-001.html) | Pass | 1 / 1 |  |  |  |
+| [`table/table-cell-multicol-nested-002.html`](https://wpt.fyi/results/css/css-multicol/table/table-cell-multicol-nested-002.html) | Pass | 1 / 1 |  |  |  |
+| [`table/table-cell-multicol-nested-003.html`](https://wpt.fyi/results/css/css-multicol/table/table-cell-multicol-nested-003.html) | Pass | 1 / 1 |  |  |  |
+| [`with-custom-layout-on-same-element.https.html`](https://wpt.fyi/results/css/css-multicol/with-custom-layout-on-same-element.https.html) | Pass | 1 / 1 |  |  |  |
+| [`zero-column-width-layout.html`](https://wpt.fyi/results/css/css-multicol/zero-column-width-layout.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`abspos-in-multicol-with-spanner-crash.html`](https://wpt.fyi/results/css/css-multicol/abspos-in-multicol-with-spanner-crash.html) | Pass | 1 / 1 |  |  |
-| [`balance-extremely-tall-monolithic-content-crash.html`](https://wpt.fyi/results/css/css-multicol/balance-extremely-tall-monolithic-content-crash.html) | Pass | 1 / 1 |  |  |
-| [`change-abspos-width-in-second-column-crash.html`](https://wpt.fyi/results/css/css-multicol/change-abspos-width-in-second-column-crash.html) | Pass | 1 / 1 |  |  |
-| [`change-out-of-flow-type-and-remove-inner-multicol-crash.html`](https://wpt.fyi/results/css/css-multicol/change-out-of-flow-type-and-remove-inner-multicol-crash.html) | Pass | 1 / 1 |  |  |
-| [`column-balancing-with-overflow-auto-crash.html`](https://wpt.fyi/results/css/css-multicol/column-balancing-with-overflow-auto-crash.html) | Pass | 1 / 1 |  |  |
-| [`content-visibility-001-crash.html`](https://wpt.fyi/results/css/css-multicol/content-visibility-001-crash.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/add-list-item-marker.html`](https://wpt.fyi/results/css/css-multicol/crashtests/add-list-item-marker.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/ancestor-toggle-spanner-remove-child.html`](https://wpt.fyi/results/css/css-multicol/crashtests/ancestor-toggle-spanner-remove-child.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/as-baseline-aligned-grid-item.html`](https://wpt.fyi/results/css/css-multicol/crashtests/as-baseline-aligned-grid-item.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/balance-break-inside-avoid-on-root.html`](https://wpt.fyi/results/css/css-multicol/crashtests/balance-break-inside-avoid-on-root.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/balance-with-forced-break.html`](https://wpt.fyi/results/css/css-multicol/crashtests/balance-with-forced-break.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/balancing-flex-item-trailing-margin-freeze.html`](https://wpt.fyi/results/css/css-multicol/crashtests/balancing-flex-item-trailing-margin-freeze.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/balancing-tall-borders-freeze.html`](https://wpt.fyi/results/css/css-multicol/crashtests/balancing-tall-borders-freeze.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/block-break-before.html`](https://wpt.fyi/results/css/css-multicol/crashtests/block-break-before.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/block-flow-split-with-fixed-child.html`](https://wpt.fyi/results/css/css-multicol/crashtests/block-flow-split-with-fixed-child.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/block-in-inline-become-float.html`](https://wpt.fyi/results/css/css-multicol/crashtests/block-in-inline-become-float.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/block-in-inline-with-abspos-after-spanner.html`](https://wpt.fyi/results/css/css-multicol/crashtests/block-in-inline-with-abspos-after-spanner.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/block-in-inline-with-spanner-in-overflowed-parent-nested-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/block-in-inline-with-spanner-in-overflowed-parent-nested-multicol.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/block-in-inline-with-spanner-in-overflowed-parent.html`](https://wpt.fyi/results/css/css-multicol/crashtests/block-in-inline-with-spanner-in-overflowed-parent.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/body-becomes-spanner-html-becomes-vertical-rl.html`](https://wpt.fyi/results/css/css-multicol/crashtests/body-becomes-spanner-html-becomes-vertical-rl.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/break-before-multicol-caption.html`](https://wpt.fyi/results/css/css-multicol/crashtests/break-before-multicol-caption.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/chrome-bug-1293905.html`](https://wpt.fyi/results/css/css-multicol/crashtests/chrome-bug-1293905.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/chrome-bug-1297118.html`](https://wpt.fyi/results/css/css-multicol/crashtests/chrome-bug-1297118.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/chrome-bug-1301281.html`](https://wpt.fyi/results/css/css-multicol/crashtests/chrome-bug-1301281.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/chrome-bug-1303256.html`](https://wpt.fyi/results/css/css-multicol/crashtests/chrome-bug-1303256.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/chrome-bug-1314866.html`](https://wpt.fyi/results/css/css-multicol/crashtests/chrome-bug-1314866.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/continuation-detach.html`](https://wpt.fyi/results/css/css-multicol/crashtests/continuation-detach.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/dynamic-simplified-layout-break-propagation.html`](https://wpt.fyi/results/css/css-multicol/crashtests/dynamic-simplified-layout-break-propagation.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/first-letter-column-span-fieldset.html`](https://wpt.fyi/results/css/css-multicol/crashtests/first-letter-column-span-fieldset.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/fit-content-with-spanner-and-auto-scrollbar-sibling.html`](https://wpt.fyi/results/css/css-multicol/crashtests/fit-content-with-spanner-and-auto-scrollbar-sibling.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/float-becomes-non-float-spanner-surprises-inside.html`](https://wpt.fyi/results/css/css-multicol/crashtests/float-becomes-non-float-spanner-surprises-inside.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/float-becomes-spanner-remove-child.html`](https://wpt.fyi/results/css/css-multicol/crashtests/float-becomes-spanner-remove-child.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/float-becomes-spanner.html`](https://wpt.fyi/results/css/css-multicol/crashtests/float-becomes-spanner.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/float-beside-whitespace-ruby.html`](https://wpt.fyi/results/css/css-multicol/crashtests/float-beside-whitespace-ruby.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/float-cannot-be-spanner.html`](https://wpt.fyi/results/css/css-multicol/crashtests/float-cannot-be-spanner.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/float-multicol-crash.html`](https://wpt.fyi/results/css/css-multicol/crashtests/float-multicol-crash.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/floated-input-in-inline-next-column.html`](https://wpt.fyi/results/css/css-multicol/crashtests/floated-input-in-inline-next-column.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/forced-break-in-oof-in-column-balancing-nested.html`](https://wpt.fyi/results/css/css-multicol/crashtests/forced-break-in-oof-in-column-balancing-nested.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/forced-break-in-oof-in-column-balancing.html`](https://wpt.fyi/results/css/css-multicol/crashtests/forced-break-in-oof-in-column-balancing.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/grid-with-nested-oof-and-forced-break.html`](https://wpt.fyi/results/css/css-multicol/crashtests/grid-with-nested-oof-and-forced-break.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/inline-become-oof-container-make-oof-inflow.html`](https://wpt.fyi/results/css/css-multicol/crashtests/inline-become-oof-container-make-oof-inflow.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/inline-float-parallel-flow.html`](https://wpt.fyi/results/css/css-multicol/crashtests/inline-float-parallel-flow.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/inline-with-spanner-in-overflowed-container-before-multicol-float.html`](https://wpt.fyi/results/css/css-multicol/crashtests/inline-with-spanner-in-overflowed-container-before-multicol-float.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/interleaved-bfc-crash.html`](https://wpt.fyi/results/css/css-multicol/crashtests/interleaved-bfc-crash.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/margin-and-break-before-child-spanner.html`](https://wpt.fyi/results/css/css-multicol/crashtests/margin-and-break-before-child-spanner.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/monolithic-oof-in-clipped-container.html`](https://wpt.fyi/results/css/css-multicol/crashtests/monolithic-oof-in-clipped-container.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/move-linebreak-to-different-column.html`](https://wpt.fyi/results/css/css-multicol/crashtests/move-linebreak-to-different-column.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/move-newline-pre-text.html`](https://wpt.fyi/results/css/css-multicol/crashtests/move-newline-pre-text.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/multicol-at-page-boundary-print.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-at-page-boundary-print.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/multicol-block-in-inline-crash.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-block-in-inline-crash.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/multicol-cached-consumed-bsize-crash.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-cached-consumed-bsize-crash.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/multicol-column-change-crash.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-column-change-crash.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/multicol-dynamic-contain-crash.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-dynamic-contain-crash.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/multicol-dynamic-transform-crash.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-dynamic-transform-crash.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/multicol-floats-after-column-span-crash.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-floats-after-column-span-crash.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/multicol-floats-in-ifc.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-floats-in-ifc.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/multicol-parallel-flow-after-spanner-in-inline.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-parallel-flow-after-spanner-in-inline.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/multicol-table-caption-parallel-flow-after-spanner-in-inline.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-table-caption-parallel-flow-after-spanner-in-inline.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/multicol-with-monolithic-oof-with-multicol-with-oof.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-with-monolithic-oof-with-multicol-with-oof.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/multicol-with-oof-in-multicol-with-oof-in-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-with-oof-in-multicol-with-oof-in-multicol.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/negative-margin-on-column-spanner.html`](https://wpt.fyi/results/css/css-multicol/crashtests/negative-margin-on-column-spanner.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-as-balanced-legend.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-as-balanced-legend.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-as-nested-balanced-legend.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-as-nested-balanced-legend.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-floated-multicol-with-tall-margin.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-floated-multicol-with-tall-margin.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-multicol-and-float-with-tall-padding-before-float.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-multicol-and-float-with-tall-padding-before-float.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-multicol-and-float-with-tall-padding.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-multicol-and-float-with-tall-padding.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-multicol-fieldset-tall-trailing-border-freeze.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-multicol-fieldset-tall-trailing-border-freeze.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-multicol-fieldset-tall-trailing-padding.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-multicol-fieldset-tall-trailing-padding.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-multicol-in-svg-foreignobject.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-multicol-in-svg-foreignobject.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-multicol-nested-flex.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-multicol-nested-flex.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-multicol-spanner-reframe.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-multicol-spanner-reframe.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-multicol-with-float-between.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-multicol-with-float-between.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-oof-multicol-with-monolithic-child.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-oof-multicol-with-monolithic-child.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-oof-multicol-with-oof-needing-additional-columns.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-oof-multicol-with-oof-needing-additional-columns.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-oof-multicol-with-padding.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-oof-multicol-with-padding.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-spanner-with-negative-margin.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-spanner-with-negative-margin.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-with-fragmented-oof-negative-top-offset.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-with-fragmented-oof-negative-top-offset.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-with-multicol-table-caption.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-with-multicol-table-caption.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-with-multicol-table-cell.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-with-multicol-table-cell.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-with-oof-inside-fixed-width.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-with-oof-inside-fixed-width.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-with-percentage-size-and-oof.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-with-percentage-size-and-oof.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-with-tall-padding-and-oof.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-with-tall-padding-and-oof.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-with-tall-padding-and-spanner-and-content.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-with-tall-padding-and-spanner-and-content.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/nested-with-tall-padding.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-with-tall-padding.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-becomes-spanner.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-becomes-spanner.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-in-additional-column-before-spanner.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-additional-column-before-spanner.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-in-area-001.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-area-001.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-in-area-002.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-area-002.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-in-area-003.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-area-003.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-in-area-004.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-area-004.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-in-area-005.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-area-005.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-in-nested-line-float.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-nested-line-float.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-in-oof-multicol-in-multicol-spanner-in-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-oof-multicol-in-multicol-spanner-in-multicol.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-in-oof-multicol-in-relpos-in-oof-in-multicol-in-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-oof-multicol-in-relpos-in-oof-in-multicol-in-multicol.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-in-oof-multicol-in-relpos-spanner-in-multicol-in-relpos-multicol-in-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-oof-multicol-in-relpos-spanner-in-multicol-in-relpos-multicol-in-multicol.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-in-oof-multicol-in-relpos-spanner-in-spanner-multicol-in-multicol-in-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-oof-multicol-in-relpos-spanner-in-spanner-multicol-in-multicol-in-multicol.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-in-oof-multicol-in-spanner-in-multicol-in-spanner-in-nested-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-oof-multicol-in-spanner-in-multicol-in-spanner-in-nested-multicol.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-in-oof-multicol-in-spanner-in-nested-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-oof-multicol-in-spanner-in-nested-multicol.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-in-relpos-in-oof-multicol-in-oof-in-relpos-in-oof-multicol-in-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-relpos-in-oof-multicol-in-oof-in-relpos-in-oof-multicol-in-multicol.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-in-relpos-in-oof-multicol-in-relpos-in-oof-multicol-in-relpos-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-relpos-in-oof-multicol-in-relpos-in-oof-multicol-in-relpos-multicol.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-in-spanner-in-relpos-in-multicol-in-relpos-multicol-001.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-spanner-in-relpos-in-multicol-in-relpos-multicol-001.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-in-spanner-in-relpos-in-multicol-in-relpos-multicol-002.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-spanner-in-relpos-in-multicol-in-relpos-multicol-002.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-in-table-row.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-table-row.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/oof-nested-multicol-inside-oof.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-nested-multicol-inside-oof.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/outline-move-oof-with-inline.html`](https://wpt.fyi/results/css/css-multicol/crashtests/outline-move-oof-with-inline.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/relayout-fixedpos-in-abspos-in-relpos-in-nested-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/relayout-fixedpos-in-abspos-in-relpos-in-nested-multicol.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/relayout-nested-with-oof.html`](https://wpt.fyi/results/css/css-multicol/crashtests/relayout-nested-with-oof.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/relpos-inline-with-abspos-multicol-gets-block-child.html`](https://wpt.fyi/results/css/css-multicol/crashtests/relpos-inline-with-abspos-multicol-gets-block-child.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/relpos-spanner-with-spanner-child-becomes-regular.html`](https://wpt.fyi/results/css/css-multicol/crashtests/relpos-spanner-with-spanner-child-becomes-regular.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/remove-spanner-after-spanner-in-inline-before-inline.html`](https://wpt.fyi/results/css/css-multicol/crashtests/remove-spanner-after-spanner-in-inline-before-inline.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/remove-spanner-in-table-caption-nested-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/remove-spanner-in-table-caption-nested-multicol.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/remove-transform-descendant-becomes-spanner-remove-spanner-child.html`](https://wpt.fyi/results/css/css-multicol/crashtests/remove-transform-descendant-becomes-spanner-remove-spanner-child.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/repeated-section-in-nested-table-nested-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/repeated-section-in-nested-table-nested-multicol.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/repeated-table-column.html`](https://wpt.fyi/results/css/css-multicol/crashtests/repeated-table-column.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/repeated-table-footer-in-caption-nested-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/repeated-table-footer-in-caption-nested-multicol.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/restricted-height-bottom-border-overflow-and-spanner.html`](https://wpt.fyi/results/css/css-multicol/crashtests/restricted-height-bottom-border-overflow-and-spanner.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/scrollable-spanner-in-nested.html`](https://wpt.fyi/results/css/css-multicol/crashtests/scrollable-spanner-in-nested.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/shrink-column-height-block-with-margin-in-inline.html`](https://wpt.fyi/results/css/css-multicol/crashtests/shrink-column-height-block-with-margin-in-inline.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/size-containment-become-multicol-add-inline-child.html`](https://wpt.fyi/results/css/css-multicol/crashtests/size-containment-become-multicol-add-inline-child.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/spanner-after-parallel-flow.html`](https://wpt.fyi/results/css/css-multicol/crashtests/spanner-after-parallel-flow.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/spanner-in-inline-after-very-tall-content-001.html`](https://wpt.fyi/results/css/css-multicol/crashtests/spanner-in-inline-after-very-tall-content-001.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/spanner-in-inline-after-very-tall-content-002.html`](https://wpt.fyi/results/css/css-multicol/crashtests/spanner-in-inline-after-very-tall-content-002.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/spanner-in-overflowed-clipped-container.html`](https://wpt.fyi/results/css/css-multicol/crashtests/spanner-in-overflowed-clipped-container.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/spanner-in-overflowed-container-before-float.html`](https://wpt.fyi/results/css/css-multicol/crashtests/spanner-in-overflowed-container-before-float.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/spanner-in-overflowed-container-before-inline-content.html`](https://wpt.fyi/results/css/css-multicol/crashtests/spanner-in-overflowed-container-before-inline-content.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/spanner-in-relpos-in-abspos-multicol-in-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/spanner-in-relpos-in-abspos-multicol-in-multicol.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/spanner-inside-inline-in-overflowed-container.html`](https://wpt.fyi/results/css/css-multicol/crashtests/spanner-inside-inline-in-overflowed-container.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/specified-height-with-just-spanner-and-oof.html`](https://wpt.fyi/results/css/css-multicol/crashtests/specified-height-with-just-spanner-and-oof.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/sticky-in-abs-in-sticky.html`](https://wpt.fyi/results/css/css-multicol/crashtests/sticky-in-abs-in-sticky.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/table-caption-change-descendant-display-type.html`](https://wpt.fyi/results/css/css-multicol/crashtests/table-caption-change-descendant-display-type.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/table-caption-in-clipped-overflow.html`](https://wpt.fyi/results/css/css-multicol/crashtests/table-caption-in-clipped-overflow.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/table-caption-inline-block-remove-child.html`](https://wpt.fyi/results/css/css-multicol/crashtests/table-caption-inline-block-remove-child.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/table-cell-writing-mode-root.html`](https://wpt.fyi/results/css/css-multicol/crashtests/table-cell-writing-mode-root.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/text-box-trim-end-and-widows.html`](https://wpt.fyi/results/css/css-multicol/crashtests/text-box-trim-end-and-widows.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/text-in-inline-interrupted-by-float.html`](https://wpt.fyi/results/css/css-multicol/crashtests/text-in-inline-interrupted-by-float.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/trailing-parent-padding-between-spanners.html`](https://wpt.fyi/results/css/css-multicol/crashtests/trailing-parent-padding-between-spanners.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/triply-nested-partial-relayout.html`](https://wpt.fyi/results/css/css-multicol/crashtests/triply-nested-partial-relayout.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/vertical-rl-column-rules-wide-columns.html`](https://wpt.fyi/results/css/css-multicol/crashtests/vertical-rl-column-rules-wide-columns.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/video-container-become-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/video-container-become-multicol.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/zero-column-height.html`](https://wpt.fyi/results/css/css-multicol/crashtests/zero-column-height.html) | Pass | 1 / 1 |  |  |
-| [`dynamic-become-multicol-add-oof-inside-inline-crash.html`](https://wpt.fyi/results/css/css-multicol/dynamic-become-multicol-add-oof-inside-inline-crash.html) | Pass | 1 / 1 |  |  |
-| [`extremely-tall-multicol-with-extremely-tall-child-crash.html`](https://wpt.fyi/results/css/css-multicol/extremely-tall-multicol-with-extremely-tall-child-crash.html) | Pass | 1 / 1 |  |  |
-| [`file-control-crash.html`](https://wpt.fyi/results/css/css-multicol/file-control-crash.html) | Pass | 1 / 1 |  |  |
-| [`flex-grid-item-insert-001-crash.html`](https://wpt.fyi/results/css/css-multicol/flex-grid-item-insert-001-crash.html) | Pass | 1 / 1 |  |  |
-| [`flex-grid-item-insert-002-crash.html`](https://wpt.fyi/results/css/css-multicol/flex-grid-item-insert-002-crash.html) | Pass | 1 / 1 |  |  |
-| [`img-alt-as-multicol-crash.html`](https://wpt.fyi/results/css/css-multicol/img-alt-as-multicol-crash.html) | Pass | 1 / 1 |  |  |
-| [`multicol-loads-indefinitely-001-crash.html`](https://wpt.fyi/results/css/css-multicol/multicol-loads-indefinitely-001-crash.html) | Pass | 1 / 1 |  |  |
-| [`nested-balanced-monolithic-multicol-crash.html`](https://wpt.fyi/results/css/css-multicol/nested-balanced-monolithic-multicol-crash.html) | Pass | 1 / 1 |  |  |
-| [`nested-balanced-very-tall-content-crash.html`](https://wpt.fyi/results/css/css-multicol/nested-balanced-very-tall-content-crash.html) | Pass | 1 / 1 |  |  |
-| [`nested-floated-shape-outside-multicol-with-monolithic-child-crash.html`](https://wpt.fyi/results/css/css-multicol/nested-floated-shape-outside-multicol-with-monolithic-child-crash.html) | Pass | 1 / 1 |  |  |
-| [`nested-with-overflowing-padding-crash.html`](https://wpt.fyi/results/css/css-multicol/nested-with-overflowing-padding-crash.html) | Pass | 1 / 1 |  |  |
-| [`overflow-scroll-in-multicol-crash.html`](https://wpt.fyi/results/css/css-multicol/overflow-scroll-in-multicol-crash.html) | Pass | 1 / 1 |  |  |
-| [`remove-block-beside-spanner-in-inline-crash.html`](https://wpt.fyi/results/css/css-multicol/remove-block-beside-spanner-in-inline-crash.html) | Pass | 1 / 1 |  |  |
-| [`remove-block-sibling-of-inline-with-block-crash.html`](https://wpt.fyi/results/css/css-multicol/remove-block-sibling-of-inline-with-block-crash.html) | Pass | 1 / 1 |  |  |
-| [`remove-inline-with-block-beside-spanners-crash.html`](https://wpt.fyi/results/css/css-multicol/remove-inline-with-block-beside-spanners-crash.html) | Pass | 1 / 1 |  |  |
-| [`remove-spanner-beside-spanner-in-inline-crash.html`](https://wpt.fyi/results/css/css-multicol/remove-spanner-beside-spanner-in-inline-crash.html) | Pass | 1 / 1 |  |  |
-| [`spanning-legend-000-crash.html`](https://wpt.fyi/results/css/css-multicol/spanning-legend-000-crash.html) | Pass | 1 / 1 |  |  |
-| [`spanning-legend-001-crash.html`](https://wpt.fyi/results/css/css-multicol/spanning-legend-001-crash.html) | Pass | 1 / 1 |  |  |
-| [`subpixel-scroll-crash.html`](https://wpt.fyi/results/css/css-multicol/subpixel-scroll-crash.html) | Pass | 1 / 1 |  |  |
-| [`table/balance-breakafter-before-table-section-crash.html`](https://wpt.fyi/results/css/css-multicol/table/balance-breakafter-before-table-section-crash.html) | Pass | 1 / 1 |  |  |
-| [`text-child-crash.html`](https://wpt.fyi/results/css/css-multicol/text-child-crash.html) | Pass | 1 / 1 |  |  |
-| [`textarea-text-overflow-ellipsis-crash.html`](https://wpt.fyi/results/css/css-multicol/textarea-text-overflow-ellipsis-crash.html) | Pass | 1 / 1 |  |  |
-| [`toggle-spanner-float-crash.html`](https://wpt.fyi/results/css/css-multicol/toggle-spanner-float-crash.html) | Pass | 1 / 1 |  |  |
-| [`triply-nested-with-fixedpos-in-abspos-crash.html`](https://wpt.fyi/results/css/css-multicol/triply-nested-with-fixedpos-in-abspos-crash.html) | Pass | 1 / 1 |  |  |
-| [`with-custom-layout-on-same-element-crash.https.html`](https://wpt.fyi/results/css/css-multicol/with-custom-layout-on-same-element-crash.https.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`abspos-in-multicol-with-spanner-crash.html`](https://wpt.fyi/results/css/css-multicol/abspos-in-multicol-with-spanner-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`balance-extremely-tall-monolithic-content-crash.html`](https://wpt.fyi/results/css/css-multicol/balance-extremely-tall-monolithic-content-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`change-abspos-width-in-second-column-crash.html`](https://wpt.fyi/results/css/css-multicol/change-abspos-width-in-second-column-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`change-out-of-flow-type-and-remove-inner-multicol-crash.html`](https://wpt.fyi/results/css/css-multicol/change-out-of-flow-type-and-remove-inner-multicol-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`column-balancing-with-overflow-auto-crash.html`](https://wpt.fyi/results/css/css-multicol/column-balancing-with-overflow-auto-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`content-visibility-001-crash.html`](https://wpt.fyi/results/css/css-multicol/content-visibility-001-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/add-list-item-marker.html`](https://wpt.fyi/results/css/css-multicol/crashtests/add-list-item-marker.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/ancestor-toggle-spanner-remove-child.html`](https://wpt.fyi/results/css/css-multicol/crashtests/ancestor-toggle-spanner-remove-child.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/as-baseline-aligned-grid-item.html`](https://wpt.fyi/results/css/css-multicol/crashtests/as-baseline-aligned-grid-item.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/balance-break-inside-avoid-on-root.html`](https://wpt.fyi/results/css/css-multicol/crashtests/balance-break-inside-avoid-on-root.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/balance-with-forced-break.html`](https://wpt.fyi/results/css/css-multicol/crashtests/balance-with-forced-break.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/balancing-flex-item-trailing-margin-freeze.html`](https://wpt.fyi/results/css/css-multicol/crashtests/balancing-flex-item-trailing-margin-freeze.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/balancing-tall-borders-freeze.html`](https://wpt.fyi/results/css/css-multicol/crashtests/balancing-tall-borders-freeze.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/block-break-before.html`](https://wpt.fyi/results/css/css-multicol/crashtests/block-break-before.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/block-flow-split-with-fixed-child.html`](https://wpt.fyi/results/css/css-multicol/crashtests/block-flow-split-with-fixed-child.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/block-in-inline-become-float.html`](https://wpt.fyi/results/css/css-multicol/crashtests/block-in-inline-become-float.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/block-in-inline-with-abspos-after-spanner.html`](https://wpt.fyi/results/css/css-multicol/crashtests/block-in-inline-with-abspos-after-spanner.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/block-in-inline-with-spanner-in-overflowed-parent-nested-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/block-in-inline-with-spanner-in-overflowed-parent-nested-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/block-in-inline-with-spanner-in-overflowed-parent.html`](https://wpt.fyi/results/css/css-multicol/crashtests/block-in-inline-with-spanner-in-overflowed-parent.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/body-becomes-spanner-html-becomes-vertical-rl.html`](https://wpt.fyi/results/css/css-multicol/crashtests/body-becomes-spanner-html-becomes-vertical-rl.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/break-before-multicol-caption.html`](https://wpt.fyi/results/css/css-multicol/crashtests/break-before-multicol-caption.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/chrome-bug-1293905.html`](https://wpt.fyi/results/css/css-multicol/crashtests/chrome-bug-1293905.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/chrome-bug-1297118.html`](https://wpt.fyi/results/css/css-multicol/crashtests/chrome-bug-1297118.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/chrome-bug-1301281.html`](https://wpt.fyi/results/css/css-multicol/crashtests/chrome-bug-1301281.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/chrome-bug-1303256.html`](https://wpt.fyi/results/css/css-multicol/crashtests/chrome-bug-1303256.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/chrome-bug-1314866.html`](https://wpt.fyi/results/css/css-multicol/crashtests/chrome-bug-1314866.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/continuation-detach.html`](https://wpt.fyi/results/css/css-multicol/crashtests/continuation-detach.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/dynamic-simplified-layout-break-propagation.html`](https://wpt.fyi/results/css/css-multicol/crashtests/dynamic-simplified-layout-break-propagation.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/first-letter-column-span-fieldset.html`](https://wpt.fyi/results/css/css-multicol/crashtests/first-letter-column-span-fieldset.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/fit-content-with-spanner-and-auto-scrollbar-sibling.html`](https://wpt.fyi/results/css/css-multicol/crashtests/fit-content-with-spanner-and-auto-scrollbar-sibling.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/float-becomes-non-float-spanner-surprises-inside.html`](https://wpt.fyi/results/css/css-multicol/crashtests/float-becomes-non-float-spanner-surprises-inside.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/float-becomes-spanner-remove-child.html`](https://wpt.fyi/results/css/css-multicol/crashtests/float-becomes-spanner-remove-child.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/float-becomes-spanner.html`](https://wpt.fyi/results/css/css-multicol/crashtests/float-becomes-spanner.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/float-beside-whitespace-ruby.html`](https://wpt.fyi/results/css/css-multicol/crashtests/float-beside-whitespace-ruby.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/float-cannot-be-spanner.html`](https://wpt.fyi/results/css/css-multicol/crashtests/float-cannot-be-spanner.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/float-multicol-crash.html`](https://wpt.fyi/results/css/css-multicol/crashtests/float-multicol-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/floated-input-in-inline-next-column.html`](https://wpt.fyi/results/css/css-multicol/crashtests/floated-input-in-inline-next-column.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/forced-break-in-oof-in-column-balancing-nested.html`](https://wpt.fyi/results/css/css-multicol/crashtests/forced-break-in-oof-in-column-balancing-nested.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/forced-break-in-oof-in-column-balancing.html`](https://wpt.fyi/results/css/css-multicol/crashtests/forced-break-in-oof-in-column-balancing.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/grid-with-nested-oof-and-forced-break.html`](https://wpt.fyi/results/css/css-multicol/crashtests/grid-with-nested-oof-and-forced-break.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/inline-become-oof-container-make-oof-inflow.html`](https://wpt.fyi/results/css/css-multicol/crashtests/inline-become-oof-container-make-oof-inflow.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/inline-float-parallel-flow.html`](https://wpt.fyi/results/css/css-multicol/crashtests/inline-float-parallel-flow.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/inline-with-spanner-in-overflowed-container-before-multicol-float.html`](https://wpt.fyi/results/css/css-multicol/crashtests/inline-with-spanner-in-overflowed-container-before-multicol-float.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/interleaved-bfc-crash.html`](https://wpt.fyi/results/css/css-multicol/crashtests/interleaved-bfc-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/margin-and-break-before-child-spanner.html`](https://wpt.fyi/results/css/css-multicol/crashtests/margin-and-break-before-child-spanner.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/monolithic-oof-in-clipped-container.html`](https://wpt.fyi/results/css/css-multicol/crashtests/monolithic-oof-in-clipped-container.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/move-linebreak-to-different-column.html`](https://wpt.fyi/results/css/css-multicol/crashtests/move-linebreak-to-different-column.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/move-newline-pre-text.html`](https://wpt.fyi/results/css/css-multicol/crashtests/move-newline-pre-text.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/multicol-at-page-boundary-print.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-at-page-boundary-print.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/multicol-block-in-inline-crash.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-block-in-inline-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/multicol-cached-consumed-bsize-crash.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-cached-consumed-bsize-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/multicol-column-change-crash.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-column-change-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/multicol-dynamic-contain-crash.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-dynamic-contain-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/multicol-dynamic-transform-crash.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-dynamic-transform-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/multicol-floats-after-column-span-crash.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-floats-after-column-span-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/multicol-floats-in-ifc.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-floats-in-ifc.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/multicol-parallel-flow-after-spanner-in-inline.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-parallel-flow-after-spanner-in-inline.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/multicol-table-caption-parallel-flow-after-spanner-in-inline.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-table-caption-parallel-flow-after-spanner-in-inline.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/multicol-with-monolithic-oof-with-multicol-with-oof.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-with-monolithic-oof-with-multicol-with-oof.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/multicol-with-oof-in-multicol-with-oof-in-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/multicol-with-oof-in-multicol-with-oof-in-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/negative-margin-on-column-spanner.html`](https://wpt.fyi/results/css/css-multicol/crashtests/negative-margin-on-column-spanner.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-as-balanced-legend.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-as-balanced-legend.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-as-nested-balanced-legend.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-as-nested-balanced-legend.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-floated-multicol-with-tall-margin.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-floated-multicol-with-tall-margin.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-multicol-and-float-with-tall-padding-before-float.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-multicol-and-float-with-tall-padding-before-float.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-multicol-and-float-with-tall-padding.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-multicol-and-float-with-tall-padding.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-multicol-fieldset-tall-trailing-border-freeze.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-multicol-fieldset-tall-trailing-border-freeze.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-multicol-fieldset-tall-trailing-padding.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-multicol-fieldset-tall-trailing-padding.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-multicol-in-svg-foreignobject.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-multicol-in-svg-foreignobject.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-multicol-nested-flex.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-multicol-nested-flex.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-multicol-spanner-reframe.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-multicol-spanner-reframe.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-multicol-with-float-between.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-multicol-with-float-between.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-oof-multicol-with-monolithic-child.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-oof-multicol-with-monolithic-child.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-oof-multicol-with-oof-needing-additional-columns.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-oof-multicol-with-oof-needing-additional-columns.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-oof-multicol-with-padding.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-oof-multicol-with-padding.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-spanner-with-negative-margin.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-spanner-with-negative-margin.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-with-fragmented-oof-negative-top-offset.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-with-fragmented-oof-negative-top-offset.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-with-multicol-table-caption.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-with-multicol-table-caption.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-with-multicol-table-cell.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-with-multicol-table-cell.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-with-oof-inside-fixed-width.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-with-oof-inside-fixed-width.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-with-percentage-size-and-oof.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-with-percentage-size-and-oof.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-with-tall-padding-and-oof.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-with-tall-padding-and-oof.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-with-tall-padding-and-spanner-and-content.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-with-tall-padding-and-spanner-and-content.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/nested-with-tall-padding.html`](https://wpt.fyi/results/css/css-multicol/crashtests/nested-with-tall-padding.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-becomes-spanner.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-becomes-spanner.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-in-additional-column-before-spanner.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-additional-column-before-spanner.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-in-area-001.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-area-001.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-in-area-002.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-area-002.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-in-area-003.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-area-003.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-in-area-004.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-area-004.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-in-area-005.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-area-005.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-in-nested-line-float.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-nested-line-float.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-in-oof-multicol-in-multicol-spanner-in-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-oof-multicol-in-multicol-spanner-in-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-in-oof-multicol-in-relpos-in-oof-in-multicol-in-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-oof-multicol-in-relpos-in-oof-in-multicol-in-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-in-oof-multicol-in-relpos-spanner-in-multicol-in-relpos-multicol-in-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-oof-multicol-in-relpos-spanner-in-multicol-in-relpos-multicol-in-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-in-oof-multicol-in-relpos-spanner-in-spanner-multicol-in-multicol-in-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-oof-multicol-in-relpos-spanner-in-spanner-multicol-in-multicol-in-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-in-oof-multicol-in-spanner-in-multicol-in-spanner-in-nested-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-oof-multicol-in-spanner-in-multicol-in-spanner-in-nested-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-in-oof-multicol-in-spanner-in-nested-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-oof-multicol-in-spanner-in-nested-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-in-relpos-in-oof-multicol-in-oof-in-relpos-in-oof-multicol-in-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-relpos-in-oof-multicol-in-oof-in-relpos-in-oof-multicol-in-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-in-relpos-in-oof-multicol-in-relpos-in-oof-multicol-in-relpos-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-relpos-in-oof-multicol-in-relpos-in-oof-multicol-in-relpos-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-in-spanner-in-relpos-in-multicol-in-relpos-multicol-001.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-spanner-in-relpos-in-multicol-in-relpos-multicol-001.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-in-spanner-in-relpos-in-multicol-in-relpos-multicol-002.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-spanner-in-relpos-in-multicol-in-relpos-multicol-002.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-in-table-row.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-in-table-row.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/oof-nested-multicol-inside-oof.html`](https://wpt.fyi/results/css/css-multicol/crashtests/oof-nested-multicol-inside-oof.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/outline-move-oof-with-inline.html`](https://wpt.fyi/results/css/css-multicol/crashtests/outline-move-oof-with-inline.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/relayout-fixedpos-in-abspos-in-relpos-in-nested-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/relayout-fixedpos-in-abspos-in-relpos-in-nested-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/relayout-nested-with-oof.html`](https://wpt.fyi/results/css/css-multicol/crashtests/relayout-nested-with-oof.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/relpos-inline-with-abspos-multicol-gets-block-child.html`](https://wpt.fyi/results/css/css-multicol/crashtests/relpos-inline-with-abspos-multicol-gets-block-child.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/relpos-spanner-with-spanner-child-becomes-regular.html`](https://wpt.fyi/results/css/css-multicol/crashtests/relpos-spanner-with-spanner-child-becomes-regular.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/remove-spanner-after-spanner-in-inline-before-inline.html`](https://wpt.fyi/results/css/css-multicol/crashtests/remove-spanner-after-spanner-in-inline-before-inline.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/remove-spanner-in-table-caption-nested-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/remove-spanner-in-table-caption-nested-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/remove-transform-descendant-becomes-spanner-remove-spanner-child.html`](https://wpt.fyi/results/css/css-multicol/crashtests/remove-transform-descendant-becomes-spanner-remove-spanner-child.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/repeated-section-in-nested-table-nested-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/repeated-section-in-nested-table-nested-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/repeated-table-column.html`](https://wpt.fyi/results/css/css-multicol/crashtests/repeated-table-column.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/repeated-table-footer-in-caption-nested-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/repeated-table-footer-in-caption-nested-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/restricted-height-bottom-border-overflow-and-spanner.html`](https://wpt.fyi/results/css/css-multicol/crashtests/restricted-height-bottom-border-overflow-and-spanner.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/scrollable-spanner-in-nested.html`](https://wpt.fyi/results/css/css-multicol/crashtests/scrollable-spanner-in-nested.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/shrink-column-height-block-with-margin-in-inline.html`](https://wpt.fyi/results/css/css-multicol/crashtests/shrink-column-height-block-with-margin-in-inline.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/size-containment-become-multicol-add-inline-child.html`](https://wpt.fyi/results/css/css-multicol/crashtests/size-containment-become-multicol-add-inline-child.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/spanner-after-parallel-flow.html`](https://wpt.fyi/results/css/css-multicol/crashtests/spanner-after-parallel-flow.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/spanner-in-inline-after-very-tall-content-001.html`](https://wpt.fyi/results/css/css-multicol/crashtests/spanner-in-inline-after-very-tall-content-001.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/spanner-in-inline-after-very-tall-content-002.html`](https://wpt.fyi/results/css/css-multicol/crashtests/spanner-in-inline-after-very-tall-content-002.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/spanner-in-overflowed-clipped-container.html`](https://wpt.fyi/results/css/css-multicol/crashtests/spanner-in-overflowed-clipped-container.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/spanner-in-overflowed-container-before-float.html`](https://wpt.fyi/results/css/css-multicol/crashtests/spanner-in-overflowed-container-before-float.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/spanner-in-overflowed-container-before-inline-content.html`](https://wpt.fyi/results/css/css-multicol/crashtests/spanner-in-overflowed-container-before-inline-content.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/spanner-in-relpos-in-abspos-multicol-in-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/spanner-in-relpos-in-abspos-multicol-in-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/spanner-inside-inline-in-overflowed-container.html`](https://wpt.fyi/results/css/css-multicol/crashtests/spanner-inside-inline-in-overflowed-container.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/specified-height-with-just-spanner-and-oof.html`](https://wpt.fyi/results/css/css-multicol/crashtests/specified-height-with-just-spanner-and-oof.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/sticky-in-abs-in-sticky.html`](https://wpt.fyi/results/css/css-multicol/crashtests/sticky-in-abs-in-sticky.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/table-caption-change-descendant-display-type.html`](https://wpt.fyi/results/css/css-multicol/crashtests/table-caption-change-descendant-display-type.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/table-caption-in-clipped-overflow.html`](https://wpt.fyi/results/css/css-multicol/crashtests/table-caption-in-clipped-overflow.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/table-caption-inline-block-remove-child.html`](https://wpt.fyi/results/css/css-multicol/crashtests/table-caption-inline-block-remove-child.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/table-cell-writing-mode-root.html`](https://wpt.fyi/results/css/css-multicol/crashtests/table-cell-writing-mode-root.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/text-box-trim-end-and-widows.html`](https://wpt.fyi/results/css/css-multicol/crashtests/text-box-trim-end-and-widows.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/text-in-inline-interrupted-by-float.html`](https://wpt.fyi/results/css/css-multicol/crashtests/text-in-inline-interrupted-by-float.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/trailing-parent-padding-between-spanners.html`](https://wpt.fyi/results/css/css-multicol/crashtests/trailing-parent-padding-between-spanners.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/triply-nested-partial-relayout.html`](https://wpt.fyi/results/css/css-multicol/crashtests/triply-nested-partial-relayout.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/vertical-rl-column-rules-wide-columns.html`](https://wpt.fyi/results/css/css-multicol/crashtests/vertical-rl-column-rules-wide-columns.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/video-container-become-multicol.html`](https://wpt.fyi/results/css/css-multicol/crashtests/video-container-become-multicol.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/zero-column-height.html`](https://wpt.fyi/results/css/css-multicol/crashtests/zero-column-height.html) | Pass | 1 / 1 |  |  |  |
+| [`dynamic-become-multicol-add-oof-inside-inline-crash.html`](https://wpt.fyi/results/css/css-multicol/dynamic-become-multicol-add-oof-inside-inline-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`extremely-tall-multicol-with-extremely-tall-child-crash.html`](https://wpt.fyi/results/css/css-multicol/extremely-tall-multicol-with-extremely-tall-child-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`file-control-crash.html`](https://wpt.fyi/results/css/css-multicol/file-control-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`flex-grid-item-insert-001-crash.html`](https://wpt.fyi/results/css/css-multicol/flex-grid-item-insert-001-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`flex-grid-item-insert-002-crash.html`](https://wpt.fyi/results/css/css-multicol/flex-grid-item-insert-002-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`img-alt-as-multicol-crash.html`](https://wpt.fyi/results/css/css-multicol/img-alt-as-multicol-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`multicol-loads-indefinitely-001-crash.html`](https://wpt.fyi/results/css/css-multicol/multicol-loads-indefinitely-001-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`nested-balanced-monolithic-multicol-crash.html`](https://wpt.fyi/results/css/css-multicol/nested-balanced-monolithic-multicol-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`nested-balanced-very-tall-content-crash.html`](https://wpt.fyi/results/css/css-multicol/nested-balanced-very-tall-content-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`nested-floated-shape-outside-multicol-with-monolithic-child-crash.html`](https://wpt.fyi/results/css/css-multicol/nested-floated-shape-outside-multicol-with-monolithic-child-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`nested-with-overflowing-padding-crash.html`](https://wpt.fyi/results/css/css-multicol/nested-with-overflowing-padding-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`overflow-scroll-in-multicol-crash.html`](https://wpt.fyi/results/css/css-multicol/overflow-scroll-in-multicol-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`remove-block-beside-spanner-in-inline-crash.html`](https://wpt.fyi/results/css/css-multicol/remove-block-beside-spanner-in-inline-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`remove-block-sibling-of-inline-with-block-crash.html`](https://wpt.fyi/results/css/css-multicol/remove-block-sibling-of-inline-with-block-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`remove-inline-with-block-beside-spanners-crash.html`](https://wpt.fyi/results/css/css-multicol/remove-inline-with-block-beside-spanners-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`remove-spanner-beside-spanner-in-inline-crash.html`](https://wpt.fyi/results/css/css-multicol/remove-spanner-beside-spanner-in-inline-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`spanning-legend-000-crash.html`](https://wpt.fyi/results/css/css-multicol/spanning-legend-000-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`spanning-legend-001-crash.html`](https://wpt.fyi/results/css/css-multicol/spanning-legend-001-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`subpixel-scroll-crash.html`](https://wpt.fyi/results/css/css-multicol/subpixel-scroll-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`table/balance-breakafter-before-table-section-crash.html`](https://wpt.fyi/results/css/css-multicol/table/balance-breakafter-before-table-section-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`text-child-crash.html`](https://wpt.fyi/results/css/css-multicol/text-child-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`textarea-text-overflow-ellipsis-crash.html`](https://wpt.fyi/results/css/css-multicol/textarea-text-overflow-ellipsis-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`toggle-spanner-float-crash.html`](https://wpt.fyi/results/css/css-multicol/toggle-spanner-float-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`triply-nested-with-fixedpos-in-abspos-crash.html`](https://wpt.fyi/results/css/css-multicol/triply-nested-with-fixedpos-in-abspos-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`with-custom-layout-on-same-element-crash.https.html`](https://wpt.fyi/results/css/css-multicol/with-custom-layout-on-same-element-crash.https.html) | Pass | 1 / 1 |  |  |  |

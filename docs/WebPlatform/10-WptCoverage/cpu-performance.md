@@ -17,6 +17,6 @@ description: "The results of the web-platform-tests of cpu-performance, and why 
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`cpu-performance.https.window.js`](https://wpt.fyi/results/cpu-performance/cpu-performance.https.window.js) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`cpu-performance.https.window.js`](https://wpt.fyi/results/cpu-performance/cpu-performance.https.window.js) | Pass | 1 / 1 |  |  |  |

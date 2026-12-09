@@ -17,6 +17,6 @@ description: "The results of the web-platform-tests of gif, and why the tests th
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`reset-no-gce-1.html`](https://wpt.fyi/results/gif/reset-no-gce-1.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`reset-no-gce-1.html`](https://wpt.fyi/results/gif/reset-no-gce-1.html) | Pass | 1 / 1 |  |  |  |

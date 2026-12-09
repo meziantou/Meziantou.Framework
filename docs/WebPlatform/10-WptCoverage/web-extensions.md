@@ -19,16 +19,16 @@ description: "The results of the web-platform-tests of web-extensions, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **OUT OF SCOPE**: 7
+- **OUT OF SCOPE**: 7 (5 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`browser.alarms.extension.js`](https://wpt.fyi/results/web-extensions/browser.alarms.extension.js) | Disabled | – | OUT OF SCOPE | browser extension APIs: the `.extension.js` tests run in a browser extension, which the runner cannot load |
-| [`browser.bookmarks.extension.js`](https://wpt.fyi/results/web-extensions/browser.bookmarks.extension.js) | Disabled | – | OUT OF SCOPE | browser extension APIs: the `.extension.js` tests run in a browser extension, which the runner cannot load |
-| [`browser.browsingData.extension.js`](https://wpt.fyi/results/web-extensions/browser.browsingData.extension.js) | Disabled | – | OUT OF SCOPE | browser extension APIs: the `.extension.js` tests run in a browser extension, which the runner cannot load |
-| [`browser.idle.extension.js`](https://wpt.fyi/results/web-extensions/browser.idle.extension.js) | Disabled | – | OUT OF SCOPE | browser extension APIs: the `.extension.js` tests run in a browser extension, which the runner cannot load |
-| [`browser.publicSuffix.extension.js`](https://wpt.fyi/results/web-extensions/browser.publicSuffix.extension.js) | Disabled | – | OUT OF SCOPE | browser extension APIs: the `.extension.js` tests run in a browser extension, which the runner cannot load |
-| [`browser.runtime.extension.js`](https://wpt.fyi/results/web-extensions/browser.runtime.extension.js) | Disabled | – | OUT OF SCOPE | browser extension APIs: the `.extension.js` tests run in a browser extension, which the runner cannot load |
-| [`browser.storage.extension.js`](https://wpt.fyi/results/web-extensions/browser.storage.extension.js) | Disabled | – | OUT OF SCOPE | browser extension APIs: the `.extension.js` tests run in a browser extension, which the runner cannot load |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`browser.alarms.extension.js`](https://wpt.fyi/results/web-extensions/browser.alarms.extension.js) | Disabled | – | C S | OUT OF SCOPE | browser extension APIs: the `.extension.js` tests run in a browser extension, which the runner cannot load |
+| [`browser.bookmarks.extension.js`](https://wpt.fyi/results/web-extensions/browser.bookmarks.extension.js) | Disabled | – | C | OUT OF SCOPE | browser extension APIs: the `.extension.js` tests run in a browser extension, which the runner cannot load |
+| [`browser.browsingData.extension.js`](https://wpt.fyi/results/web-extensions/browser.browsingData.extension.js) | Disabled | – | C F | OUT OF SCOPE | browser extension APIs: the `.extension.js` tests run in a browser extension, which the runner cannot load |
+| [`browser.idle.extension.js`](https://wpt.fyi/results/web-extensions/browser.idle.extension.js) | Disabled | – | C F | OUT OF SCOPE | browser extension APIs: the `.extension.js` tests run in a browser extension, which the runner cannot load |
+| [`browser.publicSuffix.extension.js`](https://wpt.fyi/results/web-extensions/browser.publicSuffix.extension.js) | Disabled | – | C F | OUT OF SCOPE | browser extension APIs: the `.extension.js` tests run in a browser extension, which the runner cannot load |
+| [`browser.runtime.extension.js`](https://wpt.fyi/results/web-extensions/browser.runtime.extension.js) | Disabled | – | C | OUT OF SCOPE | browser extension APIs: the `.extension.js` tests run in a browser extension, which the runner cannot load |
+| [`browser.storage.extension.js`](https://wpt.fyi/results/web-extensions/browser.storage.extension.js) | Disabled | – | C S | OUT OF SCOPE | browser extension APIs: the `.extension.js` tests run in a browser extension, which the runner cannot load |

@@ -9,30 +9,37 @@ description: "The results of the web-platform-tests of mediacapture-fromelement,
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 11 | 11 | 0 | 100% |
+| [Stable](#stable-tests) | 10 | 11 | 0 | 91% |
 | [Tentative](#tentative-tests) | 1 | 1 | 0 | 100% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **12** | **12** | **0** | **100%** |
+| **All** | **11** | **12** | **0** | **92%** |
+
+## Failure reasons
+
+The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
+
+- **REQUIRES**: 1 (0 passed by two browsers or more)
+  - `media`: 1
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`HTMLCanvasElement-getImageData-noframe.html`](https://wpt.fyi/results/mediacapture-fromelement/HTMLCanvasElement-getImageData-noframe.html) | Pass | 1 / 1 |  |  |
-| [`capture-audio-unaffected-volume.html`](https://wpt.fyi/results/mediacapture-fromelement/capture-audio-unaffected-volume.html) | Pass | 4 / 4 |  |  |
-| [`capture-muted.html`](https://wpt.fyi/results/mediacapture-fromelement/capture-muted.html) | Pass | 3 / 3 |  |  |
-| [`capture.html`](https://wpt.fyi/results/mediacapture-fromelement/capture.html) | Pass | 6 / 6 |  |  |
-| [`creation.html`](https://wpt.fyi/results/mediacapture-fromelement/creation.html) | Pass | 6 / 6 |  |  |
-| [`cross-origin.html`](https://wpt.fyi/results/mediacapture-fromelement/cross-origin.html) | Pass | 1 / 1 |  |  |
-| [`ended.html`](https://wpt.fyi/results/mediacapture-fromelement/ended.html) | Pass | 6 / 6 |  |  |
-| [`historical.html`](https://wpt.fyi/results/mediacapture-fromelement/historical.html) | Pass | 1 / 1 |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/mediacapture-fromelement/idlharness.window.js) | Pass | 30 / 30 |  |  |
-| [`restart-after-ended.html`](https://wpt.fyi/results/mediacapture-fromelement/restart-after-ended.html) | Pass | 3 / 3 |  |  |
-| [`src-reset.html`](https://wpt.fyi/results/mediacapture-fromelement/src-reset.html) | Pass | 7 / 7 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`HTMLCanvasElement-getImageData-noframe.html`](https://wpt.fyi/results/mediacapture-fromelement/HTMLCanvasElement-getImageData-noframe.html) | Pass | 1 / 1 |  |  |  |
+| [`capture-audio-unaffected-volume.html`](https://wpt.fyi/results/mediacapture-fromelement/capture-audio-unaffected-volume.html) | Timeout | 0 / 4 | F | REQUIRES(media) | the media backend does not decode the audio of the media resources: the captured audio of a file is silence, and the test waits for sound (the audio of a stream played by the element is captured) |
+| [`capture-muted.html`](https://wpt.fyi/results/mediacapture-fromelement/capture-muted.html) | Pass | 3 / 3 |  |  |  |
+| [`capture.html`](https://wpt.fyi/results/mediacapture-fromelement/capture.html) | Pass | 6 / 6 |  |  |  |
+| [`creation.html`](https://wpt.fyi/results/mediacapture-fromelement/creation.html) | Pass | 6 / 6 |  |  |  |
+| [`cross-origin.html`](https://wpt.fyi/results/mediacapture-fromelement/cross-origin.html) | Pass | 1 / 1 |  |  |  |
+| [`ended.html`](https://wpt.fyi/results/mediacapture-fromelement/ended.html) | Pass | 6 / 6 |  |  |  |
+| [`historical.html`](https://wpt.fyi/results/mediacapture-fromelement/historical.html) | Pass | 1 / 1 |  |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/mediacapture-fromelement/idlharness.window.js) | Pass | 30 / 30 |  |  |  |
+| [`restart-after-ended.html`](https://wpt.fyi/results/mediacapture-fromelement/restart-after-ended.html) | Pass | 3 / 3 |  |  |  |
+| [`src-reset.html`](https://wpt.fyi/results/mediacapture-fromelement/src-reset.html) | Pass | 7 / 7 |  |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`HTMLCanvasElement-captureStream-settings.tentative.html`](https://wpt.fyi/results/mediacapture-fromelement/HTMLCanvasElement-captureStream-settings.tentative.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`HTMLCanvasElement-captureStream-settings.tentative.html`](https://wpt.fyi/results/mediacapture-fromelement/HTMLCanvasElement-captureStream-settings.tentative.html) | Pass | 1 / 1 |  |  |  |

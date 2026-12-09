@@ -19,11 +19,11 @@ description: "The results of the web-platform-tests of installedapp, and why the
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 2
+- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`idlharness.https.window.js`](https://wpt.fyi/results/installedapp/idlharness.https.window.js) | Fail | 14 / 16 | NOT IMPLEMENTED | getInstalledRelatedApps() |
-| [`installedapp.https.window.js`](https://wpt.fyi/results/installedapp/installedapp.https.window.js) | Fail | 0 / 2 | NOT IMPLEMENTED | getInstalledRelatedApps() |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`idlharness.https.window.js`](https://wpt.fyi/results/installedapp/idlharness.https.window.js) | Fail | 14 / 16 | C | NOT IMPLEMENTED | getInstalledRelatedApps() |
+| [`installedapp.https.window.js`](https://wpt.fyi/results/installedapp/installedapp.https.window.js) | Fail | 0 / 2 | C | NOT IMPLEMENTED | getInstalledRelatedApps() |

@@ -19,14 +19,14 @@ description: "The results of the web-platform-tests of file-system-access, and w
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 4
+- **NOT IMPLEMENTED**: 4 (1 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`getDirectory.https.any.js`](https://wpt.fyi/results/file-system-access/getDirectory.https.any.js) | Pass | 6 / 6 |  |  |
-| [`idlharness.https.any.js`](https://wpt.fyi/results/file-system-access/idlharness.https.any.js) | Fail | 33 / 46 | NOT IMPLEMENTED | File System Access API |
-| [`opaque-origin.https.window.js`](https://wpt.fyi/results/file-system-access/opaque-origin.https.window.js) | Fail | 1 / 4 | NOT IMPLEMENTED | File System Access API |
-| [`sandboxed_FileSystemDirectoryHandle-move.https.any.js`](https://wpt.fyi/results/file-system-access/sandboxed_FileSystemDirectoryHandle-move.https.any.js) | Fail | 8 / 34 | NOT IMPLEMENTED | File System Access API |
-| [`showPicker-errors.https.window.js`](https://wpt.fyi/results/file-system-access/showPicker-errors.https.window.js) | Fail | 0 / 71 | NOT IMPLEMENTED | File System Access API |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`getDirectory.https.any.js`](https://wpt.fyi/results/file-system-access/getDirectory.https.any.js) | Pass | 6 / 6 |  |  |  |
+| [`idlharness.https.any.js`](https://wpt.fyi/results/file-system-access/idlharness.https.any.js) | Fail | 33 / 46 | C | NOT IMPLEMENTED | File System Access API |
+| [`opaque-origin.https.window.js`](https://wpt.fyi/results/file-system-access/opaque-origin.https.window.js) | Fail | 1 / 4 | C | NOT IMPLEMENTED | File System Access API |
+| [`sandboxed_FileSystemDirectoryHandle-move.https.any.js`](https://wpt.fyi/results/file-system-access/sandboxed_FileSystemDirectoryHandle-move.https.any.js) | Fail | 8 / 34 | C F | NOT IMPLEMENTED | File System Access API |
+| [`showPicker-errors.https.window.js`](https://wpt.fyi/results/file-system-access/showPicker-errors.https.window.js) | Fail | 0 / 71 | C | NOT IMPLEMENTED | File System Access API |

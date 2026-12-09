@@ -17,68 +17,68 @@ description: "The results of the web-platform-tests of css/css-will-change, and 
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`inheritance.html`](https://wpt.fyi/results/css/css-will-change/inheritance.html) | Pass | 2 / 2 |  |  |
-| [`parsing/will-change-computed.html`](https://wpt.fyi/results/css/css-will-change/parsing/will-change-computed.html) | Pass | 23 / 23 |  |  |
-| [`parsing/will-change-invalid.html`](https://wpt.fyi/results/css/css-will-change/parsing/will-change-invalid.html) | Pass | 127 / 127 |  |  |
-| [`parsing/will-change-valid.html`](https://wpt.fyi/results/css/css-will-change/parsing/will-change-valid.html) | Pass | 20 / 20 |  |  |
-| [`will-change-inherit-dynamic.html`](https://wpt.fyi/results/css/css-will-change/will-change-inherit-dynamic.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`inheritance.html`](https://wpt.fyi/results/css/css-will-change/inheritance.html) | Pass | 2 / 2 |  |  |  |
+| [`parsing/will-change-computed.html`](https://wpt.fyi/results/css/css-will-change/parsing/will-change-computed.html) | Pass | 23 / 23 |  |  |  |
+| [`parsing/will-change-invalid.html`](https://wpt.fyi/results/css/css-will-change/parsing/will-change-invalid.html) | Pass | 127 / 127 |  |  |  |
+| [`parsing/will-change-valid.html`](https://wpt.fyi/results/css/css-will-change/parsing/will-change-valid.html) | Pass | 20 / 20 |  |  |  |
+| [`will-change-inherit-dynamic.html`](https://wpt.fyi/results/css/css-will-change/will-change-inherit-dynamic.html) | Pass | 1 / 1 |  |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`will-change-abspos-cb-001.html`](https://wpt.fyi/results/css/css-will-change/will-change-abspos-cb-001.html) | Pass | 1 / 1 |  |  |
-| [`will-change-abspos-cb-002.html`](https://wpt.fyi/results/css/css-will-change/will-change-abspos-cb-002.html) | Pass | 1 / 1 |  |  |
-| [`will-change-abspos-cb-003.html`](https://wpt.fyi/results/css/css-will-change/will-change-abspos-cb-003.html) | Pass | 1 / 1 |  |  |
-| [`will-change-abspos-cb-dynamic-001.html`](https://wpt.fyi/results/css/css-will-change/will-change-abspos-cb-dynamic-001.html) | Pass | 1 / 1 |  |  |
-| [`will-change-fixedpos-cb-001.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixedpos-cb-001.html) | Pass | 1 / 1 |  |  |
-| [`will-change-fixedpos-cb-002.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixedpos-cb-002.html) | Pass | 1 / 1 |  |  |
-| [`will-change-fixedpos-cb-003.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixedpos-cb-003.html) | Pass | 1 / 1 |  |  |
-| [`will-change-fixedpos-cb-004.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixedpos-cb-004.html) | Pass | 1 / 1 |  |  |
-| [`will-change-fixedpos-cb-005.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixedpos-cb-005.html) | Pass | 1 / 1 |  |  |
-| [`will-change-fixedpos-cb-006.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixedpos-cb-006.html) | Pass | 1 / 1 |  |  |
-| [`will-change-fixpos-cb-contain-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-contain-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-fixpos-cb-filter-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-filter-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-fixpos-cb-height-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-height-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-fixpos-cb-offset-path-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-offset-path-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-fixpos-cb-perspective-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-perspective-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-fixpos-cb-position-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-position-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-fixpos-cb-transform-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-transform-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-fixpos-cb-transform-style-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-transform-style-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-fixpos-cb-translate-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-translate-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-fixpos-cb-webkit-perspective-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-webkit-perspective-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-backdrop-filter-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-backdrop-filter-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-clip-path-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-clip-path-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-filter-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-filter-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-height-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-height-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-isolation-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-isolation-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-mask-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-mask-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-mask-image-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-mask-image-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-mix-blend-mode-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-mix-blend-mode-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-offset-path-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-offset-path-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-opacity-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-opacity-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-opacity-2.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-opacity-2.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-perspective-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-perspective-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-position-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-position-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-transform-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-transform-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-transform-style-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-transform-style-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-translate-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-translate-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-view-transition-name-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-view-transition-name-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-z-index-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-z-index-1.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-z-index-2.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-z-index-2.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-z-index-3.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-z-index-3.html) | Pass | 1 / 1 |  |  |
-| [`will-change-stacking-context-z-index-4.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-z-index-4.html) | Pass | 1 / 1 |  |  |
-| [`will-change-transform-add-content.html`](https://wpt.fyi/results/css/css-will-change/will-change-transform-add-content.html) | Pass | 1 / 1 |  |  |
-| [`will-change-transform-huge-offset-scrolled.html`](https://wpt.fyi/results/css/css-will-change/will-change-transform-huge-offset-scrolled.html) | Pass | 1 / 1 |  |  |
-| [`will-change-transform-image.html`](https://wpt.fyi/results/css/css-will-change/will-change-transform-image.html) | Pass | 1 / 1 |  |  |
-| [`will-change-transform-inline.html`](https://wpt.fyi/results/css/css-will-change/will-change-transform-inline.html) | Pass | 1 / 1 |  |  |
-| [`will-change-transform-zero-size-child-overflow-visible.html`](https://wpt.fyi/results/css/css-will-change/will-change-transform-zero-size-child-overflow-visible.html) | Pass | 1 / 1 |  |  |
-| [`will-change-will-change-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-will-change-1.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`will-change-abspos-cb-001.html`](https://wpt.fyi/results/css/css-will-change/will-change-abspos-cb-001.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-abspos-cb-002.html`](https://wpt.fyi/results/css/css-will-change/will-change-abspos-cb-002.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-abspos-cb-003.html`](https://wpt.fyi/results/css/css-will-change/will-change-abspos-cb-003.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-abspos-cb-dynamic-001.html`](https://wpt.fyi/results/css/css-will-change/will-change-abspos-cb-dynamic-001.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-fixedpos-cb-001.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixedpos-cb-001.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-fixedpos-cb-002.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixedpos-cb-002.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-fixedpos-cb-003.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixedpos-cb-003.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-fixedpos-cb-004.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixedpos-cb-004.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-fixedpos-cb-005.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixedpos-cb-005.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-fixedpos-cb-006.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixedpos-cb-006.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-fixpos-cb-contain-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-contain-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-fixpos-cb-filter-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-filter-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-fixpos-cb-height-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-height-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-fixpos-cb-offset-path-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-offset-path-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-fixpos-cb-perspective-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-perspective-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-fixpos-cb-position-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-position-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-fixpos-cb-transform-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-transform-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-fixpos-cb-transform-style-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-transform-style-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-fixpos-cb-translate-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-translate-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-fixpos-cb-webkit-perspective-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-fixpos-cb-webkit-perspective-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-backdrop-filter-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-backdrop-filter-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-clip-path-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-clip-path-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-filter-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-filter-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-height-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-height-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-isolation-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-isolation-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-mask-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-mask-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-mask-image-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-mask-image-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-mix-blend-mode-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-mix-blend-mode-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-offset-path-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-offset-path-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-opacity-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-opacity-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-opacity-2.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-opacity-2.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-perspective-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-perspective-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-position-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-position-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-transform-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-transform-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-transform-style-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-transform-style-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-translate-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-translate-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-view-transition-name-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-view-transition-name-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-z-index-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-z-index-1.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-z-index-2.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-z-index-2.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-z-index-3.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-z-index-3.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-stacking-context-z-index-4.html`](https://wpt.fyi/results/css/css-will-change/will-change-stacking-context-z-index-4.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-transform-add-content.html`](https://wpt.fyi/results/css/css-will-change/will-change-transform-add-content.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-transform-huge-offset-scrolled.html`](https://wpt.fyi/results/css/css-will-change/will-change-transform-huge-offset-scrolled.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-transform-image.html`](https://wpt.fyi/results/css/css-will-change/will-change-transform-image.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-transform-inline.html`](https://wpt.fyi/results/css/css-will-change/will-change-transform-inline.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-transform-zero-size-child-overflow-visible.html`](https://wpt.fyi/results/css/css-will-change/will-change-transform-zero-size-child-overflow-visible.html) | Pass | 1 / 1 |  |  |  |
+| [`will-change-will-change-1.html`](https://wpt.fyi/results/css/css-will-change/will-change-will-change-1.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`will-change-contents-crash.html`](https://wpt.fyi/results/css/css-will-change/will-change-contents-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`will-change-contents-crash.html`](https://wpt.fyi/results/css/css-will-change/will-change-contents-crash.html) | Pass | 1 / 1 |  |  |  |

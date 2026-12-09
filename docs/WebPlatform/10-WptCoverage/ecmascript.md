@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of ecmascript, and why the t
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`locale-compat.html`](https://wpt.fyi/results/ecmascript/locale-compat.html) | Pass | 4 / 4 |  |  |
-| [`regexp-lookbehind.html`](https://wpt.fyi/results/ecmascript/regexp-lookbehind.html) | Pass | 17 / 17 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`locale-compat.html`](https://wpt.fyi/results/ecmascript/locale-compat.html) | Pass | 4 / 4 |  |  |  |
+| [`regexp-lookbehind.html`](https://wpt.fyi/results/ecmascript/regexp-lookbehind.html) | Pass | 17 / 17 |  |  |  |

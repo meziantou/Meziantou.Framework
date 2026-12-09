@@ -88,13 +88,17 @@ internal static partial class WptCoverage
         AddTests(crashtests, runCrashtests, failingCrashtestReasons, TestKind.Crashtest);
         tests.Sort((a, b) => string.CompareOrdinal(a.Path, b.Path));
 
-        var pages = new Writer(tests, commit).Write();
+        var browsers = WptBrowsers.Read(Path.Combine(wptProjectDirectory, WptBrowsers.FileName));
+        var pages = new Writer(tests, commit, browsers).Write();
+        var nonPassingTests = tests.Where(t => !t.IsPassing).Select(t => t.Path).ToList();
         return new CoverageResult(
             pages,
             [.. tests.Where(t => !t.IsPassing && t.Reasons is null).Select(t => t.Path)],
             [.. notRunReasons.UnusedPatterns.Select(p => "notRun: " + p), .. failingReasons.UnusedPatterns.Select(p => "failing: " + p), .. failingReftestReasons.UnusedPatterns.Select(p => "failingReftests: " + p), .. failingCrashtestReasons.UnusedPatterns.Select(p => "failingCrashtests: " + p)],
             invalidReasons,
-            staleExpectations);
+            staleExpectations,
+            nonPassingTests,
+            [.. nonPassingTests.Where(path => !browsers.Tests.ContainsKey(path) && !MountedTests.Contains(path, StringComparer.Ordinal))]);
 
         void AddTests(HashSet<string> paths, Dictionary<string, TestResult> results, ReasonPatterns failing, TestKind kind)
         {
@@ -128,8 +132,7 @@ internal static partial class WptCoverage
         foreach (var (path, variants) in WptManifest.ReadItems(manifest, "testharness"))
         {
             // The variants are [url or null, extras]
-            var serviceWorkersSupported = path.StartsWith("service-workers/", StringComparison.Ordinal);
-            if (variants.Exists(variant => variant[0].ValueKind is JsonValueKind.Null || variant[0].GetString() is var url && !(ShadowRealmUrl().IsMatch(url!) || (!serviceWorkersSupported && ServiceWorkerUrl().IsMatch(url!)))))
+            if (variants.Exists(variant => variant[0].ValueKind is JsonValueKind.Null || IsCountedTestharnessUrl(path, variant[0].GetString()!)))
             {
                 result.Add(path);
             }
@@ -137,6 +140,13 @@ internal static partial class WptCoverage
 
         return result;
     }
+
+    /// <summary>
+    /// Whether a variant of a testharness.js test is counted: it runs in a window or in a dedicated or shared worker, or in a
+    /// service worker for the tests of <c>service-workers/</c>, not in a ShadowRealm.
+    /// </summary>
+    public static bool IsCountedTestharnessUrl(string path, string url) =>
+        !ShadowRealmUrl().IsMatch(url) && (path.StartsWith("service-workers/", StringComparison.Ordinal) || !ServiceWorkerUrl().IsMatch(url));
 
     /// <summary>
     /// The results of the testharness.js tests, of the reftests and of the crash tests listed in the expectations, by source file
@@ -260,8 +270,19 @@ internal static partial class WptCoverage
     [GeneratedRegex("shadowrealm", RegexOptions.CultureInvariant)]
     private static partial Regex ShadowRealmUrl();
 
-    /// <summary>The generated files (by path relative to <see cref="OutputDirectory"/>), the non-passing tests that have no reason, the reason patterns that match no test, and the errors of the invalid reasons.</summary>
-    internal sealed record CoverageResult(IReadOnlyDictionary<string, string> Pages, IReadOnlyList<string> MissingReasons, IReadOnlyList<string> UnusedReasons, IReadOnlyList<string> InvalidReasons, IReadOnlyList<string> StaleExpectations);
+    /// <summary>
+    /// The generated files (by path relative to <see cref="OutputDirectory"/>), the non-passing tests that have no reason, the reason patterns that match no test,
+    /// the errors of the invalid reasons, the stale expectations, the tests that do not pass (failing or disabled), and the ones that have no result of the
+    /// browsers in <see cref="WptBrowsers.FileName"/>.
+    /// </summary>
+    internal sealed record CoverageResult(
+        IReadOnlyDictionary<string, string> Pages,
+        IReadOnlyList<string> MissingReasons,
+        IReadOnlyList<string> UnusedReasons,
+        IReadOnlyList<string> InvalidReasons,
+        IReadOnlyList<string> StaleExpectations,
+        IReadOnlyList<string> NonPassingTests,
+        IReadOnlyList<string> MissingBrowserResults);
 
     private const string RequiresKind = "REQUIRES";
 
@@ -382,7 +403,7 @@ internal static partial class WptCoverage
         }
     }
 
-    private sealed class Writer(List<TestEntry> tests, string commit)
+    private sealed class Writer(List<TestEntry> tests, string commit, WptBrowsers.BrowserResults browsers)
     {
         private readonly Dictionary<string, string> _pages = new(StringComparer.Ordinal);
 
@@ -430,6 +451,14 @@ internal static partial class WptCoverage
             Line("- **Passing**: the testharness.js tests whose harness status is `OK` and whose subtests all pass with the JavaScript engine (`Meziantou.Framework.JavaScriptEngine`), the reftests whose rendering matches their references, and the crash tests that complete.");
             Line("- **Disabled**: the tests that are not run: they are skipped, or the runner cannot run them. The page of the section gives the reason.");
             Line("- **Pass rate**: the passing tests among the tests that are run (the tests that are not disabled).");
+            if (browsers.Revision is { } browsersRevision)
+            {
+                Line("- **Browsers** (in the pages of the sections, for the tests that do not pass): the browsers that pass every variant of the test on [wpt.fyi](https://wpt.fyi): " +
+                    string.Join(", ", WptBrowsers.Browsers.Select(b => $"`{b.Letter}` {b.Name}")) + $", `none` when no browser passes it, and `{WptBrowsers.Unknown}` after the letter of a browser that does not run it. " +
+                    $"The results are the ones of the first aligned runs of wpt.fyi after the revision of the tests, at the revision [`{browsersRevision[..Math.Min(12, browsersRevision.Length)]}`](https://github.com/web-platform-tests/wpt/tree/{browsersRevision}) " +
+                    $"({string.Join(", ", browsers.Runs.Select(r => $"{WptBrowsers.Browsers.FirstOrDefault(b => b.Product == r.Product).Name ?? r.Product} {r.Version}"))}). " +
+                    "A test that the browsers pass while its reason says that the test is wrong (`TEST BUG`) or that the library will not support it (`OUT OF SCOPE`) deserves a second look.");
+            }
             Line();
             Line("The pages of the sections give, for each test that does not pass, the **Kind** and the **Description** of the reasons why it does not pass " +
                 "(a test can have several reasons), and the **Failure reasons** section of each page (this one included) counts the tests that do not pass per kind and per feature. The kinds:");
@@ -502,7 +531,7 @@ internal static partial class WptCoverage
         /// Writes the number of tests that do not pass (failing or disabled) per kind of reason, and per feature for the
         /// <see cref="RequiresKind"/> reasons. A test with several reasons counts once per kind and once per feature.
         /// </summary>
-        private static void WriteFailureReasons(Action<string> line, IEnumerable<TestEntry> tests)
+        private void WriteFailureReasons(Action<string> line, IEnumerable<TestEntry> tests)
         {
             var failingTests = tests.Where(t => !t.IsPassing).ToList();
             if (failingTests.Count == 0)
@@ -519,7 +548,8 @@ internal static partial class WptCoverage
                 if (kindTests.Count == 0)
                     continue;
 
-                line($"- **{kind}**: {Number(kindTests.Count)}");
+                var passedByBrowsers = kindTests.Count(t => CountPassingBrowsers(t.Path) >= 2);
+                line($"- **{kind}**: {Number(kindTests.Count)}" + (browsers.Revision is null ? "" : $" ({Number(passedByBrowsers)} passed by two browsers or more)"));
                 if (kind is RequiresKind)
                 {
                     foreach (var (feature, _) in Features)
@@ -586,8 +616,8 @@ internal static partial class WptCoverage
                 Line();
                 Line("## " + title);
                 Line();
-                Line($"| Test | Result | {countColumn} | Kind | Description |");
-                Line("|---|---|--:|---|---|");
+                Line($"| Test | Result | {countColumn} | Browsers | Kind | Description |");
+                Line("|---|---|--:|---|---|---|");
                 foreach (var test in tableTests)
                 {
                     var name = test.Path[(section.Length + 1)..];
@@ -595,9 +625,40 @@ internal static partial class WptCoverage
                     var (kind, description) = test.IsPassing ? ("", "")
                         : test.Reasons is null ? ("", "*No reason documented*")
                         : (FormatKinds(test.Reasons), Escape(string.Join("; ", test.Reasons.Select(r => r.Description))));
-                    Line($"| [`{Escape(name)}`](https://wpt.fyi/results/{test.Path}) | {GetResult(test)} | {subtests} | {kind} | {description} |");
+                    var browserResult = test.IsPassing ? "" : FormatBrowsers(test.Path);
+                    Line($"| [`{Escape(name)}`](https://wpt.fyi/results/{test.Path}) | {GetResult(test)} | {subtests} | {browserResult} | {kind} | {description} |");
                 }
             }
+        }
+
+        /// <summary>The number of browsers that pass a test, or -1 when the browsers have no result for it.</summary>
+        private int CountPassingBrowsers(string path) => browsers.Tests.TryGetValue(path, out var result)
+            ? result.Count(c => c is not (WptBrowsers.Failing or WptBrowsers.Unknown))
+            : -1;
+
+        /// <summary>
+        /// The browsers that pass a test (<c>C F</c>), <c>none</c>, or empty when the browsers have no result for it (or do not run
+        /// it). The letter of a browser that does not run the test is followed by <see cref="WptBrowsers.Unknown"/>.
+        /// </summary>
+        private string FormatBrowsers(string path)
+        {
+            if (!browsers.Tests.TryGetValue(path, out var result) || result.Length != WptBrowsers.Browsers.Length || result.All(c => c is WptBrowsers.Unknown))
+                return "";
+
+            var tokens = new List<string>();
+            for (var i = 0; i < result.Length; i++)
+            {
+                if (result[i] is WptBrowsers.Unknown)
+                {
+                    tokens.Add(WptBrowsers.Browsers[i].Letter + WptBrowsers.Unknown.ToString());
+                }
+                else if (result[i] is not WptBrowsers.Failing)
+                {
+                    tokens.Add(WptBrowsers.Browsers[i].Letter.ToString());
+                }
+            }
+
+            return tokens.Count == 0 ? "none" : string.Join(' ', tokens);
         }
 
         /// <summary>

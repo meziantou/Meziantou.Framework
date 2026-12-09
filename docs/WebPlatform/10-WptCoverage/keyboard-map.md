@@ -17,13 +17,13 @@ description: "The results of the web-platform-tests of keyboard-map, and why the
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`idlharness.https.window.js`](https://wpt.fyi/results/keyboard-map/idlharness.https.window.js) | Pass | 17 / 17 |  |  |
-| [`navigator-keyboard-map-allowed-from-cross-origin-iframe.https.html`](https://wpt.fyi/results/keyboard-map/navigator-keyboard-map-allowed-from-cross-origin-iframe.https.html) | Pass | 1 / 1 |  |  |
-| [`navigator-keyboard-map-allowed-from-iframe.https.html`](https://wpt.fyi/results/keyboard-map/navigator-keyboard-map-allowed-from-iframe.https.html) | Pass | 1 / 1 |  |  |
-| [`navigator-keyboard-map-blocked-from-cross-origin-iframe.https.html`](https://wpt.fyi/results/keyboard-map/navigator-keyboard-map-blocked-from-cross-origin-iframe.https.html) | Pass | 1 / 1 |  |  |
-| [`navigator-keyboard-map-blocked-from-iframe.https.html`](https://wpt.fyi/results/keyboard-map/navigator-keyboard-map-blocked-from-iframe.https.html) | Pass | 1 / 1 |  |  |
-| [`navigator-keyboard-map-two-parallel-requests.https.html`](https://wpt.fyi/results/keyboard-map/navigator-keyboard-map-two-parallel-requests.https.html) | Pass | 1 / 1 |  |  |
-| [`navigator-keyboard-map-two-sequential-requests.https.html`](https://wpt.fyi/results/keyboard-map/navigator-keyboard-map-two-sequential-requests.https.html) | Pass | 1 / 1 |  |  |
-| [`navigator-keyboard-map.https.html`](https://wpt.fyi/results/keyboard-map/navigator-keyboard-map.https.html) | Pass | 4 / 4 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`idlharness.https.window.js`](https://wpt.fyi/results/keyboard-map/idlharness.https.window.js) | Pass | 17 / 17 |  |  |  |
+| [`navigator-keyboard-map-allowed-from-cross-origin-iframe.https.html`](https://wpt.fyi/results/keyboard-map/navigator-keyboard-map-allowed-from-cross-origin-iframe.https.html) | Pass | 1 / 1 |  |  |  |
+| [`navigator-keyboard-map-allowed-from-iframe.https.html`](https://wpt.fyi/results/keyboard-map/navigator-keyboard-map-allowed-from-iframe.https.html) | Pass | 1 / 1 |  |  |  |
+| [`navigator-keyboard-map-blocked-from-cross-origin-iframe.https.html`](https://wpt.fyi/results/keyboard-map/navigator-keyboard-map-blocked-from-cross-origin-iframe.https.html) | Pass | 1 / 1 |  |  |  |
+| [`navigator-keyboard-map-blocked-from-iframe.https.html`](https://wpt.fyi/results/keyboard-map/navigator-keyboard-map-blocked-from-iframe.https.html) | Pass | 1 / 1 |  |  |  |
+| [`navigator-keyboard-map-two-parallel-requests.https.html`](https://wpt.fyi/results/keyboard-map/navigator-keyboard-map-two-parallel-requests.https.html) | Pass | 1 / 1 |  |  |  |
+| [`navigator-keyboard-map-two-sequential-requests.https.html`](https://wpt.fyi/results/keyboard-map/navigator-keyboard-map-two-sequential-requests.https.html) | Pass | 1 / 1 |  |  |  |
+| [`navigator-keyboard-map.https.html`](https://wpt.fyi/results/keyboard-map/navigator-keyboard-map.https.html) | Pass | 4 / 4 |  |  |  |

@@ -17,21 +17,21 @@ description: "The results of the web-platform-tests of css/css-style-attr, and w
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`style-attr-braces-001.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-braces-001.xht) | Pass | 1 / 1 |  |  |
-| [`style-attr-braces-002-quirks.htm`](https://wpt.fyi/results/css/css-style-attr/style-attr-braces-002-quirks.htm) | Pass | 1 / 1 |  |  |
-| [`style-attr-braces-002.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-braces-002.xht) | Pass | 1 / 1 |  |  |
-| [`style-attr-braces-003.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-braces-003.xht) | Pass | 1 / 1 |  |  |
-| [`style-attr-cascade-001.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-cascade-001.xht) | Pass | 1 / 1 |  |  |
-| [`style-attr-cascade-002.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-cascade-002.xht) | Pass | 1 / 1 |  |  |
-| [`style-attr-cascade-003.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-cascade-003.xht) | Pass | 1 / 1 |  |  |
-| [`style-attr-cascade-004.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-cascade-004.xht) | Pass | 1 / 1 |  |  |
-| [`style-attr-cascade-005.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-cascade-005.xht) | Pass | 1 / 1 |  |  |
-| [`style-attr-cascade-006.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-cascade-006.xht) | Pass | 1 / 1 |  |  |
-| [`style-attr-cascade-007.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-cascade-007.xht) | Pass | 1 / 1 |  |  |
-| [`style-attr-specificity-001.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-specificity-001.xht) | Pass | 1 / 1 |  |  |
-| [`style-attr-specificity-002.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-specificity-002.xht) | Pass | 1 / 1 |  |  |
-| [`style-attr-urls-001.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-urls-001.xht) | Pass | 1 / 1 |  |  |
-| [`style-attr-urls-002.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-urls-002.xht) | Pass | 1 / 1 |  |  |
-| [`style-attr-urls-003.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-urls-003.xht) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`style-attr-braces-001.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-braces-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`style-attr-braces-002-quirks.htm`](https://wpt.fyi/results/css/css-style-attr/style-attr-braces-002-quirks.htm) | Pass | 1 / 1 |  |  |  |
+| [`style-attr-braces-002.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-braces-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`style-attr-braces-003.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-braces-003.xht) | Pass | 1 / 1 |  |  |  |
+| [`style-attr-cascade-001.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-cascade-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`style-attr-cascade-002.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-cascade-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`style-attr-cascade-003.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-cascade-003.xht) | Pass | 1 / 1 |  |  |  |
+| [`style-attr-cascade-004.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-cascade-004.xht) | Pass | 1 / 1 |  |  |  |
+| [`style-attr-cascade-005.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-cascade-005.xht) | Pass | 1 / 1 |  |  |  |
+| [`style-attr-cascade-006.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-cascade-006.xht) | Pass | 1 / 1 |  |  |  |
+| [`style-attr-cascade-007.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-cascade-007.xht) | Pass | 1 / 1 |  |  |  |
+| [`style-attr-specificity-001.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-specificity-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`style-attr-specificity-002.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-specificity-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`style-attr-urls-001.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-urls-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`style-attr-urls-002.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-urls-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`style-attr-urls-003.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-urls-003.xht) | Pass | 1 / 1 |  |  |  |

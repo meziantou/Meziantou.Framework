@@ -19,14 +19,14 @@ description: "The results of the web-platform-tests of web-install, and why the 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 4
+- **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`navigator-install-bad-inputs.tentative.https.html`](https://wpt.fyi/results/web-install/navigator-install-bad-inputs.tentative.https.html) | Fail | 0 / 10 | NOT IMPLEMENTED | Web Install API |
-| [`navigator-install-defined.tentative.https.html`](https://wpt.fyi/results/web-install/navigator-install-defined.tentative.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | Web Install API |
-| [`navigator-install-not-defined.tentative.http.html`](https://wpt.fyi/results/web-install/navigator-install-not-defined.tentative.http.html) | Pass | 2 / 2 |  |  |
-| [`navigator-install-sandboxed-iframe.tentative.https.html`](https://wpt.fyi/results/web-install/navigator-install-sandboxed-iframe.tentative.https.html) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Install API |
-| [`navigator-install-user-activation.tentative.https.html`](https://wpt.fyi/results/web-install/navigator-install-user-activation.tentative.https.html) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Install API |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`navigator-install-bad-inputs.tentative.https.html`](https://wpt.fyi/results/web-install/navigator-install-bad-inputs.tentative.https.html) | Fail | 0 / 10 | C | NOT IMPLEMENTED | Web Install API |
+| [`navigator-install-defined.tentative.https.html`](https://wpt.fyi/results/web-install/navigator-install-defined.tentative.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | Web Install API |
+| [`navigator-install-not-defined.tentative.http.html`](https://wpt.fyi/results/web-install/navigator-install-not-defined.tentative.http.html) | Pass | 2 / 2 |  |  |  |
+| [`navigator-install-sandboxed-iframe.tentative.https.html`](https://wpt.fyi/results/web-install/navigator-install-sandboxed-iframe.tentative.https.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | Web Install API |
+| [`navigator-install-user-activation.tentative.https.html`](https://wpt.fyi/results/web-install/navigator-install-user-activation.tentative.https.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | Web Install API |

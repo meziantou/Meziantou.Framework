@@ -17,23 +17,23 @@ description: "The results of the web-platform-tests of picture-in-picture, and w
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`css-selector.html`](https://wpt.fyi/results/picture-in-picture/css-selector.html) | Pass | 1 / 1 |  |  |
-| [`disable-picture-in-picture.html`](https://wpt.fyi/results/picture-in-picture/disable-picture-in-picture.html) | Pass | 6 / 6 |  |  |
-| [`enter-picture-in-picture.html`](https://wpt.fyi/results/picture-in-picture/enter-picture-in-picture.html) | Pass | 1 / 1 |  |  |
-| [`exit-picture-in-picture.html`](https://wpt.fyi/results/picture-in-picture/exit-picture-in-picture.html) | Pass | 2 / 2 |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/picture-in-picture/idlharness.window.js) | Pass | 67 / 67 |  |  |
-| [`leave-picture-in-picture-disable-attribute.optional.html`](https://wpt.fyi/results/picture-in-picture/leave-picture-in-picture-disable-attribute.optional.html) | Pass | 1 / 1 |  |  |
-| [`leave-picture-in-picture.html`](https://wpt.fyi/results/picture-in-picture/leave-picture-in-picture.html) | Pass | 1 / 1 |  |  |
-| [`mediastream.html`](https://wpt.fyi/results/picture-in-picture/mediastream.html) | Pass | 1 / 1 |  |  |
-| [`permissions-policy.https.sub.html`](https://wpt.fyi/results/picture-in-picture/permissions-policy.https.sub.html) | Pass | 5 / 5 |  |  |
-| [`picture-in-picture-element.html`](https://wpt.fyi/results/picture-in-picture/picture-in-picture-element.html) | Pass | 1 / 1 |  |  |
-| [`picture-in-picture-window.html`](https://wpt.fyi/results/picture-in-picture/picture-in-picture-window.html) | Pass | 5 / 5 |  |  |
-| [`removed-from-document.html`](https://wpt.fyi/results/picture-in-picture/removed-from-document.html) | Pass | 1 / 1 |  |  |
-| [`request-picture-in-picture-consumes-user-activation.html`](https://wpt.fyi/results/picture-in-picture/request-picture-in-picture-consumes-user-activation.html) | Pass | 1 / 1 |  |  |
-| [`request-picture-in-picture-exits-existing.html`](https://wpt.fyi/results/picture-in-picture/request-picture-in-picture-exits-existing.html) | Pass | 4 / 4 |  |  |
-| [`request-picture-in-picture-twice.html`](https://wpt.fyi/results/picture-in-picture/request-picture-in-picture-twice.html) | Pass | 2 / 2 |  |  |
-| [`request-picture-in-picture.html`](https://wpt.fyi/results/picture-in-picture/request-picture-in-picture.html) | Pass | 4 / 4 |  |  |
-| [`shadow-dom.html`](https://wpt.fyi/results/picture-in-picture/shadow-dom.html) | Pass | 5 / 5 |  |  |
-| [`unload-document-exits-picture-in-picture.html`](https://wpt.fyi/results/picture-in-picture/unload-document-exits-picture-in-picture.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`css-selector.html`](https://wpt.fyi/results/picture-in-picture/css-selector.html) | Pass | 1 / 1 |  |  |  |
+| [`disable-picture-in-picture.html`](https://wpt.fyi/results/picture-in-picture/disable-picture-in-picture.html) | Pass | 6 / 6 |  |  |  |
+| [`enter-picture-in-picture.html`](https://wpt.fyi/results/picture-in-picture/enter-picture-in-picture.html) | Pass | 1 / 1 |  |  |  |
+| [`exit-picture-in-picture.html`](https://wpt.fyi/results/picture-in-picture/exit-picture-in-picture.html) | Pass | 2 / 2 |  |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/picture-in-picture/idlharness.window.js) | Pass | 67 / 67 |  |  |  |
+| [`leave-picture-in-picture-disable-attribute.optional.html`](https://wpt.fyi/results/picture-in-picture/leave-picture-in-picture-disable-attribute.optional.html) | Pass | 1 / 1 |  |  |  |
+| [`leave-picture-in-picture.html`](https://wpt.fyi/results/picture-in-picture/leave-picture-in-picture.html) | Pass | 1 / 1 |  |  |  |
+| [`mediastream.html`](https://wpt.fyi/results/picture-in-picture/mediastream.html) | Pass | 1 / 1 |  |  |  |
+| [`permissions-policy.https.sub.html`](https://wpt.fyi/results/picture-in-picture/permissions-policy.https.sub.html) | Pass | 5 / 5 |  |  |  |
+| [`picture-in-picture-element.html`](https://wpt.fyi/results/picture-in-picture/picture-in-picture-element.html) | Pass | 1 / 1 |  |  |  |
+| [`picture-in-picture-window.html`](https://wpt.fyi/results/picture-in-picture/picture-in-picture-window.html) | Pass | 5 / 5 |  |  |  |
+| [`removed-from-document.html`](https://wpt.fyi/results/picture-in-picture/removed-from-document.html) | Pass | 1 / 1 |  |  |  |
+| [`request-picture-in-picture-consumes-user-activation.html`](https://wpt.fyi/results/picture-in-picture/request-picture-in-picture-consumes-user-activation.html) | Pass | 1 / 1 |  |  |  |
+| [`request-picture-in-picture-exits-existing.html`](https://wpt.fyi/results/picture-in-picture/request-picture-in-picture-exits-existing.html) | Pass | 4 / 4 |  |  |  |
+| [`request-picture-in-picture-twice.html`](https://wpt.fyi/results/picture-in-picture/request-picture-in-picture-twice.html) | Pass | 2 / 2 |  |  |  |
+| [`request-picture-in-picture.html`](https://wpt.fyi/results/picture-in-picture/request-picture-in-picture.html) | Pass | 4 / 4 |  |  |  |
+| [`shadow-dom.html`](https://wpt.fyi/results/picture-in-picture/shadow-dom.html) | Pass | 5 / 5 |  |  |  |
+| [`unload-document-exits-picture-in-picture.html`](https://wpt.fyi/results/picture-in-picture/unload-document-exits-picture-in-picture.html) | Pass | 1 / 1 |  |  |  |

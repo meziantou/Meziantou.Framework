@@ -19,55 +19,55 @@ description: "The results of the web-platform-tests of web-locks, and why the te
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
-- **NOT IMPLEMENTED**: 1
+- **TEST BUG**: 1 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`acquire.https.any.js`](https://wpt.fyi/results/web-locks/acquire.https.any.js) | Pass | 33 / 33 |  |  |
-| [`bfcache/contention.https.window.js`](https://wpt.fyi/results/web-locks/bfcache/contention.https.window.js) | Timeout | 11 / 12 | NOT IMPLEMENTED | the owner set of the shared workers: a shared worker lives until it calls `close()` or its browsing context group is disposed, so the shared worker of the page in the back/forward cache keeps its lock when the page is evicted, and the `request()` of the next page waits forever (the `shared-worker` / `request` variant; in a browser the eviction ends the shared worker). The other variants pass: the contention evicts the page, which releases the locks of its window and of its dedicated workers |
-| [`clientids.https.html`](https://wpt.fyi/results/web-locks/clientids.https.html) | Pass | 1 / 1 |  |  |
-| [`frames.https.html`](https://wpt.fyi/results/web-locks/frames.https.html) | Pass | 8 / 8 |  |  |
-| [`held.https.any.js`](https://wpt.fyi/results/web-locks/held.https.any.js) | Pass | 12 / 12 |  |  |
-| [`idlharness.https.any.js`](https://wpt.fyi/results/web-locks/idlharness.https.any.js) | Pass | 141 / 141 |  |  |
-| [`ifAvailable.https.any.js`](https://wpt.fyi/results/web-locks/ifAvailable.https.any.js) | Pass | 30 / 30 |  |  |
-| [`lock-attributes.https.any.js`](https://wpt.fyi/results/web-locks/lock-attributes.https.any.js) | Pass | 6 / 6 |  |  |
-| [`mode-exclusive.https.any.js`](https://wpt.fyi/results/web-locks/mode-exclusive.https.any.js) | Pass | 6 / 6 |  |  |
-| [`mode-mixed.https.any.js`](https://wpt.fyi/results/web-locks/mode-mixed.https.any.js) | Pass | 9 / 9 |  |  |
-| [`mode-shared.https.any.js`](https://wpt.fyi/results/web-locks/mode-shared.https.any.js) | Pass | 6 / 6 |  |  |
-| [`non-fully-active.https.html`](https://wpt.fyi/results/web-locks/non-fully-active.https.html) | Pass | 5 / 5 |  |  |
-| [`non-secure-context.any.js`](https://wpt.fyi/results/web-locks/non-secure-context.any.js) | Pass | 3 / 3 |  |  |
-| [`opaque-origin.https.html`](https://wpt.fyi/results/web-locks/opaque-origin.https.html) | Pass | 4 / 4 |  |  |
-| [`query-empty.https.any.js`](https://wpt.fyi/results/web-locks/query-empty.https.any.js) | Pass | 3 / 3 |  |  |
-| [`query-ordering.https.html`](https://wpt.fyi/results/web-locks/query-ordering.https.html) | Pass | 1 / 1 |  |  |
-| [`query.https.any.js`](https://wpt.fyi/results/web-locks/query.https.any.js) | Pass | 18 / 18 |  |  |
-| [`resource-names.https.any.js`](https://wpt.fyi/results/web-locks/resource-names.https.any.js) | Pass | 24 / 24 |  |  |
-| [`secure-context.https.any.js`](https://wpt.fyi/results/web-locks/secure-context.https.any.js) | Pass | 3 / 3 |  |  |
-| [`signal.https.any.js`](https://wpt.fyi/results/web-locks/signal.https.any.js) | Pass | 39 / 39 |  |  |
-| [`steal.https.any.js`](https://wpt.fyi/results/web-locks/steal.https.any.js) | Pass | 15 / 15 |  |  |
-| [`windows.https.window.js`](https://wpt.fyi/results/web-locks/windows.https.window.js) | Pass | 2 / 2 |  |  |
-| [`workers.https.html`](https://wpt.fyi/results/web-locks/workers.https.html) | Pass | 4 / 4 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`acquire.https.any.js`](https://wpt.fyi/results/web-locks/acquire.https.any.js) | Pass | 33 / 33 |  |  |  |
+| [`bfcache/contention.https.window.js`](https://wpt.fyi/results/web-locks/bfcache/contention.https.window.js) | Timeout | 11 / 12 | C F | NOT IMPLEMENTED | the owner set of the shared workers: a shared worker lives until it calls `close()` or its browsing context group is disposed, so the shared worker of the page in the back/forward cache keeps its lock when the page is evicted, and the `request()` of the next page waits forever (the `shared-worker` / `request` variant; in a browser the eviction ends the shared worker). The other variants pass: the contention evicts the page, which releases the locks of its window and of its dedicated workers |
+| [`clientids.https.html`](https://wpt.fyi/results/web-locks/clientids.https.html) | Pass | 1 / 1 |  |  |  |
+| [`frames.https.html`](https://wpt.fyi/results/web-locks/frames.https.html) | Pass | 8 / 8 |  |  |  |
+| [`held.https.any.js`](https://wpt.fyi/results/web-locks/held.https.any.js) | Pass | 12 / 12 |  |  |  |
+| [`idlharness.https.any.js`](https://wpt.fyi/results/web-locks/idlharness.https.any.js) | Pass | 141 / 141 |  |  |  |
+| [`ifAvailable.https.any.js`](https://wpt.fyi/results/web-locks/ifAvailable.https.any.js) | Pass | 30 / 30 |  |  |  |
+| [`lock-attributes.https.any.js`](https://wpt.fyi/results/web-locks/lock-attributes.https.any.js) | Pass | 6 / 6 |  |  |  |
+| [`mode-exclusive.https.any.js`](https://wpt.fyi/results/web-locks/mode-exclusive.https.any.js) | Pass | 6 / 6 |  |  |  |
+| [`mode-mixed.https.any.js`](https://wpt.fyi/results/web-locks/mode-mixed.https.any.js) | Pass | 9 / 9 |  |  |  |
+| [`mode-shared.https.any.js`](https://wpt.fyi/results/web-locks/mode-shared.https.any.js) | Pass | 6 / 6 |  |  |  |
+| [`non-fully-active.https.html`](https://wpt.fyi/results/web-locks/non-fully-active.https.html) | Pass | 5 / 5 |  |  |  |
+| [`non-secure-context.any.js`](https://wpt.fyi/results/web-locks/non-secure-context.any.js) | Pass | 3 / 3 |  |  |  |
+| [`opaque-origin.https.html`](https://wpt.fyi/results/web-locks/opaque-origin.https.html) | Pass | 4 / 4 |  |  |  |
+| [`query-empty.https.any.js`](https://wpt.fyi/results/web-locks/query-empty.https.any.js) | Pass | 3 / 3 |  |  |  |
+| [`query-ordering.https.html`](https://wpt.fyi/results/web-locks/query-ordering.https.html) | Pass | 1 / 1 |  |  |  |
+| [`query.https.any.js`](https://wpt.fyi/results/web-locks/query.https.any.js) | Pass | 18 / 18 |  |  |  |
+| [`resource-names.https.any.js`](https://wpt.fyi/results/web-locks/resource-names.https.any.js) | Pass | 24 / 24 |  |  |  |
+| [`secure-context.https.any.js`](https://wpt.fyi/results/web-locks/secure-context.https.any.js) | Pass | 3 / 3 |  |  |  |
+| [`signal.https.any.js`](https://wpt.fyi/results/web-locks/signal.https.any.js) | Pass | 39 / 39 |  |  |  |
+| [`steal.https.any.js`](https://wpt.fyi/results/web-locks/steal.https.any.js) | Pass | 15 / 15 |  |  |  |
+| [`windows.https.window.js`](https://wpt.fyi/results/web-locks/windows.https.window.js) | Pass | 2 / 2 |  |  |  |
+| [`workers.https.html`](https://wpt.fyi/results/web-locks/workers.https.html) | Pass | 4 / 4 |  |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`bfcache/abort.tentative.https.html`](https://wpt.fyi/results/web-locks/bfcache/abort.tentative.https.html) | Pass | 4 / 4 |  |  |
-| [`bfcache/held.tentative.https.html`](https://wpt.fyi/results/web-locks/bfcache/held.tentative.https.html) | Pass | 4 / 4 |  |  |
-| [`bfcache/release-across-thread.tentative.https.html`](https://wpt.fyi/results/web-locks/bfcache/release-across-thread.tentative.https.html) | Pass | 3 / 3 |  |  |
-| [`bfcache/release.tentative.https.html`](https://wpt.fyi/results/web-locks/bfcache/release.tentative.https.html) | Pass | 4 / 4 |  |  |
-| [`bfcache/sharedworker-multiple.tentative.https.html`](https://wpt.fyi/results/web-locks/bfcache/sharedworker-multiple.tentative.https.html) | Pass | 2 / 2 |  |  |
-| [`partitioned-web-locks.tentative.https.html`](https://wpt.fyi/results/web-locks/partitioned-web-locks.tentative.https.html) | Pass | 2 / 2 |  |  |
-| [`storage-buckets.tentative.https.any.js`](https://wpt.fyi/results/web-locks/storage-buckets.tentative.https.any.js) | Fail | 0 / 3 | TEST BUG | the test uses `StorageBucket.locks`, which the Storage Buckets specification does not define (its IDL has no `locks` attribute) |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`bfcache/abort.tentative.https.html`](https://wpt.fyi/results/web-locks/bfcache/abort.tentative.https.html) | Pass | 4 / 4 |  |  |  |
+| [`bfcache/held.tentative.https.html`](https://wpt.fyi/results/web-locks/bfcache/held.tentative.https.html) | Pass | 4 / 4 |  |  |  |
+| [`bfcache/release-across-thread.tentative.https.html`](https://wpt.fyi/results/web-locks/bfcache/release-across-thread.tentative.https.html) | Pass | 3 / 3 |  |  |  |
+| [`bfcache/release.tentative.https.html`](https://wpt.fyi/results/web-locks/bfcache/release.tentative.https.html) | Pass | 4 / 4 |  |  |  |
+| [`bfcache/sharedworker-multiple.tentative.https.html`](https://wpt.fyi/results/web-locks/bfcache/sharedworker-multiple.tentative.https.html) | Pass | 2 / 2 |  |  |  |
+| [`partitioned-web-locks.tentative.https.html`](https://wpt.fyi/results/web-locks/partitioned-web-locks.tentative.https.html) | Pass | 2 / 2 |  |  |  |
+| [`storage-buckets.tentative.https.any.js`](https://wpt.fyi/results/web-locks/storage-buckets.tentative.https.any.js) | Fail | 0 / 3 | C | TEST BUG | the test uses `StorageBucket.locks`, which the Storage Buckets specification does not define (its IDL has no `locks` attribute) |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`crashtests/after-worker-termination.https.html`](https://wpt.fyi/results/web-locks/crashtests/after-worker-termination.https.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/iframe-append-2.https.html`](https://wpt.fyi/results/web-locks/crashtests/iframe-append-2.https.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/iframe-append.https.html`](https://wpt.fyi/results/web-locks/crashtests/iframe-append.https.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/settle-after-steal.https.html`](https://wpt.fyi/results/web-locks/crashtests/settle-after-steal.https.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/worker-termination.https.html`](https://wpt.fyi/results/web-locks/crashtests/worker-termination.https.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`crashtests/after-worker-termination.https.html`](https://wpt.fyi/results/web-locks/crashtests/after-worker-termination.https.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/iframe-append-2.https.html`](https://wpt.fyi/results/web-locks/crashtests/iframe-append-2.https.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/iframe-append.https.html`](https://wpt.fyi/results/web-locks/crashtests/iframe-append.https.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/settle-after-steal.https.html`](https://wpt.fyi/results/web-locks/crashtests/settle-after-steal.https.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/worker-termination.https.html`](https://wpt.fyi/results/web-locks/crashtests/worker-termination.https.html) | Pass | 1 / 1 |  |  |  |

@@ -17,6 +17,6 @@ description: "The results of the web-platform-tests of html/meta, and why the te
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`refresh-time.html`](https://wpt.fyi/results/html/meta/refresh-time.html) | Pass | 3 / 3 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`refresh-time.html`](https://wpt.fyi/results/html/meta/refresh-time.html) | Pass | 3 / 3 |  |  |  |

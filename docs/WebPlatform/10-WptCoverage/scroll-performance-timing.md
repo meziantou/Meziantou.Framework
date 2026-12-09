@@ -17,6 +17,6 @@ description: "The results of the web-platform-tests of scroll-performance-timing
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`tentative/supported-entry-types.window.js`](https://wpt.fyi/results/scroll-performance-timing/tentative/supported-entry-types.window.js) | Pass | 2 / 2 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`tentative/supported-entry-types.window.js`](https://wpt.fyi/results/scroll-performance-timing/tentative/supported-entry-types.window.js) | Pass | 2 / 2 |  |  |  |

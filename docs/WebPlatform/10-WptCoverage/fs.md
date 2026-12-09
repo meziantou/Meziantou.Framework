@@ -19,59 +19,59 @@ description: "The results of the web-platform-tests of fs, and why the tests tha
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
-- **NOT IMPLEMENTED**: 7
+- **TEST BUG**: 1 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 7 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`FileSystemBaseHandle-IndexedDB-deferred-deserialization.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-IndexedDB-deferred-deserialization.https.any.js) | Pass | 6 / 6 |  |  |
-| [`FileSystemBaseHandle-IndexedDB.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-IndexedDB.https.any.js) | Pass | 18 / 18 |  |  |
-| [`FileSystemBaseHandle-buckets.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-buckets.https.any.js) | Pass | 9 / 9 |  |  |
-| [`FileSystemBaseHandle-getUniqueId.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-getUniqueId.https.any.js) | Fail | 0 / 33 | NOT IMPLEMENTED | `FileSystemHandle.getUniqueId()`, a proposal (https://github.com/whatwg/fs/pull/46) that is not in the File System Standard; the test fails in every browser |
-| [`FileSystemBaseHandle-isSameEntry.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-isSameEntry.https.any.js) | Pass | 42 / 42 |  |  |
-| [`FileSystemBaseHandle-postMessage-BroadcastChannel.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-BroadcastChannel.https.window.js) | Pass | 1 / 1 |  |  |
-| [`FileSystemBaseHandle-postMessage-Error.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-Error.https.window.js) | Pass | 10 / 10 |  |  |
-| [`FileSystemBaseHandle-postMessage-MessagePort-frames.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-MessagePort-frames.https.window.js) | Pass | 4 / 4 |  |  |
-| [`FileSystemBaseHandle-postMessage-MessagePort-windows.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-MessagePort-windows.https.window.js) | Pass | 3 / 3 |  |  |
-| [`FileSystemBaseHandle-postMessage-MessagePort-workers.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-MessagePort-workers.https.window.js) | Pass | 3 / 3 |  |  |
-| [`FileSystemBaseHandle-postMessage-frames.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-frames.https.window.js) | Pass | 4 / 4 |  |  |
-| [`FileSystemBaseHandle-postMessage-insecure-context.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-insecure-context.https.window.js) | Pass | 3 / 3 |  |  |
-| [`FileSystemBaseHandle-postMessage-windows.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-windows.https.window.js) | Pass | 3 / 3 |  |  |
-| [`FileSystemBaseHandle-postMessage-workers.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-workers.https.window.js) | Pass | 3 / 3 |  |  |
-| [`FileSystemBaseHandle-remove.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-remove.https.any.js) | Pass | 27 / 27 |  |  |
-| [`FileSystemDirectoryHandle-getDirectoryHandle.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-getDirectoryHandle.https.any.js) | Pass | 30 / 30 |  |  |
-| [`FileSystemDirectoryHandle-getFileHandle.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-getFileHandle.https.any.js) | Pass | 39 / 39 |  |  |
-| [`FileSystemDirectoryHandle-iteration.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-iteration.https.any.js) | Pass | 18 / 18 |  |  |
-| [`FileSystemDirectoryHandle-removeEntry.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-removeEntry.https.any.js) | Pass | 39 / 39 |  |  |
-| [`FileSystemDirectoryHandle-resolve.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-resolve.https.any.js) | Pass | 15 / 15 |  |  |
-| [`FileSystemFileHandle-create-sync-access-handle.https.window.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-create-sync-access-handle.https.window.js) | Pass | 1 / 1 |  |  |
-| [`FileSystemFileHandle-getFile.https.any.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-getFile.https.any.js) | Pass | 9 / 9 |  |  |
-| [`FileSystemFileHandle-move.https.any.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-move.https.any.js) | Pass | 72 / 72 |  |  |
-| [`FileSystemSyncAccessHandle-buckets.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-buckets.https.worker.js) | Pass | 2 / 2 |  |  |
-| [`FileSystemSyncAccessHandle-close.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-close.https.worker.js) | Pass | 6 / 6 |  |  |
-| [`FileSystemSyncAccessHandle-flush.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-flush.https.worker.js) | Pass | 2 / 2 |  |  |
-| [`FileSystemSyncAccessHandle-getSize.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-getSize.https.worker.js) | Pass | 1 / 1 |  |  |
-| [`FileSystemSyncAccessHandle-read-write.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-read-write.https.worker.js) | Pass | 14 / 14 |  |  |
-| [`FileSystemSyncAccessHandle-truncate.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-truncate.https.worker.js) | Pass | 3 / 3 |  |  |
-| [`FileSystemWritableFileStream-piped.https.any.js`](https://wpt.fyi/results/fs/FileSystemWritableFileStream-piped.https.any.js) | Pass | 24 / 24 |  |  |
-| [`FileSystemWritableFileStream-write.https.any.js`](https://wpt.fyi/results/fs/FileSystemWritableFileStream-write.https.any.js) | Pass | 93 / 93 |  |  |
-| [`FileSystemWritableFileStream.https.any.js`](https://wpt.fyi/results/fs/FileSystemWritableFileStream.https.any.js) | Fail | 24 / 27 | TEST BUG | `createWritable() can be called on two handles representing the same file` calls `createDirectory(t, 'parent_dir', root)` and `createEmptyFile(t, file_name, dir)` with the test as first argument (the helpers take the name then the parent), so it calls `getDirectoryHandle()` on a string; it fails in every browser |
-| [`idlharness.https.any.js`](https://wpt.fyi/results/fs/idlharness.https.any.js) | Pass | 140 / 140 |  |  |
-| [`opaque-origin.https.window.js`](https://wpt.fyi/results/fs/opaque-origin.https.window.js) | Pass | 3 / 3 |  |  |
-| [`opfs-shared-worker-coep.https.window.js`](https://wpt.fyi/results/fs/opfs-shared-worker-coep.https.window.js) | Pass | 1 / 1 |  |  |
-| [`root-name.https.any.js`](https://wpt.fyi/results/fs/root-name.https.any.js) | Pass | 3 / 3 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`FileSystemBaseHandle-IndexedDB-deferred-deserialization.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-IndexedDB-deferred-deserialization.https.any.js) | Pass | 6 / 6 |  |  |  |
+| [`FileSystemBaseHandle-IndexedDB.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-IndexedDB.https.any.js) | Pass | 18 / 18 |  |  |  |
+| [`FileSystemBaseHandle-buckets.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-buckets.https.any.js) | Pass | 9 / 9 |  |  |  |
+| [`FileSystemBaseHandle-getUniqueId.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-getUniqueId.https.any.js) | Fail | 0 / 33 | C | NOT IMPLEMENTED | `FileSystemHandle.getUniqueId()`, a proposal (https://github.com/whatwg/fs/pull/46) that is not in the File System Standard; the test fails in every browser |
+| [`FileSystemBaseHandle-isSameEntry.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-isSameEntry.https.any.js) | Pass | 42 / 42 |  |  |  |
+| [`FileSystemBaseHandle-postMessage-BroadcastChannel.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-BroadcastChannel.https.window.js) | Pass | 1 / 1 |  |  |  |
+| [`FileSystemBaseHandle-postMessage-Error.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-Error.https.window.js) | Pass | 10 / 10 |  |  |  |
+| [`FileSystemBaseHandle-postMessage-MessagePort-frames.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-MessagePort-frames.https.window.js) | Pass | 4 / 4 |  |  |  |
+| [`FileSystemBaseHandle-postMessage-MessagePort-windows.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-MessagePort-windows.https.window.js) | Pass | 3 / 3 |  |  |  |
+| [`FileSystemBaseHandle-postMessage-MessagePort-workers.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-MessagePort-workers.https.window.js) | Pass | 3 / 3 |  |  |  |
+| [`FileSystemBaseHandle-postMessage-frames.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-frames.https.window.js) | Pass | 4 / 4 |  |  |  |
+| [`FileSystemBaseHandle-postMessage-insecure-context.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-insecure-context.https.window.js) | Pass | 3 / 3 |  |  |  |
+| [`FileSystemBaseHandle-postMessage-windows.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-windows.https.window.js) | Pass | 3 / 3 |  |  |  |
+| [`FileSystemBaseHandle-postMessage-workers.https.window.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-postMessage-workers.https.window.js) | Pass | 3 / 3 |  |  |  |
+| [`FileSystemBaseHandle-remove.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-remove.https.any.js) | Pass | 27 / 27 |  |  |  |
+| [`FileSystemDirectoryHandle-getDirectoryHandle.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-getDirectoryHandle.https.any.js) | Pass | 30 / 30 |  |  |  |
+| [`FileSystemDirectoryHandle-getFileHandle.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-getFileHandle.https.any.js) | Pass | 39 / 39 |  |  |  |
+| [`FileSystemDirectoryHandle-iteration.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-iteration.https.any.js) | Pass | 18 / 18 |  |  |  |
+| [`FileSystemDirectoryHandle-removeEntry.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-removeEntry.https.any.js) | Pass | 39 / 39 |  |  |  |
+| [`FileSystemDirectoryHandle-resolve.https.any.js`](https://wpt.fyi/results/fs/FileSystemDirectoryHandle-resolve.https.any.js) | Pass | 15 / 15 |  |  |  |
+| [`FileSystemFileHandle-create-sync-access-handle.https.window.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-create-sync-access-handle.https.window.js) | Pass | 1 / 1 |  |  |  |
+| [`FileSystemFileHandle-getFile.https.any.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-getFile.https.any.js) | Pass | 9 / 9 |  |  |  |
+| [`FileSystemFileHandle-move.https.any.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-move.https.any.js) | Pass | 72 / 72 |  |  |  |
+| [`FileSystemSyncAccessHandle-buckets.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-buckets.https.worker.js) | Pass | 2 / 2 |  |  |  |
+| [`FileSystemSyncAccessHandle-close.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-close.https.worker.js) | Pass | 6 / 6 |  |  |  |
+| [`FileSystemSyncAccessHandle-flush.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-flush.https.worker.js) | Pass | 2 / 2 |  |  |  |
+| [`FileSystemSyncAccessHandle-getSize.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-getSize.https.worker.js) | Pass | 1 / 1 |  |  |  |
+| [`FileSystemSyncAccessHandle-read-write.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-read-write.https.worker.js) | Pass | 14 / 14 |  |  |  |
+| [`FileSystemSyncAccessHandle-truncate.https.worker.js`](https://wpt.fyi/results/fs/FileSystemSyncAccessHandle-truncate.https.worker.js) | Pass | 3 / 3 |  |  |  |
+| [`FileSystemWritableFileStream-piped.https.any.js`](https://wpt.fyi/results/fs/FileSystemWritableFileStream-piped.https.any.js) | Pass | 24 / 24 |  |  |  |
+| [`FileSystemWritableFileStream-write.https.any.js`](https://wpt.fyi/results/fs/FileSystemWritableFileStream-write.https.any.js) | Pass | 93 / 93 |  |  |  |
+| [`FileSystemWritableFileStream.https.any.js`](https://wpt.fyi/results/fs/FileSystemWritableFileStream.https.any.js) | Fail | 24 / 27 | none | TEST BUG | `createWritable() can be called on two handles representing the same file` calls `createDirectory(t, 'parent_dir', root)` and `createEmptyFile(t, file_name, dir)` with the test as first argument (the helpers take the name then the parent), so it calls `getDirectoryHandle()` on a string; it fails in every browser |
+| [`idlharness.https.any.js`](https://wpt.fyi/results/fs/idlharness.https.any.js) | Pass | 140 / 140 |  |  |  |
+| [`opaque-origin.https.window.js`](https://wpt.fyi/results/fs/opaque-origin.https.window.js) | Pass | 3 / 3 |  |  |  |
+| [`opfs-shared-worker-coep.https.window.js`](https://wpt.fyi/results/fs/opfs-shared-worker-coep.https.window.js) | Pass | 1 / 1 |  |  |  |
+| [`root-name.https.any.js`](https://wpt.fyi/results/fs/root-name.https.any.js) | Pass | 3 / 3 |  |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`FileSystemFileHandle-cross-primitive-locking.https.tentative.worker.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-cross-primitive-locking.https.tentative.worker.js) | Error | 64 / 90 | NOT IMPLEMENTED | the locks of the `move()` and `remove()` operations in progress (the locking proposal of Chromium, not in the File System Standard): the test starts a move or a removal without waiting for it and expects another primitive to be rejected meanwhile, but the operations of the library are done when they are called, so the primitive is created and its lock is not released by the test (the following subtests then fail on the leaked lock); the locks of the writable streams and of the access handles pass, and the test also fails in Chromium (66 of 90) |
-| [`FileSystemFileHandle-sync-access-handle-back-forward-cache.https.tentative.window.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-sync-access-handle-back-forward-cache.https.tentative.window.js) | Fail | 1 / 2 | NOT IMPLEMENTED | the back/forward cache does not keep a document with an open `FileSystemSyncAccessHandle` (the browsers keep it and evict it when an active document needs a contentious lock on the file): the document is destroyed by the navigation, which releases its access handles, so the second subtest's `history.back()` loads it again |
-| [`FileSystemFileHandle-sync-access-handle-lock-modes.https.tentative.worker.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-sync-access-handle-lock-modes.https.tentative.worker.js) | Pass | 33 / 33 |  |  |
-| [`FileSystemFileHandle-writable-file-stream-back-forward-cache.https.tentative.window.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-writable-file-stream-back-forward-cache.https.tentative.window.js) | Fail | 1 / 2 | NOT IMPLEMENTED | the back/forward cache does not keep a document with an open `FileSystemWritableFileStream` (the browsers keep it and evict it when an active document needs a contentious lock on the file): the document is destroyed by the navigation, which aborts its streams, so the BFCache executor reports a failed precondition |
-| [`FileSystemFileHandle-writable-file-stream-lock-modes.https.tentative.worker.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-writable-file-stream-lock-modes.https.tentative.worker.js) | Pass | 15 / 15 |  |  |
-| [`FileSystemObserver-sync-access-handle.https.tentative.worker.js`](https://wpt.fyi/results/fs/FileSystemObserver-sync-access-handle.https.tentative.worker.js) | Fail | 0 / 4 | NOT IMPLEMENTED | `FileSystemObserver`, a proposal (https://github.com/whatwg/fs/blob/main/proposals/FileSystemObserver.md) that is not in the File System Standard; only Chromium implements it |
-| [`FileSystemObserver-writable-file-stream.https.tentative.any.js`](https://wpt.fyi/results/fs/FileSystemObserver-writable-file-stream.https.tentative.any.js) | Fail | 0 / 6 | NOT IMPLEMENTED | `FileSystemObserver`, a proposal (https://github.com/whatwg/fs/blob/main/proposals/FileSystemObserver.md) that is not in the File System Standard; only Chromium implements it |
-| [`FileSystemObserver.https.tentative.any.js`](https://wpt.fyi/results/fs/FileSystemObserver.https.tentative.any.js) | Fail | 0 / 48 | NOT IMPLEMENTED | `FileSystemObserver`, a proposal (https://github.com/whatwg/fs/blob/main/proposals/FileSystemObserver.md) that is not in the File System Standard; only Chromium implements it |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`FileSystemFileHandle-cross-primitive-locking.https.tentative.worker.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-cross-primitive-locking.https.tentative.worker.js) | Error | 64 / 90 | none | NOT IMPLEMENTED | the locks of the `move()` and `remove()` operations in progress (the locking proposal of Chromium, not in the File System Standard): the test starts a move or a removal without waiting for it and expects another primitive to be rejected meanwhile, but the operations of the library are done when they are called, so the primitive is created and its lock is not released by the test (the following subtests then fail on the leaked lock); the locks of the writable streams and of the access handles pass, and the test also fails in Chromium (66 of 90) |
+| [`FileSystemFileHandle-sync-access-handle-back-forward-cache.https.tentative.window.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-sync-access-handle-back-forward-cache.https.tentative.window.js) | Fail | 1 / 2 | C | NOT IMPLEMENTED | the back/forward cache does not keep a document with an open `FileSystemSyncAccessHandle` (the browsers keep it and evict it when an active document needs a contentious lock on the file): the document is destroyed by the navigation, which releases its access handles, so the second subtest's `history.back()` loads it again |
+| [`FileSystemFileHandle-sync-access-handle-lock-modes.https.tentative.worker.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-sync-access-handle-lock-modes.https.tentative.worker.js) | Pass | 33 / 33 |  |  |  |
+| [`FileSystemFileHandle-writable-file-stream-back-forward-cache.https.tentative.window.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-writable-file-stream-back-forward-cache.https.tentative.window.js) | Fail | 1 / 2 | C | NOT IMPLEMENTED | the back/forward cache does not keep a document with an open `FileSystemWritableFileStream` (the browsers keep it and evict it when an active document needs a contentious lock on the file): the document is destroyed by the navigation, which aborts its streams, so the BFCache executor reports a failed precondition |
+| [`FileSystemFileHandle-writable-file-stream-lock-modes.https.tentative.worker.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-writable-file-stream-lock-modes.https.tentative.worker.js) | Pass | 15 / 15 |  |  |  |
+| [`FileSystemObserver-sync-access-handle.https.tentative.worker.js`](https://wpt.fyi/results/fs/FileSystemObserver-sync-access-handle.https.tentative.worker.js) | Fail | 0 / 4 | C | NOT IMPLEMENTED | `FileSystemObserver`, a proposal (https://github.com/whatwg/fs/blob/main/proposals/FileSystemObserver.md) that is not in the File System Standard; only Chromium implements it |
+| [`FileSystemObserver-writable-file-stream.https.tentative.any.js`](https://wpt.fyi/results/fs/FileSystemObserver-writable-file-stream.https.tentative.any.js) | Fail | 0 / 6 | C | NOT IMPLEMENTED | `FileSystemObserver`, a proposal (https://github.com/whatwg/fs/blob/main/proposals/FileSystemObserver.md) that is not in the File System Standard; only Chromium implements it |
+| [`FileSystemObserver.https.tentative.any.js`](https://wpt.fyi/results/fs/FileSystemObserver.https.tentative.any.js) | Fail | 0 / 48 | C | NOT IMPLEMENTED | `FileSystemObserver`, a proposal (https://github.com/whatwg/fs/blob/main/proposals/FileSystemObserver.md) that is not in the File System Standard; only Chromium implements it |

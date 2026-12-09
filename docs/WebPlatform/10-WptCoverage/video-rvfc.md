@@ -19,17 +19,17 @@ description: "The results of the web-platform-tests of video-rvfc, and why the t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 3
+- **NOT IMPLEMENTED**: 3 (1 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`idlharness.window.js`](https://wpt.fyi/results/video-rvfc/idlharness.window.js) | Pass | 18 / 18 |  |  |
-| [`request-video-frame-callback-before-xr-session.https.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-before-xr-session.https.html) | Fail | 0 / 4 | NOT IMPLEMENTED | WebXR Device API and `XRWebGLLayer` (`xr_session_promise_test` of `/webxr/resources/webxr_util.js`) |
-| [`request-video-frame-callback-dom.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-dom.html) | Pass | 3 / 3 |  |  |
-| [`request-video-frame-callback-during-xr-session.https.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-during-xr-session.https.html) | Fail | 0 / 2 | NOT IMPLEMENTED | WebXR Device API and `XRWebGLLayer` (`xr_session_promise_test` of `/webxr/resources/webxr_util.js`) |
-| [`request-video-frame-callback-parallel.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-parallel.html) | Pass | 2 / 2 |  |  |
-| [`request-video-frame-callback-repeating.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-repeating.html) | Pass | 2 / 2 |  |  |
-| [`request-video-frame-callback-webrtc.https.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-webrtc.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the RTP metadata (`rtpTimestamp`, `receiveTime`) of the video frames of a WebRTC track in `requestVideoFrameCallback()` |
-| [`request-video-frame-callback.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback.html) | Pass | 5 / 5 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`idlharness.window.js`](https://wpt.fyi/results/video-rvfc/idlharness.window.js) | Pass | 18 / 18 |  |  |  |
+| [`request-video-frame-callback-before-xr-session.https.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-before-xr-session.https.html) | Fail | 0 / 4 | C | NOT IMPLEMENTED | WebXR Device API and `XRWebGLLayer` (`xr_session_promise_test` of `/webxr/resources/webxr_util.js`) |
+| [`request-video-frame-callback-dom.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-dom.html) | Pass | 3 / 3 |  |  |  |
+| [`request-video-frame-callback-during-xr-session.https.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-during-xr-session.https.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | WebXR Device API and `XRWebGLLayer` (`xr_session_promise_test` of `/webxr/resources/webxr_util.js`) |
+| [`request-video-frame-callback-parallel.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-parallel.html) | Pass | 2 / 2 |  |  |  |
+| [`request-video-frame-callback-repeating.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-repeating.html) | Pass | 2 / 2 |  |  |  |
+| [`request-video-frame-callback-webrtc.https.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-webrtc.https.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the RTP metadata (`rtpTimestamp`, `receiveTime`) of the video frames of a WebRTC track in `requestVideoFrameCallback()` |
+| [`request-video-frame-callback.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback.html) | Pass | 5 / 5 |  |  |  |

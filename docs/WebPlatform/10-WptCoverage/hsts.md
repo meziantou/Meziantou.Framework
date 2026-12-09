@@ -17,6 +17,6 @@ description: "The results of the web-platform-tests of hsts, and why the tests t
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`third-party-subframe-hsts-upgrade.tentative.sub.html`](https://wpt.fyi/results/hsts/third-party-subframe-hsts-upgrade.tentative.sub.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`third-party-subframe-hsts-upgrade.tentative.sub.html`](https://wpt.fyi/results/hsts/third-party-subframe-hsts-upgrade.tentative.sub.html) | Pass | 1 / 1 |  |  |  |

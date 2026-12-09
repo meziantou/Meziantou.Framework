@@ -17,18 +17,18 @@ description: "The results of the web-platform-tests of presentation-api, and why
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`controlling-ua/PresentationConnectionCloseEvent.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/PresentationConnectionCloseEvent.https.html) | Pass | 1 / 1 |  |  |
-| [`controlling-ua/PresentationRequest_error.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/PresentationRequest_error.https.html) | Pass | 1 / 1 |  |  |
-| [`controlling-ua/PresentationRequest_mixedcontent.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/PresentationRequest_mixedcontent.https.html) | Pass | 1 / 1 |  |  |
-| [`controlling-ua/PresentationRequest_mixedcontent_multiple.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/PresentationRequest_mixedcontent_multiple.https.html) | Pass | 1 / 1 |  |  |
-| [`controlling-ua/PresentationRequest_sandboxing_error.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/PresentationRequest_sandboxing_error.https.html) | Pass | 1 / 1 |  |  |
-| [`controlling-ua/PresentationRequest_sandboxing_success.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/PresentationRequest_sandboxing_success.https.html) | Pass | 1 / 1 |  |  |
-| [`controlling-ua/PresentationRequest_success.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/PresentationRequest_success.https.html) | Pass | 1 / 1 |  |  |
-| [`controlling-ua/defaultRequest.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/defaultRequest.https.html) | Pass | 1 / 1 |  |  |
-| [`controlling-ua/getAvailability.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/getAvailability.https.html) | Pass | 1 / 1 |  |  |
-| [`controlling-ua/getAvailability_sandboxing_success.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/getAvailability_sandboxing_success.https.html) | Pass | 1 / 1 |  |  |
-| [`controlling-ua/idlharness.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/idlharness.https.html) | Pass | 103 / 103 |  |  |
-| [`controlling-ua/reconnectToPresentation_sandboxing_success.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/reconnectToPresentation_sandboxing_success.https.html) | Pass | 1 / 1 |  |  |
-| [`controlling-ua/startNewPresentation_error.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/startNewPresentation_error.https.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`controlling-ua/PresentationConnectionCloseEvent.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/PresentationConnectionCloseEvent.https.html) | Pass | 1 / 1 |  |  |  |
+| [`controlling-ua/PresentationRequest_error.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/PresentationRequest_error.https.html) | Pass | 1 / 1 |  |  |  |
+| [`controlling-ua/PresentationRequest_mixedcontent.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/PresentationRequest_mixedcontent.https.html) | Pass | 1 / 1 |  |  |  |
+| [`controlling-ua/PresentationRequest_mixedcontent_multiple.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/PresentationRequest_mixedcontent_multiple.https.html) | Pass | 1 / 1 |  |  |  |
+| [`controlling-ua/PresentationRequest_sandboxing_error.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/PresentationRequest_sandboxing_error.https.html) | Pass | 1 / 1 |  |  |  |
+| [`controlling-ua/PresentationRequest_sandboxing_success.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/PresentationRequest_sandboxing_success.https.html) | Pass | 1 / 1 |  |  |  |
+| [`controlling-ua/PresentationRequest_success.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/PresentationRequest_success.https.html) | Pass | 1 / 1 |  |  |  |
+| [`controlling-ua/defaultRequest.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/defaultRequest.https.html) | Pass | 1 / 1 |  |  |  |
+| [`controlling-ua/getAvailability.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/getAvailability.https.html) | Pass | 1 / 1 |  |  |  |
+| [`controlling-ua/getAvailability_sandboxing_success.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/getAvailability_sandboxing_success.https.html) | Pass | 1 / 1 |  |  |  |
+| [`controlling-ua/idlharness.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/idlharness.https.html) | Pass | 103 / 103 |  |  |  |
+| [`controlling-ua/reconnectToPresentation_sandboxing_success.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/reconnectToPresentation_sandboxing_success.https.html) | Pass | 1 / 1 |  |  |  |
+| [`controlling-ua/startNewPresentation_error.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/startNewPresentation_error.https.html) | Pass | 1 / 1 |  |  |  |

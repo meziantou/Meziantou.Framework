@@ -19,14 +19,14 @@ description: "The results of the web-platform-tests of webrtc-svc, and why the t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 5
+- **NOT IMPLEMENTED**: 5 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`RTCRtpParameters-scalability-av1.html`](https://wpt.fyi/results/webrtc-svc/RTCRtpParameters-scalability-av1.html) | Fail | 0 / 28 | NOT IMPLEMENTED | the scalability modes of the encodings (`scalabilityMode`, https://w3c.github.io/webrtc-svc/) |
-| [`RTCRtpParameters-scalability-h264.html`](https://wpt.fyi/results/webrtc-svc/RTCRtpParameters-scalability-h264.html) | Fail | 0 / 3 | NOT IMPLEMENTED | the scalability modes of the encodings (`scalabilityMode`, https://w3c.github.io/webrtc-svc/) |
-| [`RTCRtpParameters-scalability-vp8.html`](https://wpt.fyi/results/webrtc-svc/RTCRtpParameters-scalability-vp8.html) | Fail | 0 / 3 | NOT IMPLEMENTED | the scalability modes of the encodings (`scalabilityMode`, https://w3c.github.io/webrtc-svc/) |
-| [`RTCRtpParameters-scalability-vp9.html`](https://wpt.fyi/results/webrtc-svc/RTCRtpParameters-scalability-vp9.html) | Fail | 0 / 28 | NOT IMPLEMENTED | the scalability modes of the encodings (`scalabilityMode`, https://w3c.github.io/webrtc-svc/) |
-| [`RTCRtpParameters-scalability.html`](https://wpt.fyi/results/webrtc-svc/RTCRtpParameters-scalability.html) | Fail | 2 / 5 | NOT IMPLEMENTED | the scalability modes of the encodings (`scalabilityMode`, https://w3c.github.io/webrtc-svc/) |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`RTCRtpParameters-scalability-av1.html`](https://wpt.fyi/results/webrtc-svc/RTCRtpParameters-scalability-av1.html) | Fail | 0 / 28 | C | NOT IMPLEMENTED | the scalability modes of the encodings (`scalabilityMode`, https://w3c.github.io/webrtc-svc/) |
+| [`RTCRtpParameters-scalability-h264.html`](https://wpt.fyi/results/webrtc-svc/RTCRtpParameters-scalability-h264.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | the scalability modes of the encodings (`scalabilityMode`, https://w3c.github.io/webrtc-svc/) |
+| [`RTCRtpParameters-scalability-vp8.html`](https://wpt.fyi/results/webrtc-svc/RTCRtpParameters-scalability-vp8.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | the scalability modes of the encodings (`scalabilityMode`, https://w3c.github.io/webrtc-svc/) |
+| [`RTCRtpParameters-scalability-vp9.html`](https://wpt.fyi/results/webrtc-svc/RTCRtpParameters-scalability-vp9.html) | Fail | 0 / 28 | C | NOT IMPLEMENTED | the scalability modes of the encodings (`scalabilityMode`, https://w3c.github.io/webrtc-svc/) |
+| [`RTCRtpParameters-scalability.html`](https://wpt.fyi/results/webrtc-svc/RTCRtpParameters-scalability.html) | Fail | 2 / 5 | C | NOT IMPLEMENTED | the scalability modes of the encodings (`scalabilityMode`, https://w3c.github.io/webrtc-svc/) |

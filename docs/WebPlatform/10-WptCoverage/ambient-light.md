@@ -17,15 +17,15 @@ description: "The results of the web-platform-tests of ambient-light, and why th
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`AmbientLightSensor-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor-disabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |
-| [`AmbientLightSensor-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 2 / 2 |  |  |
-| [`AmbientLightSensor-enabled-by-permissions-policy-attribute.https.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor-enabled-by-permissions-policy-attribute.https.html) | Pass | 2 / 2 |  |  |
-| [`AmbientLightSensor-enabled-by-permissions-policy.https.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor-enabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |
-| [`AmbientLightSensor-enabled-on-self-origin-by-permissions-policy.https.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor-enabled-on-self-origin-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |
-| [`AmbientLightSensor-iframe-access.https.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor-iframe-access.https.html) | Pass | 4 / 4 |  |  |
-| [`AmbientLightSensor-supported-by-permissions-policy.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor-supported-by-permissions-policy.html) | Pass | 1 / 1 |  |  |
-| [`AmbientLightSensor.https.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor.https.html) | Pass | 19 / 19 |  |  |
-| [`AmbientLightSensor_insecure_context.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor_insecure_context.html) | Pass | 1 / 1 |  |  |
-| [`idlharness.https.window.js`](https://wpt.fyi/results/ambient-light/idlharness.https.window.js) | Pass | 12 / 12 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`AmbientLightSensor-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor-disabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |  |
+| [`AmbientLightSensor-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 2 / 2 |  |  |  |
+| [`AmbientLightSensor-enabled-by-permissions-policy-attribute.https.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor-enabled-by-permissions-policy-attribute.https.html) | Pass | 2 / 2 |  |  |  |
+| [`AmbientLightSensor-enabled-by-permissions-policy.https.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor-enabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |  |
+| [`AmbientLightSensor-enabled-on-self-origin-by-permissions-policy.https.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor-enabled-on-self-origin-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |  |
+| [`AmbientLightSensor-iframe-access.https.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor-iframe-access.https.html) | Pass | 4 / 4 |  |  |  |
+| [`AmbientLightSensor-supported-by-permissions-policy.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor-supported-by-permissions-policy.html) | Pass | 1 / 1 |  |  |  |
+| [`AmbientLightSensor.https.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor.https.html) | Pass | 19 / 19 |  |  |  |
+| [`AmbientLightSensor_insecure_context.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor_insecure_context.html) | Pass | 1 / 1 |  |  |  |
+| [`idlharness.https.window.js`](https://wpt.fyi/results/ambient-light/idlharness.https.window.js) | Pass | 12 / 12 |  |  |  |

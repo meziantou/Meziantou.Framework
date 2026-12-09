@@ -17,19 +17,19 @@ description: "The results of the web-platform-tests of urlpattern, and why the t
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`urlpattern-constructor.any.js`](https://wpt.fyi/results/urlpattern/urlpattern-constructor.any.js) | Pass | 6 / 6 |  |  |
-| [`urlpattern-detached-frame-regexp.html`](https://wpt.fyi/results/urlpattern/urlpattern-detached-frame-regexp.html) | Pass | 4 / 4 |  |  |
-| [`urlpattern-empty-regexp-group.html`](https://wpt.fyi/results/urlpattern/urlpattern-empty-regexp-group.html) | Pass | 2 / 2 |  |  |
-| [`urlpattern-hasregexpgroups.any.js`](https://wpt.fyi/results/urlpattern/urlpattern-hasregexpgroups.any.js) | Pass | 3 / 3 |  |  |
-| [`urlpattern.any.js`](https://wpt.fyi/results/urlpattern/urlpattern.any.js) | Pass | 1,110 / 1,110 |  |  |
-| [`urlpattern.https.any.js`](https://wpt.fyi/results/urlpattern/urlpattern.https.any.js) | Pass | 1,110 / 1,110 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`urlpattern-constructor.any.js`](https://wpt.fyi/results/urlpattern/urlpattern-constructor.any.js) | Pass | 6 / 6 |  |  |  |
+| [`urlpattern-detached-frame-regexp.html`](https://wpt.fyi/results/urlpattern/urlpattern-detached-frame-regexp.html) | Pass | 4 / 4 |  |  |  |
+| [`urlpattern-empty-regexp-group.html`](https://wpt.fyi/results/urlpattern/urlpattern-empty-regexp-group.html) | Pass | 2 / 2 |  |  |  |
+| [`urlpattern-hasregexpgroups.any.js`](https://wpt.fyi/results/urlpattern/urlpattern-hasregexpgroups.any.js) | Pass | 3 / 3 |  |  |  |
+| [`urlpattern.any.js`](https://wpt.fyi/results/urlpattern/urlpattern.any.js) | Pass | 1,110 / 1,110 |  |  |  |
+| [`urlpattern.https.any.js`](https://wpt.fyi/results/urlpattern/urlpattern.https.any.js) | Pass | 1,110 / 1,110 |  |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`urlpattern-compare.tentative.any.js`](https://wpt.fyi/results/urlpattern/urlpattern-compare.tentative.any.js) | Pass | 78 / 78 |  |  |
-| [`urlpattern-compare.tentative.https.any.js`](https://wpt.fyi/results/urlpattern/urlpattern-compare.tentative.https.any.js) | Pass | 78 / 78 |  |  |
-| [`urlpattern-generate.tentative.any.js`](https://wpt.fyi/results/urlpattern/urlpattern-generate.tentative.any.js) | Pass | 60 / 60 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`urlpattern-compare.tentative.any.js`](https://wpt.fyi/results/urlpattern/urlpattern-compare.tentative.any.js) | Pass | 78 / 78 |  |  |  |
+| [`urlpattern-compare.tentative.https.any.js`](https://wpt.fyi/results/urlpattern/urlpattern-compare.tentative.https.any.js) | Pass | 78 / 78 |  |  |  |
+| [`urlpattern-generate.tentative.any.js`](https://wpt.fyi/results/urlpattern/urlpattern-generate.tentative.any.js) | Pass | 60 / 60 |  |  |  |

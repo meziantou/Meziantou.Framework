@@ -19,15 +19,15 @@ description: "The results of the web-platform-tests of gamepad, and why the test
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 2
+- **TEST BUG**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`gamepad-default-permissions-policy.https.sub.html`](https://wpt.fyi/results/gamepad/gamepad-default-permissions-policy.https.sub.html) | Timeout | 0 / 3 | TEST BUG | the frame (`permissions-policy-gamepad.html`) posts `{ enabled }` without the `type: 'availability-result'` that `test_feature_availability()` of `/permissions-policy/resources/permissions-policy.js` waits for: the tests time out in every browser |
-| [`gamepad-permissions-policy-event-listener.html`](https://wpt.fyi/results/gamepad/gamepad-permissions-policy-event-listener.html) | Pass | 1 / 1 |  |  |
-| [`gamepad-supported-by-permissions-policy.html`](https://wpt.fyi/results/gamepad/gamepad-supported-by-permissions-policy.html) | Pass | 1 / 1 |  |  |
-| [`idlharness-extensions.https.window.js`](https://wpt.fyi/results/gamepad/idlharness-extensions.https.window.js) | Fail | 0 / 1 | TEST BUG | `/interfaces/gamepad-extensions.idl` was removed from web-platform-tests: `idl_test()` fails to fetch it |
-| [`idlharness.window.js`](https://wpt.fyi/results/gamepad/idlharness.window.js) | Pass | 85 / 85 |  |  |
-| [`not-fully-active.html`](https://wpt.fyi/results/gamepad/not-fully-active.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`gamepad-default-permissions-policy.https.sub.html`](https://wpt.fyi/results/gamepad/gamepad-default-permissions-policy.https.sub.html) | Timeout | 0 / 3 | none | TEST BUG | the frame (`permissions-policy-gamepad.html`) posts `{ enabled }` without the `type: 'availability-result'` that `test_feature_availability()` of `/permissions-policy/resources/permissions-policy.js` waits for: the tests time out in every browser |
+| [`gamepad-permissions-policy-event-listener.html`](https://wpt.fyi/results/gamepad/gamepad-permissions-policy-event-listener.html) | Pass | 1 / 1 |  |  |  |
+| [`gamepad-supported-by-permissions-policy.html`](https://wpt.fyi/results/gamepad/gamepad-supported-by-permissions-policy.html) | Pass | 1 / 1 |  |  |  |
+| [`idlharness-extensions.https.window.js`](https://wpt.fyi/results/gamepad/idlharness-extensions.https.window.js) | Fail | 0 / 1 | none | TEST BUG | `/interfaces/gamepad-extensions.idl` was removed from web-platform-tests: `idl_test()` fails to fetch it |
+| [`idlharness.window.js`](https://wpt.fyi/results/gamepad/idlharness.window.js) | Pass | 85 / 85 |  |  |  |
+| [`not-fully-active.html`](https://wpt.fyi/results/gamepad/not-fully-active.html) | Pass | 1 / 1 |  |  |  |

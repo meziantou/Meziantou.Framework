@@ -17,26 +17,26 @@ description: "The results of the web-platform-tests of requestidlecallback, and 
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`basic.html`](https://wpt.fyi/results/requestidlecallback/basic.html) | Pass | 6 / 6 |  |  |
-| [`callback-after-removed-frame-with-pending-timeout.html`](https://wpt.fyi/results/requestidlecallback/callback-after-removed-frame-with-pending-timeout.html) | Pass | 1 / 1 |  |  |
-| [`callback-exception.html`](https://wpt.fyi/results/requestidlecallback/callback-exception.html) | Pass | 1 / 1 |  |  |
-| [`callback-idle-periods.html`](https://wpt.fyi/results/requestidlecallback/callback-idle-periods.html) | Pass | 1 / 1 |  |  |
-| [`callback-iframe-different-origin.html`](https://wpt.fyi/results/requestidlecallback/callback-iframe-different-origin.html) | Pass | 1 / 1 |  |  |
-| [`callback-iframe.html`](https://wpt.fyi/results/requestidlecallback/callback-iframe.html) | Pass | 1 / 1 |  |  |
-| [`callback-invoked.html`](https://wpt.fyi/results/requestidlecallback/callback-invoked.html) | Pass | 1 / 1 |  |  |
-| [`callback-multiple-calls.html`](https://wpt.fyi/results/requestidlecallback/callback-multiple-calls.html) | Pass | 2 / 2 |  |  |
-| [`callback-removed-frame.html`](https://wpt.fyi/results/requestidlecallback/callback-removed-frame.html) | Pass | 1 / 1 |  |  |
-| [`callback-suspended.html`](https://wpt.fyi/results/requestidlecallback/callback-suspended.html) | Pass | 1 / 1 |  |  |
-| [`callback-timeRemaining-cross-realm-method.html`](https://wpt.fyi/results/requestidlecallback/callback-timeRemaining-cross-realm-method.html) | Pass | 1 / 1 |  |  |
-| [`callback-timeout-when-busy.html`](https://wpt.fyi/results/requestidlecallback/callback-timeout-when-busy.html) | Pass | 2 / 2 |  |  |
-| [`callback-timeout.html`](https://wpt.fyi/results/requestidlecallback/callback-timeout.html) | Pass | 2 / 2 |  |  |
-| [`callback-xhr-sync.html`](https://wpt.fyi/results/requestidlecallback/callback-xhr-sync.html) | Pass | 1 / 1 |  |  |
-| [`cancel-invoked.html`](https://wpt.fyi/results/requestidlecallback/cancel-invoked.html) | Pass | 3 / 3 |  |  |
-| [`deadline-after-expired-timer.html`](https://wpt.fyi/results/requestidlecallback/deadline-after-expired-timer.html) | Pass | 1 / 1 |  |  |
-| [`deadline-max-rAF-dynamic.html`](https://wpt.fyi/results/requestidlecallback/deadline-max-rAF-dynamic.html) | Pass | 1 / 1 |  |  |
-| [`deadline-max-rAF.html`](https://wpt.fyi/results/requestidlecallback/deadline-max-rAF.html) | Pass | 1 / 1 |  |  |
-| [`deadline-max-timeout-dynamic.html`](https://wpt.fyi/results/requestidlecallback/deadline-max-timeout-dynamic.html) | Pass | 1 / 1 |  |  |
-| [`deadline-max.html`](https://wpt.fyi/results/requestidlecallback/deadline-max.html) | Pass | 1 / 1 |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/requestidlecallback/idlharness.window.js) | Pass | 29 / 29 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`basic.html`](https://wpt.fyi/results/requestidlecallback/basic.html) | Pass | 6 / 6 |  |  |  |
+| [`callback-after-removed-frame-with-pending-timeout.html`](https://wpt.fyi/results/requestidlecallback/callback-after-removed-frame-with-pending-timeout.html) | Pass | 1 / 1 |  |  |  |
+| [`callback-exception.html`](https://wpt.fyi/results/requestidlecallback/callback-exception.html) | Pass | 1 / 1 |  |  |  |
+| [`callback-idle-periods.html`](https://wpt.fyi/results/requestidlecallback/callback-idle-periods.html) | Pass | 1 / 1 |  |  |  |
+| [`callback-iframe-different-origin.html`](https://wpt.fyi/results/requestidlecallback/callback-iframe-different-origin.html) | Pass | 1 / 1 |  |  |  |
+| [`callback-iframe.html`](https://wpt.fyi/results/requestidlecallback/callback-iframe.html) | Pass | 1 / 1 |  |  |  |
+| [`callback-invoked.html`](https://wpt.fyi/results/requestidlecallback/callback-invoked.html) | Pass | 1 / 1 |  |  |  |
+| [`callback-multiple-calls.html`](https://wpt.fyi/results/requestidlecallback/callback-multiple-calls.html) | Pass | 2 / 2 |  |  |  |
+| [`callback-removed-frame.html`](https://wpt.fyi/results/requestidlecallback/callback-removed-frame.html) | Pass | 1 / 1 |  |  |  |
+| [`callback-suspended.html`](https://wpt.fyi/results/requestidlecallback/callback-suspended.html) | Pass | 1 / 1 |  |  |  |
+| [`callback-timeRemaining-cross-realm-method.html`](https://wpt.fyi/results/requestidlecallback/callback-timeRemaining-cross-realm-method.html) | Pass | 1 / 1 |  |  |  |
+| [`callback-timeout-when-busy.html`](https://wpt.fyi/results/requestidlecallback/callback-timeout-when-busy.html) | Pass | 2 / 2 |  |  |  |
+| [`callback-timeout.html`](https://wpt.fyi/results/requestidlecallback/callback-timeout.html) | Pass | 2 / 2 |  |  |  |
+| [`callback-xhr-sync.html`](https://wpt.fyi/results/requestidlecallback/callback-xhr-sync.html) | Pass | 1 / 1 |  |  |  |
+| [`cancel-invoked.html`](https://wpt.fyi/results/requestidlecallback/cancel-invoked.html) | Pass | 3 / 3 |  |  |  |
+| [`deadline-after-expired-timer.html`](https://wpt.fyi/results/requestidlecallback/deadline-after-expired-timer.html) | Pass | 1 / 1 |  |  |  |
+| [`deadline-max-rAF-dynamic.html`](https://wpt.fyi/results/requestidlecallback/deadline-max-rAF-dynamic.html) | Pass | 1 / 1 |  |  |  |
+| [`deadline-max-rAF.html`](https://wpt.fyi/results/requestidlecallback/deadline-max-rAF.html) | Pass | 1 / 1 |  |  |  |
+| [`deadline-max-timeout-dynamic.html`](https://wpt.fyi/results/requestidlecallback/deadline-max-timeout-dynamic.html) | Pass | 1 / 1 |  |  |  |
+| [`deadline-max.html`](https://wpt.fyi/results/requestidlecallback/deadline-max.html) | Pass | 1 / 1 |  |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/requestidlecallback/idlharness.window.js) | Pass | 29 / 29 |  |  |  |

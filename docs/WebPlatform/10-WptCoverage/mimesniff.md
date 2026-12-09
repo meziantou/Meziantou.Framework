@@ -19,20 +19,20 @@ description: "The results of the web-platform-tests of mimesniff, and why the te
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
+- **TEST BUG**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`media/media-sniff.window.js`](https://wpt.fyi/results/mimesniff/media/media-sniff.window.js) | Pass | 42 / 42 |  |  |
-| [`mime-types/charset-parameter.window.js`](https://wpt.fyi/results/mimesniff/mime-types/charset-parameter.window.js) | Pass | 42 / 42 |  |  |
-| [`mime-types/parsing.any.js`](https://wpt.fyi/results/mimesniff/mime-types/parsing.any.js) | Fail | 2,594 / 3,808 | TEST BUG | the `(Blob/File)` subtests expect the type of a `Blob` and of a `File` to be the parsed and serialized MIME type, as proposed by w3c/FileAPI#43; the File API Standard converts the type to ASCII lowercase, and makes it empty when it contains a character outside U+0020-U+007E (Chromium, Firefox and Safari fail them too). 2 `(Request/Response)` subtests (`x/x;,=x;bonus=x`, `x/x;x=,;bonus=x`) expect the whole header value to be parsed: extracting a MIME type (https://fetch.spec.whatwg.org/#concept-header-extract-mime-type) splits the `Content-Type` at the commas, which gives `x/x` (the browsers fail them too) |
-| [`sniffing/html.window.js`](https://wpt.fyi/results/mimesniff/sniffing/html.window.js) | Pass | 2 / 2 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`media/media-sniff.window.js`](https://wpt.fyi/results/mimesniff/media/media-sniff.window.js) | Pass | 42 / 42 |  |  |  |
+| [`mime-types/charset-parameter.window.js`](https://wpt.fyi/results/mimesniff/mime-types/charset-parameter.window.js) | Pass | 42 / 42 |  |  |  |
+| [`mime-types/parsing.any.js`](https://wpt.fyi/results/mimesniff/mime-types/parsing.any.js) | Fail | 2,594 / 3,808 | none | TEST BUG | the `(Blob/File)` subtests expect the type of a `Blob` and of a `File` to be the parsed and serialized MIME type, as proposed by w3c/FileAPI#43; the File API Standard converts the type to ASCII lowercase, and makes it empty when it contains a character outside U+0020-U+007E (Chromium, Firefox and Safari fail them too). 2 `(Request/Response)` subtests (`x/x;,=x;bonus=x`, `x/x;x=,;bonus=x`) expect the whole header value to be parsed: extracting a MIME type (https://fetch.spec.whatwg.org/#concept-header-extract-mime-type) splits the `Content-Type` at the commas, which gives `x/x` (the browsers fail them too) |
+| [`sniffing/html.window.js`](https://wpt.fyi/results/mimesniff/sniffing/html.window.js) | Pass | 2 / 2 |  |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`sniffing/html-comment.tentative.window.js`](https://wpt.fyi/results/mimesniff/sniffing/html-comment.tentative.window.js) | Pass | 1 / 1 |  |  |
-| [`sniffing/mislabeled-binary-resource.tentative.window.js`](https://wpt.fyi/results/mimesniff/sniffing/mislabeled-binary-resource.tentative.window.js) | Pass | 4 / 4 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`sniffing/html-comment.tentative.window.js`](https://wpt.fyi/results/mimesniff/sniffing/html-comment.tentative.window.js) | Pass | 1 / 1 |  |  |  |
+| [`sniffing/mislabeled-binary-resource.tentative.window.js`](https://wpt.fyi/results/mimesniff/sniffing/mislabeled-binary-resource.tentative.window.js) | Pass | 4 / 4 |  |  |  |

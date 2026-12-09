@@ -19,27 +19,27 @@ description: "The results of the web-platform-tests of html/anonymous-iframe, an
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 1
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`anonymous-iframe-popup.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/anonymous-iframe-popup.tentative.https.window.js) | Pass | 2 / 2 |  |  |
-| [`anonymous-window.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/anonymous-window.tentative.https.window.js) | Pass | 3 / 3 |  |  |
-| [`cache-storage.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/cache-storage.tentative.https.window.js) | Pass | 1 / 1 |  |  |
-| [`cookie-store.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/cookie-store.tentative.https.window.js) | Pass | 4 / 4 |  |  |
-| [`cookie.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/cookie.tentative.https.window.js) | Pass | 11 / 11 |  |  |
-| [`embedding.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/embedding.tentative.https.window.js) | Pass | 13 / 13 |  |  |
-| [`hasStorageAccess.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/hasStorageAccess.tentative.https.window.js) | Pass | 2 / 2 |  |  |
-| [`indexeddb.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/indexeddb.tentative.https.window.js) | Pass | 1 / 1 |  |  |
-| [`initial-empty-document.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/initial-empty-document.tentative.https.window.js) | Pass | 2 / 2 |  |  |
-| [`local-storage-initial-empty-document.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/local-storage-initial-empty-document.tentative.https.window.js) | Pass | 1 / 1 |  |  |
-| [`local-storage.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/local-storage.tentative.https.window.js) | Pass | 1 / 1 |  |  |
-| [`requestStorageAccess.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/requestStorageAccess.tentative.https.window.js) | Pass | 2 / 2 |  |  |
-| [`require-corp-embed-anonymous-iframe.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/require-corp-embed-anonymous-iframe.tentative.https.window.js) | Pass | 1 / 1 |  |  |
-| [`serviceworker-partitioning.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/serviceworker-partitioning.tentative.https.window.js) | Pass | 1 / 1 |  |  |
-| [`session-storage.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/session-storage.tentative.https.window.js) | Pass | 1 / 1 |  |  |
-| [`sharedworker-partitioning.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/sharedworker-partitioning.tentative.https.window.js) | Fail | 0 / 1 | NOT IMPLEMENTED | partitioning the shared workers of the credentialless iframes (a credentialless iframe connects to the shared worker of a normal iframe) |
-| [`web-lock.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/web-lock.tentative.https.window.js) | Pass | 1 / 1 |  |  |
-| [`worker-cookies.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/worker-cookies.tentative.https.window.js) | Pass | 9 / 9 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`anonymous-iframe-popup.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/anonymous-iframe-popup.tentative.https.window.js) | Pass | 2 / 2 |  |  |  |
+| [`anonymous-window.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/anonymous-window.tentative.https.window.js) | Pass | 3 / 3 |  |  |  |
+| [`cache-storage.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/cache-storage.tentative.https.window.js) | Pass | 1 / 1 |  |  |  |
+| [`cookie-store.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/cookie-store.tentative.https.window.js) | Pass | 4 / 4 |  |  |  |
+| [`cookie.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/cookie.tentative.https.window.js) | Pass | 11 / 11 |  |  |  |
+| [`embedding.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/embedding.tentative.https.window.js) | Pass | 13 / 13 |  |  |  |
+| [`hasStorageAccess.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/hasStorageAccess.tentative.https.window.js) | Pass | 2 / 2 |  |  |  |
+| [`indexeddb.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/indexeddb.tentative.https.window.js) | Pass | 1 / 1 |  |  |  |
+| [`initial-empty-document.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/initial-empty-document.tentative.https.window.js) | Pass | 2 / 2 |  |  |  |
+| [`local-storage-initial-empty-document.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/local-storage-initial-empty-document.tentative.https.window.js) | Pass | 1 / 1 |  |  |  |
+| [`local-storage.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/local-storage.tentative.https.window.js) | Pass | 1 / 1 |  |  |  |
+| [`requestStorageAccess.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/requestStorageAccess.tentative.https.window.js) | Pass | 2 / 2 |  |  |  |
+| [`require-corp-embed-anonymous-iframe.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/require-corp-embed-anonymous-iframe.tentative.https.window.js) | Pass | 1 / 1 |  |  |  |
+| [`serviceworker-partitioning.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/serviceworker-partitioning.tentative.https.window.js) | Pass | 1 / 1 |  |  |  |
+| [`session-storage.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/session-storage.tentative.https.window.js) | Pass | 1 / 1 |  |  |  |
+| [`sharedworker-partitioning.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/sharedworker-partitioning.tentative.https.window.js) | Fail | 0 / 1 | C | NOT IMPLEMENTED | partitioning the shared workers of the credentialless iframes (a credentialless iframe connects to the shared worker of a normal iframe) |
+| [`web-lock.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/web-lock.tentative.https.window.js) | Pass | 1 / 1 |  |  |  |
+| [`worker-cookies.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/worker-cookies.tentative.https.window.js) | Pass | 9 / 9 |  |  |  |

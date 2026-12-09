@@ -17,6 +17,6 @@ description: "The results of the web-platform-tests of css/css-painting, and why
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`outline-huge-offset-not-clipped.html`](https://wpt.fyi/results/css/css-painting/outline-huge-offset-not-clipped.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`outline-huge-offset-not-clipped.html`](https://wpt.fyi/results/css/css-painting/outline-huge-offset-not-clipped.html) | Pass | 1 / 1 |  |  |  |

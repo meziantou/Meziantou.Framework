@@ -17,17 +17,17 @@ description: "The results of the web-platform-tests of accelerometer, and why th
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`Accelerometer-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/accelerometer/Accelerometer-disabled-by-permissions-policy.https.html) | Pass | 9 / 9 |  |  |
-| [`Accelerometer-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/accelerometer/Accelerometer-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 6 / 6 |  |  |
-| [`Accelerometer-enabled-by-permissions-policy-attribute.https.html`](https://wpt.fyi/results/accelerometer/Accelerometer-enabled-by-permissions-policy-attribute.https.html) | Pass | 6 / 6 |  |  |
-| [`Accelerometer-enabled-by-permissions-policy.https.html`](https://wpt.fyi/results/accelerometer/Accelerometer-enabled-by-permissions-policy.https.html) | Pass | 9 / 9 |  |  |
-| [`Accelerometer-enabled-on-self-origin-by-permissions-policy.https.html`](https://wpt.fyi/results/accelerometer/Accelerometer-enabled-on-self-origin-by-permissions-policy.https.html) | Pass | 9 / 9 |  |  |
-| [`Accelerometer-iframe-access.https.html`](https://wpt.fyi/results/accelerometer/Accelerometer-iframe-access.https.html) | Pass | 12 / 12 |  |  |
-| [`Accelerometer-supported-by-permissions-policy.html`](https://wpt.fyi/results/accelerometer/Accelerometer-supported-by-permissions-policy.html) | Pass | 1 / 1 |  |  |
-| [`Accelerometer.https.html`](https://wpt.fyi/results/accelerometer/Accelerometer.https.html) | Pass | 20 / 20 |  |  |
-| [`Accelerometer_insecure_context.html`](https://wpt.fyi/results/accelerometer/Accelerometer_insecure_context.html) | Pass | 3 / 3 |  |  |
-| [`GravitySensor.https.html`](https://wpt.fyi/results/accelerometer/GravitySensor.https.html) | Pass | 20 / 20 |  |  |
-| [`LinearAccelerationSensor.https.html`](https://wpt.fyi/results/accelerometer/LinearAccelerationSensor.https.html) | Pass | 20 / 20 |  |  |
-| [`idlharness.https.window.js`](https://wpt.fyi/results/accelerometer/idlharness.https.window.js) | Pass | 38 / 38 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`Accelerometer-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/accelerometer/Accelerometer-disabled-by-permissions-policy.https.html) | Pass | 9 / 9 |  |  |  |
+| [`Accelerometer-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/accelerometer/Accelerometer-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 6 / 6 |  |  |  |
+| [`Accelerometer-enabled-by-permissions-policy-attribute.https.html`](https://wpt.fyi/results/accelerometer/Accelerometer-enabled-by-permissions-policy-attribute.https.html) | Pass | 6 / 6 |  |  |  |
+| [`Accelerometer-enabled-by-permissions-policy.https.html`](https://wpt.fyi/results/accelerometer/Accelerometer-enabled-by-permissions-policy.https.html) | Pass | 9 / 9 |  |  |  |
+| [`Accelerometer-enabled-on-self-origin-by-permissions-policy.https.html`](https://wpt.fyi/results/accelerometer/Accelerometer-enabled-on-self-origin-by-permissions-policy.https.html) | Pass | 9 / 9 |  |  |  |
+| [`Accelerometer-iframe-access.https.html`](https://wpt.fyi/results/accelerometer/Accelerometer-iframe-access.https.html) | Pass | 12 / 12 |  |  |  |
+| [`Accelerometer-supported-by-permissions-policy.html`](https://wpt.fyi/results/accelerometer/Accelerometer-supported-by-permissions-policy.html) | Pass | 1 / 1 |  |  |  |
+| [`Accelerometer.https.html`](https://wpt.fyi/results/accelerometer/Accelerometer.https.html) | Pass | 20 / 20 |  |  |  |
+| [`Accelerometer_insecure_context.html`](https://wpt.fyi/results/accelerometer/Accelerometer_insecure_context.html) | Pass | 3 / 3 |  |  |  |
+| [`GravitySensor.https.html`](https://wpt.fyi/results/accelerometer/GravitySensor.https.html) | Pass | 20 / 20 |  |  |  |
+| [`LinearAccelerationSensor.https.html`](https://wpt.fyi/results/accelerometer/LinearAccelerationSensor.https.html) | Pass | 20 / 20 |  |  |  |
+| [`idlharness.https.window.js`](https://wpt.fyi/results/accelerometer/idlharness.https.window.js) | Pass | 38 / 38 |  |  |  |

@@ -19,27 +19,27 @@ description: "The results of the web-platform-tests of screen-wake-lock, and why
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
+- **TEST BUG**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`chrome-bug-1348019.https.html`](https://wpt.fyi/results/screen-wake-lock/chrome-bug-1348019.https.html) | Pass | 1 / 1 |  |  |
-| [`idlharness.https.window.js`](https://wpt.fyi/results/screen-wake-lock/idlharness.https.window.js) | Pass | 42 / 42 |  |  |
-| [`wakelock-active-document.https.window.js`](https://wpt.fyi/results/screen-wake-lock/wakelock-active-document.https.window.js) | Pass | 3 / 3 |  |  |
-| [`wakelock-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-disabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |
-| [`wakelock-document-detached-while-pending.https.window.js`](https://wpt.fyi/results/screen-wake-lock/wakelock-document-detached-while-pending.https.window.js) | Pass | 1 / 1 |  |  |
-| [`wakelock-document-hidden.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-document-hidden.https.html) | Pass | 2 / 2 |  |  |
-| [`wakelock-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 2 / 2 |  |  |
-| [`wakelock-enabled-by-permissions-policy-attribute.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-enabled-by-permissions-policy-attribute.https.html) | Pass | 2 / 2 |  |  |
-| [`wakelock-enabled-by-permissions-policy.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-enabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |
-| [`wakelock-enabled-on-self-origin-by-permissions-policy.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-enabled-on-self-origin-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |
-| [`wakelock-insecure-context.any.js`](https://wpt.fyi/results/screen-wake-lock/wakelock-insecure-context.any.js) | Pass | 2 / 2 |  |  |
-| [`wakelock-onrelease.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-onrelease.https.html) | Pass | 3 / 3 |  |  |
-| [`wakelock-released.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-released.https.html) | Pass | 1 / 1 |  |  |
-| [`wakelock-request-denied.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-request-denied.https.html) | Pass | 1 / 1 |  |  |
-| [`wakelock-screen-type-on-worker.https.worker.js`](https://wpt.fyi/results/screen-wake-lock/wakelock-screen-type-on-worker.https.worker.js) | Fail | 0 / 1 | TEST BUG | `WakeLock` is only exposed to the windows (`Exposed=Window`): `navigator.wakeLock` is undefined in a dedicated worker, so the test throws a `TypeError` instead of rejecting with a `NotAllowedError` |
-| [`wakelock-supported-by-permissions-policy.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-supported-by-permissions-policy.html) | Pass | 1 / 1 |  |  |
-| [`wakelock-type.https.window.js`](https://wpt.fyi/results/screen-wake-lock/wakelock-type.https.window.js) | Pass | 2 / 2 |  |  |
-| [`wakelockpermissiondescriptor.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelockpermissiondescriptor.https.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`chrome-bug-1348019.https.html`](https://wpt.fyi/results/screen-wake-lock/chrome-bug-1348019.https.html) | Pass | 1 / 1 |  |  |  |
+| [`idlharness.https.window.js`](https://wpt.fyi/results/screen-wake-lock/idlharness.https.window.js) | Pass | 42 / 42 |  |  |  |
+| [`wakelock-active-document.https.window.js`](https://wpt.fyi/results/screen-wake-lock/wakelock-active-document.https.window.js) | Pass | 3 / 3 |  |  |  |
+| [`wakelock-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-disabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |  |
+| [`wakelock-document-detached-while-pending.https.window.js`](https://wpt.fyi/results/screen-wake-lock/wakelock-document-detached-while-pending.https.window.js) | Pass | 1 / 1 |  |  |  |
+| [`wakelock-document-hidden.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-document-hidden.https.html) | Pass | 2 / 2 |  |  |  |
+| [`wakelock-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 2 / 2 |  |  |  |
+| [`wakelock-enabled-by-permissions-policy-attribute.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-enabled-by-permissions-policy-attribute.https.html) | Pass | 2 / 2 |  |  |  |
+| [`wakelock-enabled-by-permissions-policy.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-enabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |  |
+| [`wakelock-enabled-on-self-origin-by-permissions-policy.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-enabled-on-self-origin-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |  |
+| [`wakelock-insecure-context.any.js`](https://wpt.fyi/results/screen-wake-lock/wakelock-insecure-context.any.js) | Pass | 2 / 2 |  |  |  |
+| [`wakelock-onrelease.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-onrelease.https.html) | Pass | 3 / 3 |  |  |  |
+| [`wakelock-released.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-released.https.html) | Pass | 1 / 1 |  |  |  |
+| [`wakelock-request-denied.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-request-denied.https.html) | Pass | 1 / 1 |  |  |  |
+| [`wakelock-screen-type-on-worker.https.worker.js`](https://wpt.fyi/results/screen-wake-lock/wakelock-screen-type-on-worker.https.worker.js) | Fail | 0 / 1 | C | TEST BUG | `WakeLock` is only exposed to the windows (`Exposed=Window`): `navigator.wakeLock` is undefined in a dedicated worker, so the test throws a `TypeError` instead of rejecting with a `NotAllowedError` |
+| [`wakelock-supported-by-permissions-policy.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-supported-by-permissions-policy.html) | Pass | 1 / 1 |  |  |  |
+| [`wakelock-type.https.window.js`](https://wpt.fyi/results/screen-wake-lock/wakelock-type.https.window.js) | Pass | 2 / 2 |  |  |  |
+| [`wakelockpermissiondescriptor.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelockpermissiondescriptor.https.html) | Pass | 1 / 1 |  |  |  |

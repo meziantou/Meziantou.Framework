@@ -19,10 +19,10 @@ description: "The results of the web-platform-tests of webrtc-ice, and why the t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 1
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`RTCIceTransport-extension.https.html`](https://wpt.fyi/results/webrtc-ice/RTCIceTransport-extension.https.html) | Fail | 0 / 31 | NOT IMPLEMENTED | the constructor of `RTCIceTransport` and `gather()` (https://w3c.github.io/webrtc-ice/) |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`RTCIceTransport-extension.https.html`](https://wpt.fyi/results/webrtc-ice/RTCIceTransport-extension.https.html) | Fail | 0 / 31 | none | NOT IMPLEMENTED | the constructor of `RTCIceTransport` and `gather()` (https://w3c.github.io/webrtc-ice/) |

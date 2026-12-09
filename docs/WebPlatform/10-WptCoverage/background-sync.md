@@ -19,16 +19,16 @@ description: "The results of the web-platform-tests of background-sync, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 2
+- **NOT IMPLEMENTED**: 2 (1 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`idlharness.https.any.js`](https://wpt.fyi/results/background-sync/idlharness.https.any.js) | Fail | 16 / 34 | NOT IMPLEMENTED | Background Synchronization |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`idlharness.https.any.js`](https://wpt.fyi/results/background-sync/idlharness.https.any.js) | Fail | 16 / 34 | C | NOT IMPLEMENTED | Background Synchronization |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`crashtests/detached-frame.https.html`](https://wpt.fyi/results/background-sync/crashtests/detached-frame.https.html) | Timeout | 0 / 1 | NOT IMPLEMENTED | Background Synchronization |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`crashtests/detached-frame.https.html`](https://wpt.fyi/results/background-sync/crashtests/detached-frame.https.html) | Timeout | 0 / 1 | C F S | NOT IMPLEMENTED | Background Synchronization |

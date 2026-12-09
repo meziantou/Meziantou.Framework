@@ -17,6 +17,6 @@ description: "The results of the web-platform-tests of payment-method-id, and wh
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`payment-request-ctor-pmi-handling.https.sub.html`](https://wpt.fyi/results/payment-method-id/payment-request-ctor-pmi-handling.https.sub.html) | Pass | 4 / 4 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`payment-request-ctor-pmi-handling.https.sub.html`](https://wpt.fyi/results/payment-method-id/payment-request-ctor-pmi-handling.https.sub.html) | Pass | 4 / 4 |  |  |  |

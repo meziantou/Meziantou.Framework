@@ -19,26 +19,26 @@ description: "The results of the web-platform-tests of hr-time, and why the test
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 2
+- **TEST BUG**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`audioworklet-cross-origin-isolated.https.html`](https://wpt.fyi/results/hr-time/audioworklet-cross-origin-isolated.https.html) | Pass | 1 / 1 |  |  |
-| [`audioworklet-timing-attack.https.html`](https://wpt.fyi/results/hr-time/audioworklet-timing-attack.https.html) | Fail | 0 / 1 | TEST BUG | the difference of two timestamps is compared with the resolution without a tolerance: the times are multiples of the resolution of the specification (100 µs, https://w3c.github.io/hr-time/#dfn-coarsen-time), but the subtraction of two doubles 100 µs apart can give 99.99999999999964 µs. A coarser step whose differences are exact (125 µs) passes it, but the times of two events 100 µs apart are then equal, which fails other tests (e.g. generic-sensor, navigation-timing) |
-| [`audioworklet.https.html`](https://wpt.fyi/results/hr-time/audioworklet.https.html) | Pass | 7 / 7 |  |  |
-| [`basic.any.js`](https://wpt.fyi/results/hr-time/basic.any.js) | Pass | 10 / 10 |  |  |
-| [`clamped-time-origin-isolated.https.html`](https://wpt.fyi/results/hr-time/clamped-time-origin-isolated.https.html) | Pass | 1 / 1 |  |  |
-| [`clamped-time-origin.html`](https://wpt.fyi/results/hr-time/clamped-time-origin.html) | Pass | 1 / 1 |  |  |
-| [`cross-origin-isolated-audioworklet-timing-attack.https.html`](https://wpt.fyi/results/hr-time/cross-origin-isolated-audioworklet-timing-attack.https.html) | Pass | 1 / 1 |  |  |
-| [`cross-origin-isolated-timing-attack.https.html`](https://wpt.fyi/results/hr-time/cross-origin-isolated-timing-attack.https.html) | Pass | 1 / 1 |  |  |
-| [`idlharness.any.js`](https://wpt.fyi/results/hr-time/idlharness.any.js) | Fail | 90 / 93 | TEST BUG | 1 of 31 subtests (in every global): `interfaces/hr-time.idl` extends `AudioWorkletGlobalScope` with a partial interface, but the dependencies of the test are only `html` and `dom`, not `webaudio` where `AudioWorkletGlobalScope` is defined, so idlharness fails "Partial interface AudioWorkletGlobalScope: original interface defined" whatever the implementation |
-| [`monotonic-clock.any.js`](https://wpt.fyi/results/hr-time/monotonic-clock.any.js) | Pass | 4 / 4 |  |  |
-| [`navigation-start-post-before-unload.html`](https://wpt.fyi/results/hr-time/navigation-start-post-before-unload.html) | Pass | 1 / 1 |  |  |
-| [`performance-tojson.html`](https://wpt.fyi/results/hr-time/performance-tojson.html) | Pass | 1 / 1 |  |  |
-| [`raf-coarsened-time.https.html`](https://wpt.fyi/results/hr-time/raf-coarsened-time.https.html) | Pass | 1 / 1 |  |  |
-| [`test_cross_frame_start.html`](https://wpt.fyi/results/hr-time/test_cross_frame_start.html) | Pass | 5 / 5 |  |  |
-| [`timeOrigin.html`](https://wpt.fyi/results/hr-time/timeOrigin.html) | Pass | 3 / 3 |  |  |
-| [`timing-attack.html`](https://wpt.fyi/results/hr-time/timing-attack.html) | Pass | 1 / 1 |  |  |
-| [`window-worker-timeOrigin.window.js`](https://wpt.fyi/results/hr-time/window-worker-timeOrigin.window.js) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`audioworklet-cross-origin-isolated.https.html`](https://wpt.fyi/results/hr-time/audioworklet-cross-origin-isolated.https.html) | Pass | 1 / 1 |  |  |  |
+| [`audioworklet-timing-attack.https.html`](https://wpt.fyi/results/hr-time/audioworklet-timing-attack.https.html) | Fail | 0 / 1 | F | TEST BUG | the difference of two timestamps is compared with the resolution without a tolerance: the times are multiples of the resolution of the specification (100 µs, https://w3c.github.io/hr-time/#dfn-coarsen-time), but the subtraction of two doubles 100 µs apart can give 99.99999999999964 µs. A coarser step whose differences are exact (125 µs) passes it, but the times of two events 100 µs apart are then equal, which fails other tests (e.g. generic-sensor, navigation-timing) |
+| [`audioworklet.https.html`](https://wpt.fyi/results/hr-time/audioworklet.https.html) | Pass | 7 / 7 |  |  |  |
+| [`basic.any.js`](https://wpt.fyi/results/hr-time/basic.any.js) | Pass | 10 / 10 |  |  |  |
+| [`clamped-time-origin-isolated.https.html`](https://wpt.fyi/results/hr-time/clamped-time-origin-isolated.https.html) | Pass | 1 / 1 |  |  |  |
+| [`clamped-time-origin.html`](https://wpt.fyi/results/hr-time/clamped-time-origin.html) | Pass | 1 / 1 |  |  |  |
+| [`cross-origin-isolated-audioworklet-timing-attack.https.html`](https://wpt.fyi/results/hr-time/cross-origin-isolated-audioworklet-timing-attack.https.html) | Pass | 1 / 1 |  |  |  |
+| [`cross-origin-isolated-timing-attack.https.html`](https://wpt.fyi/results/hr-time/cross-origin-isolated-timing-attack.https.html) | Pass | 1 / 1 |  |  |  |
+| [`idlharness.any.js`](https://wpt.fyi/results/hr-time/idlharness.any.js) | Fail | 90 / 93 | none | TEST BUG | 1 of 31 subtests (in every global): `interfaces/hr-time.idl` extends `AudioWorkletGlobalScope` with a partial interface, but the dependencies of the test are only `html` and `dom`, not `webaudio` where `AudioWorkletGlobalScope` is defined, so idlharness fails "Partial interface AudioWorkletGlobalScope: original interface defined" whatever the implementation |
+| [`monotonic-clock.any.js`](https://wpt.fyi/results/hr-time/monotonic-clock.any.js) | Pass | 4 / 4 |  |  |  |
+| [`navigation-start-post-before-unload.html`](https://wpt.fyi/results/hr-time/navigation-start-post-before-unload.html) | Pass | 1 / 1 |  |  |  |
+| [`performance-tojson.html`](https://wpt.fyi/results/hr-time/performance-tojson.html) | Pass | 1 / 1 |  |  |  |
+| [`raf-coarsened-time.https.html`](https://wpt.fyi/results/hr-time/raf-coarsened-time.https.html) | Pass | 1 / 1 |  |  |  |
+| [`test_cross_frame_start.html`](https://wpt.fyi/results/hr-time/test_cross_frame_start.html) | Pass | 5 / 5 |  |  |  |
+| [`timeOrigin.html`](https://wpt.fyi/results/hr-time/timeOrigin.html) | Pass | 3 / 3 |  |  |  |
+| [`timing-attack.html`](https://wpt.fyi/results/hr-time/timing-attack.html) | Pass | 1 / 1 |  |  |  |
+| [`window-worker-timeOrigin.window.js`](https://wpt.fyi/results/hr-time/window-worker-timeOrigin.window.js) | Pass | 1 / 1 |  |  |  |

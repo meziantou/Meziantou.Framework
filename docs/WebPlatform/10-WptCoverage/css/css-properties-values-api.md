@@ -19,151 +19,151 @@ description: "The results of the web-platform-tests of css/css-properties-values
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 5
-- **NOT IMPLEMENTED**: 7
+- **TEST BUG**: 5 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 7 (1 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`animate-invalid.html`](https://wpt.fyi/results/css/css-properties-values-api/animate-invalid.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-animation-angle-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-angle-comma-list.html) | Pass | 6 / 6 |  |  |
-| [`animation/custom-property-animation-angle-space-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-angle-space-list.html) | Pass | 6 / 6 |  |  |
-| [`animation/custom-property-animation-angle.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-angle.html) | Pass | 5 / 5 |  |  |
-| [`animation/custom-property-animation-color-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-color-comma-list.html) | Pass | 6 / 6 |  |  |
-| [`animation/custom-property-animation-color-space-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-color-space-list.html) | Pass | 6 / 6 |  |  |
-| [`animation/custom-property-animation-color.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-color.html) | Pass | 6 / 6 |  |  |
-| [`animation/custom-property-animation-custom-ident.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-custom-ident.html) | Pass | 3 / 3 |  |  |
-| [`animation/custom-property-animation-image.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-image.html) | Pass | 3 / 3 |  |  |
-| [`animation/custom-property-animation-inherited-used-by-standard-property.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-inherited-used-by-standard-property.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-animation-integer-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-integer-comma-list.html) | Pass | 6 / 6 |  |  |
-| [`animation/custom-property-animation-integer-space-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-integer-space-list.html) | Pass | 6 / 6 |  |  |
-| [`animation/custom-property-animation-integer.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-integer.html) | Pass | 5 / 5 |  |  |
-| [`animation/custom-property-animation-length-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-length-comma-list.html) | Pass | 6 / 6 |  |  |
-| [`animation/custom-property-animation-length-percentage-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-length-percentage-comma-list.html) | Fail | 5 / 6 | TEST BUG | the expected value omits the accumulation of the second item: at the middle of the third iteration of `50%` to `100px` with `iterationComposite: accumulate`, the value is the interpolated `calc(25% + 50px)` plus twice the final value `100px` (https://drafts.csswg.org/web-animations-1/#effect-accumulation-section), `calc(25% + 250px)`; the first item and the other list tests of the directory (e.g. `<length>#`: `50px` to `100px` gives `275px`) do accumulate it |
-| [`animation/custom-property-animation-length-percentage-space-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-length-percentage-space-list.html) | Fail | 5 / 6 | TEST BUG | the expected value omits the accumulation of the second item: at the middle of the third iteration of `50%` to `100px` with `iterationComposite: accumulate`, the value is the interpolated `calc(25% + 50px)` plus twice the final value `100px` (https://drafts.csswg.org/web-animations-1/#effect-accumulation-section), `calc(25% + 250px)`; the first item and the other list tests of the directory (e.g. `<length>#`: `50px` to `100px` gives `275px`) do accumulate it |
-| [`animation/custom-property-animation-length-percentage.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-length-percentage.html) | Pass | 5 / 5 |  |  |
-| [`animation/custom-property-animation-length-space-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-length-space-list.html) | Pass | 6 / 6 |  |  |
-| [`animation/custom-property-animation-length.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-length.html) | Pass | 5 / 5 |  |  |
-| [`animation/custom-property-animation-list-type-mismatch.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-list-type-mismatch.html) | Pass | 7 / 7 |  |  |
-| [`animation/custom-property-animation-non-inherited-used-by-standard-property.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-non-inherited-used-by-standard-property.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-animation-number-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-number-comma-list.html) | Pass | 6 / 6 |  |  |
-| [`animation/custom-property-animation-number-space-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-number-space-list.html) | Pass | 6 / 6 |  |  |
-| [`animation/custom-property-animation-number.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-number.html) | Pass | 5 / 5 |  |  |
-| [`animation/custom-property-animation-percentage-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-percentage-comma-list.html) | Pass | 6 / 6 |  |  |
-| [`animation/custom-property-animation-percentage-space-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-percentage-space-list.html) | Pass | 6 / 6 |  |  |
-| [`animation/custom-property-animation-percentage.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-percentage.html) | Pass | 5 / 5 |  |  |
-| [`animation/custom-property-animation-resolution-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-resolution-comma-list.html) | Pass | 6 / 6 |  |  |
-| [`animation/custom-property-animation-resolution-space-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-resolution-space-list.html) | Pass | 6 / 6 |  |  |
-| [`animation/custom-property-animation-resolution.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-resolution.html) | Pass | 5 / 5 |  |  |
-| [`animation/custom-property-animation-time-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-time-comma-list.html) | Pass | 6 / 6 |  |  |
-| [`animation/custom-property-animation-time-space-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-time-space-list.html) | Pass | 6 / 6 |  |  |
-| [`animation/custom-property-animation-time.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-time.html) | Pass | 5 / 5 |  |  |
-| [`animation/custom-property-animation-transform-function.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-transform-function.html) | Pass | 5 / 5 |  |  |
-| [`animation/custom-property-animation-transform-list-multiple-values.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-transform-list-multiple-values.html) | Pass | 11 / 11 |  |  |
-| [`animation/custom-property-animation-transform-list-single-values.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-transform-list-single-values.html) | Pass | 5 / 5 |  |  |
-| [`animation/custom-property-animation-url.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-url.html) | Pass | 3 / 3 |  |  |
-| [`animation/custom-property-animation-used-in-shorthand.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-used-in-shorthand.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-animation-with-zoom.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-with-zoom.html) | Pass | 3 / 3 |  |  |
-| [`animation/custom-property-transition-angle.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-angle.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-color.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-color.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-custom-ident.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-custom-ident.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-image.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-image.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-inherited-used-by-standard-property.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-inherited-used-by-standard-property.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-integer.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-integer.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-length-percentage.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-length-percentage.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-length.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-length.html) | Pass | 2 / 2 |  |  |
-| [`animation/custom-property-transition-mismatched-inherited-property-numbers.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-mismatched-inherited-property-numbers.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-mismatched-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-mismatched-list.html) | Pass | 24 / 24 |  |  |
-| [`animation/custom-property-transition-mismatched-property-numbers.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-mismatched-property-numbers.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-non-inherited-used-by-standard-property.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-non-inherited-used-by-standard-property.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-number-percentage.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-number-percentage.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-number.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-number.html) | Pass | 2 / 2 |  |  |
-| [`animation/custom-property-transition-percentage.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-percentage.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-property-all.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-property-all.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-resolution.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-resolution.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-time.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-time.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-transform-function-matrix.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-function-matrix.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the interpolation of the `<transform-function>` and `<transform-list>` registered custom properties with a matrix fallback (`mix()`) |
-| [`animation/custom-property-transition-transform-function-to-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-function-to-list.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-transform-function.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-function.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-transform-list-matrix.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-list-matrix.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-transform-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-list.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-url.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-url.html) | Pass | 1 / 1 |  |  |
-| [`animation/registered-neutral-keyframe.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/registered-neutral-keyframe.html) | Pass | 1 / 1 |  |  |
-| [`animation/registered-var-to-registered-animating.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/registered-var-to-registered-animating.html) | Pass | 1 / 1 |  |  |
-| [`at-property-animation.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-animation.html) | Fail | 18 / 19 | NOT IMPLEMENTED | a change of the initial value of a `@property` rule does not start a transition |
-| [`at-property-cssom.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-cssom.html) | Fail | 33 / 68 | NOT IMPLEMENTED | 35 of 68 subtests: the `@property` descriptors are optional since https://github.com/w3c/css-houdini-drafts/commit/e1f11c5e6fffef319bcdc0f0fe25034d1a6a4b3f (https://github.com/w3c/csswg-drafts/issues/13211, Aug 2026): a missing `syntax` defaults to `"*"`, a missing `inherits` to true, and a missing `initial-value` is the guaranteed-invalid value even for a non-universal syntax; the rules without `syntax`, `inherits` or `initial-value` are still dropped as invalid, so no `CSSPropertyRule` is found for them |
-| [`at-property-media-query.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-media-query.html) | Pass | 1 / 1 |  |  |
-| [`at-property-optional-initial-value.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-optional-initial-value.html) | Pass | 1 / 1 |  |  |
-| [`at-property-shadow.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-shadow.html) | Pass | 1 / 1 |  |  |
-| [`at-property-stylesheets.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-stylesheets.html) | Pass | 5 / 5 |  |  |
-| [`at-property-typedom.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-typedom.html) | Pass | 2 / 2 |  |  |
-| [`at-property-viewport-units-dynamic.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-viewport-units-dynamic.html) | Pass | 1 / 1 |  |  |
-| [`at-property-viewport-units.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-viewport-units.html) | Pass | 24 / 24 |  |  |
-| [`at-property.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property.html) | Fail | 59 / 113 | NOT IMPLEMENTED | 48 of 107 subtests: the `@property` descriptors are optional since https://github.com/w3c/css-houdini-drafts/commit/e1f11c5e6fffef319bcdc0f0fe25034d1a6a4b3f (https://github.com/w3c/csswg-drafts/issues/13211, Aug 2026): a missing or invalid `syntax` defaults to `"*"`, a missing or invalid `inherits` to true, and a missing `initial-value` is the guaranteed-invalid value even for a non-universal syntax; the rules without one of them (or with an invalid `syntax` or `inherits`) are still dropped as invalid, so the rule is not found and the property is not registered |
-| [`conditional-rules.html`](https://wpt.fyi/results/css/css-properties-values-api/conditional-rules.html) | Pass | 3 / 3 |  |  |
-| [`custom-property-explicit-inherit-invalidation.html`](https://wpt.fyi/results/css/css-properties-values-api/custom-property-explicit-inherit-invalidation.html) | Pass | 2 / 2 |  |  |
-| [`determine-registration.html`](https://wpt.fyi/results/css/css-properties-values-api/determine-registration.html) | Fail | 12 / 15 | NOT IMPLEMENTED | 3 of 15 subtests: the `@property` descriptors are optional since https://github.com/w3c/css-houdini-drafts/commit/e1f11c5e6fffef319bcdc0f0fe25034d1a6a4b3f (https://github.com/w3c/csswg-drafts/issues/13211, Aug 2026): a later rule without `syntax`, `inherits` or `initial-value` is still dropped as invalid, so the earlier registration (`1px`) wins instead of the later one |
-| [`font-size-animation.html`](https://wpt.fyi/results/css/css-properties-values-api/font-size-animation.html) | Pass | 1 / 1 |  |  |
-| [`get-computed-style-enumeration.html`](https://wpt.fyi/results/css/css-properties-values-api/get-computed-style-enumeration.html) | Pass | 5 / 5 |  |  |
-| [`idlharness.html`](https://wpt.fyi/results/css/css-properties-values-api/idlharness.html) | Pass | 17 / 17 |  |  |
-| [`initial-value-unit-arithmetic.html`](https://wpt.fyi/results/css/css-properties-values-api/initial-value-unit-arithmetic.html) | Pass | 1 / 1 |  |  |
-| [`invalid-at-computed-value-time.html`](https://wpt.fyi/results/css/css-properties-values-api/invalid-at-computed-value-time.html) | Pass | 5 / 5 |  |  |
-| [`non-computed-unit-cycles.html`](https://wpt.fyi/results/css/css-properties-values-api/non-computed-unit-cycles.html) | Pass | 8 / 8 |  |  |
-| [`property-cascade.html`](https://wpt.fyi/results/css/css-properties-values-api/property-cascade.html) | Pass | 2 / 2 |  |  |
-| [`register-property-sign-mixed-lengths.html`](https://wpt.fyi/results/css/css-properties-values-api/register-property-sign-mixed-lengths.html) | Pass | 6 / 6 |  |  |
-| [`register-property-syntax-parsing.html`](https://wpt.fyi/results/css/css-properties-values-api/register-property-syntax-parsing.html) | Pass | 252 / 252 |  |  |
-| [`register-property.html`](https://wpt.fyi/results/css/css-properties-values-api/register-property.html) | Fail | 4 / 7 | TEST BUG | the test expects `CSS.registerProperty()` to throw a TypeError without the `inherits` member, which has a default value in the IDL of the specification (`boolean inherits = true`, https://drafts.css-houdini.org/css-properties-values-api-1/#dictdef-propertydefinition); the browsers still require it |
-| [`registered-properties-inheritance.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-properties-inheritance.html) | Pass | 8 / 8 |  |  |
-| [`registered-property-change-style-001.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-change-style-001.html) | Pass | 2 / 2 |  |  |
-| [`registered-property-computation.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-computation.html) | Pass | 75 / 75 |  |  |
-| [`registered-property-crosstalk.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-crosstalk.html) | Pass | 1 / 1 |  |  |
-| [`registered-property-cssom.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-cssom.html) | Pass | 8 / 8 |  |  |
-| [`registered-property-dependency-through-fallback.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-dependency-through-fallback.html) | Pass | 2 / 2 |  |  |
-| [`registered-property-ident-function.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-ident-function.html) | Pass | 1 / 1 |  |  |
-| [`registered-property-initial.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-initial.html) | Pass | 29 / 29 |  |  |
-| [`registered-property-revert.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-revert.html) | Pass | 4 / 4 |  |  |
-| [`resolved-color-value.html`](https://wpt.fyi/results/css/css-properties-values-api/resolved-color-value.html) | Pass | 1 / 1 |  |  |
-| [`self-utils.html`](https://wpt.fyi/results/css/css-properties-values-api/self-utils.html) | Pass | 3 / 3 |  |  |
-| [`typedom.html`](https://wpt.fyi/results/css/css-properties-values-api/typedom.html) | Pass | 325 / 325 |  |  |
-| [`unit-cycles.html`](https://wpt.fyi/results/css/css-properties-values-api/unit-cycles.html) | Pass | 27 / 27 |  |  |
-| [`url-resolution.html`](https://wpt.fyi/results/css/css-properties-values-api/url-resolution.html) | Pass | 18 / 18 |  |  |
-| [`var-reference-registered-properties-002.html`](https://wpt.fyi/results/css/css-properties-values-api/var-reference-registered-properties-002.html) | Pass | 1 / 1 |  |  |
-| [`var-reference-registered-properties-cycles.html`](https://wpt.fyi/results/css/css-properties-values-api/var-reference-registered-properties-cycles.html) | Pass | 5 / 5 |  |  |
-| [`var-reference-registered-properties.html`](https://wpt.fyi/results/css/css-properties-values-api/var-reference-registered-properties.html) | Fail | 15 / 16 | TEST BUG | a registered `<length>` property declared with `red` is invalid at computed-value time, so its computed value is its registered initial value ("the property becomes invalid at computed-value time (and thus resets to the registered initial value)", https://drafts.css-houdini.org/css-properties-values-api/#the-registerproperty-function; css-variables-2: registered custom properties act like non-custom properties when they are invalid at computed-value time), and `var()` substitutes the computed value of a registered property (https://drafts.css-houdini.org/css-properties-values-api/#substitution): `0px`, not the empty string the test expects |
-| [`var-reference-unit-cycles.html`](https://wpt.fyi/results/css/css-properties-values-api/var-reference-unit-cycles.html) | Pass | 2 / 2 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`animate-invalid.html`](https://wpt.fyi/results/css/css-properties-values-api/animate-invalid.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-animation-angle-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-angle-comma-list.html) | Pass | 6 / 6 |  |  |  |
+| [`animation/custom-property-animation-angle-space-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-angle-space-list.html) | Pass | 6 / 6 |  |  |  |
+| [`animation/custom-property-animation-angle.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-angle.html) | Pass | 5 / 5 |  |  |  |
+| [`animation/custom-property-animation-color-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-color-comma-list.html) | Pass | 6 / 6 |  |  |  |
+| [`animation/custom-property-animation-color-space-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-color-space-list.html) | Pass | 6 / 6 |  |  |  |
+| [`animation/custom-property-animation-color.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-color.html) | Pass | 6 / 6 |  |  |  |
+| [`animation/custom-property-animation-custom-ident.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-custom-ident.html) | Pass | 3 / 3 |  |  |  |
+| [`animation/custom-property-animation-image.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-image.html) | Pass | 3 / 3 |  |  |  |
+| [`animation/custom-property-animation-inherited-used-by-standard-property.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-inherited-used-by-standard-property.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-animation-integer-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-integer-comma-list.html) | Pass | 6 / 6 |  |  |  |
+| [`animation/custom-property-animation-integer-space-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-integer-space-list.html) | Pass | 6 / 6 |  |  |  |
+| [`animation/custom-property-animation-integer.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-integer.html) | Pass | 5 / 5 |  |  |  |
+| [`animation/custom-property-animation-length-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-length-comma-list.html) | Pass | 6 / 6 |  |  |  |
+| [`animation/custom-property-animation-length-percentage-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-length-percentage-comma-list.html) | Fail | 5 / 6 | S | TEST BUG | the expected value omits the accumulation of the second item: at the middle of the third iteration of `50%` to `100px` with `iterationComposite: accumulate`, the value is the interpolated `calc(25% + 50px)` plus twice the final value `100px` (https://drafts.csswg.org/web-animations-1/#effect-accumulation-section), `calc(25% + 250px)`; the first item and the other list tests of the directory (e.g. `<length>#`: `50px` to `100px` gives `275px`) do accumulate it |
+| [`animation/custom-property-animation-length-percentage-space-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-length-percentage-space-list.html) | Fail | 5 / 6 | S | TEST BUG | the expected value omits the accumulation of the second item: at the middle of the third iteration of `50%` to `100px` with `iterationComposite: accumulate`, the value is the interpolated `calc(25% + 50px)` plus twice the final value `100px` (https://drafts.csswg.org/web-animations-1/#effect-accumulation-section), `calc(25% + 250px)`; the first item and the other list tests of the directory (e.g. `<length>#`: `50px` to `100px` gives `275px`) do accumulate it |
+| [`animation/custom-property-animation-length-percentage.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-length-percentage.html) | Pass | 5 / 5 |  |  |  |
+| [`animation/custom-property-animation-length-space-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-length-space-list.html) | Pass | 6 / 6 |  |  |  |
+| [`animation/custom-property-animation-length.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-length.html) | Pass | 5 / 5 |  |  |  |
+| [`animation/custom-property-animation-list-type-mismatch.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-list-type-mismatch.html) | Pass | 7 / 7 |  |  |  |
+| [`animation/custom-property-animation-non-inherited-used-by-standard-property.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-non-inherited-used-by-standard-property.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-animation-number-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-number-comma-list.html) | Pass | 6 / 6 |  |  |  |
+| [`animation/custom-property-animation-number-space-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-number-space-list.html) | Pass | 6 / 6 |  |  |  |
+| [`animation/custom-property-animation-number.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-number.html) | Pass | 5 / 5 |  |  |  |
+| [`animation/custom-property-animation-percentage-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-percentage-comma-list.html) | Pass | 6 / 6 |  |  |  |
+| [`animation/custom-property-animation-percentage-space-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-percentage-space-list.html) | Pass | 6 / 6 |  |  |  |
+| [`animation/custom-property-animation-percentage.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-percentage.html) | Pass | 5 / 5 |  |  |  |
+| [`animation/custom-property-animation-resolution-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-resolution-comma-list.html) | Pass | 6 / 6 |  |  |  |
+| [`animation/custom-property-animation-resolution-space-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-resolution-space-list.html) | Pass | 6 / 6 |  |  |  |
+| [`animation/custom-property-animation-resolution.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-resolution.html) | Pass | 5 / 5 |  |  |  |
+| [`animation/custom-property-animation-time-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-time-comma-list.html) | Pass | 6 / 6 |  |  |  |
+| [`animation/custom-property-animation-time-space-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-time-space-list.html) | Pass | 6 / 6 |  |  |  |
+| [`animation/custom-property-animation-time.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-time.html) | Pass | 5 / 5 |  |  |  |
+| [`animation/custom-property-animation-transform-function.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-transform-function.html) | Pass | 5 / 5 |  |  |  |
+| [`animation/custom-property-animation-transform-list-multiple-values.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-transform-list-multiple-values.html) | Pass | 11 / 11 |  |  |  |
+| [`animation/custom-property-animation-transform-list-single-values.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-transform-list-single-values.html) | Pass | 5 / 5 |  |  |  |
+| [`animation/custom-property-animation-url.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-url.html) | Pass | 3 / 3 |  |  |  |
+| [`animation/custom-property-animation-used-in-shorthand.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-used-in-shorthand.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-animation-with-zoom.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-with-zoom.html) | Pass | 3 / 3 |  |  |  |
+| [`animation/custom-property-transition-angle.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-angle.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-color.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-color.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-custom-ident.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-custom-ident.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-image.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-image.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-inherited-used-by-standard-property.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-inherited-used-by-standard-property.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-integer.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-integer.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-length-percentage.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-length-percentage.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-length.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-length.html) | Pass | 2 / 2 |  |  |  |
+| [`animation/custom-property-transition-mismatched-inherited-property-numbers.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-mismatched-inherited-property-numbers.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-mismatched-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-mismatched-list.html) | Pass | 24 / 24 |  |  |  |
+| [`animation/custom-property-transition-mismatched-property-numbers.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-mismatched-property-numbers.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-non-inherited-used-by-standard-property.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-non-inherited-used-by-standard-property.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-number-percentage.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-number-percentage.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-number.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-number.html) | Pass | 2 / 2 |  |  |  |
+| [`animation/custom-property-transition-percentage.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-percentage.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-property-all.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-property-all.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-resolution.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-resolution.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-time.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-time.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-transform-function-matrix.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-function-matrix.html) | Fail | 0 / 1 | C F | NOT IMPLEMENTED | the interpolation of the `<transform-function>` and `<transform-list>` registered custom properties with a matrix fallback (`mix()`) |
+| [`animation/custom-property-transition-transform-function-to-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-function-to-list.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-transform-function.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-function.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-transform-list-matrix.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-list-matrix.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-transform-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-list.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-url.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-url.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/registered-neutral-keyframe.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/registered-neutral-keyframe.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/registered-var-to-registered-animating.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/registered-var-to-registered-animating.html) | Pass | 1 / 1 |  |  |  |
+| [`at-property-animation.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-animation.html) | Fail | 18 / 19 | C | NOT IMPLEMENTED | a change of the initial value of a `@property` rule does not start a transition |
+| [`at-property-cssom.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-cssom.html) | Fail | 33 / 68 | none | NOT IMPLEMENTED | 35 of 68 subtests: the `@property` descriptors are optional since https://github.com/w3c/css-houdini-drafts/commit/e1f11c5e6fffef319bcdc0f0fe25034d1a6a4b3f (https://github.com/w3c/csswg-drafts/issues/13211, Aug 2026): a missing `syntax` defaults to `"*"`, a missing `inherits` to true, and a missing `initial-value` is the guaranteed-invalid value even for a non-universal syntax; the rules without `syntax`, `inherits` or `initial-value` are still dropped as invalid, so no `CSSPropertyRule` is found for them |
+| [`at-property-media-query.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-media-query.html) | Pass | 1 / 1 |  |  |  |
+| [`at-property-optional-initial-value.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-optional-initial-value.html) | Pass | 1 / 1 |  |  |  |
+| [`at-property-shadow.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-shadow.html) | Pass | 1 / 1 |  |  |  |
+| [`at-property-stylesheets.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-stylesheets.html) | Pass | 5 / 5 |  |  |  |
+| [`at-property-typedom.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-typedom.html) | Pass | 2 / 2 |  |  |  |
+| [`at-property-viewport-units-dynamic.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-viewport-units-dynamic.html) | Pass | 1 / 1 |  |  |  |
+| [`at-property-viewport-units.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-viewport-units.html) | Pass | 24 / 24 |  |  |  |
+| [`at-property.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property.html) | Fail | 59 / 113 | none | NOT IMPLEMENTED | 48 of 107 subtests: the `@property` descriptors are optional since https://github.com/w3c/css-houdini-drafts/commit/e1f11c5e6fffef319bcdc0f0fe25034d1a6a4b3f (https://github.com/w3c/csswg-drafts/issues/13211, Aug 2026): a missing or invalid `syntax` defaults to `"*"`, a missing or invalid `inherits` to true, and a missing `initial-value` is the guaranteed-invalid value even for a non-universal syntax; the rules without one of them (or with an invalid `syntax` or `inherits`) are still dropped as invalid, so the rule is not found and the property is not registered |
+| [`conditional-rules.html`](https://wpt.fyi/results/css/css-properties-values-api/conditional-rules.html) | Pass | 3 / 3 |  |  |  |
+| [`custom-property-explicit-inherit-invalidation.html`](https://wpt.fyi/results/css/css-properties-values-api/custom-property-explicit-inherit-invalidation.html) | Pass | 2 / 2 |  |  |  |
+| [`determine-registration.html`](https://wpt.fyi/results/css/css-properties-values-api/determine-registration.html) | Fail | 12 / 15 | none | NOT IMPLEMENTED | 3 of 15 subtests: the `@property` descriptors are optional since https://github.com/w3c/css-houdini-drafts/commit/e1f11c5e6fffef319bcdc0f0fe25034d1a6a4b3f (https://github.com/w3c/csswg-drafts/issues/13211, Aug 2026): a later rule without `syntax`, `inherits` or `initial-value` is still dropped as invalid, so the earlier registration (`1px`) wins instead of the later one |
+| [`font-size-animation.html`](https://wpt.fyi/results/css/css-properties-values-api/font-size-animation.html) | Pass | 1 / 1 |  |  |  |
+| [`get-computed-style-enumeration.html`](https://wpt.fyi/results/css/css-properties-values-api/get-computed-style-enumeration.html) | Pass | 5 / 5 |  |  |  |
+| [`idlharness.html`](https://wpt.fyi/results/css/css-properties-values-api/idlharness.html) | Pass | 17 / 17 |  |  |  |
+| [`initial-value-unit-arithmetic.html`](https://wpt.fyi/results/css/css-properties-values-api/initial-value-unit-arithmetic.html) | Pass | 1 / 1 |  |  |  |
+| [`invalid-at-computed-value-time.html`](https://wpt.fyi/results/css/css-properties-values-api/invalid-at-computed-value-time.html) | Pass | 5 / 5 |  |  |  |
+| [`non-computed-unit-cycles.html`](https://wpt.fyi/results/css/css-properties-values-api/non-computed-unit-cycles.html) | Pass | 8 / 8 |  |  |  |
+| [`property-cascade.html`](https://wpt.fyi/results/css/css-properties-values-api/property-cascade.html) | Pass | 2 / 2 |  |  |  |
+| [`register-property-sign-mixed-lengths.html`](https://wpt.fyi/results/css/css-properties-values-api/register-property-sign-mixed-lengths.html) | Pass | 6 / 6 |  |  |  |
+| [`register-property-syntax-parsing.html`](https://wpt.fyi/results/css/css-properties-values-api/register-property-syntax-parsing.html) | Pass | 252 / 252 |  |  |  |
+| [`register-property.html`](https://wpt.fyi/results/css/css-properties-values-api/register-property.html) | Fail | 4 / 7 | none | TEST BUG | the test expects `CSS.registerProperty()` to throw a TypeError without the `inherits` member, which has a default value in the IDL of the specification (`boolean inherits = true`, https://drafts.css-houdini.org/css-properties-values-api-1/#dictdef-propertydefinition); the browsers still require it |
+| [`registered-properties-inheritance.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-properties-inheritance.html) | Pass | 8 / 8 |  |  |  |
+| [`registered-property-change-style-001.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-change-style-001.html) | Pass | 2 / 2 |  |  |  |
+| [`registered-property-computation.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-computation.html) | Pass | 75 / 75 |  |  |  |
+| [`registered-property-crosstalk.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-crosstalk.html) | Pass | 1 / 1 |  |  |  |
+| [`registered-property-cssom.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-cssom.html) | Pass | 8 / 8 |  |  |  |
+| [`registered-property-dependency-through-fallback.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-dependency-through-fallback.html) | Pass | 2 / 2 |  |  |  |
+| [`registered-property-ident-function.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-ident-function.html) | Pass | 1 / 1 |  |  |  |
+| [`registered-property-initial.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-initial.html) | Pass | 29 / 29 |  |  |  |
+| [`registered-property-revert.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-revert.html) | Pass | 4 / 4 |  |  |  |
+| [`resolved-color-value.html`](https://wpt.fyi/results/css/css-properties-values-api/resolved-color-value.html) | Pass | 1 / 1 |  |  |  |
+| [`self-utils.html`](https://wpt.fyi/results/css/css-properties-values-api/self-utils.html) | Pass | 3 / 3 |  |  |  |
+| [`typedom.html`](https://wpt.fyi/results/css/css-properties-values-api/typedom.html) | Pass | 325 / 325 |  |  |  |
+| [`unit-cycles.html`](https://wpt.fyi/results/css/css-properties-values-api/unit-cycles.html) | Pass | 27 / 27 |  |  |  |
+| [`url-resolution.html`](https://wpt.fyi/results/css/css-properties-values-api/url-resolution.html) | Pass | 18 / 18 |  |  |  |
+| [`var-reference-registered-properties-002.html`](https://wpt.fyi/results/css/css-properties-values-api/var-reference-registered-properties-002.html) | Pass | 1 / 1 |  |  |  |
+| [`var-reference-registered-properties-cycles.html`](https://wpt.fyi/results/css/css-properties-values-api/var-reference-registered-properties-cycles.html) | Pass | 5 / 5 |  |  |  |
+| [`var-reference-registered-properties.html`](https://wpt.fyi/results/css/css-properties-values-api/var-reference-registered-properties.html) | Fail | 15 / 16 | none | TEST BUG | a registered `<length>` property declared with `red` is invalid at computed-value time, so its computed value is its registered initial value ("the property becomes invalid at computed-value time (and thus resets to the registered initial value)", https://drafts.css-houdini.org/css-properties-values-api/#the-registerproperty-function; css-variables-2: registered custom properties act like non-custom properties when they are invalid at computed-value time), and `var()` substitutes the computed value of a registered property (https://drafts.css-houdini.org/css-properties-values-api/#substitution): `0px`, not the empty string the test expects |
+| [`var-reference-unit-cycles.html`](https://wpt.fyi/results/css/css-properties-values-api/var-reference-unit-cycles.html) | Pass | 2 / 2 |  |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`animation/custom-property-animation-transform-none.tentative.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-transform-none.tentative.html) | Pass | 2 / 2 |  |  |
-| [`animation/custom-property-transition-transform-function-box-size.tentative.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-function-box-size.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the interpolation of the `<transform-function>` and `<transform-list>` registered custom properties with a matrix fallback (`mix()`) |
-| [`animation/custom-property-transition-transform-function-none.tentative.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-function-none.tentative.html) | Pass | 1 / 1 |  |  |
-| [`animation/custom-property-transition-transform-list-box-size.tentative.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-list-box-size.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the interpolation of the `<transform-function>` and `<transform-list>` registered custom properties with a matrix fallback (`mix()`) |
-| [`animation/custom-property-transition-transform-list-none.tentative.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-list-none.tentative.html) | Pass | 1 / 1 |  |  |
-| [`font-property-unit-cycles.tentative.html`](https://wpt.fyi/results/css/css-properties-values-api/font-property-unit-cycles.tentative.html) | Fail | 88 / 95 | TEST BUG | `font-size: var(--x)` with a registered `<length>` `--x` whose value uses a font-relative unit (here in `atan2()` in `calc()`) is a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api/#dependency-cycles-via-relative-units): both are invalid at computed-value time (`--x` is `0px`), as css/css-properties-values-api/unit-cycles.html requires and as in Chromium (Edge gets 0 too); the tentative test expects the parent's font instead (the 5 `font-size ... registered custom property` subtests); the `<integer>` registered custom properties with `ex` and `cap` are rounded but compared with the unrounded length (0.1 tolerance): they pass only when the x-height and the cap height of the default font are whole numbers of px |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`animation/custom-property-animation-transform-none.tentative.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-transform-none.tentative.html) | Pass | 2 / 2 |  |  |  |
+| [`animation/custom-property-transition-transform-function-box-size.tentative.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-function-box-size.tentative.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the interpolation of the `<transform-function>` and `<transform-list>` registered custom properties with a matrix fallback (`mix()`) |
+| [`animation/custom-property-transition-transform-function-none.tentative.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-function-none.tentative.html) | Pass | 1 / 1 |  |  |  |
+| [`animation/custom-property-transition-transform-list-box-size.tentative.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-list-box-size.tentative.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the interpolation of the `<transform-function>` and `<transform-list>` registered custom properties with a matrix fallback (`mix()`) |
+| [`animation/custom-property-transition-transform-list-none.tentative.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-list-none.tentative.html) | Pass | 1 / 1 |  |  |  |
+| [`font-property-unit-cycles.tentative.html`](https://wpt.fyi/results/css/css-properties-values-api/font-property-unit-cycles.tentative.html) | Fail | 88 / 95 | none | TEST BUG | `font-size: var(--x)` with a registered `<length>` `--x` whose value uses a font-relative unit (here in `atan2()` in `calc()`) is a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api/#dependency-cycles-via-relative-units): both are invalid at computed-value time (`--x` is `0px`), as css/css-properties-values-api/unit-cycles.html requires and as in Chromium (Edge gets 0 too); the tentative test expects the parent's font instead (the 5 `font-size ... registered custom property` subtests); the `<integer>` registered custom properties with `ex` and `cap` are rounded but compared with the unrounded length (0.1 tolerance): they pass only when the x-height and the cap height of the default font are whole numbers of px |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`registered-property-change-style-002.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-change-style-002.html) | Pass | 1 / 1 |  |  |
-| [`registered-property-computation-color-001.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-computation-color-001.html) | Pass | 1 / 1 |  |  |
-| [`registered-property-computation-color-002.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-computation-color-002.html) | Pass | 1 / 1 |  |  |
-| [`registered-property-computation-color-003.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-computation-color-003.html) | Pass | 1 / 1 |  |  |
-| [`registered-property-computation-color-004.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-computation-color-004.html) | Pass | 1 / 1 |  |  |
-| [`registered-property-computation-color-005.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-computation-color-005.html) | Pass | 1 / 1 |  |  |
-| [`registered-property-computation-color-006.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-computation-color-006.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`registered-property-change-style-002.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-change-style-002.html) | Pass | 1 / 1 |  |  |  |
+| [`registered-property-computation-color-001.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-computation-color-001.html) | Pass | 1 / 1 |  |  |  |
+| [`registered-property-computation-color-002.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-computation-color-002.html) | Pass | 1 / 1 |  |  |  |
+| [`registered-property-computation-color-003.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-computation-color-003.html) | Pass | 1 / 1 |  |  |  |
+| [`registered-property-computation-color-004.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-computation-color-004.html) | Pass | 1 / 1 |  |  |  |
+| [`registered-property-computation-color-005.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-computation-color-005.html) | Pass | 1 / 1 |  |  |  |
+| [`registered-property-computation-color-006.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-computation-color-006.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`at-property-non-matching-media-crash.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-non-matching-media-crash.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/computed-property-universal-syntax.html`](https://wpt.fyi/results/css/css-properties-values-api/crashtests/computed-property-universal-syntax.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/consume-color-contrast-crash.html`](https://wpt.fyi/results/css/css-properties-values-api/crashtests/consume-color-contrast-crash.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/initial-in-audio-crash.html`](https://wpt.fyi/results/css/css-properties-values-api/crashtests/initial-in-audio-crash.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/transition-to-none-crash-001.html`](https://wpt.fyi/results/css/css-properties-values-api/crashtests/transition-to-none-crash-001.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/transition-to-none-crash-002.html`](https://wpt.fyi/results/css/css-properties-values-api/crashtests/transition-to-none-crash-002.html) | Pass | 1 / 1 |  |  |
-| [`registered-property-parse-crash.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-parse-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`at-property-non-matching-media-crash.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-non-matching-media-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/computed-property-universal-syntax.html`](https://wpt.fyi/results/css/css-properties-values-api/crashtests/computed-property-universal-syntax.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/consume-color-contrast-crash.html`](https://wpt.fyi/results/css/css-properties-values-api/crashtests/consume-color-contrast-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/initial-in-audio-crash.html`](https://wpt.fyi/results/css/css-properties-values-api/crashtests/initial-in-audio-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/transition-to-none-crash-001.html`](https://wpt.fyi/results/css/css-properties-values-api/crashtests/transition-to-none-crash-001.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/transition-to-none-crash-002.html`](https://wpt.fyi/results/css/css-properties-values-api/crashtests/transition-to-none-crash-002.html) | Pass | 1 / 1 |  |  |  |
+| [`registered-property-parse-crash.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-parse-crash.html) | Pass | 1 / 1 |  |  |  |

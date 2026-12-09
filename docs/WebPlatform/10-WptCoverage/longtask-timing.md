@@ -9,41 +9,43 @@ description: "The results of the web-platform-tests of longtask-timing, and why 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 21 | 22 | 0 | 95% |
+| [Stable](#stable-tests) | 19 | 22 | 0 | 86% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **21** | **22** | **0** | **95%** |
+| **All** | **19** | **22** | **0** | **86%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
+- **BUG**: 1 (0 passed by two browsers or more)
+- **TEST BUG**: 1 (0 passed by two browsers or more)
+- **TEST RUNNER**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`buffered-flag.window.js`](https://wpt.fyi/results/longtask-timing/buffered-flag.window.js) | Pass | 1 / 1 |  |  |
-| [`container-attributes-cross-origin-parent.html`](https://wpt.fyi/results/longtask-timing/container-attributes-cross-origin-parent.html) | Pass | 3 / 3 |  |  |
-| [`containerNames.html`](https://wpt.fyi/results/longtask-timing/containerNames.html) | Pass | 1 / 1 |  |  |
-| [`containerTypes.html`](https://wpt.fyi/results/longtask-timing/containerTypes.html) | Fail | 0 / 4 | TEST BUG | `observe({ entryTypes: ['longtask'], buffered: false })`: the `buffered` member cannot be used with `entryTypes`, so `observe()` throws a `TypeError` (https://w3c.github.io/performance-timeline/#observe-method, step 4); Chromium ignores it |
-| [`idlharness.window.js`](https://wpt.fyi/results/longtask-timing/idlharness.window.js) | Pass | 50 / 50 |  |  |
-| [`long-microtask.window.js`](https://wpt.fyi/results/longtask-timing/long-microtask.window.js) | Pass | 1 / 1 |  |  |
-| [`longtask-attributes.html`](https://wpt.fyi/results/longtask-timing/longtask-attributes.html) | Pass | 1 / 1 |  |  |
-| [`longtask-before-observer.window.js`](https://wpt.fyi/results/longtask-timing/longtask-before-observer.window.js) | Pass | 1 / 1 |  |  |
-| [`longtask-detach-frame.html`](https://wpt.fyi/results/longtask-timing/longtask-detach-frame.html) | Pass | 1 / 1 |  |  |
-| [`longtask-in-childiframe-crossorigin.html`](https://wpt.fyi/results/longtask-timing/longtask-in-childiframe-crossorigin.html) | Pass | 1 / 1 |  |  |
-| [`longtask-in-childiframe.html`](https://wpt.fyi/results/longtask-timing/longtask-in-childiframe.html) | Pass | 1 / 1 |  |  |
-| [`longtask-in-externalscript.html`](https://wpt.fyi/results/longtask-timing/longtask-in-externalscript.html) | Pass | 1 / 1 |  |  |
-| [`longtask-in-parentiframe.html`](https://wpt.fyi/results/longtask-timing/longtask-in-parentiframe.html) | Pass | 1 / 1 |  |  |
-| [`longtask-in-raf.html`](https://wpt.fyi/results/longtask-timing/longtask-in-raf.html) | Pass | 1 / 1 |  |  |
-| [`longtask-in-sibling-iframe-crossorigin.html`](https://wpt.fyi/results/longtask-timing/longtask-in-sibling-iframe-crossorigin.html) | Pass | 1 / 1 |  |  |
-| [`longtask-in-sibling-iframe.html`](https://wpt.fyi/results/longtask-timing/longtask-in-sibling-iframe.html) | Pass | 1 / 1 |  |  |
-| [`longtask-promise.html`](https://wpt.fyi/results/longtask-timing/longtask-promise.html) | Pass | 4 / 4 |  |  |
-| [`longtask-sync-xhr.html`](https://wpt.fyi/results/longtask-timing/longtask-sync-xhr.html) | Pass | 1 / 1 |  |  |
-| [`longtask-tojson.html`](https://wpt.fyi/results/longtask-timing/longtask-tojson.html) | Pass | 1 / 1 |  |  |
-| [`shared-renderer/longtask-in-new-window.html`](https://wpt.fyi/results/longtask-timing/shared-renderer/longtask-in-new-window.html) | Pass | 1 / 1 |  |  |
-| [`spin-eventloop-not-longtask.html`](https://wpt.fyi/results/longtask-timing/spin-eventloop-not-longtask.html) | Pass | 1 / 1 |  |  |
-| [`supported-longtask-types.window.js`](https://wpt.fyi/results/longtask-timing/supported-longtask-types.window.js) | Pass | 2 / 2 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`buffered-flag.window.js`](https://wpt.fyi/results/longtask-timing/buffered-flag.window.js) | Pass | 1 / 1 |  |  |  |
+| [`container-attributes-cross-origin-parent.html`](https://wpt.fyi/results/longtask-timing/container-attributes-cross-origin-parent.html) | Pass | 3 / 3 |  |  |  |
+| [`containerNames.html`](https://wpt.fyi/results/longtask-timing/containerNames.html) | Pass | 1 / 1 |  |  |  |
+| [`containerTypes.html`](https://wpt.fyi/results/longtask-timing/containerTypes.html) | Fail | 0 / 4 | C | TEST BUG | `observe({ entryTypes: ['longtask'], buffered: false })`: the `buffered` member cannot be used with `entryTypes`, so `observe()` throws a `TypeError` (https://w3c.github.io/performance-timeline/#observe-method, step 4); Chromium ignores it |
+| [`idlharness.window.js`](https://wpt.fyi/results/longtask-timing/idlharness.window.js) | Pass | 50 / 50 |  |  |  |
+| [`long-microtask.window.js`](https://wpt.fyi/results/longtask-timing/long-microtask.window.js) | Pass | 1 / 1 |  |  |  |
+| [`longtask-attributes.html`](https://wpt.fyi/results/longtask-timing/longtask-attributes.html) | Pass | 1 / 1 |  |  |  |
+| [`longtask-before-observer.window.js`](https://wpt.fyi/results/longtask-timing/longtask-before-observer.window.js) | Pass | 1 / 1 |  |  |  |
+| [`longtask-detach-frame.html`](https://wpt.fyi/results/longtask-timing/longtask-detach-frame.html) | Pass | 1 / 1 |  |  |  |
+| [`longtask-in-childiframe-crossorigin.html`](https://wpt.fyi/results/longtask-timing/longtask-in-childiframe-crossorigin.html) | Fail | 0 / 1 | none | BUG | the attribution of a `cross-origin-descendant` long task reports `window` and no container (as the former version of the test expected), while the algorithm keeps the culprit settings for a cross-origin descendant (https://w3c.github.io/longtasks/#report-long-tasks): the test now expects the `iframe` container type and the `id`, `name` and `src` of the iframe |
+| [`longtask-in-childiframe.html`](https://wpt.fyi/results/longtask-timing/longtask-in-childiframe.html) | Pass | 1 / 1 |  |  |  |
+| [`longtask-in-externalscript.html`](https://wpt.fyi/results/longtask-timing/longtask-in-externalscript.html) | Pass | 1 / 1 |  |  |  |
+| [`longtask-in-parentiframe.html`](https://wpt.fyi/results/longtask-timing/longtask-in-parentiframe.html) | Pass | 1 / 1 |  |  |  |
+| [`longtask-in-raf.html`](https://wpt.fyi/results/longtask-timing/longtask-in-raf.html) | Pass | 1 / 1 |  |  |  |
+| [`longtask-in-sibling-iframe-crossorigin.html`](https://wpt.fyi/results/longtask-timing/longtask-in-sibling-iframe-crossorigin.html) | Pass | 1 / 1 |  |  |  |
+| [`longtask-in-sibling-iframe.html`](https://wpt.fyi/results/longtask-timing/longtask-in-sibling-iframe.html) | Pass | 1 / 1 |  |  |  |
+| [`longtask-promise.html`](https://wpt.fyi/results/longtask-timing/longtask-promise.html) | Pass | 4 / 4 |  |  |  |
+| [`longtask-sync-xhr.html`](https://wpt.fyi/results/longtask-timing/longtask-sync-xhr.html) | Timeout | 0 / 1 | C | TEST RUNNER | a synchronous request of a window blocks the thread that advances the virtual clock: the runner answers it without delay, so the `XMLHttpRequest` of `delay-css.py?delay=100` does not last 50 ms |
+| [`longtask-tojson.html`](https://wpt.fyi/results/longtask-timing/longtask-tojson.html) | Pass | 1 / 1 |  |  |  |
+| [`shared-renderer/longtask-in-new-window.html`](https://wpt.fyi/results/longtask-timing/shared-renderer/longtask-in-new-window.html) | Pass | 1 / 1 |  |  |  |
+| [`spin-eventloop-not-longtask.html`](https://wpt.fyi/results/longtask-timing/spin-eventloop-not-longtask.html) | Pass | 1 / 1 |  |  |  |
+| [`supported-longtask-types.window.js`](https://wpt.fyi/results/longtask-timing/supported-longtask-types.window.js) | Pass | 2 / 2 |  |  |  |

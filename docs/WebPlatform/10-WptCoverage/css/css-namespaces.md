@@ -17,28 +17,28 @@ description: "The results of the web-platform-tests of css/css-namespaces, and w
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`prefix-001.xml`](https://wpt.fyi/results/css/css-namespaces/prefix-001.xml) | Pass | 1 / 1 |  |  |
-| [`prefix-002.xml`](https://wpt.fyi/results/css/css-namespaces/prefix-002.xml) | Pass | 1 / 1 |  |  |
-| [`prefix-003.xml`](https://wpt.fyi/results/css/css-namespaces/prefix-003.xml) | Pass | 1 / 1 |  |  |
-| [`prefix-004.xml`](https://wpt.fyi/results/css/css-namespaces/prefix-004.xml) | Pass | 1 / 1 |  |  |
-| [`prefix-005.xml`](https://wpt.fyi/results/css/css-namespaces/prefix-005.xml) | Pass | 1 / 1 |  |  |
-| [`prefix-006.xml`](https://wpt.fyi/results/css/css-namespaces/prefix-006.xml) | Pass | 1 / 1 |  |  |
-| [`scope-001.xml`](https://wpt.fyi/results/css/css-namespaces/scope-001.xml) | Pass | 1 / 1 |  |  |
-| [`scope-002.xml`](https://wpt.fyi/results/css/css-namespaces/scope-002.xml) | Pass | 1 / 1 |  |  |
-| [`syntax-001.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-001.xml) | Pass | 1 / 1 |  |  |
-| [`syntax-002.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-002.xml) | Pass | 1 / 1 |  |  |
-| [`syntax-003.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-003.xml) | Pass | 1 / 1 |  |  |
-| [`syntax-004.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-004.xml) | Pass | 1 / 1 |  |  |
-| [`syntax-005.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-005.xml) | Pass | 1 / 1 |  |  |
-| [`syntax-006.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-006.xml) | Pass | 1 / 1 |  |  |
-| [`syntax-007.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-007.xml) | Pass | 1 / 1 |  |  |
-| [`syntax-008.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-008.xml) | Pass | 1 / 1 |  |  |
-| [`syntax-009.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-009.xml) | Pass | 1 / 1 |  |  |
-| [`syntax-010.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-010.xml) | Pass | 1 / 1 |  |  |
-| [`syntax-011.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-011.xml) | Pass | 1 / 1 |  |  |
-| [`syntax-012.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-012.xml) | Pass | 1 / 1 |  |  |
-| [`syntax-013.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-013.xml) | Pass | 1 / 1 |  |  |
-| [`syntax-014.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-014.xml) | Pass | 1 / 1 |  |  |
-| [`syntax-015.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-015.xml) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`prefix-001.xml`](https://wpt.fyi/results/css/css-namespaces/prefix-001.xml) | Pass | 1 / 1 |  |  |  |
+| [`prefix-002.xml`](https://wpt.fyi/results/css/css-namespaces/prefix-002.xml) | Pass | 1 / 1 |  |  |  |
+| [`prefix-003.xml`](https://wpt.fyi/results/css/css-namespaces/prefix-003.xml) | Pass | 1 / 1 |  |  |  |
+| [`prefix-004.xml`](https://wpt.fyi/results/css/css-namespaces/prefix-004.xml) | Pass | 1 / 1 |  |  |  |
+| [`prefix-005.xml`](https://wpt.fyi/results/css/css-namespaces/prefix-005.xml) | Pass | 1 / 1 |  |  |  |
+| [`prefix-006.xml`](https://wpt.fyi/results/css/css-namespaces/prefix-006.xml) | Pass | 1 / 1 |  |  |  |
+| [`scope-001.xml`](https://wpt.fyi/results/css/css-namespaces/scope-001.xml) | Pass | 1 / 1 |  |  |  |
+| [`scope-002.xml`](https://wpt.fyi/results/css/css-namespaces/scope-002.xml) | Pass | 1 / 1 |  |  |  |
+| [`syntax-001.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-001.xml) | Pass | 1 / 1 |  |  |  |
+| [`syntax-002.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-002.xml) | Pass | 1 / 1 |  |  |  |
+| [`syntax-003.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-003.xml) | Pass | 1 / 1 |  |  |  |
+| [`syntax-004.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-004.xml) | Pass | 1 / 1 |  |  |  |
+| [`syntax-005.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-005.xml) | Pass | 1 / 1 |  |  |  |
+| [`syntax-006.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-006.xml) | Pass | 1 / 1 |  |  |  |
+| [`syntax-007.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-007.xml) | Pass | 1 / 1 |  |  |  |
+| [`syntax-008.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-008.xml) | Pass | 1 / 1 |  |  |  |
+| [`syntax-009.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-009.xml) | Pass | 1 / 1 |  |  |  |
+| [`syntax-010.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-010.xml) | Pass | 1 / 1 |  |  |  |
+| [`syntax-011.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-011.xml) | Pass | 1 / 1 |  |  |  |
+| [`syntax-012.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-012.xml) | Pass | 1 / 1 |  |  |  |
+| [`syntax-013.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-013.xml) | Pass | 1 / 1 |  |  |  |
+| [`syntax-014.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-014.xml) | Pass | 1 / 1 |  |  |  |
+| [`syntax-015.xml`](https://wpt.fyi/results/css/css-namespaces/syntax-015.xml) | Pass | 1 / 1 |  |  |  |

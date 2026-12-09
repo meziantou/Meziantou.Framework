@@ -17,33 +17,33 @@ description: "The results of the web-platform-tests of css/css-image-animation, 
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`image-animation-pseudo-animated-image-dynamic.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-pseudo-animated-image-dynamic.html) | Pass | 5 / 5 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`image-animation-pseudo-animated-image-dynamic.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-pseudo-animated-image-dynamic.html) | Pass | 5 / 5 |  |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`image-animation-background-paused-late-add.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-background-paused-late-add.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-background-paused-rounded.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-background-paused-rounded.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-background-paused.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-background-paused.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-background-stopped.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-background-stopped.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-body-background-no-propagation-paused.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-body-background-no-propagation-paused.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-body-background-root-propagation-paused.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-body-background-root-propagation-paused.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-display-none-reset.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-display-none-reset.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-img-paused-normal-mixed.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-img-paused-normal-mixed.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-img-paused.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-img-paused.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-img-running-to-normal.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-img-running-to-normal.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-img-running.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-img-running.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-img-stopped.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-img-stopped.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-paused-exact-frame.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-paused-exact-frame.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-pseudo-animated-image.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-pseudo-animated-image.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-repeat-background-paused.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-repeat-background-paused.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-root-background-body-paused-no-propagation.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-root-background-body-paused-no-propagation.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-root-background-paused.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-root-background-paused.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-stopped-reset-frame.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-stopped-reset-frame.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-video-poster-paused-normal-mixed.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-video-poster-paused-normal-mixed.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-video-poster-paused.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-video-poster-paused.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-video-poster-running.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-video-poster-running.html) | Pass | 1 / 1 |  |  |
-| [`image-animation-video-poster-stopped.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-video-poster-stopped.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`image-animation-background-paused-late-add.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-background-paused-late-add.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-background-paused-rounded.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-background-paused-rounded.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-background-paused.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-background-paused.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-background-stopped.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-background-stopped.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-body-background-no-propagation-paused.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-body-background-no-propagation-paused.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-body-background-root-propagation-paused.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-body-background-root-propagation-paused.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-display-none-reset.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-display-none-reset.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-img-paused-normal-mixed.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-img-paused-normal-mixed.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-img-paused.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-img-paused.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-img-running-to-normal.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-img-running-to-normal.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-img-running.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-img-running.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-img-stopped.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-img-stopped.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-paused-exact-frame.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-paused-exact-frame.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-pseudo-animated-image.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-pseudo-animated-image.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-repeat-background-paused.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-repeat-background-paused.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-root-background-body-paused-no-propagation.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-root-background-body-paused-no-propagation.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-root-background-paused.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-root-background-paused.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-stopped-reset-frame.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-stopped-reset-frame.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-video-poster-paused-normal-mixed.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-video-poster-paused-normal-mixed.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-video-poster-paused.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-video-poster-paused.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-video-poster-running.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-video-poster-running.html) | Pass | 1 / 1 |  |  |  |
+| [`image-animation-video-poster-stopped.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-video-poster-stopped.html) | Pass | 1 / 1 |  |  |  |

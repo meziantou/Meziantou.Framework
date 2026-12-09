@@ -17,9 +17,9 @@ description: "The results of the web-platform-tests of vibration, and why the te
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`api-is-present.html`](https://wpt.fyi/results/vibration/api-is-present.html) | Pass | 1 / 1 |  |  |
-| [`idlharness.window.js`](https://wpt.fyi/results/vibration/idlharness.window.js) | Pass | 16 / 16 |  |  |
-| [`invalid-values.html`](https://wpt.fyi/results/vibration/invalid-values.html) | Pass | 8 / 8 |  |  |
-| [`silent-ignore.html`](https://wpt.fyi/results/vibration/silent-ignore.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`api-is-present.html`](https://wpt.fyi/results/vibration/api-is-present.html) | Pass | 1 / 1 |  |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/vibration/idlharness.window.js) | Pass | 16 / 16 |  |  |  |
+| [`invalid-values.html`](https://wpt.fyi/results/vibration/invalid-values.html) | Pass | 8 / 8 |  |  |  |
+| [`silent-ignore.html`](https://wpt.fyi/results/vibration/silent-ignore.html) | Pass | 1 / 1 |  |  |  |

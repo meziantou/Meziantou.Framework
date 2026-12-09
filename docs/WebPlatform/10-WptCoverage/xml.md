@@ -19,58 +19,58 @@ description: "The results of the web-platform-tests of xml, and why the tests th
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
+- **TEST BUG**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`attlist-defaults.html`](https://wpt.fyi/results/xml/attlist-defaults.html) | Pass | 27 / 27 |  |  |
-| [`eol-normalization.html`](https://wpt.fyi/results/xml/eol-normalization.html) | Pass | 3 / 3 |  |  |
-| [`onreadystatechange-crash-on-stop.xhtml`](https://wpt.fyi/results/xml/onreadystatechange-crash-on-stop.xhtml) | Pass | 1 / 1 |  |  |
-| [`retain_redundant_xmlns.html`](https://wpt.fyi/results/xml/retain_redundant_xmlns.html) | Pass | 3 / 3 |  |  |
-| [`retain_undeclared_xmlns.html`](https://wpt.fyi/results/xml/retain_undeclared_xmlns.html) | Pass | 4 / 4 |  |  |
-| [`xml-bom.html`](https://wpt.fyi/results/xml/xml-bom.html) | Pass | 5 / 5 |  |  |
-| [`xml-innerHTML-unpaired-surrogate.html`](https://wpt.fyi/results/xml/xml-innerHTML-unpaired-surrogate.html) | Pass | 2 / 2 |  |  |
-| [`xml-prolog-accepted-versions.html`](https://wpt.fyi/results/xml/xml-prolog-accepted-versions.html) | Pass | 10 / 10 |  |  |
-| [`xslt/document-element.window.js`](https://wpt.fyi/results/xml/xslt/document-element.window.js) | Pass | 1 / 1 |  |  |
-| [`xslt/document-function.window.js`](https://wpt.fyi/results/xml/xslt/document-function.window.js) | Pass | 3 / 3 |  |  |
-| [`xslt/fetch/xslt.https.sub.html`](https://wpt.fyi/results/xml/xslt/fetch/xslt.https.sub.html) | Pass | 5 / 5 |  |  |
-| [`xslt/import-stylesheet-child-load-reentrancy.html`](https://wpt.fyi/results/xml/xslt/import-stylesheet-child-load-reentrancy.html) | Timeout | 0 / 2 | TEST BUG | the test waits for `pi.sheet` of an `xml-stylesheet` processing instruction of type `text/xsl` (whose data does not even match the pseudo-attributes production) to become non-null, as Chromium exposes its XSL style sheet there; `sheet` is the associated CSS style sheet, and a processing instruction whose type is not a supported styling language has none (https://drafts.csswg.org/cssom-1/#requirements-on-user-agents-implementing-the-xml-stylesheet-processing-instruction): the first subtest fails after 500 polls and the second times out |
-| [`xslt/transformToDocument-xml-scripting-support-disabled.html`](https://wpt.fyi/results/xml/xslt/transformToDocument-xml-scripting-support-disabled.html) | Pass | 9 / 9 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`attlist-defaults.html`](https://wpt.fyi/results/xml/attlist-defaults.html) | Pass | 27 / 27 |  |  |  |
+| [`eol-normalization.html`](https://wpt.fyi/results/xml/eol-normalization.html) | Pass | 3 / 3 |  |  |  |
+| [`onreadystatechange-crash-on-stop.xhtml`](https://wpt.fyi/results/xml/onreadystatechange-crash-on-stop.xhtml) | Pass | 1 / 1 |  |  |  |
+| [`retain_redundant_xmlns.html`](https://wpt.fyi/results/xml/retain_redundant_xmlns.html) | Pass | 3 / 3 |  |  |  |
+| [`retain_undeclared_xmlns.html`](https://wpt.fyi/results/xml/retain_undeclared_xmlns.html) | Pass | 4 / 4 |  |  |  |
+| [`xml-bom.html`](https://wpt.fyi/results/xml/xml-bom.html) | Pass | 5 / 5 |  |  |  |
+| [`xml-innerHTML-unpaired-surrogate.html`](https://wpt.fyi/results/xml/xml-innerHTML-unpaired-surrogate.html) | Pass | 2 / 2 |  |  |  |
+| [`xml-prolog-accepted-versions.html`](https://wpt.fyi/results/xml/xml-prolog-accepted-versions.html) | Pass | 10 / 10 |  |  |  |
+| [`xslt/document-element.window.js`](https://wpt.fyi/results/xml/xslt/document-element.window.js) | Pass | 1 / 1 |  |  |  |
+| [`xslt/document-function.window.js`](https://wpt.fyi/results/xml/xslt/document-function.window.js) | Pass | 3 / 3 |  |  |  |
+| [`xslt/fetch/xslt.https.sub.html`](https://wpt.fyi/results/xml/xslt/fetch/xslt.https.sub.html) | Pass | 5 / 5 |  |  |  |
+| [`xslt/import-stylesheet-child-load-reentrancy.html`](https://wpt.fyi/results/xml/xslt/import-stylesheet-child-load-reentrancy.html) | Timeout | 0 / 2 | S | TEST BUG | the test waits for `pi.sheet` of an `xml-stylesheet` processing instruction of type `text/xsl` (whose data does not even match the pseudo-attributes production) to become non-null, as Chromium exposes its XSL style sheet there; `sheet` is the associated CSS style sheet, and a processing instruction whose type is not a supported styling language has none (https://drafts.csswg.org/cssom-1/#requirements-on-user-agents-implementing-the-xml-stylesheet-processing-instruction): the first subtest fails after 500 polls and the second times out |
+| [`xslt/transformToDocument-xml-scripting-support-disabled.html`](https://wpt.fyi/results/xml/xslt/transformToDocument-xml-scripting-support-disabled.html) | Pass | 9 / 9 |  |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`xslt/functions.tentative.window.js`](https://wpt.fyi/results/xml/xslt/functions.tentative.window.js) | Pass | 177 / 177 |  |  |
-| [`xslt/transformToFragment.tentative.window.js`](https://wpt.fyi/results/xml/xslt/transformToFragment.tentative.window.js) | Pass | 2 / 2 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`xslt/functions.tentative.window.js`](https://wpt.fyi/results/xml/xslt/functions.tentative.window.js) | Pass | 177 / 177 |  |  |  |
+| [`xslt/transformToFragment.tentative.window.js`](https://wpt.fyi/results/xml/xslt/transformToFragment.tentative.window.js) | Pass | 2 / 2 |  |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`xslt/encoding-single-chunk.html`](https://wpt.fyi/results/xml/xslt/encoding-single-chunk.html) | Pass | 1 / 1 |  |  |
-| [`xslt/large-cdata.html`](https://wpt.fyi/results/xml/xslt/large-cdata.html) | Pass | 1 / 1 |  |  |
-| [`xslt/sort.html`](https://wpt.fyi/results/xml/xslt/sort.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`xslt/encoding-single-chunk.html`](https://wpt.fyi/results/xml/xslt/encoding-single-chunk.html) | Pass | 1 / 1 |  |  |  |
+| [`xslt/large-cdata.html`](https://wpt.fyi/results/xml/xslt/large-cdata.html) | Pass | 1 / 1 |  |  |  |
+| [`xslt/sort.html`](https://wpt.fyi/results/xml/xslt/sort.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`custom-element-microtask-detach-crash.html`](https://wpt.fyi/results/xml/custom-element-microtask-detach-crash.html) | Pass | 1 / 1 |  |  |
-| [`template-adopted-into-detached-doc-crash.html`](https://wpt.fyi/results/xml/template-adopted-into-detached-doc-crash.html) | Pass | 1 / 1 |  |  |
-| [`xml-doc-innerHTML-crash.html`](https://wpt.fyi/results/xml/xml-doc-innerHTML-crash.html) | Pass | 1 / 1 |  |  |
-| [`xslt/import-include-no-href-crash.html`](https://wpt.fyi/results/xml/xslt/import-include-no-href-crash.html) | Pass | 1 / 1 |  |  |
-| [`xslt/invalid-output-encoding-crash.html`](https://wpt.fyi/results/xml/xslt/invalid-output-encoding-crash.html) | Pass | 1 / 1 |  |  |
-| [`xslt/strip-space-crash.xml`](https://wpt.fyi/results/xml/xslt/strip-space-crash.xml) | Pass | 1 / 1 |  |  |
-| [`xslt/svg/crashtests/xslt-in-img-001.html`](https://wpt.fyi/results/xml/xslt/svg/crashtests/xslt-in-img-001.html) | Pass | 1 / 1 |  |  |
-| [`xslt/svg/crashtests/xslt-in-img-002.html`](https://wpt.fyi/results/xml/xslt/svg/crashtests/xslt-in-img-002.html) | Pass | 1 / 1 |  |  |
-| [`xslt/transformToFragment-on-node-from-inactive-document-crash.html`](https://wpt.fyi/results/xml/xslt/transformToFragment-on-node-from-inactive-document-crash.html) | Pass | 1 / 1 |  |  |
-| [`xslt/xslt-attribute-double-free-crash.html`](https://wpt.fyi/results/xml/xslt/xslt-attribute-double-free-crash.html) | Pass | 1 / 1 |  |  |
-| [`xslt/xslt-embedded-entity-crash.html`](https://wpt.fyi/results/xml/xslt/xslt-embedded-entity-crash.html) | Pass | 1 / 1 |  |  |
-| [`xslt/xslt-mutation-crash.xhtml`](https://wpt.fyi/results/xml/xslt/xslt-mutation-crash.xhtml) | Pass | 1 / 1 |  |  |
-| [`xslt/xslt-number-pattern-cache-reentrancy-crash.html`](https://wpt.fyi/results/xml/xslt/xslt-number-pattern-cache-reentrancy-crash.html) | Pass | 1 / 1 |  |  |
-| [`xslt/xslt-reparent-custom-element-crash.xml`](https://wpt.fyi/results/xml/xslt/xslt-reparent-custom-element-crash.xml) | Pass | 1 / 1 |  |  |
-| [`xslt/xslt-reparent-root-crash.xml`](https://wpt.fyi/results/xml/xslt/xslt-reparent-root-crash.xml) | Pass | 1 / 1 |  |  |
-| [`xslt/xslt-type-confusion-crash.html`](https://wpt.fyi/results/xml/xslt/xslt-type-confusion-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`custom-element-microtask-detach-crash.html`](https://wpt.fyi/results/xml/custom-element-microtask-detach-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`template-adopted-into-detached-doc-crash.html`](https://wpt.fyi/results/xml/template-adopted-into-detached-doc-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`xml-doc-innerHTML-crash.html`](https://wpt.fyi/results/xml/xml-doc-innerHTML-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`xslt/import-include-no-href-crash.html`](https://wpt.fyi/results/xml/xslt/import-include-no-href-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`xslt/invalid-output-encoding-crash.html`](https://wpt.fyi/results/xml/xslt/invalid-output-encoding-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`xslt/strip-space-crash.xml`](https://wpt.fyi/results/xml/xslt/strip-space-crash.xml) | Pass | 1 / 1 |  |  |  |
+| [`xslt/svg/crashtests/xslt-in-img-001.html`](https://wpt.fyi/results/xml/xslt/svg/crashtests/xslt-in-img-001.html) | Pass | 1 / 1 |  |  |  |
+| [`xslt/svg/crashtests/xslt-in-img-002.html`](https://wpt.fyi/results/xml/xslt/svg/crashtests/xslt-in-img-002.html) | Pass | 1 / 1 |  |  |  |
+| [`xslt/transformToFragment-on-node-from-inactive-document-crash.html`](https://wpt.fyi/results/xml/xslt/transformToFragment-on-node-from-inactive-document-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`xslt/xslt-attribute-double-free-crash.html`](https://wpt.fyi/results/xml/xslt/xslt-attribute-double-free-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`xslt/xslt-embedded-entity-crash.html`](https://wpt.fyi/results/xml/xslt/xslt-embedded-entity-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`xslt/xslt-mutation-crash.xhtml`](https://wpt.fyi/results/xml/xslt/xslt-mutation-crash.xhtml) | Pass | 1 / 1 |  |  |  |
+| [`xslt/xslt-number-pattern-cache-reentrancy-crash.html`](https://wpt.fyi/results/xml/xslt/xslt-number-pattern-cache-reentrancy-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`xslt/xslt-reparent-custom-element-crash.xml`](https://wpt.fyi/results/xml/xslt/xslt-reparent-custom-element-crash.xml) | Pass | 1 / 1 |  |  |  |
+| [`xslt/xslt-reparent-root-crash.xml`](https://wpt.fyi/results/xml/xslt/xslt-reparent-root-crash.xml) | Pass | 1 / 1 |  |  |  |
+| [`xslt/xslt-type-confusion-crash.html`](https://wpt.fyi/results/xml/xslt/xslt-type-confusion-crash.html) | Pass | 1 / 1 |  |  |  |

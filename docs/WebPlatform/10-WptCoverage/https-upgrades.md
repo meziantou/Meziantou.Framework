@@ -17,11 +17,11 @@ description: "The results of the web-platform-tests of https-upgrades, and why t
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`tentative/fallback.sub.html`](https://wpt.fyi/results/https-upgrades/tentative/fallback.sub.html) | Pass | 1 / 1 |  |  |
-| [`tentative/http-redirecting-to-http-redirecting-to-http.https.sub.html`](https://wpt.fyi/results/https-upgrades/tentative/http-redirecting-to-http-redirecting-to-http.https.sub.html) | Pass | 1 / 1 |  |  |
-| [`tentative/http-redirecting-to-http.https.sub.html`](https://wpt.fyi/results/https-upgrades/tentative/http-redirecting-to-http.https.sub.html) | Pass | 1 / 1 |  |  |
-| [`tentative/http-redirecting-to-https.https.sub.html`](https://wpt.fyi/results/https-upgrades/tentative/http-redirecting-to-https.https.sub.html) | Pass | 1 / 1 |  |  |
-| [`tentative/referrer.https.sub.html`](https://wpt.fyi/results/https-upgrades/tentative/referrer.https.sub.html) | Pass | 1 / 1 |  |  |
-| [`tentative/upgrade.https.sub.html`](https://wpt.fyi/results/https-upgrades/tentative/upgrade.https.sub.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`tentative/fallback.sub.html`](https://wpt.fyi/results/https-upgrades/tentative/fallback.sub.html) | Pass | 1 / 1 |  |  |  |
+| [`tentative/http-redirecting-to-http-redirecting-to-http.https.sub.html`](https://wpt.fyi/results/https-upgrades/tentative/http-redirecting-to-http-redirecting-to-http.https.sub.html) | Pass | 1 / 1 |  |  |  |
+| [`tentative/http-redirecting-to-http.https.sub.html`](https://wpt.fyi/results/https-upgrades/tentative/http-redirecting-to-http.https.sub.html) | Pass | 1 / 1 |  |  |  |
+| [`tentative/http-redirecting-to-https.https.sub.html`](https://wpt.fyi/results/https-upgrades/tentative/http-redirecting-to-https.https.sub.html) | Pass | 1 / 1 |  |  |  |
+| [`tentative/referrer.https.sub.html`](https://wpt.fyi/results/https-upgrades/tentative/referrer.https.sub.html) | Pass | 1 / 1 |  |  |  |
+| [`tentative/upgrade.https.sub.html`](https://wpt.fyi/results/https-upgrades/tentative/upgrade.https.sub.html) | Pass | 1 / 1 |  |  |  |

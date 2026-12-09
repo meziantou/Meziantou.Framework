@@ -17,6 +17,6 @@ description: "The results of the web-platform-tests of css/css-motion-path, and 
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`crashtests/rotation-overflow.html`](https://wpt.fyi/results/css/css-motion-path/crashtests/rotation-overflow.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`crashtests/rotation-overflow.html`](https://wpt.fyi/results/css/css-motion-path/crashtests/rotation-overflow.html) | Pass | 1 / 1 |  |  |  |

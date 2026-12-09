@@ -17,13 +17,13 @@ description: "The results of the web-platform-tests of acid, and why the tests t
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`acid3/numbered-tests.html`](https://wpt.fyi/results/acid/acid3/numbered-tests.html) | Pass | 100 / 100 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`acid3/numbered-tests.html`](https://wpt.fyi/results/acid/acid3/numbered-tests.html) | Pass | 100 / 100 |  |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`acid2/reftest.html`](https://wpt.fyi/results/acid/acid2/reftest.html) | Pass | 1 / 1 |  |  |
-| [`acid3/test.html`](https://wpt.fyi/results/acid/acid3/test.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`acid2/reftest.html`](https://wpt.fyi/results/acid/acid2/reftest.html) | Pass | 1 / 1 |  |  |  |
+| [`acid3/test.html`](https://wpt.fyi/results/acid/acid3/test.html) | Pass | 1 / 1 |  |  |  |

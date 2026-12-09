@@ -19,13 +19,13 @@ description: "The results of the web-platform-tests of css/css-color-hdr, and wh
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
+- **TEST BUG**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`computed.html`](https://wpt.fyi/results/css/css-color-hdr/computed.html) | Pass | 21 / 21 |  |  |
-| [`inheritance.html`](https://wpt.fyi/results/css/css-color-hdr/inheritance.html) | Pass | 2 / 2 |  |  |
-| [`interpolation.html`](https://wpt.fyi/results/css/css-color-hdr/interpolation.html) | Pass | 64 / 64 |  |  |
-| [`parsing.html`](https://wpt.fyi/results/css/css-color-hdr/parsing.html) | Fail | 26 / 29 | TEST BUG | expects `dynamic-range-limit-mix()` with a single parameter or with percentages that sum to zero to be invalid, but the spec now takes one or more parameters, like `color-mix()` (w3c/csswg-drafts#14454), and a zero sum computes to the initial value (w3c/csswg-drafts#11678) |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`computed.html`](https://wpt.fyi/results/css/css-color-hdr/computed.html) | Pass | 21 / 21 |  |  |  |
+| [`inheritance.html`](https://wpt.fyi/results/css/css-color-hdr/inheritance.html) | Pass | 2 / 2 |  |  |  |
+| [`interpolation.html`](https://wpt.fyi/results/css/css-color-hdr/interpolation.html) | Pass | 64 / 64 |  |  |  |
+| [`parsing.html`](https://wpt.fyi/results/css/css-color-hdr/parsing.html) | Fail | 26 / 29 | none | TEST BUG | expects `dynamic-range-limit-mix()` with a single parameter or with percentages that sum to zero to be invalid, but the spec now takes one or more parameters, like `color-mix()` (w3c/csswg-drafts#14454), and a zero sum computes to the initial value (w3c/csswg-drafts#11678) |

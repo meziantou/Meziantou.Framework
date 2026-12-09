@@ -19,25 +19,25 @@ description: "The results of the web-platform-tests of page-lifecycle, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 1
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`freeze.html`](https://wpt.fyi/results/page-lifecycle/freeze.html) | Pass | 1 / 1 |  |  |
-| [`idlharness.html`](https://wpt.fyi/results/page-lifecycle/idlharness.html) | Pass | 19 / 19 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`freeze.html`](https://wpt.fyi/results/page-lifecycle/freeze.html) | Pass | 1 / 1 |  |  |  |
+| [`idlharness.html`](https://wpt.fyi/results/page-lifecycle/idlharness.html) | Pass | 19 / 19 |  |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`child-display-none.tentative.html`](https://wpt.fyi/results/page-lifecycle/child-display-none.tentative.html) | Pass | 1 / 1 |  |  |
-| [`child-out-of-viewport.tentative.html`](https://wpt.fyi/results/page-lifecycle/child-out-of-viewport.tentative.html) | Pass | 1 / 1 |  |  |
-| [`worker-dispay-none.tentative.html`](https://wpt.fyi/results/page-lifecycle/worker-dispay-none.tentative.html) | Disabled | – | NOT IMPLEMENTED | the dedicated workers of a frozen document are not paused (https://wicg.github.io/page-lifecycle/#worker-changes): freezing a document defers its own tasks and timers, but the event loops of its workers have no paused state, so the workers of the frozen iframe keep posting their messages. The test fails when more than one message of a worker arrives between the freeze and the resume, which depends on the timing, so it is not run |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`child-display-none.tentative.html`](https://wpt.fyi/results/page-lifecycle/child-display-none.tentative.html) | Pass | 1 / 1 |  |  |  |
+| [`child-out-of-viewport.tentative.html`](https://wpt.fyi/results/page-lifecycle/child-out-of-viewport.tentative.html) | Pass | 1 / 1 |  |  |  |
+| [`worker-dispay-none.tentative.html`](https://wpt.fyi/results/page-lifecycle/worker-dispay-none.tentative.html) | Disabled | – | none | NOT IMPLEMENTED | the dedicated workers of a frozen document are not paused (https://wicg.github.io/page-lifecycle/#worker-changes): freezing a document defers its own tasks and timers, but the event loops of its workers have no paused state, so the workers of the frozen iframe keep posting their messages. The test fails when more than one message of a worker arrives between the freeze and the resume, which depends on the timing, so it is not run |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`set-composited-layer-position.html`](https://wpt.fyi/results/page-lifecycle/set-composited-layer-position.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`set-composited-layer-position.html`](https://wpt.fyi/results/page-lifecycle/set-composited-layer-position.html) | Pass | 1 / 1 |  |  |  |

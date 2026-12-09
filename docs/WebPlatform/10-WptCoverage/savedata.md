@@ -17,6 +17,6 @@ description: "The results of the web-platform-tests of savedata, and why the tes
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`idlharness.any.js`](https://wpt.fyi/results/savedata/idlharness.any.js) | Pass | 10 / 10 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`idlharness.any.js`](https://wpt.fyi/results/savedata/idlharness.any.js) | Pass | 10 / 10 |  |  |  |

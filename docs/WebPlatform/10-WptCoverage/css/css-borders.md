@@ -19,458 +19,458 @@ description: "The results of the web-platform-tests of css/css-borders, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 12
-- **TEST BUG**: 10
-- **NOT IMPLEMENTED**: 4
+- **BUG**: 12 (5 passed by two browsers or more)
+- **TEST BUG**: 10 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 4 (2 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`animations/border-bottom-left-radius-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-bottom-left-radius-composition.html) | Pass | 42 / 42 |  |  |
-| [`animations/border-bottom-right-radius-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-bottom-right-radius-composition.html) | Pass | 42 / 42 |  |  |
-| [`animations/border-bottom-width-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-bottom-width-composition.html) | Pass | 40 / 40 |  |  |
-| [`animations/border-color-interpolation.html`](https://wpt.fyi/results/css/css-borders/animations/border-color-interpolation.html) | Pass | 144 / 144 |  |  |
-| [`animations/border-image-outset-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-image-outset-composition.html) | Pass | 112 / 112 |  |  |
-| [`animations/border-image-outset-interpolation.html`](https://wpt.fyi/results/css/css-borders/animations/border-image-outset-interpolation.html) | Pass | 168 / 168 |  |  |
-| [`animations/border-image-slice-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-image-slice-composition.html) | Pass | 112 / 112 |  |  |
-| [`animations/border-image-slice-interpolation-stability.html`](https://wpt.fyi/results/css/css-borders/animations/border-image-slice-interpolation-stability.html) | Pass | 1 / 1 |  |  |
-| [`animations/border-image-slice-interpolation.html`](https://wpt.fyi/results/css/css-borders/animations/border-image-slice-interpolation.html) | Pass | 434 / 434 |  |  |
-| [`animations/border-image-source-interpolation.html`](https://wpt.fyi/results/css/css-borders/animations/border-image-source-interpolation.html) | Pass | 294 / 294 |  |  |
-| [`animations/border-image-width-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-image-width-composition.html) | Pass | 112 / 112 |  |  |
-| [`animations/border-image-width-interpolation.html`](https://wpt.fyi/results/css/css-borders/animations/border-image-width-interpolation.html) | Pass | 558 / 558 |  |  |
-| [`animations/border-left-width-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-left-width-composition.html) | Pass | 40 / 40 |  |  |
-| [`animations/border-radius-interpolation.html`](https://wpt.fyi/results/css/css-borders/animations/border-radius-interpolation.html) | Pass | 196 / 196 |  |  |
-| [`animations/border-right-width-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-right-width-composition.html) | Pass | 40 / 40 |  |  |
-| [`animations/border-top-left-radius-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-top-left-radius-composition.html) | Pass | 42 / 42 |  |  |
-| [`animations/border-top-right-radius-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-top-right-radius-composition.html) | Pass | 42 / 42 |  |  |
-| [`animations/border-top-width-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-top-width-composition.html) | Pass | 40 / 40 |  |  |
-| [`animations/border-width-interpolation.html`](https://wpt.fyi/results/css/css-borders/animations/border-width-interpolation.html) | Pass | 256 / 256 |  |  |
-| [`animations/border-width-transition-with-style-change.html`](https://wpt.fyi/results/css/css-borders/animations/border-width-transition-with-style-change.html) | Pass | 1 / 1 |  |  |
-| [`border-color-currentcolor.html`](https://wpt.fyi/results/css/css-borders/border-color-currentcolor.html) | Pass | 1 / 1 |  |  |
-| [`border-color.html`](https://wpt.fyi/results/css/css-borders/border-color.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat_repeatnegx_none_50px.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat_repeatnegx_none_50px.html) | Pass | 1 / 1 |  |  |
-| [`border-image-slice-shorthand-reset.html`](https://wpt.fyi/results/css/css-borders/border-image-slice-shorthand-reset.html) | Pass | 1 / 1 |  |  |
-| [`border-image-width-interpolation-math-functions.html`](https://wpt.fyi/results/css/css-borders/border-image-width-interpolation-math-functions.html) | Pass | 48 / 48 |  |  |
-| [`border-radius-css-text.html`](https://wpt.fyi/results/css/css-borders/border-radius-css-text.html) | Pass | 1 / 1 |  |  |
-| [`border-radius-shorthand.html`](https://wpt.fyi/results/css/css-borders/border-radius-shorthand.html) | Pass | 3 / 3 |  |  |
-| [`border-shape/border-shape-animation.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-animation.html) | Pass | 100 / 100 |  |  |
-| [`border-shape/border-shape-circle-hit-test-overflow-clip-margin.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-circle-hit-test-overflow-clip-margin.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-circle-hit-test-overflow-clip.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-circle-hit-test-overflow-clip.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-circle-hit-test-siblings.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-circle-hit-test-siblings.html) | Pass | 3 / 3 |  |  |
-| [`border-shape/border-shape-circle-hit-test.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-circle-hit-test.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-hit-test-overflow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-hit-test-overflow.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-ignore-radius-computed.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-ignore-radius-computed.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-overflow-clip-margin-hit-test-ref-boxes.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow-clip-margin-hit-test-ref-boxes.html) | Pass | 3 / 3 |  |  |
-| [`border-shape/border-shape-overflow-clip-margin-hit-test.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow-clip-margin-hit-test.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-replaced-hit-test.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-replaced-hit-test.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-stacking-context-hit-test.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-stacking-context-hit-test.html) | Pass | 6 / 6 |  |  |
-| [`border-shorthand-keyword.html`](https://wpt.fyi/results/css/css-borders/border-shorthand-keyword.html) | Pass | 6 / 6 |  |  |
-| [`border-shorthands.html`](https://wpt.fyi/results/css/css-borders/border-shorthands.html) | Pass | 6 / 6 |  |  |
-| [`border-style-length.html`](https://wpt.fyi/results/css/css-borders/border-style-length.html) | Pass | 2 / 2 |  |  |
-| [`border-width-computed.html`](https://wpt.fyi/results/css/css-borders/border-width-computed.html) | Pass | 6 / 6 |  |  |
-| [`border-width-cssom.html`](https://wpt.fyi/results/css/css-borders/border-width-cssom.html) | Pass | 12 / 12 |  |  |
-| [`border-width-hairline.html`](https://wpt.fyi/results/css/css-borders/border-width-hairline.html) | Pass | 5 / 5 |  |  |
-| [`corner-shape/corner-block-start-computed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-block-start-computed.html) | Pass | 7 / 7 |  |  |
-| [`corner-shape/corner-block-start-valid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-block-start-valid.html) | Pass | 23 / 23 |  |  |
-| [`corner-shape/corner-block-start-writing-modes.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-block-start-writing-modes.html) | Pass | 5 / 5 |  |  |
-| [`corner-shape/corner-computed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-computed.html) | Pass | 17 / 17 |  |  |
-| [`corner-shape/corner-invalid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-invalid.html) | Pass | 19 / 19 |  |  |
-| [`corner-shape/corner-shape-computed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-computed.html) | Pass | 38 / 38 |  |  |
-| [`corner-shape/corner-shape-hittest.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-hittest.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-interpolation.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-interpolation.html) | Pass | 478 / 478 |  |  |
-| [`corner-shape/corner-shape-invalid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-invalid.html) | Pass | 71 / 71 |  |  |
-| [`corner-shape/corner-shape-outside-content-box.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outside-content-box.html) | Pass | 7 / 7 |  |  |
-| [`corner-shape/corner-shape-outside-corners.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outside-corners.html) | Pass | 5 / 5 |  |  |
-| [`corner-shape/corner-shape-outside-left.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outside-left.html) | Pass | 8 / 8 |  |  |
-| [`corner-shape/corner-shape-outside-margin-box.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outside-margin-box.html) | Pass | 7 / 7 |  |  |
-| [`corner-shape/corner-shape-outside-padding-box.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outside-padding-box.html) | Pass | 7 / 7 |  |  |
-| [`corner-shape/corner-shape-outside-right.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outside-right.html) | Pass | 8 / 8 |  |  |
-| [`corner-shape/corner-shape-outside-shape-margin.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outside-shape-margin.html) | Pass | 7 / 7 |  |  |
-| [`corner-shape/corner-shape-valid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-valid.html) | Pass | 241 / 241 |  |  |
-| [`corner-shape/corner-top-computed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-top-computed.html) | Pass | 8 / 8 |  |  |
-| [`corner-shape/corner-top-invalid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-top-invalid.html) | Pass | 10 / 10 |  |  |
-| [`corner-shape/corner-top-left-computed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-top-left-computed.html) | Pass | 10 / 10 |  |  |
-| [`corner-shape/corner-top-left-invalid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-top-left-invalid.html) | Pass | 12 / 12 |  |  |
-| [`corner-shape/corner-top-left-valid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-top-left-valid.html) | Pass | 23 / 23 |  |  |
-| [`corner-shape/corner-top-valid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-top-valid.html) | Pass | 23 / 23 |  |  |
-| [`corner-shape/corner-valid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-valid.html) | Pass | 67 / 67 |  |  |
-| [`corner-shape/corners-invalid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corners-invalid.html) | Pass | 23 / 23 |  |  |
-| [`parsing/border-color-computed.html`](https://wpt.fyi/results/css/css-borders/parsing/border-color-computed.html) | Pass | 8 / 8 |  |  |
-| [`parsing/border-color-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-color-invalid.html) | Pass | 3 / 3 |  |  |
-| [`parsing/border-color-shorthand.html`](https://wpt.fyi/results/css/css-borders/parsing/border-color-shorthand.html) | Pass | 20 / 20 |  |  |
-| [`parsing/border-color-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-color-valid.html) | Pass | 7 / 7 |  |  |
-| [`parsing/border-image-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-invalid.html) | Pass | 17 / 17 |  |  |
-| [`parsing/border-image-outset-computed.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-outset-computed.html) | Pass | 7 / 7 |  |  |
-| [`parsing/border-image-outset-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-outset-invalid.html) | Pass | 5 / 5 |  |  |
-| [`parsing/border-image-outset-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-outset-valid.html) | Pass | 3 / 3 |  |  |
-| [`parsing/border-image-repeat-computed.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-repeat-computed.html) | Pass | 3 / 3 |  |  |
-| [`parsing/border-image-repeat-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-repeat-invalid.html) | Pass | 2 / 2 |  |  |
-| [`parsing/border-image-repeat-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-repeat-valid.html) | Pass | 3 / 3 |  |  |
-| [`parsing/border-image-shorthand.sub.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-shorthand.sub.html) | Pass | 30 / 30 |  |  |
-| [`parsing/border-image-slice-computed.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-slice-computed.html) | Pass | 7 / 7 |  |  |
-| [`parsing/border-image-slice-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-slice-invalid.html) | Pass | 6 / 6 |  |  |
-| [`parsing/border-image-slice-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-slice-valid.html) | Pass | 4 / 4 |  |  |
-| [`parsing/border-image-source-computed.sub.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-source-computed.sub.html) | Pass | 10 / 10 |  |  |
-| [`parsing/border-image-source-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-source-invalid.html) | Pass | 2 / 2 |  |  |
-| [`parsing/border-image-source-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-source-valid.html) | Pass | 2 / 2 |  |  |
-| [`parsing/border-image-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-valid.html) | Pass | 30 / 30 |  |  |
-| [`parsing/border-image-width-computed.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-width-computed.html) | Pass | 12 / 12 |  |  |
-| [`parsing/border-image-width-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-width-invalid.html) | Pass | 5 / 5 |  |  |
-| [`parsing/border-image-width-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-width-valid.html) | Pass | 5 / 5 |  |  |
-| [`parsing/border-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-invalid.html) | Pass | 3 / 3 |  |  |
-| [`parsing/border-radius-computed.html`](https://wpt.fyi/results/css/css-borders/parsing/border-radius-computed.html) | Pass | 14 / 14 |  |  |
-| [`parsing/border-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-radius-invalid.html) | Pass | 15 / 15 |  |  |
-| [`parsing/border-radius-shorthand.html`](https://wpt.fyi/results/css/css-borders/parsing/border-radius-shorthand.html) | Pass | 50 / 50 |  |  |
-| [`parsing/border-radius-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-radius-valid.html) | Pass | 23 / 23 |  |  |
-| [`parsing/border-shorthand.html`](https://wpt.fyi/results/css/css-borders/parsing/border-shorthand.html) | Pass | 36 / 36 |  |  |
-| [`parsing/border-style-computed.html`](https://wpt.fyi/results/css/css-borders/parsing/border-style-computed.html) | Pass | 8 / 8 |  |  |
-| [`parsing/border-style-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-style-invalid.html) | Pass | 2 / 2 |  |  |
-| [`parsing/border-style-shorthand.html`](https://wpt.fyi/results/css/css-borders/parsing/border-style-shorthand.html) | Pass | 20 / 20 |  |  |
-| [`parsing/border-style-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-style-valid.html) | Pass | 8 / 8 |  |  |
-| [`parsing/border-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-valid.html) | Pass | 6 / 6 |  |  |
-| [`parsing/border-width-computed.html`](https://wpt.fyi/results/css/css-borders/parsing/border-width-computed.html) | Pass | 11 / 11 |  |  |
-| [`parsing/border-width-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-width-invalid.html) | Pass | 3 / 3 |  |  |
-| [`parsing/border-width-shorthand.html`](https://wpt.fyi/results/css/css-borders/parsing/border-width-shorthand.html) | Pass | 20 / 20 |  |  |
-| [`parsing/border-width-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-width-valid.html) | Pass | 6 / 6 |  |  |
-| [`parsing/webkit-border-radius-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/webkit-border-radius-valid.html) | Pass | 25 / 25 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`animations/border-bottom-left-radius-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-bottom-left-radius-composition.html) | Pass | 42 / 42 |  |  |  |
+| [`animations/border-bottom-right-radius-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-bottom-right-radius-composition.html) | Pass | 42 / 42 |  |  |  |
+| [`animations/border-bottom-width-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-bottom-width-composition.html) | Pass | 40 / 40 |  |  |  |
+| [`animations/border-color-interpolation.html`](https://wpt.fyi/results/css/css-borders/animations/border-color-interpolation.html) | Pass | 144 / 144 |  |  |  |
+| [`animations/border-image-outset-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-image-outset-composition.html) | Pass | 112 / 112 |  |  |  |
+| [`animations/border-image-outset-interpolation.html`](https://wpt.fyi/results/css/css-borders/animations/border-image-outset-interpolation.html) | Pass | 168 / 168 |  |  |  |
+| [`animations/border-image-slice-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-image-slice-composition.html) | Pass | 112 / 112 |  |  |  |
+| [`animations/border-image-slice-interpolation-stability.html`](https://wpt.fyi/results/css/css-borders/animations/border-image-slice-interpolation-stability.html) | Pass | 1 / 1 |  |  |  |
+| [`animations/border-image-slice-interpolation.html`](https://wpt.fyi/results/css/css-borders/animations/border-image-slice-interpolation.html) | Pass | 434 / 434 |  |  |  |
+| [`animations/border-image-source-interpolation.html`](https://wpt.fyi/results/css/css-borders/animations/border-image-source-interpolation.html) | Pass | 294 / 294 |  |  |  |
+| [`animations/border-image-width-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-image-width-composition.html) | Pass | 112 / 112 |  |  |  |
+| [`animations/border-image-width-interpolation.html`](https://wpt.fyi/results/css/css-borders/animations/border-image-width-interpolation.html) | Pass | 558 / 558 |  |  |  |
+| [`animations/border-left-width-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-left-width-composition.html) | Pass | 40 / 40 |  |  |  |
+| [`animations/border-radius-interpolation.html`](https://wpt.fyi/results/css/css-borders/animations/border-radius-interpolation.html) | Pass | 196 / 196 |  |  |  |
+| [`animations/border-right-width-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-right-width-composition.html) | Pass | 40 / 40 |  |  |  |
+| [`animations/border-top-left-radius-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-top-left-radius-composition.html) | Pass | 42 / 42 |  |  |  |
+| [`animations/border-top-right-radius-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-top-right-radius-composition.html) | Pass | 42 / 42 |  |  |  |
+| [`animations/border-top-width-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-top-width-composition.html) | Pass | 40 / 40 |  |  |  |
+| [`animations/border-width-interpolation.html`](https://wpt.fyi/results/css/css-borders/animations/border-width-interpolation.html) | Pass | 256 / 256 |  |  |  |
+| [`animations/border-width-transition-with-style-change.html`](https://wpt.fyi/results/css/css-borders/animations/border-width-transition-with-style-change.html) | Pass | 1 / 1 |  |  |  |
+| [`border-color-currentcolor.html`](https://wpt.fyi/results/css/css-borders/border-color-currentcolor.html) | Pass | 1 / 1 |  |  |  |
+| [`border-color.html`](https://wpt.fyi/results/css/css-borders/border-color.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat_repeatnegx_none_50px.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat_repeatnegx_none_50px.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-slice-shorthand-reset.html`](https://wpt.fyi/results/css/css-borders/border-image-slice-shorthand-reset.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-width-interpolation-math-functions.html`](https://wpt.fyi/results/css/css-borders/border-image-width-interpolation-math-functions.html) | Pass | 48 / 48 |  |  |  |
+| [`border-radius-css-text.html`](https://wpt.fyi/results/css/css-borders/border-radius-css-text.html) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-shorthand.html`](https://wpt.fyi/results/css/css-borders/border-radius-shorthand.html) | Pass | 3 / 3 |  |  |  |
+| [`border-shape/border-shape-animation.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-animation.html) | Pass | 100 / 100 |  |  |  |
+| [`border-shape/border-shape-circle-hit-test-overflow-clip-margin.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-circle-hit-test-overflow-clip-margin.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-circle-hit-test-overflow-clip.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-circle-hit-test-overflow-clip.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-circle-hit-test-siblings.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-circle-hit-test-siblings.html) | Pass | 3 / 3 |  |  |  |
+| [`border-shape/border-shape-circle-hit-test.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-circle-hit-test.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-hit-test-overflow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-hit-test-overflow.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-ignore-radius-computed.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-ignore-radius-computed.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-overflow-clip-margin-hit-test-ref-boxes.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow-clip-margin-hit-test-ref-boxes.html) | Pass | 3 / 3 |  |  |  |
+| [`border-shape/border-shape-overflow-clip-margin-hit-test.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow-clip-margin-hit-test.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-replaced-hit-test.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-replaced-hit-test.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-stacking-context-hit-test.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-stacking-context-hit-test.html) | Pass | 6 / 6 |  |  |  |
+| [`border-shorthand-keyword.html`](https://wpt.fyi/results/css/css-borders/border-shorthand-keyword.html) | Pass | 6 / 6 |  |  |  |
+| [`border-shorthands.html`](https://wpt.fyi/results/css/css-borders/border-shorthands.html) | Pass | 6 / 6 |  |  |  |
+| [`border-style-length.html`](https://wpt.fyi/results/css/css-borders/border-style-length.html) | Pass | 2 / 2 |  |  |  |
+| [`border-width-computed.html`](https://wpt.fyi/results/css/css-borders/border-width-computed.html) | Pass | 6 / 6 |  |  |  |
+| [`border-width-cssom.html`](https://wpt.fyi/results/css/css-borders/border-width-cssom.html) | Pass | 12 / 12 |  |  |  |
+| [`border-width-hairline.html`](https://wpt.fyi/results/css/css-borders/border-width-hairline.html) | Pass | 5 / 5 |  |  |  |
+| [`corner-shape/corner-block-start-computed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-block-start-computed.html) | Pass | 7 / 7 |  |  |  |
+| [`corner-shape/corner-block-start-valid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-block-start-valid.html) | Pass | 23 / 23 |  |  |  |
+| [`corner-shape/corner-block-start-writing-modes.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-block-start-writing-modes.html) | Pass | 5 / 5 |  |  |  |
+| [`corner-shape/corner-computed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-computed.html) | Pass | 17 / 17 |  |  |  |
+| [`corner-shape/corner-invalid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-invalid.html) | Pass | 19 / 19 |  |  |  |
+| [`corner-shape/corner-shape-computed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-computed.html) | Pass | 38 / 38 |  |  |  |
+| [`corner-shape/corner-shape-hittest.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-hittest.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-interpolation.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-interpolation.html) | Pass | 478 / 478 |  |  |  |
+| [`corner-shape/corner-shape-invalid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-invalid.html) | Pass | 71 / 71 |  |  |  |
+| [`corner-shape/corner-shape-outside-content-box.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outside-content-box.html) | Pass | 7 / 7 |  |  |  |
+| [`corner-shape/corner-shape-outside-corners.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outside-corners.html) | Pass | 5 / 5 |  |  |  |
+| [`corner-shape/corner-shape-outside-left.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outside-left.html) | Pass | 8 / 8 |  |  |  |
+| [`corner-shape/corner-shape-outside-margin-box.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outside-margin-box.html) | Pass | 7 / 7 |  |  |  |
+| [`corner-shape/corner-shape-outside-padding-box.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outside-padding-box.html) | Pass | 7 / 7 |  |  |  |
+| [`corner-shape/corner-shape-outside-right.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outside-right.html) | Pass | 8 / 8 |  |  |  |
+| [`corner-shape/corner-shape-outside-shape-margin.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outside-shape-margin.html) | Pass | 7 / 7 |  |  |  |
+| [`corner-shape/corner-shape-valid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-valid.html) | Pass | 241 / 241 |  |  |  |
+| [`corner-shape/corner-top-computed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-top-computed.html) | Pass | 8 / 8 |  |  |  |
+| [`corner-shape/corner-top-invalid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-top-invalid.html) | Pass | 10 / 10 |  |  |  |
+| [`corner-shape/corner-top-left-computed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-top-left-computed.html) | Pass | 10 / 10 |  |  |  |
+| [`corner-shape/corner-top-left-invalid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-top-left-invalid.html) | Pass | 12 / 12 |  |  |  |
+| [`corner-shape/corner-top-left-valid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-top-left-valid.html) | Pass | 23 / 23 |  |  |  |
+| [`corner-shape/corner-top-valid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-top-valid.html) | Pass | 23 / 23 |  |  |  |
+| [`corner-shape/corner-valid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-valid.html) | Pass | 67 / 67 |  |  |  |
+| [`corner-shape/corners-invalid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corners-invalid.html) | Pass | 23 / 23 |  |  |  |
+| [`parsing/border-color-computed.html`](https://wpt.fyi/results/css/css-borders/parsing/border-color-computed.html) | Pass | 8 / 8 |  |  |  |
+| [`parsing/border-color-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-color-invalid.html) | Pass | 3 / 3 |  |  |  |
+| [`parsing/border-color-shorthand.html`](https://wpt.fyi/results/css/css-borders/parsing/border-color-shorthand.html) | Pass | 20 / 20 |  |  |  |
+| [`parsing/border-color-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-color-valid.html) | Pass | 7 / 7 |  |  |  |
+| [`parsing/border-image-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-invalid.html) | Pass | 17 / 17 |  |  |  |
+| [`parsing/border-image-outset-computed.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-outset-computed.html) | Pass | 7 / 7 |  |  |  |
+| [`parsing/border-image-outset-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-outset-invalid.html) | Pass | 5 / 5 |  |  |  |
+| [`parsing/border-image-outset-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-outset-valid.html) | Pass | 3 / 3 |  |  |  |
+| [`parsing/border-image-repeat-computed.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-repeat-computed.html) | Pass | 3 / 3 |  |  |  |
+| [`parsing/border-image-repeat-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-repeat-invalid.html) | Pass | 2 / 2 |  |  |  |
+| [`parsing/border-image-repeat-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-repeat-valid.html) | Pass | 3 / 3 |  |  |  |
+| [`parsing/border-image-shorthand.sub.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-shorthand.sub.html) | Pass | 30 / 30 |  |  |  |
+| [`parsing/border-image-slice-computed.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-slice-computed.html) | Pass | 7 / 7 |  |  |  |
+| [`parsing/border-image-slice-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-slice-invalid.html) | Pass | 6 / 6 |  |  |  |
+| [`parsing/border-image-slice-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-slice-valid.html) | Pass | 4 / 4 |  |  |  |
+| [`parsing/border-image-source-computed.sub.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-source-computed.sub.html) | Pass | 10 / 10 |  |  |  |
+| [`parsing/border-image-source-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-source-invalid.html) | Pass | 2 / 2 |  |  |  |
+| [`parsing/border-image-source-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-source-valid.html) | Pass | 2 / 2 |  |  |  |
+| [`parsing/border-image-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-valid.html) | Pass | 30 / 30 |  |  |  |
+| [`parsing/border-image-width-computed.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-width-computed.html) | Pass | 12 / 12 |  |  |  |
+| [`parsing/border-image-width-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-width-invalid.html) | Pass | 5 / 5 |  |  |  |
+| [`parsing/border-image-width-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-image-width-valid.html) | Pass | 5 / 5 |  |  |  |
+| [`parsing/border-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-invalid.html) | Pass | 3 / 3 |  |  |  |
+| [`parsing/border-radius-computed.html`](https://wpt.fyi/results/css/css-borders/parsing/border-radius-computed.html) | Pass | 14 / 14 |  |  |  |
+| [`parsing/border-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-radius-invalid.html) | Pass | 15 / 15 |  |  |  |
+| [`parsing/border-radius-shorthand.html`](https://wpt.fyi/results/css/css-borders/parsing/border-radius-shorthand.html) | Pass | 50 / 50 |  |  |  |
+| [`parsing/border-radius-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-radius-valid.html) | Pass | 23 / 23 |  |  |  |
+| [`parsing/border-shorthand.html`](https://wpt.fyi/results/css/css-borders/parsing/border-shorthand.html) | Pass | 36 / 36 |  |  |  |
+| [`parsing/border-style-computed.html`](https://wpt.fyi/results/css/css-borders/parsing/border-style-computed.html) | Pass | 8 / 8 |  |  |  |
+| [`parsing/border-style-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-style-invalid.html) | Pass | 2 / 2 |  |  |  |
+| [`parsing/border-style-shorthand.html`](https://wpt.fyi/results/css/css-borders/parsing/border-style-shorthand.html) | Pass | 20 / 20 |  |  |  |
+| [`parsing/border-style-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-style-valid.html) | Pass | 8 / 8 |  |  |  |
+| [`parsing/border-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-valid.html) | Pass | 6 / 6 |  |  |  |
+| [`parsing/border-width-computed.html`](https://wpt.fyi/results/css/css-borders/parsing/border-width-computed.html) | Pass | 11 / 11 |  |  |  |
+| [`parsing/border-width-invalid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-width-invalid.html) | Pass | 3 / 3 |  |  |  |
+| [`parsing/border-width-shorthand.html`](https://wpt.fyi/results/css/css-borders/parsing/border-width-shorthand.html) | Pass | 20 / 20 |  |  |  |
+| [`parsing/border-width-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/border-width-valid.html) | Pass | 6 / 6 |  |  |  |
+| [`parsing/webkit-border-radius-valid.html`](https://wpt.fyi/results/css/css-borders/parsing/webkit-border-radius-valid.html) | Pass | 25 / 25 |  |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`border-width-rounding.tentative.html`](https://wpt.fyi/results/css/css-borders/border-width-rounding.tentative.html) | Pass | 22 / 22 |  |  |
-| [`outline-offset-rounding.tentative.html`](https://wpt.fyi/results/css/css-borders/outline-offset-rounding.tentative.html) | Fail | 9 / 30 | NOT IMPLEMENTED | `outline-offset` is not snapped to device pixels like `outline-width` |
-| [`tentative/parsing/border-block-end-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-block-end-radius-computed.html) | Pass | 6 / 6 |  |  |
-| [`tentative/parsing/border-block-end-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-block-end-radius-invalid.html) | Pass | 10 / 10 |  |  |
-| [`tentative/parsing/border-block-end-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-block-end-radius-valid.html) | Pass | 8 / 8 |  |  |
-| [`tentative/parsing/border-block-start-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-block-start-radius-computed.html) | Pass | 6 / 6 |  |  |
-| [`tentative/parsing/border-block-start-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-block-start-radius-invalid.html) | Pass | 10 / 10 |  |  |
-| [`tentative/parsing/border-block-start-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-block-start-radius-valid.html) | Pass | 8 / 8 |  |  |
-| [`tentative/parsing/border-bottom-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-bottom-radius-computed.html) | Pass | 6 / 6 |  |  |
-| [`tentative/parsing/border-bottom-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-bottom-radius-invalid.html) | Pass | 10 / 10 |  |  |
-| [`tentative/parsing/border-bottom-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-bottom-radius-valid.html) | Pass | 8 / 8 |  |  |
-| [`tentative/parsing/border-clip-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-clip-computed.html) | Fail | 5 / 7 | NOT IMPLEMENTED | the newer `border-clip` grammar (`normal`, unitless `0` kept); the webref grammar `none \| [<length-percentage> \| <flex>]+` is used |
-| [`tentative/parsing/border-clip-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-clip-invalid.html) | Fail | 3 / 4 | NOT IMPLEMENTED | the newer `border-clip` grammar (`normal` instead of `none`); the webref grammar is used |
-| [`tentative/parsing/border-clip-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-clip-valid.html) | Fail | 5 / 7 | NOT IMPLEMENTED | the newer `border-clip` grammar (`normal`, unitless `0` kept); the webref grammar is used |
-| [`tentative/parsing/border-inline-end-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-inline-end-radius-computed.html) | Pass | 6 / 6 |  |  |
-| [`tentative/parsing/border-inline-end-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-inline-end-radius-invalid.html) | Pass | 10 / 10 |  |  |
-| [`tentative/parsing/border-inline-end-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-inline-end-radius-valid.html) | Pass | 8 / 8 |  |  |
-| [`tentative/parsing/border-inline-start-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-inline-start-radius-computed.html) | Pass | 6 / 6 |  |  |
-| [`tentative/parsing/border-inline-start-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-inline-start-radius-invalid.html) | Pass | 10 / 10 |  |  |
-| [`tentative/parsing/border-inline-start-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-inline-start-radius-valid.html) | Pass | 8 / 8 |  |  |
-| [`tentative/parsing/border-left-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-left-radius-computed.html) | Pass | 6 / 6 |  |  |
-| [`tentative/parsing/border-left-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-left-radius-invalid.html) | Pass | 10 / 10 |  |  |
-| [`tentative/parsing/border-left-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-left-radius-valid.html) | Pass | 8 / 8 |  |  |
-| [`tentative/parsing/border-right-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-right-radius-computed.html) | Pass | 6 / 6 |  |  |
-| [`tentative/parsing/border-right-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-right-radius-invalid.html) | Pass | 10 / 10 |  |  |
-| [`tentative/parsing/border-right-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-right-radius-valid.html) | Pass | 8 / 8 |  |  |
-| [`tentative/parsing/border-shape-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-shape-computed.html) | Pass | 22 / 22 |  |  |
-| [`tentative/parsing/border-shape-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-shape-invalid.html) | Pass | 12 / 12 |  |  |
-| [`tentative/parsing/border-shape-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-shape-valid.html) | Pass | 14 / 14 |  |  |
-| [`tentative/parsing/border-top-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-top-radius-computed.html) | Pass | 6 / 6 |  |  |
-| [`tentative/parsing/border-top-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-top-radius-invalid.html) | Pass | 10 / 10 |  |  |
-| [`tentative/parsing/border-top-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-top-radius-valid.html) | Pass | 8 / 8 |  |  |
-| [`tentative/parsing/box-shadow-blur-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-blur-computed.html) | Pass | 4 / 4 |  |  |
-| [`tentative/parsing/box-shadow-blur-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-blur-invalid.html) | Pass | 6 / 6 |  |  |
-| [`tentative/parsing/box-shadow-blur-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-blur-valid.html) | Fail | 4 / 5 | TEST BUG | expects the unitless `0` of a `<length>` to be kept in the specified value (it is serialized as `0px`, as the browsers do for the other length properties); no browser implements `box-shadow-blur` |
-| [`tentative/parsing/box-shadow-color-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-color-computed.html) | Pass | 17 / 17 |  |  |
-| [`tentative/parsing/box-shadow-color-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-color-invalid.html) | Pass | 10 / 10 |  |  |
-| [`tentative/parsing/box-shadow-color-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-color-valid.html) | Fail | 16 / 17 | TEST BUG | expects the named colors of `red, blue` to be serialized as `rgb()` in the specified value, while `red` alone is kept (named colors are kept in the specified value); no browser implements `box-shadow-color` |
-| [`tentative/parsing/box-shadow-offset-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-offset-computed.html) | Fail | 4 / 6 | TEST BUG | expects the unitless `0` of `10px 0` and `0 10px` to be kept in the computed value, while `0 0` computes to `0px`; no browser implements `box-shadow-offset` |
-| [`tentative/parsing/box-shadow-offset-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-offset-invalid.html) | Pass | 4 / 4 |  |  |
-| [`tentative/parsing/box-shadow-offset-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-offset-valid.html) | Fail | 5 / 7 | TEST BUG | expects the unitless `0` of a `<length>` to be kept in the specified value (it is serialized as `0px`, as the browsers do for the other length properties); no browser implements `box-shadow-offset` |
-| [`tentative/parsing/box-shadow-position-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-position-computed.html) | Pass | 4 / 4 |  |  |
-| [`tentative/parsing/box-shadow-position-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-position-invalid.html) | Pass | 5 / 5 |  |  |
-| [`tentative/parsing/box-shadow-position-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-position-valid.html) | Pass | 4 / 4 |  |  |
-| [`tentative/parsing/box-shadow-spread-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-spread-computed.html) | Pass | 5 / 5 |  |  |
-| [`tentative/parsing/box-shadow-spread-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-spread-invalid.html) | Pass | 5 / 5 |  |  |
-| [`tentative/parsing/box-shadow-spread-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-spread-valid.html) | Fail | 4 / 5 | TEST BUG | expects the unitless `0` of a `<length>` to be kept in the specified value (it is serialized as `0px`, as the browsers do for the other length properties); no browser implements `box-shadow-spread` |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`border-width-rounding.tentative.html`](https://wpt.fyi/results/css/css-borders/border-width-rounding.tentative.html) | Pass | 22 / 22 |  |  |  |
+| [`outline-offset-rounding.tentative.html`](https://wpt.fyi/results/css/css-borders/outline-offset-rounding.tentative.html) | Fail | 9 / 30 | C F S | NOT IMPLEMENTED | `outline-offset` is not snapped to device pixels like `outline-width` |
+| [`tentative/parsing/border-block-end-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-block-end-radius-computed.html) | Pass | 6 / 6 |  |  |  |
+| [`tentative/parsing/border-block-end-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-block-end-radius-invalid.html) | Pass | 10 / 10 |  |  |  |
+| [`tentative/parsing/border-block-end-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-block-end-radius-valid.html) | Pass | 8 / 8 |  |  |  |
+| [`tentative/parsing/border-block-start-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-block-start-radius-computed.html) | Pass | 6 / 6 |  |  |  |
+| [`tentative/parsing/border-block-start-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-block-start-radius-invalid.html) | Pass | 10 / 10 |  |  |  |
+| [`tentative/parsing/border-block-start-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-block-start-radius-valid.html) | Pass | 8 / 8 |  |  |  |
+| [`tentative/parsing/border-bottom-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-bottom-radius-computed.html) | Pass | 6 / 6 |  |  |  |
+| [`tentative/parsing/border-bottom-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-bottom-radius-invalid.html) | Pass | 10 / 10 |  |  |  |
+| [`tentative/parsing/border-bottom-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-bottom-radius-valid.html) | Pass | 8 / 8 |  |  |  |
+| [`tentative/parsing/border-clip-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-clip-computed.html) | Fail | 5 / 7 | none | NOT IMPLEMENTED | the newer `border-clip` grammar (`normal`, unitless `0` kept); the webref grammar `none \| [<length-percentage> \| <flex>]+` is used |
+| [`tentative/parsing/border-clip-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-clip-invalid.html) | Fail | 3 / 4 | C F S | NOT IMPLEMENTED | the newer `border-clip` grammar (`normal` instead of `none`); the webref grammar is used |
+| [`tentative/parsing/border-clip-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-clip-valid.html) | Fail | 5 / 7 | none | NOT IMPLEMENTED | the newer `border-clip` grammar (`normal`, unitless `0` kept); the webref grammar is used |
+| [`tentative/parsing/border-inline-end-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-inline-end-radius-computed.html) | Pass | 6 / 6 |  |  |  |
+| [`tentative/parsing/border-inline-end-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-inline-end-radius-invalid.html) | Pass | 10 / 10 |  |  |  |
+| [`tentative/parsing/border-inline-end-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-inline-end-radius-valid.html) | Pass | 8 / 8 |  |  |  |
+| [`tentative/parsing/border-inline-start-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-inline-start-radius-computed.html) | Pass | 6 / 6 |  |  |  |
+| [`tentative/parsing/border-inline-start-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-inline-start-radius-invalid.html) | Pass | 10 / 10 |  |  |  |
+| [`tentative/parsing/border-inline-start-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-inline-start-radius-valid.html) | Pass | 8 / 8 |  |  |  |
+| [`tentative/parsing/border-left-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-left-radius-computed.html) | Pass | 6 / 6 |  |  |  |
+| [`tentative/parsing/border-left-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-left-radius-invalid.html) | Pass | 10 / 10 |  |  |  |
+| [`tentative/parsing/border-left-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-left-radius-valid.html) | Pass | 8 / 8 |  |  |  |
+| [`tentative/parsing/border-right-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-right-radius-computed.html) | Pass | 6 / 6 |  |  |  |
+| [`tentative/parsing/border-right-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-right-radius-invalid.html) | Pass | 10 / 10 |  |  |  |
+| [`tentative/parsing/border-right-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-right-radius-valid.html) | Pass | 8 / 8 |  |  |  |
+| [`tentative/parsing/border-shape-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-shape-computed.html) | Pass | 22 / 22 |  |  |  |
+| [`tentative/parsing/border-shape-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-shape-invalid.html) | Pass | 12 / 12 |  |  |  |
+| [`tentative/parsing/border-shape-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-shape-valid.html) | Pass | 14 / 14 |  |  |  |
+| [`tentative/parsing/border-top-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-top-radius-computed.html) | Pass | 6 / 6 |  |  |  |
+| [`tentative/parsing/border-top-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-top-radius-invalid.html) | Pass | 10 / 10 |  |  |  |
+| [`tentative/parsing/border-top-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-top-radius-valid.html) | Pass | 8 / 8 |  |  |  |
+| [`tentative/parsing/box-shadow-blur-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-blur-computed.html) | Pass | 4 / 4 |  |  |  |
+| [`tentative/parsing/box-shadow-blur-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-blur-invalid.html) | Pass | 6 / 6 |  |  |  |
+| [`tentative/parsing/box-shadow-blur-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-blur-valid.html) | Fail | 4 / 5 | none | TEST BUG | expects the unitless `0` of a `<length>` to be kept in the specified value (it is serialized as `0px`, as the browsers do for the other length properties); no browser implements `box-shadow-blur` |
+| [`tentative/parsing/box-shadow-color-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-color-computed.html) | Pass | 17 / 17 |  |  |  |
+| [`tentative/parsing/box-shadow-color-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-color-invalid.html) | Pass | 10 / 10 |  |  |  |
+| [`tentative/parsing/box-shadow-color-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-color-valid.html) | Fail | 16 / 17 | none | TEST BUG | expects the named colors of `red, blue` to be serialized as `rgb()` in the specified value, while `red` alone is kept (named colors are kept in the specified value); no browser implements `box-shadow-color` |
+| [`tentative/parsing/box-shadow-offset-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-offset-computed.html) | Fail | 4 / 6 | none | TEST BUG | expects the unitless `0` of `10px 0` and `0 10px` to be kept in the computed value, while `0 0` computes to `0px`; no browser implements `box-shadow-offset` |
+| [`tentative/parsing/box-shadow-offset-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-offset-invalid.html) | Pass | 4 / 4 |  |  |  |
+| [`tentative/parsing/box-shadow-offset-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-offset-valid.html) | Fail | 5 / 7 | none | TEST BUG | expects the unitless `0` of a `<length>` to be kept in the specified value (it is serialized as `0px`, as the browsers do for the other length properties); no browser implements `box-shadow-offset` |
+| [`tentative/parsing/box-shadow-position-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-position-computed.html) | Pass | 4 / 4 |  |  |  |
+| [`tentative/parsing/box-shadow-position-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-position-invalid.html) | Pass | 5 / 5 |  |  |  |
+| [`tentative/parsing/box-shadow-position-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-position-valid.html) | Pass | 4 / 4 |  |  |  |
+| [`tentative/parsing/box-shadow-spread-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-spread-computed.html) | Pass | 5 / 5 |  |  |  |
+| [`tentative/parsing/box-shadow-spread-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-spread-invalid.html) | Pass | 5 / 5 |  |  |  |
+| [`tentative/parsing/box-shadow-spread-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/box-shadow-spread-valid.html) | Fail | 4 / 5 | none | TEST BUG | expects the unitless `0` of a `<length>` to be kept in the specified value (it is serialized as `0px`, as the browsers do for the other length properties); no browser implements `box-shadow-spread` |
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`border-bottom-left-radius-001.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-left-radius-001.xht) | Pass | 1 / 1 |  |  |
-| [`border-bottom-left-radius-004.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-left-radius-004.xht) | Pass | 1 / 1 |  |  |
-| [`border-bottom-left-radius-005.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-left-radius-005.xht) | Pass | 1 / 1 |  |  |
-| [`border-bottom-left-radius-010.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-left-radius-010.xht) | Pass | 1 / 1 |  |  |
-| [`border-bottom-left-radius-011.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-left-radius-011.xht) | Pass | 1 / 1 |  |  |
-| [`border-bottom-left-radius-014.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-left-radius-014.xht) | Pass | 1 / 1 |  |  |
-| [`border-bottom-right-radius-001.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-right-radius-001.xht) | Pass | 1 / 1 |  |  |
-| [`border-bottom-right-radius-004.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-right-radius-004.xht) | Pass | 1 / 1 |  |  |
-| [`border-bottom-right-radius-005.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-right-radius-005.xht) | Pass | 1 / 1 |  |  |
-| [`border-bottom-right-radius-010.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-right-radius-010.xht) | Pass | 1 / 1 |  |  |
-| [`border-bottom-right-radius-011.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-right-radius-011.xht) | Pass | 1 / 1 |  |  |
-| [`border-bottom-right-radius-014.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-right-radius-014.xht) | Pass | 1 / 1 |  |  |
-| [`border-bottom-width-medium.html`](https://wpt.fyi/results/css/css-borders/border-bottom-width-medium.html) | Pass | 1 / 1 |  |  |
-| [`border-bottom-width-thick.html`](https://wpt.fyi/results/css/css-borders/border-bottom-width-thick.html) | Pass | 1 / 1 |  |  |
-| [`border-bottom-width-thin.html`](https://wpt.fyi/results/css/css-borders/border-bottom-width-thin.html) | Pass | 1 / 1 |  |  |
-| [`border-image-002.html`](https://wpt.fyi/results/css/css-borders/border-image-002.html) | Pass | 1 / 1 |  |  |
-| [`border-image-003.html`](https://wpt.fyi/results/css/css-borders/border-image-003.html) | Pass | 1 / 1 |  |  |
-| [`border-image-004.html`](https://wpt.fyi/results/css/css-borders/border-image-004.html) | Pass | 1 / 1 |  |  |
-| [`border-image-006.html`](https://wpt.fyi/results/css/css-borders/border-image-006.html) | Pass | 1 / 1 |  |  |
-| [`border-image-007.html`](https://wpt.fyi/results/css/css-borders/border-image-007.html) | Pass | 1 / 1 |  |  |
-| [`border-image-011.html`](https://wpt.fyi/results/css/css-borders/border-image-011.html) | Pass | 1 / 1 |  |  |
-| [`border-image-012.html`](https://wpt.fyi/results/css/css-borders/border-image-012.html) | Pass | 1 / 1 |  |  |
-| [`border-image-013.html`](https://wpt.fyi/results/css/css-borders/border-image-013.html) | Pass | 1 / 1 |  |  |
-| [`border-image-017.xht`](https://wpt.fyi/results/css/css-borders/border-image-017.xht) | Pass | 1 / 1 |  |  |
-| [`border-image-018.xht`](https://wpt.fyi/results/css/css-borders/border-image-018.xht) | Pass | 1 / 1 |  |  |
-| [`border-image-019.xht`](https://wpt.fyi/results/css/css-borders/border-image-019.xht) | Pass | 1 / 1 |  |  |
-| [`border-image-020.xht`](https://wpt.fyi/results/css/css-borders/border-image-020.xht) | Pass | 1 / 1 |  |  |
-| [`border-image-021.html`](https://wpt.fyi/results/css/css-borders/border-image-021.html) | Pass | 1 / 1 |  |  |
-| [`border-image-calc.html`](https://wpt.fyi/results/css/css-borders/border-image-calc.html) | Pass | 1 / 1 |  |  |
-| [`border-image-color-scheme.html`](https://wpt.fyi/results/css/css-borders/border-image-color-scheme.html) | Pass | 1 / 1 |  |  |
-| [`border-image-displayed-with-transparent-border-color.html`](https://wpt.fyi/results/css/css-borders/border-image-displayed-with-transparent-border-color.html) | Pass | 1 / 1 |  |  |
-| [`border-image-image-type-001.htm`](https://wpt.fyi/results/css/css-borders/border-image-image-type-001.htm) | Pass | 1 / 1 |  |  |
-| [`border-image-image-type-002.htm`](https://wpt.fyi/results/css/css-borders/border-image-image-type-002.htm) | Pass | 1 / 1 |  |  |
-| [`border-image-image-type-003.htm`](https://wpt.fyi/results/css/css-borders/border-image-image-type-003.htm) | Pass | 1 / 1 |  |  |
-| [`border-image-image-type-004.htm`](https://wpt.fyi/results/css/css-borders/border-image-image-type-004.htm) | Pass | 1 / 1 |  |  |
-| [`border-image-image-type-005.htm`](https://wpt.fyi/results/css/css-borders/border-image-image-type-005.htm) | Pass | 1 / 1 |  |  |
-| [`border-image-outset-003.html`](https://wpt.fyi/results/css/css-borders/border-image-outset-003.html) | Pass | 1 / 1 |  |  |
-| [`border-image-outset-004.html`](https://wpt.fyi/results/css/css-borders/border-image-outset-004.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-002.htm`](https://wpt.fyi/results/css/css-borders/border-image-repeat-002.htm) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-004.htm`](https://wpt.fyi/results/css/css-borders/border-image-repeat-004.htm) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-005.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-005.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-1.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-1.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-repeat-001.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-repeat-001.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-round-003.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-round-003.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-round-1.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-round-1.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-round-2.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-round-2.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-round-stretch-001.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-round-stretch-001.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-round.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-round.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-space-011.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-011.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-space-1.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-1.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-space-10.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-10.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-space-2.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-2.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-space-3.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-3.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-space-4-ref-1.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-4-ref-1.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-space-4.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-4.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-space-5-ref-1.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-5-ref-1.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-space-5.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-5.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-space-6.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-6.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-space-7.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-7.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-space-8.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-8.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-space-9.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-9.html) | Pass | 1 / 1 |  |  |
-| [`border-image-repeat-stretch-round-001.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-stretch-round-001.html) | Pass | 1 / 1 |  |  |
-| [`border-image-round-and-stretch.html`](https://wpt.fyi/results/css/css-borders/border-image-round-and-stretch.html) | Pass | 1 / 1 |  |  |
-| [`border-image-shorthand-001.htm`](https://wpt.fyi/results/css/css-borders/border-image-shorthand-001.htm) | Pass | 1 / 1 |  |  |
-| [`border-image-shorthand-002.htm`](https://wpt.fyi/results/css/css-borders/border-image-shorthand-002.htm) | Pass | 1 / 1 |  |  |
-| [`border-image-shorthand-003.htm`](https://wpt.fyi/results/css/css-borders/border-image-shorthand-003.htm) | Pass | 1 / 1 |  |  |
-| [`border-image-slice-001.xht`](https://wpt.fyi/results/css/css-borders/border-image-slice-001.xht) | Pass | 1 / 1 |  |  |
-| [`border-image-slice-002.xht`](https://wpt.fyi/results/css/css-borders/border-image-slice-002.xht) | Pass | 1 / 1 |  |  |
-| [`border-image-slice-003.xht`](https://wpt.fyi/results/css/css-borders/border-image-slice-003.xht) | Pass | 1 / 1 |  |  |
-| [`border-image-slice-004.htm`](https://wpt.fyi/results/css/css-borders/border-image-slice-004.htm) | Pass | 1 / 1 |  |  |
-| [`border-image-slice-005.htm`](https://wpt.fyi/results/css/css-borders/border-image-slice-005.htm) | Pass | 1 / 1 |  |  |
-| [`border-image-slice-006.htm`](https://wpt.fyi/results/css/css-borders/border-image-slice-006.htm) | Pass | 1 / 1 |  |  |
-| [`border-image-slice-007.htm`](https://wpt.fyi/results/css/css-borders/border-image-slice-007.htm) | Pass | 1 / 1 |  |  |
-| [`border-image-slice-fill-001.html`](https://wpt.fyi/results/css/css-borders/border-image-slice-fill-001.html) | Pass | 1 / 1 |  |  |
-| [`border-image-slice-fill-002.html`](https://wpt.fyi/results/css/css-borders/border-image-slice-fill-002.html) | Pass | 1 / 1 |  |  |
-| [`border-image-slice-fill-003.html`](https://wpt.fyi/results/css/css-borders/border-image-slice-fill-003.html) | Pass | 1 / 1 |  |  |
-| [`border-image-slice-percentage.html`](https://wpt.fyi/results/css/css-borders/border-image-slice-percentage.html) | Pass | 1 / 1 |  |  |
-| [`border-image-space-001.html`](https://wpt.fyi/results/css/css-borders/border-image-space-001.html) | Pass | 1 / 1 |  |  |
-| [`border-image-width-001.htm`](https://wpt.fyi/results/css/css-borders/border-image-width-001.htm) | Pass | 1 / 1 |  |  |
-| [`border-image-width-005.xht`](https://wpt.fyi/results/css/css-borders/border-image-width-005.xht) | Pass | 1 / 1 |  |  |
-| [`border-image-width-006.xht`](https://wpt.fyi/results/css/css-borders/border-image-width-006.xht) | Pass | 1 / 1 |  |  |
-| [`border-image-width-007.xht`](https://wpt.fyi/results/css/css-borders/border-image-width-007.xht) | Pass | 1 / 1 |  |  |
-| [`border-image-width-008.html`](https://wpt.fyi/results/css/css-borders/border-image-width-008.html) | Pass | 1 / 1 |  |  |
-| [`border-image-width-009.html`](https://wpt.fyi/results/css/css-borders/border-image-width-009.html) | Pass | 1 / 1 |  |  |
-| [`border-image-width-should-extend-to-padding.html`](https://wpt.fyi/results/css/css-borders/border-image-width-should-extend-to-padding.html) | Pass | 1 / 1 |  |  |
-| [`border-left-width-medium.html`](https://wpt.fyi/results/css/css-borders/border-left-width-medium.html) | Pass | 1 / 1 |  |  |
-| [`border-left-width-thick.html`](https://wpt.fyi/results/css/css-borders/border-left-width-thick.html) | Pass | 1 / 1 |  |  |
-| [`border-left-width-thin.html`](https://wpt.fyi/results/css/css-borders/border-left-width-thin.html) | Pass | 1 / 1 |  |  |
-| [`border-radius-001.xht`](https://wpt.fyi/results/css/css-borders/border-radius-001.xht) | Pass | 1 / 1 |  |  |
-| [`border-radius-002.xht`](https://wpt.fyi/results/css/css-borders/border-radius-002.xht) | Pass | 1 / 1 |  |  |
-| [`border-radius-003.xht`](https://wpt.fyi/results/css/css-borders/border-radius-003.xht) | Pass | 1 / 1 |  |  |
-| [`border-radius-004.xht`](https://wpt.fyi/results/css/css-borders/border-radius-004.xht) | Pass | 1 / 1 |  |  |
-| [`border-radius-005.xht`](https://wpt.fyi/results/css/css-borders/border-radius-005.xht) | Pass | 1 / 1 |  |  |
-| [`border-radius-006.xht`](https://wpt.fyi/results/css/css-borders/border-radius-006.xht) | Pass | 1 / 1 |  |  |
-| [`border-radius-007.xht`](https://wpt.fyi/results/css/css-borders/border-radius-007.xht) | Pass | 1 / 1 |  |  |
-| [`border-radius-008.xht`](https://wpt.fyi/results/css/css-borders/border-radius-008.xht) | Pass | 1 / 1 |  |  |
-| [`border-radius-009.xht`](https://wpt.fyi/results/css/css-borders/border-radius-009.xht) | Pass | 1 / 1 |  |  |
-| [`border-radius-010.xht`](https://wpt.fyi/results/css/css-borders/border-radius-010.xht) | Pass | 1 / 1 |  |  |
-| [`border-radius-011.xht`](https://wpt.fyi/results/css/css-borders/border-radius-011.xht) | Pass | 1 / 1 |  |  |
-| [`border-radius-012.html`](https://wpt.fyi/results/css/css-borders/border-radius-012.html) | Pass | 1 / 1 |  |  |
-| [`border-radius-013.html`](https://wpt.fyi/results/css/css-borders/border-radius-013.html) | Pass | 1 / 1 |  |  |
-| [`border-radius-clip-001.html`](https://wpt.fyi/results/css/css-borders/border-radius-clip-001.html) | Pass | 1 / 1 |  |  |
-| [`border-radius-clip-002.htm`](https://wpt.fyi/results/css/css-borders/border-radius-clip-002.htm) | Fail | 0 / 1 | BUG | 67 pixels differ by up to 97, the test allows 70 on 50 pixels: in the second pair, the red `#reference-base` (98x98, radius 20px) and the content box of the black `#test-cover` (100x100 from 2px above, inner radius 40px - 10px - 10px = 20px) share their bottom-left corner and their left and bottom edges, so the 47 antialiased pixels of the curves of the black over the red let the red show (37 on the bottom-left corner, 10 where the curves of the other corners cross the straight edges of the red; the browsers have the same artifact, which the fuzziness is meant for). The red is a color and an image (`swatch-red.png`), painted as two layers each clipped by the antialiased rounded rectangle, so their coverages add up (0.48 becomes 0.73): (132,35,35) for the gray (132,132,132) of the reference, a difference of 97 instead of 63. 20 other pixels differ by 1 or 2; with a single coverage, the 67 pixels would still exceed the 50 allowed |
-| [`border-radius-clipping-002.html`](https://wpt.fyi/results/css/css-borders/border-radius-clipping-002.html) | Pass | 1 / 1 |  |  |
-| [`border-radius-clipping-with-transform-001.html`](https://wpt.fyi/results/css/css-borders/border-radius-clipping-with-transform-001.html) | Pass | 1 / 1 |  |  |
-| [`border-radius-currentcolor.html`](https://wpt.fyi/results/css/css-borders/border-radius-currentcolor.html) | Pass | 1 / 1 |  |  |
-| [`border-radius-dynamic-from-no-radius.html`](https://wpt.fyi/results/css/css-borders/border-radius-dynamic-from-no-radius.html) | Pass | 1 / 1 |  |  |
-| [`border-radius-greater-than-width.html`](https://wpt.fyi/results/css/css-borders/border-radius-greater-than-width.html) | Fail | 0 / 1 | BUG | the join of the top (lightgreen) and left (black) borders is the diagonal of the 100x100 corner that the 10px radii do not reach: the library paints the two sides with complementary coverages of the diagonal (each of its 100 pixels is half lightgreen, half black: (72,119,72)), where the reference paints them as two boxes clipped by `clip-path` polygons along the same diagonal, each antialiased over the white page ((100,123,100), a white seam: two coverages of the same edge); 100 pixels differ by 28, no fuzziness is allowed |
-| [`border-radius-horizontal-value-is-zero.html`](https://wpt.fyi/results/css/css-borders/border-radius-horizontal-value-is-zero.html) | Pass | 1 / 1 |  |  |
-| [`border-radius-shorthand-002.html`](https://wpt.fyi/results/css/css-borders/border-radius-shorthand-002.html) | Pass | 1 / 1 |  |  |
-| [`border-right-width-medium.html`](https://wpt.fyi/results/css/css-borders/border-right-width-medium.html) | Pass | 1 / 1 |  |  |
-| [`border-right-width-thick.html`](https://wpt.fyi/results/css/css-borders/border-right-width-thick.html) | Pass | 1 / 1 |  |  |
-| [`border-right-width-thin.html`](https://wpt.fyi/results/css/css-borders/border-right-width-thin.html) | Pass | 1 / 1 |  |  |
-| [`border-shape-absolute-coords-shape.tentative.html`](https://wpt.fyi/results/css/css-borders/border-shape-absolute-coords-shape.tentative.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-background-origin-border-box.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-background-origin-border-box.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-circle-extent-keywords.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-circle-extent-keywords.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-clips-background.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-clips-background.html) | Fail | 0 / 1 | BUG | the stroke of the circle is painted as the ring of a border (as the border of a box with `border-radius`), the reference strokes an SVG circle: the curves of the two rings are flattened differently, so their antialiased edges differ (428 pixels, by up to 2; no fuzziness is allowed) |
-| [`border-shape/border-shape-collapsed-shape-clips-background.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-collapsed-shape-clips-background.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-combined-shadow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-combined-shadow.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-double-shape-default.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-double-shape-default.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-dynamic-color.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-dynamic-color.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-ellipse-corner-keywords.tentative.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-ellipse-corner-keywords.tentative.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-ellipse-extent-keywords.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-ellipse-extent-keywords.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-geometry-box.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-geometry-box.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-half-border-box-default.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-half-border-box-default.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-ignore-radius.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-ignore-radius.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-inner-outer.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-inner-outer.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-inset-shadow-blur.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-inset-shadow-blur.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-inset-shadow-negative-spread.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-inset-shadow-negative-spread.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-inset-shadow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-inset-shadow.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-outline-auto-forms.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-auto-forms.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-outline-auto-with-border.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-auto-with-border.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-outline-auto.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-auto.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-outline-dashed.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-dashed.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-outline-dotted.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-dotted.html) | Fail | 0 / 1 | BUG | the dotted outline of a box whose `border-shape` is a circle is painted as the dotted outline of a rounded rectangle (`BorderPainter`, the dots are distributed per side), where the reference expects the dots of Blink's dashed stroke along the circle path (imitated by a `border-radius: 50%` outline rotated by 5.4deg to align the dash phase): the dots are at different angles (2320 pixels differ, 1100 allowed) |
-| [`border-shape/border-shape-outline-double-path.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double-path.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-outline-double-shape.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double-shape.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-outline-double.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-outline-groove.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-groove.html) | Fail | 0 / 1 | BUG | the outline of a box whose `border-shape` is a circle is painted as the outline of a rounded rectangle (`BorderPainter`), with the two shades of the `groove` style split between the top-left and the bottom-right sides; the reference follows Blink, which paints the shaped outline as two concentric halves of a single shade each all around, the outer half darker and the inner half lighter for `groove` (the shades of Chromium's `Color::Dark()` and `Color::Light()`, rgb(0, 44, 0) and rgb(0, 212, 0) for green); css-ui and css-borders-4 do not define the outline of a shaped box (2337 pixels differ by up to 168, 1300 allowed) |
-| [`border-shape/border-shape-outline-inset.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-inset.html) | Fail | 0 / 1 | BUG | the outline of a box whose `border-shape` is a circle is painted as the outline of a rounded rectangle (`BorderPainter`), with the two shades of the `inset` style split between the top-left and the bottom-right sides; the reference follows Blink, which paints the shaped outline with a single shade all around, the darker one for `inset` (the shades of Chromium's `Color::Dark()` and `Color::Light()`, rgb(0, 44, 0) and rgb(0, 212, 0) for green); css-ui and css-borders-4 do not define the outline of a shaped box (1984 pixels differ by up to 168, no fuzziness allowed) |
-| [`border-shape/border-shape-outline-invalidation.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-invalidation.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-outline-offset.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-offset.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-outline-outset.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-outset.html) | Fail | 0 / 1 | BUG | the outline of a box whose `border-shape` is a circle is painted as the outline of a rounded rectangle (`BorderPainter`), with the two shades of the `outset` style split between the top-left and the bottom-right sides; the reference follows Blink, which paints the shaped outline with a single shade all around, the lighter one for `outset` (the shades of Chromium's `Color::Dark()` and `Color::Light()`, rgb(0, 44, 0) and rgb(0, 212, 0) for green); css-ui and css-borders-4 do not define the outline of a shaped box (1984 pixels differ by up to 168, no fuzziness allowed) |
-| [`border-shape/border-shape-outline-ridge.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-ridge.html) | Fail | 0 / 1 | BUG | the outline of a box whose `border-shape` is a circle is painted as the outline of a rounded rectangle (`BorderPainter`), with the two shades of the `ridge` style split between the top-left and the bottom-right sides; the reference follows Blink, which paints the shaped outline as two concentric halves of a single shade each all around, the outer half lighter and the inner half darker for `ridge` (the shades of Chromium's `Color::Dark()` and `Color::Light()`, rgb(0, 44, 0) and rgb(0, 212, 0) for green); css-ui and css-borders-4 do not define the outline of a shaped box (2329 pixels differ by up to 168, 1300 allowed) |
-| [`border-shape/border-shape-outline-with-border-double-ellipse.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-with-border-double-ellipse.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-outline-with-border-ellipse.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-with-border-ellipse.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-outline-with-border.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-with-border.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-outline.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-overflow-child-clip.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow-child-clip.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-overflow-replaced-canvas.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow-replaced-canvas.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-overflow-replaced-iframe.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow-replaced-iframe.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-overflow-replaced-img.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow-replaced-img.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-overflow-replaced-self.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow-replaced-self.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-overflow-solid-background.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow-solid-background.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-overflow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-polygon-miter-limit.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-polygon-miter-limit.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-shadow-blur.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-shadow-blur.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-shadow-circle.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-shadow-circle.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-shadow-ellipse.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-shadow-ellipse.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-shadow-inset-blur.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-shadow-inset-blur.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-shadow-negative-spread.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-shadow-negative-spread.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-shadow-semitransparent.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-shadow-semitransparent.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-shadow-transparent.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-shadow-transparent.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-shadow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-shadow.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-shape-arc-miter-limit.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-shape-arc-miter-limit.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-stroke-from-border.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-stroke-from-border.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-stroke-invalidation.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-stroke-invalidation.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/border-shape-two-shapes-shadow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-two-shapes-shadow.html) | Pass | 1 / 1 |  |  |
-| [`border-top-left-radius-001.xht`](https://wpt.fyi/results/css/css-borders/border-top-left-radius-001.xht) | Pass | 1 / 1 |  |  |
-| [`border-top-left-radius-004.xht`](https://wpt.fyi/results/css/css-borders/border-top-left-radius-004.xht) | Pass | 1 / 1 |  |  |
-| [`border-top-left-radius-005.xht`](https://wpt.fyi/results/css/css-borders/border-top-left-radius-005.xht) | Pass | 1 / 1 |  |  |
-| [`border-top-left-radius-010.xht`](https://wpt.fyi/results/css/css-borders/border-top-left-radius-010.xht) | Pass | 1 / 1 |  |  |
-| [`border-top-left-radius-011.xht`](https://wpt.fyi/results/css/css-borders/border-top-left-radius-011.xht) | Pass | 1 / 1 |  |  |
-| [`border-top-left-radius-014.xht`](https://wpt.fyi/results/css/css-borders/border-top-left-radius-014.xht) | Pass | 1 / 1 |  |  |
-| [`border-top-right-radius-001.xht`](https://wpt.fyi/results/css/css-borders/border-top-right-radius-001.xht) | Pass | 1 / 1 |  |  |
-| [`border-top-right-radius-004.xht`](https://wpt.fyi/results/css/css-borders/border-top-right-radius-004.xht) | Pass | 1 / 1 |  |  |
-| [`border-top-right-radius-005.xht`](https://wpt.fyi/results/css/css-borders/border-top-right-radius-005.xht) | Pass | 1 / 1 |  |  |
-| [`border-top-right-radius-010.xht`](https://wpt.fyi/results/css/css-borders/border-top-right-radius-010.xht) | Pass | 1 / 1 |  |  |
-| [`border-top-right-radius-011.xht`](https://wpt.fyi/results/css/css-borders/border-top-right-radius-011.xht) | Pass | 1 / 1 |  |  |
-| [`border-top-right-radius-014.xht`](https://wpt.fyi/results/css/css-borders/border-top-right-radius-014.xht) | Pass | 1 / 1 |  |  |
-| [`border-top-width-medium.html`](https://wpt.fyi/results/css/css-borders/border-top-width-medium.html) | Pass | 1 / 1 |  |  |
-| [`border-top-width-thick.html`](https://wpt.fyi/results/css/css-borders/border-top-width-thick.html) | Pass | 1 / 1 |  |  |
-| [`border-top-width-thin.html`](https://wpt.fyi/results/css/css-borders/border-top-width-thin.html) | Pass | 1 / 1 |  |  |
-| [`border-width-pixel-snapping-001-a.html`](https://wpt.fyi/results/css/css-borders/border-width-pixel-snapping-001-a.html) | Pass | 1 / 1 |  |  |
-| [`border-width-pixel-snapping-001-b.html`](https://wpt.fyi/results/css/css-borders/border-width-pixel-snapping-001-b.html) | Pass | 1 / 1 |  |  |
-| [`border-width-small-values-001-a.html`](https://wpt.fyi/results/css/css-borders/border-width-small-values-001-a.html) | Pass | 1 / 1 |  |  |
-| [`border-width-small-values-001-b.html`](https://wpt.fyi/results/css/css-borders/border-width-small-values-001-b.html) | Pass | 1 / 1 |  |  |
-| [`border-width-small-values-001-c.html`](https://wpt.fyi/results/css/css-borders/border-width-small-values-001-c.html) | Pass | 1 / 1 |  |  |
-| [`border-width-small-values-001-d.html`](https://wpt.fyi/results/css/css-borders/border-width-small-values-001-d.html) | Pass | 1 / 1 |  |  |
-| [`border-width-small-values-001-e.html`](https://wpt.fyi/results/css/css-borders/border-width-small-values-001-e.html) | Pass | 1 / 1 |  |  |
-| [`borders-on-sub-unit-sized-elements.html`](https://wpt.fyi/results/css/css-borders/borders-on-sub-unit-sized-elements.html) | Pass | 1 / 1 |  |  |
-| [`color-mix-currentcolor-border-repaint-parent.html`](https://wpt.fyi/results/css/css-borders/color-mix-currentcolor-border-repaint-parent.html) | Pass | 1 / 1 |  |  |
-| [`color-mix-currentcolor-border-repaint.html`](https://wpt.fyi/results/css/css-borders/color-mix-currentcolor-border-repaint.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-ancestor-clip-dynamic.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-ancestor-clip-dynamic.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-backdrop-filter-overflow.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-backdrop-filter-overflow.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-backdrop-filter-video-overflow.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-backdrop-filter-video-overflow.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-backdrop-filter.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-backdrop-filter.html) | Fail | 0 / 1 | BUG | the coverage of the antialiased edges is the exact area of the pixels, which differs slightly from the one of the browsers the fuzziness of the test is tuned for: 382 pixels of the shaped corners differ (by up to 32), 381 are allowed |
-| [`corner-shape/corner-shape-bevel-overflow-composite.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-bevel-overflow-composite.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-bevel-overflow.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-bevel-overflow.html) | Fail | 0 / 1 | BUG | the red background of the box and the overflow clip of its green child are both antialiased along the bevels (two coverages of the same edge), so the pixels of the edges keep a part of the red, which the fuzziness of the test (64) is meant for; 8 pixels at the ends of the bevels (where they meet the middles of the sides of the box, e.g. (57,8)) differ by 65: the bevel covers exactly half of them (blue = 255 x 0.5 x 0.5 = 64), while the reference clips its green box with its rounded `overflow: clip` (radius 50px) and with a `clip-path` polygon, whose coverages are multiplied (0.5 x 0.99: 129 instead of 128) |
-| [`corner-shape/corner-shape-bevel-round-scoop-square-outset.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-bevel-round-scoop-square-outset.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-bevel.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-bevel.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-border-side-colors.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-border-side-colors.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-box-shadow-spread-bevel.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-box-shadow-spread-bevel.html) | Fail | 0 / 1 | TEST BUG | the reference draws the edge of the shadow at the constant distance of the spread (15px) from the bevel, but the border contour path of the specification uses the outset-adjusted border radius: the 8px or 10px radius, smaller than the spread, grows by less than the spread (https://drafts.csswg.org/css-borders-4/#outset-adjusted-border-radius), which moves the ends of the corner of the shadow by about 2px; the test fails in all the browsers (Chrome renders the adjusted radius too) |
-| [`corner-shape/corner-shape-box-shadow-spread-elliptical.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-box-shadow-spread-elliptical.html) | Fail | 0 / 1 | TEST BUG | the reference draws the edge of the shadow at the constant distance of the spread (15px) from the concave curve, but the border contour path of the specification uses the outset-adjusted border radius: the 8px or 10px radius, smaller than the spread, grows by less than the spread (https://drafts.csswg.org/css-borders-4/#outset-adjusted-border-radius), which moves the ends of the corner of the shadow by about 2px; the test fails in all the browsers (Chrome renders the adjusted radius too) |
-| [`corner-shape/corner-shape-clip-path-border-box.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-clip-path-border-box.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-fill.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-fill.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-iframe-border.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-iframe-border.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-img-border.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-img-border.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-img.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-img.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-inset-shadow.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-inset-shadow.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-noop-keyframe.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-noop-keyframe.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-notch-mixed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-notch-mixed.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-notch-squircle-outset.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-notch-squircle-outset.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-notch.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-notch.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-offset-path-coord-box-001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-offset-path-coord-box-001.html) | Fail | 0 / 1 | BUG | the coverage of the antialiased edges is the exact area of the pixels, which differs slightly from the one of the browsers the fuzziness of the test is tuned for: 232 pixels of the edges of the shape differ (by up to 3), 16 are allowed |
-| [`corner-shape/corner-shape-offset-path-coord-box-002.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-offset-path-coord-box-002.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-opposite-scale-convex-inert.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-convex-inert.html) | Fail | 0 / 1 | TEST BUG | antialiasing only: the shapes are the same, but the coverage of the antialiased edges is the exact area of the pixels, which differs slightly from the one of the browsers the fuzziness of the test is tuned for: 876 pixels of the edges of the squircle corners differ (by up to 76), 840 are allowed |
-| [`corner-shape/corner-shape-opposite-scale-elliptical.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-elliptical.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-opposite-scale-mixed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-mixed.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-opposite-scale-notch.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-notch.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-opposite-scale-scoop.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-scoop.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-opposite-scale-superellipse.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-superellipse.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-outline-auto-001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-auto-001.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-outline-auto-002.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-auto-002.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-outline-auto-003.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-auto-003.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-outline-negative-offset-bevel.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-negative-offset-bevel.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-outline-negative-offset-notch001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-negative-offset-notch001.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-outline-negative-offset-notch002.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-negative-offset-notch002.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-outline-negative-offset-notch003.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-negative-offset-notch003.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-outline-negative-offset-square.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-negative-offset-square.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-outline-offset-bevel.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-offset-bevel.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-outline-offset-elliptical.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-offset-elliptical.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-overflow-clip-margin.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-overflow-clip-margin.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-overflow-clip-one-axis-composited.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-overflow-clip-one-axis-composited.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-scoop.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-scoop.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-square-notch-mixed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-square-notch-mixed.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-square-notch-superellipse.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-square-notch-superellipse.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-square.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-square.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-squircle.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-squircle.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-superellipse-bevel.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-bevel.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-superellipse-concave-outset.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-concave-outset.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-superellipse-concave.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-concave.html) | Fail | 0 / 1 | BUG | the coverage of the antialiased edges is the exact area of the pixels, which differs slightly from the one of the browsers the fuzziness of the test is tuned for: 366 pixels of the concave corners differ (by up to 70), 357 are allowed |
-| [`corner-shape/corner-shape-superellipse-convex-outset.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-convex-outset.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-superellipse-convex.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-convex.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-superellipse-negative-100.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-negative-100.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-superellipse-negative-inf.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-negative-inf.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-superellipse-scoop.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-scoop.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-superellipse-squircle.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-squircle.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-svg-border.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-svg-border.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-video-border.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-video-border.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shorthand-rendering.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shorthand-rendering.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/inner-corner-collapse001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-collapse001.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/inner-corner-collapse002.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-collapse002.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/inner-corner-collapse003.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-collapse003.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/inner-corner-intersection001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-intersection001.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/inner-corner-intersection002.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-intersection002.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/inner-corner-intersection003.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-intersection003.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/inner-corner-intersection004.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-intersection004.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/render-corner-shape.html`](https://wpt.fyi/results/css/css-borders/corner-shape/render-corner-shape.html) | Pass | 113 / 113 |  |  |
-| [`css-border-radius-001.html`](https://wpt.fyi/results/css/css-borders/css-border-radius-001.html) | Pass | 1 / 1 |  |  |
-| [`css3-border-image-repeat-repeat.html`](https://wpt.fyi/results/css/css-borders/css3-border-image-repeat-repeat.html) | Pass | 1 / 1 |  |  |
-| [`css3-border-image-repeat-stretch.html`](https://wpt.fyi/results/css/css-borders/css3-border-image-repeat-stretch.html) | Pass | 1 / 1 |  |  |
-| [`css3-border-image-source.html`](https://wpt.fyi/results/css/css-borders/css3-border-image-source.html) | Pass | 1 / 1 |  |  |
-| [`currentcolor-border-repaint-parent.html`](https://wpt.fyi/results/css/css-borders/currentcolor-border-repaint-parent.html) | Pass | 1 / 1 |  |  |
-| [`inner-border-non-renderable.html`](https://wpt.fyi/results/css/css-borders/inner-border-non-renderable.html) | Pass | 1 / 1 |  |  |
-| [`subpixel-border-width.tentative.html`](https://wpt.fyi/results/css/css-borders/subpixel-border-width.tentative.html) | Pass | 1 / 1 |  |  |
-| [`subpixel-borders-with-child-border-box-sizing.html`](https://wpt.fyi/results/css/css-borders/subpixel-borders-with-child-border-box-sizing.html) | Pass | 1 / 1 |  |  |
-| [`subpixel-borders-with-child.html`](https://wpt.fyi/results/css/css-borders/subpixel-borders-with-child.html) | Pass | 1 / 1 |  |  |
-| [`tentative/border-radius-side-shorthands/border-radius-side-shorthands-001.html`](https://wpt.fyi/results/css/css-borders/tentative/border-radius-side-shorthands/border-radius-side-shorthands-001.html) | Fail | 0 / 1 | TEST BUG | the test reads `border-top-radius: 1em 4em / 2em 3em` as the two radii of each corner (`1em 4em` for the first corner), where the values before the slash are the horizontal radii of the two corners and the values after it their vertical radii, as in `border-radius` (https://drafts.csswg.org/css-borders-4/#corner-sizing-side-shorthands); the green borders painted over the red ones of the same shape also leave red antialiased edges, and the test has no fuzzy tolerance (see its TODO) |
-| [`tentative/border-radius-side-shorthands/border-radius-side-shorthands-002.html`](https://wpt.fyi/results/css/css-borders/tentative/border-radius-side-shorthands/border-radius-side-shorthands-002.html) | Fail | 0 / 1 | TEST BUG | the test reads `border-top-radius: 1em 4em / 2em 3em` as the two radii of each corner (`1em 4em` for the first corner), where the values before the slash are the horizontal radii of the two corners and the values after it their vertical radii, as in `border-radius` (https://drafts.csswg.org/css-borders-4/#corner-sizing-side-shorthands); the green borders painted over the red ones of the same shape also leave red antialiased edges, and the test has no fuzzy tolerance (see its TODO) |
-| [`ttwf-reftest-borderRadius.html`](https://wpt.fyi/results/css/css-borders/ttwf-reftest-borderRadius.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`border-bottom-left-radius-001.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-left-radius-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-bottom-left-radius-004.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-left-radius-004.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-bottom-left-radius-005.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-left-radius-005.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-bottom-left-radius-010.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-left-radius-010.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-bottom-left-radius-011.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-left-radius-011.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-bottom-left-radius-014.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-left-radius-014.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-bottom-right-radius-001.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-right-radius-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-bottom-right-radius-004.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-right-radius-004.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-bottom-right-radius-005.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-right-radius-005.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-bottom-right-radius-010.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-right-radius-010.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-bottom-right-radius-011.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-right-radius-011.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-bottom-right-radius-014.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-right-radius-014.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-bottom-width-medium.html`](https://wpt.fyi/results/css/css-borders/border-bottom-width-medium.html) | Pass | 1 / 1 |  |  |  |
+| [`border-bottom-width-thick.html`](https://wpt.fyi/results/css/css-borders/border-bottom-width-thick.html) | Pass | 1 / 1 |  |  |  |
+| [`border-bottom-width-thin.html`](https://wpt.fyi/results/css/css-borders/border-bottom-width-thin.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-002.html`](https://wpt.fyi/results/css/css-borders/border-image-002.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-003.html`](https://wpt.fyi/results/css/css-borders/border-image-003.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-004.html`](https://wpt.fyi/results/css/css-borders/border-image-004.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-006.html`](https://wpt.fyi/results/css/css-borders/border-image-006.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-007.html`](https://wpt.fyi/results/css/css-borders/border-image-007.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-011.html`](https://wpt.fyi/results/css/css-borders/border-image-011.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-012.html`](https://wpt.fyi/results/css/css-borders/border-image-012.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-013.html`](https://wpt.fyi/results/css/css-borders/border-image-013.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-017.xht`](https://wpt.fyi/results/css/css-borders/border-image-017.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-image-018.xht`](https://wpt.fyi/results/css/css-borders/border-image-018.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-image-019.xht`](https://wpt.fyi/results/css/css-borders/border-image-019.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-image-020.xht`](https://wpt.fyi/results/css/css-borders/border-image-020.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-image-021.html`](https://wpt.fyi/results/css/css-borders/border-image-021.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-calc.html`](https://wpt.fyi/results/css/css-borders/border-image-calc.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-color-scheme.html`](https://wpt.fyi/results/css/css-borders/border-image-color-scheme.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-displayed-with-transparent-border-color.html`](https://wpt.fyi/results/css/css-borders/border-image-displayed-with-transparent-border-color.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-image-type-001.htm`](https://wpt.fyi/results/css/css-borders/border-image-image-type-001.htm) | Pass | 1 / 1 |  |  |  |
+| [`border-image-image-type-002.htm`](https://wpt.fyi/results/css/css-borders/border-image-image-type-002.htm) | Pass | 1 / 1 |  |  |  |
+| [`border-image-image-type-003.htm`](https://wpt.fyi/results/css/css-borders/border-image-image-type-003.htm) | Pass | 1 / 1 |  |  |  |
+| [`border-image-image-type-004.htm`](https://wpt.fyi/results/css/css-borders/border-image-image-type-004.htm) | Pass | 1 / 1 |  |  |  |
+| [`border-image-image-type-005.htm`](https://wpt.fyi/results/css/css-borders/border-image-image-type-005.htm) | Pass | 1 / 1 |  |  |  |
+| [`border-image-outset-003.html`](https://wpt.fyi/results/css/css-borders/border-image-outset-003.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-outset-004.html`](https://wpt.fyi/results/css/css-borders/border-image-outset-004.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-002.htm`](https://wpt.fyi/results/css/css-borders/border-image-repeat-002.htm) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-004.htm`](https://wpt.fyi/results/css/css-borders/border-image-repeat-004.htm) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-005.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-005.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-1.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-1.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-repeat-001.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-repeat-001.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-round-003.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-round-003.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-round-1.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-round-1.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-round-2.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-round-2.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-round-stretch-001.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-round-stretch-001.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-round.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-round.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-space-011.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-011.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-space-1.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-1.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-space-10.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-10.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-space-2.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-2.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-space-3.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-3.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-space-4-ref-1.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-4-ref-1.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-space-4.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-4.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-space-5-ref-1.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-5-ref-1.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-space-5.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-5.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-space-6.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-6.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-space-7.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-7.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-space-8.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-8.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-space-9.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-space-9.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-repeat-stretch-round-001.html`](https://wpt.fyi/results/css/css-borders/border-image-repeat-stretch-round-001.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-round-and-stretch.html`](https://wpt.fyi/results/css/css-borders/border-image-round-and-stretch.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-shorthand-001.htm`](https://wpt.fyi/results/css/css-borders/border-image-shorthand-001.htm) | Pass | 1 / 1 |  |  |  |
+| [`border-image-shorthand-002.htm`](https://wpt.fyi/results/css/css-borders/border-image-shorthand-002.htm) | Pass | 1 / 1 |  |  |  |
+| [`border-image-shorthand-003.htm`](https://wpt.fyi/results/css/css-borders/border-image-shorthand-003.htm) | Pass | 1 / 1 |  |  |  |
+| [`border-image-slice-001.xht`](https://wpt.fyi/results/css/css-borders/border-image-slice-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-image-slice-002.xht`](https://wpt.fyi/results/css/css-borders/border-image-slice-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-image-slice-003.xht`](https://wpt.fyi/results/css/css-borders/border-image-slice-003.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-image-slice-004.htm`](https://wpt.fyi/results/css/css-borders/border-image-slice-004.htm) | Pass | 1 / 1 |  |  |  |
+| [`border-image-slice-005.htm`](https://wpt.fyi/results/css/css-borders/border-image-slice-005.htm) | Pass | 1 / 1 |  |  |  |
+| [`border-image-slice-006.htm`](https://wpt.fyi/results/css/css-borders/border-image-slice-006.htm) | Pass | 1 / 1 |  |  |  |
+| [`border-image-slice-007.htm`](https://wpt.fyi/results/css/css-borders/border-image-slice-007.htm) | Pass | 1 / 1 |  |  |  |
+| [`border-image-slice-fill-001.html`](https://wpt.fyi/results/css/css-borders/border-image-slice-fill-001.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-slice-fill-002.html`](https://wpt.fyi/results/css/css-borders/border-image-slice-fill-002.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-slice-fill-003.html`](https://wpt.fyi/results/css/css-borders/border-image-slice-fill-003.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-slice-percentage.html`](https://wpt.fyi/results/css/css-borders/border-image-slice-percentage.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-space-001.html`](https://wpt.fyi/results/css/css-borders/border-image-space-001.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-width-001.htm`](https://wpt.fyi/results/css/css-borders/border-image-width-001.htm) | Pass | 1 / 1 |  |  |  |
+| [`border-image-width-005.xht`](https://wpt.fyi/results/css/css-borders/border-image-width-005.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-image-width-006.xht`](https://wpt.fyi/results/css/css-borders/border-image-width-006.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-image-width-007.xht`](https://wpt.fyi/results/css/css-borders/border-image-width-007.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-image-width-008.html`](https://wpt.fyi/results/css/css-borders/border-image-width-008.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-width-009.html`](https://wpt.fyi/results/css/css-borders/border-image-width-009.html) | Pass | 1 / 1 |  |  |  |
+| [`border-image-width-should-extend-to-padding.html`](https://wpt.fyi/results/css/css-borders/border-image-width-should-extend-to-padding.html) | Pass | 1 / 1 |  |  |  |
+| [`border-left-width-medium.html`](https://wpt.fyi/results/css/css-borders/border-left-width-medium.html) | Pass | 1 / 1 |  |  |  |
+| [`border-left-width-thick.html`](https://wpt.fyi/results/css/css-borders/border-left-width-thick.html) | Pass | 1 / 1 |  |  |  |
+| [`border-left-width-thin.html`](https://wpt.fyi/results/css/css-borders/border-left-width-thin.html) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-001.xht`](https://wpt.fyi/results/css/css-borders/border-radius-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-002.xht`](https://wpt.fyi/results/css/css-borders/border-radius-002.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-003.xht`](https://wpt.fyi/results/css/css-borders/border-radius-003.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-004.xht`](https://wpt.fyi/results/css/css-borders/border-radius-004.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-005.xht`](https://wpt.fyi/results/css/css-borders/border-radius-005.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-006.xht`](https://wpt.fyi/results/css/css-borders/border-radius-006.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-007.xht`](https://wpt.fyi/results/css/css-borders/border-radius-007.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-008.xht`](https://wpt.fyi/results/css/css-borders/border-radius-008.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-009.xht`](https://wpt.fyi/results/css/css-borders/border-radius-009.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-010.xht`](https://wpt.fyi/results/css/css-borders/border-radius-010.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-011.xht`](https://wpt.fyi/results/css/css-borders/border-radius-011.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-012.html`](https://wpt.fyi/results/css/css-borders/border-radius-012.html) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-013.html`](https://wpt.fyi/results/css/css-borders/border-radius-013.html) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-clip-001.html`](https://wpt.fyi/results/css/css-borders/border-radius-clip-001.html) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-clip-002.htm`](https://wpt.fyi/results/css/css-borders/border-radius-clip-002.htm) | Fail | 0 / 1 | C F | BUG | 67 pixels differ by up to 97, the test allows 70 on 50 pixels: in the second pair, the red `#reference-base` (98x98, radius 20px) and the content box of the black `#test-cover` (100x100 from 2px above, inner radius 40px - 10px - 10px = 20px) share their bottom-left corner and their left and bottom edges, so the 47 antialiased pixels of the curves of the black over the red let the red show (37 on the bottom-left corner, 10 where the curves of the other corners cross the straight edges of the red; the browsers have the same artifact, which the fuzziness is meant for). The red is a color and an image (`swatch-red.png`), painted as two layers each clipped by the antialiased rounded rectangle, so their coverages add up (0.48 becomes 0.73): (132,35,35) for the gray (132,132,132) of the reference, a difference of 97 instead of 63. 20 other pixels differ by 1 or 2; with a single coverage, the 67 pixels would still exceed the 50 allowed |
+| [`border-radius-clipping-002.html`](https://wpt.fyi/results/css/css-borders/border-radius-clipping-002.html) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-clipping-with-transform-001.html`](https://wpt.fyi/results/css/css-borders/border-radius-clipping-with-transform-001.html) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-currentcolor.html`](https://wpt.fyi/results/css/css-borders/border-radius-currentcolor.html) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-dynamic-from-no-radius.html`](https://wpt.fyi/results/css/css-borders/border-radius-dynamic-from-no-radius.html) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-greater-than-width.html`](https://wpt.fyi/results/css/css-borders/border-radius-greater-than-width.html) | Fail | 0 / 1 | none | BUG | the join of the top (lightgreen) and left (black) borders is the diagonal of the 100x100 corner that the 10px radii do not reach: the library paints the two sides with complementary coverages of the diagonal (each of its 100 pixels is half lightgreen, half black: (72,119,72)), where the reference paints them as two boxes clipped by `clip-path` polygons along the same diagonal, each antialiased over the white page ((100,123,100), a white seam: two coverages of the same edge); 100 pixels differ by 28, no fuzziness is allowed |
+| [`border-radius-horizontal-value-is-zero.html`](https://wpt.fyi/results/css/css-borders/border-radius-horizontal-value-is-zero.html) | Pass | 1 / 1 |  |  |  |
+| [`border-radius-shorthand-002.html`](https://wpt.fyi/results/css/css-borders/border-radius-shorthand-002.html) | Pass | 1 / 1 |  |  |  |
+| [`border-right-width-medium.html`](https://wpt.fyi/results/css/css-borders/border-right-width-medium.html) | Pass | 1 / 1 |  |  |  |
+| [`border-right-width-thick.html`](https://wpt.fyi/results/css/css-borders/border-right-width-thick.html) | Pass | 1 / 1 |  |  |  |
+| [`border-right-width-thin.html`](https://wpt.fyi/results/css/css-borders/border-right-width-thin.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape-absolute-coords-shape.tentative.html`](https://wpt.fyi/results/css/css-borders/border-shape-absolute-coords-shape.tentative.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-background-origin-border-box.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-background-origin-border-box.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-circle-extent-keywords.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-circle-extent-keywords.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-clips-background.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-clips-background.html) | Fail | 0 / 1 | C | BUG | the stroke of the circle is painted as the ring of a border (as the border of a box with `border-radius`), the reference strokes an SVG circle: the curves of the two rings are flattened differently, so their antialiased edges differ (428 pixels, by up to 2; no fuzziness is allowed) |
+| [`border-shape/border-shape-collapsed-shape-clips-background.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-collapsed-shape-clips-background.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-combined-shadow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-combined-shadow.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-double-shape-default.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-double-shape-default.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-dynamic-color.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-dynamic-color.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-ellipse-corner-keywords.tentative.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-ellipse-corner-keywords.tentative.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-ellipse-extent-keywords.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-ellipse-extent-keywords.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-geometry-box.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-geometry-box.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-half-border-box-default.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-half-border-box-default.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-ignore-radius.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-ignore-radius.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-inner-outer.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-inner-outer.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-inset-shadow-blur.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-inset-shadow-blur.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-inset-shadow-negative-spread.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-inset-shadow-negative-spread.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-inset-shadow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-inset-shadow.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-outline-auto-forms.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-auto-forms.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-outline-auto-with-border.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-auto-with-border.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-outline-auto.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-auto.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-outline-dashed.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-dashed.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-outline-dotted.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-dotted.html) | Fail | 0 / 1 | C | BUG | the dotted outline of a box whose `border-shape` is a circle is painted as the dotted outline of a rounded rectangle (`BorderPainter`, the dots are distributed per side), where the reference expects the dots of Blink's dashed stroke along the circle path (imitated by a `border-radius: 50%` outline rotated by 5.4deg to align the dash phase): the dots are at different angles (2320 pixels differ, 1100 allowed) |
+| [`border-shape/border-shape-outline-double-path.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double-path.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-outline-double-shape.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double-shape.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-outline-double.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-outline-groove.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-groove.html) | Fail | 0 / 1 | C | BUG | the outline of a box whose `border-shape` is a circle is painted as the outline of a rounded rectangle (`BorderPainter`), with the two shades of the `groove` style split between the top-left and the bottom-right sides; the reference follows Blink, which paints the shaped outline as two concentric halves of a single shade each all around, the outer half darker and the inner half lighter for `groove` (the shades of Chromium's `Color::Dark()` and `Color::Light()`, rgb(0, 44, 0) and rgb(0, 212, 0) for green); css-ui and css-borders-4 do not define the outline of a shaped box (2337 pixels differ by up to 168, 1300 allowed) |
+| [`border-shape/border-shape-outline-inset.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-inset.html) | Fail | 0 / 1 | C | BUG | the outline of a box whose `border-shape` is a circle is painted as the outline of a rounded rectangle (`BorderPainter`), with the two shades of the `inset` style split between the top-left and the bottom-right sides; the reference follows Blink, which paints the shaped outline with a single shade all around, the darker one for `inset` (the shades of Chromium's `Color::Dark()` and `Color::Light()`, rgb(0, 44, 0) and rgb(0, 212, 0) for green); css-ui and css-borders-4 do not define the outline of a shaped box (1984 pixels differ by up to 168, no fuzziness allowed) |
+| [`border-shape/border-shape-outline-invalidation.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-invalidation.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-outline-offset.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-offset.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-outline-outset.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-outset.html) | Fail | 0 / 1 | C | BUG | the outline of a box whose `border-shape` is a circle is painted as the outline of a rounded rectangle (`BorderPainter`), with the two shades of the `outset` style split between the top-left and the bottom-right sides; the reference follows Blink, which paints the shaped outline with a single shade all around, the lighter one for `outset` (the shades of Chromium's `Color::Dark()` and `Color::Light()`, rgb(0, 44, 0) and rgb(0, 212, 0) for green); css-ui and css-borders-4 do not define the outline of a shaped box (1984 pixels differ by up to 168, no fuzziness allowed) |
+| [`border-shape/border-shape-outline-ridge.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-ridge.html) | Fail | 0 / 1 | C | BUG | the outline of a box whose `border-shape` is a circle is painted as the outline of a rounded rectangle (`BorderPainter`), with the two shades of the `ridge` style split between the top-left and the bottom-right sides; the reference follows Blink, which paints the shaped outline as two concentric halves of a single shade each all around, the outer half lighter and the inner half darker for `ridge` (the shades of Chromium's `Color::Dark()` and `Color::Light()`, rgb(0, 44, 0) and rgb(0, 212, 0) for green); css-ui and css-borders-4 do not define the outline of a shaped box (2329 pixels differ by up to 168, 1300 allowed) |
+| [`border-shape/border-shape-outline-with-border-double-ellipse.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-with-border-double-ellipse.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-outline-with-border-ellipse.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-with-border-ellipse.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-outline-with-border.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-with-border.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-outline.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-overflow-child-clip.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow-child-clip.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-overflow-replaced-canvas.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow-replaced-canvas.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-overflow-replaced-iframe.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow-replaced-iframe.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-overflow-replaced-img.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow-replaced-img.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-overflow-replaced-self.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow-replaced-self.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-overflow-solid-background.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow-solid-background.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-overflow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-polygon-miter-limit.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-polygon-miter-limit.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-shadow-blur.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-shadow-blur.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-shadow-circle.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-shadow-circle.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-shadow-ellipse.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-shadow-ellipse.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-shadow-inset-blur.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-shadow-inset-blur.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-shadow-negative-spread.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-shadow-negative-spread.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-shadow-semitransparent.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-shadow-semitransparent.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-shadow-transparent.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-shadow-transparent.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-shadow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-shadow.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-shape-arc-miter-limit.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-shape-arc-miter-limit.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-stroke-from-border.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-stroke-from-border.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-stroke-invalidation.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-stroke-invalidation.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/border-shape-two-shapes-shadow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-two-shapes-shadow.html) | Pass | 1 / 1 |  |  |  |
+| [`border-top-left-radius-001.xht`](https://wpt.fyi/results/css/css-borders/border-top-left-radius-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-top-left-radius-004.xht`](https://wpt.fyi/results/css/css-borders/border-top-left-radius-004.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-top-left-radius-005.xht`](https://wpt.fyi/results/css/css-borders/border-top-left-radius-005.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-top-left-radius-010.xht`](https://wpt.fyi/results/css/css-borders/border-top-left-radius-010.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-top-left-radius-011.xht`](https://wpt.fyi/results/css/css-borders/border-top-left-radius-011.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-top-left-radius-014.xht`](https://wpt.fyi/results/css/css-borders/border-top-left-radius-014.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-top-right-radius-001.xht`](https://wpt.fyi/results/css/css-borders/border-top-right-radius-001.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-top-right-radius-004.xht`](https://wpt.fyi/results/css/css-borders/border-top-right-radius-004.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-top-right-radius-005.xht`](https://wpt.fyi/results/css/css-borders/border-top-right-radius-005.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-top-right-radius-010.xht`](https://wpt.fyi/results/css/css-borders/border-top-right-radius-010.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-top-right-radius-011.xht`](https://wpt.fyi/results/css/css-borders/border-top-right-radius-011.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-top-right-radius-014.xht`](https://wpt.fyi/results/css/css-borders/border-top-right-radius-014.xht) | Pass | 1 / 1 |  |  |  |
+| [`border-top-width-medium.html`](https://wpt.fyi/results/css/css-borders/border-top-width-medium.html) | Pass | 1 / 1 |  |  |  |
+| [`border-top-width-thick.html`](https://wpt.fyi/results/css/css-borders/border-top-width-thick.html) | Pass | 1 / 1 |  |  |  |
+| [`border-top-width-thin.html`](https://wpt.fyi/results/css/css-borders/border-top-width-thin.html) | Pass | 1 / 1 |  |  |  |
+| [`border-width-pixel-snapping-001-a.html`](https://wpt.fyi/results/css/css-borders/border-width-pixel-snapping-001-a.html) | Pass | 1 / 1 |  |  |  |
+| [`border-width-pixel-snapping-001-b.html`](https://wpt.fyi/results/css/css-borders/border-width-pixel-snapping-001-b.html) | Pass | 1 / 1 |  |  |  |
+| [`border-width-small-values-001-a.html`](https://wpt.fyi/results/css/css-borders/border-width-small-values-001-a.html) | Pass | 1 / 1 |  |  |  |
+| [`border-width-small-values-001-b.html`](https://wpt.fyi/results/css/css-borders/border-width-small-values-001-b.html) | Pass | 1 / 1 |  |  |  |
+| [`border-width-small-values-001-c.html`](https://wpt.fyi/results/css/css-borders/border-width-small-values-001-c.html) | Pass | 1 / 1 |  |  |  |
+| [`border-width-small-values-001-d.html`](https://wpt.fyi/results/css/css-borders/border-width-small-values-001-d.html) | Pass | 1 / 1 |  |  |  |
+| [`border-width-small-values-001-e.html`](https://wpt.fyi/results/css/css-borders/border-width-small-values-001-e.html) | Pass | 1 / 1 |  |  |  |
+| [`borders-on-sub-unit-sized-elements.html`](https://wpt.fyi/results/css/css-borders/borders-on-sub-unit-sized-elements.html) | Pass | 1 / 1 |  |  |  |
+| [`color-mix-currentcolor-border-repaint-parent.html`](https://wpt.fyi/results/css/css-borders/color-mix-currentcolor-border-repaint-parent.html) | Pass | 1 / 1 |  |  |  |
+| [`color-mix-currentcolor-border-repaint.html`](https://wpt.fyi/results/css/css-borders/color-mix-currentcolor-border-repaint.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-ancestor-clip-dynamic.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-ancestor-clip-dynamic.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-backdrop-filter-overflow.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-backdrop-filter-overflow.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-backdrop-filter-video-overflow.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-backdrop-filter-video-overflow.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-backdrop-filter.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-backdrop-filter.html) | Fail | 0 / 1 | C F S | BUG | the coverage of the antialiased edges is the exact area of the pixels, which differs slightly from the one of the browsers the fuzziness of the test is tuned for: 382 pixels of the shaped corners differ (by up to 32), 381 are allowed |
+| [`corner-shape/corner-shape-bevel-overflow-composite.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-bevel-overflow-composite.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-bevel-overflow.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-bevel-overflow.html) | Fail | 0 / 1 | C S | BUG | the red background of the box and the overflow clip of its green child are both antialiased along the bevels (two coverages of the same edge), so the pixels of the edges keep a part of the red, which the fuzziness of the test (64) is meant for; 8 pixels at the ends of the bevels (where they meet the middles of the sides of the box, e.g. (57,8)) differ by 65: the bevel covers exactly half of them (blue = 255 x 0.5 x 0.5 = 64), while the reference clips its green box with its rounded `overflow: clip` (radius 50px) and with a `clip-path` polygon, whose coverages are multiplied (0.5 x 0.99: 129 instead of 128) |
+| [`corner-shape/corner-shape-bevel-round-scoop-square-outset.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-bevel-round-scoop-square-outset.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-bevel.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-bevel.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-border-side-colors.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-border-side-colors.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-box-shadow-spread-bevel.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-box-shadow-spread-bevel.html) | Fail | 0 / 1 | S | TEST BUG | the reference draws the edge of the shadow at the constant distance of the spread (15px) from the bevel, but the border contour path of the specification uses the outset-adjusted border radius: the 8px or 10px radius, smaller than the spread, grows by less than the spread (https://drafts.csswg.org/css-borders-4/#outset-adjusted-border-radius), which moves the ends of the corner of the shadow by about 2px; the test fails in all the browsers (Chrome renders the adjusted radius too) |
+| [`corner-shape/corner-shape-box-shadow-spread-elliptical.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-box-shadow-spread-elliptical.html) | Fail | 0 / 1 | F S | TEST BUG | the reference draws the edge of the shadow at the constant distance of the spread (15px) from the concave curve, but the border contour path of the specification uses the outset-adjusted border radius: the 8px or 10px radius, smaller than the spread, grows by less than the spread (https://drafts.csswg.org/css-borders-4/#outset-adjusted-border-radius), which moves the ends of the corner of the shadow by about 2px; the test fails in all the browsers (Chrome renders the adjusted radius too) |
+| [`corner-shape/corner-shape-clip-path-border-box.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-clip-path-border-box.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-fill.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-fill.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-iframe-border.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-iframe-border.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-img-border.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-img-border.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-img.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-img.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-inset-shadow.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-inset-shadow.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-noop-keyframe.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-noop-keyframe.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-notch-mixed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-notch-mixed.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-notch-squircle-outset.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-notch-squircle-outset.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-notch.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-notch.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-offset-path-coord-box-001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-offset-path-coord-box-001.html) | Fail | 0 / 1 | C S | BUG | the coverage of the antialiased edges is the exact area of the pixels, which differs slightly from the one of the browsers the fuzziness of the test is tuned for: 232 pixels of the edges of the shape differ (by up to 3), 16 are allowed |
+| [`corner-shape/corner-shape-offset-path-coord-box-002.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-offset-path-coord-box-002.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-opposite-scale-convex-inert.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-convex-inert.html) | Fail | 0 / 1 | S | TEST BUG | antialiasing only: the shapes are the same, but the coverage of the antialiased edges is the exact area of the pixels, which differs slightly from the one of the browsers the fuzziness of the test is tuned for: 876 pixels of the edges of the squircle corners differ (by up to 76), 840 are allowed |
+| [`corner-shape/corner-shape-opposite-scale-elliptical.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-elliptical.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-opposite-scale-mixed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-mixed.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-opposite-scale-notch.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-notch.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-opposite-scale-scoop.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-scoop.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-opposite-scale-superellipse.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-opposite-scale-superellipse.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-outline-auto-001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-auto-001.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-outline-auto-002.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-auto-002.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-outline-auto-003.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-auto-003.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-outline-negative-offset-bevel.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-negative-offset-bevel.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-outline-negative-offset-notch001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-negative-offset-notch001.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-outline-negative-offset-notch002.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-negative-offset-notch002.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-outline-negative-offset-notch003.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-negative-offset-notch003.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-outline-negative-offset-square.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-negative-offset-square.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-outline-offset-bevel.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-offset-bevel.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-outline-offset-elliptical.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outline-offset-elliptical.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-overflow-clip-margin.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-overflow-clip-margin.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-overflow-clip-one-axis-composited.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-overflow-clip-one-axis-composited.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-scoop.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-scoop.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-square-notch-mixed.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-square-notch-mixed.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-square-notch-superellipse.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-square-notch-superellipse.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-square.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-square.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-squircle.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-squircle.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-superellipse-bevel.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-bevel.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-superellipse-concave-outset.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-concave-outset.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-superellipse-concave.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-concave.html) | Fail | 0 / 1 | C F S | BUG | the coverage of the antialiased edges is the exact area of the pixels, which differs slightly from the one of the browsers the fuzziness of the test is tuned for: 366 pixels of the concave corners differ (by up to 70), 357 are allowed |
+| [`corner-shape/corner-shape-superellipse-convex-outset.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-convex-outset.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-superellipse-convex.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-convex.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-superellipse-negative-100.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-negative-100.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-superellipse-negative-inf.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-negative-inf.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-superellipse-scoop.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-scoop.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-superellipse-squircle.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-superellipse-squircle.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-svg-border.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-svg-border.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-video-border.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-video-border.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shorthand-rendering.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shorthand-rendering.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/inner-corner-collapse001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-collapse001.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/inner-corner-collapse002.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-collapse002.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/inner-corner-collapse003.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-collapse003.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/inner-corner-intersection001.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-intersection001.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/inner-corner-intersection002.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-intersection002.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/inner-corner-intersection003.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-intersection003.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/inner-corner-intersection004.html`](https://wpt.fyi/results/css/css-borders/corner-shape/inner-corner-intersection004.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/render-corner-shape.html`](https://wpt.fyi/results/css/css-borders/corner-shape/render-corner-shape.html) | Pass | 113 / 113 |  |  |  |
+| [`css-border-radius-001.html`](https://wpt.fyi/results/css/css-borders/css-border-radius-001.html) | Pass | 1 / 1 |  |  |  |
+| [`css3-border-image-repeat-repeat.html`](https://wpt.fyi/results/css/css-borders/css3-border-image-repeat-repeat.html) | Pass | 1 / 1 |  |  |  |
+| [`css3-border-image-repeat-stretch.html`](https://wpt.fyi/results/css/css-borders/css3-border-image-repeat-stretch.html) | Pass | 1 / 1 |  |  |  |
+| [`css3-border-image-source.html`](https://wpt.fyi/results/css/css-borders/css3-border-image-source.html) | Pass | 1 / 1 |  |  |  |
+| [`currentcolor-border-repaint-parent.html`](https://wpt.fyi/results/css/css-borders/currentcolor-border-repaint-parent.html) | Pass | 1 / 1 |  |  |  |
+| [`inner-border-non-renderable.html`](https://wpt.fyi/results/css/css-borders/inner-border-non-renderable.html) | Pass | 1 / 1 |  |  |  |
+| [`subpixel-border-width.tentative.html`](https://wpt.fyi/results/css/css-borders/subpixel-border-width.tentative.html) | Pass | 1 / 1 |  |  |  |
+| [`subpixel-borders-with-child-border-box-sizing.html`](https://wpt.fyi/results/css/css-borders/subpixel-borders-with-child-border-box-sizing.html) | Pass | 1 / 1 |  |  |  |
+| [`subpixel-borders-with-child.html`](https://wpt.fyi/results/css/css-borders/subpixel-borders-with-child.html) | Pass | 1 / 1 |  |  |  |
+| [`tentative/border-radius-side-shorthands/border-radius-side-shorthands-001.html`](https://wpt.fyi/results/css/css-borders/tentative/border-radius-side-shorthands/border-radius-side-shorthands-001.html) | Fail | 0 / 1 | none | TEST BUG | the test reads `border-top-radius: 1em 4em / 2em 3em` as the two radii of each corner (`1em 4em` for the first corner), where the values before the slash are the horizontal radii of the two corners and the values after it their vertical radii, as in `border-radius` (https://drafts.csswg.org/css-borders-4/#corner-sizing-side-shorthands); the green borders painted over the red ones of the same shape also leave red antialiased edges, and the test has no fuzzy tolerance (see its TODO) |
+| [`tentative/border-radius-side-shorthands/border-radius-side-shorthands-002.html`](https://wpt.fyi/results/css/css-borders/tentative/border-radius-side-shorthands/border-radius-side-shorthands-002.html) | Fail | 0 / 1 | none | TEST BUG | the test reads `border-top-radius: 1em 4em / 2em 3em` as the two radii of each corner (`1em 4em` for the first corner), where the values before the slash are the horizontal radii of the two corners and the values after it their vertical radii, as in `border-radius` (https://drafts.csswg.org/css-borders-4/#corner-sizing-side-shorthands); the green borders painted over the red ones of the same shape also leave red antialiased edges, and the test has no fuzzy tolerance (see its TODO) |
+| [`ttwf-reftest-borderRadius.html`](https://wpt.fyi/results/css/css-borders/ttwf-reftest-borderRadius.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`border-image-gradient-zero-size-transform-crash.html`](https://wpt.fyi/results/css/css-borders/border-image-gradient-zero-size-transform-crash.html) | Pass | 1 / 1 |  |  |
-| [`border-shape/crashtests/border-shape-shape-arc-animation-crash.html`](https://wpt.fyi/results/css/css-borders/border-shape/crashtests/border-shape-shape-arc-animation-crash.html) | Pass | 1 / 1 |  |  |
-| [`corner-shape/corner-shape-zoom-overlap-extreme-values-crash.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-zoom-overlap-extreme-values-crash.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/border-image-fill.html`](https://wpt.fyi/results/css/css-borders/crashtests/border-image-fill.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/border-radius-constraint.html`](https://wpt.fyi/results/css/css-borders/crashtests/border-radius-constraint.html) | Pass | 1 / 1 |  |  |
-| [`crashtests/parse-border-image-repeat-null.html`](https://wpt.fyi/results/css/css-borders/crashtests/parse-border-image-repeat-null.html) | Pass | 1 / 1 |  |  |
-| [`tiny-foreignObject-double-border-radius-crash.html`](https://wpt.fyi/results/css/css-borders/tiny-foreignObject-double-border-radius-crash.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`border-image-gradient-zero-size-transform-crash.html`](https://wpt.fyi/results/css/css-borders/border-image-gradient-zero-size-transform-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`border-shape/crashtests/border-shape-shape-arc-animation-crash.html`](https://wpt.fyi/results/css/css-borders/border-shape/crashtests/border-shape-shape-arc-animation-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`corner-shape/corner-shape-zoom-overlap-extreme-values-crash.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-zoom-overlap-extreme-values-crash.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/border-image-fill.html`](https://wpt.fyi/results/css/css-borders/crashtests/border-image-fill.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/border-radius-constraint.html`](https://wpt.fyi/results/css/css-borders/crashtests/border-radius-constraint.html) | Pass | 1 / 1 |  |  |  |
+| [`crashtests/parse-border-image-repeat-null.html`](https://wpt.fyi/results/css/css-borders/crashtests/parse-border-image-repeat-null.html) | Pass | 1 / 1 |  |  |  |
+| [`tiny-foreignObject-double-border-radius-crash.html`](https://wpt.fyi/results/css/css-borders/tiny-foreignObject-double-border-radius-crash.html) | Pass | 1 / 1 |  |  |  |

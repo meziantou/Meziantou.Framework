@@ -17,8 +17,8 @@ description: "The results of the web-platform-tests of css/reference, and why th
 
 ## Reftests
 
-| Test | Result | Variants | Kind | Description |
-|---|---|--:|---|---|
-| [`pass_if_filler_text_match_bold.xht`](https://wpt.fyi/results/css/reference/pass_if_filler_text_match_bold.xht) | Pass | 1 / 1 |  |  |
-| [`pass_if_filler_text_match_smallcaps.xht`](https://wpt.fyi/results/css/reference/pass_if_filler_text_match_smallcaps.xht) | Pass | 1 / 1 |  |  |
-| [`pass_if_filler_text_underlined.html`](https://wpt.fyi/results/css/reference/pass_if_filler_text_underlined.html) | Pass | 1 / 1 |  |  |
+| Test | Result | Variants | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`pass_if_filler_text_match_bold.xht`](https://wpt.fyi/results/css/reference/pass_if_filler_text_match_bold.xht) | Pass | 1 / 1 |  |  |  |
+| [`pass_if_filler_text_match_smallcaps.xht`](https://wpt.fyi/results/css/reference/pass_if_filler_text_match_smallcaps.xht) | Pass | 1 / 1 |  |  |  |
+| [`pass_if_filler_text_underlined.html`](https://wpt.fyi/results/css/reference/pass_if_filler_text_underlined.html) | Pass | 1 / 1 |  |  |  |

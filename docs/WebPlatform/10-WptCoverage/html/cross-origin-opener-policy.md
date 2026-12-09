@@ -19,132 +19,132 @@ description: "The results of the web-platform-tests of html/cross-origin-opener-
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 1
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`blob-popup.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/blob-popup.https.html) | Pass | 1 / 1 |  |  |
-| [`coep-blob-popup.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coep-blob-popup.https.html) | Pass | 3 / 3 |  |  |
-| [`coep-navigate-popup.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coep-navigate-popup.https.html) | Pass | 12 / 12 |  |  |
-| [`coep-redirect.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coep-redirect.https.html) | Pass | 6 / 6 |  |  |
-| [`coep-with-cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coep-with-cross-origin.https.html) | Pass | 5 / 5 |  |  |
-| [`coep-with-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coep-with-same-origin.https.html) | Pass | 5 / 5 |  |  |
-| [`coep-with-same-site.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coep-with-same-site.https.html) | Pass | 5 / 5 |  |  |
-| [`coop-coep-sandbox.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-coep-sandbox.https.html) | Pass | 4 / 4 |  |  |
-| [`coop-csp-sandbox-navigate.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-csp-sandbox-navigate.https.html) | Pass | 2 / 2 |  |  |
-| [`coop-csp-sandbox.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-csp-sandbox.https.html) | Pass | 2 / 2 |  |  |
-| [`coop-navigate-same-origin-csp-sandbox.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-navigate-same-origin-csp-sandbox.html) | Pass | 1 / 1 |  |  |
-| [`coop-navigated-history-popup.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-navigated-history-popup.https.html) | Pass | 1 / 1 |  |  |
-| [`coop-navigated-popup.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-navigated-popup.https.html) | Pass | 1 / 1 |  |  |
-| [`coop-noopener-allow-popups.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-noopener-allow-popups.https.html) | Pass | 9 / 9 |  |  |
-| [`coop-popup-opener-navigates.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-popup-opener-navigates.https.html) | Pass | 1 / 1 |  |  |
-| [`coop-same-origin-allow-popups-document-write.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-same-origin-allow-popups-document-write.html) | Pass | 1 / 1 |  |  |
-| [`coop-sandbox-cuts-opener.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-sandbox-cuts-opener.https.html) | Pass | 2 / 2 |  |  |
-| [`coop-sandbox-redirects-cuts-opener.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-sandbox-redirects-cuts-opener.https.html) | Pass | 2 / 2 |  |  |
-| [`coop-sandbox.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-sandbox.https.html) | Pass | 4 / 4 |  |  |
-| [`header-parsing-failures.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/header-parsing-failures.https.html) | Pass | 17 / 17 |  |  |
-| [`header-parsing-non-ascii.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/header-parsing-non-ascii.https.html) | Pass | 1 / 1 |  |  |
-| [`header-parsing-repeated.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/header-parsing-repeated.https.html) | Pass | 1 / 1 |  |  |
-| [`header-parsing-successes.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/header-parsing-successes.https.html) | Pass | 6 / 6 |  |  |
-| [`historical/coep-navigate-popup-unsafe-inherit.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/coep-navigate-popup-unsafe-inherit.https.html) | Pass | 4 / 4 |  |  |
-| [`historical/popup-same-origin-unsafe-allow-outgoing-with-cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/popup-same-origin-unsafe-allow-outgoing-with-cross-origin.https.html) | Pass | 8 / 8 |  |  |
-| [`historical/popup-same-origin-unsafe-allow-outgoing-with-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/popup-same-origin-unsafe-allow-outgoing-with-same-origin.https.html) | Pass | 8 / 8 |  |  |
-| [`historical/popup-same-origin-unsafe-allow-outgoing-with-same-site.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/popup-same-origin-unsafe-allow-outgoing-with-same-site.https.html) | Pass | 8 / 8 |  |  |
-| [`historical/popup-same-site-unsafe-allow-outgoing-with-cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/popup-same-site-unsafe-allow-outgoing-with-cross-origin.https.html) | Pass | 8 / 8 |  |  |
-| [`historical/popup-same-site-unsafe-allow-outgoing-with-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/popup-same-site-unsafe-allow-outgoing-with-same-origin.https.html) | Pass | 8 / 8 |  |  |
-| [`historical/popup-same-site-unsafe-allow-outgoing-with-same-site.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/popup-same-site-unsafe-allow-outgoing-with-same-site.https.html) | Pass | 8 / 8 |  |  |
-| [`historical/popup-same-site-with-cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/popup-same-site-with-cross-origin.https.html) | Pass | 8 / 8 |  |  |
-| [`historical/popup-same-site-with-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/popup-same-site-with-same-origin.https.html) | Pass | 8 / 8 |  |  |
-| [`historical/popup-same-site-with-same-site.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/popup-same-site-with-same-site.https.html) | Pass | 8 / 8 |  |  |
-| [`iframe-popup-same-origin-allow-popups-to-same-origin-allow-popups.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/iframe-popup-same-origin-allow-popups-to-same-origin-allow-popups.https.html) | Pass | 27 / 27 |  |  |
-| [`iframe-popup-same-origin-allow-popups-to-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/iframe-popup-same-origin-allow-popups-to-same-origin.https.html) | Pass | 27 / 27 |  |  |
-| [`iframe-popup-same-origin-allow-popups-to-unsafe-none.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/iframe-popup-same-origin-allow-popups-to-unsafe-none.https.html) | Pass | 27 / 27 |  |  |
-| [`iframe-popup-same-origin-to-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/iframe-popup-same-origin-to-same-origin.https.html) | Pass | 27 / 27 |  |  |
-| [`iframe-popup-same-origin-to-unsafe-none.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/iframe-popup-same-origin-to-unsafe-none.https.html) | Pass | 27 / 27 |  |  |
-| [`iframe-popup-unsafe-none-to-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/iframe-popup-unsafe-none-to-same-origin.https.html) | Pass | 27 / 27 |  |  |
-| [`iframe-popup-unsafe-none-to-unsafe-none.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/iframe-popup-unsafe-none-to-unsafe-none.https.html) | Pass | 27 / 27 |  |  |
-| [`javascript-url.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/javascript-url.https.html) | Pass | 18 / 18 |  |  |
-| [`navigate-to-aboutblank.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/navigate-to-aboutblank.https.html) | Pass | 5 / 5 |  |  |
-| [`navigate-top-to-aboutblank.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/navigate-top-to-aboutblank.https.html) | Pass | 3 / 3 |  |  |
-| [`no-https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/no-https.html) | Pass | 2 / 2 |  |  |
-| [`non-secure-to-secure-context-navigation.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/non-secure-to-secure-context-navigation.https.html) | Pass | 1 / 1 |  |  |
-| [`noopener-popup-cross-origin-isolation.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/noopener-popup-cross-origin-isolation.https.html) | Pass | 4 / 4 |  |  |
-| [`popup-coop-by-sw.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-coop-by-sw.https.html) | Pass | 8 / 8 |  |  |
-| [`popup-meta-http-equiv.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-meta-http-equiv.https.html) | Pass | 1 / 1 |  |  |
-| [`popup-redirect-cache.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-redirect-cache.https.html) | Pass | 9 / 9 |  |  |
-| [`popup-redirect-same-origin-allow-popups.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-redirect-same-origin-allow-popups.https.html) | Pass | 2 / 2 |  |  |
-| [`popup-same-origin-allow-popups-with-cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-same-origin-allow-popups-with-cross-origin.https.html) | Pass | 8 / 8 |  |  |
-| [`popup-same-origin-allow-popups-with-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-same-origin-allow-popups-with-same-origin.https.html) | Pass | 8 / 8 |  |  |
-| [`popup-same-origin-allow-popups-with-same-site.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-same-origin-allow-popups-with-same-site.https.html) | Pass | 8 / 8 |  |  |
-| [`popup-same-origin-non-initial-about-blank.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-same-origin-non-initial-about-blank.https.html) | Pass | 1 / 1 |  |  |
-| [`popup-same-origin-with-cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-same-origin-with-cross-origin.https.html) | Pass | 8 / 8 |  |  |
-| [`popup-same-origin-with-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-same-origin-with-same-origin.https.html) | Pass | 8 / 8 |  |  |
-| [`popup-same-origin-with-same-site.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-same-origin-with-same-site.https.html) | Pass | 8 / 8 |  |  |
-| [`popup-unsafe-none-with-cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-unsafe-none-with-cross-origin.https.html) | Pass | 8 / 8 |  |  |
-| [`popup-unsafe-none-with-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-unsafe-none-with-same-origin.https.html) | Pass | 8 / 8 |  |  |
-| [`popup-unsafe-none-with-same-site.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-unsafe-none-with-same-site.https.html) | Pass | 8 / 8 |  |  |
-| [`popup-unspecified-with-cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-unspecified-with-cross-origin.https.html) | Pass | 8 / 8 |  |  |
-| [`popup-unspecified-with-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-unspecified-with-same-origin.https.html) | Pass | 8 / 8 |  |  |
-| [`popup-unspecified-with-same-site.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-unspecified-with-same-site.https.html) | Pass | 8 / 8 |  |  |
-| [`popup-with-structured-header.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-with-structured-header.https.html) | Pass | 3 / 3 |  |  |
-| [`reporting/access-reporting/access-from-coop-page-to-openee_coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-openee_coop-ro.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/access-from-coop-page-to-openee_coop-ro_cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-openee_coop-ro_cross-origin.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/access-from-coop-page-to-opener_coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-opener_coop-ro.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/access-from-coop-page-to-opener_coop-ro_cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-opener_coop-ro_cross-origin.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/access-from-coop-page-to-other_coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-other_coop-ro.https.html) | Pass | 1 / 1 |  |  |
-| [`reporting/access-reporting/access-from-coop-page-to-other_coop-ro_cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-other_coop-ro_cross-origin.https.html) | Pass | 1 / 1 |  |  |
-| [`reporting/access-reporting/access-to-coop-page-from-openee_coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-openee_coop-ro.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/access-to-coop-page-from-openee_coop-ro_cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-openee_coop-ro_cross-origin.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/access-to-coop-page-from-opener_coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-opener_coop-ro.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/access-to-coop-page-from-opener_coop-ro_cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-opener_coop-ro_cross-origin.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/access-to-coop-page-from-other_coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-other_coop-ro.https.html) | Pass | 1 / 1 |  |  |
-| [`reporting/access-reporting/access-to-coop-page-from-other_coop-ro_cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-other_coop-ro_cross-origin.https.html) | Pass | 1 / 1 |  |  |
-| [`reporting/access-reporting/property-blur.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-blur.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/property-close.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-close.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/property-closed.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-closed.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/property-focus.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-focus.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/property-frames.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-frames.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/property-indexed-getter.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-indexed-getter.https.html) | Pass | 6 / 6 |  |  |
-| [`reporting/access-reporting/property-length.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-length.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/property-location-get.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-location-get.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/property-location-set.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-location-set.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/property-named-getter.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-named-getter.https.html) | Pass | 8 / 8 |  |  |
-| [`reporting/access-reporting/property-opener-get.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-opener-get.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/property-opener-set.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-opener-set.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/property-postmessage-1.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-postmessage-1.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/property-postmessage-2.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-postmessage-2.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/property-self.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-self.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/property-top.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-top.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/property-window.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-window.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/report-to-both_coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/report-to-both_coop-ro.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/access-reporting/reporting-observer.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/reporting-observer.html) | Pass | 4 / 4 |  |  |
-| [`reporting/document-reporting/report-only-four-reports.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/document-reporting/report-only-four-reports.https.html) | Pass | 1 / 1 |  |  |
-| [`reporting/document-reporting/report-to-both_coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/document-reporting/report-to-both_coop-ro.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/document-reporting/reporting-redirect-with-same-origin-allow-popups.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/document-reporting/reporting-redirect-with-same-origin-allow-popups.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/document-reporting/reporting-redirect-with-unsafe-none.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/document-reporting/reporting-redirect-with-unsafe-none.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/navigation-reporting/report-only-four-reports.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-four-reports.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/navigation-reporting/report-only-from-unsafe-none.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-from-unsafe-none.https.html) | Pass | 3 / 3 |  |  |
-| [`reporting/navigation-reporting/report-only-same-origin-report-to.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-same-origin-report-to.https.html) | Pass | 4 / 4 |  |  |
-| [`reporting/navigation-reporting/report-only-same-origin-with-coep-report-only.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-same-origin-with-coep-report-only.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/navigation-reporting/report-only-same-origin-with-coep.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-same-origin-with-coep.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/navigation-reporting/report-only-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-same-origin.https.html) | Pass | 3 / 3 |  |  |
-| [`reporting/navigation-reporting/reporting-coop-navigated-opener.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-coop-navigated-opener.https.html) | Pass | 1 / 1 |  |  |
-| [`reporting/navigation-reporting/reporting-coop-navigated-popup.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-coop-navigated-popup.https.html) | Pass | 2 / 2 |  |  |
-| [`reporting/navigation-reporting/reporting-popup-report-to-must-be-string.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-report-to-must-be-string.https.html) | Pass | 6 / 6 |  |  |
-| [`reporting/navigation-reporting/reporting-popup-same-origin-allow-popups-report-to.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-allow-popups-report-to.https.html) | Pass | 4 / 4 |  |  |
-| [`reporting/navigation-reporting/reporting-popup-same-origin-coep-report-to.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-coep-report-to.https.html) | Pass | 6 / 6 |  |  |
-| [`reporting/navigation-reporting/reporting-popup-same-origin-report-to.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-report-to.https.html) | Pass | 7 / 7 |  |  |
-| [`reporting/navigation-reporting/reporting-popup-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin.https.html) | Pass | 5 / 5 |  |  |
-| [`reporting/navigation-reporting/reporting-popup-unsafe-none-report-to.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-unsafe-none-report-to.https.html) | Pass | 4 / 4 |  |  |
-| [`reporting/navigation-reporting/reporting-redirect-with-same-origin-allow-popups.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-redirect-with-same-origin-allow-popups.https.html) | Pass | 2 / 2 |  |  |
-| [`resource-popup.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/resource-popup.https.html) | Pass | 12 / 12 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`blob-popup.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/blob-popup.https.html) | Pass | 1 / 1 |  |  |  |
+| [`coep-blob-popup.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coep-blob-popup.https.html) | Pass | 3 / 3 |  |  |  |
+| [`coep-navigate-popup.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coep-navigate-popup.https.html) | Pass | 12 / 12 |  |  |  |
+| [`coep-redirect.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coep-redirect.https.html) | Pass | 6 / 6 |  |  |  |
+| [`coep-with-cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coep-with-cross-origin.https.html) | Pass | 5 / 5 |  |  |  |
+| [`coep-with-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coep-with-same-origin.https.html) | Pass | 5 / 5 |  |  |  |
+| [`coep-with-same-site.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coep-with-same-site.https.html) | Pass | 5 / 5 |  |  |  |
+| [`coop-coep-sandbox.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-coep-sandbox.https.html) | Pass | 4 / 4 |  |  |  |
+| [`coop-csp-sandbox-navigate.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-csp-sandbox-navigate.https.html) | Pass | 2 / 2 |  |  |  |
+| [`coop-csp-sandbox.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-csp-sandbox.https.html) | Pass | 2 / 2 |  |  |  |
+| [`coop-navigate-same-origin-csp-sandbox.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-navigate-same-origin-csp-sandbox.html) | Pass | 1 / 1 |  |  |  |
+| [`coop-navigated-history-popup.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-navigated-history-popup.https.html) | Pass | 1 / 1 |  |  |  |
+| [`coop-navigated-popup.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-navigated-popup.https.html) | Pass | 1 / 1 |  |  |  |
+| [`coop-noopener-allow-popups.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-noopener-allow-popups.https.html) | Pass | 9 / 9 |  |  |  |
+| [`coop-popup-opener-navigates.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-popup-opener-navigates.https.html) | Pass | 1 / 1 |  |  |  |
+| [`coop-same-origin-allow-popups-document-write.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-same-origin-allow-popups-document-write.html) | Pass | 1 / 1 |  |  |  |
+| [`coop-sandbox-cuts-opener.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-sandbox-cuts-opener.https.html) | Pass | 2 / 2 |  |  |  |
+| [`coop-sandbox-redirects-cuts-opener.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-sandbox-redirects-cuts-opener.https.html) | Pass | 2 / 2 |  |  |  |
+| [`coop-sandbox.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coop-sandbox.https.html) | Pass | 4 / 4 |  |  |  |
+| [`header-parsing-failures.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/header-parsing-failures.https.html) | Pass | 17 / 17 |  |  |  |
+| [`header-parsing-non-ascii.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/header-parsing-non-ascii.https.html) | Pass | 1 / 1 |  |  |  |
+| [`header-parsing-repeated.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/header-parsing-repeated.https.html) | Pass | 1 / 1 |  |  |  |
+| [`header-parsing-successes.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/header-parsing-successes.https.html) | Pass | 6 / 6 |  |  |  |
+| [`historical/coep-navigate-popup-unsafe-inherit.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/coep-navigate-popup-unsafe-inherit.https.html) | Pass | 4 / 4 |  |  |  |
+| [`historical/popup-same-origin-unsafe-allow-outgoing-with-cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/popup-same-origin-unsafe-allow-outgoing-with-cross-origin.https.html) | Pass | 8 / 8 |  |  |  |
+| [`historical/popup-same-origin-unsafe-allow-outgoing-with-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/popup-same-origin-unsafe-allow-outgoing-with-same-origin.https.html) | Pass | 8 / 8 |  |  |  |
+| [`historical/popup-same-origin-unsafe-allow-outgoing-with-same-site.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/popup-same-origin-unsafe-allow-outgoing-with-same-site.https.html) | Pass | 8 / 8 |  |  |  |
+| [`historical/popup-same-site-unsafe-allow-outgoing-with-cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/popup-same-site-unsafe-allow-outgoing-with-cross-origin.https.html) | Pass | 8 / 8 |  |  |  |
+| [`historical/popup-same-site-unsafe-allow-outgoing-with-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/popup-same-site-unsafe-allow-outgoing-with-same-origin.https.html) | Pass | 8 / 8 |  |  |  |
+| [`historical/popup-same-site-unsafe-allow-outgoing-with-same-site.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/popup-same-site-unsafe-allow-outgoing-with-same-site.https.html) | Pass | 8 / 8 |  |  |  |
+| [`historical/popup-same-site-with-cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/popup-same-site-with-cross-origin.https.html) | Pass | 8 / 8 |  |  |  |
+| [`historical/popup-same-site-with-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/popup-same-site-with-same-origin.https.html) | Pass | 8 / 8 |  |  |  |
+| [`historical/popup-same-site-with-same-site.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/historical/popup-same-site-with-same-site.https.html) | Pass | 8 / 8 |  |  |  |
+| [`iframe-popup-same-origin-allow-popups-to-same-origin-allow-popups.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/iframe-popup-same-origin-allow-popups-to-same-origin-allow-popups.https.html) | Pass | 27 / 27 |  |  |  |
+| [`iframe-popup-same-origin-allow-popups-to-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/iframe-popup-same-origin-allow-popups-to-same-origin.https.html) | Pass | 27 / 27 |  |  |  |
+| [`iframe-popup-same-origin-allow-popups-to-unsafe-none.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/iframe-popup-same-origin-allow-popups-to-unsafe-none.https.html) | Pass | 27 / 27 |  |  |  |
+| [`iframe-popup-same-origin-to-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/iframe-popup-same-origin-to-same-origin.https.html) | Pass | 27 / 27 |  |  |  |
+| [`iframe-popup-same-origin-to-unsafe-none.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/iframe-popup-same-origin-to-unsafe-none.https.html) | Pass | 27 / 27 |  |  |  |
+| [`iframe-popup-unsafe-none-to-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/iframe-popup-unsafe-none-to-same-origin.https.html) | Pass | 27 / 27 |  |  |  |
+| [`iframe-popup-unsafe-none-to-unsafe-none.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/iframe-popup-unsafe-none-to-unsafe-none.https.html) | Pass | 27 / 27 |  |  |  |
+| [`javascript-url.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/javascript-url.https.html) | Pass | 18 / 18 |  |  |  |
+| [`navigate-to-aboutblank.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/navigate-to-aboutblank.https.html) | Pass | 5 / 5 |  |  |  |
+| [`navigate-top-to-aboutblank.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/navigate-top-to-aboutblank.https.html) | Pass | 3 / 3 |  |  |  |
+| [`no-https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/no-https.html) | Pass | 2 / 2 |  |  |  |
+| [`non-secure-to-secure-context-navigation.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/non-secure-to-secure-context-navigation.https.html) | Pass | 1 / 1 |  |  |  |
+| [`noopener-popup-cross-origin-isolation.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/noopener-popup-cross-origin-isolation.https.html) | Pass | 4 / 4 |  |  |  |
+| [`popup-coop-by-sw.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-coop-by-sw.https.html) | Pass | 8 / 8 |  |  |  |
+| [`popup-meta-http-equiv.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-meta-http-equiv.https.html) | Pass | 1 / 1 |  |  |  |
+| [`popup-redirect-cache.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-redirect-cache.https.html) | Pass | 9 / 9 |  |  |  |
+| [`popup-redirect-same-origin-allow-popups.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-redirect-same-origin-allow-popups.https.html) | Pass | 2 / 2 |  |  |  |
+| [`popup-same-origin-allow-popups-with-cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-same-origin-allow-popups-with-cross-origin.https.html) | Pass | 8 / 8 |  |  |  |
+| [`popup-same-origin-allow-popups-with-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-same-origin-allow-popups-with-same-origin.https.html) | Pass | 8 / 8 |  |  |  |
+| [`popup-same-origin-allow-popups-with-same-site.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-same-origin-allow-popups-with-same-site.https.html) | Pass | 8 / 8 |  |  |  |
+| [`popup-same-origin-non-initial-about-blank.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-same-origin-non-initial-about-blank.https.html) | Pass | 1 / 1 |  |  |  |
+| [`popup-same-origin-with-cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-same-origin-with-cross-origin.https.html) | Pass | 8 / 8 |  |  |  |
+| [`popup-same-origin-with-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-same-origin-with-same-origin.https.html) | Pass | 8 / 8 |  |  |  |
+| [`popup-same-origin-with-same-site.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-same-origin-with-same-site.https.html) | Pass | 8 / 8 |  |  |  |
+| [`popup-unsafe-none-with-cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-unsafe-none-with-cross-origin.https.html) | Pass | 8 / 8 |  |  |  |
+| [`popup-unsafe-none-with-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-unsafe-none-with-same-origin.https.html) | Pass | 8 / 8 |  |  |  |
+| [`popup-unsafe-none-with-same-site.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-unsafe-none-with-same-site.https.html) | Pass | 8 / 8 |  |  |  |
+| [`popup-unspecified-with-cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-unspecified-with-cross-origin.https.html) | Pass | 8 / 8 |  |  |  |
+| [`popup-unspecified-with-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-unspecified-with-same-origin.https.html) | Pass | 8 / 8 |  |  |  |
+| [`popup-unspecified-with-same-site.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-unspecified-with-same-site.https.html) | Pass | 8 / 8 |  |  |  |
+| [`popup-with-structured-header.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/popup-with-structured-header.https.html) | Pass | 3 / 3 |  |  |  |
+| [`reporting/access-reporting/access-from-coop-page-to-openee_coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-openee_coop-ro.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/access-from-coop-page-to-openee_coop-ro_cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-openee_coop-ro_cross-origin.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/access-from-coop-page-to-opener_coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-opener_coop-ro.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/access-from-coop-page-to-opener_coop-ro_cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-opener_coop-ro_cross-origin.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/access-from-coop-page-to-other_coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-other_coop-ro.https.html) | Pass | 1 / 1 |  |  |  |
+| [`reporting/access-reporting/access-from-coop-page-to-other_coop-ro_cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-other_coop-ro_cross-origin.https.html) | Pass | 1 / 1 |  |  |  |
+| [`reporting/access-reporting/access-to-coop-page-from-openee_coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-openee_coop-ro.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/access-to-coop-page-from-openee_coop-ro_cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-openee_coop-ro_cross-origin.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/access-to-coop-page-from-opener_coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-opener_coop-ro.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/access-to-coop-page-from-opener_coop-ro_cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-opener_coop-ro_cross-origin.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/access-to-coop-page-from-other_coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-other_coop-ro.https.html) | Pass | 1 / 1 |  |  |  |
+| [`reporting/access-reporting/access-to-coop-page-from-other_coop-ro_cross-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-other_coop-ro_cross-origin.https.html) | Pass | 1 / 1 |  |  |  |
+| [`reporting/access-reporting/property-blur.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-blur.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/property-close.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-close.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/property-closed.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-closed.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/property-focus.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-focus.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/property-frames.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-frames.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/property-indexed-getter.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-indexed-getter.https.html) | Pass | 6 / 6 |  |  |  |
+| [`reporting/access-reporting/property-length.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-length.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/property-location-get.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-location-get.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/property-location-set.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-location-set.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/property-named-getter.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-named-getter.https.html) | Pass | 8 / 8 |  |  |  |
+| [`reporting/access-reporting/property-opener-get.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-opener-get.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/property-opener-set.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-opener-set.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/property-postmessage-1.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-postmessage-1.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/property-postmessage-2.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-postmessage-2.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/property-self.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-self.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/property-top.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-top.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/property-window.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/property-window.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/report-to-both_coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/report-to-both_coop-ro.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/access-reporting/reporting-observer.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/reporting-observer.html) | Pass | 4 / 4 |  |  |  |
+| [`reporting/document-reporting/report-only-four-reports.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/document-reporting/report-only-four-reports.https.html) | Pass | 1 / 1 |  |  |  |
+| [`reporting/document-reporting/report-to-both_coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/document-reporting/report-to-both_coop-ro.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/document-reporting/reporting-redirect-with-same-origin-allow-popups.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/document-reporting/reporting-redirect-with-same-origin-allow-popups.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/document-reporting/reporting-redirect-with-unsafe-none.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/document-reporting/reporting-redirect-with-unsafe-none.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/navigation-reporting/report-only-four-reports.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-four-reports.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/navigation-reporting/report-only-from-unsafe-none.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-from-unsafe-none.https.html) | Pass | 3 / 3 |  |  |  |
+| [`reporting/navigation-reporting/report-only-same-origin-report-to.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-same-origin-report-to.https.html) | Pass | 4 / 4 |  |  |  |
+| [`reporting/navigation-reporting/report-only-same-origin-with-coep-report-only.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-same-origin-with-coep-report-only.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/navigation-reporting/report-only-same-origin-with-coep.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-same-origin-with-coep.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/navigation-reporting/report-only-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-same-origin.https.html) | Pass | 3 / 3 |  |  |  |
+| [`reporting/navigation-reporting/reporting-coop-navigated-opener.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-coop-navigated-opener.https.html) | Pass | 1 / 1 |  |  |  |
+| [`reporting/navigation-reporting/reporting-coop-navigated-popup.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-coop-navigated-popup.https.html) | Pass | 2 / 2 |  |  |  |
+| [`reporting/navigation-reporting/reporting-popup-report-to-must-be-string.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-report-to-must-be-string.https.html) | Pass | 6 / 6 |  |  |  |
+| [`reporting/navigation-reporting/reporting-popup-same-origin-allow-popups-report-to.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-allow-popups-report-to.https.html) | Pass | 4 / 4 |  |  |  |
+| [`reporting/navigation-reporting/reporting-popup-same-origin-coep-report-to.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-coep-report-to.https.html) | Pass | 6 / 6 |  |  |  |
+| [`reporting/navigation-reporting/reporting-popup-same-origin-report-to.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-report-to.https.html) | Pass | 7 / 7 |  |  |  |
+| [`reporting/navigation-reporting/reporting-popup-same-origin.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin.https.html) | Pass | 5 / 5 |  |  |  |
+| [`reporting/navigation-reporting/reporting-popup-unsafe-none-report-to.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-unsafe-none-report-to.https.html) | Pass | 4 / 4 |  |  |  |
+| [`reporting/navigation-reporting/reporting-redirect-with-same-origin-allow-popups.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-redirect-with-same-origin-allow-popups.https.html) | Pass | 2 / 2 |  |  |  |
+| [`resource-popup.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/resource-popup.https.html) | Pass | 12 / 12 |  |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`reporting/access-reporting/reporting-observer-no-endpoint.tentative.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/reporting-observer-no-endpoint.tentative.html) | Fail | 1 / 2 | NOT IMPLEMENTED | 1 of 2 subtests: the tentative delivery of the `coop-access-violation` reports to the `ReportingObserver`s of a window whose `Cross-Origin-Opener-Policy-Report-Only` has no reporting endpoint: the HTML Standard reports an access only when the opener policy has a reporting endpoint (https://html.spec.whatwg.org/multipage/browsers.html#coop-check-access-report), as the library does |
-| [`reporting/tentative/access-to-noopener-page-from-no-coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/tentative/access-to-noopener-page-from-no-coop-ro.https.html) | Pass | 2 / 2 |  |  |
-| [`tentative/noopener/coop-noopener-allow-popups-restrict-properties.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/tentative/noopener/coop-noopener-allow-popups-restrict-properties.https.html) | Pass | 2 / 2 |  |  |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`reporting/access-reporting/reporting-observer-no-endpoint.tentative.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/reporting-observer-no-endpoint.tentative.html) | Fail | 1 / 2 | C | NOT IMPLEMENTED | 1 of 2 subtests: the tentative delivery of the `coop-access-violation` reports to the `ReportingObserver`s of a window whose `Cross-Origin-Opener-Policy-Report-Only` has no reporting endpoint: the HTML Standard reports an access only when the opener policy has a reporting endpoint (https://html.spec.whatwg.org/multipage/browsers.html#coop-check-access-report), as the library does |
+| [`reporting/tentative/access-to-noopener-page-from-no-coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/tentative/access-to-noopener-page-from-no-coop-ro.https.html) | Pass | 2 / 2 |  |  |  |
+| [`tentative/noopener/coop-noopener-allow-popups-restrict-properties.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/tentative/noopener/coop-noopener-allow-popups-restrict-properties.https.html) | Pass | 2 / 2 |  |  |  |

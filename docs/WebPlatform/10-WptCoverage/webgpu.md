@@ -19,11 +19,11 @@ description: "The results of the web-platform-tests of webgpu, and why the tests
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
-- **NOT IMPLEMENTED**: 1
+- **TEST BUG**: 1 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
-| Test | Result | Subtests | Kind | Description |
-|---|---|--:|---|---|
-| [`cts.https.html`](https://wpt.fyi/results/webgpu/cts.https.html) | Fail | 138,237 / 138,576 | TEST BUG, NOT IMPLEMENTED | `copyExternalImageToTexture()` is expected to throw for a canvas that has no context or that was transferred to an `OffscreenCanvas`, and `transferToImageBitmap()` for an `OffscreenCanvas` of zero size: the specifications define no exception for these states (https://gpuweb.github.io/gpuweb/#dom-gpuqueue-copyexternalimagetotexture, https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreencanvas-transfertoimagebitmap); `createImageBitmap()` is called with `imageOrientation: 'none'`, a value that the HTML Standard replaced with `'from-image'` (https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#imageorientation): the call throws a TypeError; the expected texels of the external textures that `textureLoad()` and `textureSampleBaseClampToEdge()` read are premultiplied by their alpha, while the specification imports the external textures with unpremultiplied alpha (https://gpuweb.github.io/gpuweb/#dom-gpudevice-importexternaltexture); video decoding (H.264 and VP9): the frames of the videos are black when they are imported (`importExternalTexture()`) or copied (`copyExternalImageToTexture()`) |
+| Test | Result | Subtests | Browsers | Kind | Description |
+|---|---|--:|---|---|---|
+| [`cts.https.html`](https://wpt.fyi/results/webgpu/cts.https.html) | Fail | 138,237 / 138,576 |  | TEST BUG, NOT IMPLEMENTED | `copyExternalImageToTexture()` is expected to throw for a canvas that has no context or that was transferred to an `OffscreenCanvas`, and `transferToImageBitmap()` for an `OffscreenCanvas` of zero size: the specifications define no exception for these states (https://gpuweb.github.io/gpuweb/#dom-gpuqueue-copyexternalimagetotexture, https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreencanvas-transfertoimagebitmap); `createImageBitmap()` is called with `imageOrientation: 'none'`, a value that the HTML Standard replaced with `'from-image'` (https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#imageorientation): the call throws a TypeError; the expected texels of the external textures that `textureLoad()` and `textureSampleBaseClampToEdge()` read are premultiplied by their alpha, while the specification imports the external textures with unpremultiplied alpha (https://gpuweb.github.io/gpuweb/#dom-gpudevice-importexternaltexture); video decoding (H.264 and VP9): the frames of the videos are black when they are imported (`importExternalTexture()`) or copied (`copyExternalImageToTexture()`) |

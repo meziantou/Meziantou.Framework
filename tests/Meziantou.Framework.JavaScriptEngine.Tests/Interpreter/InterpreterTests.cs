@@ -693,15 +693,25 @@ public sealed class InterpreterTests
     [Fact]
     public void JitCodeCache_EachEvalRunsCompiledCode()
     {
+        // The functions differ only by a string constant: the engine gives them the code of JitCodeCache.Shared. The cache
+        // is shared with the tests that run in parallel, which can evict the entry between two evals: most functions share
+        // their code, not necessarily all of them.
         using var engine = new JsEngine(new JsEngineOptions { CompilationThreshold = 1 });
         var realm = engine.CreateRealm();
-        Assert.Equal(2450, realm.Execute("var fs = []; var total = 0; for (var i = 0; i < 50; i++) { fs.push(eval('(function f(y) { return y + ' + i + '; })')); total += fs[i](i); } total").AsNumber());
+        var expected = string.Join(',', Enumerable.Range(0, 50).Select(i => $"{i}:{i}"));
+        Assert.Equal(expected, realm.Execute("var fs = []; var r = []; for (var i = 0; i < 50; i++) { fs.push(eval('(function f(y) { return y + \":' + i + '\"; })')); r.push(fs[i](i)); } r.join()").AsString());
+
+        var templates = new List<FunctionTemplate>();
         for (var i = 0; i < 50; i++)
         {
             var function = realm.Execute($"fs[{i}]");
             using var scope = engine.Enter();
-            Assert.NotNull(((JsClosure)function.Cell!).Template.JitCode);
+            templates.Add(((JsClosure)function.Cell!).Template);
         }
+
+        Assert.HasCount(50, templates.Distinct());
+        Assert.All(templates, template => Assert.NotNull(template.JitCode));
+        Assert.HasCountLessThan(templates.Count / 2, templates.Select(template => template.JitCode).Distinct(), "The functions with the same bytecode do not share their compiled code");
     }
 
     [Fact]

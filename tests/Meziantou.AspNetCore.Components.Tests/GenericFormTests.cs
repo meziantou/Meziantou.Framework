@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using Meziantou.AspNetCore.Components.Tests.TestComponents;
 using Meziantou.AspNetCore.Testing;
 using Meziantou.AspNetCore.Testing.Components;
@@ -105,6 +107,108 @@ public sealed class GenericFormTests
         Assert.Contains("type=\"checkbox\"", html);
         Assert.Contains("type=\"number\"", html);
         Assert.Contains("<select", html);
+    }
+
+    public static class LocalizedLabels
+    {
+        public static string Name => IsFrench ? "Nom" : "Name";
+
+        public static string NamePrompt => IsFrench ? "Votre nom" : "Your name";
+
+        // CI also runs these tests in invariant globalization mode, where named cultures such as fr-FR do not exist.
+        // A clone of the invariant culture is a distinct UI culture in every mode, and is recognized by reference.
+        internal static CultureInfo French { get; } = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+
+        internal static bool IsFrench => ReferenceEquals(CultureInfo.CurrentUICulture, French);
+    }
+
+    [AttributeUsage(AttributeTargets.Property)]
+    public sealed class LocalizedDisplayNameAttribute(string english, string french) : System.ComponentModel.DisplayNameAttribute
+    {
+        public string English { get; } = english;
+
+        public string French { get; } = french;
+
+        public override string DisplayName => LocalizedLabels.IsFrench ? French : English;
+    }
+
+    public sealed class LocalizedModel
+    {
+        [Display(Name = nameof(LocalizedLabels.Name), Prompt = nameof(LocalizedLabels.NamePrompt), ResourceType = typeof(LocalizedLabels))]
+        public string? Name { get; set; }
+
+        [LocalizedDisplayName("City", "Ville")]
+        public string? City { get; set; }
+    }
+
+    [Fact]
+    public async Task LabelsAndPromptsFollowTheCurrentUICulture()
+    {
+        // The attributes are read once per model type, but the localized texts must be resolved on every render
+        var previousUICulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+            var html = await RenderAsync(new LocalizedModel());
+            Assert.Contains(">Name</label>", html);
+            Assert.Contains(">City</label>", html);
+            Assert.Contains("placeholder=\"Your name\"", html);
+
+            CultureInfo.CurrentUICulture = LocalizedLabels.French;
+            html = await RenderAsync(new LocalizedModel());
+            Assert.Contains(">Nom</label>", html);
+            Assert.Contains(">Ville</label>", html);
+            Assert.Contains("placeholder=\"Votre nom\"", html);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousUICulture;
+        }
+    }
+
+    public sealed class OrderedModel
+    {
+        public string? Unordered1 { get; set; }
+
+        [Display(Order = 20_000)]
+        public string? Last { get; set; }
+
+        [Display(Order = 2)]
+        public string? Second { get; set; }
+
+        public string? Unordered2 { get; set; }
+
+        [Display(Order = 1)]
+        public string? First { get; set; }
+
+        [Display(Order = 2)]
+        public string? SecondTie { get; set; }
+    }
+
+    [Fact]
+    public async Task FieldsAreSortedByDisplayOrderThenByDeclarationOrder()
+    {
+        // Rendered twice: the order is computed on the first render, then reused
+        for (var i = 0; i < 2; i++)
+        {
+            var html = await RenderAsync(new OrderedModel());
+            var labels = html.Split("</label>", StringSplitOptions.None)[..^1].Select(part => part[(part.LastIndexOf(">", StringComparison.Ordinal) + 1)..]);
+            Assert.Equal(["First", "Second", "SecondTie", "Unordered1", "Unordered2", "Last"], labels);
+        }
+    }
+
+    public sealed class UnknownEditorModel
+    {
+        [System.ComponentModel.Editor("Meziantou.AspNetCore.Components.Tests.UnknownEditor, Meziantou.AspNetCore.Components.Tests", typeof(InputBase<>))]
+        public string? Name { get; set; }
+    }
+
+    [Fact]
+    public async Task UnknownEditorTypeFailsOnEveryRender()
+    {
+        // A failed editor lookup is not cached: each render reports it again
+        await Assert.ThrowsAsync<TypeLoadException>(() => RenderAsync(new UnknownEditorModel()));
+        await Assert.ThrowsAsync<TypeLoadException>(() => RenderAsync(new UnknownEditorModel()));
     }
 
     [Fact]

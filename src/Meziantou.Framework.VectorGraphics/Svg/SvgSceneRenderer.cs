@@ -2411,12 +2411,15 @@ public static class SvgSceneRenderer
         private static string Escape(string value)
         {
             // Most values have no character to escape or to remove
-            var start = value.AsSpan().IndexOfAny(CharactersToEscape);
-            if (start < 0)
+            var i = value.AsSpan().IndexOfAny(CharactersToEscape);
+            if (i < 0)
                 return value;
 
+            // The characters between those of CharactersToEscape are copied in blocks: a font embedded as a data URL is
+            // long, and has a quote before it
             StringBuilder? builder = null;
-            for (var i = start; i < value.Length; i++)
+            var copied = 0;
+            while (true)
             {
                 var c = value[i];
                 string? replacement = c switch
@@ -2429,6 +2432,7 @@ public static class SvgSceneRenderer
                 };
 
                 // The characters XML forbids: controls, unpaired surrogates, U+FFFE and U+FFFF
+                var length = 1;
                 var isValid = true;
                 if (replacement is null)
                 {
@@ -2436,33 +2440,35 @@ public static class SvgSceneRenderer
                     {
                         if (i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
                         {
-                            builder?.Append(c).Append(value[i + 1]);
-                            i++;
-                            continue;
+                            length = 2;
                         }
-
-                        isValid = false;
+                        else
+                        {
+                            isValid = false;
+                        }
                     }
                     else
                     {
-                        isValid = c is '\t' or '\n' or '\r' || (c >= 0x20 && !char.IsLowSurrogate(c) && c is not '￾' and not '￿');
+                        isValid = c is '\t' or '\n' or '\r' || (c >= 0x20 && !char.IsLowSurrogate(c) && c is not '\uFFFE' and not '\uFFFF');
                     }
                 }
 
-                if (replacement is null && isValid)
+                if (replacement is not null || !isValid)
                 {
-                    builder?.Append(c);
-                    continue;
+                    builder ??= new StringBuilder(value.Length + 16);
+                    builder.Append(value, copied, i - copied).Append(replacement);
+                    copied = i + 1;
                 }
 
-                builder ??= new StringBuilder(value.Length + 16).Append(value, 0, i);
-                if (replacement is not null)
-                {
-                    builder.Append(replacement);
-                }
+                i += length;
+                var next = value.AsSpan(i).IndexOfAny(CharactersToEscape);
+                if (next < 0)
+                    break;
+
+                i += next;
             }
 
-            return builder?.ToString() ?? value;
+            return builder?.Append(value, copied, value.Length - copied).ToString() ?? value;
         }
     }
 }

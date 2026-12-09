@@ -996,6 +996,24 @@ public sealed class PdfRendererTests
     }
 
     [Fact]
+    public void ClipsBeyondTheDepthLimitAfterAnEmptyIntersectionAreNotCombined()
+    {
+        // Sixteen nested clips, then one out of them: the clip is empty. The glyphs of the text that clips next are stacked
+        // on each other, which would take a long time to combine: the intersection with the empty clip is empty without it
+        var content = string.Concat(Enumerable.Repeat("0 0 100 100 re W n ", 16)) +
+            "200 200 10 10 re W n " +
+            "BT /F1 0.3 Tf 7 Tr -0.2 Tc 10 40 Td (" + string.Concat(Enumerable.Repeat("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 160)) + ") Tj ET " +
+            "1 0 0 rg 0 0 100 100 re f";
+        var document = OpenHandWritten(content, "<< /Font << /F1 5 0 R >> >>", objects: ["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]);
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false }, timeout.Token);
+
+        AssertColor(Pixel(image, 25, 50), 255, 255, 255);
+        AssertColor(Pixel(image, 75, 50), 255, 255, 255);
+    }
+
+    [Fact]
     public void AnnotationOpacityAppliesToTheAppearanceAsAGroup()
     {
         // /CA 0.5: the red of the appearance is half transparent, where its two rectangles overlap too
@@ -1637,6 +1655,166 @@ public sealed class PdfRendererTests
 
         AssertColor(Pixel(rendered, 25, 50), 255, 128, 128, tolerance: 3);
         AssertColor(Pixel(rendered, 75, 50), 0, 0, 255);
+    }
+
+    public static TheoryData<int, int, bool, bool> RgbSampleCases
+    {
+        get
+        {
+            var data = new TheoryData<int, int, bool, bool>();
+            for (var bitsPerComponent = 1; bitsPerComponent <= 8; bitsPerComponent++)
+            {
+                for (var decode = 0; decode < 3; decode++)
+                {
+                    foreach (var colorKey in new[] { false, true })
+                    {
+                        foreach (var truncated in new[] { false, true })
+                        {
+                            data.Add(bitsPerComponent, decode, colorKey, truncated);
+                        }
+                    }
+                }
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(RgbSampleCases))]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void DeviceRgbSamplesGiveThePixelsOfTheConversionPerPixel(int bitsPerComponent, int decode, bool colorKey, bool truncated)
+    {
+        // DeviceRGB images of up to 8 bits per component are decoded with tables: a color space that converts as DeviceRGB
+        // does, but is not DeviceRGB, takes the conversion per pixel. 37 pixels make rows that end inside a byte, and 40 rows
+        // more than two batches of 16 rows.
+        const int Width = 37;
+        const int Height = 40;
+        var maxValue = (1 << bitsPerComponent) - 1;
+        var rowBytes = ((Width * 3 * bitsPerComponent) + 7) / 8;
+        var samples = new byte[rowBytes * Height];
+        new Random(bitsPerComponent).NextBytes(samples);
+        if (truncated)
+        {
+            // The data ends in the middle of a row: the missing samples are 0
+            samples = samples[..((rowBytes * Height * 3 / 5) + 1)];
+        }
+
+        double[] decodeArray = decode switch
+        {
+            0 => [0, 1, 0, 1, 0, 1],
+            1 => [1, 0, 1, 0, 1, 0],
+            _ => [0.2, 0.7, -0.5, 1.5, 0.9, 0.1],
+        };
+        var dictionary = new PdfDictionary();
+        if (colorKey)
+        {
+            // Ranges that key a part of the pixels, one with fractions, and the samples 0 of the missing data
+            dictionary[PdfNames.Mask] = PdfArray.FromNumbers(0, maxValue / 2, 0.5, maxValue, 0, maxValue - 0.5);
+        }
+
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        var actual = Rendering.Images.PdfImageDecoder.DecodeSamples(samples, dictionary, Rendering.Colors.RenderColorSpace.Rgb, decodeArray, Width, Height, bitsPerComponent, cache);
+        var expected = Rendering.Images.PdfImageDecoder.DecodeSamples(samples, dictionary, new ConvertedAsDeviceRgbSpace(), decodeArray, Width, Height, bitsPerComponent, cache);
+
+        AssertSamePixels(expected.Image, actual.Image);
+        if (colorKey)
+        {
+            Assert.Contains(GetPixels(actual.Image), pixel => pixel.A == 0);
+            Assert.Contains(GetPixels(actual.Image), pixel => pixel.A == 255);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(4, false)]
+    [InlineData(8, false)]
+    [InlineData(16, false)]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void MaskSamplesAreDecodedWithTheirDecodeArray(int bitsPerComponent, bool stencil)
+    {
+        // A mask of 37 x 5 samples, with the default decode array, an inverted one and one out of the range: the data ends
+        // in the last row, whose missing samples are 0
+        const int Width = 37;
+        const int Height = 5;
+        var maxValue = (1 << bitsPerComponent) - 1;
+        var rowBytes = ((Width * bitsPerComponent) + 7) / 8;
+        var samples = new byte[(rowBytes * Height) - 3];
+        new Random(bitsPerComponent).NextBytes(samples);
+        foreach (var (low, high) in new[] { (0.0, 1.0), (1.0, 0.0), (-0.2, 1.3) })
+        {
+            var mask = new PdfStream(new PdfDictionary
+            {
+                [PdfNames.Width] = PdfInteger.Get(Width),
+                [PdfNames.Height] = PdfInteger.Get(Height),
+                [PdfNames.BitsPerComponent] = PdfInteger.Get(bitsPerComponent),
+                [PdfNames.Decode] = PdfArray.FromNumbers(low, high),
+            });
+            mask.SetData(samples);
+
+            using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+            var values = Rendering.Images.PdfImageDecoder.DecodeMaskSamples(mask, cache, Width, Height, stencil);
+
+            Assert.NotNull(values);
+            for (var y = 0; y < Height; y++)
+            {
+                for (var x = 0; x < Width; x++)
+                {
+                    var bit = (y * rowBytes * 8L) + ((long)x * bitsPerComponent);
+                    // A sample whose bytes are not all in the data is 0
+                    var sample = 0;
+                    for (var i = 0; i < bitsPerComponent && ((bit + bitsPerComponent - 1) >> 3) < samples.Length; i++)
+                    {
+                        sample = (sample << 1) | ((samples[(bit + i) >> 3] >> (7 - (int)((bit + i) & 7))) & 1);
+                    }
+
+                    var decoded = low + (sample * (high - low) / maxValue);
+                    var expected = stencil ? (decoded < 0.5 ? (byte)255 : (byte)0) : Rendering.Colors.RenderColorSpace.ToByte(decoded);
+                    Assert.Equal(expected, values[(y * Width) + x]);
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 0)]
+    [InlineData(0.25, 0.75)]
+    public void JpegSoftMasksAreDecodedWithTheirDecodeArray(double low, double high)
+    {
+        using var source = new Image<Gray8>(64, 8);
+        source.Frames[0].ProcessPixelRows(rows =>
+        {
+            for (var y = 0; y < rows.Height; y++)
+            {
+                var row = rows.GetRowSpan(y);
+                for (var x = 0; x < row.Length; x++)
+                {
+                    row[x] = new Gray8((byte)((x * 4) + y));
+                }
+            }
+        });
+        using var jpeg = new MemoryStream();
+        source.Save(jpeg, new Imaging.Formats.JpegEncoder());
+        using var decodedJpeg = Image.Load<Gray8>(jpeg.ToArray());
+        var gray = new Gray8[64 * 8];
+        decodedJpeg.Frames[0].CopyPixelDataTo(gray);
+        var mask = new PdfStream(new PdfDictionary
+        {
+            [PdfNames.Width] = PdfInteger.Get(64),
+            [PdfNames.Height] = PdfInteger.Get(8),
+            [PdfNames.BitsPerComponent] = PdfInteger.Get(8),
+            [PdfNames.ColorSpace] = PdfName.Create("DeviceGray"),
+            [PdfNames.Decode] = PdfArray.FromNumbers(low, high),
+        });
+        mask.SetEncodedData(jpeg.ToArray(), PdfNames.DCTDecode);
+
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        var values = Rendering.Images.PdfImageDecoder.DecodeMaskSamples(mask, cache, 64, 8, stencil: false);
+
+        Assert.Equal(gray.Select(pixel => Rendering.Colors.RenderColorSpace.ToByte(low + (pixel.Value * (high - low) / 255))), values!);
     }
 
     [Theory]
@@ -2450,6 +2628,13 @@ public sealed class PdfRendererTests
         Assert.True(expectedPixels.AsSpan().SequenceEqual(actualPixels), "The images are different");
     }
 
+    private static Rgba32[] GetPixels(Image<Rgba32> image)
+    {
+        var pixels = new Rgba32[image.Width * image.Height];
+        image.Frames[0].CopyPixelDataTo(pixels);
+        return pixels;
+    }
+
     private static Image<Rgba32> Render(PdfDocument document) => PdfRenderer.RenderPage(PdfDocument.Open(document.ToByteArray()).Pages[0], new PdfRenderOptions { UseSystemFonts = false });
 
     /// <summary>Gets a Type 3 font whose glyph of A is a square of the glyph space, its procedure being the object <paramref name="procedure"/>.</summary>
@@ -2779,5 +2964,13 @@ public sealed class PdfRendererTests
         using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { Dpi = 72 });
 
         AssertColor(Pixel(image, 50, 50), 0, 255, 0);
+    }
+
+    /// <summary>A color space that converts as DeviceRGB does, but is not DeviceRGB: its images take the conversion per pixel.</summary>
+    private sealed class ConvertedAsDeviceRgbSpace : Rendering.Colors.RenderColorSpace
+    {
+        public override int ComponentCount => 3;
+
+        public override Rendering.Colors.RgbColor ToRgb(ReadOnlySpan<double> components) => Rgb.ToRgb(components);
     }
 }

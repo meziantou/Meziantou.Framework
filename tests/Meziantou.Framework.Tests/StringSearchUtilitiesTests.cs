@@ -123,6 +123,84 @@ public class StringSearchUtilitiesTests
         Assert.Equal("0000", soundex);
     }
 
+    [Fact]
+    public void Soundex_NullArguments()
+    {
+        Assert.Throws<ArgumentNullException>("s", () => StringSearchUtilities.Soundex(null!, new Dictionary<char, byte>()));
+        Assert.Throws<ArgumentNullException>("dic", () => StringSearchUtilities.Soundex("abc", null!));
+    }
+
+    [Theory]
+    [InlineData("A200", "ABCB")]
+    [InlineData("A5200", "ACB")]
+    [InlineData("A5200", "ACCB")]
+    [InlineData("X1255", "XDEF")]
+    [InlineData("X1100", "XDG")]
+    [InlineData("X15255", "XDCF")]
+    [InlineData("E000", "EEEE")]
+    [InlineData("A000", "A")]
+    [InlineData("D255", "DF")]
+    public void Soundex_ValuesWithSeveralDigits(string expected, string value)
+    {
+        var dic = new Dictionary<char, byte>
+        {
+            ['A'] = 10,
+            ['B'] = 200,
+            ['C'] = 5,
+            ['D'] = 1,
+            ['E'] = 0,
+            ['F'] = 255,
+            ['G'] = 100,
+        };
+
+        Assert.Equal(expected, StringSearchUtilities.Soundex(value, dic));
+    }
+
+    [Fact]
+    public void Soundex_Replace()
+    {
+        var dic = new Dictionary<char, byte> { ['F'] = 1, ['L'] = 4, ['K'] = 2 };
+        var replace = new Dictionary<string, char> { ["PH"] = 'F', ["C"] = 'K' };
+
+        Assert.Equal("F400", StringSearchUtilities.Soundex("Philippe", dic, replace));
+        Assert.Equal("K240", StringSearchUtilities.Soundex("Cacol", dic, replace));
+    }
+
+    [Theory]
+    [InlineData("0000", "")]
+    [InlineData("0000", "   ")]
+    [InlineData("0000", "123")]
+    [InlineData("0000", "!?-")]
+    [InlineData("0000", " 12 Robert")]
+    [InlineData("A000", "A")]
+    [InlineData("R163", "1R2o3b4e5r6t")]
+    [InlineData("A261", "Ashcraft")]
+    [InlineData("T522", "Tymczak")]
+    [InlineData("P236", "Pfister")]
+    [InlineData("H555", "Honeyman")]
+    [InlineData("E000", "Éa")]
+    [InlineData("C000", "Çé")]
+    public void SoundexEnglish_EdgeCases(string expected, string value)
+    {
+        Assert.Equal(expected, StringSearchUtilities.SoundexEnglish(value));
+    }
+
+    [Theory]
+    [InlineData("0000", "")]
+    [InlineData("0000", "   ")]
+    [InlineData("0000", "123")]
+    [InlineData("0000", "!?-")]
+    [InlineData("A000", "A")]
+    [InlineData("G663", "Gérard")]
+    [InlineData("F652", "François")]
+    [InlineData("M240", "Michel")]
+    [InlineData("D283", "Dacosta-Fernandes")]
+    [InlineData("B935", "Bvdm")]
+    public void SoundexFrench_EdgeCases(string expected, string value)
+    {
+        Assert.Equal(expected, StringSearchUtilities.SoundexFrench(value));
+    }
+
     [Theory]
     [InlineData("R163", "Robert")]
     [InlineData("R163", "Rupert")]

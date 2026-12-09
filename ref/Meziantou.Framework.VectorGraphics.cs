@@ -57,6 +57,7 @@ namespace Meziantou.Framework.VectorGraphics
     public sealed class PathBuilder
     {
         public bool IsEmpty { get => throw null; }
+        public PathBuilder(int capacity) { }
         public Meziantou.Framework.VectorGraphics.PathBuilder AddCircle(double centerX, double centerY, double radius) => throw null;
         public Meziantou.Framework.VectorGraphics.PathBuilder AddEllipse(double centerX, double centerY, double radiusX, double radiusY) => throw null;
         public Meziantou.Framework.VectorGraphics.PathBuilder AddPolygon(params System.ReadOnlySpan<(double X, double Y)> points) => throw null;

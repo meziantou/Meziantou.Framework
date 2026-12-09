@@ -1,0 +1,15 @@
+<Project Sdk="Meziantou.NET.Sdk">
+  <!-- SharpFuzz targets of Meziantou.Framework.TypeConverter. See fuzz/README.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+    <!-- Not Meziantou.Framework.TypeConverter.Fuzz: the namespace would hide System.ComponentModel.TypeConverter -->
+    <RootNamespace>Meziantou.Framework.TypeConverterFuzz</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.TypeConverter\Meziantou.Framework.TypeConverter.csproj" />
+  </ItemGroup>
+</Project>

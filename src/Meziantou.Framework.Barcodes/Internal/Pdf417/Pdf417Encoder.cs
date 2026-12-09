@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Barcodes.Internal.Pdf417;
 
 // ISO/IEC 15438:2015
@@ -105,23 +108,22 @@ internal static class Pdf417Encoder
             var cluster = row % 3;
             var (left, right) = GetRowIndicators(row, rows, columns, level);
 
+            // The modules of a row are contiguous
+            var modules = unsafe(MemoryMarshal.CreateSpan(ref matrix[top, 0], width));
             var x = 0;
-            Draw(matrix, top, ref x, Pdf417Patterns.StartPattern, Pdf417Patterns.CodewordWidth);
-            Draw(matrix, top, ref x, Pdf417Patterns.GetPattern(cluster, left), Pdf417Patterns.CodewordWidth);
+            Draw(modules, ref x, Pdf417Patterns.StartPattern, Pdf417Patterns.CodewordWidth);
+            Draw(modules, ref x, Pdf417Patterns.GetPattern(cluster, left), Pdf417Patterns.CodewordWidth);
             for (var column = 0; column < columns; column++)
             {
-                Draw(matrix, top, ref x, Pdf417Patterns.GetPattern(cluster, codewords[(row * columns) + column]), Pdf417Patterns.CodewordWidth);
+                Draw(modules, ref x, Pdf417Patterns.GetPattern(cluster, codewords[(row * columns) + column]), Pdf417Patterns.CodewordWidth);
             }
 
-            Draw(matrix, top, ref x, Pdf417Patterns.GetPattern(cluster, right), Pdf417Patterns.CodewordWidth);
-            Draw(matrix, top, ref x, Pdf417Patterns.StopPattern, Pdf417Patterns.StopWidth);
+            Draw(modules, ref x, Pdf417Patterns.GetPattern(cluster, right), Pdf417Patterns.CodewordWidth);
+            Draw(modules, ref x, Pdf417Patterns.StopPattern, Pdf417Patterns.StopWidth);
 
             for (var repeat = 1; repeat < rowHeight; repeat++)
             {
-                for (var column = 0; column < width; column++)
-                {
-                    matrix[top + repeat, column] = matrix[top, column];
-                }
+                modules.CopyTo(unsafe(MemoryMarshal.CreateSpan(ref matrix[top + repeat, 0], width)));
             }
         }
 
@@ -144,11 +146,25 @@ internal static class Pdf417Encoder
         };
     }
 
-    private static void Draw(bool[,] matrix, int row, ref int x, int pattern, int width)
+    private static void Draw(Span<bool> modules, ref int x, int pattern, int width)
     {
-        for (var i = width - 1; i >= 0; i--)
+        // The modules are bytes of 0 or 1, written 8 at a time; the first module is the most significant bit
+        var destination = unsafe(MemoryMarshal.AsBytes(modules.Slice(x, width)));
+        var remaining = width;
+        var index = 0;
+        for (; remaining >= 8; remaining -= 8, index += 8)
         {
-            matrix[row, x++] = ((pattern >> i) & 1) != 0;
+            // Byte i of the product has bit 7 - i of the byte at the position of that bit; adding 0x7F sets its bit 7
+            // when it is not 0, without a carry to the next byte
+            var spread = (((ulong)((pattern >> (remaining - 8)) & 0xFF) * 0x0101010101010101UL) & 0x0102040810204080UL) + 0x7F7F7F7F7F7F7F7FUL;
+            BinaryPrimitives.WriteUInt64LittleEndian(destination[index..], (spread >> 7) & 0x0101010101010101UL);
         }
+
+        for (; remaining > 0; remaining--, index++)
+        {
+            destination[index] = (byte)((pattern >> (remaining - 1)) & 1);
+        }
+
+        x += width;
     }
 }

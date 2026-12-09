@@ -9,7 +9,8 @@ namespace Meziantou.Framework.Fonts;
 /// </summary>
 /// <remarks>
 /// The points are rounded to the 16.16 fixed-point numbers of the format, and each point is written relative to the
-/// rounded previous one: the decoded points are exactly the rounded points. The charstrings of the glyphs follow each
+/// rounded previous one: the decoded points are exactly the rounded points. A move or a line longer than a number can
+/// describe (32,767 units along an axis) is written as several. The charstrings of the glyphs follow each
 /// other in a <see cref="FontByteWriter"/>, whose storage is rented from the allocation scope of the conversion.
 /// </remarks>
 internal sealed class Type2CharstringWriter(FontByteWriter output)
@@ -19,6 +20,9 @@ internal sealed class Type2CharstringWriter(FontByteWriter output)
     private const int EndChar = 14;
     private const int RMoveTo = 21;
     private const long One = 65536;
+
+    // The longest distance along an axis between two points written, an integer that a number can describe
+    private const long MaxDistance = 32767 * One;
 
     private long _currentX;
     private long _currentY;
@@ -88,6 +92,17 @@ internal sealed class Type2CharstringWriter(FontByteWriter output)
     {
         OpenContour();
         var (fixedX, fixedY) = (ToFixed(x), ToFixed(y));
+
+        // A line longer than a number can describe is written as several lines on it: the points between its ends are
+        // rounded, by less than the precision of the numbers, and stay in the box of the ends
+        var (startX, startY) = (_writtenX, _writtenY);
+        var count = (Math.Max(Math.Abs(fixedX - startX), Math.Abs(fixedY - startY)) + MaxDistance - 1) / MaxDistance;
+        for (var i = 1; i < count; i++)
+        {
+            WritePoint(startX + ((fixedX - startX) * i / count), startY + ((fixedY - startY) * i / count));
+            WriteOperator(RLineTo);
+        }
+
         WritePoint(fixedX, fixedY);
         WriteOperator(RLineTo);
         _currentX = fixedX;
@@ -119,6 +134,15 @@ internal sealed class Type2CharstringWriter(FontByteWriter output)
             return;
 
         WriteWidth();
+
+        // A move farther than a number can describe is written as several: the moves that a line or a curve does not
+        // follow draw nothing, the readers only add them to the current point
+        while (Math.Abs(_currentX - _writtenX) > MaxDistance || Math.Abs(_currentY - _writtenY) > MaxDistance)
+        {
+            WritePoint(_writtenX + Math.Clamp(_currentX - _writtenX, -MaxDistance, MaxDistance), _writtenY + Math.Clamp(_currentY - _writtenY, -MaxDistance, MaxDistance), includeInBounds: false);
+            WriteOperator(RMoveTo);
+        }
+
         WritePoint(_currentX, _currentY);
         WriteOperator(RMoveTo);
         _isContourOpen = true;
@@ -134,12 +158,14 @@ internal sealed class Type2CharstringWriter(FontByteWriter output)
         HasStarted = true;
     }
 
-    private void WritePoint(long x, long y)
+    private void WritePoint(long x, long y, bool includeInBounds = true)
     {
         WriteNumber(x - _writtenX);
         WriteNumber(y - _writtenY);
         _writtenX = x;
         _writtenY = y;
+        if (!includeInBounds)
+            return;
 
         var pointX = x / (double)One;
         var pointY = y / (double)One;

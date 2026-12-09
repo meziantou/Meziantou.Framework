@@ -169,20 +169,26 @@ internal static class NetworkSimplex
         while (stack.Count > 0)
         {
             var node = stack.Pop();
-            foreach (var edgeIndex in graph.NodeEdges(node))
-            {
-                var edge = graph.Edges[edgeIndex];
-                var other = edge.V == node ? edge.W : edge.V;
-                if (!tree.Contains(other) && Slack(edge, rank) == 0)
-                {
-                    tree.AddNode(other);
-                    tree.AddEdge(node, other);
-                    stack.Push(other);
-                }
-            }
+            AddTightEdges(tree, graph, rank, stack, node, graph.In[node]);
+            AddTightEdges(tree, graph, rank, stack, node, graph.Out[node]);
         }
 
         return tree.Nodes.Count;
+    }
+
+    private static void AddTightEdges(Tree tree, Graph graph, int[] rank, Stack<int> stack, int node, List<int> edgeIndices)
+    {
+        foreach (var edgeIndex in edgeIndices)
+        {
+            var edge = graph.Edges[edgeIndex];
+            var other = edge.V == node ? edge.W : edge.V;
+            if (!tree.Contains(other) && Slack(edge, rank) == 0)
+            {
+                tree.AddNode(other);
+                tree.AddEdge(node, other, edgeIndex);
+                stack.Push(other);
+            }
+        }
     }
 
     private static int Slack(Edge edge, int[] rank) => rank[edge.W] - rank[edge.V] - edge.MinLength;
@@ -226,20 +232,17 @@ internal static class NetworkSimplex
 
     private static void UpdateRanks(Tree tree, Graph graph, int[] rank)
     {
-        foreach (var node in tree.PreOrder())
+        // Preorder: the parents before their children, so the rank of the parent is known
+        var postOrder = tree.PostOrder;
+        for (var i = postOrder.Length - 1; i >= 0; i--)
         {
+            var node = postOrder[i];
             var parent = tree.Parent[node];
             if (parent < 0)
                 continue;
 
-            if (graph.TryGetEdge(node, parent, out var edge))
-            {
-                rank[node] = rank[parent] - edge.MinLength;
-            }
-            else if (graph.TryGetEdge(parent, node, out edge))
-            {
-                rank[node] = rank[parent] + edge.MinLength;
-            }
+            var edge = tree.GetParentGraphEdge(node, graph, out var nodeIsTail);
+            rank[node] = nodeIsTail ? rank[parent] - edge.MinLength : rank[parent] + edge.MinLength;
         }
     }
 
@@ -268,6 +271,12 @@ internal static class NetworkSimplex
                 In[edges[i].W].Add(i);
                 _index[(edges[i].V, edges[i].W)] = i;
             }
+
+            Reverse = new int[edges.Length];
+            for (var i = 0; i < edges.Length; i++)
+            {
+                Reverse[i] = _index.GetValueOrDefault((edges[i].W, edges[i].V), -1);
+            }
         }
 
         public int NodeCount { get; }
@@ -278,21 +287,10 @@ internal static class NetworkSimplex
 
         public List<int>[] Out { get; }
 
-        public IEnumerable<int> NodeEdges(int node) => In[node].Concat(Out[node]);
+        /// <summary>Gets, for each edge, the index of the edge in the opposite direction, or -1 when there is none.</summary>
+        public int[] Reverse { get; }
 
         public bool HasEdge(int v, int w) => _index.ContainsKey((v, w));
-
-        public bool TryGetEdge(int v, int w, out Edge edge)
-        {
-            if (_index.TryGetValue((v, w), out var index))
-            {
-                edge = Edges[index];
-                return true;
-            }
-
-            edge = default;
-            return false;
-        }
     }
 
     /// <summary>An undirected spanning tree, with the cut values of its edges and the postorder numbers of its nodes.</summary>
@@ -300,8 +298,16 @@ internal static class NetworkSimplex
     {
         private readonly bool[] _contains;
         private readonly List<(int V, int W)> _edges = [];
+        private readonly List<int> _graphEdges = [];
         private readonly List<double> _cutValues = [];
         private readonly List<int>[] _adjacency;
+        private readonly bool[] _visited;
+        private readonly int[] _postOrder;
+
+        // The tree edge between a node and its parent, valid when the parent is not -1
+        private readonly int[] _parentEdge;
+        private readonly Stack<(int Node, int Index, int Low)> _stack = new();
+        private int _postOrderCount;
 
         public Tree(int nodeCount)
         {
@@ -315,6 +321,9 @@ internal static class NetworkSimplex
             Low = new int[nodeCount];
             Lim = new int[nodeCount];
             Parent = new int[nodeCount];
+            _parentEdge = new int[nodeCount];
+            _visited = new bool[nodeCount];
+            _postOrder = new int[nodeCount];
         }
 
         public List<int> Nodes { get; } = [];
@@ -325,6 +334,9 @@ internal static class NetworkSimplex
 
         public int[] Parent { get; }
 
+        /// <summary>Gets the nodes visited by the last <see cref="InitLowLim"/> in postorder, which is the order of their <see cref="Lim"/>.</summary>
+        public ReadOnlySpan<int> PostOrder => _postOrder.AsSpan(0, _postOrderCount);
+
         public bool Contains(int node) => _contains[node];
 
         public void AddNode(int node)
@@ -333,9 +345,10 @@ internal static class NetworkSimplex
             Nodes.Add(node);
         }
 
-        public void AddEdge(int v, int w)
+        public void AddEdge(int v, int w, int graphEdge)
         {
             _edges.Add((v, w));
+            _graphEdges.Add(graphEdge);
             _cutValues.Add(0);
             _adjacency[v].Add(_edges.Count - 1);
             _adjacency[w].Add(_edges.Count - 1);
@@ -363,7 +376,7 @@ internal static class NetworkSimplex
             _adjacency[w].Remove(leave);
             _edges[leave] = (-1, -1);
             var entering = graph.Edges[enter];
-            AddEdge(entering.V, entering.W);
+            AddEdge(entering.V, entering.W, enter);
             InitLowLim();
             InitCutValues(graph);
         }
@@ -372,9 +385,11 @@ internal static class NetworkSimplex
         {
             Array.Fill(Parent, -1);
             var root = Nodes[0];
-            var visited = new bool[_contains.Length];
+            var visited = _visited;
+            Array.Clear(visited);
+            _postOrderCount = 0;
             var nextLim = 1;
-            var stack = new Stack<(int Node, int Index, int Low)>();
+            var stack = _stack;
             visited[root] = true;
             stack.Push((root, 0, nextLim));
             while (stack.Count > 0)
@@ -384,12 +399,14 @@ internal static class NetworkSimplex
                 if (index < adjacency.Count)
                 {
                     stack.Push((node, index + 1, low));
-                    var (a, b) = _edges[adjacency[index]];
+                    var treeEdge = adjacency[index];
+                    var (a, b) = _edges[treeEdge];
                     var other = a == node ? b : a;
                     if (!visited[other])
                     {
                         visited[other] = true;
                         Parent[other] = node;
+                        _parentEdge[other] = treeEdge;
                         stack.Push((other, 0, nextLim));
                     }
 
@@ -398,36 +415,66 @@ internal static class NetworkSimplex
 
                 Low[node] = low;
                 Lim[node] = nextLim++;
+                _postOrder[_postOrderCount++] = node;
             }
         }
 
         public void InitCutValues(Graph graph)
         {
             // Postorder: the children before their parents, so the cut values of the child edges are known
-            var nodes = Nodes.OrderBy(node => Lim[node]).ToList();
-            foreach (var child in nodes)
+            foreach (var child in PostOrder)
             {
                 var parent = Parent[child];
                 if (parent < 0)
                     continue;
 
-                SetCutValue(child, parent, CalculateCutValue(child, parent, graph));
+                _cutValues[_parentEdge[child]] = CalculateCutValue(child, parent, graph);
             }
         }
 
-        public IEnumerable<int> PreOrder() => Nodes.OrderByDescending(node => Lim[node]);
+        /// <summary>
+        /// Gets the edge of the graph between a node and its parent: the edge from the node to its parent when the graph has one,
+        /// otherwise the edge from the parent to the node.
+        /// </summary>
+        /// <param name="child">A node whose parent is not -1.</param>
+        /// <param name="graph">The graph.</param>
+        /// <param name="childIsTail"><see langword="true"/> when the edge goes from <paramref name="child"/> to its parent.</param>
+        public Edge GetParentGraphEdge(int child, Graph graph, out bool childIsTail)
+        {
+            // The tree edge comes from an edge of the graph between the two nodes; the graph has at most one edge in each direction
+            var graphEdge = _graphEdges[_parentEdge[child]];
+            var edge = graph.Edges[graphEdge];
+            if (edge.V == child)
+            {
+                childIsTail = true;
+                return edge;
+            }
+
+            var reverse = graph.Reverse[graphEdge];
+            if (reverse >= 0)
+            {
+                childIsTail = true;
+                return graph.Edges[reverse];
+            }
+
+            childIsTail = false;
+            return edge;
+        }
 
         private double CalculateCutValue(int child, int parent, Graph graph)
         {
-            var childIsTail = true;
-            if (!graph.TryGetEdge(child, parent, out var graphEdge))
-            {
-                childIsTail = false;
-                graph.TryGetEdge(parent, child, out graphEdge);
-            }
+            var graphEdge = GetParentGraphEdge(child, graph, out var childIsTail);
 
+            // The in edges, then the out edges: the order of the additions decides the rounding of the sum
             var cutValue = graphEdge.Weight;
-            foreach (var edgeIndex in graph.NodeEdges(child))
+            cutValue = AddCutValues(cutValue, graph.In[child], child, parent, childIsTail, graph);
+            cutValue = AddCutValues(cutValue, graph.Out[child], child, parent, childIsTail, graph);
+            return cutValue;
+        }
+
+        private double AddCutValues(double cutValue, List<int> edgeIndices, int child, int parent, bool childIsTail, Graph graph)
+        {
+            foreach (var edgeIndex in edgeIndices)
             {
                 var edge = graph.Edges[edgeIndex];
                 var isOutEdge = edge.V == child;
@@ -437,42 +484,15 @@ internal static class NetworkSimplex
 
                 var pointsToHead = isOutEdge == childIsTail;
                 cutValue += pointsToHead ? edge.Weight : -edge.Weight;
-                if (TryGetCutValue(child, other, out var otherCutValue))
+                // The neighbors of the node in the tree are its parent, skipped above, and its children, whose cut values are known
+                if (Parent[other] == child)
                 {
+                    var otherCutValue = _cutValues[_parentEdge[other]];
                     cutValue += pointsToHead ? -otherCutValue : otherCutValue;
                 }
             }
 
             return cutValue;
-        }
-
-        private bool TryGetCutValue(int a, int b, out double value)
-        {
-            foreach (var edgeIndex in _adjacency[a])
-            {
-                var (v, w) = _edges[edgeIndex];
-                if ((v == a && w == b) || (v == b && w == a))
-                {
-                    value = _cutValues[edgeIndex];
-                    return true;
-                }
-            }
-
-            value = 0;
-            return false;
-        }
-
-        private void SetCutValue(int a, int b, double value)
-        {
-            foreach (var edgeIndex in _adjacency[a])
-            {
-                var (v, w) = _edges[edgeIndex];
-                if ((v == a && w == b) || (v == b && w == a))
-                {
-                    _cutValues[edgeIndex] = value;
-                    return;
-                }
-            }
         }
     }
 }

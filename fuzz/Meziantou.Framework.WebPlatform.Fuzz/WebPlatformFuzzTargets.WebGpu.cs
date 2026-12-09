@@ -148,7 +148,9 @@ public static partial class WebPlatformFuzzTargets
                 var value = texels[i];
                 if (format is GpuTextureFormat.Bc6hRgbUfloat or GpuTextureFormat.Bc6hRgbFloat)
                 {
-                    FuzzAssert.True(double.IsFinite(value) && Math.Abs(value) <= 65504 && (isSigned || value >= 0), $"Invalid BC6H value {value}");
+                    // BC6H_SF16 supports -INF, an artifact of the format: a 16-bit endpoint of -32768 has the magnitude 0x7C00 after
+                    // finish_unquantize. Every other value is a finite half
+                    FuzzAssert.True((double.IsFinite(value) && Math.Abs(value) <= 65504 && (isSigned || value >= 0)) || (isSigned && double.IsNegativeInfinity(value)), $"Invalid BC6H value {value}");
                 }
                 else
                 {

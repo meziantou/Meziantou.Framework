@@ -88,6 +88,7 @@ internal sealed partial class InlineLayoutAlgorithm
     private readonly List<int> _rubyPendingLeaves = [];
     private int[] _rubyRemainingLeaves = [];
     private int[] _rubyRegroupedOrder = [];
+    private int[] _rubyLeafGroups = [];
     private int[] _itemRemap = [];
 
     // The text without the annotations, for the break opportunities
@@ -1351,7 +1352,10 @@ internal sealed partial class InlineLayoutAlgorithm
 
     /// <summary>
     /// Moves the leaves of the annotations of each ruby column after the leaves of its bases in the visual order of a reordered
-    /// line: the annotations are placed over the slots of their bases, which must be placed first.
+    /// line: the annotations are placed over the slots of their bases, which must be placed first. The columns nested in the
+    /// bases or in the annotations of a column are regrouped after it, one level of nesting at a time: the leaves of a nested
+    /// column are all in the bases or all in the annotations of the column that contains it, so regrouping them does not move
+    /// them across the leaves of the bases of the outer column.
     /// </summary>
     private void RegroupRubyLeaves(int count)
     {
@@ -1361,26 +1365,10 @@ internal sealed partial class InlineLayoutAlgorithm
             _rubyRemainingLeaves = new int[Math.Max(columns, _rubyRemainingLeaves.Length * 2)];
         }
 
-        var leaves = CollectionsMarshal.AsSpan(_leaves);
-        var hasAnnotation = false;
-        foreach (ref readonly var leaf in leaves)
+        var leafCount = _leaves.Count;
+        if (_rubyLeafGroups.Length < leafCount)
         {
-            if (leaf.RubyColumn > 0)
-            {
-                _rubyRemainingLeaves[leaf.RubyColumn - 1] = 0;
-                hasAnnotation |= leaf.IsRubyAnnotation;
-            }
-        }
-
-        if (!hasAnnotation)
-            return;
-
-        foreach (ref readonly var leaf in leaves)
-        {
-            if (leaf.RubyColumn > 0 && !leaf.IsRubyAnnotation)
-            {
-                _rubyRemainingLeaves[leaf.RubyColumn - 1]++;
-            }
+            _rubyLeafGroups = new int[Math.Max(leafCount, _rubyLeafGroups.Length * 2)];
         }
 
         if (_rubyRegroupedOrder.Length < count)
@@ -1388,26 +1376,71 @@ internal sealed partial class InlineLayoutAlgorithm
             _rubyRegroupedOrder = new int[Math.Max(count, _rubyRegroupedOrder.Length * 2)];
         }
 
+        for (var depth = 0; RegroupRubyLeaves(count, depth); depth++)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Moves the leaves of the annotations of the ruby columns nested at a depth (0 for the outermost columns) after the leaves of
+    /// their bases in the visual order. Returns false when no leaf of the line is in a column at that depth.
+    /// </summary>
+    private bool RegroupRubyLeaves(int count, int depth)
+    {
+        // The group of each leaf: its column at that depth (twice its index, plus one for the annotations), or -1
+        var leaves = CollectionsMarshal.AsSpan(_leaves);
+        var groups = _rubyLeafGroups.AsSpan(0, leaves.Length);
+        var hasColumn = false;
+        var hasAnnotation = false;
+        for (var i = 0; i < leaves.Length; i++)
+        {
+            ref readonly var leaf = ref leaves[i];
+            var column = leaf.RubyColumn > 0 ? GetRubyColumnAtDepth(Items[leaf.Item], depth) : -1;
+            if (column < 0)
+            {
+                groups[i] = -1;
+                continue;
+            }
+
+            var isAnnotation = leaf.Item >= _rubyColumns[column].AnnotationStartItem && leaf.Item < _rubyColumns[column].EndItem;
+            groups[i] = (column * 2) + (isAnnotation ? 1 : 0);
+            _rubyRemainingLeaves[column] = 0;
+            hasColumn = true;
+            hasAnnotation |= isAnnotation;
+        }
+
+        if (!hasAnnotation)
+            return hasColumn;
+
+        foreach (var group in groups)
+        {
+            if (group >= 0 && (group & 1) == 0)
+            {
+                _rubyRemainingLeaves[group >> 1]++;
+            }
+        }
+
         var output = 0;
         _rubyPendingLeaves.Clear();
         for (var v = 0; v < count; v++)
         {
             var leafIndex = _visualOrder[v];
-            ref readonly var leaf = ref leaves[leafIndex];
-            var column = leaf.RubyColumn - 1;
-            if (column >= 0 && leaf.IsRubyAnnotation && _rubyRemainingLeaves[column] > 0)
+            var group = groups[leafIndex];
+            var column = group >> 1;
+            var isAnnotation = (group & 1) != 0;
+            if (group >= 0 && isAnnotation && _rubyRemainingLeaves[column] > 0)
             {
                 _rubyPendingLeaves.Add(leafIndex);
                 continue;
             }
 
             _rubyRegroupedOrder[output++] = leafIndex;
-            if (column >= 0 && !leaf.IsRubyAnnotation && --_rubyRemainingLeaves[column] == 0)
+            if (group >= 0 && !isAnnotation && --_rubyRemainingLeaves[column] == 0)
             {
                 // The bases of the column are placed: its annotations follow
                 for (var p = 0; p < _rubyPendingLeaves.Count; p++)
                 {
-                    if (leaves[_rubyPendingLeaves[p]].RubyColumn - 1 == column)
+                    if (groups[_rubyPendingLeaves[p]] >> 1 == column)
                     {
                         _rubyRegroupedOrder[output++] = _rubyPendingLeaves[p];
                         _rubyPendingLeaves.RemoveAt(p);
@@ -1424,6 +1457,28 @@ internal sealed partial class InlineLayoutAlgorithm
 
         _rubyPendingLeaves.Clear();
         _rubyRegroupedOrder.AsSpan(0, count).CopyTo(_visualOrder);
+        return true;
+    }
+
+    /// <summary>Returns the ruby column that contains an item at a depth of nesting (0 for the outermost column), or -1.</summary>
+    private int GetRubyColumnAtDepth(in InlineItem item, int depth)
+    {
+        var column = item.RubyColumn - 1;
+        var columnDepth = -1;
+        for (var current = column; current >= 0; current = _rubyColumns[current].Parent)
+        {
+            columnDepth++;
+        }
+
+        if (columnDepth < depth)
+            return -1;
+
+        for (; columnDepth > depth; columnDepth--)
+        {
+            column = _rubyColumns[column].Parent;
+        }
+
+        return column;
     }
 
     /// <summary>Sets the ruby fields of a leaf of the line: its outermost ruby column, and whether it is in the annotations of that column.</summary>

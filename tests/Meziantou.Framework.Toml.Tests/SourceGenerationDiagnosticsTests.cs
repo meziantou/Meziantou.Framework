@@ -1717,7 +1717,12 @@ public sealed class SourceGenerationDiagnosticsTests
 
     private readonly record struct GeneratorTestResult(ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<string> GeneratedSources);
 
-    private static List<MetadataReference> CreateReferences()
+    // Roslyn reuses the metadata and the assembly symbols only when the compilations share the same reference instances
+    private static readonly Lazy<MetadataReference[]> DefaultReferences = new(CreateDefaultReferences);
+
+    private static List<MetadataReference> CreateReferences() => [.. DefaultReferences.Value];
+
+    private static MetadataReference[] CreateDefaultReferences()
     {
         var unique = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var references = new List<MetadataReference>();
@@ -1762,6 +1767,6 @@ public sealed class SourceGenerationDiagnosticsTests
         Add(typeof(List<>).Assembly.Location);
         Add(typeof(TomlSerializerContext).Assembly.Location);
 
-        return references;
+        return [.. references];
     }
 }

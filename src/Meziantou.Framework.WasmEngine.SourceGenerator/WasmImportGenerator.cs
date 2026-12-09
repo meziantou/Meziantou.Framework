@@ -37,25 +37,35 @@ public sealed class WasmImportGenerator : IIncrementalGenerator
             .Select((pair, cancellationToken) => CreateOutputs(pair.Left, pair.Right, cancellationToken))
             .WithTrackingName(OutputsTrackingName);
 
-        context.RegisterSourceOutput(outputs.Combine(context.CompilationProvider), (context, input) =>
+        // The sources do not depend on the compilation, so an edit that does not change the outputs reuses the generated trees
+        context.RegisterSourceOutput(outputs, static (context, outputs) =>
         {
+            foreach (var output in outputs)
+            {
+                if (output.Source is not null)
+                {
+                    context.AddSource(output.HintName, output.Source);
+                }
+            }
+        });
+
+        // Diagnostics are reported at a location in the compilation's syntax trees, so '#pragma warning disable' applies to them
+        var diagnostics = outputs.Select(static (outputs, _) => outputs.SelectMany(static output => output.Diagnostics).ToImmutableEquatableArray());
+        context.RegisterSourceOutput(diagnostics.Combine(context.CompilationProvider), static (context, input) =>
+        {
+            if (input.Left.Length == 0)
+                return;
+
+            // Several trees may share a path (for instance an empty one); their diagnostics keep the path-only location
             var trees = new Dictionary<string, SyntaxTree?>(StringComparer.Ordinal);
             foreach (var tree in input.Right.SyntaxTrees)
             {
                 trees[tree.FilePath] = trees.ContainsKey(tree.FilePath) ? null : tree;
             }
 
-            foreach (var output in input.Left)
+            foreach (var diagnostic in input.Left)
             {
-                foreach (var diagnostic in output.Diagnostics)
-                {
-                    context.ReportDiagnostic(diagnostic.ToDiagnostic(trees));
-                }
-
-                if (output.Source is not null)
-                {
-                    context.AddSource(output.HintName, output.Source);
-                }
+                context.ReportDiagnostic(diagnostic.ToDiagnostic(trees));
             }
         });
     }

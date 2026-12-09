@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.WebPlatform;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -7,6 +8,12 @@ namespace Meziantou.Framework;
 /// <summary>Converts HTML fragments to Markdown text.</summary>
 public static partial class HtmlToMarkdown
 {
+    // The characters EscapeMarkdown may rewrite: text without any of them is returned unchanged
+    private static readonly SearchValues<char> MarkdownSpecialCharacters = SearchValues.Create("\\*_`[]|<>&~^-#+");
+
+    // The characters for which char.IsWhiteSpace returns true, except ' '
+    private static readonly SearchValues<char> WhiteSpaceExceptSpace = CreateWhiteSpaceExceptSpace();
+
     /// <summary>Converts an HTML fragment to Markdown using default options.</summary>
     /// <param name="html">The HTML fragment to convert.</param>
     /// <returns>The converted Markdown text.</returns>
@@ -1779,9 +1786,19 @@ public static partial class HtmlToMarkdown
 
     private static string EscapeMarkdown(string text, HtmlToMarkdownOptions options)
     {
+        var index = text.AsSpan().IndexOfAny(MarkdownSpecialCharacters);
+        if (index < 0)
+            return text;
+
         var sb = new StringBuilder(text.Length);
-        for (var i = 0; i < text.Length; i++)
+        var runStart = 0;
+        while (index >= 0)
         {
+            var i = runStart + index;
+
+            // Append the run of characters that need no escaping at once
+            sb.Append(text, runStart, i - runStart);
+
             var c = text[i];
             switch (c)
             {
@@ -1848,7 +1865,12 @@ public static partial class HtmlToMarkdown
                     sb.Append(c);
                     break;
             }
+
+            runStart = i + 1;
+            index = text.AsSpan(runStart).IndexOfAny(MarkdownSpecialCharacters);
         }
+
+        sb.Append(text, runStart, text.Length - runStart);
         return sb.ToString();
     }
 
@@ -1910,8 +1932,26 @@ public static partial class HtmlToMarkdown
         return text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
     }
 
+    private static SearchValues<char> CreateWhiteSpaceExceptSpace()
+    {
+        var chars = new List<char>();
+        for (var c = 0; c <= char.MaxValue; c++)
+        {
+            if (c is not ' ' && char.IsWhiteSpace((char)c))
+            {
+                chars.Add((char)c);
+            }
+        }
+
+        return SearchValues.Create(chars.ToArray());
+    }
+
     private static string CollapseWhitespace(string text)
     {
+        // Nothing to collapse when the only white spaces are single ' '
+        if (!text.AsSpan().ContainsAny(WhiteSpaceExceptSpace) && !text.Contains("  ", StringComparison.Ordinal))
+            return text;
+
         var sb = new StringBuilder(text.Length);
         var lastWasSpace = false;
         foreach (var c in text)
@@ -2346,6 +2386,10 @@ public static partial class HtmlToMarkdown
     /// </summary>
     private static string CollapseInlineSpaces(string text)
     {
+        // Every run of spaces is a single space: nothing to collapse
+        if (!text.Contains("  ", StringComparison.Ordinal))
+            return text;
+
         var sb = new StringBuilder(text.Length);
         var i = 0;
         while (i < text.Length)

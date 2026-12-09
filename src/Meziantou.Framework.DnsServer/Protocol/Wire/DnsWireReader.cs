@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.DnsServer.Protocol.Wire;
@@ -105,13 +107,15 @@ internal ref struct DnsWireReader
 
     public string ReadDomainName()
     {
-        var sb = new StringBuilder(64);
-        ReadDomainNameCore(sb, _message, ref _position, _limit);
-        return sb.ToString();
+        // The labels and the dots between them are shorter than the encoded name, which cannot exceed MaxDomainNameLength bytes
+        Span<char> buffer = stackalloc char[MaxDomainNameLength];
+        var length = ReadDomainNameCore(buffer, _message, ref _position, _limit);
+        return new string(buffer[..length]);
     }
 
-    private static void ReadDomainNameCore(StringBuilder sb, ReadOnlySpan<byte> message, ref int position, int limit)
+    private static int ReadDomainNameCore(Span<char> buffer, ReadOnlySpan<byte> message, ref int position, int limit)
     {
+        var charsWritten = 0;
         var jumped = false;
         var originalPosition = -1;
 
@@ -186,12 +190,14 @@ internal ref struct DnsWireReader
             if (label.Contains((byte)'.') || !Ascii.IsValid(label))
                 throw new DnsProtocolException("Domain name label contains a '.' or a non-ASCII byte, which cannot be represented.");
 
-            if (sb.Length > 0)
+            if (charsWritten > 0)
             {
-                sb.Append('.');
+                buffer[charsWritten++] = '.';
             }
 
-            sb.Append(Encoding.ASCII.GetString(label));
+            var status = Ascii.ToUtf16(label, buffer[charsWritten..], out var labelCharsWritten);
+            Debug.Assert(status is OperationStatus.Done);
+            charsWritten += labelCharsWritten;
             position += length;
         }
 
@@ -199,5 +205,7 @@ internal ref struct DnsWireReader
         {
             position = originalPosition;
         }
+
+        return charsWritten;
     }
 }

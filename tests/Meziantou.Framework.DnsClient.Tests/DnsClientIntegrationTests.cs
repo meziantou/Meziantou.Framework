@@ -963,7 +963,7 @@ public sealed class DnsClientIntegrationTests
     public async Task Local_ZoneTransfer_SlowConsumer_DoesNotTimeOut()
     {
         await using var server = LocalZoneTransferServer.Start();
-        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = TimeSpan.FromSeconds(3) });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = TimeSpan.FromSeconds(1) });
 
         var count = 0;
         await foreach (var message in client.TransferZoneAsync("example.com", XunitCancellationToken))
@@ -971,7 +971,7 @@ public sealed class DnsClientIntegrationTests
             // Processing a message takes longer than the timeout, which only applies to reading the messages
             if (count++ is 0)
             {
-                await Task.Delay(TimeSpan.FromSeconds(6), XunitCancellationToken);
+                await Task.Delay(TimeSpan.FromSeconds(2), XunitCancellationToken);
             }
         }
 

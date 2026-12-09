@@ -228,7 +228,8 @@ public static partial class VectorGraphicsFuzzTargets
     /// <summary>
     /// The input is a list of elements: a byte selects the kind of element (rectangle, circle, line, path, text, group,
     /// end of group, image) and its options, and the text up to the next NUL byte gives its text, tooltip, CSS class, hyperlink or
-    /// data attribute. The SVG is a well-formed XML document whose root is <c>svg</c>, and rendering twice gives the same text.
+    /// data attribute. The SVG is a well-formed XML document whose root is <c>svg</c>, rendering twice gives the same text, and
+    /// the title is the text of the scene without the characters XML forbids.
     /// </summary>
     private static void SvgTarget(ReadOnlySpan<byte> data)
     {
@@ -332,6 +333,27 @@ public static partial class VectorGraphicsFuzzTargets
         }
 
         FuzzAssert.Equal("svg", document.DocumentElement?.LocalName, "The root of the SVG is not svg");
+
+        // The title is its text without the characters XML forbids, whose line ends the parser normalizes
+        if (!string.IsNullOrEmpty(scene.Title))
+        {
+            var title = document.DocumentElement!.ChildNodes.OfType<XmlElement>().FirstOrDefault(element => element.LocalName is "title");
+            var expected = new StringBuilder();
+            for (var i = 0; i < scene.Title.Length; i++)
+            {
+                var c = scene.Title[i];
+                if (char.IsHighSurrogate(c) && i + 1 < scene.Title.Length && char.IsLowSurrogate(scene.Title[i + 1]))
+                {
+                    expected.Append(c).Append(scene.Title[++i]);
+                }
+                else if (c is '\t' or '\n' or '\r' || (c >= 0x20 && !char.IsSurrogate(c) && c is not '\uFFFE' and not '\uFFFF'))
+                {
+                    expected.Append(c);
+                }
+            }
+
+            FuzzAssert.Equal(expected.Replace("\r\n", "\n").Replace('\r', '\n').ToString(), title?.InnerText, "The title of the SVG is not the text of the scene");
+        }
     }
 
     /// <summary>
@@ -339,11 +361,15 @@ public static partial class VectorGraphicsFuzzTargets
     /// pick its numbers from <see cref="PathValues"/>; the last bytes give an offset and a transform. Each shape adds the
     /// expected commands and, when its numbers are finite, stays in its bounds. <see cref="PathData.Translate"/> moves
     /// every point and keeps the arcs, <see cref="PathBuilder.Append"/> concatenates the commands, and
-    /// <see cref="SceneTransform.Then"/> agrees with applying the two transforms one after the other.
+    /// <see cref="SceneTransform.Then"/> agrees with applying the two transforms one after the other. A builder created
+    /// with a capacity (from the length of the input) gives the same commands, and the paths it builds after each shape
+    /// do not change when it adds the next ones.
     /// </summary>
     private static void PathTarget(ReadOnlySpan<byte> data)
     {
         var builder = new PathBuilder();
+        var sized = new PathBuilder(data.Length % 64);
+        var sizedPaths = new List<(PathData Path, int Count)>();
         var count = 0;
         while (data.Length > 8 && count++ < 50)
         {
@@ -360,6 +386,7 @@ public static partial class VectorGraphicsFuzzTargets
                         }
 
                         builder.AddPolygon(points);
+                        sized.AddPolygon(points);
                         var added = builder.Build().Commands.Skip(before).ToArray();
                         FuzzAssert.Equal(points.Length is 0 ? 0 : points.Length + 1, added.Length, "AddPolygon added a wrong number of commands");
                         for (var i = 0; i < points.Length; i++)
@@ -379,6 +406,7 @@ public static partial class VectorGraphicsFuzzTargets
                     {
                         var (centerX, centerY, radiusX, radiusY) = (ReadPathValue(ref data), ReadPathValue(ref data), ReadPathValue(ref data), ReadPathValue(ref data));
                         builder.AddEllipse(centerX, centerY, radiusX, radiusY);
+                        sized.AddEllipse(centerX, centerY, radiusX, radiusY);
                         var added = builder.Build().Commands.Skip(before).ToArray();
                         FuzzAssert.Equal("MoveTo CubicTo CubicTo CubicTo CubicTo Close", string.Join(' ', added.Select(command => command.Kind)), "The commands of the ellipse are wrong");
                         FuzzAssert.Equal((added[0].X, added[0].Y), (added[4].X, added[4].Y), "The ellipse does not end at its start");
@@ -390,6 +418,7 @@ public static partial class VectorGraphicsFuzzTargets
                     {
                         var (x, y, width, height, radius) = (ReadPathValue(ref data), ReadPathValue(ref data), ReadPathValue(ref data), ReadPathValue(ref data), ReadPathValue(ref data));
                         builder.AddRoundedRectangle(x, y, width, height, radius);
+                        sized.AddRoundedRectangle(x, y, width, height, radius);
                         var added = builder.Build().Commands.Skip(before).ToArray();
                         if (!(Math.Min(radius, Math.Min(width, height)) > 0))
                         {
@@ -406,9 +435,17 @@ public static partial class VectorGraphicsFuzzTargets
                         break;
                     }
             }
+
+            sizedPaths.Add((sized.Build(), builder.Build().Commands.Count));
         }
 
         var path = builder.Build();
+        FuzzAssert.True(sized.Build().Commands.SequenceEqual(path.Commands), "A builder with a capacity gives other commands");
+        foreach (var (sizedPath, commandCount) in sizedPaths)
+        {
+            FuzzAssert.True(sizedPath.Commands.SequenceEqual(path.Commands.Take(commandCount)), "Adding commands changed a path built before");
+        }
+
         var (offsetX, offsetY) = (ReadPathValue(ref data), ReadPathValue(ref data));
         var moved = path.Translate(offsetX, offsetY);
         FuzzAssert.Equal(path.Commands.Count, moved.Commands.Count, "Translate changed the number of commands");
@@ -580,8 +617,9 @@ public static partial class VectorGraphicsFuzzTargets
 
     private static IEnumerable<FuzzSeed> GetNumberSeeds()
     {
-        // The values of the unit tests: midpoints, binary approximations, 15 and 16 significant digits, and the limits
-        double[] values = [0, -0.0, 0.5, -1.5, 1.005, 1.125, 2.675, 369.825, 0.1 + 0.2, 1e-7, 99999.995, 999_999_999_999_999, 1e15, 1e22, double.MaxValue, double.Epsilon, double.NaN];
+        // The values of the unit tests: midpoints, binary approximations, 15 and 16 significant digits, the limits, and
+        // integers (the coordinates of a barcode)
+        double[] values = [0, -0.0, 0.5, -1.5, 1.005, 1.125, 2.675, 369.825, 0.1 + 0.2, 1e-7, 99999.995, 999_999_999_999_999, 1e15, 1e22, double.MaxValue, double.Epsilon, double.NaN, 40, -730, 1e9];
         byte[] precisions = [0, 2, 3, 6, 15];
         for (var i = 0; i < values.Length; i++)
         {

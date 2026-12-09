@@ -25,6 +25,7 @@
     <Project Path="../fuzz/Meziantou.Framework.FastEnumGenerator.FuzzEnums/Meziantou.Framework.FastEnumGenerator.FuzzEnums.csproj" />
     <Project Path="../fuzz/Meziantou.Framework.FileConversion.Tool.Fuzz/Meziantou.Framework.FileConversion.Tool.Fuzz.csproj" />
     <Project Path="../fuzz/Meziantou.Framework.Fonts.Fuzz/Meziantou.Framework.Fonts.Fuzz.csproj" />
+    <Project Path="../fuzz/Meziantou.Framework.Fuzz/Meziantou.Framework.Fuzz.csproj" />
     <Project Path="../fuzz/Meziantou.Framework.Fuzzing.Tests/Meziantou.Framework.Fuzzing.Tests.csproj" />
     <Project Path="../fuzz/Meziantou.Framework.Fuzzing/Meziantou.Framework.Fuzzing.csproj" />
     <Project Path="../fuzz/Meziantou.Framework.Geo.Fuzz/Meziantou.Framework.Geo.Fuzz.csproj" />
@@ -62,6 +63,7 @@
     <Project Path="../fuzz/Meziantou.Framework.Templating.Fuzz/Meziantou.Framework.Templating.Fuzz.csproj" />
     <Project Path="../fuzz/Meziantou.Framework.TextDiff.Fuzz/Meziantou.Framework.TextDiff.Fuzz.csproj" />
     <Project Path="../fuzz/Meziantou.Framework.Toml.Fuzz/Meziantou.Framework.Toml.Fuzz.csproj" />
+    <Project Path="../fuzz/Meziantou.Framework.TypeConverter.Fuzz/Meziantou.Framework.TypeConverter.Fuzz.csproj" />
     <Project Path="../fuzz/Meziantou.Framework.Unicode.Dictionaries.Fuzz/Meziantou.Framework.Unicode.Dictionaries.Fuzz.csproj" />
     <Project Path="../fuzz/Meziantou.Framework.Unicode.Fuzz/Meziantou.Framework.Unicode.Fuzz.csproj" />
     <Project Path="../fuzz/Meziantou.Framework.Uri.Fuzz/Meziantou.Framework.Uri.Fuzz.csproj" />
@@ -165,6 +167,7 @@
     <Project Path="../src/Meziantou.Framework.TextDiff/Meziantou.Framework.TextDiff.csproj" />
     <Project Path="../src/Meziantou.Framework.Toml.SourceGenerator/Meziantou.Framework.Toml.SourceGenerator.csproj" />
     <Project Path="../src/Meziantou.Framework.Toml/Meziantou.Framework.Toml.csproj" />
+    <Project Path="../src/Meziantou.Framework.TypeConverter/Meziantou.Framework.TypeConverter.csproj" />
     <Project Path="../src/Meziantou.Framework.Unicode.Dictionaries/Meziantou.Framework.Unicode.Dictionaries.csproj" />
     <Project Path="../src/Meziantou.Framework.Unicode/Meziantou.Framework.Unicode.csproj" />
     <Project Path="../src/Meziantou.Framework.Unix.ControlGroups/Meziantou.Framework.Unix.ControlGroups.csproj" />

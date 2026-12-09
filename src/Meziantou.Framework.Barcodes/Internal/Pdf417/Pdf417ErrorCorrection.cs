@@ -28,22 +28,26 @@ internal static class Pdf417ErrorCorrection
         destination = destination[..count];
         destination.Clear();
 
-        // The remainder of data(x) * x^k by the generator, the coefficient of x^(k - 1) first
+        // The remainder of data(x) * x^k by the generator, the coefficient of x^(k - 1) first. The coefficients and the
+        // factor are less than the modulus, so their product is less than its square: adding the square keeps each
+        // coefficient positive. They are not reduced: a coefficient enters at x^(k - 1) and leaves at x^0 after k steps
+        // at most, so it stays below k * 929^2 <= 512 * 929^2 < 2^31. Only the one at x^0, which gives the factor, is
+        // reduced.
         foreach (var codeword in data)
         {
-            var factor = Add(codeword, destination[0]);
+            var factor = (codeword + destination[0]) % Modulus;
             for (var i = 0; i < count - 1; i++)
             {
-                destination[i] = Subtract(destination[i + 1], Multiply(factor, coefficients[i]));
+                destination[i] = destination[i + 1] + (Modulus * Modulus) - (factor * coefficients[i]);
             }
 
-            destination[count - 1] = Subtract(0, Multiply(factor, coefficients[count - 1]));
+            destination[count - 1] = (Modulus * Modulus) - (factor * coefficients[count - 1]);
         }
 
         // The error correction codewords are the complements of the coefficients of the remainder
         for (var i = 0; i < count; i++)
         {
-            destination[i] = Subtract(0, destination[i]);
+            destination[i] = Subtract(0, destination[i] % Modulus);
         }
     }
 

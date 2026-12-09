@@ -801,8 +801,7 @@ internal static class CanonicalAbi
         var byteLength = destinationCodeUnitSize * codeUnits;
         ComponentTrap.ThrowIf(byteLength > MaxStringByteLength, "string content out-of-bounds");
         var pointer = cx.Allocate(destinationAlignment, byteLength);
-        var encoded = destinationEncoding.GetBytes(source);
-        Write(cx, pointer, encoded);
+        WriteEncoded(cx, pointer, byteLength, destinationEncoding, source, start: 0, encodedStart: 0);
         return (pointer, codeUnits);
     }
 
@@ -810,27 +809,50 @@ internal static class CanonicalAbi
     {
         ComponentTrap.ThrowIf(codeUnits > MaxStringByteLength, "string content out-of-bounds");
         var pointer = cx.Allocate(1, codeUnits);
-        for (var i = 0; i < source.Length; i++)
+
+        // The ASCII prefix is written before the reallocation, as one UTF-8 byte per char
+        var asciiLength = source.AsSpan().IndexOfAnyExceptInRange('\0', '\u007F');
+        if (asciiLength < 0)
         {
-            if (source[i] < 0x80)
-            {
-                Write(cx, pointer + (ulong)i, [(byte)source[i]]);
-                continue;
-            }
-
-            ComponentTrap.ThrowIf(worstCaseSize > MaxStringByteLength * 3, "string content out-of-bounds");
-            pointer = cx.Reallocate(pointer, codeUnits, 1, worstCaseSize);
-            var encoded = StrictUtf8.GetBytes(source);
-            Write(cx, pointer + (ulong)i, encoded.AsSpan(i));
-            if (worstCaseSize > (ulong)encoded.Length)
-            {
-                pointer = cx.Reallocate(pointer, worstCaseSize, 1, (ulong)encoded.Length);
-            }
-
-            return (pointer, (ulong)encoded.Length);
+            asciiLength = source.Length;
         }
 
-        return (pointer, codeUnits);
+        WriteNarrow(cx, pointer, source.AsSpan(0, asciiLength));
+        if (asciiLength == source.Length)
+            return (pointer, codeUnits);
+
+        ComponentTrap.ThrowIf(worstCaseSize > MaxStringByteLength * 3, "string content out-of-bounds");
+        pointer = cx.Reallocate(pointer, codeUnits, 1, worstCaseSize);
+        var encodedLength = (ulong)WriteEncoded(cx, pointer, worstCaseSize, StrictUtf8, source, start: asciiLength, encodedStart: asciiLength);
+        if (worstCaseSize > encodedLength)
+        {
+            pointer = cx.Reallocate(pointer, worstCaseSize, 1, encodedLength);
+        }
+
+        return (pointer, encodedLength);
+    }
+
+    /// <summary>Writes chars that are all lower than 0x100 as one byte each (ASCII and Latin-1).</summary>
+    private static void WriteNarrow(LiftLowerContext cx, ulong pointer, ReadOnlySpan<char> chars)
+    {
+        ComponentTrap.ThrowIf(pointer + (ulong)chars.Length > cx.MemoryLength, "string pointer/length out of bounds of memory");
+        Encoding.Latin1.GetBytes(chars, cx.Bytes.Slice((int)pointer, chars.Length));
+    }
+
+    /// <summary>
+    /// Writes the chars of <paramref name="source"/> from <paramref name="start"/>, encoded, at <paramref name="encodedStart"/> in the
+    /// range of <paramref name="rangeLength"/> bytes at <paramref name="pointer"/> (a range that realloc returned, so in the memory),
+    /// and returns the encoded length of the whole string. The range already contains the encoded chars before <paramref name="start"/>.
+    /// </summary>
+    private static int WriteEncoded(LiftLowerContext cx, ulong pointer, ulong rangeLength, Encoding encoding, string source, int start, int encodedStart)
+    {
+        // The range is large enough for the encoded string: the chars are encoded in place, without an intermediate array
+        if ((ulong)encodedStart <= rangeLength && encoding.TryGetBytes(source.AsSpan(start), cx.Bytes.Slice((int)pointer + encodedStart, (int)(rangeLength - (ulong)encodedStart)), out var written))
+            return encodedStart + written;
+
+        var encoded = encoding.GetBytes(source);
+        Write(cx, pointer + (ulong)encodedStart, encoded.AsSpan(encodedStart));
+        return encoded.Length;
     }
 
     private static (ulong, ulong) StoreUtf8ToUtf16(LiftLowerContext cx, string source, ulong codeUnits)
@@ -852,16 +874,18 @@ internal static class CanonicalAbi
     {
         ComponentTrap.ThrowIf(codeUnits > MaxStringByteLength, "string content out-of-bounds");
         var pointer = cx.Allocate(2, codeUnits);
-        ulong latin1Length = 0;
-        foreach (var rune in source.EnumerateRunes())
-        {
-            if (rune.Value < 0x100)
-            {
-                Write(cx, pointer + latin1Length, [(byte)rune.Value]);
-                latin1Length++;
-                continue;
-            }
 
+        // The Latin-1 prefix is written before the reallocation, as one byte per char (a char lower than 0x100 is a rune)
+        var latin1PrefixLength = source.AsSpan().IndexOfAnyExceptInRange('\0', 'ÿ');
+        if (latin1PrefixLength < 0)
+        {
+            latin1PrefixLength = source.Length;
+        }
+
+        WriteNarrow(cx, pointer, source.AsSpan(0, latin1PrefixLength));
+        var latin1Length = (ulong)latin1PrefixLength;
+        if (latin1PrefixLength < source.Length)
+        {
             var worstCaseSize = 2 * codeUnits;
             pointer = cx.Reallocate(pointer, codeUnits, 2, worstCaseSize);
             var bytes = cx.Bytes;
@@ -871,14 +895,13 @@ internal static class CanonicalAbi
                 bytes[(int)pointer + (2 * (int)j) + 1] = 0;
             }
 
-            var encoded = StrictUtf16.GetBytes(source);
-            Write(cx, pointer + (2 * latin1Length), encoded.AsSpan((int)(2 * latin1Length)));
-            if (worstCaseSize > (ulong)encoded.Length)
+            var encodedLength = (ulong)WriteEncoded(cx, pointer, worstCaseSize, StrictUtf16, source, start: latin1PrefixLength, encodedStart: 2 * latin1PrefixLength);
+            if (worstCaseSize > encodedLength)
             {
-                pointer = cx.Reallocate(pointer, worstCaseSize, 2, (ulong)encoded.Length);
+                pointer = cx.Reallocate(pointer, worstCaseSize, 2, encodedLength);
             }
 
-            return (pointer, ((ulong)encoded.Length / 2) | Utf16Tag(cx));
+            return (pointer, (encodedLength / 2) | Utf16Tag(cx));
         }
 
         if (latin1Length < codeUnits)

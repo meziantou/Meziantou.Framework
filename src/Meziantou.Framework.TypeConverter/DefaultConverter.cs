@@ -244,6 +244,48 @@ public class DefaultConverter : IConverter
         return Enum.TryParse(conversionType, Convert.ToString(input, provider), ignoreCase: true, out value);
     }
 
+    private bool TryConvertToInteger(object? input, TypeCode typeCode, IFormatProvider? provider, [NotNullWhen(returnValue: true)] out object? value)
+    {
+        switch (typeCode)
+        {
+            case TypeCode.Byte when TryConvert(input, provider, out byte byteValue):
+                value = byteValue;
+                return true;
+
+            case TypeCode.SByte when TryConvert(input, provider, out sbyte sbyteValue):
+                value = sbyteValue;
+                return true;
+
+            case TypeCode.Int16 when TryConvert(input, provider, out short i16Value):
+                value = i16Value;
+                return true;
+
+            case TypeCode.UInt16 when TryConvert(input, provider, out ushort u16Value):
+                value = u16Value;
+                return true;
+
+            case TypeCode.Int32 when TryConvert(input, provider, out int i32Value):
+                value = i32Value;
+                return true;
+
+            case TypeCode.UInt32 when TryConvert(input, provider, out uint u32Value):
+                value = u32Value;
+                return true;
+
+            case TypeCode.Int64 when TryConvert(input, provider, out long i64Value):
+                value = i64Value;
+                return true;
+
+            case TypeCode.UInt64 when TryConvert(input, provider, out ulong u64Value):
+                value = u64Value;
+                return true;
+
+            default:
+                value = null;
+                return false;
+        }
+    }
+
     /// <summary>Converts a string to a byte array, supporting Base64 and hexadecimal formats.</summary>
     /// <param name="text">The string to convert.</param>
     /// <param name="provider">An object that provides culture-specific formatting information.</param>
@@ -900,9 +942,9 @@ public class DefaultConverter : IConverter
 
         if (conversionType.IsNullableOfT())
         {
-            // en empty string is successfully converted into a nullable
-            var inps = input as string;
-            if (string.IsNullOrWhiteSpace(inps))
+            // An empty or white-space string is successfully converted into a nullable.
+            // Other values are converted to the underlying type.
+            if (input is string inps && string.IsNullOrWhiteSpace(inps))
             {
                 value = null;
                 return true;
@@ -911,6 +953,14 @@ public class DefaultConverter : IConverter
             var vtType = Nullable.GetUnderlyingType(conversionType);
             if (vtType != null && TryConvert(input, vtType, provider, out var vtValue))
             {
+                // A boxed Nullable<T> that has a value is a boxed T, so the value is already the result
+                if (vtValue is not null && vtValue.GetType() == vtType)
+                {
+                    value = vtValue;
+                    return true;
+                }
+
+                // Reflection converts a null value to default(T), widens a primitive value, or throws for an unexpected type
                 var nt = typeof(Nullable<>).MakeGenericType(vtType);
                 value = Activator.CreateInstance(nt, vtValue);
                 return true;
@@ -925,6 +975,13 @@ public class DefaultConverter : IConverter
         {
             if (TryConvertEnum(input, conversionType, provider, out value))
                 return true;
+
+            // A value that is not a name nor an integer, such as 1.5, is converted to the underlying type of the enum
+            if (TryConvertToInteger(input, Type.GetTypeCode(conversionType), provider, out var integerValue))
+            {
+                value = Enum.ToObject(conversionType, integerValue);
+                return true;
+            }
         }
 
         var conversionCode = Type.GetTypeCode(conversionType);
@@ -939,12 +996,10 @@ public class DefaultConverter : IConverter
 
                 break;
 
-            case TypeCode.Byte:
-                if (TryConvert(input, provider, out byte byteValue))
-                {
-                    value = byteValue;
+            case TypeCode.Byte or TypeCode.SByte or TypeCode.Int16 or TypeCode.UInt16 or TypeCode.Int32 or TypeCode.UInt32 or TypeCode.Int64 or TypeCode.UInt64:
+                // An enum is converted before the switch
+                if (!conversionType.IsEnum && TryConvertToInteger(input, conversionCode, provider, out value))
                     return true;
-                }
 
                 break;
 
@@ -979,42 +1034,6 @@ public class DefaultConverter : IConverter
                 if (TryConvert(input, provider, out double dblValue))
                 {
                     value = dblValue;
-                    return true;
-                }
-
-                break;
-
-            case TypeCode.Int16:
-                if (TryConvert(input, provider, out short i16Value))
-                {
-                    value = i16Value;
-                    return true;
-                }
-
-                break;
-
-            case TypeCode.Int32:
-                if (TryConvert(input, provider, out int i32Value))
-                {
-                    value = i32Value;
-                    return true;
-                }
-
-                break;
-
-            case TypeCode.Int64:
-                if (TryConvert(input, provider, out long i64Value))
-                {
-                    value = i64Value;
-                    return true;
-                }
-
-                break;
-
-            case TypeCode.SByte:
-                if (TryConvert(input, provider, out sbyte sbyteValue))
-                {
-                    value = sbyteValue;
                     return true;
                 }
 
@@ -1064,33 +1083,6 @@ public class DefaultConverter : IConverter
 
                 value = Convert.ToString(input, provider);
                 return true;
-
-            case TypeCode.UInt16:
-                if (TryConvert(input, provider, out ushort u16Value))
-                {
-                    value = u16Value;
-                    return true;
-                }
-
-                break;
-
-            case TypeCode.UInt32:
-                if (TryConvert(input, provider, out uint u32Value))
-                {
-                    value = u32Value;
-                    return true;
-                }
-
-                break;
-
-            case TypeCode.UInt64:
-                if (TryConvert(input, provider, out ulong u64Value))
-                {
-                    value = u64Value;
-                    return true;
-                }
-
-                break;
 
             case TypeCode.Object:
                 if (conversionType == typeof(Guid))

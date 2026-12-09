@@ -1,4 +1,5 @@
 #nullable enable
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
@@ -2829,14 +2830,21 @@ public sealed class RoslynHelperTests
         return compilation;
     }
 
+    // Roslyn reuses the metadata and the assembly symbols only when the compilations share the same reference instances.
+    // The key is the .NET major version, or 0 for the trusted platform assemblies.
+    private static readonly ConcurrentDictionary<int, MetadataReference[]> MetadataReferencesCache = new();
+
     private static List<MetadataReference> CreateMetadataReferences(int? dotnetMajorVersion)
+        => [.. MetadataReferencesCache.GetOrAdd(dotnetMajorVersion ?? 0, static version => CreateMetadataReferencesCore(version is 0 ? null : version))];
+
+    private static MetadataReference[] CreateMetadataReferencesCore(int? dotnetMajorVersion)
     {
         if (dotnetMajorVersion is not null && TryGetReferenceAssemblyDirectory(dotnetMajorVersion.Value) is { } referenceAssemblyDirectory)
         {
             return Directory
                 .EnumerateFiles(referenceAssemblyDirectory, "*.dll")
                 .Select(path => MetadataReference.CreateFromFile(path))
-                .ToList<MetadataReference>();
+                .ToArray<MetadataReference>();
         }
 
         var trustedPlatformAssemblies = (string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES");
@@ -2845,7 +2853,7 @@ public sealed class RoslynHelperTests
         return trustedPlatformAssemblies
             .Split(Path.PathSeparator)
             .Select(path => MetadataReference.CreateFromFile(path))
-            .ToList<MetadataReference>();
+            .ToArray<MetadataReference>();
     }
 
     private static string? TryGetReferenceAssemblyDirectory(int dotnetMajorVersion)

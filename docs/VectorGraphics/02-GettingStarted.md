@@ -298,6 +298,10 @@ Assert.HasCount(2 * path.Commands.Count, both.Commands);
 ```
 <!-- endref -->
 
+When you know the number of commands of a large path in advance, create the builder with `new PathBuilder(capacity)`:
+it allocates its memory once, and [Build](cref:Meziantou.Framework.VectorGraphics.PathBuilder.Build) does not copy the
+commands when the path has exactly that number. A rectangle is 5 commands, a circle 4 and an ellipse 6.
+
 [GetLength](cref:Meziantou.Framework.VectorGraphics.PathData.GetLength) measures a path, and
 [GetPointAtLength](cref:Meziantou.Framework.VectorGraphics.PathData.GetPointAtLength) gives the point at a distance
 along it, with the direction of the path there, to place a label or an arrow on a curve:

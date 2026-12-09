@@ -12,6 +12,8 @@ namespace Meziantou.Framework.FastEnumGenerator;
 [Generator]
 public sealed class FastEnumSourceGenerator : IIncrementalGenerator
 {
+    private const string InterceptionCandidatesTrackingName = "InterceptionCandidates";
+
     private static readonly string GeneratorVersion = GetGeneratorVersion();
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -92,14 +94,22 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
         var generationInput = enums.Collect().Combine(languageFeatures).Combine(interceptorOptions);
         context.RegisterSourceOutput(generationInput, static (spc, source) => GenerateCode(spc, source.Left.Left, source.Left.Right.SupportsExtensionMembers, source.Right));
 
+        // Interceptors are opt-in, and the transform of a syntax provider runs for every matching call
+        // site on every edit. Keep that transform syntax-only, so the nodes of unchanged files stay
+        // cached, and only bind the call sites when the option says interceptors are enabled, so
+        // projects that do not opt in pay nothing for it. The call sites are bound in one step, with
+        // one semantic model per file, so the pipeline never holds a semantic model of an old compilation.
         var interceptionCandidates = context.SyntaxProvider
             .CreateSyntaxProvider(
                 predicate: static (node, _) => IsInterceptionCandidateSyntax(node),
-                transform: static (ctx, cancellationToken) => GetInterceptionCandidate(ctx, cancellationToken))
-            .Where(static candidate => candidate is not null)
-            .Select(static (candidate, _) => candidate!);
+                transform: static (ctx, _) => (InvocationExpressionSyntax)ctx.Node)
+            .Collect()
+            .Combine(interceptorOptions)
+            .Combine(context.CompilationProvider)
+            .Select(static (item, cancellationToken) => item.Left.Right.Enabled ? GetInterceptionCandidates(item.Right, item.Left.Left, cancellationToken) : ImmutableEquatableArray<InterceptionCandidate>.Empty)
+            .WithTrackingName(InterceptionCandidatesTrackingName);
 
-        var interceptionInput = enums.Collect().Combine(interceptionCandidates.Collect()).Combine(interceptorOptions);
+        var interceptionInput = enums.Collect().Combine(interceptionCandidates).Combine(interceptorOptions);
         context.RegisterSourceOutput(interceptionInput, static (spc, source) => GenerateInterceptors(spc, source.Left.Left, source.Left.Right, source.Right));
     }
 
@@ -110,6 +120,10 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
     private static bool IsInterceptionCandidateSyntax(SyntaxNode node)
     {
         if (node is not InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax memberAccess } invocation)
+            return false;
+
+        // int.Parse(...), "text".ToString(), 42.ToString(): the receiver can never be an enum or System.Enum.
+        if (memberAccess.Expression is PredefinedTypeSyntax or LiteralExpressionSyntax)
             return false;
 
         return memberAccess.Name.Identifier.ValueText switch
@@ -195,12 +209,36 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
         return kind is >= FastEnumInterceptKind.ParseString and <= FastEnumInterceptKind.TryParseSpanIgnoreCase;
     }
 
-    private static InterceptionCandidate? GetInterceptionCandidate(GeneratorSyntaxContext ctx, CancellationToken cancellationToken)
+    private static ImmutableEquatableArray<InterceptionCandidate> GetInterceptionCandidates(Compilation compilation, ImmutableArray<InvocationExpressionSyntax> invocations, CancellationToken cancellationToken)
     {
-        var invocation = (InvocationExpressionSyntax)ctx.Node;
+        var candidates = new List<InterceptionCandidate>();
+        SemanticModel? semanticModel = null;
+        foreach (var invocation in invocations)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // The invocations of a file are adjacent, and binding is cached per semantic model, so
+            // share one model between the invocations of a file.
+            if (semanticModel is null || semanticModel.SyntaxTree != invocation.SyntaxTree)
+            {
+                semanticModel = compilation.GetSemanticModel(invocation.SyntaxTree);
+            }
+
+            var candidate = GetInterceptionCandidate(semanticModel, invocation, cancellationToken);
+            if (candidate is not null)
+            {
+                candidates.Add(candidate);
+            }
+        }
+
+        return candidates.ToImmutableEquatableArray();
+    }
+
+    private static InterceptionCandidate? GetInterceptionCandidate(SemanticModel semanticModel, InvocationExpressionSyntax invocation, CancellationToken cancellationToken)
+    {
         var memberAccess = (MemberAccessExpressionSyntax)invocation.Expression;
 
-        if (ctx.SemanticModel.GetSymbolInfo(invocation, cancellationToken).Symbol is not IMethodSymbol method)
+        if (semanticModel.GetSymbolInfo(invocation, cancellationToken).Symbol is not IMethodSymbol method)
             return null;
 
         INamedTypeSymbol enumType;
@@ -233,7 +271,7 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
             if (method.ContainingType?.SpecialType is not (SpecialType.System_Enum or SpecialType.System_Object))
                 return null;
 
-            if (ctx.SemanticModel.GetTypeInfo(memberAccess.Expression, cancellationToken).Type is not INamedTypeSymbol { TypeKind: TypeKind.Enum } receiverType)
+            if (semanticModel.GetTypeInfo(memberAccess.Expression, cancellationToken).Type is not INamedTypeSymbol { TypeKind: TypeKind.Enum } receiverType)
                 return null;
 
             enumType = receiverType;
@@ -248,7 +286,7 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
         if (kind is FastEnumInterceptKind.None)
             return null;
 
-        var location = ctx.SemanticModel.GetInterceptableLocation(invocation, cancellationToken);
+        var location = semanticModel.GetInterceptableLocation(invocation, cancellationToken);
         if (location is null)
             return null;
 
@@ -530,7 +568,7 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
         }
     }
 
-    private static void GenerateInterceptors(SourceProductionContext context, ImmutableArray<EnumToProcess> enumToProcess, ImmutableArray<InterceptionCandidate> candidates, InterceptorOptions interceptorOptions)
+    private static void GenerateInterceptors(SourceProductionContext context, ImmutableArray<EnumToProcess> enumToProcess, ImmutableEquatableArray<InterceptionCandidate> candidates, InterceptorOptions interceptorOptions)
     {
         if (!interceptorOptions.Enabled || candidates.Length == 0 || enumToProcess.Length == 0)
             return;

@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Barcodes.Internal;
+using Meziantou.Framework.Barcodes.Internal.Pdf417;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Barcodes;
@@ -150,7 +151,10 @@ public static class BarcodesFuzzTargets
         new("barcodes-2d", Barcode2DTarget) { Seeds = () => Enumerable.Range(0, 3).SelectMany(type => Barcode2DSeedTexts.SelectMany((text, index) => new[] { 0, 0x5A, 0xA5 }.Select(options => FuzzSeed.FromText($"2d-{type}-{index}-{options}", [(byte)type, (byte)options, (byte)index], text)))), Dictionary = [.. Tokens, .. Barcode2DTokens] },
         new("barcodes-draw", DrawTarget) { Seeds = () => Enumerable.Range(0, 12).Select(kind => new FuzzSeed($"draw-{kind}", (byte[])[(byte)kind, (byte)(kind % 8), (byte)(kind * 37), (byte)(kind * 11), (byte)(kind % 3), .. FuzzText.Encode(kind < 3 ? "HELLO" : "12345678")])), Dictionary = Tokens },
         new("barcodes-qrcode-mask-penalty", MaskPenaltyTarget) { Seeds = GetMaskPenaltySeeds, Dictionary = ["\x5D", "\xBA", "\x05\xD0", "\x0B\xA0", "\x00\x00", "\xFF\xFF", "\x55", "\xAA"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("barcodes-reed-solomon-remainder", ReedSolomonRemainderTarget) { Seeds = () => Enumerable.Range(0, 8).Select(index => new FuzzSeed($"reed-solomon-{index}", (byte[])[(byte)(index * 9), (byte)(index % 3), .. Encoding.ASCII.GetBytes("HELLO WORLD 0123456789")])), Dictionary = ["\x00", "\xFF", "\x01"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("barcodes-reed-solomon-remainder", ReedSolomonRemainderTarget) { Seeds = () => Enumerable.Range(0, 8).Select(index => new FuzzSeed($"reed-solomon-{index}", (byte[])[(byte)(index * 9), .. Encoding.ASCII.GetBytes("HELLO WORLD 0123456789")])), Dictionary = ["\x00", "\xFF", "\x01"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("barcodes-binary-galois-field-error-correction", BinaryGaloisFieldErrorCorrectionTarget) { Seeds = () => Enumerable.Range(0, 12).Select(index => new FuzzSeed($"binary-galois-field-{index}", (byte[])[(byte)index, (byte)(index * 13), .. Encoding.ASCII.GetBytes("HELLO WORLD 0123456789")])), Dictionary = ["\x00", "\xFF", "\x01"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("barcodes-pdf417-error-correction", Pdf417ErrorCorrectionTarget) { Seeds = () => Enumerable.Range(0, 9).Select(level => new FuzzSeed($"pdf417-error-correction-{level}", (byte[])[(byte)level, .. Encoding.ASCII.GetBytes("HELLO WORLD 0123456789"), 0xFF, 0xFF, 0x03, 0xA0])), Dictionary = ["\x00", "\xFF", "\x03\xA0", "\x08"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("barcodes-bit-buffer", BitBufferTarget) { Seeds = () => Enumerable.Range(0, 8).Select(index => new FuzzSeed($"bit-buffer-{index}", (byte[])[(byte)(index * 5), .. Encoding.ASCII.GetBytes("HELLO WORLD 0123456789")])), Dictionary = ["\x00", "\xFF", "\x20", "\x08"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         .. Gs1FuzzTargets.All,
         .. QRSegmentFuzzTargets.All,
         .. QRDecodeFuzzTargets.All,
@@ -278,24 +282,12 @@ public static class BarcodesFuzzTargets
         }
     }
 
-    // The first byte selects the degree of the generator (0 to 68, the most error correction codewords of a QR code block),
-    // the second whether to use the QR code generator or the bytes after the degree as the polynomial; the rest is the
-    // data. The remainder must be the one of the polynomial long division.
+    // The first byte selects the degree of the generator (0 to 68, the most error correction codewords of a QR code block);
+    // the rest is the data. The remainder must be the one of the polynomial long division.
     private static void ReedSolomonRemainderTarget(ReadOnlySpan<byte> data)
     {
         var degree = FuzzInput.ReadByte(ref data) % 69;
-        var useInput = (FuzzInput.ReadByte(ref data) & 1) is not 0 && data.Length >= degree;
-        byte[] generator;
-        if (useInput)
-        {
-            generator = [1, .. data[..degree]];
-            data = data[degree..];
-        }
-        else
-        {
-            generator = GaloisField.GenerateGeneratorPolynomial(degree);
-        }
-
+        var generator = GaloisField.GenerateGeneratorPolynomial(degree);
         var expected = new byte[degree];
         foreach (var value in data)
         {
@@ -311,8 +303,111 @@ public static class BarcodesFuzzTargets
             }
         }
 
-        var remainder = GaloisField.ComputeRemainder(data, generator);
+        var remainder = GaloisField.ComputeRemainder(data, degree);
         FuzzAssert.True(expected.AsSpan().SequenceEqual(remainder), "The remainder of the division by the generator");
+    }
+
+    // The first byte selects the error correction level (0 to 8); the rest is the data, 2 bytes per codeword (0 to 928), at
+    // most as many as a symbol holds with that level. The data followed by its error correction is a codeword of the
+    // Reed-Solomon code: the correction finds no error.
+    private static void Pdf417ErrorCorrectionTarget(ReadOnlySpan<byte> data)
+    {
+        var level = FuzzInput.ReadByte(ref data) % 9;
+        var errorCorrectionCount = Pdf417ErrorCorrection.GetCodewordCount(level);
+        var codewords = new int[Math.Min(data.Length / 2, 928 - errorCorrectionCount) + errorCorrectionCount];
+        var dataCount = codewords.Length - errorCorrectionCount;
+        for (var i = 0; i < dataCount; i++)
+        {
+            codewords[i] = ((data[2 * i] << 8) | data[(2 * i) + 1]) % Pdf417ErrorCorrection.Modulus;
+        }
+
+        Pdf417ErrorCorrection.Encode(codewords.AsSpan(0, dataCount), level, codewords.AsSpan(dataCount));
+        FuzzAssert.True(Array.TrueForAll(codewords, value => value is >= 0 and < Pdf417ErrorCorrection.Modulus), "An error correction codeword is not in GF(929)");
+        FuzzAssert.Equal(0, Pdf417ErrorCorrection.Correct(codewords, errorCorrectionCount), "The error correction of the data is not a codeword of the code");
+    }
+
+    // The first byte selects the field (QR code, Data Matrix or one of the Aztec fields), the second one the degree of the
+    // generator; the rest is the data, 2 bytes per codeword. The error correction must be the remainder of the polynomial
+    // long division.
+    private static void BinaryGaloisFieldErrorCorrectionTarget(ReadOnlySpan<byte> data)
+    {
+        var field = (FuzzInput.ReadByte(ref data) % 6) switch
+        {
+            0 => BinaryGaloisField.QRCode256,
+            1 => BinaryGaloisField.Field256,
+            2 => BinaryGaloisField.Aztec16,
+            3 => BinaryGaloisField.Aztec64,
+            4 => BinaryGaloisField.Aztec1024,
+            _ => BinaryGaloisField.Aztec4096,
+        };
+        var degree = 1 + (FuzzInput.ReadByte(ref data) % Math.Min(70, field.Size - 2));
+        var codewords = new int[data.Length / 2];
+        for (var i = 0; i < codewords.Length; i++)
+        {
+            codewords[i] = ((data[2 * i] << 8) | data[(2 * i) + 1]) & (field.Size - 1);
+        }
+
+        // (x - α^1)(x - α^2)...(x - α^degree), coefficients highest degree first
+        var generator = new int[] { 1 };
+        for (var i = 1; i <= degree; i++)
+        {
+            var next = new int[generator.Length + 1];
+            for (var j = 0; j < generator.Length; j++)
+            {
+                next[j] ^= generator[j];
+                next[j + 1] ^= field.Multiply(generator[j], field.Exp(i));
+            }
+
+            generator = next;
+        }
+
+        var expected = new int[degree];
+        foreach (var value in codewords)
+        {
+            var factor = value ^ expected[0];
+            Array.Copy(expected, 1, expected, 0, degree - 1);
+            expected[^1] = 0;
+            for (var j = 0; j < degree; j++)
+            {
+                expected[j] ^= field.Multiply(generator[j + 1], factor);
+            }
+        }
+
+        var errorCorrection = new int[degree];
+        field.ComputeErrorCorrection(codewords, errorCorrection);
+        FuzzAssert.True(expected.AsSpan().SequenceEqual(errorCorrection), "The error correction is the remainder of the division by the generator");
+    }
+
+    // Groups of 5 bytes: a length of 0 to 32 bits, then a value of 32 bits whose low bits are appended. The bytes of the
+    // buffer must be the bits appended one at a time, most significant first.
+    private static void BitBufferTarget(ReadOnlySpan<byte> data)
+    {
+        var buffer = new BitBuffer();
+        var expected = new List<bool>();
+        while (data.Length >= 5)
+        {
+            var bitCount = data[0] % 33;
+            var value = BinaryPrimitives.ReadInt32LittleEndian(data[1..5]);
+            data = data[5..];
+            buffer.Append(value, bitCount);
+            for (var bit = bitCount - 1; bit >= 0; bit--)
+            {
+                expected.Add(((value >> bit) & 1) is 1);
+            }
+        }
+
+        var bytes = buffer.ToByteArray();
+        FuzzAssert.Equal(expected.Count, buffer.BitCount, "The number of bits");
+        FuzzAssert.Equal((expected.Count + 7) / 8, bytes.Length, "The number of bytes");
+        for (var i = 0; i < expected.Count; i++)
+        {
+            FuzzAssert.Equal(expected[i], (bytes[i / 8] & (0x80 >> (i % 8))) is not 0, $"The bit {i}");
+        }
+
+        for (var i = expected.Count; i < bytes.Length * 8; i++)
+        {
+            FuzzAssert.True((bytes[i / 8] & (0x80 >> (i % 8))) is 0, $"The padding bit {i} is set");
+        }
     }
 
     private static void QRCodeTarget(ReadOnlySpan<byte> data)

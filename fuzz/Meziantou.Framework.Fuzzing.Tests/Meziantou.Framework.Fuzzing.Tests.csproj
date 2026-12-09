@@ -34,6 +34,7 @@
     <ProjectReference Include="..\Meziantou.Framework.FastEnumGenerator.Fuzz\Meziantou.Framework.FastEnumGenerator.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.FileConversion.Tool.Fuzz\Meziantou.Framework.FileConversion.Tool.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Fonts.Fuzz\Meziantou.Framework.Fonts.Fuzz.csproj" />
+    <ProjectReference Include="..\Meziantou.Framework.Fuzz\Meziantou.Framework.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Geo.Fuzz\Meziantou.Framework.Geo.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Geo.GeoPackage.Fuzz\Meziantou.Framework.Geo.GeoPackage.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Geo.GeoParquet.Fuzz\Meziantou.Framework.Geo.GeoParquet.Fuzz.csproj" />
@@ -69,6 +70,7 @@
     <ProjectReference Include="..\Meziantou.Framework.Templating.Fuzz\Meziantou.Framework.Templating.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.TextDiff.Fuzz\Meziantou.Framework.TextDiff.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Toml.Fuzz\Meziantou.Framework.Toml.Fuzz.csproj" />
+    <ProjectReference Include="..\Meziantou.Framework.TypeConverter.Fuzz\Meziantou.Framework.TypeConverter.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Unicode.Fuzz\Meziantou.Framework.Unicode.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Unicode.Dictionaries.Fuzz\Meziantou.Framework.Unicode.Dictionaries.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Uri.Fuzz\Meziantou.Framework.Uri.Fuzz.csproj" />

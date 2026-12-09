@@ -24,6 +24,12 @@ internal sealed class OggPage
     /// <summary>The number of bytes in a page header before the segment table.</summary>
     public const int FixedHeaderSize = 27;
 
+    /// <summary>The largest page header: the fixed part followed by a segment table of 255 entries.</summary>
+    private const int MaxHeaderSize = FixedHeaderSize + 255;
+
+    /// <summary>The offset of the checksum field in the page header.</summary>
+    private const int ChecksumOffset = 22;
+
     public static OggPage? Read(Stream stream, Func<OggPage, bool>? readData = null)
     {
         Span<byte> headerBuf = stackalloc byte[FixedHeaderSize];
@@ -72,49 +78,57 @@ internal sealed class OggPage
     /// <summary>
     /// Recomputes the page checksum and compares it with the one stored in the file.
     /// </summary>
-    public bool VerifyChecksum() => ComputeChecksum() == Checksum;
+    public bool VerifyChecksum()
+    {
+        Span<byte> header = stackalloc byte[MaxHeaderSize];
+        return WriteHeader(header) == Checksum;
+    }
 
     public void Write(Stream stream)
     {
-        var pageBytes = Serialize();
-        stream.Write(pageBytes);
+        // The header and the data are written separately: copying the data, up to 64 KB, into one buffer
+        // first would only cost an allocation and a copy per page.
+        Span<byte> buffer = stackalloc byte[MaxHeaderSize];
+        var header = buffer[..(FixedHeaderSize + SegmentTable.Length)];
+        BinaryPrimitives.WriteUInt32LittleEndian(header[ChecksumOffset..], WriteHeader(header));
+        stream.Write(header);
+        stream.Write(Data);
     }
 
     public byte[] Serialize()
     {
-        var result = BuildPageBytes();
-
-        // Compute CRC over the page with the checksum field zeroed, then store it.
-        var crc = OggCrc32.Compute(result);
-        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(22), crc);
+        var headerSize = FixedHeaderSize + SegmentTable.Length;
+        var result = new byte[headerSize + Data.Length];
+        var crc = WriteHeader(result);
+        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(ChecksumOffset), crc);
+        Data.CopyTo(result, headerSize);
 
         return result;
     }
 
-    private uint ComputeChecksum() => OggCrc32.Compute(BuildPageBytes());
-
-    /// <summary>Builds the page bytes with the checksum field zeroed, which is what the checksum is computed over.</summary>
-    private byte[] BuildPageBytes()
+    /// <summary>
+    /// Writes the page header with the checksum field zeroed, which is what the checksum is computed over, and
+    /// returns the checksum of the whole page.
+    /// </summary>
+    private uint WriteHeader(Span<byte> destination)
     {
-        var headerSize = FixedHeaderSize + SegmentTable.Length;
-        var totalSize = headerSize + Data.Length;
-        var result = new byte[totalSize];
-
         // Magic
-        result[0] = (byte)'O';
-        result[1] = (byte)'g';
-        result[2] = (byte)'g';
-        result[3] = (byte)'S';
-        result[4] = Version;
-        result[5] = HeaderType;
-        BinaryPrimitives.WriteInt64LittleEndian(result.AsSpan(6), GranulePosition);
-        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(14), SerialNumber);
-        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(18), PageSequenceNumber);
-        // Checksum field stays zero: it is not part of its own computation.
-        result[26] = (byte)SegmentTable.Length;
-        SegmentTable.CopyTo(result, FixedHeaderSize);
-        Data.CopyTo(result, headerSize);
+        destination[0] = (byte)'O';
+        destination[1] = (byte)'g';
+        destination[2] = (byte)'g';
+        destination[3] = (byte)'S';
+        destination[4] = Version;
+        destination[5] = HeaderType;
+        BinaryPrimitives.WriteInt64LittleEndian(destination[6..], GranulePosition);
+        BinaryPrimitives.WriteUInt32LittleEndian(destination[14..], SerialNumber);
+        BinaryPrimitives.WriteUInt32LittleEndian(destination[18..], PageSequenceNumber);
 
-        return result;
+        // Checksum field stays zero: it is not part of its own computation.
+        BinaryPrimitives.WriteUInt32LittleEndian(destination[ChecksumOffset..], 0);
+        destination[26] = (byte)SegmentTable.Length;
+        SegmentTable.CopyTo(destination[FixedHeaderSize..]);
+
+        var crc = OggCrc32.Compute(destination[..(FixedHeaderSize + SegmentTable.Length)]);
+        return OggCrc32.Update(crc, Data);
     }
 }

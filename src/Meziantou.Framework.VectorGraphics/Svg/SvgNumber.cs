@@ -31,6 +31,17 @@ internal static class SvgNumber
     /// </summary>
     public static bool TryFormat(double value, int precision, Span<char> destination, out int charsWritten)
     {
+        // An integer is its own rounding at any precision, and the product by 10^precision is exact below 1e15: this
+        // is the common case of shapes aligned on a grid, such as the modules of a barcode. The other numbers are in a
+        // separate method, whose registers the integers do not have to save.
+        if ((uint)precision < PowersOfTen.Length && destination.Length >= MaxFastLength && value == Math.Truncate(value) && Math.Abs(value) * PowersOfTen[precision] < 1e15)
+            return ((long)value).TryFormat(destination, out charsWritten, provider: CultureInfo.InvariantCulture);
+
+        return TryFormatDecimal(value, precision, destination, out charsWritten);
+    }
+
+    private static bool TryFormatDecimal(double value, int precision, Span<char> destination, out int charsWritten)
+    {
         if (!double.IsFinite(value) || (uint)precision >= PowersOfTen.Length || destination.Length < MaxFastLength)
             return TryCopy(FormatSlow(value, precision), destination, out charsWritten);
 

@@ -67,6 +67,51 @@ public sealed class SvgSceneRendererTests
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void Escape_MatchesCharacterByCharacter()
+    {
+        // The escaped characters, the characters XML forbids (removed) and the surrogates between long runs of others
+        string[] pieces = ["&", "<", ">", "\"", "\u0000", "\u0001", "\u001F", "\t", "\n", "\r", "\uFFFE", "\uFFFF", "\uD83D\uDE00", "\uD83D", "\uDE00", "\u00E9", "\u4E2D", "a", "base64+/=", new string('x', 100)];
+        var random = new Random(42);
+        for (var i = 0; i < 500; i++)
+        {
+            var value = new StringBuilder("v");
+            for (var j = random.Next(0, 12); j > 0; j--)
+            {
+                value.Append(pieces[random.Next(pieces.Length)]);
+            }
+
+            var title = value.ToString();
+            var svg = SvgSceneRenderer.Render(new Scene(10, 10, "sans-serif") { Title = title });
+            Assert.Contains("<title>" + EscapeCharacterByCharacter(title) + "</title>", svg, StringComparison.Ordinal);
+        }
+
+        static string EscapeCharacterByCharacter(string value)
+        {
+            var result = new StringBuilder();
+            for (var i = 0; i < value.Length; i++)
+            {
+                var c = value[i];
+                if (char.IsHighSurrogate(c) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+                {
+                    result.Append(c).Append(value[i + 1]);
+                    i++;
+                }
+                else if (c is '&' or '<' or '>' or '"')
+                {
+                    result.Append(c switch { '&' => "&amp;", '<' => "&lt;", '>' => "&gt;", _ => "&quot;" });
+                }
+                else if (c is '\t' or '\n' or '\r' || (c >= 0x20 && !char.IsSurrogate(c) && c is not '\uFFFE' and not '\uFFFF'))
+                {
+                    result.Append(c);
+                }
+            }
+
+            return result.ToString();
+        }
+    }
+
+    [Fact]
     public void RenderToWriter_WritesWhatPrecedesAnException()
     {
         var scene = new Scene(100, 100, "sans-serif");
@@ -148,14 +193,16 @@ public sealed class SvgSceneRendererTests
             0, -0.0, 0.5, -0.5, 1.005, 1.125, 2.675, 369.825, 0.1 + 0.2, 1e-7, -1e-7, 5e-7, 123456.789, 99999.995, 0.000123456,
             999_999_999_999.9, 1e14, 99_999_999_999_999, 999_999_999_999_999, 1e15, 1e16, 1e22, 1e300, -1e300, double.Epsilon,
             double.MaxValue, double.MinValue, double.NaN, double.PositiveInfinity, double.NegativeInfinity,
+            1, -1, 40, 730, -730, 999_999_999, 1_000_000_000, 4_503_599_627_370_496, 9_007_199_254_740_992, -9_007_199_254_740_992,
         ];
         var random = new Random(precision);
-        var generated = Enumerable.Range(0, 20_000).Select(i => (i % 4) switch
+        var generated = Enumerable.Range(0, 25_000).Select(i => (i % 5) switch
         {
             0 => (random.NextDouble() - 0.5) * 2000,
             1 => Math.Round((random.NextDouble() - 0.5) * 2000, random.Next(0, 8), MidpointRounding.ToEven) + ((random.NextDouble() - 0.5) * 1e-9),
             2 => (random.NextDouble() - 0.5) * Math.Pow(10, random.Next(-10, 18)),
-            _ => BitConverter.Int64BitsToDouble(random.NextInt64()),
+            3 => BitConverter.Int64BitsToDouble(random.NextInt64()),
+            _ => Math.Truncate((random.NextDouble() - 0.5) * Math.Pow(10, random.Next(0, 19))),
         });
 
         foreach (var value in values.Concat(generated))
@@ -208,6 +255,91 @@ public sealed class SvgSceneRendererTests
         Assert.Equal(new PathCommand(PathCommandKind.Close, 0, 0), arc.Translate(1, 2).Commands[^1]);
 
         Assert.Throws<ArgumentNullException>("path", () => new PathBuilder().Append(null!));
+    }
+
+    [Fact]
+    public void PathBuilder_ManyCommands()
+    {
+        // The commands of a large path are in several chunks: the rectangles and the appended paths cross their boundaries,
+        // and building the path does not stop the builder
+        var builder = new PathBuilder();
+        var expected = new List<PathCommand>();
+        var paths = new List<(PathData Path, int Count)>();
+        for (var i = 0; i < 3000; i++)
+        {
+            if (i % 7 is 0)
+            {
+                builder.MoveTo(i, -i);
+                expected.Add(new PathCommand(PathCommandKind.MoveTo, i, -i));
+            }
+
+            builder.AddRectangle(i, 2 * i, 3, 4);
+            expected.AddRange(
+            [
+                new PathCommand(PathCommandKind.MoveTo, i, 2 * i),
+                new PathCommand(PathCommandKind.LineTo, i + 3, 2 * i),
+                new PathCommand(PathCommandKind.LineTo, i + 3, (2 * i) + 4),
+                new PathCommand(PathCommandKind.LineTo, i, (2 * i) + 4),
+                new PathCommand(PathCommandKind.Close, 0, 0),
+            ]);
+
+            if (i % 500 is 0)
+            {
+                paths.Add((builder.Build(), expected.Count));
+            }
+
+            if (i % 1000 is 999)
+            {
+                var appended = paths[^1].Path;
+                builder.Append(appended);
+                expected.AddRange(appended.Commands);
+            }
+        }
+
+        Assert.False(builder.IsEmpty);
+        Assert.Equal(expected, builder.Build().Commands);
+        Assert.Equal(expected, builder.Build().Commands);
+        foreach (var (path, count) in paths)
+        {
+            Assert.Equal(expected.Take(count), path.Commands);
+        }
+    }
+
+    [Fact]
+    public void PathBuilder_Capacity()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("capacity", () => new PathBuilder(-1));
+
+        // Each capacity is below, at and above the number of commands, and the paths built at every step must not change
+        // when the builder adds commands after them
+        for (var capacity = 0; capacity <= 12; capacity++)
+        {
+            var builder = new PathBuilder(capacity);
+            Assert.True(builder.IsEmpty);
+            var expected = new List<PathCommand>();
+            var paths = new List<(PathData Path, int Count)> { (builder.Build(), 0) };
+            for (var i = 0; i < 15; i++)
+            {
+                builder.LineTo(capacity, i);
+                expected.Add(new PathCommand(PathCommandKind.LineTo, capacity, i));
+                paths.Add((builder.Build(), expected.Count));
+            }
+
+            Assert.Equal(expected, builder.Build().Commands);
+            foreach (var (path, count) in paths)
+            {
+                Assert.Equal(expected.Take(count), path.Commands);
+            }
+        }
+
+        // The numbers of commands of the shapes, as documented by the constructor
+        Assert.Equal(5, new PathBuilder().AddRectangle(0, 0, 1, 1).Build().Commands.Count);
+        Assert.Equal(4, new PathBuilder().AddCircle(0, 0, 1).Build().Commands.Count);
+        Assert.Equal(6, new PathBuilder().AddEllipse(0, 0, 1, 2).Build().Commands.Count);
+        Assert.Equal(10, new PathBuilder().AddRoundedRectangle(0, 0, 10, 4, 1).Build().Commands.Count);
+        Assert.Equal(5, new PathBuilder().AddRoundedRectangle(0, 0, 10, 4, 0).Build().Commands.Count);
+        Assert.Equal(4, new PathBuilder().AddPolygon((0, 0), (1, 0), (1, 1)).Build().Commands.Count);
+        Assert.Equal(0, new PathBuilder().AddPolygon().Build().Commands.Count);
     }
 
     [Fact]

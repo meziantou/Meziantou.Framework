@@ -80,6 +80,36 @@ internal sealed class LayoutGraph
     }
 
     /// <summary>
+    /// Removes the edges that match <paramref name="match"/>, as <see cref="RemoveEdge"/> does for each of them, in a time
+    /// linear in the size of the graph.
+    /// </summary>
+    internal void RemoveEdges(Func<LayoutEdge, bool> match)
+    {
+        var removed = new HashSet<LayoutEdge>();
+        var nodes = new HashSet<LayoutNode>();
+        foreach (var edge in Edges)
+        {
+            if (match(edge))
+            {
+                removed.Add(edge);
+                nodes.Add(edge.V);
+                nodes.Add(edge.W);
+            }
+        }
+
+        if (removed.Count is 0)
+            return;
+
+        foreach (var node in nodes)
+        {
+            node.InEdges.RemoveAll(removed.Contains);
+            node.OutEdges.RemoveAll(removed.Contains);
+        }
+
+        Edges.RemoveAll(removed.Contains);
+    }
+
+    /// <summary>
     /// Removes the nodes without children that match <paramref name="match"/>, and their edges, as <see cref="RemoveNode"/> does
     /// for each of them, in a time linear in the size of the graph.
     /// </summary>

@@ -1,3 +1,7 @@
+using System.Buffers;
+using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
+
 namespace Meziantou.Framework.Barcodes.Internal;
 
 /// <summary>
@@ -47,12 +51,10 @@ internal static class GaloisField
         79, 174, 213, 233, 230, 231, 173, 232, 116, 214, 244, 234, 168, 80, 88, 175,
     ];
 
-    // A logarithm that gives a product of 0 in ExtendedExp, whatever the logarithm it is added to (at most 254)
-    private const int ZeroLogarithm = 2 * 255;
-
-    // ExtendedExp[i] is Exp[i % 255] for i below 2 * 255, and 0 after: the products of the logarithms of nonzero
-    // values, and of ZeroLogarithm
-    private static readonly byte[] ExtendedExp = CreateExtendedExp();
+    // The products of the coefficients of the generator polynomial of each degree (after the leading 1) by every
+    // factor, created on first use: GeneratorProducts[degree][(factor * stride) + j] is generator[j + 1] * factor. A
+    // stride is a whole number of vectors, and the padding is 0.
+    private static readonly byte[]?[] GeneratorProducts = new byte[]?[256];
 
     public static byte Multiply(byte a, byte b)
     {
@@ -83,55 +85,139 @@ internal static class GaloisField
         return polynomial;
     }
 
-    public static byte[] ComputeRemainder(ReadOnlySpan<byte> data, ReadOnlySpan<byte> generator)
+    /// <summary>
+    /// Computes the error correction codewords of the data: the remainder of its division by the generator polynomial
+    /// of the degree (ISO/IEC 18004, 7.5.2).
+    /// </summary>
+    public static byte[] ComputeRemainder(ReadOnlySpan<byte> data, int degree)
     {
-        var degree = generator.Length - 1;
+        ArgumentOutOfRangeException.ThrowIfNegative(degree);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(degree, GeneratorProducts.Length);
+
         var result = new byte[degree];
         if (degree is 0)
             return result;
 
-        // The logarithms of the coefficients of the generator after the first one, or ZeroLogarithm for 0. The sum of
-        // two logarithms indexes the extended exponent table directly, without the modulo of Multiply.
-        Span<int> generatorLogarithms = degree <= 256 ? stackalloc int[degree] : new int[degree];
-        for (var j = 0; j < generatorLogarithms.Length; j++)
+        var products = GetGeneratorProducts(degree);
+        switch (GetStride(degree))
         {
-            var coefficient = generator[j + 1];
-            generatorLogarithms[j] = coefficient is 0 ? ZeroLogarithm : Log[coefficient];
-        }
+            case 16:
+                ComputeRemainder16(data, products, result);
+                break;
 
-        var exp = ExtendedExp;
-        var remainder = result.AsSpan();
-        foreach (var value in data)
-        {
-            // Shift the remainder left by 1, and add the generator multiplied by the factor
-            var factor = value ^ remainder[0];
-            if (factor is 0)
-            {
-                remainder[1..].CopyTo(remainder);
-                remainder[^1] = 0;
-                continue;
-            }
+            case 32:
+                ComputeRemainder32(data, products, result);
+                break;
 
-            var factorLogarithm = Log[factor];
-            for (var j = 0; j < remainder.Length - 1; j++)
-            {
-                remainder[j] = (byte)(remainder[j + 1] ^ exp[factorLogarithm + generatorLogarithms[j]]);
-            }
-
-            remainder[^1] = exp[factorLogarithm + generatorLogarithms[^1]];
+            default:
+                ComputeRemainderInWindow(data, products, result);
+                break;
         }
 
         return result;
     }
 
-    private static byte[] CreateExtendedExp()
+    // The remainder of up to 16 bytes (every Micro QR code, and the blocks of most QR codes) stays in a vector: each step
+    // shifts it by a byte, and XORs the row of products. Keeping it in a register avoids reloading the bytes each step
+    // stores, which is the chain of dependencies of the division.
+    private static void ComputeRemainder16(ReadOnlySpan<byte> data, byte[] products, Span<byte> result)
     {
-        var result = new byte[ZeroLogarithm + 255];
-        for (var i = 0; i < ZeroLogarithm; i++)
+        var remainder = Vector128<byte>.Zero;
+        foreach (var value in data)
         {
-            result[i] = Exp[i % 255];
+            var factor = value ^ remainder.GetElement(0);
+            remainder = ShiftLeft(remainder) ^ Vector128.Create(products.AsSpan(factor * 16, 16));
         }
 
-        return result;
+        Span<byte> bytes = stackalloc byte[16];
+        remainder.CopyTo(bytes);
+        bytes[..result.Length].CopyTo(result);
+    }
+
+    // The remainder of 17 to 32 bytes (the largest blocks of QR codes have 30) stays in two vectors
+    private static void ComputeRemainder32(ReadOnlySpan<byte> data, byte[] products, Span<byte> result)
+    {
+        var low = Vector128<byte>.Zero;
+        var high = Vector128<byte>.Zero;
+        foreach (var value in data)
+        {
+            var factor = value ^ low.GetElement(0);
+            var row = products.AsSpan(factor * 32, 32);
+            low = ShiftLeft(low).WithElement(15, high.GetElement(0)) ^ Vector128.Create(row);
+            high = ShiftLeft(high) ^ Vector128.Create(row[16..]);
+        }
+
+        Span<byte> bytes = stackalloc byte[32];
+        low.CopyTo(bytes);
+        high.CopyTo(bytes[16..]);
+        bytes[..result.Length].CopyTo(result);
+    }
+
+    // Moves each byte to the previous lane, and sets the last lane to 0 (the shuffle gives 0 for an index out of range)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<byte> ShiftLeft(Vector128<byte> value)
+    {
+        return Vector128.Shuffle(value, Vector128.Create((byte)1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16));
+    }
+
+    private static void ComputeRemainderInWindow(ReadOnlySpan<byte> data, byte[] products, Span<byte> result)
+    {
+        var degree = result.Length;
+        var stride = GetStride(degree);
+
+        // The remainder after the codeword i is window[i + 1 .. i + 1 + degree]: each step drops its first byte, which is
+        // the shift of the division, instead of moving the others. The bytes after the remainder are 0, and the padding of
+        // the rows of products is 0, so XORing a whole row changes nothing past the remainder.
+        var windowLength = data.Length + stride;
+        byte[]? rented = null;
+        var window = windowLength <= 512 ? stackalloc byte[512] : (rented = ArrayPool<byte>.Shared.Rent(windowLength));
+        window = window[..windowLength];
+        window.Clear();
+        for (var i = 0; i < data.Length; i++)
+        {
+            var factor = data[i] ^ window[i];
+            Xor(window.Slice(i + 1, stride), products.AsSpan(factor * stride, stride));
+        }
+
+        window.Slice(data.Length, degree).CopyTo(result);
+        if (rented is not null)
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
+
+    // XORs the source into the destination, whose lengths are the same multiple of the size of a vector
+    private static void Xor(Span<byte> destination, ReadOnlySpan<byte> source)
+    {
+        for (var i = 0; i < destination.Length; i += Vector128<byte>.Count)
+        {
+            var value = Vector128.Create(destination[i..]) ^ Vector128.Create(source[i..]);
+            value.CopyTo(destination[i..]);
+        }
+    }
+
+    private static int GetStride(int degree) => (degree + Vector128<byte>.Count - 1) & ~(Vector128<byte>.Count - 1);
+
+    private static byte[] GetGeneratorProducts(int degree)
+    {
+        // Two threads may create the products of a degree at the same time: they get equal arrays
+        var products = Volatile.Read(ref GeneratorProducts[degree]);
+        if (products is null)
+        {
+            var generator = GenerateGeneratorPolynomial(degree);
+            var stride = GetStride(degree);
+            products = new byte[256 * stride];
+            for (var factor = 1; factor < 256; factor++)
+            {
+                for (var j = 0; j < degree; j++)
+                {
+                    products[(factor * stride) + j] = Multiply(generator[j + 1], (byte)factor);
+                }
+            }
+
+            Volatile.Write(ref GeneratorProducts[degree], products);
+        }
+
+        return products;
     }
 }

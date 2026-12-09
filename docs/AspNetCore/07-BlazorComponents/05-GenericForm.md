@@ -83,6 +83,10 @@ has no setter or has `[Editable(false)]`.
 | `[Editable(false)]` | Removes the field |
 | `[Editor(typeof(MyEditor), typeof(InputBase<>))]` | Uses `MyEditor` as the editor |
 
+To localize the label, the prompt and the description, set `ResourceType` on `[Display]`, or derive from
+`DisplayNameAttribute` or `DescriptionAttribute` and override `DisplayName` or `Description`. The texts are resolved in
+the current UI culture each time the form renders.
+
 ## Which editor is used
 
 The editor comes from an `[Editor]` attribute on the property, then from an `[Editor]` attribute on the type of the
@@ -155,4 +159,5 @@ renders each field yourself; its context is a [GenericFormField\<TModel\>](cref:
 | [Property](cref:Meziantou.AspNetCore.Components.GenericFormField{TModel}.Property), [PropertyType](cref:Meziantou.AspNetCore.Components.GenericFormField{TModel}.PropertyType), `Value`, [Owner](cref:Meziantou.AspNetCore.Components.GenericFormField{TModel}.Owner) | The property, its type, its current value and the model |
 
 The fields are discovered with reflection over `TModel`, and they are rebuilt only when another model instance is
-assigned.
+assigned. The attributes and the editor of each property are read once per model type and shared by every form, while
+the texts of the attributes are resolved on every render.

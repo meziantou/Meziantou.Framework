@@ -4,6 +4,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
+using Meziantou.Framework.Collections;
 using Meziantou.Framework.Roslyn;
 
 namespace Meziantou.Framework.Yaml.SourceGeneration;
@@ -15,6 +16,8 @@ namespace Meziantou.Framework.Yaml.SourceGeneration;
 public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerator
 {
     private const string GeneratedCodeTool = "Meziantou.Framework.Yaml.SourceGenerator";
+    private const string YamlSerializableAttributeMetadataName = "Meziantou.Framework.Yaml.Serialization.YamlSerializableAttribute";
+    private const string ContextOutputsTrackingName = "YamlContextOutputs";
     private static readonly string GeneratedCodeVersion = typeof(YamlSerializerContextGenerator).Assembly.GetName().Version?.ToString() ?? "0.0.0.0";
 
     private static readonly string ThrowHelperContent = GetEmbeddedSource("Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.cs");
@@ -219,32 +222,26 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var candidateContexts = context.SyntaxProvider.CreateSyntaxProvider(
-                static (node, _) => node is ClassDeclarationSyntax classDeclaration && classDeclaration.AttributeLists.Count > 0,
-                static (syntaxContext, _) => TryCreateContextModel(syntaxContext))
-            .Where(static model => model is not null)
-            .Select(static (model, _) => model!);
+        // The diagnostics are reported by YamlSerializerContextAnalyzer, so the pipeline carries only the generated sources. They
+        // are strings, so an edit that does not change them does not run the output step again, and no symbol is kept alive.
+        var contexts = context.SyntaxProvider.ForAttributeWithMetadataName(
+            YamlSerializableAttributeMetadataName,
+            static (node, _) => node is ClassDeclarationSyntax,
+            static (syntaxContext, cancellationToken) => CreateContextOutput(syntaxContext, cancellationToken));
 
-        var compilationAndModels = context.CompilationProvider.Combine(candidateContexts.Collect());
-        context.RegisterSourceOutput(compilationAndModels, static (spc, input) =>
+        var outputs = contexts.Collect()
+            .Select(static (contexts, _) => DeduplicateContexts(contexts))
+            .WithTrackingName(ContextOutputsTrackingName);
+
+        context.RegisterSourceOutput(outputs, static (spc, outputs) =>
         {
-            var compilation = input.Left;
-            var models = input.Right;
-
-            var byMetadataName = new Dictionary<string, ContextModel>(models.Length, StringComparer.Ordinal);
-            foreach (var model in models)
-            {
-                byMetadataName[model.ContextSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)] = model;
-            }
-
-            var emittedContext = false;
-            foreach (var model in byMetadataName.Values)
-            {
-                emittedContext |= EmitContext(spc, compilation, model);
-            }
-
-            if (!emittedContext)
+            if (outputs.Length == 0)
                 return;
+
+            foreach (var output in outputs)
+            {
+                spc.AddSource(output.HintName, SourceText.From(output.Source, Encoding.UTF8));
+            }
 
             spc.AddSource($"YamlThrowHelper.g.cs", SourceText.From(ThrowHelperContent, Encoding.UTF8));
             spc.AddSource("YamlMergeKey.g.cs", SourceText.From(MergeKeyContent, Encoding.UTF8));
@@ -261,67 +258,45 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         });
     }
 
-    private static ContextModel? TryCreateContextModel(GeneratorSyntaxContext syntaxContext)
+    private static ImmutableEquatableArray<ContextOutput> DeduplicateContexts(ImmutableArray<ContextOutput?> contexts)
     {
-        if (syntaxContext.Node is not ClassDeclarationSyntax classDeclaration)
+        // A context is found once per partial declaration that has [YamlSerializable]
+        var emitted = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<ContextOutput>(contexts.Length);
+        foreach (var output in contexts)
         {
-            return null;
-        }
-
-        if (syntaxContext.SemanticModel.GetDeclaredSymbol(classDeclaration) is not INamedTypeSymbol classSymbol)
-        {
-            return null;
-        }
-
-        if (!DerivesFromYamlSerializerContext(classSymbol))
-        {
-            return null;
-        }
-
-        var serializableTypes = ImmutableArray.CreateBuilder<SerializableTypeModel>();
-        var derivedTypeMappings = ImmutableArray.CreateBuilder<DerivedTypeMappingModel>();
-        var yamlSourceGenerationOptions = new SourceGenerationOptionsModel();
-        foreach (var attribute in classSymbol.GetAttributes())
-        {
-            if (TryCreateSerializableTypeModel(attribute, out var serializableType))
+            if (output is not null && emitted.Add(output.Key))
             {
-                serializableTypes.Add(serializableType);
-                continue;
-            }
-
-            if (TryCreateDerivedTypeMappingModel(attribute, out var derivedTypeMapping))
-            {
-                derivedTypeMappings.Add(derivedTypeMapping);
-                continue;
-            }
-
-            if (IsYamlSourceGenerationOptionsAttribute(attribute))
-            {
-                ApplyYamlSourceGenerationOptionsAttribute(attribute, yamlSourceGenerationOptions);
+                result.Add(output);
             }
         }
 
-        if (serializableTypes.Count == 0)
+        return result.ToImmutableEquatableArray();
+    }
+
+    private static ContextOutput? CreateContextOutput(GeneratorAttributeSyntaxContext syntaxContext, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (syntaxContext.TargetNode is not ClassDeclarationSyntax classDeclaration || syntaxContext.TargetSymbol is not INamedTypeSymbol classSymbol)
         {
             return null;
         }
 
-        var sourceGenerationOptions = new SourceGenerationOptionsModel();
-        sourceGenerationOptions.ApplyFrom(yamlSourceGenerationOptions);
+        var model = TryCreateContextModel(classSymbol, classDeclaration);
+        if (model is null)
+        {
+            return null;
+        }
 
-        var isPartial = IsPartialWithPartialContainingTypes(classDeclaration);
-        var containingNamespace = classSymbol.ContainingNamespace;
-        var namespaceName = containingNamespace is { IsGlobalNamespace: false } ? containingNamespace.ToDisplayString() : string.Empty;
-        var typeName = classSymbol.Name;
+        var compilation = syntaxContext.SemanticModel.Compilation;
+        var validationResult = ValidateContext(compilation, model);
+        if (validationResult.HasErrors)
+        {
+            return null;
+        }
 
-        return new ContextModel(
-            classSymbol,
-            namespaceName,
-            typeName,
-            serializableTypes.ToImmutable(),
-            derivedTypeMappings.ToImmutable(),
-            sourceGenerationOptions,
-            isValid: isPartial);
+        var source = GenerateContextSource(compilation, model, validationResult.DerivedTypeMappings, validationResult.ResolvedTypes, validationResult.IndexByType);
+        return new ContextOutput(classSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), GetHintName(classSymbol), source);
     }
 
     internal static object? TryCreateContextModel(SemanticModel semanticModel, ClassDeclarationSyntax classDeclaration)
@@ -331,6 +306,11 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             return null;
         }
 
+        return TryCreateContextModel(classSymbol, classDeclaration);
+    }
+
+    private static ContextModel? TryCreateContextModel(INamedTypeSymbol classSymbol, ClassDeclarationSyntax classDeclaration)
+    {
         if (!DerivesFromYamlSerializerContext(classSymbol))
         {
             return null;
@@ -381,6 +361,8 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             sourceGenerationOptions,
             isValid: isPartial);
     }
+
+    private sealed record ContextOutput(string Key, string HintName, string Source);
 
     // The generated code repeats the declarations of the containing types, so they must be partial too
     private static bool IsPartialWithPartialContainingTypes(ClassDeclarationSyntax classDeclaration)
@@ -4126,7 +4108,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     }
 
     private static bool IsYamlSerializableAttribute(AttributeData attribute)
-        => string.Equals(attribute.AttributeClass?.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlSerializableAttribute", StringComparison.Ordinal);
+        => string.Equals(attribute.AttributeClass?.ToDisplayString(), YamlSerializableAttributeMetadataName, StringComparison.Ordinal);
 
     private static bool IsYamlSourceGenerationOptionsAttribute(AttributeData attribute)
         => string.Equals(attribute.AttributeClass?.ToDisplayString(), "Meziantou.Framework.Yaml.Serialization.YamlSourceGenerationOptionsAttribute", StringComparison.Ordinal);

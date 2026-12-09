@@ -20,23 +20,32 @@ namespace Meziantou.AspNetCore.Components;
 public sealed class GenericFormField<TModel>
 {
     private static readonly MethodInfo EventCallbackFactoryCreate = GetEventCallbackFactoryCreate();
-    private static readonly PropertyInfo[] EditableProperties = GetEditableProperties();
+    private static readonly FieldMetadata[] EditableProperties = GetEditableProperties();
+
+    // The editable properties sorted by display order. They are sorted on the first use rather than in the static
+    // constructor, so that reading the attributes of a property never surfaces as a TypeInitializationException.
+    private static FieldMetadata[]? s_orderedEditableProperties;
 
     private readonly GenericForm<TModel> _form;
+    private readonly FieldMetadata _metadata;
 
     /// <summary>Occurs when the field value changes.</summary>
     public event EventHandler? ValueChanged;
 
-    private GenericFormField(GenericForm<TModel> form, PropertyInfo propertyInfo)
+    private GenericFormField(GenericForm<TModel> form, FieldMetadata metadata)
     {
         _form = form;
-        Property = propertyInfo;
+        _metadata = metadata;
     }
 
+    /// <summary>Creates the fields of the form, sorted by <see cref="DisplayOrder"/>.</summary>
     internal static List<GenericFormField<TModel>> Create(GenericForm<TModel> form)
     {
-        var result = new List<GenericFormField<TModel>>(EditableProperties.Length);
-        foreach (var prop in EditableProperties)
+        // The order comes from DisplayAttribute.Order, which is set where the attribute is declared and never changes,
+        // so the fields are sorted once per model type instead of on every render. OrderBy is a stable sort.
+        var properties = s_orderedEditableProperties ??= [.. EditableProperties.OrderBy(static property => GetDisplayOrder(property.DisplayAttribute))];
+        var result = new List<GenericFormField<TModel>>(properties.Length);
+        foreach (var prop in properties)
         {
             result.Add(new GenericFormField<TModel>(form, prop));
         }
@@ -44,9 +53,9 @@ public sealed class GenericFormField<TModel>
         return result;
     }
 
-    private static PropertyInfo[] GetEditableProperties()
+    private static FieldMetadata[] GetEditableProperties()
     {
-        var result = new List<PropertyInfo>();
+        var result = new List<FieldMetadata>();
         var properties = typeof(TModel).GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.FlattenHierarchy);
         foreach (var prop in properties)
         {
@@ -57,14 +66,14 @@ public sealed class GenericFormField<TModel>
             if (prop.GetCustomAttribute<EditableAttribute>() is { } editor && !editor.AllowEdit)
                 continue;
 
-            result.Add(prop);
+            result.Add(new FieldMetadata(prop));
         }
 
         return result.ToArray();
     }
 
     /// <summary>Gets the <see cref="PropertyInfo"/> representing the model property for this field.</summary>
-    public PropertyInfo Property { get; }
+    public PropertyInfo Property => _metadata.Property;
 
     /// <summary>Gets the HTML id attribute value for the editor element.</summary>
     public string EditorId => _form.BaseEditorId + '_' + Property.Name;
@@ -77,7 +86,9 @@ public sealed class GenericFormField<TModel>
     {
         get
         {
-            var displayAttribute = Property.GetCustomAttribute<DisplayAttribute>();
+            // The attributes are cached, but GetName and DisplayName are called on every access: they return a
+            // localized value when the attribute has a resource type or overrides DisplayName.
+            var displayAttribute = _metadata.DisplayAttribute;
             if (displayAttribute is not null)
             {
                 var displayName = displayAttribute.GetName();
@@ -85,7 +96,7 @@ public sealed class GenericFormField<TModel>
                     return displayName;
             }
 
-            var displayNameAttribute = Property.GetCustomAttribute<DisplayNameAttribute>();
+            var displayNameAttribute = _metadata.DisplayNameAttribute;
             if (displayNameAttribute is not null)
             {
                 var displayName = displayNameAttribute.DisplayName;
@@ -98,24 +109,22 @@ public sealed class GenericFormField<TModel>
     }
 
     /// <summary>Gets the display order for the field from the <see cref="DisplayAttribute"/>. Returns 10000 if not specified, as recommended by Microsoft.</summary>
-    public int DisplayOrder
-    {
-        get
-        {
-            var displayAttribute = Property.GetCustomAttribute<DisplayAttribute>();
-            if (displayAttribute is not null)
-            {
-                var displayOrder = displayAttribute.GetOrder();
-                if (displayOrder is not null)
-                    return (int)displayOrder;
-            }
+    public int DisplayOrder => GetDisplayOrder(_metadata.DisplayAttribute);
 
-            // https://docs.microsoft.com/en-us/dotnet/api/system.componentmodel.dataannotations.displayattribute.getorder?view=net-5.0#remarks
-            // If an order is not specified, presentation layers should consider setting the value
-            // of the Order property to 10000. This value lets explicitly-ordered fields be displayed
-            // before and after the fields that do not have a specified order.
-            return 10_000;
+    private static int GetDisplayOrder(DisplayAttribute? displayAttribute)
+    {
+        if (displayAttribute is not null)
+        {
+            var displayOrder = displayAttribute.GetOrder();
+            if (displayOrder is not null)
+                return (int)displayOrder;
         }
+
+        // https://docs.microsoft.com/en-us/dotnet/api/system.componentmodel.dataannotations.displayattribute.getorder?view=net-5.0#remarks
+        // If an order is not specified, presentation layers should consider setting the value
+        // of the Order property to 10000. This value lets explicitly-ordered fields be displayed
+        // before and after the fields that do not have a specified order.
+        return 10_000;
     }
 
     /// <summary>Gets the description for the field from <see cref="DisplayAttribute"/> or <see cref="DescriptionAttribute"/>.</summary>
@@ -123,7 +132,7 @@ public sealed class GenericFormField<TModel>
     {
         get
         {
-            var displayAttribute = Property.GetCustomAttribute<DisplayAttribute>();
+            var displayAttribute = _metadata.DisplayAttribute;
             if (displayAttribute is not null)
             {
                 var description = displayAttribute.GetDescription();
@@ -131,7 +140,7 @@ public sealed class GenericFormField<TModel>
                     return description;
             }
 
-            var descriptionAttribute = Property.GetCustomAttribute<DescriptionAttribute>();
+            var descriptionAttribute = _metadata.DescriptionAttribute;
             if (descriptionAttribute is not null)
             {
                 var description = descriptionAttribute.Description;
@@ -148,7 +157,7 @@ public sealed class GenericFormField<TModel>
     {
         get
         {
-            var displayAttribute = Property.GetCustomAttribute<DisplayAttribute>();
+            var displayAttribute = _metadata.DisplayAttribute;
             if (displayAttribute is not null)
             {
                 var prompt = displayAttribute.GetPrompt();
@@ -200,7 +209,7 @@ public sealed class GenericFormField<TModel>
 
             return field ??= builder =>
             {
-                var (componentType, additonalAttributes) = GetEditorType(Property);
+                var (componentType, additonalAttributes) = _metadata.Editor;
                 builder.OpenComponent(0, componentType);
                 builder.AddAttribute(1, "Value", Value);
                 builder.AddAttribute(2, "ValueChanged", changeHandler);
@@ -346,6 +355,54 @@ public sealed class GenericFormField<TModel>
         // input that stays generic over the property type instead.
         return (typeof(InputTextFallback<>).MakeGenericType(property.PropertyType), null);
     }
+
+    /// <summary>The attributes of an editable property and its editor, shared by every form of <typeparamref name="TModel"/>.</summary>
+    /// <remarks>
+    /// Each value is looked up on its first use. A lookup that throws is not cached, so it throws again on the next use,
+    /// as it did when the attributes were read on every access. Two threads may look up the same value at the same time:
+    /// they get equivalent results, and assigning a reference is atomic.
+    /// </remarks>
+    private sealed class FieldMetadata(PropertyInfo property)
+    {
+        // Marks an attribute that was looked up and is not declared on the property
+        private static readonly object Missing = new();
+
+        private object? _displayAttribute;
+        private object? _displayNameAttribute;
+        private object? _descriptionAttribute;
+        private EditorDescriptor? _editor;
+
+        public PropertyInfo Property { get; } = property;
+
+        public DisplayAttribute? DisplayAttribute => GetAttribute<DisplayAttribute>(ref _displayAttribute);
+
+        public DisplayNameAttribute? DisplayNameAttribute => GetAttribute<DisplayNameAttribute>(ref _displayNameAttribute);
+
+        public DescriptionAttribute? DescriptionAttribute => GetAttribute<DescriptionAttribute>(ref _descriptionAttribute);
+
+        public EditorDescriptor Editor => _editor ??= GetEditor();
+
+        private EditorDescriptor GetEditor()
+        {
+            var (componentType, additionalAttributes) = GetEditorType(Property);
+            return new EditorDescriptor(componentType, additionalAttributes);
+        }
+
+        private T? GetAttribute<T>(ref object? cache)
+            where T : Attribute
+        {
+            var value = cache;
+            if (value is null)
+            {
+                value = Property.GetCustomAttribute<T>() ?? Missing;
+                cache = value;
+            }
+
+            return value as T;
+        }
+    }
+
+    private sealed record EditorDescriptor(Type ComponentType, IEnumerable<KeyValuePair<string, object>>? AdditionalAttributes);
 
     private static MethodInfo GetEventCallbackFactoryCreate()
     {

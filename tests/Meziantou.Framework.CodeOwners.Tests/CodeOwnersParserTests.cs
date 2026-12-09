@@ -1468,6 +1468,69 @@ public sealed class CodeOwnersParserTests
     }
 
     [Fact]
+    public void GitLabMergesEverySectionWithTheSameNameIgnoringCase()
+    {
+        var file = CodeOwnersFile.Parse("""
+            *.md @default
+            [Docs]
+            *.md @first
+            [Backend]
+            *.cs @backend
+            [DOCS]
+            /src/ @second
+            [docs]
+            /src/legacy/ @third
+            [BACKEND]
+            /src/legacy/ @legacy-backend
+            """, CodeOwnersDialect.GitLab);
+
+        Assert.Equal(["*.md", "*.md"], file.FindEntries("README.md").Select(entry => entry.Pattern));
+        Assert.Equal(["*.md", "/src/"], file.FindEntries("src/README.md").Select(entry => entry.Pattern));
+        Assert.Equal(["*.md", "/src/legacy/", "/src/legacy/"], file.FindEntries("src/legacy/README.md").Select(entry => entry.Pattern));
+        Assert.Equal(["third", "legacy-backend"], file.GetOwners("src/legacy/Program.cs").Select(owner => owner.Name));
+        Assert.Equal(["second", "backend"], file.GetOwners("src/Program.cs").Select(owner => owner.Name));
+    }
+
+    [Fact]
+    public void GitLabExclusionInAMergedSectionRemovesTheMatchOfAnEarlierHeader()
+    {
+        var file = CodeOwnersFile.Parse("""
+            * @default
+            [Docs]
+            *.md @docs
+            [Other]
+            *.md @other
+            [docs]
+            !/CHANGELOG.md
+            /guide/ @guide
+            """, CodeOwnersDialect.GitLab);
+
+        Assert.Equal(["default", "other"], file.GetOwners("CHANGELOG.md").Select(owner => owner.Name));
+        Assert.Equal(["default", "docs", "other"], file.GetOwners("README.md").Select(owner => owner.Name));
+        Assert.Equal(["default", "guide", "other"], file.GetOwners("guide/README.md").Select(owner => owner.Name));
+    }
+
+    [Fact]
+    public void GitLabFindEntriesFromSeveralThreads()
+    {
+        var file = CodeOwnersFile.Parse("""
+            * @default
+            [Docs]
+            *.md @docs
+            [Backend]
+            *.cs @backend
+            [docs]
+            /src/ @src-docs
+            """, CodeOwnersDialect.GitLab);
+
+        Parallel.For(0, 64, _ =>
+        {
+            Assert.Equal(["*", "*.md"], file.FindEntries("README.md").Select(entry => entry.Pattern));
+            Assert.Equal(["*", "/src/", "*.cs"], file.FindEntries("src/Program.cs").Select(entry => entry.Pattern));
+        });
+    }
+
+    [Fact]
     public void GitLabExclusionOnlyRemovesItsSection()
     {
         var file = CodeOwnersFile.Parse("""

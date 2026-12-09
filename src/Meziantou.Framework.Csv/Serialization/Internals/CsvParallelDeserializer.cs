@@ -17,8 +17,9 @@ namespace Meziantou.Framework.Csv.Serialization.Internals;
 /// once the records before it are returned.
 /// </para>
 /// <para>
-/// At most <c>maxPendingBatches</c> batches are converted or waiting to be returned: the parser does not read ahead of the consumer by more than that,
-/// which bounds the memory when reading a stream.
+/// <c>maxPendingBatches</c> batches are converted or waiting to be returned. When the oldest one is not converted yet, the parser keeps reading, up to
+/// <see cref="ReadAheadFactor"/> times as many batches, instead of waiting for it: a thread that allocates while the garbage collector runs can stop
+/// for milliseconds, and the batches after its batch are converted meanwhile. This bounds the memory when reading a stream.
 /// </para>
 /// </remarks>
 internal sealed class CsvParallelDeserializer<T, TChar> : IDisposable, IAsyncDisposable
@@ -30,8 +31,13 @@ internal sealed class CsvParallelDeserializer<T, TChar> : IDisposable, IAsyncDis
     private const int InitialBatchRows = 64;
     private const int MaxBatchLength = 256 * 1024;
 
+    // With 1 or 2, the conversion of 1,000,000 records on 24 threads waited for the oldest batch for a third of the time, with the workstation
+    // garbage collector. 4 removed most of the waits; 8 and 16 were not faster.
+    private const int ReadAheadFactor = 4;
+
     private readonly CsvTypeInfo<T> _typeInfo;
     private readonly int _maxPendingBatches;
+    private readonly int _maxReadAheadBatches;
     private readonly int _maxBatchRows;
     private int _batchRows; // The number of records of the next batch
     private readonly Queue<Batch> _pending = new();
@@ -50,6 +56,7 @@ internal sealed class CsvParallelDeserializer<T, TChar> : IDisposable, IAsyncDis
     {
         _typeInfo = typeInfo;
         _maxPendingBatches = maxPendingBatches;
+        _maxReadAheadBatches = maxPendingBatches * ReadAheadFactor;
         _maxBatchRows = maxBatchRows;
         _batchRows = Math.Min(InitialBatchRows, _maxBatchRows);
     }
@@ -67,7 +74,7 @@ internal sealed class CsvParallelDeserializer<T, TChar> : IDisposable, IAsyncDis
         {
             try
             {
-                while (_pending.Count < _maxPendingBatches)
+                while (ShouldReadAhead())
                 {
                     if (!parser.Read())
                     {
@@ -112,7 +119,7 @@ internal sealed class CsvParallelDeserializer<T, TChar> : IDisposable, IAsyncDis
         {
             try
             {
-                while (_pending.Count < _maxPendingBatches)
+                while (ShouldReadAhead())
                 {
                     if (!await parser.ReadAsync(cancellationToken).ConfigureAwait(false))
                     {
@@ -158,6 +165,13 @@ internal sealed class CsvParallelDeserializer<T, TChar> : IDisposable, IAsyncDis
         }
 
         return true;
+    }
+
+    // The parser reads until maxPendingBatches batches are pending, then more while the oldest one is not converted (see ReadAheadFactor)
+    private bool ShouldReadAhead()
+    {
+        var count = _pending.Count;
+        return count < _maxPendingBatches || (count < _maxReadAheadBatches && !_pending.Peek().IsConverted);
     }
 
     private void Add(CsvParser<TChar> parser)
@@ -304,8 +318,12 @@ internal sealed class CsvParallelDeserializer<T, TChar> : IDisposable, IAsyncDis
         // earlier conversion, which the consumer did itself, cannot claim a later one, so the batch is reused without waiting for that task
         private int _generation;
         private int _claimed;
+        private int _converted; // The number of the last conversion that ended
 
         public CsvParser<TChar> Parser => parser;
+
+        // Whether the last conversion ended: the consumer still waits for the task before reading the results
+        public bool IsConverted => Volatile.Read(ref _converted) == _generation;
 
         public Task? Task { get; private set; }
 
@@ -370,6 +388,7 @@ internal sealed class CsvParallelDeserializer<T, TChar> : IDisposable, IAsyncDis
             }
 
             _count = resultCount;
+            Volatile.Write(ref _converted, _claimed);
         }
 
         public void WaitForCompletion()

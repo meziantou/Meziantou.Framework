@@ -1108,6 +1108,63 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
     }
 
     [Theory]
+    [InlineData("plain")]
+    [InlineData("")]
+    [InlineData("<script>alert('x' & \"y\")</script>")]
+    [InlineData("\u00E9 \u00FC \u4E2D\u6587 \u00A0 \u2028 \u2029 \uFEFF \U0001F600")]
+    [InlineData("\0 \u0001 \b \t \n \f \r \u001F \u007F \\ /")]
+    [InlineData("iVBORw0KGgoAAAANSUhEUgAA+/+/==")]
+    public void Protocol_SerializeMessage_SameBytesAsToJsonString(string value)
+    {
+        AssertSameBytes(value);
+
+        // The lone surrogates are built here: the data of a theory would not keep them
+        AssertSameBytes("\uD800 lone \uDC00 surrogates \uDBFF" + value);
+    }
+
+    private static void AssertSameBytes(string value)
+    {
+        var message = new System.Text.Json.Nodes.JsonObject
+        {
+            ["id"] = 1,
+            ["result"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["data"] = value,
+                ["number"] = 1733650000000.5,
+                ["negative"] = -0.0,
+                ["bool"] = true,
+                ["null"] = null,
+                ["array"] = new System.Text.Json.Nodes.JsonArray(value, 1, null, new System.Text.Json.Nodes.JsonObject { [value] = value }),
+            },
+            ["sessionId"] = "8A3F0C1D2E4B5A6978C0D1E2F3A4B5C6",
+        };
+        AssertSameBytesAsToJsonString(message);
+
+        // The values of a parsed message are JsonElement, which keep their bytes (e.g. the non-ASCII characters not escaped)
+        var parsed = System.Text.Json.Nodes.JsonNode.Parse("""{"method":"Runtime.consoleAPICalled","params":{"raw":"é <&> \u00e9 \u003c \ud83d\ude00","n":1.50e3}}""")!;
+        ((System.Text.Json.Nodes.JsonObject)parsed["params"]!)["value"] = value;
+        AssertSameBytesAsToJsonString(parsed);
+
+        static void AssertSameBytesAsToJsonString(System.Text.Json.Nodes.JsonNode message)
+        {
+            using var buffer = Protocol.CdpConnection.Serialize(message);
+            Assert.Equal(Encoding.UTF8.GetBytes(message.ToJsonString()), buffer.WrittenMemory.ToArray());
+        }
+    }
+
+    [Fact]
+    public void Protocol_SerializeMessage_LargeMessage()
+    {
+        var data = new byte[3 * 1024 * 1024];
+        System.Security.Cryptography.RandomNumberGenerator.Fill(data);
+        var message = new System.Text.Json.Nodes.JsonObject { ["id"] = 1, ["result"] = new System.Text.Json.Nodes.JsonObject { ["data"] = Convert.ToBase64String(data) } };
+
+        using var buffer = Protocol.CdpConnection.Serialize(message);
+
+        Assert.Equal(Encoding.UTF8.GetBytes(message.ToJsonString()), buffer.WrittenMemory.ToArray());
+    }
+
+    [Theory]
     [InlineData("GET /json/version HTTP/1.1\r\nHost: localhost\r\n\r\n", "GET", "/json/version")]
     [InlineData("GET /json/version?x=1 HTTP/1.1\r\n\r\n", "GET", "/json/version")]
     [InlineData(" sT /\r\n\r\n", null, null)]

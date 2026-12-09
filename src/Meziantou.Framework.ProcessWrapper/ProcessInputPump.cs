@@ -8,6 +8,10 @@ internal sealed class ProcessInputPump
 
     public ProcessInputPump(InputSource inputSource, Stream inputStream)
     {
+        // The wrapper, its clones and the commands of a pipeline share the source, and can be executed
+        // several times, even concurrently. Read the source through a reader owned by this execution.
+        inputSource = inputSource.OpenForExecution();
+
         // Reading some sources blocks or completes synchronously, such as a FileStream opened for synchronous
         // access or Console.In, so never read on the thread of the caller. Do not pass a cancellation token to
         // Task.Run: it would not run the delegate when the token is canceled before the delegate starts, and

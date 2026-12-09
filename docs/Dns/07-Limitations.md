@@ -50,3 +50,6 @@ description: What the DNS packages do not do, so you can plan around it.
 - **The DNS over HTTPS listener and the diagnostics page are bound to the loopback address.**
 - **No persistence**: the query history and the cache are in memory.
 - **The certificate is a PFX file.**
+- **Names with a dot or a non-ASCII byte inside a label cannot be forwarded**: DnsServer cannot represent them, so an
+  upstream answer that has one, such as a DNS-SD instance named `Printer v2.1`, gets `ServerFailure`. See
+  [Upstreams](06-DnsProxy/03-Configuration.md#upstreams).

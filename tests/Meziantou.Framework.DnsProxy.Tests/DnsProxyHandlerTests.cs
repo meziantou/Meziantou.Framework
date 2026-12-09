@@ -244,6 +244,95 @@ public sealed class DnsProxyHandlerTests
         Assert.Equal(1, answer.Class);
     }
 
+    [Fact(DisableParallelization = true)]
+    public async Task ForwardsNamesWithSpacesAndBackslashesWithTheSameBytes()
+    {
+        // DnsServer names are the labels joined with dots, as they are on the wire, and DnsClient names are in presentation
+        // format, where a backslash starts an escape sequence and the label "My Printer" is "My\032Printer"
+        var longLabel = new string(' ', 63); // 252 characters once each space is escaped
+        DnsMessage? receivedQuery = null;
+        await using var upstream = FakeUpstream.Start(context =>
+        {
+            receivedQuery = context.Query;
+            var response = context.CreateResponse();
+            response.Answers.Add(new DnsResourceRecord
+            {
+                Name = context.Query.Questions[0].Name,
+                Type = DnsQueryType.PTR,
+                Class = DnsQueryClass.IN,
+                TimeToLive = 300,
+                Data = new DnsPtrRecordData { DomainName = "My Printer._ipp._tcp.local" },
+            });
+            response.Answers.Add(new DnsResourceRecord
+            {
+                Name = longLabel + ".example",
+                Type = DnsQueryType.CNAME,
+                Class = DnsQueryClass.IN,
+                TimeToLive = 300,
+                Data = new DnsCnameRecordData { CanonicalName = @"back\slash.example" },
+            });
+
+            return response;
+        });
+
+        await using var factory = DnsProxyApplicationFactory.ForUpstreams(upstream.Url);
+
+        var response = await QueryAsync(factory, @"a b\c._ipp._tcp.local", dnssecOk: false);
+
+        Assert.NotNull(receivedQuery);
+        Assert.Equal(@"a b\c._ipp._tcp.local", receivedQuery.Questions[0].Name);
+        Assert.Equal(0, response[3] & 0x0F); // NOERROR
+        var records = ReadRecords(response);
+        var ptr = Assert.Single(records, record => record.Type is 12);
+        Assert.Equal(@"a b\c._ipp._tcp.local", ptr.Name);
+        var dataOffset = ptr.DataOffset;
+        Assert.Equal("My Printer._ipp._tcp.local", ReadDomainName(response, ref dataOffset));
+        var cname = Assert.Single(records, record => record.Type is 5);
+        Assert.Equal(longLabel + ".example", cname.Name);
+        dataOffset = cname.DataOffset;
+        Assert.Equal(@"back\slash.example", ReadDomainName(response, ref dataOffset));
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData(new byte[] { 10, (byte)'M', (byte)'y', (byte)'.', (byte)'P', (byte)'r', (byte)'i', (byte)'n', (byte)'t', (byte)'e', (byte)'r', 4, (byte)'_', (byte)'i', (byte)'p', (byte)'p', 4, (byte)'_', (byte)'t', (byte)'c', (byte)'p', 5, (byte)'l', (byte)'o', (byte)'c', (byte)'a', (byte)'l', 0 })] // a label holding a dot
+    [InlineData(new byte[] { 4, (byte)'c', (byte)'a', (byte)'f', 0xE9, 7, (byte)'e', (byte)'x', (byte)'a', (byte)'m', (byte)'p', (byte)'l', (byte)'e', 0 })] // a byte above 0x7F
+    public async Task AnswersServerFailureWhenAnUpstreamNameCannotBeForwarded(byte[] ptrData)
+    {
+        var upstreamCallCount = 0;
+        await using var upstream = FakeUpstream.Start(context =>
+        {
+            upstreamCallCount++;
+            var response = context.CreateResponse();
+            response.Answers.Add(CreateARecord(context, "203.0.113.14"));
+
+            // DnsServer cannot write such a name, so the PTR data is written as raw bytes
+            response.Answers.Add(new DnsResourceRecord
+            {
+                Name = context.Query.Questions[0].Name,
+                Type = DnsQueryType.PTR,
+                Class = DnsQueryClass.IN,
+                TimeToLive = 300,
+                Data = new DnsUnknownRecordData { Data = ptrData },
+            });
+
+            return response;
+        });
+
+        await using var factory = DnsProxyApplicationFactory.ForUpstreams(upstream.Url);
+
+        var response = await QueryAsync(factory, "printer.example", dnssecOk: false);
+
+        // Without the PTR record, the answer would have another meaning, and DnsServer would split the label on its dot
+        Assert.Equal(2, response[3] & 0x0F); // SERVFAIL
+        Assert.DoesNotContain(ReadRecords(response), record => record.Type is not OptRecordType);
+        Assert.Equal(1, upstreamCallCount);
+
+        // The failure is not cached
+        response = await QueryAsync(factory, "printer.example", dnssecOk: false);
+        Assert.Equal(2, response[3] & 0x0F);
+        Assert.Equal(2, upstreamCallCount);
+    }
+
     private static async Task WaitForFilterRulesAsync(WebApplicationFactory<DnsProxyProgram> factory)
     {
         var webClient = factory.CreateClient();
@@ -341,17 +430,56 @@ public sealed class DnsProxyHandlerTests
         var records = new List<WireRecord>();
         for (var i = 0; i < recordCount; i++)
         {
-            SkipDomainName(message, ref offset);
+            var name = ReadDomainName(message, ref offset);
             var type = ReadUInt16(message, ref offset);
             var recordClass = ReadUInt16(message, ref offset);
             var timeToLive = (uint)((message[offset] << 24) | (message[offset + 1] << 16) | (message[offset + 2] << 8) | message[offset + 3]);
             offset += 4;
             var rdLength = ReadUInt16(message, ref offset);
+            records.Add(new WireRecord(name, type, recordClass, timeToLive, offset));
             offset += rdLength;
-            records.Add(new WireRecord(type, recordClass, timeToLive));
         }
 
         return records;
+    }
+
+    /// <summary>Reads a name the way DnsServer represents it: the labels, as ASCII, joined with dots.</summary>
+    private static string ReadDomainName(byte[] message, ref int offset)
+    {
+        var labels = new List<string>();
+        var position = offset;
+        var jumped = false;
+        while (true)
+        {
+            var length = message[position];
+            if (length is 0)
+            {
+                position++;
+                break;
+            }
+
+            if ((length & 0b1100_0000) == 0b1100_0000)
+            {
+                if (!jumped)
+                {
+                    offset = position + 2;
+                    jumped = true;
+                }
+
+                position = ((length & 0b0011_1111) << 8) | message[position + 1];
+                continue;
+            }
+
+            labels.Add(Encoding.ASCII.GetString(message, position + 1, length));
+            position += 1 + length;
+        }
+
+        if (!jumped)
+        {
+            offset = position;
+        }
+
+        return string.Join('.', labels);
     }
 
     private static void WriteDomainName(MemoryStream stream, string domain)
@@ -400,7 +528,7 @@ public sealed class DnsProxyHandlerTests
         }
     }
 
-    private sealed record WireRecord(ushort Type, ushort Class, uint TimeToLive);
+    private sealed record WireRecord(string Name, ushort Type, ushort Class, uint TimeToLive, int DataOffset);
 
     /// <summary>A DNS server on loopback that answers with whatever the test's handler returns.</summary>
     private sealed class FakeUpstream : IAsyncDisposable

@@ -1068,6 +1068,37 @@ public sealed class DnsMessageEncoderTests
     }
 
     [Fact]
+    public void Encode_NameWithSpaceAndBackslash_WritesTheCharactersAsTheyAre()
+    {
+        // A name is its labels joined with dots, without the escape sequences of the presentation format (RFC 1035 5.1):
+        // a backslash is a backslash, so "a\.b" is the label "a\" followed by the label "b"
+        var message = new DnsMessage { Id = 1, IsResponse = true };
+        message.Answers.Add(new DnsResourceRecord
+        {
+            Name = "My Printer._ipp._tcp.local",
+            Type = DnsQueryType.PTR,
+            Class = DnsQueryClass.IN,
+            TimeToLive = 300,
+            Data = new DnsPtrRecordData { DomainName = @"a\.b\032c" },
+        });
+
+        var bytes = DnsMessageEncoder.EncodeResponse(message);
+
+        byte[] expected =
+        [
+            0x00, 0x01, 0x80, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+            10, .. "My Printer"u8, 4, .. "_ipp"u8, 4, .. "_tcp"u8, 5, .. "local"u8, 0,
+            0x00, 0x0C, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2C, 0x00, 11,
+            2, .. @"a\"u8, 6, .. @"b\032c"u8, 0,
+        ];
+        Assert.Equal(expected, bytes);
+
+        var decoded = DnsMessageEncoder.DecodeQuery(bytes);
+        Assert.Equal("My Printer._ipp._tcp.local", decoded.Answers[0].Name);
+        Assert.Equal(@"a\.b\032c", Assert.IsType<DnsPtrRecordData>(decoded.Answers[0].Data).DomainName);
+    }
+
+    [Fact]
     public void Encode_DomainNameLongerThan255Bytes_Throws()
     {
         var message = new DnsMessage { Id = 1 };

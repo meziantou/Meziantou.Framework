@@ -43,6 +43,13 @@ internal static partial class DnsSeeds
         "\u0000\u0006\u0000\u0001", "\u0000\n\u0000\u0008", "\u0000\n\u0000\u0010", "\u0000\n\u0000\u0018", "\u0000\u0000\u0000\u0001", "\u0000\u0000\u0000\u0002",
     ];
 
+    // The labels of DNS-SD names, and labels holding the bytes the presentation format escapes
+    public static IReadOnlyList<string> ProxyTokens { get; } =
+    [
+        .. WireTokens,
+        "\u0004_ipp\u0004_tcp\u0005local\u0000", "\u0001 ", "\u0001\\", "\u0001.", "\u0001\u0000", "\u0003a b", "\u0003a\\b", "\u0003a.b",
+    ];
+
     public static IReadOnlyList<string> FilterTokens { get; } =
     [
         "||", "^", "@@", "$", ",", "|", "~", "*", "/", "\\", "#", "!", "[Adblock Plus 2.0]", "0.0.0.0 ", "127.0.0.1 ", "::1 ", "\n", "\r\n", "\t", "'", "\"",
@@ -82,6 +89,42 @@ internal static partial class DnsSeeds
     public static IEnumerable<FuzzSeed> GetResponseSeeds() => WithPrefix(GetMessages(), [0], [3], [4]);
 
     public static IEnumerable<FuzzSeed> GetDifferentialSeeds() => WithPrefix(GetMessages(), Array.Empty<byte>());
+
+    public static IEnumerable<FuzzSeed> GetProxySeeds()
+    {
+        foreach (var seed in GetDifferentialSeeds())
+        {
+            yield return seed;
+        }
+
+        // DNS-SD answers whose instance label holds bytes the presentation format escapes: a space, a backslash, control
+        // bytes (the \000 label of the NSEC "black lies"), 63 spaces (252 characters once escaped), and the labels the server
+        // cannot represent: a dot and a byte above 0x7F
+        (string Name, byte[] Label)[] labels =
+        [
+            ("space", "My Printer"u8.ToArray()),
+            ("backslash", @"back\slash"u8.ToArray()),
+            ("control", [0x00, 0x1F, 0x7F]),
+            ("long-escaped", [.. Enumerable.Repeat((byte)' ', 63)]),
+            ("dot", "My.Printer"u8.ToArray()),
+            ("non-ascii", [(byte)'c', (byte)'a', (byte)'f', 0xE9]),
+        ];
+
+        foreach (var (name, label) in labels)
+        {
+            // <label>._ipp._tcp.local, the service name of the question being at offset 12
+            byte[] instance = [(byte)label.Length, .. label, 0xC0, 0x0C];
+            byte[] target = [(byte)label.Length, .. label, 7, .. "example"u8, 0];
+            byte[] message =
+            [
+                0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00,
+                4, .. "_ipp"u8, 4, .. "_tcp"u8, 5, .. "local"u8, 0, 0x00, 0x0C, 0x00, 0x01,
+                0xC0, 0x0C, 0x00, 0x0C, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2C, 0x00, (byte)instance.Length, .. instance,
+                .. instance, 0x00, 0x21, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2C, 0x00, (byte)(6 + target.Length), 0x00, 0x00, 0x00, 0x00, 0x02, 0x77, .. target,
+            ];
+            yield return new FuzzSeed("dns-sd-" + name, message);
+        }
+    }
 
     public static IEnumerable<FuzzSeed> GetRoundTripSeeds()
     {

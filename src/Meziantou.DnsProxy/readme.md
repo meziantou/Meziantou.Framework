@@ -74,6 +74,8 @@ Upstream failover:
 - Upstreams are tried in `Priority` order. A transport failure, a `ServerFailure` or a `Refused` response moves on to
   the next upstream; `NoError` and `NameError` (NXDOMAIN) are real answers and are returned immediately.
 - When every upstream is unhealthy, the last `ServerFailure`/`Refused` response is returned to the client.
+- Names are forwarded with the same bytes, spaces and backslashes included. An answer with a name whose label holds a
+  dot or a byte above 0x7F, which the DNS server library cannot write, is answered with `ServerFailure` and not cached.
 
 Diagnostics:
 

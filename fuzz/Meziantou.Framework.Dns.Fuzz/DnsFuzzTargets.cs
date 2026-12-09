@@ -6,8 +6,9 @@ namespace Meziantou.Framework.DnsFuzz;
 /// The targets of the DNS libraries, which all read untrusted input: Meziantou.Framework.DnsServer decodes the queries of
 /// any client (<see cref="DnsServerFuzzTargets"/>), Meziantou.Framework.DnsClient decodes and validates the responses of
 /// a server or of an attacker spoofing it (<see cref="DnsClientFuzzTargets"/>), the two libraries have their own wire reader
-/// and encoder, which must agree (<see cref="DnsInteropFuzzTargets"/>), and Meziantou.Framework.DnsFilter parses filter lists
-/// downloaded from third parties (<see cref="DnsFilterFuzzTargets"/>).
+/// and encoder, which must agree (<see cref="DnsInteropFuzzTargets"/>), Meziantou.Framework.DnsFilter parses filter lists
+/// downloaded from third parties (<see cref="DnsFilterFuzzTargets"/>), and Meziantou.DnsProxy forwards the records of the
+/// upstream answers from one library to the other (<see cref="DnsProxyFuzzTargets"/>).
 /// </summary>
 public static class DnsFuzzTargets
 {
@@ -25,6 +26,7 @@ public static class DnsFuzzTargets
         new("dns-client-cookie", DnsClientFuzzTargets.Cookie) { Seeds = DnsSeeds.GetCookieSeeds, Dictionary = DnsSeeds.TransferTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("dns-wire-differential", DnsInteropFuzzTargets.Decoders) { Seeds = DnsSeeds.GetDifferentialSeeds, Dictionary = DnsSeeds.WireTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("dns-message-roundtrip", DnsInteropFuzzTargets.RoundTrip) { Seeds = DnsSeeds.GetRoundTripSeeds },
+        new("dns-proxy-records", DnsProxyFuzzTargets.Records) { Seeds = DnsSeeds.GetProxySeeds, Dictionary = DnsSeeds.ProxyTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("dns-filter-list", DnsFilterFuzzTargets.List) { Seeds = DnsSeeds.GetFilterListSeeds, Dictionary = DnsSeeds.FilterTokens },
         new("dns-filter-engine", DnsFilterFuzzTargets.Engine) { Seeds = DnsSeeds.GetFilterEngineSeeds, Dictionary = DnsSeeds.FilterTokens },
     ];

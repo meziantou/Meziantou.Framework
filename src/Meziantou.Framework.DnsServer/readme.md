@@ -146,7 +146,9 @@ Beyond those settings the server:
 - **Response codes.** Set `DnsMessage.ResponseCode` and nothing else, including for the extended
   codes above 15 such as `BadVersion` and `BadCookie`. The encoder splits the value across the
   header and the OPT record, adding an OPT record if the response has none.
-- **Domain names.** Names are ASCII on the wire. Convert internationalized names to punycode before
+- **Domain names.** A name is its labels joined with dots, without the escape sequences of the RFC 1035
+  presentation format that `Meziantou.Framework.DnsClient` uses: a backslash is a backslash, `My Printer` is a
+  label, and a label cannot hold a dot. Names are ASCII on the wire. Convert internationalized names to punycode before
   putting them in a response; a name with non-ASCII characters throws `DnsProtocolException` rather
   than being silently corrupted.
 - **Transport.** `context.Protocol` reports `Tls` for DNS over TLS and `Tcp` for plaintext TCP, so a

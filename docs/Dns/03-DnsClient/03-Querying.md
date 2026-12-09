@@ -148,6 +148,13 @@ Assert.Equal("xn--bcher-kva.example.com", record.Name);
 ```
 <!-- endref -->
 
+## Names with special characters
+
+Names are in the presentation format of RFC 1035, in the records of the response and in the queries: a dot or a
+backslash inside a label is preceded by a backslash (`a\.b` is one label, `a\\b` holds a backslash), and a byte outside
+the printable ASCII range is a backslash followed by its three-digit decimal value. The DNS-SD instance `My Printer`
+of the `_ipp._tcp.local` service is the name `My\032Printer._ipp._tcp.local`.
+
 ## Send a custom query message
 
 [SendAsync](cref:Meziantou.Framework.DnsClient.DnsClient.SendAsync) sends a [DnsQueryMessage](cref:Meziantou.Framework.DnsClient.Query.DnsQueryMessage) you build, to set the flags yourself:

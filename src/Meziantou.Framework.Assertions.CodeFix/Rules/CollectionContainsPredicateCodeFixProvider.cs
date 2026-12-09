@@ -4,7 +4,6 @@ using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Formatting;
 
 namespace Meziantou.Framework.Analyzers.Assertions;
 
@@ -43,58 +42,48 @@ public sealed class CollectionContainsPredicateCodeFixProvider : CodeFixProvider
             if (!CollectionContainsPredicateAnalyzerCommon.TryGetAssertionMatch(invocationOperation, assertType, out var match))
                 continue;
 
+            if (!TryCreateFixedInvocation(semanticModel, invocationExpression, match, context.CancellationToken, out var fixedInvocation))
+                continue;
+
             context.RegisterCodeFix(
                 CodeAction.Create(
                     title: "Use Assert." + match.AssertionMethodName + " with the expected value",
-                    createChangedDocument: ct => ApplyFixAsync(context.Document, invocationExpression, assertType, ct),
+                    createChangedDocument: _ => Task.FromResult(AssertionCodeFixHelpers.ReplaceNode(context.Document, root, invocationExpression, fixedInvocation)),
                     equivalenceKey: GetType().FullName),
                 diagnostic);
         }
     }
 
-    private static async Task<Document> ApplyFixAsync(Document document, InvocationExpressionSyntax invocationExpression, INamedTypeSymbol assertType, CancellationToken cancellationToken)
+    private static bool TryCreateFixedInvocation(
+        SemanticModel semanticModel,
+        InvocationExpressionSyntax invocationExpression,
+        CollectionContainsPredicateAnalyzerCommon.ContainsPredicateMatch match,
+        CancellationToken cancellationToken,
+        out InvocationExpressionSyntax fixedInvocation)
     {
-        var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-        if (root is null)
-            return document;
-
-        var semanticModel = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
-        if (semanticModel is null)
-            return document;
-
-        if (!AssertionCodeFixHelpers.TryGetInvocationOperation(semanticModel, invocationExpression, cancellationToken, out var invocationOperation))
-            return document;
-
-        if (!CollectionContainsPredicateAnalyzerCommon.TryGetAssertionMatch(invocationOperation, assertType, out var match))
-            return document;
-
-        if (!AssertionCodeFixHelpers.TryGetExpressionSyntax(match.ExpectedOperation, out var expectedExpression) ||
-            !AssertionCodeFixHelpers.TryGetExpressionSyntax(match.ActualOperation, out var actualExpression))
-        {
-            return document;
-        }
-
-        var arguments = new List<ArgumentSyntax>(3)
-        {
-            SyntaxFactory.Argument(expectedExpression.WithoutTrivia()),
-            SyntaxFactory.Argument(actualExpression.WithoutTrivia()),
-        };
-
         // The overload takes an optional comparer, so the message cannot stay positional
-        if (match.MessageArgument is not null &&
-            AssertionCodeFixHelpers.TryGetExpressionSyntax(match.MessageArgument.Value, out var messageExpression))
+        var additionalArguments = new List<ArgumentSyntax>(1);
+        if (match.MessageArgument is not null)
         {
-            arguments.Add(SyntaxFactory.Argument(
+            if (!AssertionCodeFixHelpers.TryGetExpressionSyntax(match.MessageArgument.Value, out var messageExpression))
+            {
+                fixedInvocation = null!;
+                return false;
+            }
+
+            additionalArguments.Add(SyntaxFactory.Argument(
                 SyntaxFactory.NameColon(SyntaxFactory.IdentifierName("message")),
                 refKindKeyword: default,
                 messageExpression.WithoutTrivia()));
         }
 
-        var newInvocationExpression = invocationExpression
-            .WithArgumentList(SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(arguments)))
-            .WithAdditionalAnnotations(Formatter.Annotation);
-
-        var newRoot = root.ReplaceNode(invocationExpression, newInvocationExpression);
-        return document.WithSyntaxRoot(newRoot);
+        return AssertionCodeFixHelpers.TryCreateInvocation(
+            semanticModel,
+            invocationExpression,
+            invocationExpression.Expression,
+            [match.ExpectedOperation, match.ActualOperation],
+            additionalArguments,
+            cancellationToken,
+            out fixedInvocation);
     }
 }

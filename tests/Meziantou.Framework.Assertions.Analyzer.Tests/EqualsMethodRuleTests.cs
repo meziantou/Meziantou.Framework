@@ -226,4 +226,42 @@ public sealed class EqualsMethodRuleTests : AssertionsAnalyzerTestBase
 
         await CreateAnalyzerTest<EqualsMethodAnalyzerType>(source).RunAsync(XunitCancellationToken);
     }
+
+    [Theory]
+    [InlineData("int", "long", "Assert.True({|MFAS0033:object.Equals(value, other)|});", "Assert.Equal((object)value, other);")]
+    [InlineData("int", "long", "Assert.False({|MFAS0034:object.Equals(value, other)|});", "Assert.NotEqual((object)value, other);")]
+    [InlineData("long", "int", "Assert.True({|MFAS0033:value.Equals(other)|});", "Assert.Equal(other, value);")]
+    [InlineData("uint", "uint", "Assert.True({|MFAS0033:value.Equals(1)|});", "Assert.Equal((uint)1, value);")]
+    public async Task Analyzer_ReportDiagnostic_AndCodeFix_KeepsTheConversionOfTheOperands(string valueType, string otherType, string assertion, string fixedAssertion)
+    {
+        var source = $$"""
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M({{valueType}} value, {{otherType}} other)
+                {
+                    {{assertion}}
+                }
+            }
+            """;
+
+        var fixedSource = $$"""
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M({{valueType}} value, {{otherType}} other)
+                {
+                    {{fixedAssertion}}
+                }
+            }
+            """;
+
+        await CreateCodeFixTest<EqualsMethodAnalyzerType, EqualsMethodCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
 }

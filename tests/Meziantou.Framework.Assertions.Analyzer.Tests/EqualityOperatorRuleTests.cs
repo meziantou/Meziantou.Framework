@@ -292,4 +292,98 @@ public sealed class EqualityOperatorRuleTests : AssertionsAnalyzerTestBase
 
         await CreateCodeFixTest<EqualityOperatorAnalyzerType, EqualityOperatorCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
     }
+
+    [Theory]
+    [InlineData("Assert.True({|MFAS0031:(value & Options.B) == 0|});", "Assert.Equal((Options)0, value & Options.B);")]
+    [InlineData("Assert.False({|MFAS0032:(value & Options.B) == 0|});", "Assert.NotEqual((Options)0, value & Options.B);")]
+    [InlineData("Assert.True({|MFAS0032:0 != (value & Options.B)|});", "Assert.NotEqual((Options)0, value & Options.B);")]
+    [InlineData("Assert.True({|MFAS0031:value == 0|});", "Assert.Equal((Options)0, value);")]
+    public async Task Analyzer_ReportDiagnostic_AndCodeFix_ForFlagsEnumComparedToZero(string assertion, string fixedAssertion)
+    {
+        var source = $$"""
+            using System;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            [Flags]
+            public enum Options { None = 0, A = 1, B = 2 }
+
+            public static class TestClass
+            {
+                public static void M(Options value)
+                {
+                    {{assertion}}
+                }
+            }
+            """;
+
+        var fixedSource = $$"""
+            using System;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            [Flags]
+            public enum Options { None = 0, A = 1, B = 2 }
+
+            public static class TestClass
+            {
+                public static void M(Options value)
+                {
+                    {{fixedAssertion}}
+                }
+            }
+            """;
+
+        await CreateCodeFixTest<EqualityOperatorAnalyzerType, EqualityOperatorCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
+
+    [Theory]
+    [InlineData("uint", "uint", "Assert.True({|MFAS0031:value == 1|});", "Assert.Equal((uint)1, value);")]
+    [InlineData("uint", "uint", "Assert.False({|MFAS0032:value == 1|});", "Assert.NotEqual((uint)1, value);")]
+    [InlineData("ulong", "ulong", "Assert.True({|MFAS0031:value == 1|});", "Assert.Equal((ulong)1, value);")]
+    [InlineData("byte", "byte", "Assert.True({|MFAS0031:value == 1|});", "Assert.Equal(1, value);")]
+    [InlineData("byte", "byte", "Assert.True({|MFAS0031:value == other|});", "Assert.Equal(value, other);")]
+    [InlineData("byte", "byte", "Assert.False({|MFAS0032:value == 1|});", "Assert.NotEqual(1, value);")]
+    [InlineData("byte", "byte", "Assert.True({|MFAS0032:value != other|});", "Assert.NotEqual(value, other);")]
+    [InlineData("short", "short", "Assert.True({|MFAS0031:value == 1|});", "Assert.Equal(1, value);")]
+    [InlineData("short", "short", "Assert.True({|MFAS0031:value == other|});", "Assert.Equal(value, other);")]
+    [InlineData("long", "long", "Assert.True({|MFAS0031:value == 1|});", "Assert.Equal(1, value);")]
+    [InlineData("long", "short", "Assert.True({|MFAS0031:value == other|});", "Assert.Equal(value, other);")]
+    [InlineData("char", "char", "Assert.True({|MFAS0031:value == 'x'|});", "Assert.Equal('x', value);")]
+    [InlineData("uint", "int", "Assert.True({|MFAS0031:value == other|});", "Assert.Equal(value, (long)other);")]
+    [InlineData("int?", "long", "Assert.True({|MFAS0031:value == other|});", "Assert.Equal(value, (long?)other);")]
+    public async Task Analyzer_ReportDiagnostic_AndCodeFix_KeepsTheConversionOfTheOperands(string valueType, string otherType, string assertion, string fixedAssertion)
+    {
+        var source = $$"""
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M({{valueType}} value, {{otherType}} other)
+                {
+                    {{assertion}}
+                }
+            }
+            """;
+
+        var fixedSource = $$"""
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M({{valueType}} value, {{otherType}} other)
+                {
+                    {{fixedAssertion}}
+                }
+            }
+            """;
+
+        await CreateCodeFixTest<EqualityOperatorAnalyzerType, EqualityOperatorCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
 }

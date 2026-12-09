@@ -243,4 +243,51 @@ public sealed class CollectionContainsPredicateRuleTests : AssertionsAnalyzerTes
 
         await CreateAnalyzerTest<CollectionContainsPredicateAnalyzerType>(source).RunAsync(XunitCancellationToken);
     }
+
+    [Theory]
+    [InlineData("uint", "x => x == 1", "(uint)1")]
+    [InlineData("uint", "x => 1 == x", "(uint)1")]
+    [InlineData("ulong", "x => x == 1", "(ulong)1")]
+    [InlineData("Sample1", "x => x == 0", "(Sample1)0")]
+    [InlineData("long", "x => x == 1", "1")]
+    public async Task Analyzer_ReportDiagnostic_AndCodeFix_KeepsTheConversionOfTheExpectedValue(string itemType, string predicate, string expected)
+    {
+        var source = $$"""
+            using System.Collections.Generic;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public enum Sample1 { A, B }
+
+            public static class TestClass
+            {
+                public static void M(List<{{itemType}}> collection)
+                {
+                    {|MFAS0054:Assert.Contains(collection, {{predicate}})|};
+                    {|MFAS0055:Assert.DoesNotContain(collection, {{predicate}})|};
+                }
+            }
+            """;
+
+        var fixedSource = $$"""
+            using System.Collections.Generic;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public enum Sample1 { A, B }
+
+            public static class TestClass
+            {
+                public static void M(List<{{itemType}}> collection)
+                {
+                    Assert.Contains({{expected}}, collection);
+                    Assert.DoesNotContain({{expected}}, collection);
+                }
+            }
+            """;
+
+        await CreateCodeFixTest<CollectionContainsPredicateAnalyzerType, CollectionContainsPredicateCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
 }

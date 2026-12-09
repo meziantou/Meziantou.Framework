@@ -148,4 +148,56 @@ public sealed class CollectionContainsRuleTests : AssertionsAnalyzerTestBase
 
         await CreateCodeFixTest<CollectionContainsAnalyzerType, CollectionContainsCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
     }
+
+    [Theory]
+    [InlineData("List<byte>", "Assert.True({|MFAS0022:collection.Contains(1)|});", "Assert.Contains((byte)1, collection);")]
+    [InlineData("List<byte>", "Assert.False({|MFAS0023:collection.Contains(1)|});", "Assert.DoesNotContain((byte)1, collection);")]
+    [InlineData("List<short>", "Assert.True({|MFAS0022:collection.Contains(1)|});", "Assert.Contains((short)1, collection);")]
+    [InlineData("List<short>", "Assert.False({|MFAS0023:collection.Contains(1)|});", "Assert.DoesNotContain((short)1, collection);")]
+    [InlineData("List<short>", "Assert.True({|MFAS0022:collection.Contains(-1)|});", "Assert.Contains((short)(-1), collection);")]
+    [InlineData("List<uint>", "Assert.True({|MFAS0022:collection.Contains(1)|});", "Assert.Contains((uint)1, collection);")]
+    [InlineData("IEnumerable<byte>", "Assert.True({|MFAS0022:collection.Contains<byte>(1)|});", "Assert.Contains((byte)1, collection);")]
+    [InlineData("IEnumerable<byte>", "Assert.False({|MFAS0023:Enumerable.Contains<byte>(collection, 1)|});", "Assert.DoesNotContain((byte)1, collection);")]
+    [InlineData("Dictionary<byte, string>", "Assert.True({|MFAS0022:collection.ContainsKey(1)|});", "Assert.Contains((byte)1, collection);")]
+    [InlineData("Dictionary<byte, string>", "Assert.False({|MFAS0023:collection.ContainsKey(1)|});", "Assert.DoesNotContain((byte)1, collection);")]
+    [InlineData("List<long>", "Assert.True({|MFAS0022:collection.Contains(1)|});", "Assert.Contains(1, collection);")]
+    [InlineData("List<(byte, byte)>", "Assert.True({|MFAS0022:collection.Contains((1, 2))|});", "Assert.Contains((1, 2), collection);")]
+    [InlineData("List<object>", "Assert.True({|MFAS0022:collection.Contains(1)|});", "Assert.Contains(1, collection);")]
+    [InlineData("int[]", "Assert.True({|MFAS0022:collection.Contains(1)|});", "Assert.Contains(1, collection);")]
+    public async Task Analyzer_ReportDiagnostic_AndCodeFix_KeepsTheConversionOfTheItem(string collectionType, string assertion, string fixedAssertion)
+    {
+        var source = $$"""
+            using System.Collections.Generic;
+            using System.Linq;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M({{collectionType}} collection)
+                {
+                    {{assertion}}
+                }
+            }
+            """;
+
+        var fixedSource = $$"""
+            using System.Collections.Generic;
+            using System.Linq;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M({{collectionType}} collection)
+                {
+                    {{fixedAssertion}}
+                }
+            }
+            """;
+
+        await CreateCodeFixTest<CollectionContainsAnalyzerType, CollectionContainsCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
 }

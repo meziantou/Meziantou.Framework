@@ -21,6 +21,9 @@ internal static class CommonModes
     {
         Scope = "doctag",
         Begin = "(?=(TODO|FIXME|NOTE|BUG|OPTIMIZE|HACK|XXX):)",
+
+        // In a case-insensitive grammar, the regex engine would try the pattern at almost every letter of the input.
+        BeginLiterals = ["TODO:", "FIXME:", "NOTE:", "BUG:", "OPTIMIZE:", "HACK:", "XXX:"],
         BeginPreceding = PrecedingCharacters.Spaces,
         End = "(TODO|FIXME|NOTE|BUG|OPTIMIZE|HACK|XXX):",
         ExcludeBegin = true,

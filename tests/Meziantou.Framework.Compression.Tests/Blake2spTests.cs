@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
 using Meziantou.Framework.Compression.Internals.Rar;
 
@@ -67,6 +68,11 @@ public sealed class Blake2spTests
         if (Environment.GetEnvironmentVariable("DOTNET_EnableAVX512") is "0")
         {
             Assert.False(Avx512F.VL.IsSupported);
+        }
+
+        if (Environment.GetEnvironmentVariable("DOTNET_EnableHWIntrinsic") is "0")
+        {
+            Assert.False(AdvSimd.Arm64.IsSupported);
         }
     }
 

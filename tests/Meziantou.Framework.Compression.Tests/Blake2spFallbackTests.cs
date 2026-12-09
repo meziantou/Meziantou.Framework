@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
 using System.Text.RegularExpressions;
 
@@ -9,10 +9,10 @@ namespace Meziantou.Framework.Compression.Tests;
 
 /// <summary>
 /// BLAKE2sp picks its path from the instruction sets of the processor: the AVX2 path, with the rotations of AVX-512 when
-/// the processor has them, or the scalar code. A test process only runs the widest one, so these tests run
-/// <see cref="Blake2spTests"/> again in a child process with an instruction set turned off by the runtime setting that
-/// does it. A setting that changes nothing on this machine is skipped. They only run on x64: the other architectures
-/// always use the scalar code.
+/// the processor has them, the AdvSimd path on Arm64, or the scalar code. A test process only runs the widest one, so these
+/// tests run <see cref="Blake2spTests"/> again in a child process with an instruction set turned off by the runtime setting
+/// that does it. A setting that changes nothing on this machine is skipped: on Arm64, only <c>DOTNET_EnableHWIntrinsic</c>
+/// turns AdvSimd off.
 /// </summary>
 public sealed partial class Blake2spFallbackTests
 {
@@ -22,13 +22,11 @@ public sealed partial class Blake2spFallbackTests
     [MemberData(nameof(Settings))]
     public async Task Blake2spMatchesTheReferenceWithAnInstructionSetTurnedOff(string setting)
     {
-        if (RuntimeInformation.ProcessArchitecture is not Architecture.X64)
-            global::Xunit.Assert.Skip("BLAKE2sp is only vectorized on x64.");
-
         var changesSomething = setting switch
         {
             "DOTNET_EnableAVX512" => Avx512F.VL.IsSupported,
-            _ => Avx2.IsSupported,
+            "DOTNET_EnableAVX2" => Avx2.IsSupported,
+            _ => Avx2.IsSupported || AdvSimd.Arm64.IsSupported,
         };
         if (!changesSomething)
             global::Xunit.Assert.Skip($"{setting}=0 turns off nothing on this processor.");

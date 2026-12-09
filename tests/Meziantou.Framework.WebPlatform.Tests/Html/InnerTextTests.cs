@@ -1,3 +1,4 @@
+using Meziantou.Framework.WebPlatform.Animations;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Html;
@@ -38,6 +39,64 @@ public sealed class InnerTextTests : IDisposable
     [InlineData("<div id=target style='width:0'>abc <b>def</b></div>", "ABC def")]
     [InlineData("<div id=target>abc <b>def</b> ghi</div>", "ABC DEF GHI")]
     public void InnerText_FirstLine_UsesTheLineBreaksOfTheLayout(string html, string expected) => Assert.Equal(expected, GetInnerText("<style>#target::first-line { text-transform: uppercase }</style>" + html));
+
+    [Theory]
+    [InlineData("<style>#target::first-line { text-transform: uppercase }</style><div id=target>abc def</div>", "ABC DEF")]
+    [InlineData("<style>#target::first-letter { text-transform: uppercase }</style><div id=target>abc def</div>", "Abc def")]
+    [InlineData("<style>.a::first-line { text-transform: uppercase }</style><div id=target class=a>abc<br>def</div>", "ABC\ndef")]
+    [InlineData("<style>p::first-line { text-transform: uppercase }</style><div id=target>abc<p>def<br>ghi</p></div>", "abc\n\nDEF\nghi")]
+    [InlineData("<style>*::first-letter { text-transform: uppercase }</style><div id=target>abc<p>def</p></div>", "Abc\n\nDef")]
+    [InlineData("<style>div::first-line { text-transform: uppercase } div::first-letter { text-transform: lowercase }</style><div id=target>abc def</div>", "aBC DEF")]
+    [InlineData("<style>#target::first-line { text-transform: none }</style><div id=target style='text-transform:uppercase'>abc</div>", "abc")]
+    [InlineData("<style>p::first-line { text-transform: uppercase }</style><div id=target>abc def</div>", "abc def")]
+    public void InnerText_FirstLineAndFirstLetter(string html, string expected) => Assert.Equal(expected, GetInnerText(html));
+
+    [Fact]
+    public void InnerText_FirstLineRuleAddedAfterInnerText()
+    {
+        var context = _contexts.Create(new BrowsingContextOptions());
+        var document = context.Navigate(_ => "<div id=target>abc def</div>");
+        var target = (HtmlElement)document.GetElementById("target")!;
+        Assert.Equal("abc def", target.InnerText);
+
+        var style = document.CreateElement("style");
+        style.TextContent = "#target::first-line { text-transform: uppercase } #target::first-letter { text-transform: lowercase }";
+        document.Head!.AppendChild(style);
+        Assert.Equal("aBC DEF", target.InnerText);
+
+        style.Remove();
+        Assert.Equal("abc def", target.InnerText);
+    }
+
+    [Fact]
+    public void InnerText_FirstLineAnimation()
+    {
+        var context = _contexts.Create(new BrowsingContextOptions());
+        var document = context.Navigate(_ => "<div id=target>abc def</div>");
+        var target = (HtmlElement)document.GetElementById("target")!;
+        Assert.Equal("abc def", target.InnerText);
+
+        Keyframe[] keyframes = [new Keyframe { Properties = { ["text-transform"] = "uppercase" } }, new Keyframe { Properties = { ["text-transform"] = "uppercase" } }];
+        var animation = target.Animate(keyframes, new KeyframeAnimationOptions { Duration = 100_000, PseudoElement = "::first-line" });
+        Assert.Equal("ABC DEF", target.InnerText);
+
+        animation.Cancel();
+        Assert.Equal("abc def", target.InnerText);
+    }
+
+    [Theory]
+    [InlineData("<div id=host><template shadowrootmode=open><style>p::first-line { text-transform: uppercase }</style><p id=target>abc def</p></template></div>", "ABC DEF")]
+    [InlineData("<div id=host><template shadowrootmode=open><style>p::first-letter { text-transform: uppercase }</style><div id=target>abc<p>def</p></div></template></div>", "abc\n\nDef")]
+    [InlineData("<div id=host><template shadowrootmode=open><style>:host::first-line { text-transform: uppercase }</style><slot></slot></template>abc def</div>", "ABC DEF")]
+    [InlineData("<style>p::first-line { text-transform: uppercase }</style><div id=host><template shadowrootmode=open><p id=target>abc def</p></template></div>", "abc def")]
+    public void InnerText_FirstLine_ShadowTree(string html, string expected)
+    {
+        var context = _contexts.Create(new BrowsingContextOptions());
+        var document = context.Navigate(_ => html);
+        var host = (HtmlElement)document.GetElementById("host")!;
+        var target = (HtmlElement?)host.ShadowRoot!.GetElementById("target") ?? host;
+        Assert.Equal(expected, target.InnerText);
+    }
 
     [Fact]
     public void InnerText_NotRendered_ReturnsTextContent()

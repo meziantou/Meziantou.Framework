@@ -55,6 +55,7 @@
     <ProjectReference Include="..\Meziantou.Framework.Markdown.Fuzz\Meziantou.Framework.Markdown.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.MediaTags.Fuzz\Meziantou.Framework.MediaTags.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Ntp.Fuzz\Meziantou.Framework.Ntp.Fuzz.csproj" />
+    <ProjectReference Include="..\Meziantou.Framework.OpenTelemetryCollector.Fuzz\Meziantou.Framework.OpenTelemetryCollector.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Pdf.Fuzz\Meziantou.Framework.Pdf.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Pdf.VectorGraphics.Fuzz\Meziantou.Framework.Pdf.VectorGraphics.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.PooledMemoryStream.Fuzz\Meziantou.Framework.PooledMemoryStream.Fuzz.csproj" />

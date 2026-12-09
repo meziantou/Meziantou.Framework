@@ -61,6 +61,7 @@ on:
           - markdown
           - media-tags
           - ntp
+          - opentelemetry-collector
           - pdf
           - pdf-vector-graphics
           - pooled-memory-stream
@@ -175,6 +176,7 @@ env:
       { "project": "Meziantou.Framework.Markdown.Fuzz",            "component": "markdown",              "day": 2 },
       { "project": "Meziantou.Framework.MediaTags.Fuzz",           "component": "media-tags",            "day": 3 },
       { "project": "Meziantou.Framework.Ntp.Fuzz",                 "component": "ntp",                   "day": 0 },
+      { "project": "Meziantou.Framework.OpenTelemetryCollector.Fuzz", "component": "opentelemetry-collector", "day": 4 },
       { "project": "Meziantou.Framework.Pdf.Fuzz",                 "component": "pdf",                   "day": 0, "shards": 2 },
       { "project": "Meziantou.Framework.Pdf.VectorGraphics.Fuzz",  "component": "pdf-vector-graphics",   "day": 5 },
       { "project": "Meziantou.Framework.PooledMemoryStream.Fuzz",  "component": "pooled-memory-stream",  "day": 4 },

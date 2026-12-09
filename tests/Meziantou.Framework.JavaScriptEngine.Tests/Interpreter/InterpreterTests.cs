@@ -574,6 +574,186 @@ public sealed class InterpreterTests
         Assert.Null(GetTemplate(realm, "f").JitCode);
     }
 
+    [Fact]
+    public void JitCodeCache_FunctionsWithTheSameBytecodeShareTheirCode()
+    {
+        // The functions differ only by their constants, keys, regular expressions and nested functions: they run the same
+        // compiled code, which reads them from the frame
+        using var engine = new JsEngine(new JsEngineOptions { CompilationThreshold = 1 });
+        var realm1 = engine.CreateRealm();
+        var realm2 = engine.CreateRealm();
+        Assert.Equal("1x,a,g,1", realm1.Execute("function f(o) { var r = /a/g; return [o.a + 'x', r.source, r.flags, (function () { return 1; })()].join(); } f({ a: 1 })").AsString());
+        Assert.Equal("2y,bc,i,two", realm2.Execute("function f(o) { var r = /bc/i; return [o.b + 'y', r.source, r.flags, (function () { return 'two'; })()].join(); } f({ b: 2 })").AsString());
+        Assert.Equal("3x,a,g,1", realm1.Execute("f({ a: 3 })").AsString());
+        Assert.Equal("4y,bc,i,two", realm2.Execute("f({ b: 4 })").AsString());
+
+        var template1 = GetTemplate(realm1, "f");
+        var template2 = GetTemplate(realm2, "f");
+        Assert.NotSame(template1, template2);
+        Assert.Equal(new JitCodeKey(template1), new JitCodeKey(template2));
+
+        var cache = new JitCodeCache(capacity: 4);
+        var code1 = cache.GetOrCompile(template1);
+        Assert.NotNull(code1);
+        Assert.Same(code1, cache.GetOrCompile(template2));
+        Assert.Equal(1, cache.Count);
+    }
+
+    [Fact]
+    public void JitCodeCache_KeyIncludesEveryInputOfTheCompiler()
+    {
+        ExceptionHandler[] handlers = [new ExceptionHandler(Start: 0, End: 2, Target: 3, StackDepth: 0, EnvironmentRegister: -1)];
+        var key = new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 3, handlers, "f");
+        Assert.Equal(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 3, [.. handlers], "f"));
+        Assert.Equal(key.GetHashCode(), new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 3, [.. handlers], "f").GetHashCode());
+
+        Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 2, (int)OpCode.Return], registerCount: 2, maxStack: 3, handlers, "f"));
+        Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return, (int)OpCode.Return], registerCount: 2, maxStack: 3, handlers, "f"));
+        Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 3, maxStack: 3, handlers, "f"));
+        Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 4, handlers, "f"));
+        Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 3, [], "f"));
+        Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 3, [handlers[0] with { StackDepth = 1 }], "f"));
+        Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 3, [handlers[0] with { Target = 2 }], "f"));
+        Assert.NotEqual(key, new JitCodeKey([(int)OpCode.PushInt, 1, (int)OpCode.Return], registerCount: 2, maxStack: 3, handlers, "g"));
+    }
+
+    [Fact]
+    public void JitCodeCache_FunctionsWithDifferentNamesDoNotShareTheirCode()
+    {
+        using var engine = new JsEngine(new JsEngineOptions { CompilationThreshold = 1 });
+        var realm = engine.CreateRealm();
+        Assert.Equal(3, realm.Execute("function f(a) { return a + 1; } function g(a) { return a + 1; } f(1) + g(0)").AsNumber());
+
+        var cache = new JitCodeCache(capacity: 4);
+        Assert.NotSame(cache.GetOrCompile(GetTemplate(realm, "f")), cache.GetOrCompile(GetTemplate(realm, "g")));
+        Assert.Equal(2, cache.Count);
+    }
+
+    [Fact]
+    public void JitCodeCache_EvictsTheLeastRecentlyUsedCode()
+    {
+        using var engine = new JsEngine(new JsEngineOptions { CompilationThreshold = 1 });
+        var realm1 = engine.CreateRealm();
+        var realm2 = engine.CreateRealm();
+        const string Code = "function a(x) { return x + 1; } function b(x) { return x * 2; } function c(x) { return x - 3; } a(1) + b(2) + c(3)";
+        Assert.Equal(6, realm1.Execute(Code).AsNumber());
+        Assert.Equal(6, realm2.Execute(Code).AsNumber());
+
+        var cache = new JitCodeCache(capacity: 2);
+        var a = cache.GetOrCompile(GetTemplate(realm1, "a"));
+        var b = cache.GetOrCompile(GetTemplate(realm1, "b"));
+        Assert.Same(a, cache.GetOrCompile(GetTemplate(realm2, "a")));
+
+        // b is the least recently used entry: c evicts it
+        var c = cache.GetOrCompile(GetTemplate(realm1, "c"));
+        Assert.Equal(2, cache.Count);
+        Assert.Same(a, cache.GetOrCompile(GetTemplate(realm2, "a")));
+        Assert.Same(c, cache.GetOrCompile(GetTemplate(realm2, "c")));
+
+        var b2 = cache.GetOrCompile(GetTemplate(realm2, "b"));
+        Assert.NotNull(b2);
+        Assert.NotSame(b, b2);
+        Assert.Equal(2, cache.Count);
+
+        // a was evicted by b
+        Assert.NotSame(a, cache.GetOrCompile(GetTemplate(realm1, "a")));
+    }
+
+    [Fact]
+    public void JitCodeCache_CapacityIsValidated()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("capacity", () => new JitCodeCache(capacity: 0));
+    }
+
+    [Fact]
+    public void JitCompiler_BytecodeCompiledForADebuggerIsNotCompiled()
+    {
+        Assert.NotNull(JitCompiler.Compile(new JitCodeKey([(int)OpCode.PushUndefined, (int)OpCode.Return], registerCount: 1, maxStack: 1, [], "f")));
+        Assert.Null(JitCompiler.Compile(new JitCodeKey([(int)OpCode.DebugStatement, (int)OpCode.PushUndefined, (int)OpCode.Return], registerCount: 1, maxStack: 1, [], "f")));
+    }
+
+    [Fact]
+    public void JitCodeCache_EvalOfSameShapedCode()
+    {
+        // Each eval compiles a new script with the same bytecode and other constants: the compiled code of the previous
+        // scripts runs it with its own constants
+        var expected = string.Join(',', Enumerable.Range(0, 60).Select(i => $"{(char)('a' + (i % 26))}:{(i * 2) + 3}:{(i % 2 == 0 ? "even" : "odd")}"));
+        Assert.Equal(expected, Run("""
+            var r = [];
+            for (var i = 0; i < 60; i++) {
+              var source = eval("/" + String.fromCharCode(97 + (i % 26)) + "/g").source;
+              var value = eval("var x = " + i + "; for (var j = 0; j < 3; j++) x += j; x + " + i);
+              var parity = eval("(function () { return " + (i % 2 === 0 ? "'even'" : "'odd'") + "; })()");
+              r.push(source + ":" + value + ":" + parity);
+            }
+            r.join()
+            """));
+    }
+
+    [Fact]
+    public void JitCodeCache_EachEvalRunsCompiledCode()
+    {
+        using var engine = new JsEngine(new JsEngineOptions { CompilationThreshold = 1 });
+        var realm = engine.CreateRealm();
+        Assert.Equal(2450, realm.Execute("var fs = []; var total = 0; for (var i = 0; i < 50; i++) { fs.push(eval('(function f(y) { return y + ' + i + '; })')); total += fs[i](i); } total").AsNumber());
+        for (var i = 0; i < 50; i++)
+        {
+            var function = realm.Execute($"fs[{i}]");
+            using var scope = engine.Enter();
+            Assert.NotNull(((JsClosure)function.Cell!).Template.JitCode);
+        }
+    }
+
+    [Fact]
+    public async Task JitCodeCache_ConcurrentEngines()
+    {
+        // The engines of several threads compile the same bytecode with other constants at the same time
+        var tasks = Enumerable.Range(0, 8).Select(thread => Task.Run(() =>
+        {
+            using var engine = new JsEngine(new JsEngineOptions { CompilationThreshold = 1 });
+            var realm = engine.CreateRealm();
+            var result = realm.Execute($$"""
+                var total = 0;
+                for (var i = 0; i < 200; i++) {
+                  total += eval("var x = " + i + "; function f(y) { return y * {{thread + 1}}; } f(x)");
+                }
+                total
+                """);
+            return result.AsNumber();
+        })).ToArray();
+
+        var results = await Task.WhenAll(tasks);
+        for (var thread = 0; thread < results.Length; thread++)
+        {
+            Assert.Equal(199 * 200 / 2 * (thread + 1), results[thread]);
+        }
+    }
+
+    [Fact]
+    public void JitCodeCache_CodeCompiledForADebuggerIsNotShared()
+    {
+        // The engine without a debugger compiles the function; the same source text compiled for a debugger has other
+        // bytecode (the statements are instrumented), which stays interpreted
+        const string Code = "function f(n) {\n  let s = 0;\n  for (let i = 0; i < n; i++) {\n    s += i;\n  }\n  return s;\n}\nf(4)";
+        using var engine = new JsEngine(new JsEngineOptions { CompilationThreshold = 1 });
+        var realm = engine.CreateRealm();
+        Assert.Equal(6, realm.Execute(Code).AsNumber());
+        Assert.NotNull(GetTemplate(realm, "f").JitCode);
+
+        var lines = new List<int>();
+        var debugger = new JsBreakpointDebugger(pause =>
+        {
+            lines.Add(pause.Location.Line);
+            return JsStepAction.Continue;
+        });
+        debugger.AddBreakpoint(url: null, line: 4);
+        using var debuggedEngine = new JsEngine(new JsEngineOptions { CompilationThreshold = 1, Debugger = debugger });
+        var debuggedRealm = debuggedEngine.CreateRealm();
+        Assert.Equal(6, debuggedRealm.Execute(Code).AsNumber());
+        Assert.Equal([4, 4, 4, 4], lines);
+        Assert.Null(GetTemplate(debuggedRealm, "f").JitCode);
+    }
+
     private static FunctionTemplate GetTemplate(JsRealm realm, string name)
     {
         using var scope = realm.Engine.Enter();

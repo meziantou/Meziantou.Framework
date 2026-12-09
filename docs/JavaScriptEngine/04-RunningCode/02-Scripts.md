@@ -158,6 +158,10 @@ another one costs the same.
   [Parse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.Parse), is a new script: its functions are counted
   and compiled again. Keep the prepared script of the code you run often (see
   [Reuse a compiled script](#reuse-a-compiled-script)).
+- The engines of the process reuse the .NET code of the functions compiled recently whose bytecode is the same: the
+  scripts that differ only by their values, such as the code that `eval` runs in a loop
+  (`eval("/" + character + "/")`), are compiled once. The values (strings, numbers, regular expressions, nested
+  functions) are read when the code runs, so each script still gets its own.
 - The compilation is skipped with Native AOT, where no code can be generated at run time, for the code compiled for a
   [debugger](05-Debugging.md), and for the very large functions: their code is interpreted.
 

@@ -6,7 +6,9 @@ namespace Meziantou.Framework.JavaScriptEngine.Fuzz;
 /// The compilation of the hot functions to .NET code (<see cref="JsEngineOptions.EnableCompilation"/>) does not change what
 /// a script does: a script gives the same result interpreted, with every function compiled on its first call, and with the
 /// functions compiled after a few calls or loop iterations (the interpreter enters the compiled code in the middle of a
-/// function, and the compiled code leaves instructions to the interpreter).
+/// function, and the compiled code leaves instructions to the interpreter). The second compiled run parses the script
+/// again: its functions have the bytecode of the first run, so they run the code the first run compiled
+/// (<c>JitCodeCache</c>), as the scripts that eval runs in a loop with other constants.
 /// </summary>
 public static partial class JavaScriptEngineFuzzTargets
 {
@@ -22,6 +24,8 @@ public static partial class JavaScriptEngineFuzzTargets
         ("compiled-tail-calls", "'use strict'; function loop(n, acc) { return n === 0 ? acc : loop(n - 1, acc + n); } loop(500, 0)"),
         ("compiled-element-keys", "const C = { R: 'R', G: 'G', B: 'B', A: 'A' }; function sum(t) { let s = ''; for (const k of [C.R, C.G, C.B, C.A, 'length', '0', 'k' + s.length]) s += t[k] + ','; return s; } const t = { R: 1, G: 2, B: 3, A: 4 }; let r = sum(t) + sum([5, 6]) + sum('ab'); Object.setPrototypeOf(t, { k0: 'p' }); delete t.G; r += sum(t) + sum(Object.create(t)); r"),
         ("compiled-register-stores", "function f(c, x) { let a = 1; const b = 'b'; let u; let n = null; let v = c ? x : 2; let w = a; try { if (!c) return z; } catch (e) { w = e.constructor.name; } let z = v; return [a, b, u, n, v, w, z].join('|'); } let r = []; for (let i = 0; i < 6; i++) r.push(f(i % 2, i)); r.join()"),
+        ("compiled-eval-same-shape", "var r = []; for (var i = 0; i < 30; i++) { var re = eval('/' + String.fromCharCode(97 + (i % 26)) + '/' + (i % 2 ? 'g' : 'i')); r.push(re.source + re.flags, eval('var x = ' + i + '; for (var j = 0; j < 3; j++) x += j; x * 2'), eval('(function (y) { return y + ' + JSON.stringify('s' + i) + '; })')(i), eval('({ k' + (i % 3) + ': ' + i + ' })')['k' + (i % 3)]); } r.join()"),
+        ("compiled-eval-same-shape-errors", "var r = []; for (var i = 0; i < 20; i++) { try { eval('function f() { try { null.p' + i + '; } finally { r.push(' + i + '); } } f()'); } catch (e) { r.push(e.message); } } r.join()"),
     ];
 
     // The script runs interpreted, compiled on the first call, and compiled after a few calls or iterations (the first

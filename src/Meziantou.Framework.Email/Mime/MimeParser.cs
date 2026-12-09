@@ -3,6 +3,9 @@ namespace Meziantou.Framework.Email.Internals;
 /// <summary>Parses messages ([RFC 5322]) and their MIME structure ([RFC 2045], [RFC 2046]), leniently: a malformed message gives a best-effort tree, not an exception.</summary>
 internal static class MimeParser
 {
+    /// <summary>The number of bytes of a delimiter searched in the content of a multipart, before the rest is compared.</summary>
+    private const int MaxSearchedDelimiterLength = 32;
+
     public static MimeMessage ParseMessage(ReadOnlyMemory<byte> data, MimeReadOptions options, int depth)
     {
         var position = 0;
@@ -80,29 +83,9 @@ internal static class MimeParser
         var position = 0;
         var partStart = -1;
         var closed = false;
-        while (position < span.Length && !closed)
+        while (!closed && FindDelimiterLine(span, delimiter, ref position, out var lineStart, out var isClose))
         {
-            var lineStart = position;
-            var lineEnd = span[position..].IndexOf((byte)'\n');
-            var next = lineEnd < 0 ? span.Length : position + lineEnd + 1;
-            var line = span[lineStart..(lineEnd < 0 ? span.Length : position + lineEnd)];
-            position = next;
-            if (!line.StartsWith(delimiter))
-            {
-                continue;
-            }
-
-            var rest = line[delimiter.Length..];
-            var isClose = rest.StartsWith("--"u8);
-            if (isClose)
-            {
-                rest = rest[2..];
-            }
-
-            if (!rest.TrimEnd(" \t\r"u8).IsEmpty)
-            {
-                continue;
-            }
+            var next = position;
 
             // The line break before a delimiter belongs to the delimiter ([RFC 2046] 5.1.1)
             var contentEnd = TrimLineBreak(span, lineStart);
@@ -141,6 +124,68 @@ internal static class MimeParser
         }
 
         return multipart;
+    }
+
+    /// <summary>
+    /// Finds the next delimiter line at or after <paramref name="position"/>: a line that starts with the delimiter, followed by
+    /// <c>--</c> for the close delimiter, then only spaces, tabs and its line break.
+    /// </summary>
+    /// <param name="span">The content of the multipart.</param>
+    /// <param name="delimiter">The delimiter, <c>--</c> and the boundary.</param>
+    /// <param name="position">The start of a line where the search starts; set to the end of the delimiter line, after its line break, or to the end of the content when there is none.</param>
+    /// <param name="lineStart">The start of the delimiter line.</param>
+    /// <param name="isClose">Whether the line is the close delimiter.</param>
+    /// <returns><see langword="true"/> when a delimiter line is found.</returns>
+    internal static bool FindDelimiterLine(ReadOnlySpan<byte> span, ReadOnlySpan<byte> delimiter, ref int position, out int lineStart, out bool isClose)
+    {
+        // A line never contains a line feed, so neither can a delimiter that starts one
+        if (delimiter.Contains((byte)'\n'))
+        {
+            position = span.Length;
+            lineStart = -1;
+            isClose = false;
+            return false;
+        }
+
+        // Search the delimiter in the rest of the content instead of each line: the lines of an attachment are skipped at once.
+        // Only its first bytes are searched, so a long delimiter does not make each candidate position costly.
+        var prefix = delimiter[..Math.Min(delimiter.Length, MaxSearchedDelimiterLength)];
+        while (position < span.Length)
+        {
+            var index = span[position..].IndexOf(prefix);
+            if (index < 0)
+            {
+                break;
+            }
+
+            var start = position + index;
+            var lineEnd = span[start..].IndexOf((byte)'\n');
+            var next = lineEnd < 0 ? span.Length : start + lineEnd + 1;
+            position = next;
+            if ((start > 0 && span[start - 1] != '\n') || !span[start..].StartsWith(delimiter))
+            {
+                // Not a delimiter at the start of a line: a delimiter can only start the next lines
+                continue;
+            }
+
+            var rest = span[(start + delimiter.Length)..(lineEnd < 0 ? span.Length : start + lineEnd)];
+            isClose = rest.StartsWith("--"u8);
+            if (isClose)
+            {
+                rest = rest[2..];
+            }
+
+            if (rest.TrimEnd(" \t\r"u8).IsEmpty)
+            {
+                lineStart = start;
+                return true;
+            }
+        }
+
+        position = span.Length;
+        lineStart = -1;
+        isClose = false;
+        return false;
     }
 
     private static void AddPart(MimeMultipart multipart, ReadOnlyMemory<byte> part, MimeContentType defaultContentType, MimeReadOptions options, int depth)

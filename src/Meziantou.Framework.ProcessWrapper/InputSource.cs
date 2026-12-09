@@ -6,18 +6,27 @@ public abstract class InputSource
     {
     }
 
+    /// <summary>Creates a source that reads a <see cref="Stream"/>.</summary>
+    /// <param name="stream">The stream. It is read while the process consumes its input, so it must not be disposed before the process completes. The source does not dispose it.</param>
+    /// <remarks>The stream is read only once: the first execution consumes it, and the next executions get what remains, usually nothing.</remarks>
     public static InputSource FromStream(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
         return new StreamInputSource(stream);
     }
 
+    /// <summary>Creates a source that encodes a string in UTF-8.</summary>
+    /// <param name="text">The text.</param>
+    /// <remarks>Each execution of a process reads the whole text, including executions that run at the same time.</remarks>
     public static InputSource FromText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return new TextInputSource(text);
+        return new BytesInputSource(Encoding.UTF8.GetBytes(text));
     }
 
+    /// <summary>Creates a source that reads a copy of the bytes.</summary>
+    /// <param name="bytes">The bytes.</param>
+    /// <remarks>Each execution of a process reads all the bytes, including executions that run at the same time.</remarks>
     public static InputSource FromBytes(ReadOnlyMemory<byte> bytes)
     {
         return new BytesInputSource(bytes.ToArray());
@@ -25,18 +34,25 @@ public abstract class InputSource
 
     /// <summary>Creates a source that reads a <see cref="TextReader"/> and encodes its content in UTF-8.</summary>
     /// <param name="reader">The reader. It is read while the process consumes its input, so it must not be disposed before the process completes. The source does not dispose it.</param>
+    /// <remarks>The reader is read only once: the first execution consumes it, and the next executions get what remains, usually nothing.</remarks>
     public static InputSource FromTextReader(TextReader reader)
     {
         ArgumentNullException.ThrowIfNull(reader);
         return new TextReaderInputSource(reader);
     }
 
+    /// <summary>Creates a source that reads a file.</summary>
+    /// <param name="path">The path of the file.</param>
+    /// <remarks>Each execution of a process opens the file, and reads its content at that time, including executions that run at the same time.</remarks>
     public static InputSource FromFile(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         return new FileInputSource(path);
     }
 
+    /// <summary>Creates a source that reads the output written to a <see cref="ProcessPipe"/>.</summary>
+    /// <param name="processPipe">The pipe.</param>
+    /// <remarks>The pipe is read only once, by a single execution.</remarks>
     public static InputSource FromProcessPipe(ProcessPipe processPipe)
     {
         ArgumentNullException.ThrowIfNull(processPipe);
@@ -61,6 +77,16 @@ public abstract class InputSource
     /// <returns>The number of bytes read, or 0 at the end of the input.</returns>
     public abstract ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Gets the source that one execution of a process reads. A source that can be read again, such as a text or a file,
+    /// returns a new reader, so every execution, and every clone of a <see cref="ProcessWrapper"/>, sends the whole input.
+    /// A source that can be read only once, such as a stream, returns itself.
+    /// </summary>
+    internal virtual InputSource OpenForExecution()
+    {
+        return this;
+    }
+
     internal virtual void NotifyProcessCompleted()
     {
     }
@@ -79,21 +105,6 @@ public abstract class InputSource
         }
     }
 
-    private sealed class TextInputSource(string text) : InputSource
-    {
-        private readonly BytesInputSource _inner = new(Encoding.UTF8.GetBytes(text));
-
-        public override int Read(byte[] buffer)
-        {
-            return _inner.Read(buffer);
-        }
-
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-        {
-            return _inner.ReadAsync(buffer, cancellationToken);
-        }
-    }
-
     private sealed class BytesInputSource(byte[] bytes) : InputSource
     {
         private int _position;
@@ -108,6 +119,12 @@ public abstract class InputSource
         {
             cancellationToken.ThrowIfCancellationRequested();
             return ValueTask.FromResult(ReadCore(buffer.Span));
+        }
+
+        // The bytes are never modified, so the readers share them
+        internal override InputSource OpenForExecution()
+        {
+            return new BytesInputSource(bytes);
         }
 
         private int ReadCore(Span<byte> buffer)
@@ -204,6 +221,11 @@ public abstract class InputSource
             }
 
             return bytesRead;
+        }
+
+        internal override InputSource OpenForExecution()
+        {
+            return new FileInputSource(path);
         }
 
         internal override void NotifyProcessCompleted()

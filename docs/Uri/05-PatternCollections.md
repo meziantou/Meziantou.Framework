@@ -94,6 +94,10 @@ the result of [FindPattern](cref:Meziantou.Framework.UrlPatternCollection.FindPa
 [UrlPatternCollection](cref:Meziantou.Framework.UrlPatternCollection) implements `IReadOnlyList<UrlPattern>` ([Count](cref:Meziantou.Framework.UrlPatternCollection.Count), the indexer and enumeration) and has [Add](cref:Meziantou.Framework.UrlPatternCollection.Add),
 [Remove](cref:Meziantou.Framework.UrlPatternCollection.Remove), [Contains](cref:Meziantou.Framework.UrlPatternCollection.Contains) and [Clear](cref:Meziantou.Framework.UrlPatternCollection.Clear).
 Matching parses the URL once, then tries every pattern until one matches, so its cost grows with the number of patterns.
+Before running any regular expression of a pattern, matching checks its simple components with string comparisons: a
+lone wildcard, and a plain text such as the protocol or the hostname of most patterns (unless the component ignores the
+case and the text is not empty). A pattern that differs from the URL in one of them is rejected cheaply. See
+[Matching URLs](03-MatchingUrls.md) for the regular expressions that still run.
 
 The collection is not synchronized: build it first, then match from as many threads as you need, but do not add or
 remove patterns while other threads use it.

@@ -1422,6 +1422,57 @@ public class ProcessWrapperTests
         }
     }
 
+    [Theory]
+    [InlineData(nameof(InputSource.FromText))]
+    [InlineData(nameof(InputSource.FromBytes))]
+    [InlineData(nameof(InputSource.FromFile))]
+    public async Task WithInputStream_WhenExecutedTwice_SendsTheWholeInputToEachExecution(string sourceType)
+    {
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var (source, expectedOutput) = CreateReusableInputSource(temporaryDirectory, sourceType);
+        var command = CreatePassthroughCommand().WithInputStream(source);
+
+        var result1 = await command.ExecuteBufferedAsync();
+        var result2 = await command.ExecuteBufferedAsync();
+
+        Assert.Equal(expectedOutput, GetStandardOutputText(result1));
+        Assert.Equal(expectedOutput, GetStandardOutputText(result2));
+    }
+
+    [Theory]
+    [InlineData(nameof(InputSource.FromText))]
+    [InlineData(nameof(InputSource.FromBytes))]
+    [InlineData(nameof(InputSource.FromFile))]
+    public async Task WithInputStream_WhenExecutedConcurrently_SendsTheWholeInputToEachExecution(string sourceType)
+    {
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var (source, expectedOutput) = CreateReusableInputSource(temporaryDirectory, sourceType);
+        var command = CreatePassthroughCommand().WithInputStream(source);
+
+        var instances = Enumerable.Range(0, 4).Select(_ => command.ExecuteBufferedAsync()).ToArray();
+        var results = await Task.WhenAll(instances.Select(async instance => await instance));
+
+        Assert.All(results, result => Assert.Equal(expectedOutput, GetStandardOutputText(result)));
+    }
+
+    [Fact]
+    public async Task WithInputStream_WhenCommandIsReusedInAPipeline_SendsTheWholeInputToEachExecution()
+    {
+        // The pipeline executes a clone of the command, which shares the input source of the command
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var (source, expectedOutput) = CreateReusableInputSource(temporaryDirectory, nameof(InputSource.FromText));
+        var command = CreatePassthroughCommand().WithInputStream(source);
+        var pipeline = command | CreatePassthroughCommand();
+
+        var commandResult = await command.ExecuteBufferedAsync();
+        var pipelineResult1 = await pipeline.ExecuteBufferedAsync();
+        var pipelineResult2 = await pipeline.ExecuteBufferedAsync();
+
+        Assert.Equal(expectedOutput, GetStandardOutputText(commandResult));
+        Assert.Equal(expectedOutput, GetStandardOutputText(pipelineResult1));
+        Assert.Equal(expectedOutput, GetStandardOutputText(pipelineResult2));
+    }
+
     [Fact]
     public async Task InputSource_ReadAsync_ReadsEverySourceToItsEnd()
     {
@@ -2621,6 +2672,27 @@ public class ProcessWrapperTests
         }
 
         return ProcessWrapper.Create("echo");
+    }
+
+    private static (InputSource Source, string ExpectedOutput) CreateReusableInputSource(TemporaryDirectory temporaryDirectory, string sourceType)
+    {
+        // Larger than the chunks the input is copied in, so executions that share a reader would split the lines
+        var lines = Enumerable.Range(0, 1000).Select(index => "line " + index.ToString("D4", CultureInfo.InvariantCulture)).ToArray();
+        var content = string.Join('\n', lines) + "\n";
+        var source = sourceType switch
+        {
+            nameof(InputSource.FromText) => InputSource.FromText(content),
+            nameof(InputSource.FromBytes) => InputSource.FromBytes(Encoding.UTF8.GetBytes(content)),
+            nameof(InputSource.FromFile) => InputSource.FromFile(temporaryDirectory.CreateTextFile("input.txt", content)),
+            _ => throw new ArgumentOutOfRangeException(nameof(sourceType), sourceType, message: null),
+        };
+
+        return (source, string.Join('\n', lines));
+    }
+
+    private static string GetStandardOutputText(BufferedProcessResult result)
+    {
+        return string.Join('\n', result.Output.StandardOutput.Select(line => line.Text));
     }
 
     private static ProcessWrapper CreatePassthroughCommand()

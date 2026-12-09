@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.Pdf.Objects;
 
 namespace Meziantou.Framework.Pdf.JavaScript.Tests;
@@ -313,6 +314,58 @@ public sealed class PdfFormScriptSessionTests
         using var scripts = document.Form.CreateScriptSession();
 
         Assert.Equal(expected, scripts.Evaluate(script));
+    }
+
+    [Fact]
+    public void SessionsDoNotShareTheFunctionsOfTheViewers()
+    {
+        var first = CreateOrderForm();
+        var second = CreateOrderForm();
+        using var firstScripts = first.Form.CreateScriptSession();
+        using var secondScripts = second.Form.CreateScriptSession();
+
+        // A session that replaces a function of the viewers and adds a global does not change the other session
+        firstScripts.Evaluate("AFNumber_Format = function () { event.value = 'replaced'; }; var shared = 1;");
+        var firstResult = firstScripts.SetValues(new Dictionary<string, string?>(StringComparer.Ordinal) { ["Price"] = "10", ["Quantity"] = "2" });
+        var secondResult = secondScripts.SetValues(new Dictionary<string, string?>(StringComparer.Ordinal) { ["Price"] = "10", ["Quantity"] = "2" });
+
+        Assert.Equal("replaced", firstResult.Changes.Single(change => change.Field.FullName == "Total").DisplayText);
+        Assert.Equal("$20.00", secondResult.Changes.Single(change => change.Field.FullName == "Total").DisplayText);
+        Assert.Equal("undefined", secondScripts.Evaluate("typeof shared"));
+    }
+
+    [Fact]
+    public void SessionsRunOnSeveralThreads()
+    {
+        var results = new string?[8];
+        var threads = new Thread[results.Length];
+        for (var i = 0; i < threads.Length; i++)
+        {
+            var index = i;
+            threads[i] = new Thread(() =>
+            {
+                var document = CreateOrderForm();
+                using var scripts = document.Form.CreateScriptSession();
+                for (var quantity = 1; quantity <= 20; quantity++)
+                {
+                    scripts.SetValues(new Dictionary<string, string?>(StringComparer.Ordinal) { ["Price"] = (index + 1).ToString(CultureInfo.InvariantCulture), ["Quantity"] = quantity.ToString(CultureInfo.InvariantCulture) });
+                }
+
+                results[index] = scripts.Evaluate("this.getField('Total').value + '|' + util.printf('%,0.2f', this.getField('Total').value * 1000)");
+            });
+        }
+
+        foreach (var thread in threads)
+        {
+            thread.Start();
+        }
+
+        foreach (var thread in threads)
+        {
+            thread.Join();
+        }
+
+        Assert.Equal(Enumerable.Range(1, results.Length).Select(price => (price * 20).ToString(CultureInfo.InvariantCulture) + "|" + (price * 20_000).ToString("N2", CultureInfo.InvariantCulture)), results);
     }
 
     [Fact]

@@ -83,4 +83,5 @@ The reader reads the files that GDAL, GeoPandas (pyarrow), DuckDB and Spark writ
   nanoseconds are rounded down to 100 ns) and the UUIDs (`Guid`).
 - **Not supported**: encrypted files and column chunks stored in other files throw a `NotSupportedException`.
 
-Invalid data throws a `FormatException`.
+Invalid data throws a `FormatException`. So does metadata whose structures, lists, sets and maps are nested more than
+32 levels deep, which no Parquet writer produces.

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using Meziantou.Framework.MediaTags.Internals;
 
@@ -5,7 +6,10 @@ namespace Meziantou.Framework.MediaTags.Formats.Id3v2;
 
 internal sealed class Mp3TagReader : IMediaTagReader
 {
-    private const int MaxResyncBytes = 64 * 1024;
+    internal const int MaxResyncBytes = 64 * 1024;
+
+    /// <summary>The number of bytes the frame scans read at once.</summary>
+    private const int FrameScanWindowSize = 64 * 1024;
 
     /// <summary>The largest frame this reader inspects for a VBR header.</summary>
     private const int MaxFirstFrameSize = 4096;
@@ -93,18 +97,20 @@ internal sealed class Mp3TagReader : IMediaTagReader
             return null;
 
         var originalPosition = stream.Position;
+        byte[]? window = null;
         try
         {
             if (!Mp3AudioLocator.TryLocate(stream, out var audioStart, out var audioEnd, out _) || audioEnd - audioStart < 4)
                 return null;
 
-            if (!TryFindFirstFrame(stream, audioStart, audioEnd, out var frameOffset, out var frame))
+            window = ArrayPool<byte>.Shared.Rent(FrameScanWindowSize);
+            if (!TryFindFirstFrame(stream, audioStart, audioEnd, window, out var frameOffset, out var frame))
                 return null;
 
             if (TryReadVbrFrameCount(stream, frameOffset, frame, audioEnd, out var frameCount, out var discardedSamples, out var isHeaderFrame))
                 return TimeSpan.FromSeconds((((double)frameCount * frame.SamplesPerFrame) - discardedSamples) / frame.SampleRate);
 
-            if (TryCountFrames(stream, frameOffset, audioEnd, frame, out var scannedFrameCount))
+            if (TryCountFrames(stream, frameOffset, audioEnd, frame, window, out var scannedFrameCount))
             {
                 // The frame of a Xing header holds no audio
                 if (isHeaderFrame)
@@ -117,26 +123,32 @@ internal sealed class Mp3TagReader : IMediaTagReader
         }
         finally
         {
+            if (window is not null)
+                ArrayPool<byte>.Shared.Return(window);
+
             stream.Position = originalPosition;
         }
     }
 
     /// <summary>Counts the frames of the stream the given frame starts.</summary>
+    /// <param name="window">The buffer the headers are read through: the bytes that follow a header are read with it, so a frame does not cost a read of the stream.</param>
     /// <returns><see langword="false"/> when a large part of the audio is not made of frames of this stream.</returns>
-    private static bool TryCountFrames(Stream stream, long frameOffset, long audioEnd, in Mp3FrameHeader firstFrame, out long count)
+    internal static bool TryCountFrames(Stream stream, long frameOffset, long audioEnd, in Mp3FrameHeader firstFrame, byte[] window, out long count)
     {
         count = 0;
-        Span<byte> headerBuffer = stackalloc byte[4];
+        var scanWindow = new FrameScanWindow(window);
         var offset = frameOffset;
         var resyncBytes = 0;
         while (offset + 4 <= audioEnd)
         {
-            stream.Position = offset;
-            if (stream.ReadAtLeast(headerBuffer, 4, throwOnEndOfStream: false) < 4)
+            if (!scanWindow.TryLoad(stream, offset, audioEnd))
                 return false;
 
+            var data = scanWindow.Data;
+            var index = scanWindow.GetIndex(offset);
+
             // The bit rate and the padding change from a frame to another, but not the format of the audio.
-            if (TryParseFrameHeader(headerBuffer, out var frame)
+            if (TryParseFrameHeader(data.Slice(index, 4), out var frame)
                 && frame.SampleRate == firstFrame.SampleRate && frame.SamplesPerFrame == firstFrame.SamplesPerFrame && frame.IsMpeg1 == firstFrame.IsMpeg1
                 && offset + frame.FrameLength <= audioEnd)
             {
@@ -146,41 +158,63 @@ internal sealed class Mp3TagReader : IMediaTagReader
                 continue;
             }
 
-            offset++;
-            if (++resyncBytes >= MaxResyncBytes)
+            // The positions skipped before the next sync byte are not frames either, and the loop is still running at
+            // each of them: they hold no sync byte, so they all count as resynchronization bytes.
+            var skipped = GetPositionsBeforeNextSyncByte(data, index);
+            offset += skipped;
+            resyncBytes += skipped;
+            if (resyncBytes >= MaxResyncBytes)
                 return false;
         }
 
         return true;
     }
 
-    private static bool TryFindFirstFrame(Stream stream, long audioStart, long audioEnd, out long frameOffset, out Mp3FrameHeader frame)
+    /// <param name="window">The buffer the headers are read through.</param>
+    internal static bool TryFindFirstFrame(Stream stream, long audioStart, long audioEnd, byte[] window, out long frameOffset, out Mp3FrameHeader frame)
     {
         frameOffset = 0;
         frame = default;
 
+        var scanWindow = new FrameScanWindow(window);
         var currentOffset = audioStart;
         var resyncBytes = 0;
-        Span<byte> headerBuffer = stackalloc byte[4];
 
         while (currentOffset + 4 <= audioEnd && resyncBytes < MaxResyncBytes)
         {
-            stream.Position = currentOffset;
-            if (stream.ReadAtLeast(headerBuffer, 4, throwOnEndOfStream: false) < 4)
+            if (!scanWindow.TryLoad(stream, currentOffset, audioEnd))
                 return false;
 
-            if (TryParseFrameHeader(headerBuffer, out var parsed) && currentOffset + parsed.FrameLength <= audioEnd)
+            var data = scanWindow.Data;
+            var index = scanWindow.GetIndex(currentOffset);
+            if (TryParseFrameHeader(data.Slice(index, 4), out var parsed) && currentOffset + parsed.FrameLength <= audioEnd)
             {
                 frameOffset = currentOffset;
                 frame = parsed;
                 return true;
             }
 
-            currentOffset++;
-            resyncBytes++;
+            // The positions skipped before the next sync byte hold no frame. The resynchronization limit only grows over
+            // them, so checking it after the jump stops the loop as checking it at each of them would.
+            var skipped = GetPositionsBeforeNextSyncByte(data, index);
+            currentOffset += skipped;
+            resyncBytes += skipped;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Gets the number of positions from <paramref name="index"/> to the next one, among those whose 4 bytes are in
+    /// <paramref name="window"/>, that starts with the first byte of the sync word, or to the first one whose 4 bytes are not.
+    /// </summary>
+    /// <remarks>A frame header starts with <c>0xFF</c>, so <see cref="TryParseFrameHeader"/> fails at every skipped position.</remarks>
+    private static int GetPositionsBeforeNextSyncByte(ReadOnlySpan<byte> window, int index)
+    {
+        // index + 4 <= window.Length, so the candidates index + 1 to window.Length - 4 form a span that may be empty.
+        var candidates = window[(index + 1)..(window.Length - 3)];
+        var next = candidates.IndexOf((byte)0xFF);
+        return (next >= 0 ? next : candidates.Length) + 1;
     }
 
     /// <summary>
@@ -267,7 +301,7 @@ internal sealed class Mp3TagReader : IMediaTagReader
         return frame.IsMono ? 9 : 17;
     }
 
-    private static bool TryParseFrameHeader(ReadOnlySpan<byte> header, out Mp3FrameHeader frame)
+    internal static bool TryParseFrameHeader(ReadOnlySpan<byte> header, out Mp3FrameHeader frame)
     {
         frame = default;
         if (header.Length < 4)
@@ -373,7 +407,33 @@ internal sealed class Mp3TagReader : IMediaTagReader
         };
     }
 
-    private readonly record struct Mp3FrameHeader
+    /// <summary>The bytes of the stream a frame scan reads, from the position of a header to the end of the audio or of the buffer.</summary>
+    private struct FrameScanWindow(byte[] buffer)
+    {
+        private long _start;
+        private int _length;
+
+        public readonly ReadOnlySpan<byte> Data => buffer.AsSpan(0, _length);
+
+        public readonly int GetIndex(long offset) => (int)(offset - _start);
+
+        /// <summary>Reads the bytes from <paramref name="offset"/> when the 4 bytes of the header there are not in the window.</summary>
+        /// <returns><see langword="false"/> when the stream ends before these 4 bytes.</returns>
+        public bool TryLoad(Stream stream, long offset, long audioEnd)
+        {
+            if (offset >= _start && offset + 4 <= _start + _length)
+                return true;
+
+            // ReadAtLeast stops only at the end of the stream, so a stream that returns a few bytes per read fills the window as well.
+            var length = (int)Math.Min(buffer.Length, audioEnd - offset);
+            stream.Position = offset;
+            _start = offset;
+            _length = stream.ReadAtLeast(buffer.AsSpan(0, length), length, throwOnEndOfStream: false);
+            return _length >= 4;
+        }
+    }
+
+    internal readonly record struct Mp3FrameHeader
     {
         public int FrameLength { get; init; }
         public int SamplesPerFrame { get; init; }

@@ -29,6 +29,16 @@ internal static class Workloads
 
         // Indirect calls (call_indirect) of the functions of a table
         ["indirect"] = 1_000_000,
+
+        // Bulk memory: memory.copy and memory.fill of 16, 64, 256 and 4096 bytes (the memcpy and memset of LLVM)
+        ["memcopy16"] = 1_000_000,
+        ["memcopy64"] = 1_000_000,
+        ["memcopy256"] = 1_000_000,
+        ["memcopy4k"] = 100_000,
+        ["memfill16"] = 1_000_000,
+        ["memfill64"] = 1_000_000,
+        ["memfill256"] = 1_000_000,
+        ["memfill4k"] = 100_000,
     };
 
     public const string Text = """
@@ -133,6 +143,32 @@ internal static class Workloads
               (local.set $acc (call_indirect (type $step) (local.get $acc) (i32.and (local.get $n) (i32.const 1))))
               (br_if $l (local.tee $n (i32.sub (local.get $n) (i32.const 1)))))
             (local.get $acc))
+
+          ;; Copies $length bytes $n times, from a source and to a destination that move in the first 128 KiB of the memory
+          (func $memcopy (param $n i32) (param $length i32) (result i64)
+            (loop $l
+              (memory.copy
+                (i32.add (i32.const 65536) (i32.and (local.get $n) (i32.const 1023)))
+                (i32.and (i32.mul (local.get $n) (i32.const 7)) (i32.const 1023))
+                (local.get $length))
+              (br_if $l (local.tee $n (i32.sub (local.get $n) (i32.const 1)))))
+            (i64.load (i32.const 65536)))
+
+          ;; Fills $length bytes $n times, at a destination that moves in the first 64 KiB of the memory
+          (func $memfill (param $n i32) (param $length i32) (result i64)
+            (loop $l
+              (memory.fill (i32.and (local.get $n) (i32.const 1023)) (local.get $n) (local.get $length))
+              (br_if $l (local.tee $n (i32.sub (local.get $n) (i32.const 1)))))
+            (i64.load (i32.const 0)))
+
+          (func (export "run_memcopy16") (param $n i32) (result i64) (call $memcopy (local.get $n) (i32.const 16)))
+          (func (export "run_memcopy64") (param $n i32) (result i64) (call $memcopy (local.get $n) (i32.const 64)))
+          (func (export "run_memcopy256") (param $n i32) (result i64) (call $memcopy (local.get $n) (i32.const 256)))
+          (func (export "run_memcopy4k") (param $n i32) (result i64) (call $memcopy (local.get $n) (i32.const 4096)))
+          (func (export "run_memfill16") (param $n i32) (result i64) (call $memfill (local.get $n) (i32.const 16)))
+          (func (export "run_memfill64") (param $n i32) (result i64) (call $memfill (local.get $n) (i32.const 64)))
+          (func (export "run_memfill256") (param $n i32) (result i64) (call $memfill (local.get $n) (i32.const 256)))
+          (func (export "run_memfill4k") (param $n i32) (result i64) (call $memfill (local.get $n) (i32.const 4096)))
 
           (func (export "identity") (param $n i32) (result i64)
             (i64.extend_i32_u (local.get $n))))

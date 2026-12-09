@@ -784,9 +784,14 @@ internal sealed partial class IlCompiler
                 continue;
 
             ref readonly var ins = ref _instrs[pc];
-            if (Loads.ContainsKey(ins.Op) || Stores.ContainsKey(ins.Op) || ins.Op is Op.MemorySize or Op.MemoryGrow)
+            if (Loads.ContainsKey(ins.Op) || Stores.ContainsKey(ins.Op) || ins.Op is Op.MemorySize or Op.MemoryGrow or Op.MemoryCopy or Op.MemoryFill)
             {
                 GetMemory(ins.I0);
+                if (ins.Op is Op.MemoryCopy)
+                {
+                    GetMemory(ins.I1);
+                }
+
                 if (InlineAccesses.ContainsKey(ins.Op) && _module.Memories[ins.I0] is { Is64: false, Shared: false } && !_inlineMemories.ContainsKey(ins.I0))
                 {
                     _inlineMemories.Add(ins.I0, (_il.DeclareLocal(typeof(nint)), _il.DeclareLocal(typeof(ulong))));
@@ -1421,6 +1426,24 @@ internal sealed partial class IlCompiler
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.MemoryGrow)));
                 _il.Emit(OpCodes.Stloc, _stackA[h - 1]);
                 return EmitReloadMemories();
+
+            // The bulk memory operations do not grow the memories: the inline accesses keep their address and size
+            case Op.MemoryCopy:
+                _il.Emit(OpCodes.Ldloc, GetMemory(ins.I0));
+                _il.Emit(OpCodes.Ldloc, GetMemory(ins.I1));
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 3]);
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.BulkMemoryCopy)));
+                return true;
+
+            case Op.MemoryFill:
+                _il.Emit(OpCodes.Ldloc, GetMemory(ins.I0));
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 3]);
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.BulkMemoryFill)));
+                return true;
 
             // References
             case Op.RefNull:

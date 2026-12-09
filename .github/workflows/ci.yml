@@ -650,15 +650,27 @@ jobs:
             .github/workflows/ci.yml
             eng/**/*.proj
 
+      # The PublicApiGenerator tests build their sample projects with the SDK that "dotnet --version" reports outside
+      # the repository (its global.json does not apply there), and their cache entries depend on it
+      - name: Compute the SDK version of the Public API test compilations
+        id: public-api-test-sdk
+        if: steps.build-project.outputs.has-project == 'true' && contains(matrix.test-group.projects, 'Meziantou.Framework.PublicApiGenerator.Tests')
+        working-directory: ${{ runner.temp }}
+        run: |
+          "version=$(dotnet --version)" >> $env:GITHUB_OUTPUT
+
       - parallel:
+          # Only the groups that run the tests restore and save the cache: a group that does not would save the
+          # restored entry, unchanged, under the primary key, and the group that runs the tests could not save its
+          # compilations anymore. The key contains the SDK version, as a new SDK invalidates all the entries.
           - name: Cache Public API test compilation outputs
-            if: steps.build-project.outputs.has-project == 'true'
+            if: steps.build-project.outputs.has-project == 'true' && contains(matrix.test-group.projects, 'Meziantou.Framework.PublicApiGenerator.Tests')
             uses: actions/cache@v6.1.0
             with:
               path: ${{ env.MEZIANTOU_PUBLIC_API_TEST_CACHE_DIRECTORY }}
-              key: public-api-test-compilation-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/Meziantou.Framework.PublicApiGenerator.Tests/PublicApiGeneratorTests.cs', 'tests/Meziantou.Framework.PublicApiGenerator.Tests/Meziantou.Framework.PublicApiGenerator.Tests.csproj', 'global.json') }}
+              key: public-api-test-compilation-cache-${{ runner.os }}-${{ runner.arch }}-${{ steps.public-api-test-sdk.outputs.version }}-${{ hashFiles('tests/Meziantou.Framework.PublicApiGenerator.Tests/PublicApiGeneratorTests.cs', 'tests/Meziantou.Framework.PublicApiGenerator.Tests/Meziantou.Framework.PublicApiGenerator.Tests.csproj') }}
               restore-keys: |
-                public-api-test-compilation-cache-${{ runner.os }}-${{ runner.arch }}-
+                public-api-test-compilation-cache-${{ runner.os }}-${{ runner.arch }}-${{ steps.public-api-test-sdk.outputs.version }}-
 
           - name: List environment variables
             if: steps.build-project.outputs.has-project == 'true'

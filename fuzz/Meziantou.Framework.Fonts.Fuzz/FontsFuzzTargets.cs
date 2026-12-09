@@ -995,6 +995,17 @@ public static class FontsFuzzTargets
             CheckShapedGlyphs(face, shapedText, settings, expected);
         }
 
+        // The passes of the substitutions without context write their glyphs to a second array: changing the glyphs in
+        // place gives every field of every glyph, and the same error
+        var inPlace = new GlyphBuffer(Limits) { DisablesOutput = true };
+        var inPlaceOutcome = Shape(inPlace, face, shapedText, settings, scratch, cache: null);
+        FuzzAssert.Equal(expected.Error, inPlaceOutcome.Error, "Shaping in place does not fail as shaping with an output");
+        if (expected.Glyphs is not null && inPlaceOutcome.Glyphs is not null)
+        {
+            FuzzAssert.True(inPlace.Info.SequenceEqual(buffer.Info, EqualityComparer<GlyphInfo>.Default), "Shaping in place does not give the glyphs of shaping with an output");
+            FuzzAssert.True(inPlaceOutcome.Positions.AsSpan().SequenceEqual(expected.Positions), "Shaping in place does not give the positions of shaping with an output");
+        }
+
         if (!compareWithCache)
             return;
 

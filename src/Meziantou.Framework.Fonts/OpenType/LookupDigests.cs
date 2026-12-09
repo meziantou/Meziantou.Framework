@@ -37,6 +37,7 @@ internal sealed class LookupDigests
     private GlyphDigest[]? _digests;
     private SubtableDigests?[]? _subtableDigests;
     private bool[]? _isComputed;
+    private bool[]? _isSimpleSubstitution;
     private Dictionary<int, CoverageCache>? _coverages;
 
     public LookupDigests(LayoutTable table, ReadOnlyMemory<byte> data, bool isPositioning)
@@ -57,6 +58,7 @@ internal sealed class LookupDigests
             _digests = new GlyphDigest[count];
             _subtableDigests = new SubtableDigests[count];
             _isComputed = new bool[count];
+            _isSimpleSubstitution = new bool[count];
         }
 
         if ((uint)index >= (uint)_digests.Length)
@@ -67,13 +69,20 @@ internal sealed class LookupDigests
 
         if (!_isComputed![index])
         {
-            _digests[index] = Compute(index, out _subtableDigests![index]);
+            _digests[index] = Compute(index, out _subtableDigests![index], out _isSimpleSubstitution![index]);
             _isComputed[index] = true;
         }
 
         subtables = _subtableDigests![index];
         return _digests[index];
     }
+
+    /// <summary>
+    /// Determines whether every subtable of a lookup whose digest <see cref="Get"/> gave is a substitution without
+    /// context (GSUB lookup types 1 to 4, directly or through an extension): a pass of the lookup reads no glyph before
+    /// the glyph it is at, and can write its glyphs to an output (<see cref="GlyphBuffer.BeginOutput"/>).
+    /// </summary>
+    public bool IsSimpleSubstitution(int index) => _isSimpleSubstitution is not null && (uint)index < (uint)_isSimpleSubstitution.Length && _isSimpleSubstitution[index];
 
     /// <summary>Gets the cache of the coverage indexes of a coverage table of the layout table.</summary>
     /// <param name="offset">The offset of the coverage table in the layout table.</param>
@@ -89,20 +98,24 @@ internal sealed class LookupDigests
         return coverage;
     }
 
-    private GlyphDigest Compute(int index, out SubtableDigests? subtables)
+    private GlyphDigest Compute(int index, out SubtableDigests? subtables, out bool isSimpleSubstitution)
     {
         var data = _data.Span;
         var lookup = _table.GetLookup(data, index);
         subtables = null;
+        isSimpleSubstitution = false;
         if (!TryUInt16(data, lookup.Offset + 6L + ((long)lookup.SubtableCount * 2) - 2, out _) && lookup.SubtableCount > 0)
             return GlyphDigest.All;
 
         var digest = default(GlyphDigest);
         var digests = lookup.SubtableCount > 1 ? new GlyphDigest[lookup.SubtableCount] : null;
+        isSimpleSubstitution = !_isPositioning;
         for (var i = 0; i < lookup.SubtableCount; i++)
         {
+            var offset = LayoutTable.GetSubtable(data, lookup, i);
+            isSimpleSubstitution = isSimpleSubstitution && IsSimpleSubstitution(data, lookup.Type, offset);
             var subtable = default(GlyphDigest);
-            if (!AddSubtable(data, lookup.Type, LayoutTable.GetSubtable(data, lookup, i), ref subtable))
+            if (!AddSubtable(data, lookup.Type, offset, ref subtable))
             {
                 subtable = GlyphDigest.All;
             }
@@ -117,6 +130,21 @@ internal sealed class LookupDigests
 
         subtables = digests is null ? null : new SubtableDigests(digests);
         return digest;
+    }
+
+    /// <summary>
+    /// Determines whether a substitution subtable is of a type 1 to 4, or an extension that applies nowhere (another
+    /// format). A subtable whose extension header cannot be read is not one.
+    /// </summary>
+    private static bool IsSimpleSubstitution(ReadOnlySpan<byte> data, int type, long subtable)
+    {
+        if (type != SubstitutionExtension)
+            return type is >= 1 and <= 4;
+
+        if (!TryUInt16(data, subtable, out var format) || !TryUInt16(data, subtable + 2, out var extensionType))
+            return false;
+
+        return format != 1 || extensionType is >= 1 and <= 4;
     }
 
     /// <summary>Adds the glyphs a subtable may apply at.</summary>

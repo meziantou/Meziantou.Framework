@@ -39,6 +39,16 @@ public sealed class GlyphBuffer
     private long _subtables;
     private byte _nextLigatureId;
 
+    // The output of a pass of a substitution lookup (BeginOutput): the glyphs before the cursor of the pass. Until a
+    // substitution changes the number of glyphs, they are the first glyphs of _info and _output is not used; after
+    // that, they are the first _outputLength glyphs of _output followed by the glyphs of _info from _copied to the
+    // cursor, which are moved to _output in one copy when it is needed.
+    private GlyphInfo[] _output = [];
+    private bool _isOutputting;
+    private bool _hasSeparateOutput;
+    private int _outputLength;
+    private int _copied;
+
     /// <summary>Initializes a new instance of the <see cref="GlyphBuffer"/> class.</summary>
     /// <param name="limits">The limits whose <see cref="FontResourceLimits.MaxTextGlyphs"/> bounds the number of glyphs.</param>
     public GlyphBuffer(FontResourceLimits limits)
@@ -113,6 +123,8 @@ public sealed class GlyphBuffer
     /// <summary>Removes every glyph and the context.</summary>
     public void Clear()
     {
+        _isOutputting = false;
+        _hasSeparateOutput = false;
         _preContextLength = 0;
         _postContextLength = 0;
         Length = 0;
@@ -323,14 +335,213 @@ public sealed class GlyphBuffer
         }
     }
 
-    private void EnsureCapacity(long length)
+    private void EnsureCapacity(long length) => EnsureCapacity(ref _info, length);
+
+    // Both arrays hold from 32 glyphs to the larger of 32 and the limit: a length is refused exactly when it exceeds the
+    // larger of the two, whichever array it is checked against.
+    private void EnsureCapacity(ref GlyphInfo[] glyphs, long length)
     {
-        if (length <= _info.Length)
+        if (length <= glyphs.Length)
             return;
 
         if (length > _maxLength)
             throw new FontResourceLimitException(FontResourceLimitKind.TextGlyphs, _maxLength, length);
 
-        Array.Resize(ref _info, (int)Math.Min(Math.Max(length, (long)_info.Length * 2), Math.Max(_maxLength, 32)));
+        Array.Resize(ref glyphs, (int)Math.Min(Math.Max(length, (long)glyphs.Length * 2), Math.Max(_maxLength, 32)));
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the passes of the substitution lookups change the glyphs in place
+    /// (<see cref="CanOutput"/> is then <see langword="false"/>): the tests compare the two ways.
+    /// </summary>
+    internal bool DisablesOutput { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether a pass can write its glyphs to an output (<see cref="BeginOutput"/>): the
+    /// positions do not exist yet, so that no glyph has a position to move with it.
+    /// </summary>
+    internal bool CanOutput => _positionCount == 0 && !DisablesOutput;
+
+    /// <summary>
+    /// Starts a pass that writes the glyphs it changes the number of to an output, rather than moving the glyphs after
+    /// them at each change: a pass costs a copy of the glyphs at most, whatever the number of changes. Until
+    /// <see cref="EndOutput"/>, <see cref="Info"/> and <see cref="Length"/> are the glyphs as they were at the start of
+    /// the pass from its cursor on, the glyphs before the cursor are in the output, and the pass changes the number of
+    /// glyphs only with <see cref="OutputSequence"/>, <see cref="OutputLigature"/> and <see cref="OutputDelete"/>, and
+    /// merges clusters with <see cref="MergeOutputClusters"/>. The cursor only moves forward.
+    /// </summary>
+    internal void BeginOutput()
+    {
+        _isOutputting = true;
+        _hasSeparateOutput = false;
+        _outputLength = 0;
+        _copied = 0;
+    }
+
+    /// <summary>Ends the pass started by <see cref="BeginOutput"/>: the output followed by the glyphs after the cursor become the glyphs.</summary>
+    internal void EndOutput()
+    {
+        if (!_isOutputting)
+            return;
+
+        _isOutputting = false;
+        if (!_hasSeparateOutput)
+            return;
+
+        _hasSeparateOutput = false;
+        var rest = Length - _copied;
+        Array.Copy(_info, _copied, _output, _outputLength, rest);
+        (_info, _output) = (_output, _info);
+        Length = _outputLength + rest;
+    }
+
+    /// <summary>Replaces the glyph at the cursor by a number of copies of it, which the caller then sets, and moves the cursor after it.</summary>
+    /// <param name="cursor">The cursor: the glyph to replace.</param>
+    /// <param name="count">The number of glyphs, at least 2.</param>
+    /// <returns>The copies, in the output.</returns>
+    /// <exception cref="FontResourceLimitException">The glyphs exceed <see cref="FontResourceLimits.MaxTextGlyphs"/>.</exception>
+    internal Span<GlyphInfo> OutputSequence(int cursor, int count)
+    {
+        var length = (_hasSeparateOutput ? _outputLength + (long)Length - _copied : Length) - 1 + count;
+        if (length > Math.Max(_maxLength, 32))
+            throw new FontResourceLimitException(FontResourceLimitKind.TextGlyphs, _maxLength, length);
+
+        Separate(cursor);
+        EnsureCapacity(ref _output, length);
+        var copies = _output.AsSpan(_outputLength, count);
+        copies.Fill(_info[cursor]);
+        _outputLength += count;
+        _copied = cursor + 1;
+        return copies;
+    }
+
+    /// <summary>
+    /// Replaces the glyphs at the given positions by the first one, which the caller has set: the glyphs between them
+    /// follow it into the output, and the cursor moves after the last one.
+    /// </summary>
+    /// <param name="positions">The positions, increasing, the first one at the cursor.</param>
+    internal void OutputLigature(ReadOnlySpan<int> positions)
+    {
+        Separate(positions[0]);
+        _output[_outputLength++] = _info[positions[0]];
+        for (var i = 1; i < positions.Length; i++)
+        {
+            var start = positions[i - 1] + 1;
+            var count = positions[i] - start;
+            Array.Copy(_info, start, _output, _outputLength, count);
+            _outputLength += count;
+        }
+
+        _copied = positions[^1] + 1;
+    }
+
+    /// <summary>Removes the glyph at the cursor as <see cref="Delete"/> does, and moves the cursor after it.</summary>
+    internal void OutputDelete(int cursor)
+    {
+        Flush(cursor);
+        var (output, outputLength) = GetOutput(cursor);
+        var cluster = _info[cursor].Cluster;
+        if (cursor + 1 < Length && _info[cursor + 1].Cluster == cluster)
+        {
+            // The cluster continues after the glyph.
+        }
+        else if (outputLength > 0)
+        {
+            // The glyph ends its cluster: the cluster before takes its characters when it starts later.
+            if (output[outputLength - 1].Cluster > cluster)
+            {
+                var previous = output[outputLength - 1].Cluster;
+                for (var i = outputLength - 1; i >= 0 && output[i].Cluster == previous; i--)
+                {
+                    output[i].Cluster = cluster;
+                }
+            }
+        }
+        else if (cursor + 1 < Length)
+        {
+            MergeOutputClusters(cursor, cursor + 2);
+        }
+
+        Separate(cursor);
+        _copied = cursor + 1;
+    }
+
+    /// <summary>Merges the clusters of the glyphs from the cursor to a glyph after it as <see cref="MergeClusters"/> does, through the output.</summary>
+    /// <param name="cursor">The cursor: the first glyph of the range.</param>
+    /// <param name="end">The end of the range, in the glyphs from the cursor on.</param>
+    internal void MergeOutputClusters(int cursor, int end)
+    {
+        if (end - cursor < 2)
+            return;
+
+        var cluster = _info[cursor].Cluster;
+        var largest = cluster;
+        for (var i = cursor + 1; i < end; i++)
+        {
+            cluster = Math.Min(cluster, _info[i].Cluster);
+            largest = Math.Max(largest, _info[i].Cluster);
+        }
+
+        while (end < Length && (_info[end - 1].Cluster == _info[end].Cluster || _info[end].Cluster == largest))
+        {
+            end++;
+        }
+
+        // The glyphs before the cursor are the output: the first one compared is the glyph at the cursor.
+        Flush(cursor);
+        var (output, outputLength) = GetOutput(cursor);
+        var start = outputLength;
+        var next = _info[cursor].Cluster;
+        while (start > 0 && (output[start - 1].Cluster == next || output[start - 1].Cluster == largest))
+        {
+            start--;
+            next = output[start].Cluster;
+        }
+
+        for (var i = start; i < outputLength; i++)
+        {
+            output[i].Cluster = cluster;
+        }
+
+        for (var i = cursor; i < end; i++)
+        {
+            _info[i].Cluster = cluster;
+        }
+    }
+
+    /// <summary>Gets the glyphs before the cursor once they are all in one array (<see cref="Flush"/>): the input itself until the output is separate.</summary>
+    private (GlyphInfo[] Glyphs, int Length) GetOutput(int cursor) => _hasSeparateOutput ? (_output, _outputLength) : (_info, cursor);
+
+    /// <summary>Moves the glyphs the pass went past since the last change to the output.</summary>
+    private void Flush(int cursor)
+    {
+        if (!_hasSeparateOutput)
+            return;
+
+        var count = cursor - _copied;
+        Array.Copy(_info, _copied, _output, _outputLength, count);
+        _outputLength += count;
+        _copied = cursor;
+    }
+
+    /// <summary>Makes the output separate from the input, with every glyph before the cursor, before a change of the number of glyphs.</summary>
+    private void Separate(int cursor)
+    {
+        if (_hasSeparateOutput)
+        {
+            Flush(cursor);
+            return;
+        }
+
+        // The output holds the glyphs the input holds: it only grows when a substitution adds glyphs.
+        if (_output.Length < _info.Length)
+        {
+            _output = new GlyphInfo[_info.Length];
+        }
+
+        Array.Copy(_info, _output, cursor);
+        _outputLength = cursor;
+        _copied = cursor;
+        _hasSeparateOutput = true;
     }
 }

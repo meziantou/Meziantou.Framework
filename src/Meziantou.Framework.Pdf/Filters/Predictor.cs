@@ -288,7 +288,24 @@ internal static class Predictor
     }
 
     /// <summary>Reverses the PNG filter of a row (PNG, 9.2): the previous row is empty for the first row, whose bytes above are 0.</summary>
-    private static void Unfilter(byte filter, ReadOnlySpan<byte> source, Span<byte> current, ReadOnlySpan<byte> previous, int bytesPerPixel)
+    /// <remarks>
+    /// After the first row, Sub, Average and Paeth are reversed in place by the vectorized filters of the PNG codec
+    /// (<see cref="PngFilters.Unfilter"/>), whose results are those of <see cref="UnfilterScalar"/>.
+    /// </remarks>
+    internal static void Unfilter(byte filter, ReadOnlySpan<byte> source, Span<byte> current, ReadOnlySpan<byte> previous, int bytesPerPixel)
+    {
+        if (!previous.IsEmpty && filter is PngFilters.Sub or PngFilters.Average or PngFilters.Paeth)
+        {
+            source.CopyTo(current);
+            PngFilters.Unfilter(filter, current, previous, bytesPerPixel);
+            return;
+        }
+
+        UnfilterScalar(filter, source, current, previous, bytesPerPixel);
+    }
+
+    /// <summary>The scalar reference of <see cref="Unfilter"/>.</summary>
+    internal static void UnfilterScalar(byte filter, ReadOnlySpan<byte> source, Span<byte> current, ReadOnlySpan<byte> previous, int bytesPerPixel)
     {
         var first = Math.Min(bytesPerPixel, source.Length);
         switch (filter)

@@ -48,12 +48,23 @@ internal sealed partial class DisplayListRasterizer
         _wideTarget = wideTarget;
     }
 
-    /// <summary>Draws a display list on a frame (the coordinates of the display list are the pixels of the frame).</summary>
-    public static void Rasterize(ImagingRenderingBackend backend, ImageFrame frame, DisplayList displayList, RenderingColorSpace colorSpace)
+    /// <summary>
+    /// Draws a display list on a frame (the coordinates of the display list are the pixels of the frame). The drawings outside of
+    /// the frame are skipped unless <paramref name="cull"/> is false (the pixels are the same); returns the number of drawings and
+    /// of scopes of clips that were skipped.
+    /// </summary>
+    public static int Rasterize(ImagingRenderingBackend backend, ImageFrame frame, DisplayList displayList, RenderingColorSpace colorSpace, bool cull = true)
     {
         var floatTarget = frame.PixelFormat is Meziantou.Framework.Imaging.PixelFormat.RgbaFloat or Meziantou.Framework.Imaging.PixelFormat.RgbaHalf;
         var wideTarget = frame.PixelFormat is not Meziantou.Framework.Imaging.PixelFormat.Rgba32;
-        frame.Draw((backend, displayList, colorSpace, floatTarget, wideTarget), static (canvas, state) => new DisplayListRasterizer(state.backend, state.colorSpace, state.floatTarget, state.wideTarget).Draw(canvas, state.displayList, DisplayMatrix.Identity));
+        var rasterizer = new DisplayListRasterizer(backend, colorSpace, floatTarget, wideTarget);
+        if (cull)
+        {
+            rasterizer.EnableCulling(frame.Width, frame.Height);
+        }
+
+        frame.Draw((rasterizer, displayList), static (canvas, state) => state.rasterizer.Draw(canvas, state.displayList, DisplayMatrix.Identity));
+        return rasterizer._culledCount;
     }
 
     /// <summary>
@@ -126,7 +137,15 @@ internal sealed partial class DisplayListRasterizer
 
                 case SaveLayerItem layer:
                     _depth++;
-                    DrawLayer(canvas, layer);
+                    if (_culls)
+                    {
+                        DrawLayerCulled(canvas, layer);
+                    }
+                    else
+                    {
+                        DrawLayer(canvas, layer);
+                    }
+
                     _depth--;
                     break;
 
@@ -141,7 +160,11 @@ internal sealed partial class DisplayListRasterizer
                     return;
 
                 case ClipRoundedRectItem clip:
-                    if (clip.Rect.IsRect)
+                    if (IsCulled(clip.Rect.Rect))
+                    {
+                        SkipScope();
+                    }
+                    else if (clip.Rect.IsRect)
                     {
                         ClipRect(canvas, clip.Rect.Rect, _antiAliasEnabled);
                     }
@@ -153,7 +176,11 @@ internal sealed partial class DisplayListRasterizer
                     return;
 
                 case ClipPathItem clip:
-                    if (clip.Path.TryGetRect(out var clipRect))
+                    if (CanCull && IsCulled(clip.Path.GetBounds()))
+                    {
+                        SkipScope();
+                    }
+                    else if (clip.Path.TryGetRect(out var clipRect))
                     {
                         ClipRect(canvas, clipRect, clip.AntiAlias && _antiAliasEnabled);
                     }
@@ -165,6 +192,9 @@ internal sealed partial class DisplayListRasterizer
                     return;
 
                 default:
+                    if (IsCulled(item))
+                        break;
+
                     try
                     {
                         DrawItem(canvas, item);

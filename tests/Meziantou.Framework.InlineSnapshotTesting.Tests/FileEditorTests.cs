@@ -1,4 +1,6 @@
 using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Meziantou.Framework.InlineSnapshotTesting.Tests;
@@ -110,6 +112,122 @@ public sealed class FileEditorTests
         FileEditor.UpdateFile(CreateContext(path), CreateSettings(strategy), existingValue: "1", newValue: "1");
 
         Assert.Equal(1, strategy.UpdateCount);
+    }
+
+    [Fact]
+    public void UpdateFile_SeveralUpdatesInTheSameFile_ReusesTheTreeOfTheWrittenText()
+    {
+        // Raw string literals are written, which SyntaxFactory.Literal and the parser do not represent with the same tokens
+        using var directory = TemporaryDirectory.Create();
+        var path = directory.CreateTextFile("Sample.cs", "InlineSnapshot.Validate(1, \"\");\n#if !UNDEFINED\nInlineSnapshot.Validate(2, \"\");\n#endif\nInlineSnapshot.Validate(3, \"\");\n");
+        var settings = CreateRawStringSettings(SnapshotUpdateStrategy.OverwriteWithoutFailure);
+
+        FileEditor.UpdateFile(CreateContext(path), settings, existingValue: "", newValue: "a\nb");
+        AssertCachedTreeIsEquivalentToFullParse(path, path, File.ReadAllText(path));
+        FileEditor.UpdateFile(CreateContext(path) with { LineNumber = 3 }, settings, existingValue: "", newValue: "c\nd");
+        AssertCachedTreeIsEquivalentToFullParse(path, path, File.ReadAllText(path));
+        FileEditor.UpdateFile(CreateContext(path) with { LineNumber = 5 }, settings, existingValue: "", newValue: "e");
+        AssertCachedTreeIsEquivalentToFullParse(path, path, File.ReadAllText(path));
+
+        Assert.Equal(""""
+            InlineSnapshot.Validate(1, """
+                a
+                b
+                """);
+            #if !UNDEFINED
+            InlineSnapshot.Validate(2, """
+                c
+                d
+                """);
+            #endif
+            InlineSnapshot.Validate(3, "e");
+
+            """".ReplaceLineEndings("\n"), File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void UpdateFile_FileEditedBetweenTwoUpdates_ParsesTheFileAgain()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var path = directory.CreateTextFile("Sample.cs", "InlineSnapshot.Validate(1, \"\");\nInlineSnapshot.Validate(2, \"x\");\n");
+        var settings = CreateRawStringSettings(SnapshotUpdateStrategy.OverwriteWithoutFailure);
+
+        FileEditor.UpdateFile(CreateContext(path), settings, existingValue: "", newValue: "a");
+        File.WriteAllText(path, "// edited\n" + File.ReadAllText(path));
+        Assert.Null(FileEditor.ParsedTrees.TryGet(path, SourceText.From(File.ReadAllText(path)), new CSharpParseOptions(), path));
+
+        FileEditor.UpdateFile(CreateContext(path) with { LineNumber = 2 }, settings, existingValue: "x", newValue: "b");
+
+        Assert.Equal("// edited\nInlineSnapshot.Validate(1, \"a\");\nInlineSnapshot.Validate(2, \"b\");\n", File.ReadAllText(path));
+        AssertCachedTreeIsEquivalentToFullParse(path, path, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void UpdateFile_TemporaryFileReused_ReusesTheTreeOfTheTemporaryFile()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var path = directory.CreateTextFile("Sample.cs", "InlineSnapshot.Validate(1, \"\");\nInlineSnapshot.Validate(2, \"\");\n");
+        var strategy = new RecordingStrategy(reuseTemporaryFile: true);
+        var settings = CreateRawStringSettings(strategy);
+
+        FileEditor.UpdateFile(CreateContext(path), settings, existingValue: "", newValue: "a");
+        FileEditor.UpdateFile(CreateContext(path) with { LineNumber = 2 }, settings, existingValue: "", newValue: "b");
+
+        Assert.Equal("InlineSnapshot.Validate(1, \"a\");\nInlineSnapshot.Validate(2, \"b\");\n", strategy.Content);
+        AssertCachedTreeIsEquivalentToFullParse(path, FullPath.FromPath(strategy.TempFile!), strategy.Content!);
+    }
+
+    [Fact]
+    public void SyntaxTreeCache_DifferentParseOptions_ReturnsNull()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var path = directory.FullPath / "Sample.cs";
+        var text = SourceText.From("#if DEBUG\nclass A { }\n#endif\n");
+        var debugOptions = new CSharpParseOptions(preprocessorSymbols: ["DEBUG"]);
+        var cache = new SyntaxTreeCache(capacity: 4);
+        cache.Set(path, debugOptions, CSharpSyntaxTree.ParseText(text, debugOptions, path));
+
+        Assert.Null(cache.TryGet(path, text, new CSharpParseOptions(), path));
+        Assert.Null(cache.TryGet(path, text, new CSharpParseOptions(preprocessorSymbols: ["RELEASE"]), path));
+        Assert.NotNull(cache.TryGet(path, text, new CSharpParseOptions(preprocessorSymbols: ["DEBUG"]), path));
+    }
+
+    [Fact]
+    public void SyntaxTreeCache_MoreFilesThanTheCapacity_EvictsTheLeastRecentlyUsedFile()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var text = SourceText.From("class A { }");
+        var options = new CSharpParseOptions();
+        var paths = new[] { directory.FullPath / "A.cs", directory.FullPath / "B.cs", directory.FullPath / "C.cs" };
+        var cache = new SyntaxTreeCache(capacity: 2);
+        cache.Set(paths[0], options, CSharpSyntaxTree.ParseText(text, options, paths[0]));
+        cache.Set(paths[1], options, CSharpSyntaxTree.ParseText(text, options, paths[1]));
+        Assert.NotNull(cache.TryGet(paths[0], text, options, paths[0]));
+
+        cache.Set(paths[2], options, CSharpSyntaxTree.ParseText(text, options, paths[2]));
+
+        Assert.NotNull(cache.TryGet(paths[0], text, options, paths[0]));
+        Assert.Null(cache.TryGet(paths[1], text, options, paths[1]));
+        Assert.NotNull(cache.TryGet(paths[2], text, options, paths[2]));
+    }
+
+    [Fact]
+    public void SyntaxTreeCache_ChangedText_ReturnsTheTreeOfAFullParse()
+    {
+        var text = SourceText.From("class A\n{\n    string M() => \"\"\"\n        a\n        \"\"\";\n}\n");
+        var options = new CSharpParseOptions();
+        var path = FullPath.GetTempPath() / "Sample.cs";
+        var tree = CSharpSyntaxTree.ParseText(text, options, path);
+        var literal = tree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.LiteralExpressionSyntax>().Single();
+        var newText = text.WithChanges(new TextChange(literal.Span, "\"\"\"\n        b\n        c\n        \"\"\""));
+        var cache = new SyntaxTreeCache(capacity: 1);
+        cache.Set(path, options, tree, newText);
+
+        var cachedTree = cache.TryGet(path, SourceText.From(newText.ToString()), options, path);
+
+        Assert.NotNull(cachedTree);
+        Assert.Same(newText, cachedTree.GetText());
+        Assert.Equal(DescribeTree(CSharpSyntaxTree.ParseText(newText.ToString(), options, path)), DescribeTree(cachedTree));
     }
 
     [Fact]
@@ -368,6 +486,47 @@ public sealed class FileEditorTests
         AllowedStringFormats = CSharpStringFormats.Quoted,
     };
 
+    private static InlineSnapshotSettings CreateRawStringSettings(SnapshotUpdateStrategy strategy) => new()
+    {
+        SnapshotUpdateStrategy = strategy,
+        AllowedStringFormats = CSharpStringFormats.Quoted | CSharpStringFormats.Raw,
+        Indentation = "    ",
+        EndOfLine = "\n",
+    };
+
+    /// <summary>The cache must hold the tree the parser builds for the file, or the next update could miss the call to update.</summary>
+    private static void AssertCachedTreeIsEquivalentToFullParse(FullPath sourcePath, FullPath readPath, string content)
+    {
+        var text = SourceText.From(content);
+        var options = new CSharpParseOptions();
+        var cachedTree = FileEditor.ParsedTrees.TryGet(sourcePath, text, options, readPath);
+
+        Assert.NotNull(cachedTree);
+        Assert.Equal(DescribeTree(CSharpSyntaxTree.ParseText(text, options, readPath)), DescribeTree(cachedTree));
+    }
+
+    private static List<string> DescribeTree(SyntaxTree tree)
+    {
+        var root = tree.GetRoot();
+        var result = new List<string> { tree.FilePath, root.ToFullString() };
+        foreach (var item in root.DescendantNodesAndTokensAndSelf(descendIntoTrivia: true))
+        {
+            result.Add($"{item.Kind()} {item.FullSpan}");
+            if (item.IsToken)
+            {
+                var token = item.AsToken();
+                result.Add($"  {token.ValueText}");
+                foreach (var trivia in token.LeadingTrivia.Concat(token.TrailingTrivia))
+                {
+                    result.Add($"  {trivia.Kind()} {trivia.FullSpan}");
+                }
+            }
+        }
+
+        result.AddRange(tree.GetDiagnostics().Select(diagnostic => diagnostic.ToString()));
+        return result;
+    }
+
     private sealed class GenericType<T> : IDisposable
     {
         public static string Method(T value, int count) => $"{value}{count}";
@@ -392,13 +551,15 @@ public sealed class FileEditorTests
         }
     }
 
-    private sealed class RecordingStrategy : SnapshotUpdateStrategy
+    private sealed class RecordingStrategy(bool reuseTemporaryFile = false) : SnapshotUpdateStrategy
     {
         public int UpdateCount { get; private set; }
 
         public string? Content { get; private set; }
 
-        public override bool ReuseTemporaryFile => false;
+        public string? TempFile { get; private set; }
+
+        public override bool ReuseTemporaryFile => reuseTemporaryFile;
 
         public override bool CanUpdateSnapshot(InlineSnapshotSettings settings, string path, string? expectedSnapshot, string? actualSnapshot) => true;
 
@@ -408,6 +569,7 @@ public sealed class FileEditorTests
         {
             UpdateCount++;
             Content = File.ReadAllText(tempFile);
+            TempFile = tempFile;
         }
     }
 }

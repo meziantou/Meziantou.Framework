@@ -25,6 +25,9 @@ internal static class FileEditor
     // The List<FileEdit> of a given file is only ever touched under that file's lock, so it stays a plain list.
     private static readonly ConcurrentDictionary<FullPath, List<FileEdit>> Changes = new();
 
+    // Concurrent tests update the snapshots of a few files at a time, one file per test class
+    internal static SyntaxTreeCache ParsedTrees { get; } = new(capacity: 16);
+
     private static int GetActualLine(FullPath fullPath, int startLine)
     {
         if (Changes.TryGetValue(fullPath, out var edits))
@@ -96,8 +99,17 @@ internal static class FileEditor
             var options = new CSharpParseOptions(preprocessorSymbols: preprocessorSymbols);
             var reuseTemporaryFile = settings.SnapshotUpdateStrategy.ReuseTemporaryFile;
             var filePath = reuseTemporaryFile && File.Exists(tempPath) ? tempPath : context.FilePath;
-            var sourceText = GetSourceText(settings, filePath);
-            var tree = CSharpSyntaxTree.ParseText(sourceText, options, filePath, cancellationToken);
+            var fileText = GetSourceText(settings, filePath);
+            var tree = ParsedTrees.TryGet(context.FilePath, fileText, options, filePath);
+            if (tree is null)
+            {
+                tree = CSharpSyntaxTree.ParseText(fileText, options, filePath, cancellationToken);
+                ParsedTrees.Set(context.FilePath, options, tree);
+            }
+
+            // A cached tree holds a text with the same content as the file. The new text is built from the text of the tree,
+            // so that the next update only parses the changes.
+            var sourceText = tree.GetText(cancellationToken);
             var root = tree.GetRoot(cancellationToken);
 
             var (invocationExpression, argumentExpression, isUpToDate) = FindInvocationToUpdate(context, sourceText, root, existingValue, newValue);
@@ -154,7 +166,7 @@ internal static class FileEditor
 
             // Save the file
             // Create a temp file, show diff if needed, Move or let the tool update the file
-            var encoding = settings.FileEncoding ?? sourceText.Encoding ?? Encoding.UTF8;
+            var encoding = settings.FileEncoding ?? fileText.Encoding ?? Encoding.UTF8;
 
             tempPath.CreateParentDirectory();
             var tempFileInfo = new FileInfo(tempPath);
@@ -181,6 +193,9 @@ internal static class FileEditor
 
             if (reuseTemporaryFile)
             {
+                // The next update reads the temporary file, which holds the new text unless a merge tool changed it
+                ParsedTrees.Set(context.FilePath, options, tree, newSourceText);
+
                 // The strategy discarded the temporary file (for instance, because no merge tool could be started), so
                 // the next update reads the source file again, which contains none of the edits tracked so far.
                 if (!File.Exists(tempPath))
@@ -196,9 +211,18 @@ internal static class FileEditor
             // The file usually holds what was written: the overwrite strategies copy it, and a merge tool may keep the whole
             // change. Parsing it again would then build the tree that was written, which costs as much as the first parse.
             var mergedSourceText = GetSourceText(settings, filePath);
-            var mergedRoot = mergedSourceText.ContentEquals(newSourceText)
-                ? newRoot
-                : CSharpSyntaxTree.ParseText(mergedSourceText, options, filePath, cancellationToken).GetRoot(cancellationToken);
+            SyntaxNode mergedRoot;
+            if (mergedSourceText.ContentEquals(newSourceText))
+            {
+                mergedRoot = newRoot;
+                ParsedTrees.Set(context.FilePath, options, tree, newSourceText);
+            }
+            else
+            {
+                var mergedTree = CSharpSyntaxTree.ParseText(mergedSourceText, options, filePath, cancellationToken);
+                mergedRoot = mergedTree.GetRoot(cancellationToken);
+                ParsedTrees.Set(context.FilePath, options, mergedTree);
+            }
 
             // Only the argument list is edited, so the updated call still has its argument list where it was. Looking for
             // the largest call around that position instead would find the enclosing call when the snapshot is validated

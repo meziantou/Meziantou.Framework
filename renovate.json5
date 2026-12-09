@@ -115,9 +115,10 @@
     {
       // The images of the samples only illustrate the API (the real default images are in the *Extensions.cs files of
       // src/). The files are the sources of the code snippets of docs/TemporaryContainers, which Renovate cannot
-      // regenerate (dotnet run ./eng/update-all.cs), so a bump fails validate_generated_files.
+      // regenerate (dotnet run ./eng/update-all.cs), so a bump fails validate_generated_files. Only the code files: the
+      // package references of the project are still updated.
       "matchFileNames": [
-        "samples/Meziantou.Framework.TemporaryContainers.Samples/**"
+        "samples/Meziantou.Framework.TemporaryContainers.Samples/**/*.cs"
       ],
       "enabled": false
     },

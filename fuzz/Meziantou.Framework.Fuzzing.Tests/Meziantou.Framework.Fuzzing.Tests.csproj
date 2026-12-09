@@ -68,6 +68,7 @@
     <ProjectReference Include="..\Meziantou.Framework.TaggedValues.Analyzer.Fuzz\Meziantou.Framework.TaggedValues.Analyzer.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.TdsServer.Fuzz\Meziantou.Framework.TdsServer.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Templating.Fuzz\Meziantou.Framework.Templating.Fuzz.csproj" />
+    <ProjectReference Include="..\Meziantou.Framework.TemporaryContainers.Fuzz\Meziantou.Framework.TemporaryContainers.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.TextDiff.Fuzz\Meziantou.Framework.TextDiff.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.Toml.Fuzz\Meziantou.Framework.Toml.Fuzz.csproj" />
     <ProjectReference Include="..\Meziantou.Framework.TypeConverter.Fuzz\Meziantou.Framework.TypeConverter.Fuzz.csproj" />

@@ -1,6 +1,8 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using Meziantou.Framework.Compression.Internals.Filters;
 using Meziantou.Framework.Compression.Internals.Lzma;
+using Meziantou.Framework.Compression.Internals.Rar;
 
 namespace Meziantou.Framework.Compression.Tests;
 
@@ -114,5 +116,240 @@ public sealed class BranchFilterTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new DeltaDecoderStream(new MemoryStream(), 0, leaveOpen: false));
         Assert.Throws<ArgumentOutOfRangeException>(() => new DeltaDecoderStream(new MemoryStream(), 257, leaveOpen: false));
+    }
+
+    public static TheoryData<string> DifferentialData => ["random", "opcodes", "filter-input", "executable"];
+
+    [Theory]
+    [MemberData(nameof(DifferentialData))]
+    public void X86_MatchesReferenceImplementation(string dataName)
+    {
+        var data = GetDifferentialData(dataName);
+        foreach (var isEncoder in new[] { true, false })
+        {
+            foreach (var startOffset in new uint[] { 0, 3, 0xFFFF_FFF0 })
+            {
+                foreach (var chunkSize in new[] { int.MaxValue, 16, 1000, 4099 })
+                {
+                    var expected = data.ToArray();
+                    var expectedProcessed = ConvertInChunks(expected, chunkSize, new ReferenceX86Filter(startOffset, isEncoder).Convert);
+                    var actual = data.ToArray();
+                    var actualProcessed = ConvertInChunks(actual, chunkSize, new BranchFilter(BranchFilterKind.X86, startOffset, isEncoder).Convert);
+                    Assert.Equal(expectedProcessed, actualProcessed);
+                    Assert.Equal(expected, actual);
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(DifferentialData))]
+    public void RarE8_MatchesReferenceImplementation(string dataName)
+    {
+        var data = GetDifferentialData(dataName);
+        foreach (var type in new[] { RarFilterType.E8, RarFilterType.E8E9 })
+        {
+            foreach (var rar5 in new[] { true, false })
+            {
+                foreach (var fileOffset in new uint[] { 0, 3, 0xFFFF_F000 })
+                {
+                    foreach (var length in new[] { 0, 1, 4, 5, 6, 9, 100, data.Length })
+                    {
+                        var expected = data.AsSpan(0, Math.Min(length, data.Length)).ToArray();
+                        ReferenceRarE8(expected, fileOffset, type is RarFilterType.E8E9, rar5);
+                        var buffer = new byte[expected.Length * 2];
+                        data.AsSpan(0, expected.Length).CopyTo(buffer);
+                        var filter = new RarFilter { Type = type, Length = expected.Length };
+                        Assert.Equal(0, filter.Apply(buffer, fileOffset, rar5));
+                        Assert.Equal(expected, buffer.AsSpan(0, expected.Length).ToArray());
+                    }
+                }
+            }
+        }
+    }
+
+    private static byte[] GetDifferentialData(string name)
+    {
+        switch (name)
+        {
+            case "random":
+                return LzmaCodecTests.CreateRandom(100_000, seed: 1);
+
+            case "opcodes":
+                // Many opcodes, and many 0x00 and 0xFF bytes, so that most of the paths of the x86 filter run
+                var data = LzmaCodecTests.CreateRandom(100_000, seed: 2);
+                for (var i = 0; i < data.Length; i++)
+                {
+                    data[i] = (byte)((data[i] & 7) switch
+                    {
+                        0 => 0xE8,
+                        1 => 0xE9,
+                        2 => 0x00,
+                        3 => 0xFF,
+                        _ => data[i],
+                    });
+                }
+
+                return data;
+
+            case "filter-input":
+                return LzmaCodecTests.ReadTestData("filter-input.bin");
+
+            default:
+                // The machine code of the native runtime library, or the code of the managed one
+                var directory = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
+                var path = new[] { "coreclr.dll", "libcoreclr.so", "libcoreclr.dylib" }.Select(fileName => Path.Combine(directory, fileName)).FirstOrDefault(File.Exists) ?? typeof(object).Assembly.Location;
+                using (var stream = File.OpenRead(path))
+                {
+                    var result = new byte[Math.Min(stream.Length, 1024 * 1024)];
+                    stream.ReadExactly(result);
+                    return result;
+                }
+        }
+    }
+
+    /// <summary>Converts <paramref name="data"/> as the filter streams do: the bytes a call does not process are given again to the next call, with the next data.</summary>
+    private static int ConvertInChunks(byte[] data, int chunkSize, ConvertDelegate convert)
+    {
+        var position = 0;
+        while (true)
+        {
+            var end = (int)Math.Min((long)position + chunkSize, data.Length);
+            var processed = convert(data.AsSpan(position, end - position));
+            if (end == data.Length)
+                return position + processed;
+
+            position += processed;
+        }
+    }
+
+    private delegate int ConvertDelegate(Span<byte> buffer);
+
+    /// <summary>The x86 filter as it was before it skipped the bytes that are not opcodes in bulk.</summary>
+    private sealed class ReferenceX86Filter(uint startOffset, bool isEncoder)
+    {
+        private static readonly bool[] MaskToAllowedStatus = [true, true, true, false, true, false, false, false];
+        private static readonly uint[] MaskToBitNumber = [0, 1, 2, 2, 3, 3, 3, 3];
+
+        private uint _position = startOffset;
+        private uint _prevMask;
+        private uint _prevPosition = unchecked(startOffset - 5);
+
+        private static bool Test86MSByte(byte b) => b is 0 or 0xFF;
+
+        public int Convert(Span<byte> buffer)
+        {
+            if (buffer.Length < 5)
+                return 0;
+
+            var nowPos = _position;
+            var prevMask = _prevMask;
+            var prevPos = _prevPosition;
+            if (nowPos - prevPos > 5)
+            {
+                prevPos = nowPos - 5;
+            }
+
+            var limit = buffer.Length - 5;
+            var bufferPos = 0;
+            while (bufferPos <= limit)
+            {
+                var b = buffer[bufferPos];
+                if (b is not 0xE8 and not 0xE9)
+                {
+                    bufferPos++;
+                    continue;
+                }
+
+                var offset = nowPos + (uint)bufferPos - prevPos;
+                prevPos = nowPos + (uint)bufferPos;
+                if (offset > 5)
+                {
+                    prevMask = 0;
+                }
+                else
+                {
+                    for (uint i = 0; i < offset; i++)
+                    {
+                        prevMask &= 0x77;
+                        prevMask <<= 1;
+                    }
+                }
+
+                b = buffer[bufferPos + 4];
+                if (Test86MSByte(b) && MaskToAllowedStatus[(prevMask >> 1) & 0x7] && (prevMask >> 1) < 0x10)
+                {
+                    var src = ((uint)b << 24) | ((uint)buffer[bufferPos + 3] << 16) | ((uint)buffer[bufferPos + 2] << 8) | buffer[bufferPos + 1];
+                    uint dest;
+                    while (true)
+                    {
+                        dest = isEncoder ? src + (nowPos + (uint)bufferPos + 5) : src - (nowPos + (uint)bufferPos + 5);
+                        if (prevMask == 0)
+                            break;
+
+                        var index = MaskToBitNumber[prevMask >> 1];
+                        b = (byte)(dest >> (int)(24 - (index * 8)));
+                        if (!Test86MSByte(b))
+                            break;
+
+                        src = dest ^ ((1u << (int)(32 - (index * 8))) - 1);
+                    }
+
+                    buffer[bufferPos + 4] = (byte)~(((dest >> 24) & 1) - 1);
+                    buffer[bufferPos + 3] = (byte)(dest >> 16);
+                    buffer[bufferPos + 2] = (byte)(dest >> 8);
+                    buffer[bufferPos + 1] = (byte)dest;
+                    bufferPos += 5;
+                    prevMask = 0;
+                }
+                else
+                {
+                    bufferPos++;
+                    prevMask |= 1;
+                    if (Test86MSByte(b))
+                    {
+                        prevMask |= 0x10;
+                    }
+                }
+            }
+
+            _prevMask = prevMask;
+            _prevPosition = prevPos;
+            _position += (uint)bufferPos;
+            return bufferPos;
+        }
+    }
+
+    /// <summary>The E8 and E8E9 filters of RAR as they were before they skipped the bytes that are not opcodes in bulk.</summary>
+    private static void ReferenceRarE8(Span<byte> data, uint fileOffset, bool e9, bool rar5)
+    {
+        const uint FileSize = 0x1000000;
+        for (var position = 0; position + 4 < data.Length;)
+        {
+            var value = data[position++];
+            if (value is not 0xE8 && !(e9 && value is 0xE9))
+                continue;
+
+            var offset = (uint)position + fileOffset;
+            if (rar5)
+            {
+                offset %= FileSize;
+            }
+
+            var address = BinaryPrimitives.ReadUInt32LittleEndian(data[position..]);
+            if ((address & 0x80000000) != 0)
+            {
+                if (((address + offset) & 0x80000000) == 0)
+                {
+                    BinaryPrimitives.WriteUInt32LittleEndian(data[position..], address + FileSize);
+                }
+            }
+            else if (((address - FileSize) & 0x80000000) != 0)
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(data[position..], address - offset);
+            }
+
+            position += 4;
+        }
     }
 }

@@ -210,6 +210,7 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-svg-text-shapes", SvgTextShapes) { Seeds = GetSvgTextShapesSeeds, Dictionary = SvgTextShapeTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("webplatform-svg-length", data => SvgLengthValue(FuzzText.Decode(data.Length > SvgLengthMaxLength ? data[..SvgLengthMaxLength] : data))) { Seeds = GetSvgLengthSeeds, Dictionary = SvgLengthTokens },
         new("webplatform-svg-references", SvgReferences) { Seeds = GetSvgReferencesSeeds },
+        new("webplatform-display-color", data => DisplayColorParse(FuzzText.Decode(data.Length > DisplayColorMaxLength ? data[..DisplayColorMaxLength] : data))) { Seeds = GetDisplayColorSeeds, Dictionary = DisplayColorTokens },
         new("webplatform-smil-time", SmilTimeArithmetic) { Seeds = GetSmilTimeSeeds },
         new("webplatform-container-timing-region", ContainerTimingRegions) { Seeds = GetContainerTimingRegionSeeds },
         new("webplatform-token-list", data => TokenListMutations(FuzzText.Decode(data.Length > TokenListMaxLength ? data[..TokenListMaxLength] : data))) { Seeds = GetTokenListSeeds, Dictionary = TokenListTokens },
@@ -247,6 +248,7 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-integrity-signatures", data => IntegritySignatureVerification(FuzzText.Decode(data))) { Seeds = GetIntegritySignatureSeeds, Dictionary = StructuredFieldTokens },
         new("webplatform-pinch-zoom", PinchZoom) { Seeds = GetPinchZoomSeeds, Dictionary = PinchZoomTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("webplatform-user-scroll", UserScroll) { Seeds = GetUserScrollSeeds, Dictionary = UserScrollTokens },
+        new("webplatform-raster-culling", RasterCulling) { Seeds = GetRasterCullingSeeds, Dictionary = RasterCullingTokens },
         new("webplatform-entries-path", data => EntriesPathResolution(FuzzText.Decode(data))) { Seeds = GetEntriesPathSeeds, Dictionary = EntriesPathTokens },
         new("webplatform-drag-and-drop", DragAndDrop) { Seeds = GetDragAndDropSeeds, Dictionary = DragTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("webplatform-window-find", data => WindowFind(FuzzText.Decode(data.Length > WindowFindMaxLength ? data[..WindowFindMaxLength] : data))) { Seeds = GetWindowFindSeeds, Dictionary = WindowFindTokens },
@@ -796,6 +798,31 @@ public static partial class WebPlatformFuzzTargets
         }
 
         _ = CssApi.Supports(input);
+
+        // The parsed values of the declarations are cached by text, including the value of the last declaration that the end of
+        // the input ends when the end of the input does not change it: the declarations are the same whether the values of the
+        // same text followed by ";" are cached or not
+        var terminated = input + ";";
+        Meziantou.Framework.WebPlatform.Css.Values.ParsedValueCache.Declarations.Clear();
+        var cold = DescribeInlineStyle(input);
+        var warmTerminated = DescribeInlineStyle(terminated);
+        Meziantou.Framework.WebPlatform.Css.Values.ParsedValueCache.Declarations.Clear();
+        FuzzAssert.Equal(DescribeInlineStyle(terminated), warmTerminated, "The declarations followed by \";\" differ when the values of the declarations are cached");
+        FuzzAssert.Equal(cold, DescribeInlineStyle(input), "The declarations differ when the values of the declarations followed by \";\" are cached");
+
+        static string DescribeInlineStyle(string text)
+        {
+            var style = CreateDocument().CreateElement<HtmlElement>("div").Style;
+            style.CssText = text;
+            var result = new System.Text.StringBuilder(style.CssText);
+            for (var i = 0u; i < style.Length; i++)
+            {
+                var property = style.Item(i);
+                result.Append('\n').Append(property).Append(':').Append(style.GetPropertyValue(property)).Append(style.GetPropertyPriority(property));
+            }
+
+            return result.ToString();
+        }
 
         // Collapses the whitespace, and removes it where the minifier may remove it (after punctuation, and before the
         // punctuation other than "(", ":" and "["): the whitespace between two words (identifiers, numbers, strings, the

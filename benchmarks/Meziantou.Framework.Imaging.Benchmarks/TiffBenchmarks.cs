@@ -7,8 +7,8 @@ using Meziantou.Framework.Imaging.Metadata;
 namespace Meziantou.Framework.Imaging.Benchmarks;
 
 /// <summary>
-/// TIFF decoding and encoding on the 2048x1536 photo-like RGB source of the PNG workloads: LZW and Deflate strips written
-/// by <see cref="TiffEncoder"/>, uncompressed pages with the horizontal differencing predictor (8-bit RGB, and the
+/// TIFF decoding and encoding on the 2048x1536 photo-like RGB source of the PNG workloads: LZW (with and without the
+/// horizontal predictor) and Deflate strips written by <see cref="TiffEncoder"/>, uncompressed pages with the horizontal differencing predictor (8-bit RGB, and the
 /// 1024x768 RGBA 16-bit source in big-endian order) and without it (8-bit RGB, 16-bit RGB), and a 2048x1536 bilevel text
 /// page, uncompressed and compressed with CCITT Group 4. <see cref="Workers"/> decodes and encodes the LZW, Deflate and
 /// CCITT strips with several workers; the other pages are decoded by one whatever its value.
@@ -37,6 +37,7 @@ public class TiffBenchmarks : IDisposable
 
         // Untimed correctness gates: the format is lossless for these samples
         WorkloadChecks.RequireLossless(BenchmarkInputs.TiffLzw, BenchmarkInputs.LargeRgb24Source);
+        WorkloadChecks.RequireLossless(BenchmarkInputs.TiffLzwPredictor, BenchmarkInputs.LargeRgb24Source);
         WorkloadChecks.RequireLossless(BenchmarkInputs.TiffDeflate, BenchmarkInputs.LargeRgb24Source);
         WorkloadChecks.RequireLossless(BenchmarkInputs.TiffDeflateRowStrips, BenchmarkInputs.LargeRgb24Source);
         WorkloadChecks.RequireLossless(BenchmarkInputs.TiffPredictor8, BenchmarkInputs.LargeRgb24Source);
@@ -72,6 +73,14 @@ public class TiffBenchmarks : IDisposable
     public int DecodeTiffLzw()
     {
         using var image = Image.Load<Rgb24>(BenchmarkInputs.TiffLzw, _options);
+        return image.Width;
+    }
+
+    [Benchmark]
+    [Workload("2048x1536 TIFF RGB LZW with the horizontal predictor -> Rgb24")]
+    public int DecodeTiffLzwPredictor()
+    {
+        using var image = Image.Load<Rgb24>(BenchmarkInputs.TiffLzwPredictor, _options);
         return image.Width;
     }
 

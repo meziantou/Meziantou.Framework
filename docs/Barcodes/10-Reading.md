@@ -17,7 +17,8 @@ bars.
 [ReadQRCodes](cref:Meziantou.Framework.Imaging.Barcodes.QRCodeImageReader.ReadQRCodes) finds the QR codes, Micro QR codes
 and rMQR codes of an image and decodes them. It gives each one once, with its
 [Result](cref:Meziantou.Framework.Imaging.Barcodes.QRCodeImageResult.Result) and its
-[Corners](cref:Meziantou.Framework.Imaging.Barcodes.QRCodeImageResult.Corners) in the image.
+[Corners](cref:Meziantou.Framework.Imaging.Barcodes.QRCodeImageResult.Corners) in the image. A symbol without data (an
+empty text) is not read: in an image, it comes from modules that error correction turned into a valid symbol.
 
 <!-- ref:../../tests/Meziantou.Framework.Imaging.Barcodes.Tests/ImageRendererTests.cs;region=ImagingBarcodes_ReadQRCodes;format=md-fenced-code-block;dedent=true -->
 ```csharp

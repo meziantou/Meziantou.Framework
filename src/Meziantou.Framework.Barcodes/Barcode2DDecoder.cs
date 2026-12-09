@@ -101,7 +101,8 @@ public static class Barcode2DDecoder
                 // The rows of the symbol are the rows of the matrix, or its columns when it is turned by a quarter
                 data = new DecodedDataBuilder();
                 error = Pdf417Decoder.TryDecode(modules, data, out correctedErrorCount);
-                if (error is not null)
+                // A matrix whose height is not the width of a symbol cannot be a turned symbol: no need to turn it
+                if (error is not null && Pdf417Decoder.IsSymbolWidth(modules.GetLength(0)))
                 {
                     var turned = new DecodedDataBuilder();
                     if (Pdf417Decoder.TryDecode(MatrixTransforms.Apply(modules, 1), turned, out correctedErrorCount) is null)

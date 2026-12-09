@@ -1,13 +1,15 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Markdown;
 
 namespace Meziantou.Framework.AtlassianDataFormat.Fuzz;
 
 /// <summary>
 /// An invalid document must only throw <see cref="AdfException"/>. The overloads of the parser must agree, the JSON a
 /// document is written to must parse to the same document, and the Markdown of a document must not depend on whether
-/// it was read from its JSON or from the JSON it was written to.
+/// it was read from its JSON or from the JSON it was written to. The Markdown of a text must read back as the same text.
 /// </summary>
 public static class AtlassianDataFormatFuzzTargets
 {
@@ -23,9 +25,17 @@ public static class AtlassianDataFormatFuzzTargets
         "\"strong\"", "\"em\"", "\"code\"", "\"link\"", "\"href\"", "\"strike\"", "\"underline\"", "\"textColor\"", "\"subsup\"", "\"backgroundColor\"", "\"alignment\"", "\"indentation\"", "\"breakout\"", "\"border\"", "\"annotation\"",
     ];
 
+    private static readonly string[] TextTokens =
+    [
+        "\u0001", "\u0002", "\u0003", "\r\n", "\n", "\r", "\t", "    ", "1.", "1)", "2024)", "1234567890.", "+ ", "- ", "* ", "#", "###### ",
+        "=", "===", "---", "- - -", "___", ">", "<", "<div>", "&", "&amp;", "&copy;", "&#169;", "&#x41;", "`", "```", "~", "~~~", "\\", "[", "]", "]:",
+        "(", ")", "_", "*", "|", "!", "\"",
+    ];
+
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
         new("adf-document", Document) { Seeds = GetSeeds, Dictionary = Tokens },
+        new("adf-text", Text) { Seeds = GetTextSeeds, Dictionary = TextTokens },
     ];
 
     /// <summary>Parses a document (after 4 option bytes, the options of the Markdown), writes it, parses it again, and converts it to Markdown.</summary>
@@ -95,6 +105,144 @@ public static class AtlassianDataFormatFuzzTargets
         FuzzAssert.Equal(markdown, reparsed.ToMarkdown(options), "The document read from its JSON converts to other Markdown");
     }
 
+    /// <summary>
+    /// Writes a text (after 1 option byte) in the blocks that hold text, converts the document to Markdown, and reads the
+    /// Markdown back with a CommonMark parser: the text must read back as the same text. In the text, U+0001 is a hard
+    /// break, U+0002 starts another text node (with an underline, which Markdown drops), and U+0003 starts or ends
+    /// inline code.
+    /// </summary>
+    private static void Text(ReadOnlySpan<byte> data)
+    {
+        var option = FuzzInput.ReadByte(ref data);
+        // A backslash hard break that ends a paragraph is written as a backslash, so the hard breaks are trailing spaces
+        var options = new AdfToMarkdownOptions
+        {
+            HeadingStyle = (option & 0x01) != 0 ? AdfHeadingStyle.Setext : AdfHeadingStyle.Atx,
+            UnorderedListMarker = FuzzInput.Pick(['-', '*', '+'], (byte)(option >> 1)),
+        };
+        var headingLevel = ((option >> 3) % 3) + 1;
+
+        var inlines = ReadInlines(FuzzText.Decode(data));
+        var headingInlines = inlines.Where(node => node is not AdfHardBreak).ToArray();
+        AdfNode[] splitInlines = [new AdfText { Text = "1" }, .. inlines];
+        var document = new AdfDocument
+        {
+            Content =
+            [
+                new AdfParagraph { Content = inlines },
+                new AdfParagraph { Content = splitInlines },
+                new AdfHeading { Level = headingLevel, Content = headingInlines },
+                new AdfBulletList { Content = [new AdfListItem { Content = [new AdfParagraph { Content = inlines }] }] },
+                new AdfOrderedList { Content = [new AdfListItem { Content = [new AdfParagraph { Content = inlines }] }] },
+                new AdfBlockquote { Content = [new AdfParagraph { Content = inlines }] },
+            ],
+        };
+
+        var markdown = document.ToMarkdown(options);
+        var expected = string.Join('\n', GetText(inlines), GetText(splitInlines), GetText(headingInlines), GetText(inlines), GetText(inlines), GetText(inlines));
+        var expectedLines = GetLines(expected);
+        var tree = MarkdownSyntaxTree.ParseText(markdown);
+        var actualLines = GetLines(MarkdownPlainTextRenderer.ToPlainText(tree));
+        FuzzAssert.True(expectedLines.SequenceEqual(actualLines, StringComparer.Ordinal), $"The Markdown does not read back as the text of the document.\nMarkdown: {FuzzText.Escape(markdown)}\nExpected: {FuzzText.Escape(string.Join('\n', expectedLines))}\nActual: {FuzzText.Escape(string.Join('\n', actualLines))}");
+
+        // The text can only add paragraphs, with its empty lines: a code block reads as the same text
+        var nodes = tree.GetRoot().DescendantNodes().ToList();
+        FuzzAssert.True(
+            !nodes.Any(node => node is MarkdownCodeBlockSyntax or MarkdownHtmlBlockSyntax or MarkdownThematicBreakSyntax or MarkdownRawHtmlSyntax)
+                && nodes.OfType<MarkdownHeadingSyntax>().Count() <= 1
+                && nodes.OfType<MarkdownListSyntax>().Count() <= 2
+                && nodes.OfType<MarkdownListItemSyntax>().Count() <= 2
+                && nodes.OfType<MarkdownBlockQuoteSyntax>().Count() <= 1,
+            $"The text starts a block.\nMarkdown: {FuzzText.Escape(markdown)}");
+
+        static AdfNode[] ReadInlines(string text)
+        {
+            var nodes = new List<AdfNode>();
+            var isCode = false;
+            var isNewNode = false;
+            var start = 0;
+            for (var i = 0; i <= text.Length; i++)
+            {
+                if (i < text.Length && text[i] is not ('\u0001' or '\u0002' or '\u0003'))
+                    continue;
+
+                if (i > start)
+                {
+                    List<AdfMark> marks = [];
+                    if (isCode)
+                    {
+                        marks.Add(new AdfCodeMark());
+                    }
+
+                    if (isNewNode)
+                    {
+                        marks.Add(new AdfUnderlineMark());
+                    }
+
+                    nodes.Add(new AdfText { Text = text[start..i], Marks = marks });
+                }
+
+                if (i < text.Length)
+                {
+                    switch (text[i])
+                    {
+                        case '\u0001':
+                            nodes.Add(new AdfHardBreak());
+                            break;
+
+                        case '\u0002':
+                            isNewNode = !isNewNode;
+                            break;
+
+                        default:
+                            isCode = !isCode;
+                            break;
+                    }
+                }
+
+                start = i + 1;
+            }
+
+            return [.. nodes];
+        }
+
+        // A hard break is a line ending, and the parser reads the line endings of inline code as spaces. The text of
+        // consecutive nodes is one text: a CR that ends a node and a LF that starts the next one are one line ending.
+        static string GetText(IEnumerable<AdfNode> nodes)
+        {
+            var sb = new StringBuilder();
+            var code = new StringBuilder();
+            foreach (var node in nodes)
+            {
+                if (node is AdfText text && text.GetMark<AdfCodeMark>() is not null)
+                {
+                    code.Append(text.Text);
+                    continue;
+                }
+
+                AppendCode();
+                sb.Append(node is AdfText plainText ? plainText.Text : "\n");
+            }
+
+            AppendCode();
+            return sb.ToString();
+
+            void AppendCode()
+            {
+                sb.Append(code.ToString().Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' '));
+                code.Clear();
+            }
+        }
+
+        // The parser replaces U+0000, and removes the spaces and the tabs that start or end a line, and the empty lines. The
+        // converter removes the whitespace that ends a block.
+        static string[] GetLines(string text) => text.Replace('\0', '\uFFFD').Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n')
+            .Split('\n')
+            .Select(line => line.Trim())
+            .Where(line => line.Length > 0)
+            .ToArray();
+    }
+
     private static JsonNode? TryParseNode(string json)
     {
         // JsonNode rejects what JsonDocument accepts, such as duplicate property names
@@ -137,6 +285,24 @@ public static class AtlassianDataFormatFuzzTargets
 
         static T Pick<T>(int value)
             where T : struct, Enum => FuzzInput.Pick(Enum.GetValues<T>(), (byte)value);
+    }
+
+    private static IEnumerable<FuzzSeed> GetTextSeeds()
+    {
+        // The texts of the unit tests of the escaping
+        string[] texts =
+        [
+            "1. a", "2024) a", "1.", "+ a", "- a", "* a", "-", "=", "== ", "===", "---", "- - -", "___", "# a", "###### a", "#", "a #", "Issue ##", "C#",
+            "> a", "    a", "\ta", "   1) a", "```", "~~~", "<div>", "[a]: b", "&amp; &copy; &#169; &#x41;", "R&D, a & b, &copy and &;",
+            "+1, 3.14, 1234567890. and = b", "See 1. and + b", "a\n1. b\r\n# c\r+ d", "a\n\n    b", "a  \nb", "a\\", "first\u00011. item",
+            "first\u0001    code", "1\u0002. a", "&amp\u0002;", "\u0003a\n1. b\u0003", "x\u0003 \u0003y", "x\u0003`a\u0003y", "x\u0003 a \u0003y",
+            "Issue \u0003#1\u0003 - done",
+        ];
+
+        for (var i = 0; i < texts.Length; i++)
+        {
+            yield return FuzzSeed.FromText("text-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), [(byte)(i * 37)], texts[i]);
+        }
     }
 
     private static IEnumerable<FuzzSeed> GetSeeds()

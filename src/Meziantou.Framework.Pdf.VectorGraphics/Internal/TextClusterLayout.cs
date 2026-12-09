@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.Fonts;
 
 namespace Meziantou.Framework.Pdf.VectorGraphics.Internal;
@@ -15,6 +16,10 @@ internal static class TextClusterLayout
 
     // The shaping of the faces, which a scene shares between the documents that draw it, one text at a time
     private static readonly Lock ShapingLock = new();
+
+    // What the shaping computes from a face alone (the plans of the runs, the digests of the lookups), kept with the face
+    // for the next texts and used under the lock; the table does not keep the faces alive
+    private static readonly ConditionalWeakTable<FontFace, ShapingCache> ShapingCaches = [];
 
     /// <summary>Lays a text out.</summary>
     /// <param name="font">The PDF font.</param>
@@ -59,60 +64,69 @@ internal static class TextClusterLayout
         lock (ShapingLock)
         {
             var buffer = new GlyphBuffer(face.Data.Environment.Limits);
-            foreach (var run in runs)
+            var cache = ShapingCaches.GetOrCreateValue(face);
+            try
             {
-                var (start, length, script, _) = run;
-                var isRightToLeft = run.IsRightToLeft;
-                buffer.Clear();
-                TextShaper.AddText(buffer, text.AsSpan(start, length), start);
-                TextShaper.Shape(buffer, face, script, [], isRightToLeft, features);
-
-                var info = buffer.Info;
-                var positions = buffer.Positions;
-                // The starts of the clusters, in logical order: a cluster ends where the next one starts
-                var clusterStarts = new int[info.Length];
-                for (var k = 0; k < info.Length; k++)
+                foreach (var run in runs)
                 {
-                    clusterStarts[k] = info[k].Cluster;
-                }
+                    var (start, length, script, _) = run;
+                    var isRightToLeft = run.IsRightToLeft;
+                    buffer.Clear();
+                    TextShaper.AddText(buffer, text.AsSpan(start, length), start);
+                    TextShaper.Shape(buffer, face, script, [], isRightToLeft, features, cache: cache);
 
-                Array.Sort(clusterStarts);
-
-                for (var i = 0; i < info.Length;)
-                {
-                    // The glyphs of a cluster are consecutive
-                    var cluster = info[i].Cluster;
-                    var end = i + 1;
-                    while (end < info.Length && info[end].Cluster == cluster)
+                    var info = buffer.Info;
+                    var positions = buffer.Positions;
+                    // The starts of the clusters, in logical order: a cluster ends where the next one starts
+                    var clusterStarts = new int[info.Length];
+                    for (var k = 0; k < info.Length; k++)
                     {
-                        end++;
+                        clusterStarts[k] = info[k].Cluster;
                     }
 
-                    var clusterEnd = GetNextClusterStart(clusterStarts, cluster) ?? (start + length);
-                    var spacing = GetSpacing(text[cluster], letterSpacing, wordSpacing);
+                    Array.Sort(clusterStarts);
 
-                    // In a right-to-left run, the glyphs are in display order: the space goes before the cluster
-                    var offset = isRightToLeft ? spacing : 0;
-                    var glyphs = new List<PdfGlyph>(end - i);
-                    var pen = 0.0;
-                    for (var j = i; j < end; j++)
+                    for (var i = 0; i < info.Length;)
                     {
-                        var position = positions[j];
-
-                        // A character without glyph is not shown (the text is sanitized: it is an invisible character); its advance is kept
-                        if (info[j].Glyph != 0)
+                        // The glyphs of a cluster are consecutive
+                        var cluster = info[i].Cluster;
+                        var end = i + 1;
+                        while (end < info.Length && info[end].Cluster == cluster)
                         {
-                            glyphs.Add(new PdfGlyph(info[j].Glyph, offset + pen + (position.XOffset * scale), position.YOffset * scale));
+                            end++;
                         }
 
-                        pen += position.XAdvance * scale;
-                    }
+                        var clusterEnd = GetNextClusterStart(clusterStarts, cluster) ?? (start + length);
+                        var spacing = GetSpacing(text[cluster], letterSpacing, wordSpacing);
 
-                    var advance = pen + spacing;
-                    clusters.Add(new TextCluster(text[cluster..clusterEnd], x, advance, spacing, [.. glyphs]) { Start = cluster, IsRightToLeft = isRightToLeft });
-                    x += advance;
-                    i = end;
+                        // In a right-to-left run, the glyphs are in display order: the space goes before the cluster
+                        var offset = isRightToLeft ? spacing : 0;
+                        var glyphs = new List<PdfGlyph>(end - i);
+                        var pen = 0.0;
+                        for (var j = i; j < end; j++)
+                        {
+                            var position = positions[j];
+
+                            // A character without glyph is not shown (the text is sanitized: it is an invisible character); its advance is kept
+                            if (info[j].Glyph != 0)
+                            {
+                                glyphs.Add(new PdfGlyph(info[j].Glyph, offset + pen + (position.XOffset * scale), position.YOffset * scale));
+                            }
+
+                            pen += position.XAdvance * scale;
+                        }
+
+                        var advance = pen + spacing;
+                        clusters.Add(new TextCluster(text[cluster..clusterEnd], x, advance, spacing, [.. glyphs]) { Start = cluster, IsRightToLeft = isRightToLeft });
+                        x += advance;
+                        i = end;
+                    }
                 }
+            }
+            finally
+            {
+                // The applier the cache keeps refers to the buffer of this text
+                cache.Trim();
             }
         }
 

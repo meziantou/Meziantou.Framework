@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Barcodes;
 
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
@@ -15,6 +16,8 @@ namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 /// </summary>
 internal static class Barcode2DLocator
 {
+
+    private static readonly (double Cos, double Sin)[] BullseyeRayDirections = CreateBullseyeRayDirections();
 
     private static readonly (int Height, int Width)[] DataMatrixSizes =
     [
@@ -86,6 +89,11 @@ internal static class Barcode2DLocator
                 return null;
 
             solid[side] = darkness > 0.8;
+
+            // The finder pattern is two adjacent solid sides and two other sides: stop when the sides measured so far
+            // already exclude it
+            if (!CanBeFinderPattern(solid, side + 1))
+                return null;
         }
 
         var solidCorner = -1;
@@ -102,12 +110,11 @@ internal static class Barcode2DLocator
 
         // The module is as thick as a solid side where no dark module is next to it; the alternating sides have a dark
         // module every other module
-        var thicknesses = GetSolidThicknesses(image, corners[solidCorner], corners[(solidCorner + 1) % 4], center)
-            .Concat(GetSolidThicknesses(image, corners[(solidCorner + 1) % 4], corners[(solidCorner + 2) % 4], center))
-            .Where(thickness => thickness > 0)
-            .Order()
-            .ToList();
-        var moduleSize = thicknesses.Count > 1 ? thicknesses[1] : 0;
+        // The second thinnest of the bands along both sides
+        var thinnest = new SolidThickness();
+        AddSolidThicknesses(image, corners[solidCorner], corners[(solidCorner + 1) % 4], center, ref thinnest);
+        AddSolidThicknesses(image, corners[(solidCorner + 1) % 4], corners[(solidCorner + 2) % 4], center, ref thinnest);
+        var moduleSize = thinnest.Count > 1 ? thinnest.Second : 0;
         if (moduleSize < 1)
             return null;
 
@@ -120,8 +127,7 @@ internal static class Barcode2DLocator
         var (width, height) = timing1 % 2 == 0 ? (count1, count2) : (count2, count1);
         foreach (var (h, w) in GetDataMatrixSizeCandidates(height, width))
         {
-            var transform = Homography.Create([new(0, 0), new(w, 0), new(w, h), new(0, h)], corners);
-            if (transform is null)
+            if (Homography.Create([new(0, 0), new(w, 0), new(w, h), new(0, h)], corners) is not { } transform)
                 continue;
 
             var modules = Sample(image, transform, h, w);
@@ -144,7 +150,27 @@ internal static class Barcode2DLocator
             .Select(candidate => candidate.Size);
     }
 
-    // The share of dark pixels along a side, just inside the rectangle
+    // Whether two adjacent sides can be solid and the two others not, given the first sides
+    private static bool CanBeFinderPattern(ReadOnlySpan<bool> solid, int knownSides)
+    {
+        for (var first = 0; first < 4; first++)
+        {
+            var matches = true;
+            for (var side = 0; side < knownSides; side++)
+            {
+                matches &= solid[side] == (side == first || side == (first + 1) % 4);
+            }
+
+            if (matches)
+                return true;
+        }
+
+        return false;
+    }
+
+    // The share of dark pixels along a side, just inside the rectangle. The callers only compare it with 0.75 and 0.8: the
+    // count stops once the share is above 0.8, or below 0.75 whatever the remaining samples are, and returns a share on
+    // the same side of these limits
     private static double GetDarkness(BinaryImage image, PointD from, PointD to, PointD center, double inset)
     {
         var length = from.DistanceTo(to);
@@ -156,6 +182,12 @@ internal static class Barcode2DLocator
             if (image.IsDark(point.X, point.Y))
             {
                 dark++;
+                if (dark / (double)samples > 0.8)
+                    break;
+            }
+            else if ((dark + samples - 1 - i) / (double)samples < 0.75)
+            {
+                return (dark + samples - 1 - i) / (double)samples;
             }
         }
 
@@ -164,30 +196,51 @@ internal static class Barcode2DLocator
 
     // The widths of the dark band along a solid side, at a few places: the thickness of the finder pattern, or more where
     // dark modules are next to it
-    private static List<double> GetSolidThicknesses(BinaryImage image, PointD from, PointD to, PointD center)
+    // The positive widths are kept as the two smallest ones and their count: a band is measured until it is wider than the
+    // second smallest one so far, which it cannot replace. The widths are multiples of 0.25, without rounding.
+    private static void AddSolidThicknesses(BinaryImage image, PointD from, PointD to, PointD center, ref SolidThickness thinnest)
     {
-        var thicknesses = new List<double>();
         for (var i = 1; i < 10; i++)
         {
-            // From the first dark pixel, which a jagged edge can push a pixel or two inside
+            // From the first dark pixel, which a jagged edge can push a pixel or two inside. The points toward the center
+            // are the ones of MoveToward, with the direction computed once.
             var start = Geometry.Lerp(from, to, i / 10.0);
             var distance = start.DistanceTo(center);
+            var (directionX, directionY) = distance < 1e-9 ? (0d, 0d) : ((center.X - start.X) / distance, (center.Y - start.Y) / distance);
             var offset = 0.25;
-            while (offset < 3 && !image.IsDark(MoveToward(start, center, offset)))
+            while (offset < 3 && !image.IsDark(start.X + (directionX * offset), start.Y + (directionY * offset)))
             {
                 offset += 0.25;
             }
 
             var end = offset;
-            while (end < distance && image.IsDark(MoveToward(start, center, end)))
+            while (end < distance && end - offset <= thinnest.Second && image.IsDark(start.X + (directionX * end), start.Y + (directionY * end)))
             {
                 end += 0.25;
             }
 
-            thicknesses.Add(end - offset);
+            var thickness = end - offset;
+            if (thickness > 0)
+            {
+                thinnest.Count++;
+                if (thickness < thinnest.First)
+                {
+                    (thinnest.First, thinnest.Second) = (thickness, thinnest.First);
+                }
+                else if (thickness < thinnest.Second)
+                {
+                    thinnest.Second = thickness;
+                }
+            }
         }
+    }
 
-        return thicknesses;
+    [StructLayout(LayoutKind.Auto)]
+    private struct SolidThickness()
+    {
+        public int Count;
+        public double First = double.PositiveInfinity;
+        public double Second = double.PositiveInfinity;
     }
 
     // The dark runs along a side, a run counting once it is a third of a module long
@@ -232,8 +285,7 @@ internal static class Barcode2DLocator
     private static IEnumerable<ArraySegment<PointD>> FindComponentHulls(BinaryImage image, CancellationToken cancellationToken)
     {
         var width = image.Width;
-        var length = width * image.Height;
-        var labels = ArrayPool<int>.Shared.Rent(length);
+        using var regions = DarkComponents.Create(image, cancellationToken);
 
         // A region has 4 points by row at most, and the hull twice as many while it is built
         var points = ArrayPool<PointD>.Shared.Rent(4 * image.Height);
@@ -242,19 +294,14 @@ internal static class Barcode2DLocator
         var columnCounts = ArrayPool<int>.Shared.Rent(width + 2);
         try
         {
-            Array.Clear(labels, 0, length);
             var component = new Component(image.Height);
-            var label = 0;
-            for (var start = 0; start < length; start++)
+            for (var region = 0; region < regions.Count; region++)
             {
-                if (labels[start] is not 0 || !image.IsDarkAt(start))
+                if (regions.GetPixelCount(region) < 30 || regions.GetRowCount(region) < 6)
                     continue;
 
                 cancellationToken.ThrowIfCancellationRequested();
-                label++;
-                component.Fill(image, labels, start, label);
-                if (component.Count < 30 || component.Rows.Count < 6)
-                    continue;
+                (component.FirstRow, component.LastRow) = regions.GetRowExtents(region, component.Minimums, component.Maximums);
 
                 // The hull of the pixels: the corners of the first and last pixel of each row. The coordinates are whole and
                 // positive: a key of X then Y sorts them as numbers, without comparing points. The buffers are reused: the
@@ -275,7 +322,6 @@ internal static class Barcode2DLocator
         }
         finally
         {
-            ArrayPool<int>.Shared.Return(labels);
             ArrayPool<PointD>.Shared.Return(points);
             ArrayPool<long>.Shared.Return(keys);
             ArrayPool<PointD>.Shared.Return(hull);
@@ -288,27 +334,11 @@ internal static class Barcode2DLocator
     // column keeps that order, which is the order of the keys.
     private static int GetSortedCornerKeys(Component component, long[] keys, int[] columnCounts)
     {
-        var (firstRow, lastRow, firstColumn, lastColumn) = (int.MaxValue, int.MinValue, int.MaxValue, int.MinValue);
-        foreach (var y in component.Rows)
+        var (firstRow, lastRow) = (component.FirstRow, component.LastRow);
+        var (firstColumn, lastColumn) = (int.MaxValue, int.MinValue);
+        for (var y = firstRow; y <= lastRow; y++)
         {
-            (firstRow, lastRow) = (Math.Min(firstRow, y), Math.Max(lastRow, y));
             (firstColumn, lastColumn) = (Math.Min(firstColumn, component.Minimums[y]), Math.Max(lastColumn, component.Maximums[y] + 1));
-        }
-
-        var count = 0;
-        if (lastRow - firstRow + 1 != component.Rows.Count)
-        {
-            foreach (var y in component.Rows)
-            {
-                var (min, max) = (component.Minimums[y], component.Maximums[y]);
-                keys[count++] = GetPointKey(min, y);
-                keys[count++] = GetPointKey(min, y + 1);
-                keys[count++] = GetPointKey(max + 1, y);
-                keys[count++] = GetPointKey(max + 1, y + 1);
-            }
-
-            keys.AsSpan(0, count).Sort();
-            return count;
         }
 
         // The start of each column in the keys, from the number of keys of the columns before it
@@ -336,7 +366,7 @@ internal static class Barcode2DLocator
             keys[maxStart++] = GetPointKey(max + 1, y + 1);
         }
 
-        return 4 * component.Rows.Count;
+        return 4 * (lastRow - firstRow + 1);
     }
 
     private static long GetPointKey(int x, int y) => ((long)x << 32) | (uint)y;
@@ -345,90 +375,16 @@ internal static class Barcode2DLocator
     /// A region of connected dark pixels: its size, and the first and last pixel of each of its rows. The buffers are reused
     /// from one region to the next: most regions of an image are a few pixels of noise.
     /// </summary>
+    // The rows of a region, and the first and last pixel of each row
     private sealed class Component(int imageHeight)
     {
-        private readonly Stack<int> _stack = new();
-        private readonly int[] _rowLabels = new int[imageHeight];
-
         public int[] Minimums { get; } = new int[imageHeight];
 
         public int[] Maximums { get; } = new int[imageHeight];
 
-        /// <summary>Gets the rows of the region, in the order the fill reaches them.</summary>
-        public List<int> Rows { get; } = [];
+        public int FirstRow { get; set; }
 
-        public int Count { get; private set; }
-
-        /// <summary>
-        /// Labels the region of a pixel, a run of a row at a time: the runs of the rows above and below that touch a run, by a
-        /// side or a corner, are in the region too.
-        /// </summary>
-        public void Fill(BinaryImage image, int[] labels, int start, int label)
-        {
-            var width = image.Width;
-            var height = image.Height;
-            Rows.Clear();
-            Count = 0;
-            _stack.Push(start);
-            while (_stack.Count > 0)
-            {
-                var seed = _stack.Pop();
-                if (labels[seed] is not 0)
-                    continue;
-
-                var y = seed / width;
-                var rowStart = y * width;
-                var left = seed - rowStart;
-                var right = left;
-                while (left > 0 && labels[rowStart + left - 1] is 0 && image.IsDarkAt(rowStart + left - 1))
-                {
-                    left--;
-                }
-
-                while (right < width - 1 && labels[rowStart + right + 1] is 0 && image.IsDarkAt(rowStart + right + 1))
-                {
-                    right++;
-                }
-
-                labels.AsSpan(rowStart + left, right - left + 1).Fill(label);
-                Count += right - left + 1;
-                if (_rowLabels[y] != label)
-                {
-                    _rowLabels[y] = label;
-                    Minimums[y] = left;
-                    Maximums[y] = right;
-                    Rows.Add(y);
-                }
-                else
-                {
-                    Minimums[y] = Math.Min(Minimums[y], left);
-                    Maximums[y] = Math.Max(Maximums[y], right);
-                }
-
-                // A seed per run of unlabeled dark pixels next to the run, diagonals included
-                var from = Math.Max(0, left - 1);
-                var to = Math.Min(width - 1, right + 1);
-                foreach (var ny in (ReadOnlySpan<int>)[y - 1, y + 1])
-                {
-                    if ((uint)ny >= (uint)height)
-                        continue;
-
-                    var neighborRow = ny * width;
-                    var inRun = false;
-                    for (var x = from; x <= to; x++)
-                    {
-                        var index = neighborRow + x;
-                        var isCandidate = labels[index] is 0 && image.IsDarkAt(index);
-                        if (isCandidate && !inRun)
-                        {
-                            _stack.Push(index);
-                        }
-
-                        inRun = isCandidate;
-                    }
-                }
-            }
-        }
+        public int LastRow { get; set; }
     }
 
     // ───── Aztec ─────
@@ -466,21 +422,46 @@ internal static class Barcode2DLocator
         if (!HasOrientationMarks(image, center, u, v, moduleSize, compact ? 5 : 7))
             return null;
 
+        // The module size is measured on a few pixels: the error grows towards the edges of a large symbol
+        ReadOnlySpan<double> scales = [1, 0.99, 1.01, 0.98, 1.02];
+
+        // The bullseye is at the center of every size: it is checked once for each module size, on a transform from the
+        // center, before the transform of each size checks it again
+        Span<bool> hasBullseye = stackalloc bool[scales.Length];
+        for (var i = 0; i < scales.Length; i++)
+        {
+            var module = moduleSize * scales[i];
+            hasBullseye[i] = Homography.Create(
+                [new(0, 0), new(1, 0), new(0, 1)],
+                [center, new(center.X + (module * u.X), center.Y + (module * u.Y)), new(center.X + (module * v.X), center.Y + (module * v.Y))]) is { } centered && HasBullseye(image, centered, 0);
+        }
+
+        if (!hasBullseye.Contains(true))
+            return null;
+
         for (var layers = 1; layers <= (compact ? 4 : 32); layers++)
         {
             var size = GetAztecSize(compact, layers);
             if (size * moduleSize > 2 * Math.Max(image.Width, image.Height))
                 break;
 
-            // The module size is measured on a few pixels: the error grows towards the edges of a large symbol
-            foreach (var scale in (ReadOnlySpan<double>)[1, 0.99, 1.01, 0.98, 1.02])
+            for (var i = 0; i < scales.Length; i++)
             {
+                var scale = scales[i];
+                if (!hasBullseye[i])
+                {
+                    if (layers > 2 && scale is 1 && size * moduleSize * 0.01 < 0.25)
+                        break;
+
+                    continue;
+                }
+
                 var module = moduleSize * scale;
                 var origin = new PointD(center.X - (size / 2.0 * module * (u.X + v.X)), center.Y - (size / 2.0 * module * (u.Y + v.Y)));
-                var transform = Homography.Create(
+                var created = Homography.Create(
                     [new(0, 0), new(size, 0), new(0, size)],
                     [origin, new(origin.X + (size * module * u.X), origin.Y + (size * module * u.Y)), new(origin.X + (size * module * v.X), origin.Y + (size * module * v.Y))]);
-                if (transform is null)
+                if (created is not { } transform)
                     continue;
 
                 if (TryDecodeAztec(image, transform, size, compact) is { } result)
@@ -505,6 +486,12 @@ internal static class Barcode2DLocator
         if (PatternCorners.Find(image, center, moduleSize, transitions: ring + 1) is not { } corners)
             return null;
 
+        // The bullseye is at the center of every size: it is checked once on a transform from the center, before the
+        // transform of each size checks it again
+        var edge = ring + 0.5;
+        if (Homography.Create([new(-edge, -edge), new(edge, -edge), new(edge, edge), new(-edge, edge)], corners) is not { } centered || !HasBullseye(image, centered, 0))
+            return null;
+
         // The decoder finds the orientation: any corner can be the first one, clockwise
         for (var layers = 1; layers <= (compact ? 4 : 32); layers++)
         {
@@ -515,8 +502,7 @@ internal static class Barcode2DLocator
             var middle = (size / 2) + 0.5;
             var low = middle - ring - 0.5;
             var high = middle + ring + 0.5;
-            var transform = Homography.Create([new(low, low), new(high, low), new(high, high), new(low, high)], corners);
-            if (transform is null)
+            if (Homography.Create([new(low, low), new(high, low), new(high, high), new(low, high)], corners) is not { } transform)
                 return null;
 
             if (TryDecodeAztec(image, transform, size, compact) is { } result)
@@ -530,7 +516,7 @@ internal static class Barcode2DLocator
     // tried are wrong, and the bullseye is checked on 81 modules rather than on the whole symbol
     private static Barcode2DImageResult? TryDecodeAztec(BinaryImage image, Homography transform, int size, bool compact)
     {
-        if (!HasBullseye(image, transform, size))
+        if (!HasBullseye(image, transform, (size / 2) + 0.5))
             return null;
 
         var modules = Sample(image, transform, size, size);
@@ -546,18 +532,20 @@ internal static class Barcode2DLocator
     /// of another symbol, whose modules only look like a bullseye along a row and a column, can be read as an Aztec symbol
     /// that has few error correction codewords. A fifth of the modules can be wrong: the bullseye can be damaged.
     /// </summary>
-    private static bool HasBullseye(BinaryImage image, Homography transform, int size)
+    /// <param name="image">The image.</param>
+    /// <param name="transform">The transform of the modules to the image.</param>
+    /// <param name="center">The coordinate of the center of the central module, along both axes.</param>
+    private static bool HasBullseye(BinaryImage image, Homography transform, double center)
     {
         const int Radius = 4;
         const int MaximumErrors = ((2 * Radius) + 1) * ((2 * Radius) + 1) / 5;
-        var center = size / 2;
         var errors = 0;
         for (var y = -Radius; y <= Radius; y++)
         {
             for (var x = -Radius; x <= Radius; x++)
             {
                 var isDark = Math.Max(Math.Abs(x), Math.Abs(y)) % 2 is 0;
-                var point = transform.Transform(center + x + 0.5, center + y + 0.5);
+                var point = transform.Transform(center + x, center + y);
                 if (image.IsDark(point.X, point.Y) != isDark && ++errors > MaximumErrors)
                     return false;
             }
@@ -656,7 +644,10 @@ internal static class Barcode2DLocator
 
             for (var c = 5; c + 4 < runs.Length; position += runs[c] + runs[c + 1], c += 2)
             {
-                if (!IsBullseye(runs, c, 3))
+                // Equal runs are within half their mean of it, or within 1 of it: two of them, at least 1 wide inside the
+                // line, are never more than 3 times as wide as each other. Most runs are not in a bullseye.
+                var (before, middle, after) = (runs[c - 1], runs[c], runs[c + 1]);
+                if (middle > 3 * before || before > 3 * middle || middle > 3 * after || after > 3 * middle || !IsBullseye(runs, c, 3))
                     continue;
 
                 var isFullRange = IsBullseye(runs, c, 5);
@@ -769,32 +760,50 @@ internal static class Barcode2DLocator
     // The inner dark ring (2 modules from the center) is a square: it is farthest from the center at its corners
     private static double EstimateBullseyeAngle(BinaryImage image, PointD center, double moduleSize)
     {
+        var directions = BullseyeRayDirections;
         var bestAngle = 0d;
         var bestScore = double.MinValue;
         for (var tenths = 0; tenths < 900; tenths += 5)
         {
-            var angle = tenths / 10.0 * Math.PI / 180;
             var score = 0d;
             for (var k = 0; k < 4; k++)
             {
-                score += GetInnerRingRadius(image, center, moduleSize, angle + (Math.PI / 4) + (k * Math.PI / 2));
+                score += GetInnerRingRadius(image, center, moduleSize, directions[((tenths / 5) * 4) + k]);
             }
 
             if (score > bestScore)
             {
                 bestScore = score;
-                bestAngle = angle;
+                bestAngle = GetBullseyeAngle(tenths);
             }
         }
 
         return bestAngle;
     }
 
-    private static double GetInnerRingRadius(BinaryImage image, PointD center, double moduleSize, double angle)
+    private static double GetBullseyeAngle(int tenths) => tenths / 10.0 * Math.PI / 180;
+
+    // The cosine and the sine of the rays of EstimateBullseyeAngle: the 4 diagonals of each angle, every half degree
+    private static (double Cos, double Sin)[] CreateBullseyeRayDirections()
+    {
+        var directions = new (double Cos, double Sin)[180 * 4];
+        for (var tenths = 0; tenths < 900; tenths += 5)
+        {
+            for (var k = 0; k < 4; k++)
+            {
+                var angle = GetBullseyeAngle(tenths) + (Math.PI / 4) + (k * Math.PI / 2);
+                directions[((tenths / 5) * 4) + k] = (Math.Cos(angle), Math.Sin(angle));
+            }
+        }
+
+        return directions;
+    }
+
+    private static double GetInnerRingRadius(BinaryImage image, PointD center, double moduleSize, (double Cos, double Sin) direction)
     {
         var step = Math.Max(0.2, moduleSize / 10);
-        var dx = Math.Cos(angle) * step;
-        var dy = Math.Sin(angle) * step;
+        var dx = direction.Cos * step;
+        var dy = direction.Sin * step;
         var transitions = 0;
         var dark = true;
         for (var i = 1; i * step < moduleSize * 5; i++)

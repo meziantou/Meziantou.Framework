@@ -560,6 +560,51 @@ public sealed class ImagingRenderingBackendTests
         Assert.InRange(ReadPixel(translucent, 8, 10)[3], 126, 129);
     }
 
+    [Theory]
+    [InlineData(nameof(BlendMode.Copy))]
+    [InlineData(nameof(BlendMode.Clear))]
+    [InlineData(nameof(BlendMode.SourceIn))]
+    [InlineData(nameof(BlendMode.SourceOut))]
+    [InlineData(nameof(BlendMode.DestinationIn))]
+    [InlineData(nameof(BlendMode.DestinationAtop))]
+    [InlineData(nameof(BlendMode.Normal))]
+    [InlineData(nameof(BlendMode.Multiply))]
+    [InlineData(nameof(BlendMode.DestinationOut))]
+    public void Rasterize_DrawingOutsideOfTheBitmap_IsCulledUnlessItsOperatorChangesThePixelsWhereItIsTransparent(string operatorName)
+    {
+        // A bitmap painted blue, then a drawing far outside of it (as a canvas with globalCompositeOperation): copy, clear,
+        // source-in, source-out, destination-in and destination-atop change the pixels where the drawing is transparent, so
+        // they are drawn; the other operators change nothing outside of the drawing, so they are culled
+        var blendMode = Enum.Parse<BlendMode>(operatorName);
+        var erases = blendMode is BlendMode.Copy or BlendMode.Clear or BlendMode.SourceIn or BlendMode.SourceOut or BlendMode.DestinationIn or BlendMode.DestinationAtop;
+        var paint = new DisplayPaint(Red) { BlendMode = blendMode };
+        var font = Css.Fonts.BundledFonts.Ahem.Font;
+        var run = new GlyphRun(new DisplayFont(font.File, font.FaceIndex, 10, [], SyntheticBold: false, SyntheticObliqueAngle: 0), [1, 1], [new PhysicalOffset(-500, -500), new PhysicalOffset(-490, -500)], "AA");
+        DisplayItem[] drawings =
+        [
+            new DrawRectItem(new PhysicalRect(-500, -500, 10, 10), paint),
+            new DrawRoundedRectItem(new RoundedRect(new PhysicalRect(500, 500, 10, 10), new BorderRadii((3, 3), (3, 3), (3, 3), (3, 3))), paint),
+            new DrawRingItem(new RoundedRect(new PhysicalRect(-500, 500, 10, 10), default), new RoundedRect(new PhysicalRect(-498, 502, 6, 6), default), paint),
+            new DrawGlyphsItem(run, paint),
+        ];
+
+        foreach (var drawing in drawings)
+        {
+            var list = List(new DrawRectItem(new PhysicalRect(0, 0, 20, 20), new DisplayPaint(Blue)), drawing);
+            using var expected = new Image<Rgba64>(20, 20);
+            using var actual = new Image<Rgba64>(20, 20);
+            Assert.Equal(0, DisplayListRasterizer.Rasterize(_backend, expected.Frames[0], list, RenderingColorSpace.Srgb, cull: false));
+            var culled = DisplayListRasterizer.Rasterize(_backend, actual.Frames[0], list, RenderingColorSpace.Srgb);
+
+            Assert.Equal(erases ? 0 : 1, culled);
+            var expectedPixels = new Rgba64[20 * 20];
+            var actualPixels = new Rgba64[20 * 20];
+            expected.Frames[0].CopyPixelDataTo(expectedPixels);
+            actual.Frames[0].CopyPixelDataTo(actualPixels);
+            Assert.Equal(expectedPixels, actualPixels);
+        }
+    }
+
     [Fact]
     public void Fonts_AreCached()
     {

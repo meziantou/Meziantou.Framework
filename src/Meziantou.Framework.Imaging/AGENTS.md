@@ -1391,6 +1391,13 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
     A QR code drawn to an image took 38 % fewer cycles, a Code 128 barcode 66 % fewer. `SweepsWholePixelGrids` brings
     back the sweep, which `DrawingReferenceTests.WholePixelGridsAreSweptLikeOtherShapes` and the fuzz target
     `imaging-whole-pixel-grid` compare with.
+  - From `MinMergedEdgeCount` edges, `Begin` merges the edges that have the same ends into one edge whose `Direction`
+    is the sum of theirs, and drops those that sum to zero (`MergeCoincidentEdges`, a hash table in the `Order`
+    scratch). A path that passes many times at the same place (the same circle drawn 45 times with a wide pen) put as
+    many copies of each edge on a row, and each crossing of two edges became as many times as many crossings of their
+    copies: a fuzz input of a 48x48 canvas made 12.7 million swaps (2.2 s); merged, 73,000. A `Direction` is then not
+    always +1 or -1: the rectangle of whole pixels requires it. `DrawingReferenceTests.CopiesOfAContourAreSweptAsOneContour`
+    checks that the copies paint what one contour paints.
   - The glyphs of a line of text share their baseline and their x-height: the events of one height are spread over the
     whole sweep line, and the walk that follows them spans it. The walk passes quickly over the edges whose winding
     number did not change, and computes again only the crossings of the pairs of neighbors that are new or that
@@ -1952,6 +1959,10 @@ thin public types over its `FontFace`.
   with a deliberately broken path that each setting runs the path it is meant to. `VectorizedKernelFallbackTests` runs
   `VectorizedKernelTests` again in a child process with each of these settings and `DOTNET_EnableHWIntrinsic=0` on x64
   (the CI legs included), so a kernel tested there has its narrower paths and its scalar fallback tested too.
+- `PngFilters` (`Internals/Codecs/Png/PngFilters.cs`) is also compiled into Meziantou.Framework.Pdf, in its namespace
+  (`MEZIANTOU_FRAMEWORK_PDF`), which reverses the PNG predictors of `FlateDecode` and `LZWDecode` with it: a change to it
+  changes both, and the tests of Pdf (`PdfFilterTests`, `PdfVectorizedFallbackTests`) compare it with the scalar reference of
+  the predictors.
 - A function that encodes a value with `Math.Pow` and rounds it to an 8-bit sample is replaced by its thresholds
   (`QuantizationThresholds`, built lazily from the scalar function and compared with it around every threshold): the
   linear-light `Store` of `WorkingSamples` and the linear-light compositing of drawing use it, and so do the 8-bit ICC

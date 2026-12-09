@@ -90,7 +90,9 @@ internal static class Predictor
             current.CopyTo(best);
             target[0] = 0;
             var bestCost = Cost(best);
-            for (var filter = (byte)1; filter <= 4; filter++)
+
+            // No filter has a cost lower than 0
+            for (var filter = (byte)1; filter <= 4 && bestCost > 0; filter++)
             {
                 var filtered = candidate.AsSpan(0, current.Length);
                 Filter(filter, current, previous, filtered, bytesPerPixel);
@@ -107,11 +109,34 @@ internal static class Predictor
         return output;
     }
 
+    /// <summary>Gets the sum of the absolute values of the bytes, as signed values.</summary>
     private static long Cost(ReadOnlySpan<byte> filtered)
     {
         var cost = 0L;
-        foreach (var value in filtered)
+        var i = 0;
+        if (Vector.IsHardwareAccelerated)
         {
+            // The absolute value of a signed byte is at most 128 (-128 stays -128, which is 128 as an unsigned byte): the
+            // sums of the 16-bit lanes are added to the total before they can exceed 65535
+            const int MaxIterations = 65535 / (2 * 255);
+            while (i + Vector<byte>.Count <= filtered.Length)
+            {
+                var sums = Vector<ushort>.Zero;
+                for (var iteration = 0; iteration < MaxIterations && i + Vector<byte>.Count <= filtered.Length; iteration++, i += Vector<byte>.Count)
+                {
+                    var absolute = Vector.AsVectorByte(Vector.Abs(Vector.AsVectorSByte(new Vector<byte>(filtered[i..]))));
+                    Vector.Widen(absolute, out var low, out var high);
+                    sums += low + high;
+                }
+
+                Vector.Widen(sums, out var lowSums, out var highSums);
+                cost += Vector.Sum(lowSums + highSums);
+            }
+        }
+
+        for (; i < filtered.Length; i++)
+        {
+            var value = filtered[i];
             cost += value < 128 ? value : 256 - value;
         }
 
@@ -121,16 +146,16 @@ internal static class Predictor
     /// <summary>Applies a PNG filter to a row (PNG, 9.2): the previous row is empty for the first row, whose bytes above are 0.</summary>
     private static void Filter(byte filter, ReadOnlySpan<byte> current, ReadOnlySpan<byte> previous, Span<byte> target, int bytesPerPixel)
     {
+        // The bytes of the first pixel have no byte on their left (0), and the bytes of the first row no byte above (0). The
+        // other bytes are filtered by vectors when the hardware accelerates them: an image can have hundreds of megabytes
         var first = Math.Min(bytesPerPixel, current.Length);
         switch (filter)
         {
             case 1:
+            // Without the row above, the Paeth predictor is the byte on the left (PNG, 9.4)
+            case 4 when previous.IsEmpty:
                 current[..first].CopyTo(target);
-                for (var i = first; i < current.Length; i++)
-                {
-                    target[i] = (byte)(current[i] - current[i - bytesPerPixel]);
-                }
-
+                Subtract(current[first..], current[..^first], target[first..]);
                 break;
 
             case 2 when previous.IsEmpty:
@@ -138,33 +163,103 @@ internal static class Predictor
                 break;
 
             case 2:
-                for (var i = 0; i < current.Length; i++)
-                {
-                    target[i] = (byte)(current[i] - previous[i]);
-                }
+                Subtract(current, previous, target);
+                break;
 
+            case 3 when previous.IsEmpty:
+                current[..first].CopyTo(target);
+                SubtractAverage(current[first..], current[..^first], up: [], target[first..]);
                 break;
 
             case 3:
-                for (var i = 0; i < current.Length; i++)
-                {
-                    var left = i >= bytesPerPixel ? current[i - bytesPerPixel] : 0;
-                    var up = previous.IsEmpty ? 0 : previous[i];
-                    target[i] = (byte)(current[i] - ((left + up) >> 1));
-                }
-
+                SubtractAverage(current[..first], left: [], previous[..first], target);
+                SubtractAverage(current[first..], current[..^first], previous[first..], target[first..]);
                 break;
 
             default:
-                for (var i = 0; i < current.Length; i++)
-                {
-                    var left = i >= bytesPerPixel ? current[i - bytesPerPixel] : 0;
-                    var up = previous.IsEmpty ? 0 : previous[i];
-                    var upLeft = i >= bytesPerPixel && !previous.IsEmpty ? previous[i - bytesPerPixel] : 0;
-                    target[i] = (byte)(current[i] - Paeth(left, up, upLeft));
-                }
-
+                // The Paeth predictor of the bytes of the first pixel is the byte above: the bytes on their left are 0
+                Subtract(current[..first], previous[..first], target);
+                SubtractPaeth(current[first..], current[..^first], previous[first..], previous[..^first], target[first..]);
                 break;
+        }
+    }
+
+    /// <summary>Writes <c>value - predicted</c> for each byte.</summary>
+    private static void Subtract(ReadOnlySpan<byte> values, ReadOnlySpan<byte> predicted, Span<byte> target)
+    {
+        var i = 0;
+        if (Vector.IsHardwareAccelerated)
+        {
+            for (; i + Vector<byte>.Count <= values.Length; i += Vector<byte>.Count)
+            {
+                (new Vector<byte>(values[i..]) - new Vector<byte>(predicted[i..])).CopyTo(target[i..]);
+            }
+        }
+
+        for (; i < values.Length; i++)
+        {
+            target[i] = (byte)(values[i] - predicted[i]);
+        }
+    }
+
+    /// <summary>Writes <c>value - floor((left + up) / 2)</c> for each byte: an empty <paramref name="left"/> or <paramref name="up"/> is bytes of 0.</summary>
+    private static void SubtractAverage(ReadOnlySpan<byte> values, ReadOnlySpan<byte> left, ReadOnlySpan<byte> up, Span<byte> target)
+    {
+        var i = 0;
+        if (Vector.IsHardwareAccelerated)
+        {
+            for (; i + Vector<byte>.Count <= values.Length; i += Vector<byte>.Count)
+            {
+                var a = left.IsEmpty ? Vector<byte>.Zero : new Vector<byte>(left[i..]);
+                var b = up.IsEmpty ? Vector<byte>.Zero : new Vector<byte>(up[i..]);
+
+                // The average of two bytes without overflow: (a + b) / 2 = (a & b) + ((a ^ b) / 2)
+                var average = (a & b) + Vector.ShiftRightLogical(a ^ b, 1);
+                (new Vector<byte>(values[i..]) - average).CopyTo(target[i..]);
+            }
+        }
+
+        for (; i < values.Length; i++)
+        {
+            var a = left.IsEmpty ? 0 : left[i];
+            var b = up.IsEmpty ? 0 : up[i];
+            target[i] = (byte)(values[i] - ((a + b) >> 1));
+        }
+    }
+
+    /// <summary>Writes <c>value - Paeth(left, up, upLeft)</c> for each byte.</summary>
+    private static void SubtractPaeth(ReadOnlySpan<byte> values, ReadOnlySpan<byte> left, ReadOnlySpan<byte> up, ReadOnlySpan<byte> upLeft, Span<byte> target)
+    {
+        var i = 0;
+        if (Vector.IsHardwareAccelerated)
+        {
+            for (; i + Vector<byte>.Count <= values.Length; i += Vector<byte>.Count)
+            {
+                Vector.Widen(new Vector<byte>(left[i..]), out var leftLow, out var leftHigh);
+                Vector.Widen(new Vector<byte>(up[i..]), out var upLow, out var upHigh);
+                Vector.Widen(new Vector<byte>(upLeft[i..]), out var upLeftLow, out var upLeftHigh);
+                var predicted = Vector.Narrow(PaethVector(leftLow, upLow, upLeftLow), PaethVector(leftHigh, upHigh, upLeftHigh));
+                (new Vector<byte>(values[i..]) - predicted).CopyTo(target[i..]);
+            }
+        }
+
+        for (; i < values.Length; i++)
+        {
+            target[i] = (byte)(values[i] - Paeth(left[i], up[i], upLeft[i]));
+        }
+
+        // The Paeth predictor of 16-bit lanes holding bytes: the differences fit in 16 bits
+        static Vector<ushort> PaethVector(Vector<ushort> left, Vector<ushort> up, Vector<ushort> upLeft)
+        {
+            var a = Vector.AsVectorInt16(left);
+            var b = Vector.AsVectorInt16(up);
+            var c = Vector.AsVectorInt16(upLeft);
+            var distanceLeft = Vector.Abs(b - c);
+            var distanceUp = Vector.Abs(a - c);
+            var distanceUpLeft = Vector.Abs(a + b - c - c);
+            var useLeft = Vector.LessThanOrEqual(distanceLeft, distanceUp) & Vector.LessThanOrEqual(distanceLeft, distanceUpLeft);
+            var useUp = Vector.LessThanOrEqual(distanceUp, distanceUpLeft);
+            return Vector.AsVectorUInt16(Vector.ConditionalSelect(useLeft, a, Vector.ConditionalSelect(useUp, b, c)));
         }
     }
 
@@ -193,7 +288,24 @@ internal static class Predictor
     }
 
     /// <summary>Reverses the PNG filter of a row (PNG, 9.2): the previous row is empty for the first row, whose bytes above are 0.</summary>
-    private static void Unfilter(byte filter, ReadOnlySpan<byte> source, Span<byte> current, ReadOnlySpan<byte> previous, int bytesPerPixel)
+    /// <remarks>
+    /// After the first row, Sub, Average and Paeth are reversed in place by the vectorized filters of the PNG codec
+    /// (<see cref="PngFilters.Unfilter"/>), whose results are those of <see cref="UnfilterScalar"/>.
+    /// </remarks>
+    internal static void Unfilter(byte filter, ReadOnlySpan<byte> source, Span<byte> current, ReadOnlySpan<byte> previous, int bytesPerPixel)
+    {
+        if (!previous.IsEmpty && filter is PngFilters.Sub or PngFilters.Average or PngFilters.Paeth)
+        {
+            source.CopyTo(current);
+            PngFilters.Unfilter(filter, current, previous, bytesPerPixel);
+            return;
+        }
+
+        UnfilterScalar(filter, source, current, previous, bytesPerPixel);
+    }
+
+    /// <summary>The scalar reference of <see cref="Unfilter"/>.</summary>
+    internal static void UnfilterScalar(byte filter, ReadOnlySpan<byte> source, Span<byte> current, ReadOnlySpan<byte> previous, int bytesPerPixel)
     {
         var first = Math.Min(bytesPerPixel, source.Length);
         switch (filter)

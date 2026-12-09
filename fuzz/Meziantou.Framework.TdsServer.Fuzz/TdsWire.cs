@@ -35,8 +35,12 @@ internal static class TdsWire
     /// <summary>The collation SQL Server uses by default (SQL_Latin1_General_CP1_CI_AS: LCID 0x0409, sort id 52, code page 1252).</summary>
     public static ReadOnlySpan<byte> DefaultCollation => [0x09, 0x04, 0xD0, 0x00, 0x34];
 
-    /// <summary>Splits a message into packets of at most <paramref name="chunkSize"/> payload bytes, the last one marked end of message.</summary>
-    public static void WriteMessage(List<byte> output, byte packetType, ReadOnlySpan<byte> payload, int chunkSize = int.MaxValue, byte extraStatus = 0)
+    /// <summary>
+    /// Splits a message into packets of at most <paramref name="chunkSize"/> payload bytes, the last one marked end of
+    /// message. With <paramref name="ignore"/>, the last packet also carries IGNORE, as a client that cancels the message
+    /// while sending it does.
+    /// </summary>
+    public static void WriteMessage(List<byte> output, byte packetType, ReadOnlySpan<byte> payload, int chunkSize = int.MaxValue, byte extraStatus = 0, bool ignore = false)
     {
         chunkSize = Math.Clamp(chunkSize, 1, ushort.MaxValue - 8);
         var packetId = (byte)1;
@@ -47,7 +51,7 @@ internal static class TdsWire
             var count = Math.Min(chunkSize, payload.Length - offset);
             var isLast = offset + count >= payload.Length;
             header[0] = packetType;
-            header[1] = (byte)((isLast ? 0x01 : 0x00) | extraStatus);
+            header[1] = (byte)((isLast ? (ignore ? 0x03 : 0x01) : 0x00) | extraStatus);
             BinaryPrimitives.WriteUInt16BigEndian(header[2..], (ushort)(count + 8));
             header[6] = packetId++;
             output.AddRange(header);
@@ -57,10 +61,10 @@ internal static class TdsWire
         while (offset < payload.Length);
     }
 
-    public static byte[] Message(byte packetType, ReadOnlySpan<byte> payload, int chunkSize = int.MaxValue)
+    public static byte[] Message(byte packetType, ReadOnlySpan<byte> payload, int chunkSize = int.MaxValue, bool ignore = false)
     {
         var output = new List<byte>();
-        WriteMessage(output, packetType, payload, chunkSize);
+        WriteMessage(output, packetType, payload, chunkSize, ignore: ignore);
         return [.. output];
     }
 

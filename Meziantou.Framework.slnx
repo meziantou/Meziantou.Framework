@@ -38,6 +38,7 @@
     <Project Path="benchmarks/Meziantou.Framework.RobotsTxt.Benchmarks/Meziantou.Framework.RobotsTxt.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.SimpleQueryLanguage.Benchmarks/Meziantou.Framework.SimpleQueryLanguage.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.SnapshotTesting.Benchmarks/Meziantou.Framework.SnapshotTesting.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.StronglyTypedId.Benchmarks/Meziantou.Framework.StronglyTypedId.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.SyntaxHighlighting.Benchmarks/Meziantou.Framework.SyntaxHighlighting.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.TaggedValues.Benchmarks/Meziantou.Framework.TaggedValues.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.TextDiff.Benchmarks/Meziantou.Framework.TextDiff.Benchmarks.csproj" />
@@ -866,6 +867,7 @@
     <Project Path="fuzz/Meziantou.Framework.TaggedValues.Analyzer.Fuzz/Meziantou.Framework.TaggedValues.Analyzer.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.TdsServer.Fuzz/Meziantou.Framework.TdsServer.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Templating.Fuzz/Meziantou.Framework.Templating.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.TemporaryContainers.Fuzz/Meziantou.Framework.TemporaryContainers.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.TextDiff.Fuzz/Meziantou.Framework.TextDiff.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Toml.Fuzz/Meziantou.Framework.Toml.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.TypeConverter.Fuzz/Meziantou.Framework.TypeConverter.Fuzz.csproj" />

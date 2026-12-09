@@ -44,6 +44,9 @@ internal sealed class DpxRowReader
     private readonly int _componentsPerLine;
     private readonly DpxYCbCrConverter? _yCbCr;
 
+    // The scaled value of every 10 or 12-bit component (Scale): null for the other depths
+    private readonly ushort[]? _scaleTable;
+
     public DpxRowReader(bool bigEndian, DpxDescriptor descriptor, int bitDepth, DpxPacking packing, int width, DpxYCbCrConverter? yCbCr)
     {
         _bigEndian = bigEndian;
@@ -55,6 +58,10 @@ internal sealed class DpxRowReader
         _componentsPerLine = width * DpxFormat.GetComponentsPerPixel(descriptor);
         StoredLineLength = GetStoredLineLength(bitDepth, packing, (long)_componentsPerLine);
         SourcePixelFormat = PixelFormatWidening.GetWidenedFormat(GetDefaultPixelFormat(descriptor, bitDepth));
+        if (yCbCr is null && bitDepth is 10 or 12)
+        {
+            _scaleTable = SampleScaleTables.GetTo16Bit(bitDepth);
+        }
     }
 
     /// <summary>Gets the number of bytes of a stored line, without its end-of-line padding.</summary>
@@ -136,7 +143,16 @@ internal sealed class DpxRowReader
 
         if (SourcePixelFormat is PixelFormat.Rgba64 or PixelFormat.Gray16)
         {
-            WriteWidePixels(components, unsafe(MemoryMarshal.Cast<byte, ushort>(destination)));
+            // Components are masked to their depth, so they index the table; 16-bit components are kept as they are
+            var wide = unsafe(MemoryMarshal.Cast<byte, ushort>(destination));
+            if (_scaleTable is { } table)
+            {
+                WriteWidePixels(components, wide, new SampleScaleTables.Table(table));
+            }
+            else
+            {
+                WriteWidePixels(components, wide, default(SampleScaleTables.Identity));
+            }
         }
         else
         {
@@ -170,21 +186,8 @@ internal sealed class DpxRowReader
                 break;
 
             case 10:
-            {
-                // The position of the components in a word: the first one is at the top of a multi-component element
-                var single = DpxFormat.IsSingleComponent(_descriptor);
-                var top = _packing == DpxPacking.FilledMethodB ? 20 : 22;
-                var bottom = _packing == DpxPacking.FilledMethodB ? 0 : 2;
-                for (var i = 0; i < components.Length; i++)
-                {
-                    var word = ReadWord(stored, i / 3);
-                    var index = i % 3;
-                    var shift = single ? bottom + (10 * index) : top - (10 * index);
-                    components[i] = (word >> shift) & 0x3FF;
-                }
-
+                ReadFilledTenBitComponents(stored, components);
                 break;
-            }
 
             case 12 when _packing == DpxPacking.Packed:
                 ReadBitStream(stored, components, 12);
@@ -211,6 +214,40 @@ internal sealed class DpxRowReader
 
             default:
                 throw new InvalidOperationException("The DPX bit depth is not an integer depth.");
+        }
+    }
+
+    /// <summary>Reads 10-bit components filled to 32-bit words (method A or B), the three components of a word at a time.</summary>
+    private void ReadFilledTenBitComponents(ReadOnlySpan<byte> stored, Span<uint> components)
+    {
+        // The position of the components in a word: the first one is at the top of a multi-component element, at the
+        // bottom of a single-component one
+        var bottom = _packing == DpxPacking.FilledMethodB ? 0 : 2;
+        var single = DpxFormat.IsSingleComponent(_descriptor);
+        var shift0 = single ? bottom : bottom + 20;
+        var shift1 = bottom + 10;
+        var shift2 = single ? bottom + 20 : bottom;
+        var bigEndian = _bigEndian;
+        var i = 0;
+        var offset = 0;
+        for (; i <= components.Length - 3; i += 3, offset += 4)
+        {
+            var word = bigEndian ? BinaryPrimitives.ReadUInt32BigEndian(stored[offset..]) : BinaryPrimitives.ReadUInt32LittleEndian(stored[offset..]);
+            var triple = components.Slice(i, 3);
+            triple[0] = (word >> shift0) & 0x3FF;
+            triple[1] = (word >> shift1) & 0x3FF;
+            triple[2] = (word >> shift2) & 0x3FF;
+        }
+
+        // The last word of a line may hold one or two components
+        if (i < components.Length)
+        {
+            var word = bigEndian ? BinaryPrimitives.ReadUInt32BigEndian(stored[offset..]) : BinaryPrimitives.ReadUInt32LittleEndian(stored[offset..]);
+            components[i] = (word >> shift0) & 0x3FF;
+            if (i + 1 < components.Length)
+            {
+                components[i + 1] = (word >> shift1) & 0x3FF;
+            }
         }
     }
 
@@ -325,15 +362,15 @@ internal sealed class DpxRowReader
         }
     }
 
-    private void WriteWidePixels(ReadOnlySpan<uint> components, Span<ushort> destination)
+    private void WriteWidePixels<TScaler>(ReadOnlySpan<uint> components, Span<ushort> destination, TScaler scaler)
+        where TScaler : struct, SampleScaleTables.IScaler
     {
-        var max = (1u << _bitDepth) - 1;
         switch (_descriptor)
         {
             case DpxDescriptor.Red or DpxDescriptor.Green or DpxDescriptor.Blue or DpxDescriptor.Luma:
                 for (var x = 0; x < _width; x++)
                 {
-                    destination[x] = Scale(components[x], max);
+                    destination[x] = scaler.Scale(components[x]);
                 }
 
                 break;
@@ -342,7 +379,7 @@ internal sealed class DpxRowReader
                 for (var x = 0; x < _width; x++)
                 {
                     destination.Slice(x * 4, 3).Clear();
-                    destination[(x * 4) + 3] = Scale(components[x], max);
+                    destination[(x * 4) + 3] = scaler.Scale(components[x]);
                 }
 
                 break;
@@ -350,9 +387,9 @@ internal sealed class DpxRowReader
             case DpxDescriptor.Rgb:
                 for (var x = 0; x < _width; x++)
                 {
-                    destination[x * 4] = Scale(components[x * 3], max);
-                    destination[(x * 4) + 1] = Scale(components[(x * 3) + 1], max);
-                    destination[(x * 4) + 2] = Scale(components[(x * 3) + 2], max);
+                    destination[x * 4] = scaler.Scale(components[x * 3]);
+                    destination[(x * 4) + 1] = scaler.Scale(components[(x * 3) + 1]);
+                    destination[(x * 4) + 2] = scaler.Scale(components[(x * 3) + 2]);
                     destination[(x * 4) + 3] = ushort.MaxValue;
                 }
 
@@ -361,7 +398,7 @@ internal sealed class DpxRowReader
             case DpxDescriptor.Rgba:
                 for (var i = 0; i < _width * 4; i++)
                 {
-                    destination[i] = Scale(components[i], max);
+                    destination[i] = scaler.Scale(components[i]);
                 }
 
                 break;
@@ -370,10 +407,10 @@ internal sealed class DpxRowReader
                 for (var x = 0; x < _width; x++)
                 {
                     var i = x * 4;
-                    destination[i] = Scale(components[i + 3], max);
-                    destination[i + 1] = Scale(components[i + 2], max);
-                    destination[i + 2] = Scale(components[i + 1], max);
-                    destination[i + 3] = Scale(components[i], max);
+                    destination[i] = scaler.Scale(components[i + 3]);
+                    destination[i + 1] = scaler.Scale(components[i + 2]);
+                    destination[i + 2] = scaler.Scale(components[i + 1]);
+                    destination[i + 3] = scaler.Scale(components[i]);
                 }
 
                 break;

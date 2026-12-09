@@ -4,4 +4,5 @@ public enum DataKind
 {
     Text,
     Binary,
+    Executable,
 }

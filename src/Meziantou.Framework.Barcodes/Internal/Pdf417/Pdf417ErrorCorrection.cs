@@ -5,7 +5,14 @@ internal static class Pdf417ErrorCorrection
 {
     public const int Modulus = 929;
 
+    private const int Order = Modulus - 1;
+
     private static readonly int[]?[] GeneratorCache = new int[]?[9];
+
+    // 3 generates the multiplicative group of GF(929): Exponents[i] is 3^i (up to 3^928 = 1, the inverse of 1) and
+    // Logarithms[3^i] is i
+    private static readonly int[] Exponents = CreateExponents();
+    private static readonly int[] Logarithms = CreateLogarithms(Exponents);
 
     /// <summary>Gets the number of error correction codewords of a level: 2^(level + 1).</summary>
     public static int GetCodewordCount(int level) => 2 << level;
@@ -151,11 +158,11 @@ internal static class Pdf417ErrorCorrection
             evaluator[i] = value;
         }
 
+        // Chien search: the inverse of 3^(n - 1 - index), 3 times larger at each index
         var found = 0;
-        for (var index = 0; index < n; index++)
+        var inverse = Inverse(Power(3, n - 1));
+        for (var index = 0; index < n; index++, inverse = Multiply(inverse, 3))
         {
-            var degree = n - 1 - index;
-            var inverse = Inverse(Power(3, degree));
             if (Evaluate(locator, inverse) is not 0)
                 continue;
 
@@ -244,24 +251,43 @@ internal static class Pdf417ErrorCorrection
 
     private static int Power(int value, int exponent)
     {
-        var result = 1;
-        var factor = value % Modulus;
-        while (exponent > 0)
-        {
-            if ((exponent & 1) is not 0)
-            {
-                result = Multiply(result, factor);
-            }
+        value %= Modulus;
+        if (value is 0)
+            return exponent is 0 ? 1 : 0;
 
-            factor = Multiply(factor, factor);
-            exponent >>= 1;
-        }
-
-        return result;
+        return Exponents[(int)((long)Logarithms[value] * exponent % Order)];
     }
 
-    // Fermat: a^(p - 2) is the inverse of a in GF(p)
-    private static int Inverse(int value) => Power(value, Modulus - 2);
+    // The inverse of a in GF(p), and 0 for 0 like a^(p - 2)
+    private static int Inverse(int value)
+    {
+        value %= Modulus;
+        return value is 0 ? 0 : Exponents[Order - Logarithms[value]];
+    }
+
+    private static int[] CreateExponents()
+    {
+        var exponents = new int[Order + 1];
+        var value = 1;
+        for (var i = 0; i < exponents.Length; i++)
+        {
+            exponents[i] = value;
+            value = value * 3 % Modulus;
+        }
+
+        return exponents;
+    }
+
+    private static int[] CreateLogarithms(int[] exponents)
+    {
+        var logarithms = new int[Modulus];
+        for (var i = 0; i < Order; i++)
+        {
+            logarithms[exponents[i]] = i;
+        }
+
+        return logarithms;
+    }
 
     private static int Add(int a, int b) => (a + b) % Modulus;
 

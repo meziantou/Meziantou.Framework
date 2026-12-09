@@ -867,4 +867,159 @@ public sealed class CssomTests
     {
         Assert.Equal(expected, CreateElement(style).Style.CssText);
     }
+
+    // The parsed values of the declarations are cached by text, per thread: each scenario runs on a new thread, so that the
+    // cache is empty before its first declaration
+    [Theory]
+    [InlineData("display:none")]
+    [InlineData("border:1px solid blue")]
+    [InlineData("color:red;margin:0 auto;font-size:12px")]
+    [InlineData("margin: 1px 2px !important")]
+    [InlineData("width:calc(1px + 2%)")]
+    [InlineData("color:rgb(0 128 0)")]
+    [InlineData("grid-template-areas:\"a b\"")]
+    [InlineData("background-image:url(a.png)")]
+    [InlineData("background-image:url(\"a.png\")")]
+    [InlineData("font-family:A\\42")]
+    [InlineData("--x:{a}")]
+    [InlineData("--x:var(--y)")]
+    [InlineData("--x:[a]")]
+    [InlineData("width:10")]
+    [InlineData("color:ff0000")]
+    [InlineData("display:none/* comment */")]
+    [InlineData("display:none /* unclosed comment")]
+    public void StyleAttribute_LastDeclarationWithoutSemicolon(string style)
+    {
+        var terminated = style + ";";
+        var expected = DescribeStyleOnNewThread(terminated)[0];
+        Assert.Equal(expected, DescribeStyleOnNewThread(style)[0]);
+        Assert.Equal([expected, expected], DescribeStyleOnNewThread(style, terminated));
+        Assert.Equal([expected, expected], DescribeStyleOnNewThread(terminated, style));
+    }
+
+    // A value that the end of the input closes (a string, a url, a function or a block), or that ends with an escaped EOF, is
+    // not parsed as the same text followed by ";": its declarations are the same whether or not the closed value was parsed
+    // before or after it
+    [Theory]
+    [InlineData("content:\"abc", "content:\"abc\"")]
+    [InlineData("content:'abc\\", "content:'abc'")]
+    [InlineData("content:\"", "content:\"\"")]
+    [InlineData("content:\"a\\\"", "content:\"a\\\"\"")]
+    [InlineData("content:a\\", "content:a�")]
+    [InlineData("background-image:url(a.png", "background-image:url(a.png)")]
+    [InlineData("background-image:url(a.png\\", "background-image:url(a.png�)")]
+    [InlineData("background-image:url(a\\)", "background-image:url(a\\))")]
+    [InlineData("background-image:url(a b", "background-image:url(a b)")]
+    [InlineData("width:calc(1px + 2%", "width:calc(1px + 2%)")]
+    [InlineData("width:calc(1px + (2%", "width:calc(1px + (2%))")]
+    [InlineData("color:rgb(0 128 0", "color:rgb(0 128 0)")]
+    [InlineData("--x:var(--y", "--x:var(--y)")]
+    [InlineData("--x:{a", "--x:{a}")]
+    [InlineData("--x:[a", "--x:[a]")]
+    [InlineData("--x:f(\"a", "--x:f(\"a\")")]
+    [InlineData("--x:f(a /* )", "--x:f(a /* )*/)")]
+    public void StyleAttribute_LastDeclarationClosedByTheEndOfTheInput(string style, string closed)
+    {
+        var expected = DescribeStyleOnNewThread(style)[0];
+        var expectedClosed = DescribeStyleOnNewThread(closed)[0];
+        Assert.Equal([expectedClosed, expected], DescribeStyleOnNewThread(closed, style));
+        Assert.Equal([expectedClosed, expected], DescribeStyleOnNewThread(closed + ";", style));
+        Assert.Equal([expected, expectedClosed], DescribeStyleOnNewThread(style, closed));
+        Assert.Equal([expected, expectedClosed], DescribeStyleOnNewThread(style, closed + ";"));
+    }
+
+    // setProperty shares the parsed values with the declarations of the same text
+    [Theory]
+    [InlineData("display", "none")]
+    [InlineData("border", "1px solid blue")]
+    [InlineData("border", " 1px solid blue ")]
+    [InlineData("border", "1px solid blue /* comment */")]
+    [InlineData("border", "/* comment */1px solid blue/* unclosed comment")]
+    [InlineData("width", "calc(1px + 2%)")]
+    [InlineData("width", "calc(1px + 2%")]
+    [InlineData("width", "10")]
+    [InlineData("color", "red !important")]
+    [InlineData("color", "red; color: blue")]
+    [InlineData("content", "\"abc\"")]
+    [InlineData("content", "\"abc")]
+    [InlineData("content", "a\\")]
+    [InlineData("background-image", "url(a.png)")]
+    [InlineData("background-image", "url(a.png")]
+    [InlineData("--x", "var(--y)")]
+    [InlineData("--x", "var(--y")]
+    [InlineData("--x", "{a}")]
+    [InlineData("--x", "{a")]
+    [InlineData("--x", " ")]
+    public void SetProperty_SharesParsedValuesWithDeclarations(string property, string value)
+    {
+        var setProperty = "setProperty:" + property + "|" + value;
+        var expected = DescribeStyleOnNewThread(setProperty)[0];
+        Assert.Equal([expected, expected], DescribeStyleOnNewThread(setProperty, setProperty));
+        foreach (var style in new[] { property + ":" + value, property + ":" + value + ";", property + ":" + value.Trim() + ";" })
+        {
+            var expectedStyle = DescribeStyleOnNewThread(style)[0];
+            Assert.Equal([expectedStyle, expected], DescribeStyleOnNewThread(style, setProperty));
+            Assert.Equal([expected, expectedStyle], DescribeStyleOnNewThread(setProperty, style));
+        }
+    }
+
+    /// <summary>
+    /// Describes the declarations of the style attribute of an element in a standards mode document and a quirks mode document
+    /// (their serialization, and the specified and computed values of their properties), each scenario after the previous ones
+    /// on a new thread. A scenario <c>setProperty:name|value</c> sets a property instead of the style attribute.
+    /// </summary>
+    private static string[] DescribeStyleOnNewThread(params string[] scenarios)
+    {
+        var results = new string[scenarios.Length];
+        Exception? exception = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                for (var i = 0; i < scenarios.Length; i++)
+                {
+                    results[i] = DescribeStyle(scenarios[i], quirks: false) + "\n--- quirks ---\n" + DescribeStyle(scenarios[i], quirks: true);
+                }
+            }
+            catch (Exception ex)
+            {
+                exception = ex;
+            }
+        });
+        thread.Start();
+        thread.Join();
+        if (exception is not null)
+            throw new InvalidOperationException("The scenario failed", exception);
+
+        return results;
+    }
+
+    private static string DescribeStyle(string scenario, bool quirks)
+    {
+        using var context = new BrowsingContext();
+        var document = context.Navigate(_ => (quirks ? "" : "<!DOCTYPE html>") + "<div></div>");
+        var element = (HtmlElement)document.QuerySelector("div")!;
+        if (scenario.StartsWith("setProperty:", StringComparison.Ordinal))
+        {
+            var separator = scenario.IndexOf('|', StringComparison.Ordinal);
+            element.Style.SetProperty(scenario["setProperty:".Length..separator], scenario[(separator + 1)..]);
+        }
+        else
+        {
+            element.SetAttribute("style", scenario);
+        }
+
+        var declarations = element.Style;
+        var computed = document.DefaultView!.GetComputedStyle(element);
+        var result = new System.Text.StringBuilder();
+        result.Append(declarations.CssText).Append('\n');
+        for (var i = 0; i < declarations.Length; i++)
+        {
+            var name = declarations[i];
+            result.Append(name).Append(": ").Append(declarations.GetPropertyValue(name)).Append(' ').Append(declarations.GetPropertyPriority(name))
+                .Append(" -> ").Append(computed.GetPropertyValue(name)).Append('\n');
+        }
+
+        return result.ToString();
+    }
 }

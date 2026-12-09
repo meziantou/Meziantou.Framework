@@ -55,20 +55,19 @@ internal static class DataMatrixDecoder
     // at the top (dark first) and on the right (light first)
     private static double GetFinderScore(bool[,] modules, int transform)
     {
-        var oriented = MatrixTransforms.Apply(modules, transform);
-        var height = oriented.GetLength(0);
-        var width = oriented.GetLength(1);
+        // Read the border through the transform instead of transforming the whole matrix
+        var (height, width) = MatrixTransforms.GetSize(modules, transform);
         var matches = 0;
         for (var row = 0; row < height; row++)
         {
-            matches += oriented[row, 0] ? 1 : 0;
-            matches += oriented[row, width - 1] == (row % 2 is 1 || row == height - 1) ? 1 : 0;
+            matches += MatrixTransforms.Get(modules, transform, row, 0) ? 1 : 0;
+            matches += MatrixTransforms.Get(modules, transform, row, width - 1) == (row % 2 is 1 || row == height - 1) ? 1 : 0;
         }
 
         for (var column = 0; column < width; column++)
         {
-            matches += oriented[height - 1, column] ? 1 : 0;
-            matches += oriented[0, column] == (column % 2 is 0) ? 1 : 0;
+            matches += MatrixTransforms.Get(modules, transform, height - 1, column) ? 1 : 0;
+            matches += MatrixTransforms.Get(modules, transform, 0, column) == (column % 2 is 0) ? 1 : 0;
         }
 
         return matches / (double)(2 * (height + width));
@@ -89,18 +88,18 @@ internal static class DataMatrixDecoder
         // The mapping matrix is the data regions without their finder patterns
         var rows = size.RegionRows * size.VerticalRegions;
         var columns = size.RegionColumns * size.HorizontalRegions;
-        var mapping = new bool[rows, columns];
+        var mapping = new bool[rows * columns];
         for (var row = 0; row < rows; row++)
         {
+            var symbolRow = (row / size.RegionRows * (size.RegionRows + 2)) + (row % size.RegionRows) + 1;
             for (var column = 0; column < columns; column++)
             {
-                var symbolRow = (row / size.RegionRows * (size.RegionRows + 2)) + (row % size.RegionRows) + 1;
                 var symbolColumn = (column / size.RegionColumns * (size.RegionColumns + 2)) + (column % size.RegionColumns) + 1;
-                mapping[row, column] = modules[symbolRow, symbolColumn];
+                mapping[(row * columns) + column] = modules[symbolRow, symbolColumn];
             }
         }
 
-        var codewords = DataMatrixPlacement.Read(mapping, size.DataCodewords + size.ErrorCorrectionCodewords);
+        var codewords = DataMatrixPlacement.Read(mapping, rows, columns, size.DataCodewords + size.ErrorCorrectionCodewords);
 
         // Codeword i of the data is in block i modulo the number of blocks, and so are the error correction codewords
         var blocks = size.Blocks;

@@ -1,10 +1,13 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 
 /// <summary>
 /// A projective transform from the coordinates of the modules of a symbol to the coordinates of the image, from 4 pairs of
-/// points (or an affine transform from 3 pairs).
+/// points (or an affine transform from 3 pairs). A value: the locators create one for each size and position they try.
 /// </summary>
-internal sealed class Homography
+[StructLayout(LayoutKind.Auto)]
+internal readonly struct Homography
 {
     // x = (a u + b v + c) / (g u + h v + 1), y = (d u + e v + f) / (g u + h v + 1)
     private readonly double _a;

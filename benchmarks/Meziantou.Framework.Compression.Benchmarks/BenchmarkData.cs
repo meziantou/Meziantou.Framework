@@ -19,8 +19,28 @@ internal static class BenchmarkData
     public static byte[] Create(DataKind kind) => kind switch
     {
         DataKind.Text => CreateText(),
+        DataKind.Executable => CreateExecutable(),
         _ => CreateBinary(),
     };
+
+    // The start of the native runtime library: x86-64 (or ARM64) machine code, for the branch filters
+    private static byte[] CreateExecutable()
+    {
+        var directory = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
+        foreach (var name in new[] { "coreclr.dll", "libcoreclr.so", "libcoreclr.dylib" })
+        {
+            var path = Path.Combine(directory, name);
+            if (File.Exists(path))
+            {
+                using var stream = File.OpenRead(path);
+                var data = new byte[Math.Min(Size, stream.Length)];
+                stream.ReadExactly(data);
+                return data;
+            }
+        }
+
+        throw new FileNotFoundException("The native runtime library is not found in " + directory);
+    }
 
     // Words picked with a skewed distribution, in lines of various lengths, so the data compresses like a text file
     private static byte[] CreateText()

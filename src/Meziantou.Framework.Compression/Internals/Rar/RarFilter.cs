@@ -66,10 +66,13 @@ internal sealed class RarFilter
         const uint FileSize = 0x1000000;
         for (var position = 0; position + 4 < data.Length;)
         {
-            var value = data[position++];
-            if (value is not 0xE8 && !(e9 && value is 0xE9))
-                continue;
+            // An opcode is followed by 4 bytes of address: skip to the next one that is
+            var candidates = data[position..^4];
+            var next = e9 ? candidates.IndexOfAny((byte)0xE8, (byte)0xE9) : candidates.IndexOf((byte)0xE8);
+            if (next < 0)
+                break;
 
+            position += next + 1;
             var offset = (uint)position + fileOffset;
             if (rar5)
             {

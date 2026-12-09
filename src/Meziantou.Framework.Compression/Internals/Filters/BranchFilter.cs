@@ -81,13 +81,15 @@ internal sealed class BranchFilter
         var bufferPos = 0;
         while (bufferPos <= limit)
         {
-            var b = buffer[bufferPos];
-            if (b is not 0xE8 and not 0xE9)
+            // The other bytes only move the position: prevPos and prevMask depend on the positions of the opcodes only
+            var next = buffer[bufferPos..(limit + 1)].IndexOfAny((byte)0xE8, (byte)0xE9);
+            if (next < 0)
             {
-                bufferPos++;
-                continue;
+                bufferPos = limit + 1;
+                break;
             }
 
+            bufferPos += next;
             var offset = nowPos + (uint)bufferPos - prevPos;
             prevPos = nowPos + (uint)bufferPos;
             if (offset > 5)
@@ -103,7 +105,7 @@ internal sealed class BranchFilter
                 }
             }
 
-            b = buffer[bufferPos + 4];
+            var b = buffer[bufferPos + 4];
             if (Test86MSByte(b) && X86MaskToAllowedStatus[(prevMask >> 1) & 0x7] && (prevMask >> 1) < 0x10)
             {
                 var src = ((uint)b << 24) | ((uint)buffer[bufferPos + 3] << 16) | ((uint)buffer[bufferPos + 2] << 8) | buffer[bufferPos + 1];

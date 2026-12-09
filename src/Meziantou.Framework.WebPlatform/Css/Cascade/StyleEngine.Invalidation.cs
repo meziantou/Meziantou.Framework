@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Css.Selectors;
+using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
 
@@ -225,6 +226,11 @@ internal sealed partial class StyleEngine
         return true;
     }
 
+    /// <summary>Returns whether a rule of a pseudo-element of the user agent, of the presentational hints or of the style sheets of the document is a candidate of the elements with an attribute (see <see cref="CascadeRuleSet.HasPseudoElementRulesByAttribute"/>).</summary>
+    private bool MayHavePseudoElementRulesByAttribute(string name) =>
+        GetUserAgentRuleSet(_document, _environment!).HasPseudoElementRulesByAttribute(name) || PresentationalHintRuleSet.Value.HasPseudoElementRulesByAttribute(name)
+        || GetTreeStyles(_document).Rules.HasPseudoElementRulesByAttribute(name);
+
     /// <summary>The features of the rules that apply to the elements of the document: the user agent, the presentational hints and the style sheets of the document.</summary>
     private StyleInvalidationFeatures[] GetInvalidationFeatures() =>
     [
@@ -263,6 +269,27 @@ internal sealed partial class StyleEngine
         return true;
     }
 
+    /// <summary>
+    /// Returns whether an attribute without namespace of an element is only read, for the styles and the boxes, by the
+    /// selectors and by <c>attr()</c> (in the styles of the element): the data attributes, the ARIA attributes, and the global
+    /// attributes of the HTML elements that only the accessibility, the user interaction (focus, access keys, drag and drop,
+    /// virtual keyboard) and the microdata read. A change of one only changes the styles of the elements that the selectors
+    /// referencing it match, and the boxes of the elements whose styles changed. The title of a link or a style element names
+    /// the style sheet set of its style sheet, and the elements of the head of the document change the style sheets: their
+    /// attributes are not in the list. The <c>alt</c>, <c>src</c>, <c>srcset</c> and <c>loading</c> attributes change the
+    /// boxes of the images, and <c>lang</c>, <c>dir</c>, <c>hidden</c>, <c>slot</c>, <c>part</c> and the attributes of the
+    /// forms and the tables change the styles or the boxes of other elements: they are not in the list either.
+    /// </summary>
+    internal static bool IsSelectorOnlyAttribute(Element element, string name)
+    {
+        if (name.StartsWith("data-", StringComparison.Ordinal) || name.StartsWith("aria-", StringComparison.Ordinal))
+            return true;
+
+        return element.IsHtmlNamespace && element.TagId is not (TagId.Link or TagId.Style or TagId.Meta or TagId.Base)
+            && name is "title" or "role" or "translate" or "accesskey" or "draggable" or "autocapitalize" or "inputmode" or "enterkeyhint"
+                or "itemprop" or "itemscope" or "itemtype" or "itemid" or "itemref" or "tabindex";
+    }
+
     /// <summary>Returns whether the cascaded values of a style reference the attributes of the element (attr()).</summary>
     private static bool ReferencesAttributes(ComputedStyle style)
     {
@@ -274,7 +301,28 @@ internal sealed partial class StyleEngine
 
         return false;
 
-        static bool Contains(string? value) => value is not null && value.Contains("attr(", StringComparison.OrdinalIgnoreCase);
+        // (the name of a function can contain escapes, e.g. a\74tr() is attr(): a value with an escape is parsed, as in
+        // CssSubstitution.MayContainSubstitution)
+        static bool Contains(string? value) => value is not null
+            && (value.Contains("attr(", StringComparison.OrdinalIgnoreCase) || (value.Contains('\\', StringComparison.Ordinal) && ContainsAttrFunction(CssParser.ParseListOfComponentValues(value))));
+    }
+
+    /// <summary>Returns whether component values contain an <c>attr()</c> function.</summary>
+    private static bool ContainsAttrFunction(List<CssComponentValue> values)
+    {
+        foreach (var value in values)
+        {
+            switch (value)
+            {
+                case CssFunction function when Infra.InfraAscii.EqualsIgnoreAsciiCase(function.Name, "attr") || ContainsAttrFunction(function.Value):
+                    return true;
+
+                case CssSimpleBlock block when ContainsAttrFunction(block.Value):
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -487,10 +535,24 @@ internal sealed partial class StyleEngine
                 default:
                     // The other attributes may change the states of other elements (e.g. disabled, href, lang, dir), the
                     // presentational hints of other elements (e.g. the attributes of a table, of a body element) or the style
-                    // sheets: only the data and ARIA attributes are invalidated element by element, and the presentation attributes
-                    // of the SVG elements, which only declare the properties of their element (as its style attribute)
-                    if (!name.StartsWith("data-", StringComparison.Ordinal) && !name.StartsWith("aria-", StringComparison.Ordinal) && !(element is SvgElement && PresentationalHints.IsSvgPresentationAttribute(element, name)))
+                    // sheets: only the attributes that only the selectors and attr() read (see IsSelectorOnlyAttribute) are
+                    // invalidated element by element, and the presentation attributes of the SVG elements, which only declare the
+                    // properties of their element (as its style attribute)
+                    if (IsSelectorOnlyAttribute(element, name))
+                    {
+                        // The boxes of the element are not built again for the change (see AddBoxTreeChanges), but its candidate
+                        // rules depend on the names of its attributes: a pseudo-element whose style was not computed may now
+                        // generate a box (see MayHaveGeneratedContent), so the boxes of the element are built again when a rule of
+                        // a pseudo-element is a candidate of the elements with the attribute (e.g. [title]::after)
+                        if (engine.MayHavePseudoElementRulesByAttribute(name))
+                        {
+                            engine.AddBoxTreeChange(element);
+                        }
+                    }
+                    else if (!(element is SvgElement && PresentationalHints.IsSvgPresentationAttribute(element, name)))
+                    {
                         return false;
+                    }
 
                     break;
             }

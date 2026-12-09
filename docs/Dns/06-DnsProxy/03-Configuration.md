@@ -147,6 +147,8 @@ addresses of the DNS servers that resolve it, over UDP:
   minutes.
 - For TLS, QUIC, TCP and UDP upstreams, the host name is resolved once, at startup; the proxy does not start when it
   cannot be resolved.
+- The servers are tried in order. A server that fails, or does not answer within two seconds, is skipped, and the
+  resolution gives up after five seconds. The IPv4 addresses are used when only the AAAA query fails.
 - Entries that are not IP addresses are ignored. Without any valid entry, the system resolver is used.
 
 ## Filter lists

@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.SyntaxHighlighting.Tests" />
+    <InternalsVisibleTo Include="Meziantou.Framework.SyntaxHighlighting.Fuzz" />
   </ItemGroup>
 
 </Project>

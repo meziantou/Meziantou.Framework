@@ -12,6 +12,9 @@
   <ItemGroup>
     <!-- The implementations of base64 and quoted-printable that MimeEncoding must match -->
     <Compile Include="..\..\fuzz\Meziantou.Framework.Email.Fuzz\MimeEncodingReference.cs" Link="MimeEncodingReference.cs" />
+
+    <!-- The line-by-line search of the delimiter lines of a multipart that MimeParser must match -->
+    <Compile Include="..\..\fuzz\Meziantou.Framework.Email.Fuzz\MimeBoundaryReference.cs" Link="MimeBoundaryReference.cs" />
   </ItemGroup>
 
   <ItemGroup>

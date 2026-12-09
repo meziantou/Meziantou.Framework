@@ -57,6 +57,12 @@ internal sealed partial class StyleEngine
                 case StyleInvalidationKind.State:
                     break;
 
+                // (the attributes that only the selectors and attr() read: the boxes are built again when the styles are discarded,
+                // see InvalidationWork.Discard and DiscardPseudoElementStyles, or when a selector references the attribute, see
+                // InvalidationWork.CollectAttribute; a change that invalidates all the styles builds the whole tree again)
+                case StyleInvalidationKind.Attribute when change is { Target: Element element, Namespace: null } && IsSelectorOnlyAttribute(element, change.Name!):
+                    break;
+
                 case StyleInvalidationKind.Attribute or StyleInvalidationKind.Text or StyleInvalidationKind.ChildInserted or StyleInvalidationKind.ChildRemoved when change.Target is Element element:
                     AddBoxTreeChange(element);
                     break;

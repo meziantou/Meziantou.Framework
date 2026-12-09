@@ -15,6 +15,9 @@ public static partial class VectorGraphicsFuzzTargets
 
     private static readonly Lazy<SceneFontCollection> Fonts = new(() => new SceneFontCollection(FontFiles.SelectMany(file => SceneFontFace.Load(ReadResource(file)))));
 
+    // A measurer that measured the texts of the previous inputs, and keeps what their shaping computed from the faces
+    private static readonly Lazy<FontFaceTextMeasurer> SharedMeasurer = new(() => new FontFaceTextMeasurer(Fonts.Value));
+
     private static byte[] ReadResource(string name)
     {
         using var stream = FuzzResources.Open(typeof(VectorGraphicsFuzzTargets).Assembly, name);
@@ -54,6 +57,7 @@ public static partial class VectorGraphicsFuzzTargets
     /// text. The fonts resolve the family to a face of the collection, the faces of the other families follow it once each,
     /// and a family the collection does not have resolves to the default one. The width of a text is the sum of the widths
     /// of its runs, each measured with its face alone; a measurer with a family measures the texts that name none with it.
+    /// A measurer that measured the texts of the previous inputs measures a text, spaced or not, as a new one does.
     /// The SVG of a scene that uses the family is a well-formed document and is deterministic.
     /// </summary>
     private static void FontsTarget(ReadOnlySpan<byte> data)
@@ -81,6 +85,9 @@ public static partial class VectorGraphicsFuzzTargets
         var metrics = measurer.Measure(text, font);
         FuzzAssert.True(double.IsFinite(metrics.Width) && metrics.Width >= 0, $"The width {metrics.Width} is not a finite positive number");
         FuzzAssert.True(metrics.Ascent >= 0 && metrics.Descent >= 0 && double.IsFinite(metrics.Height), "The ascent or the descent is negative");
+        FuzzAssert.Equal(metrics, SharedMeasurer.Value.Measure(text, font), "A measurer that measured other texts measures differently");
+        var spacing = 1 + (options >> 6);
+        FuzzAssert.Equal(new FontFaceTextMeasurer(fonts).Measure(text, font, spacing, spacing), SharedMeasurer.Value.Measure(text, font, spacing, spacing), "A measurer that measured other texts measures a spaced text differently");
 
         var expected = 0.0;
         var position = 0;

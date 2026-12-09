@@ -38,6 +38,46 @@ internal sealed class RegExpProgram
                 break;
             }
         }
+
+        if (HasNamedGroups)
+        {
+            // The properties of the groups object: one per distinct name, in the order of the first group of each name
+            // (with duplicate named groups, CreateDataProperty replaces the value of the existing property)
+            var names = new List<string>();
+            var properties = new int[groupNames.Length];
+            properties[0] = -1;
+            for (var i = 1; i < groupNames.Length; i++)
+            {
+                if (groupNames[i] is not { } name)
+                {
+                    properties[i] = -1;
+                    continue;
+                }
+
+                var property = names.IndexOf(name);
+                if (property < 0)
+                {
+                    property = names.Count;
+                    names.Add(name);
+                }
+
+                properties[i] = property;
+            }
+
+            var keys = new PropertyKey[names.Count];
+            for (var i = 0; i < keys.Length; i++)
+            {
+                keys[i] = new PropertyKey(names[i]);
+            }
+
+            GroupPropertyKeys = keys;
+            GroupProperties = properties;
+        }
+        else
+        {
+            GroupPropertyKeys = [];
+            GroupProperties = [];
+        }
     }
 
     /// <summary>Gets the pattern.</summary>
@@ -60,6 +100,15 @@ internal sealed class RegExpProgram
 
     /// <summary>Gets whether the pattern contains a GroupName.</summary>
     public bool HasNamedGroups { get; }
+
+    /// <summary>Gets the keys of the properties of the groups object of a match: the distinct group names, in the order of their first group.</summary>
+    public PropertyKey[] GroupPropertyKeys { get; }
+
+    /// <summary>
+    /// Gets the position in <see cref="GroupPropertyKeys"/> of the name of each group (index 0 is the whole match), or -1
+    /// for an unnamed group; empty when the pattern has no named group.
+    /// </summary>
+    public int[] GroupProperties { get; }
 
     internal int[] Code { get; }
 

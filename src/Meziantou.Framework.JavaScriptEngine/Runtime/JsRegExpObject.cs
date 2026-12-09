@@ -47,4 +47,13 @@ internal sealed class JsRegExpObject : JsObject
         RecordFlags = flags;
         Matcher = matcher;
     }
+
+    /// <summary>
+    /// Gets or sets the shape of the groups objects of the matches of <see cref="GroupsShapeProgram"/>: a cache of the
+    /// object, as the shapes belong to the engine while the programs are shared by the engines.
+    /// </summary>
+    internal Shape? GroupsShape { get; set; }
+
+    /// <summary>Gets or sets the program whose groups objects have <see cref="GroupsShape"/> (RegExp.prototype.compile changes the program).</summary>
+    internal RegExpProgram? GroupsShapeProgram { get; set; }
 }

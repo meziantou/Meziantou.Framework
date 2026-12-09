@@ -113,6 +113,15 @@
       "enabled": false
     },
     {
+      // The images of the samples only illustrate the API (the real default images are in the *Extensions.cs files of
+      // src/). The files are the sources of the code snippets of docs/TemporaryContainers, which Renovate cannot
+      // regenerate (dotnet run ./eng/update-all.cs), so a bump fails validate_generated_files.
+      "matchFileNames": [
+        "samples/Meziantou.Framework.TemporaryContainers.Samples/**"
+      ],
+      "enabled": false
+    },
+    {
       // The expected results of the workloads come from Chromium: a new version of a package or of Playwright needs them
       // regenerated (see the readme of the project), which Renovate cannot do
       "matchFileNames": [

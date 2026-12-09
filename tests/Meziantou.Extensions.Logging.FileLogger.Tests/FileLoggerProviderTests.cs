@@ -721,6 +721,89 @@ public sealed class FileLoggerProviderTests
         Assert.Contains("First day", await ReadCompressedFileAsync(Path.Combine(tempDirectory.FullPath, files[0]), LogFileCompression.GZip));
     }
 
+    [Fact]
+    public async Task CompressOnRollKeepsEveryCompressedFileOfTheDay()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var timeProvider = new FakeTimeProvider(StartDate);
+        await using var provider = new FileLoggerProvider(CreateSizeRollCompressOnRollOptions(tempDirectory), timeProvider);
+
+        // Every message fills a file, so each one rolls the file of the same day and compresses it
+        var logger = provider.CreateLogger("Test");
+        for (var i = 0; i < 5; i++)
+        {
+            logger.LogInformation("Message {Index} ................................................................................", i);
+            await provider.FlushAsync(TestContext.Current.CancellationToken);
+        }
+
+        var pid = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
+        Assert.Equal(
+            [$"2024-01-02-{pid}.log.gz", $"2024-01-02-{pid}_001.log.gz", $"2024-01-02-{pid}_002.log.gz", $"2024-01-02-{pid}_003.log.gz", $"2024-01-02-{pid}_004.log"],
+            GetFileNames(tempDirectory));
+        Assert.Equal(["Message 0", "Message 1", "Message 2", "Message 3", "Message 4"], await ReadMessagesAsync(tempDirectory));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompressOnRollKeepsTheCompressedFilesOfThePreviousRun(bool append)
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var timeProvider = new FakeTimeProvider(StartDate);
+
+        // Without the process id, the second run computes the names of the files of the first run
+        var options = CreateSizeRollCompressOnRollOptions(tempDirectory);
+        options.IncludeProcessIdInFileName = false;
+        options.Append = append;
+
+        for (var run = 0; run < 2; run++)
+        {
+            await using var provider = new FileLoggerProvider(options, timeProvider);
+            var logger = provider.CreateLogger("Test");
+            for (var i = 0; i < 2; i++)
+            {
+                logger.LogInformation("Message {Index} ................................................................................", (run * 2) + i);
+                await provider.FlushAsync(TestContext.Current.CancellationToken);
+            }
+        }
+
+        // The file being written when a run stops is not rolled, so it is not compressed
+        string[] expectedFileNames = append
+            ? ["2024-01-02.log.gz", "2024-01-02_001.log.gz", "2024-01-02_002.log.gz", "2024-01-02_003.log"]
+            : ["2024-01-02.log.gz", "2024-01-02_001.log", "2024-01-02_002.log.gz", "2024-01-02_003.log"];
+        Assert.Equal(expectedFileNames, GetFileNames(tempDirectory));
+        Assert.Equal(["Message 0", "Message 1", "Message 2", "Message 3"], await ReadMessagesAsync(tempDirectory));
+    }
+
+    private static FileLoggerOptions CreateSizeRollCompressOnRollOptions(TemporaryDirectory directory)
+    {
+        return new FileLoggerOptions
+        {
+            Directory = directory.FullPath,
+            RollInterval = RollInterval.Daily,
+            MaxFileSizeInBytes = 100,
+            Compression = LogFileCompression.GZip,
+            CompressionMode = LogFileCompressionMode.OnRoll,
+            TimestampFormat = null,
+            IncludeCategory = false,
+            IncludeLogLevel = false,
+        };
+    }
+
+    /// <summary>Reads the log files in chronological order, and returns the "Message {Index}" part of every line.</summary>
+    private static async Task<string[]> ReadMessagesAsync(TemporaryDirectory directory)
+    {
+        var messages = new List<string>();
+        foreach (var fileName in GetFileNames(directory))
+        {
+            var path = Path.Combine(directory.FullPath, fileName);
+            var content = fileName.EndsWith(".gz", StringComparison.Ordinal) ? await ReadCompressedFileAsync(path, LogFileCompression.GZip) : await ReadLogFileAsync(path);
+            messages.AddRange(content.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Select(line => line[..line.IndexOf(" .", StringComparison.Ordinal)]));
+        }
+
+        return [.. messages];
+    }
+
     [Theory]
     [InlineData(LogFileCompression.GZip, ".gz")]
     [InlineData(LogFileCompression.Brotli, ".br")]

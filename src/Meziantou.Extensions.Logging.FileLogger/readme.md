@@ -82,7 +82,7 @@ Note that the options related to the log file itself (`Directory`, file name, `A
 | `Compression` | Compresses the log files using gzip, Brotli, or Zstandard (.NET 11+) |
 | `Append` | Reuses an existing file instead of creating a new one at startup. See the note below |
 
-The log files are named `{FileNamePrefix}{timestamp}-{processId}{FileNameExtension}`, so they are ordered chronologically by name. When the name is already used, a suffix is added (`_001`, `_002`, …).
+The log files are named `{FileNamePrefix}{timestamp}-{processId}{FileNameExtension}`, so they are ordered chronologically by name. When the name is already used, a suffix is added (`_001`, `_002`, …). With `CompressionMode.OnRoll`, a name is also considered used while its compressed file exists, so a rolled file never overwrites a compressed one.
 
 `Append` reuses a file only when its name matches the name computed at startup, so it needs a stable file name:
 

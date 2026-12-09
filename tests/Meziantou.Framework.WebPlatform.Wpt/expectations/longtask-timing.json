@@ -33,10 +33,7 @@
     "total": 1
   },
   "longtask-timing/longtask-in-childiframe-crossorigin.html": {
-    "total": 1,
-    "failures": {
-      "Performance longtask entries in cross-origin child iframe are observable in parent.": "FAIL"
-    }
+    "total": 1
   },
   "longtask-timing/longtask-in-childiframe.html": {
     "total": 1

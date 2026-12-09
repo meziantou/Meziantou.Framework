@@ -1061,7 +1061,7 @@ A screenshot with another `ScreenshotOptions.DevicePixelRatio` keeps the snappin
   in the viewport: `img`, SVG `image`, video posters, CSS images of the elements and of their pseudo-elements) and the
   texts (the elements that own the text nodes painted for the first time: the element of their containing block, or the
   originating element of a generated text) of the rendering update are candidates; the effective visual size is the visible
-  area of the painted image reduced by its upscaling, floored to a whole number (a 1x1 image displayed large is not a
+  area of the painted image (its width and height rounded up) reduced by its upscaling, floored to a whole number (a 1x1 image displayed large is not a
   candidate), and the low-content images (less than 0.004 byte per pixel of the effective size) are ignored. As in the
   browsers: the reporting stops after a trusted key, mouse or pointer press or a click (the scrolls of the user and
   the scripted scrolls do not stop it); the 3px rule of "compute a new largest contentful paint candidate" only

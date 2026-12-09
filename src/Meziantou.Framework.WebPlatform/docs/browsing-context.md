@@ -1126,9 +1126,9 @@ The parsing of a document given synchronously to `Navigate()` is one task, as th
 a browser. The name is `self`, `same-origin-ancestor`, `same-origin-descendant`, `same-origin`, `cross-origin-ancestor`,
 `cross-origin-descendant`, `cross-origin-unreachable` or `multiple-contexts`, and the single `TaskAttributionTiming` of
 `attribution` gives the container (`iframe`, `frame`, `object` or `embed`, its `id`, `name` and `src` or `data`) of a
-same-origin culprit browsing context (also for the `self` entries of a window whose parent document has the same origin), as the
-table of the draft and the browsers do (the algorithm of the draft also
-reports the cross-origin descendants), or `window`. The durations are whole milliseconds. Not done: the rendering updates
+same-origin or cross-origin descendant culprit browsing context (also for the `self` entries of a window whose parent document
+has the same origin), as the algorithm of the draft does (its table leaves the container of a cross-origin descendant empty),
+or `window`. The durations are whole milliseconds. Not done: the rendering updates
 and the work of the user agent outside of the tasks are not reported; a synchronous `XMLHttpRequest` lasts as long as the
 `DocumentLoader` takes.
 

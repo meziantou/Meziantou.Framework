@@ -508,11 +508,10 @@ public partial class Document
     /// </summary>
     private EffectiveVisualSize? GetEffectiveVisualSize(PhysicalRect intersectionRect, PendingImageRecord? record, PhysicalRect paintedRect)
     {
-        // As in the browsers, the size is the area of the rectangle (the width and the height rounded up are used to compare the
-        // candidates: the specification rounds them up before computing the size)
-        var width = Math.Ceiling(intersectionRect.Width);
-        var height = Math.Ceiling(intersectionRect.Height);
-        var size = intersectionRect.Width * intersectionRect.Height;
+        // The width and the height are rounded up before computing the size (a 66.5 x 53 image has a size of 67 x 53)
+        var width = RoundUp(intersectionRect.Width);
+        var height = RoundUp(intersectionRect.Height);
+        var size = width * height;
 
         // The content that covers the whole viewport of the top-level document is a background
         var root = BrowsingContext?.Top.Document ?? this;
@@ -527,9 +526,9 @@ public partial class Document
             if (!IntersectionGeometry.TryIntersect(clientContentRect, intersectionRect, out var intersectingClientContentRect))
                 return null;
 
-            width = Math.Ceiling(intersectingClientContentRect.Width);
-            height = Math.Ceiling(intersectingClientContentRect.Height);
-            size = intersectingClientContentRect.Width * intersectingClientContentRect.Height;
+            width = RoundUp(intersectingClientContentRect.Width);
+            height = RoundUp(intersectingClientContentRect.Height);
+            size = width * height;
             var naturalArea = record.NaturalWidth * record.NaturalHeight;
             if (naturalArea == 0)
                 return null;
@@ -555,6 +554,9 @@ public partial class Document
 
         return new EffectiveVisualSize(Math.Floor(size), width, height);
     }
+
+    // Rounds a dimension up to the nearest integer, ignoring the rounding errors of the layout (53.0000001 is 53)
+    private static double RoundUp(double value) => Math.Ceiling(value - 1e-6);
 
     /// <summary>
     /// The intersection rect of an image (https://w3c.github.io/element-timing/#report-image-element-timing): the intersection rect

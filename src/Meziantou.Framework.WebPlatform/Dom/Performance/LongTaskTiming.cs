@@ -98,10 +98,9 @@ public sealed class PerformanceLongTaskTiming : PerformanceEntry
     /// <summary>
     /// The name of the entry (the minimal culprit attribution) and the window whose container is reported by the attribution
     /// (step "process task's script evaluation environment settings object set" of https://w3c.github.io/longtasks/#report-long-tasks).
-    /// As in the table of https://w3c.github.io/longtasks/#sec-PointingToCulprit and in the browsers, the container is only
-    /// reported for a same-origin culprit: the algorithm only hides the cross-origin ancestors, which contradicts the table and
-    /// the same-origin policy that the section requires. The container of the window itself is an element of its parent
-    /// document, which must have the same origin.
+    /// As in the algorithm, the container of a cross-origin ancestor is hidden, while the container of a cross-origin descendant
+    /// is reported (the table of https://w3c.github.io/longtasks/#sec-PointingToCulprit leaves it empty). The container of the
+    /// window itself is an element of its parent document, which must have the same origin.
     /// </summary>
     private static (string Name, Window? Culprit) GetMinimalCulpritAttribution(Window destination, IReadOnlyList<Window> scriptEvaluationWindows)
     {
@@ -138,7 +137,7 @@ public sealed class PerformanceLongTaskTiming : PerformanceEntry
             return ("cross-origin-ancestor", null);
 
         if (IsAncestor(destinationContext, culpritContext))
-            return ("cross-origin-descendant", null);
+            return ("cross-origin-descendant", culprit);
 
         return ("cross-origin-unreachable", null);
     }

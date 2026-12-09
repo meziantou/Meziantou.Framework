@@ -1013,25 +1013,13 @@
     "total": 8
   },
   "webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/cors-check.https.html": {
-    "total": 13,
-    "failures": {
-      "# AUDIT TASK RUNNER FINISHED: 1 out of 2 tasks were failed.": "FAIL",
-      "< [start-playback-and-capture] 4 out of 4 assertions were failed.": "FAIL",
-      "X Recorded channel #0 should have contain at least one value different from 0.": "FAIL",
-      "X Recorded channel #1 should have contain at least one value different from 0.": "FAIL",
-      "X Recorded channel #2 should have contain at least one value different from 0.": "FAIL",
-      "X Recorded channel #3 should have contain at least one value different from 0.": "FAIL"
-    }
+    "total": 13
   },
   "webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSource-mediaStreamAudioDestination-stream-crash.html": {
     "crashtest": "PASS"
   },
   "webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSourceToScriptProcessorTest.html": {
-    "total": 3,
-    "failures": {
-      "All data processed correctly": "FAIL",
-      "Channel 0 processed some data": "FAIL"
-    }
+    "total": 3
   },
   "webaudio/the-audio-api/the-mediaelementaudiosourcenode-interface/mediaElementAudioSource_closed_context-crash.html": {
     "crashtest": "PASS"

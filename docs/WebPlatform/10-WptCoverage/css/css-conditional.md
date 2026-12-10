@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`at-media-matches-001.html`](https://wpt.fyi/results/css/css-conditional/at-media-matches-001.html) | Pass | 2 / 2 |  |  |  |
 | [`at-media-matches-002.html`](https://wpt.fyi/results/css/css-conditional/at-media-matches-002.html) | Pass | 2 / 2 |  |  |  |
@@ -265,7 +265,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`container-queries/scroll-state/scroll-state-stuck-snapshot-after-scroll.tentative.html`](https://wpt.fyi/results/css/css-conditional/container-queries/scroll-state/scroll-state-stuck-snapshot-after-scroll.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`container-queries/scroll-state/scroll-state-stuck-snapshot.tentative.html`](https://wpt.fyi/results/css/css-conditional/container-queries/scroll-state/scroll-state-stuck-snapshot.tentative.html) | Pass | 1 / 1 |  |  |  |
@@ -276,7 +276,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`at-media-001.html`](https://wpt.fyi/results/css/css-conditional/at-media-001.html) | Pass | 1 / 1 |  |  |  |
 | [`at-media-002.html`](https://wpt.fyi/results/css/css-conditional/at-media-002.html) | Pass | 1 / 1 |  |  |  |
@@ -454,7 +454,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`container-queries/crashtests/br-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/br-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`container-queries/crashtests/canvas-as-container-crash.html`](https://wpt.fyi/results/css/css-conditional/container-queries/crashtests/canvas-as-container-crash.html) | Pass | 1 / 1 |  |  |  |

@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of mediacapture-fromelement,
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`HTMLCanvasElement-getImageData-noframe.html`](https://wpt.fyi/results/mediacapture-fromelement/HTMLCanvasElement-getImageData-noframe.html) | Pass | 1 / 1 |  |  |  |
 | [`capture-audio-unaffected-volume.html`](https://wpt.fyi/results/mediacapture-fromelement/capture-audio-unaffected-volume.html) | Pass | 4 / 4 |  |  |  |
@@ -33,6 +33,6 @@ description: "The results of the web-platform-tests of mediacapture-fromelement,
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`HTMLCanvasElement-captureStream-settings.tentative.html`](https://wpt.fyi/results/mediacapture-fromelement/HTMLCanvasElement-captureStream-settings.tentative.html) | Pass | 1 / 1 |  |  |  |

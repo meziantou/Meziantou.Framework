@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`about-blank-popup.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/about-blank-popup.https.html) | Pass | 1 / 1 |  |  |  |
 | [`blob.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/blob.https.html) | Pass | 9 / 9 |  |  |  |
@@ -106,7 +106,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`reflection-credentialless.tentative.https.any.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reflection-credentialless.tentative.https.any.js) | Fail | 0 / 4 | none | NOT IMPLEMENTED | `crossOriginEmbedderPolicy` global attribute (tentative) |
 | [`reflection-require-corp.tentative.https.any.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/reflection-require-corp.tentative.https.any.js) | Fail | 0 / 4 | none | NOT IMPLEMENTED | `crossOriginEmbedderPolicy` global attribute (tentative) |

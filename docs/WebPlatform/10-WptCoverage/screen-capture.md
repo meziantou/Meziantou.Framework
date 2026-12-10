@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`capture-controller-event-target.https.window.js`](https://wpt.fyi/results/screen-capture/capture-controller-event-target.https.window.js) | Pass | 3 / 3 |  |  |  |
 | [`delegate-request.https.sub.html`](https://wpt.fyi/results/screen-capture/delegate-request.https.sub.html) | Fail | 2 / 3 | none | NOT IMPLEMENTED | the capability delegation of `display-capture` (`postMessage()` with `delegate`): a subframe without user activation cannot call `getDisplayMedia()` |
@@ -41,7 +41,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`getallscreensmedia-exposure.tentative.https.window.js`](https://wpt.fyi/results/screen-capture/getallscreensmedia-exposure.tentative.https.window.js) | Pass | 2 / 2 |  |  |  |
 | [`tentative/getdisplaymedia-captured-surface-resolution.https.html`](https://wpt.fyi/results/screen-capture/tentative/getdisplaymedia-captured-surface-resolution.https.html) | Pass | 6 / 6 |  |  |  |

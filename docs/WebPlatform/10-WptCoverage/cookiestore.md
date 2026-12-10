@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of cookiestore, and why the 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`change_eventhandler_for_already_expired.https.window.js`](https://wpt.fyi/results/cookiestore/change_eventhandler_for_already_expired.https.window.js) | Pass | 2 / 2 |  |  |  |
 | [`change_eventhandler_for_attribute_change.https.window.js`](https://wpt.fyi/results/cookiestore/change_eventhandler_for_attribute_change.https.window.js) | Pass | 5 / 5 |  |  |  |
@@ -77,6 +77,6 @@ description: "The results of the web-platform-tests of cookiestore, and why the 
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`cookieStore_set_domain_parsing.tentative.sub.https.html`](https://wpt.fyi/results/cookiestore/cookieStore_set_domain_parsing.tentative.sub.https.html) | Pass | 2 / 2 |  |  |  |

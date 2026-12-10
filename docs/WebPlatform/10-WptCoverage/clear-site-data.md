@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`clear-cache-bfcache.https.html`](https://wpt.fyi/results/clear-site-data/clear-cache-bfcache.https.html) | Pass | 4 / 4 |  |  |  |
 | [`clear-cache.https.html`](https://wpt.fyi/results/clear-site-data/clear-cache.https.html) | Pass | 13 / 13 |  |  |  |
@@ -41,7 +41,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`clear-cache-bfcache-partitioning.tentative.https.html`](https://wpt.fyi/results/clear-site-data/clear-cache-bfcache-partitioning.tentative.https.html) | Pass | 2 / 2 |  |  |  |
 | [`clear-cache-partitioning.tentative.https.html`](https://wpt.fyi/results/clear-site-data/clear-cache-partitioning.tentative.https.html) | Pass | 10 / 10 |  |  |  |

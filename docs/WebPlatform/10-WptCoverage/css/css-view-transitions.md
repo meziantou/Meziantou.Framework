@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`auto-name-get-animations.html`](https://wpt.fyi/results/css/css-view-transitions/auto-name-get-animations.html) | Pass | 1 / 1 |  |  |  |
 | [`caret-position-from-point-pseudo-element.html`](https://wpt.fyi/results/css/css-view-transitions/caret-position-from-point-pseudo-element.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | the non-standard `document.caretRangeFromPoint()` (the `caretPositionFromPoint()` assertions that precede it pass) |
@@ -200,7 +200,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`finished-promise-defers-cleanup.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/finished-promise-defers-cleanup.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`navigation/two-phase/preview-finished-before-swap.tentative.https.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/two-phase/preview-finished-before-swap.tentative.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the two-phase view transitions (a preview transition started by the `navigate` event, tentative) and `NavigateEvent.deferPageSwap()` |
@@ -218,7 +218,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`3d-transform-incoming.html`](https://wpt.fyi/results/css/css-view-transitions/3d-transform-incoming.html) | Pass | 1 / 1 |  |  |  |
 | [`3d-transform-outgoing.html`](https://wpt.fyi/results/css/css-view-transitions/3d-transform-outgoing.html) | Pass | 1 / 1 |  |  |  |
@@ -559,7 +559,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`content-visibility-auto-relock-crash.html`](https://wpt.fyi/results/css/css-view-transitions/content-visibility-auto-relock-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`document-element-detached-crash.html`](https://wpt.fyi/results/css/css-view-transitions/document-element-detached-crash.html) | Pass | 1 / 1 |  |  |  |

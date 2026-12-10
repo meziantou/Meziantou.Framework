@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of scheduler, and why the te
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`post-task-abort-reason.any.js`](https://wpt.fyi/results/scheduler/post-task-abort-reason.any.js) | Pass | 12 / 12 |  |  |  |
 | [`post-task-delay.any.js`](https://wpt.fyi/results/scheduler/post-task-delay.any.js) | Pass | 3 / 3 |  |  |  |
@@ -46,7 +46,7 @@ description: "The results of the web-platform-tests of scheduler, and why the te
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`task-signal-any-abort.tentative.any.js`](https://wpt.fyi/results/scheduler/task-signal-any-abort.tentative.any.js) | Pass | 81 / 81 |  |  |  |
 | [`task-signal-any-post-task-run-order.tentative.any.js`](https://wpt.fyi/results/scheduler/task-signal-any-post-task-run-order.tentative.any.js) | Pass | 9 / 9 |  |  |  |

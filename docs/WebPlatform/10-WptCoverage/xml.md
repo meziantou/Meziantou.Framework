@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`attlist-defaults.html`](https://wpt.fyi/results/xml/attlist-defaults.html) | Pass | 27 / 27 |  |  |  |
 | [`eol-normalization.html`](https://wpt.fyi/results/xml/eol-normalization.html) | Pass | 3 / 3 |  |  |  |
@@ -41,14 +41,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`xslt/functions.tentative.window.js`](https://wpt.fyi/results/xml/xslt/functions.tentative.window.js) | Pass | 177 / 177 |  |  |  |
 | [`xslt/transformToFragment.tentative.window.js`](https://wpt.fyi/results/xml/xslt/transformToFragment.tentative.window.js) | Pass | 2 / 2 |  |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`xslt/encoding-single-chunk.html`](https://wpt.fyi/results/xml/xslt/encoding-single-chunk.html) | Pass | 1 / 1 |  |  |  |
 | [`xslt/large-cdata.html`](https://wpt.fyi/results/xml/xslt/large-cdata.html) | Pass | 1 / 1 |  |  |  |
@@ -56,7 +56,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`custom-element-microtask-detach-crash.html`](https://wpt.fyi/results/xml/custom-element-microtask-detach-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`template-adopted-into-detached-doc-crash.html`](https://wpt.fyi/results/xml/template-adopted-into-detached-doc-crash.html) | Pass | 1 / 1 |  |  |  |

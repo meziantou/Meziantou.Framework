@@ -27,7 +27,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`historical.html`](https://wpt.fyi/results/webaudio/historical.html) | Pass | 7 / 7 |  |  |  |
 | [`idlharness.https.window.js`](https://wpt.fyi/results/webaudio/idlharness.https.window.js) | Pass | 1,168 / 1,168 |  |  |  |
@@ -333,7 +333,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`the-audio-api/media-playback-while-not-visible-permission-policy/interrupt-when-created-hidden.tentative.sub.html`](https://wpt.fyi/results/webaudio/the-audio-api/media-playback-while-not-visible-permission-policy/interrupt-when-created-hidden.tentative.sub.html) | Fail | 0 / 12 | C | NOT IMPLEMENTED | the `interrupted` state of an `AudioContext` whose document is not visible when the `media-playback-while-not-visible` feature is disallowed (the context keeps running) |
 | [`the-audio-api/media-playback-while-not-visible-permission-policy/interrupt-when-hidden.tentative.sub.html`](https://wpt.fyi/results/webaudio/the-audio-api/media-playback-while-not-visible-permission-policy/interrupt-when-hidden.tentative.sub.html) | Fail | 0 / 12 | C | NOT IMPLEMENTED | the `interrupted` state of an `AudioContext` whose document is not visible when the `media-playback-while-not-visible` feature is disallowed (the context keeps running) |
@@ -343,7 +343,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`the-audio-api/the-audiobuffer-interface/crashtests/copyFromChannel-bufferOffset-1.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiobuffer-interface/crashtests/copyFromChannel-bufferOffset-1.html) | Pass | 1 / 1 |  |  |  |
 | [`the-audio-api/the-audiobuffer-interface/crashtests/copyToChannel-bufferOffset-1.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiobuffer-interface/crashtests/copyToChannel-bufferOffset-1.html) | Pass | 1 / 1 |  |  |  |

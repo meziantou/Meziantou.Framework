@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`attributes/attributes-ctl.sub.html`](https://wpt.fyi/results/cookies/attributes/attributes-ctl.sub.html) | Fail | 428 / 429 | none | TEST BUG | a `Secure` attribute followed by a tab sets the cookie from an insecure page, which RFC 6265bis rejects (fails in every browser) |
 | [`attributes/domain.sub.html`](https://wpt.fyi/results/cookies/attributes/domain.sub.html) | Pass | 55 / 55 |  |  |  |
@@ -105,7 +105,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`partitioned-cookies/partitioned-cookies-a-b-a-embed.tentative.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies-a-b-a-embed.tentative.https.html) | Pass | 1 / 1 |  |  |  |
 | [`partitioned-cookies/partitioned-cookies-cross-site-subresource-to-same-site-redirect.tentative.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies-cross-site-subresource-to-same-site-redirect.tentative.https.html) | Pass | 1 / 1 |  |  |  |

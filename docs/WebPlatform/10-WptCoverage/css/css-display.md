@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`accessibility/display-contents-role-and-label.html`](https://wpt.fyi/results/css/css-display/accessibility/display-contents-role-and-label.html) | Pass | 112 / 112 |  |  |  |
 | [`accessibility/display-contents-widget-container-roles.html`](https://wpt.fyi/results/css/css-display/accessibility/display-contents-widget-container-roles.html) | Pass | 93 / 93 |  |  |  |
@@ -66,7 +66,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`parsing/tentative/display-computed.html`](https://wpt.fyi/results/css/css-display/parsing/tentative/display-computed.html) | Pass | 10 / 10 |  |  |  |
 | [`parsing/tentative/display-valid.html`](https://wpt.fyi/results/css/css-display/parsing/tentative/display-valid.html) | Pass | 6 / 6 |  |  |  |
@@ -75,7 +75,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`display-change-iframe.html`](https://wpt.fyi/results/css/css-display/display-change-iframe.html) | Pass | 1 / 1 |  |  |  |
 | [`display-change-object-iframe.html`](https://wpt.fyi/results/css/css-display/display-change-object-iframe.html) | Pass | 1 / 1 |  |  |  |
@@ -305,7 +305,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`display-contents-001-crash.html`](https://wpt.fyi/results/css/css-display/display-contents-001-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`display-contents-svg-pseudo-crash.html`](https://wpt.fyi/results/css/css-display/display-contents-svg-pseudo-crash.html) | Pass | 1 / 1 |  |  |  |

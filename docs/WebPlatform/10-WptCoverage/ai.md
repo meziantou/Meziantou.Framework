@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`language_detection/detector-iframe.https.html`](https://wpt.fyi/results/ai/language_detection/detector-iframe.https.html) | Fail | 0 / 6 | none | NOT IMPLEMENTED | built-in AI APIs (Prompt, Summarizer, Translator, Language Detector...) |
 | [`language_detection/detector-locale.https.window.js`](https://wpt.fyi/results/ai/language_detection/detector-locale.https.window.js) | Fail | 1 / 5 | none | NOT IMPLEMENTED | built-in AI APIs (Prompt, Summarizer, Translator, Language Detector...) |
@@ -39,7 +39,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`decision-model/decision-model-create-user-activation.tentative.https.window.js`](https://wpt.fyi/results/ai/decision-model/decision-model-create-user-activation.tentative.https.window.js) | Fail | 0 / 1 | none | NOT IMPLEMENTED | built-in AI APIs (Prompt, Summarizer, Translator, Language Detector...) |
 | [`decision-model/decision-model.tentative.https.window.js`](https://wpt.fyi/results/ai/decision-model/decision-model.tentative.https.window.js) | Fail | 0 / 13 | none | NOT IMPLEMENTED | built-in AI APIs (Prompt, Summarizer, Translator, Language Detector...) |
@@ -232,6 +232,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`language_detection/availability-detached-crash.https.html`](https://wpt.fyi/results/ai/language_detection/availability-detached-crash.https.html) | Pass | 1 / 1 |  |  |  |

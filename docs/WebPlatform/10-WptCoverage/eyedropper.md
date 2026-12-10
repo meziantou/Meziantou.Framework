@@ -23,12 +23,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`idlharness.https.window.js`](https://wpt.fyi/results/eyedropper/idlharness.https.window.js) | Fail | 2 / 9 | C | NOT IMPLEMENTED | EyeDropper API |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`eye-dropper-abort-signal.tentative.https.html`](https://wpt.fyi/results/eyedropper/eye-dropper-abort-signal.tentative.https.html) | Error | 2 / 2 | C | NOT IMPLEMENTED | EyeDropper API |

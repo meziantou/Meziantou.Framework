@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of import-maps, and why the 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`acquiring/dynamic-import.html`](https://wpt.fyi/results/import-maps/acquiring/dynamic-import.html) | Pass | 2 / 2 |  |  |  |
 | [`acquiring/modulepreload-link-header.html`](https://wpt.fyi/results/import-maps/acquiring/modulepreload-link-header.html) | Pass | 1 / 1 |  |  |  |

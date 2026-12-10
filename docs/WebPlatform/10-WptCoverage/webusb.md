@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`getDevices/reject_opaque_origin.https.html`](https://wpt.fyi/results/webusb/getDevices/reject_opaque_origin.https.html) | Pass | 1 / 1 |  |  |  |
 | [`getDevices/sandboxed_iframe.https.window.js`](https://wpt.fyi/results/webusb/getDevices/sandboxed_iframe.https.window.js) | Pass | 1 / 1 |  |  |  |

@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of serial, and why the tests
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`getPorts/sandboxed_iframe.https.window.js`](https://wpt.fyi/results/serial/getPorts/sandboxed_iframe.https.window.js) | Pass | 1 / 1 |  |  |  |
 | [`idlharness.https.any.js`](https://wpt.fyi/results/serial/idlharness.https.any.js) | Pass | 113 / 113 |  |  |  |

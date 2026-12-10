@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of mixed-content, and why th
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`blob.https.sub.html`](https://wpt.fyi/results/mixed-content/blob.https.sub.html) | Pass | 2 / 2 |  |  |  |
 | [`csp.https.window.js`](https://wpt.fyi/results/mixed-content/csp.https.window.js) | Pass | 3 / 3 |  |  |  |
@@ -407,7 +407,7 @@ description: "The results of the web-platform-tests of mixed-content, and why th
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`tentative/autoupgrades/audio-upgrade.https.sub.html`](https://wpt.fyi/results/mixed-content/tentative/autoupgrades/audio-upgrade.https.sub.html) | Pass | 2 / 2 |  |  |  |
 | [`tentative/autoupgrades/image-upgrade.https.sub.html`](https://wpt.fyi/results/mixed-content/tentative/autoupgrades/image-upgrade.https.sub.html) | Pass | 2 / 2 |  |  |  |

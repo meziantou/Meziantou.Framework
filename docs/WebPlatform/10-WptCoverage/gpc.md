@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of gpc, and why the tests th
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`global_privacy_control.testdriver.html`](https://wpt.fyi/results/gpc/global_privacy_control.testdriver.html) | Pass | 1 / 1 |  |  |  |
 | [`idlharness.any.js`](https://wpt.fyi/results/gpc/idlharness.any.js) | Pass | 57 / 57 |  |  |  |

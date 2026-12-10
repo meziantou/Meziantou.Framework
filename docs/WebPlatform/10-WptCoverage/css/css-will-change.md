@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of css/css-will-change, and 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`inheritance.html`](https://wpt.fyi/results/css/css-will-change/inheritance.html) | Pass | 2 / 2 |  |  |  |
 | [`parsing/will-change-computed.html`](https://wpt.fyi/results/css/css-will-change/parsing/will-change-computed.html) | Pass | 23 / 23 |  |  |  |
@@ -27,7 +27,7 @@ description: "The results of the web-platform-tests of css/css-will-change, and 
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`will-change-abspos-cb-001.html`](https://wpt.fyi/results/css/css-will-change/will-change-abspos-cb-001.html) | Pass | 1 / 1 |  |  |  |
 | [`will-change-abspos-cb-002.html`](https://wpt.fyi/results/css/css-will-change/will-change-abspos-cb-002.html) | Pass | 1 / 1 |  |  |  |
@@ -79,6 +79,6 @@ description: "The results of the web-platform-tests of css/css-will-change, and 
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`will-change-contents-crash.html`](https://wpt.fyi/results/css/css-will-change/will-change-contents-crash.html) | Pass | 1 / 1 |  |  |  |

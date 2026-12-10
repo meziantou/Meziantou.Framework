@@ -17,12 +17,12 @@ description: "The results of the web-platform-tests of apng, and why the tests t
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`supported-in-source-type.html`](https://wpt.fyi/results/apng/supported-in-source-type.html) | Pass | 1 / 1 |  |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animated-png-timeout.html`](https://wpt.fyi/results/apng/animated-png-timeout.html) | Pass | 1 / 1 |  |  |  |

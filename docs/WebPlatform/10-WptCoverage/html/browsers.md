@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`browsing-the-web/back-forward-cache/broadcastchannel/broadcastchannel.window.js`](https://wpt.fyi/results/html/browsers/browsing-the-web/back-forward-cache/broadcastchannel/broadcastchannel.window.js) | Pass | 1 / 1 |  |  |  |
 | [`browsing-the-web/back-forward-cache/eligibility/broadcast-channel.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/back-forward-cache/eligibility/broadcast-channel.html) | Pass | 2 / 2 |  |  |  |
@@ -797,7 +797,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`browsing-the-web/back-forward-cache/broadcastchannel/dedicatedworker.tentative.window.js`](https://wpt.fyi/results/html/browsers/browsing-the-web/back-forward-cache/broadcastchannel/dedicatedworker.tentative.window.js) | Pass | 1 / 1 |  |  |  |
 | [`browsing-the-web/back-forward-cache/broadcastchannel/evict-on-message.tentative.window.js`](https://wpt.fyi/results/html/browsers/browsing-the-web/back-forward-cache/broadcastchannel/evict-on-message.tentative.window.js) | Pass | 1 / 1 |  |  |  |
@@ -819,7 +819,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`sandboxing/sandbox-parse-noscript.html`](https://wpt.fyi/results/html/browsers/sandboxing/sandbox-parse-noscript.html) | Pass | 1 / 1 |  |  |  |
 | [`windows/iframe-cross-origin-print.sub.html`](https://wpt.fyi/results/html/browsers/windows/iframe-cross-origin-print.sub.html) | Pass | 1 / 1 |  |  |  |
@@ -828,7 +828,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`browsing-the-web/navigating-across-documents/initial-empty-document/promise-rejection-after-replacement-crash.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/navigating-across-documents/initial-empty-document/promise-rejection-after-replacement-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`browsing-the-web/navigating-across-documents/unknown-protocol-reload-crash.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/navigating-across-documents/unknown-protocol-reload-crash.html) | Pass | 1 / 1 |  |  |  |

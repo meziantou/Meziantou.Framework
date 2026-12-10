@@ -17,6 +17,6 @@ description: "The results of the web-platform-tests of mediacapture-handle, and 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`identity/MediaDevices-setCaptureHandleConfig.https.window.js`](https://wpt.fyi/results/mediacapture-handle/identity/MediaDevices-setCaptureHandleConfig.https.window.js) | Pass | 5 / 5 |  |  |  |

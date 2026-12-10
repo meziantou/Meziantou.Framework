@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`class-getter-names.https.html`](https://wpt.fyi/results/js-self-profiling/class-getter-names.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | JS Self-Profiling API (`Profiler`) |
 | [`class-names.https.html`](https://wpt.fyi/results/js-self-profiling/class-names.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | JS Self-Profiling API (`Profiler`) |

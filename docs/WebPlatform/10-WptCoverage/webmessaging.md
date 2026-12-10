@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`Channel_postMessage_Blob.any.js`](https://wpt.fyi/results/webmessaging/Channel_postMessage_Blob.any.js) | Pass | 2 / 2 |  |  |  |
 | [`Channel_postMessage_DataCloneErr.any.js`](https://wpt.fyi/results/webmessaging/Channel_postMessage_DataCloneErr.any.js) | Pass | 2 / 2 |  |  |  |
@@ -165,7 +165,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`broadcastchannel/cross-partition.https.tentative.html`](https://wpt.fyi/results/webmessaging/broadcastchannel/cross-partition.https.tentative.html) | Pass | 5 / 5 |  |  |  |
 | [`message-channels/user-activation.tentative.any.js`](https://wpt.fyi/results/webmessaging/message-channels/user-activation.tentative.any.js) | Fail | 0 / 2 | none | NOT IMPLEMENTED | `MessageEvent.userActivation` (`includeUserActivation`) |

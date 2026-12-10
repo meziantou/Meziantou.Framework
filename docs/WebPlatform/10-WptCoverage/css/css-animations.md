@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`KeyframeEffect-getKeyframes-cross-document.html`](https://wpt.fyi/results/css/css-animations/KeyframeEffect-getKeyframes-cross-document.html) | Pass | 6 / 6 |  |  |  |
 | [`KeyframeEffect-getKeyframes-non-css-animation.html`](https://wpt.fyi/results/css/css-animations/KeyframeEffect-getKeyframes-non-css-animation.html) | Pass | 5 / 5 |  |  |  |
@@ -134,7 +134,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`AnimationEffect-getComputedTiming.tentative.html`](https://wpt.fyi/results/css/css-animations/AnimationEffect-getComputedTiming.tentative.html) | Pass | 43 / 43 |  |  |  |
 | [`AnimationEffect-updateTiming.tentative.html`](https://wpt.fyi/results/css/css-animations/AnimationEffect-updateTiming.tentative.html) | Pass | 5 / 5 |  |  |  |
@@ -168,7 +168,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animate-bg-color-with-change-during-delay.html`](https://wpt.fyi/results/css/css-animations/animate-bg-color-with-change-during-delay.html) | Pass | 1 / 1 |  |  |  |
 | [`animate-font-size-with-margin-override.html`](https://wpt.fyi/results/css/css-animations/animate-font-size-with-margin-override.html) | Pass | 1 / 1 |  |  |  |
@@ -210,7 +210,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`CSSAnimation-getKeyframes-crash.html`](https://wpt.fyi/results/css/css-animations/CSSAnimation-getKeyframes-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`animation-transition-color-crash.html`](https://wpt.fyi/results/css/css-animations/animation-transition-color-crash.html) | Pass | 1 / 1 |  |  |  |

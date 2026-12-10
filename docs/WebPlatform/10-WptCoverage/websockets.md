@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`Close-1000-reason.any.js`](https://wpt.fyi/results/websockets/Close-1000-reason.any.js) | Pass | 6 / 6 |  |  |  |
 | [`Close-1000-verify-code.any.js`](https://wpt.fyi/results/websockets/Close-1000-verify-code.any.js) | Pass | 6 / 6 |  |  |  |
@@ -235,7 +235,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`back-forward-cache-closes-open-websocket-connection.tentative.window.js`](https://wpt.fyi/results/websockets/back-forward-cache-closes-open-websocket-connection.tentative.window.js) | Fail | 0 / 1 | C S | NOT IMPLEMENTED | the tentative tests expect the behaviors of Chromium: a page served with `Cache-Control: no-store` is kept in the back/forward cache, and an open WebSocket is closed when its page enters it. As in the other browsers, a document whose response has `Cache-Control: no-store` is not cached, and a WebSocket that is still connecting or open once the `pagehide` event handlers ran makes the document unsalvageable (https://html.spec.whatwg.org/multipage/document-lifecycle.html#unloading-document-cleanup-steps), so the BFCache executor reports a failed precondition |
 | [`back-forward-cache-with-closed-websocket-connection-ccns.tentative.window.js`](https://wpt.fyi/results/websockets/back-forward-cache-with-closed-websocket-connection-ccns.tentative.window.js) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the tentative tests expect the behaviors of Chromium: a page served with `Cache-Control: no-store` is kept in the back/forward cache, and an open WebSocket is closed when its page enters it. As in the other browsers, a document whose response has `Cache-Control: no-store` is not cached, and a WebSocket that is still connecting or open once the `pagehide` event handlers ran makes the document unsalvageable (https://html.spec.whatwg.org/multipage/document-lifecycle.html#unloading-document-cleanup-steps), so the BFCache executor reports a failed precondition |

@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abspos-in-inline-containing-block-after-spanner.html`](https://wpt.fyi/results/css/css-multicol/abspos-in-inline-containing-block-after-spanner.html) | Pass | 2 / 2 |  |  |  |
 | [`abspos-in-inline-containing-block-fragmentation.html`](https://wpt.fyi/results/css/css-multicol/abspos-in-inline-containing-block-fragmentation.html) | Pass | 2 / 2 |  |  |  |
@@ -126,14 +126,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`multicol-shrink-to-fit-wrappable-content.tentative.html`](https://wpt.fyi/results/css/css-multicol/multicol-shrink-to-fit-wrappable-content.tentative.html) | Fail | 0 / 1 | C S | NOT IMPLEMENTED | the max-content inline size of a multi-column container with `column-width` and `column-count: auto` is its `column-width` (the former css-sizing-3 definition, as in the browsers until now: the container is 60px wide); the tentative test expects the max-content size of its contents (220px) when it is larger than `column-width` (https://github.com/w3c/csswg-drafts/issues/4952, Chromium change crbug.com/587743393) |
 | [`scroll-width-height.tentative.html`](https://wpt.fyi/results/css/css-multicol/scroll-width-height.tentative.html) | Fail | 0 / 6 | C S | NOT IMPLEMENTED | `scrollWidth`/`scrollHeight` of a fragmented box (the scrollable overflow of its fragments stitched together); the first fragment is used |
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abspos-after-spanner-static-pos.html`](https://wpt.fyi/results/css/css-multicol/abspos-after-spanner-static-pos.html) | Pass | 1 / 1 |  |  |  |
 | [`abspos-after-spanner.html`](https://wpt.fyi/results/css/css-multicol/abspos-after-spanner.html) | Pass | 1 / 1 |  |  |  |
@@ -606,7 +606,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abspos-in-multicol-with-spanner-crash.html`](https://wpt.fyi/results/css/css-multicol/abspos-in-multicol-with-spanner-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`balance-extremely-tall-monolithic-content-crash.html`](https://wpt.fyi/results/css/css-multicol/balance-extremely-tall-monolithic-content-crash.html) | Pass | 1 / 1 |  |  |  |

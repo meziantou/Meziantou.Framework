@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animations/accumulate-values-width-animation.html`](https://wpt.fyi/results/svg/animations/accumulate-values-width-animation.html) | Pass | 1 / 1 |  |  |  |
 | [`animations/additive-color-precision-animation.html`](https://wpt.fyi/results/svg/animations/additive-color-precision-animation.html) | Pass | 1 / 1 |  |  |  |
@@ -811,7 +811,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animations/animate-path-additive-sum-both-empty-over-base.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-additive-sum-both-empty-over-base.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`animations/animate-path-animation-Cc-Ss.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-animation-Cc-Ss.tentative.html) | Pass | 1 / 1 |  |  |  |
@@ -863,7 +863,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animations/animate-display-to-none-001.html`](https://wpt.fyi/results/svg/animations/animate-display-to-none-001.html) | Pass | 1 / 1 |  |  |  |
 | [`animations/animate-fill-underlying-value-change.html`](https://wpt.fyi/results/svg/animations/animate-fill-underlying-value-change.html) | Pass | 1 / 1 |  |  |  |
@@ -1593,7 +1593,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animations/animated-classname-crash.svg`](https://wpt.fyi/results/svg/animations/animated-classname-crash.svg) | Pass | 1 / 1 |  |  |  |
 | [`animations/crashtests/empty-values-list-paced-animation.html`](https://wpt.fyi/results/svg/animations/crashtests/empty-values-list-paced-animation.html) | Pass | 1 / 1 |  |  |  |

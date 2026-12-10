@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`declarative/adopt-form-from-removed-iframe.https.html`](https://wpt.fyi/results/webmcp/declarative/adopt-form-from-removed-iframe.https.html) | Disabled | – | C | NOT IMPLEMENTED | the declarative API of WebMCP (the `toolname`, `tooldescription`, `toolparamdescription` and `toolautosubmit` attributes of the forms, `SubmitEvent.agentInvoked` and `respondWith()`, the `:tool-form-active` and `:tool-submit-active` pseudo-classes), which only the explainer (https://github.com/webmachinelearning/webmcp/blob/main/declarative-api-explainer.md) and Chromium define: the specification defines the imperative API, which is implemented |
 | [`declarative/duplicate-tool-name.https.html`](https://wpt.fyi/results/webmcp/declarative/duplicate-tool-name.https.html) | Disabled | – | C | NOT IMPLEMENTED | the declarative API of WebMCP (the `toolname`, `tooldescription`, `toolparamdescription` and `toolautosubmit` attributes of the forms, `SubmitEvent.agentInvoked` and `respondWith()`, the `:tool-form-active` and `:tool-submit-active` pseudo-classes), which only the explainer (https://github.com/webmachinelearning/webmcp/blob/main/declarative-api-explainer.md) and Chromium define: the specification defines the imperative API, which is implemented |
@@ -110,7 +110,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`imperative/tool-manager-detached-window.tentative.https.html`](https://wpt.fyi/results/webmcp/imperative/tool-manager-detached-window.tentative.https.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | the tentative `window.toolManager` (`ToolManager`, its `registerTool()` with `naturalLanguageProperties`, and the `toolactivated` and `toolcancel` events fired at it, webmachinelearning/webmcp#375) |
 | [`imperative/tool-manager-events.tentative.https.html`](https://wpt.fyi/results/webmcp/imperative/tool-manager-events.tentative.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the tentative `window.toolManager` (`ToolManager`, its `registerTool()` with `naturalLanguageProperties`, and the `toolactivated` and `toolcancel` events fired at it, webmachinelearning/webmcp#375) |
@@ -118,7 +118,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`imperative/abort-signal-after-iframe-removal-crash.https.html`](https://wpt.fyi/results/webmcp/imperative/abort-signal-after-iframe-removal-crash.https.html) | Pass | 1 / 1 |  |  |  |
 | [`imperative/cancel-reentrancy-crash.https.html`](https://wpt.fyi/results/webmcp/imperative/cancel-reentrancy-crash.https.html) | Pass | 1 / 1 |  |  |  |

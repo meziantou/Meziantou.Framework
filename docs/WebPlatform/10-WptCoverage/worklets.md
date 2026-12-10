@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation-worklet-credentials.https.html`](https://wpt.fyi/results/worklets/animation-worklet-credentials.https.html) | Pass | 8 / 8 |  |  |  |
 | [`animation-worklet-csp.https.html`](https://wpt.fyi/results/worklets/animation-worklet-csp.https.html) | Pass | 24 / 24 |  |  |  |

@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`html5lib-basics.html`](https://wpt.fyi/results/sanitizer-api/html5lib-basics.html) | Pass | 18 / 18 |  |  |  |
 | [`parsehtmlunsafe-with-trustedtypes.html`](https://wpt.fyi/results/sanitizer-api/parsehtmlunsafe-with-trustedtypes.html) | Pass | 7 / 7 |  |  |  |
@@ -77,6 +77,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`sethtml-context.tentative.html`](https://wpt.fyi/results/sanitizer-api/sethtml-context.tentative.html) | Pass | 10 / 10 |  |  |  |

@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of css/css-nesting, and why 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`block-skipping.html`](https://wpt.fyi/results/css/css-nesting/block-skipping.html) | Pass | 1 / 1 |  |  |  |
 | [`cssom.html`](https://wpt.fyi/results/css/css-nesting/cssom.html) | Pass | 14 / 14 |  |  |  |
@@ -46,7 +46,7 @@ description: "The results of the web-platform-tests of css/css-nesting, and why 
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`conditional-properties.html`](https://wpt.fyi/results/css/css-nesting/conditional-properties.html) | Pass | 1 / 1 |  |  |  |
 | [`conditional-rules.html`](https://wpt.fyi/results/css/css-nesting/conditional-rules.html) | Pass | 1 / 1 |  |  |  |
@@ -68,7 +68,7 @@ description: "The results of the web-platform-tests of css/css-nesting, and why 
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`delete-other-rule-crash.html`](https://wpt.fyi/results/css/css-nesting/delete-other-rule-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`double-parent-pseudo-in-placeholder-crash.html`](https://wpt.fyi/results/css/css-nesting/double-parent-pseudo-in-placeholder-crash.html) | Pass | 1 / 1 |  |  |  |

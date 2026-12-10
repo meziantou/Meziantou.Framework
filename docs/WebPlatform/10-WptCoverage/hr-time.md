@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`audioworklet-cross-origin-isolated.https.html`](https://wpt.fyi/results/hr-time/audioworklet-cross-origin-isolated.https.html) | Pass | 1 / 1 |  |  |  |
 | [`audioworklet-timing-attack.https.html`](https://wpt.fyi/results/hr-time/audioworklet-timing-attack.https.html) | Fail | 0 / 1 | F | TEST BUG | the difference of two timestamps is compared with the resolution without a tolerance: the times are multiples of the resolution of the specification (100 µs, https://w3c.github.io/hr-time/#dfn-coarsen-time), but the subtraction of two doubles 100 µs apart can give 99.99999999999964 µs. A coarser step whose differences are exact (125 µs) passes it, but the times of two events 100 µs apart are then equal, which fails other tests (e.g. generic-sensor, navigation-timing) |

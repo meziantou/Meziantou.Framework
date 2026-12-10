@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animations/border-bottom-left-radius-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-bottom-left-radius-composition.html) | Pass | 42 / 42 |  |  |  |
 | [`animations/border-bottom-right-radius-composition.html`](https://wpt.fyi/results/css/css-borders/animations/border-bottom-right-radius-composition.html) | Pass | 42 / 42 |  |  |  |
@@ -137,7 +137,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`border-width-rounding.tentative.html`](https://wpt.fyi/results/css/css-borders/border-width-rounding.tentative.html) | Pass | 22 / 22 |  |  |  |
 | [`outline-offset-rounding.tentative.html`](https://wpt.fyi/results/css/css-borders/outline-offset-rounding.tentative.html) | Fail | 9 / 30 | C F S | NOT IMPLEMENTED | `outline-offset` is not snapped to device pixels like `outline-width` |
@@ -189,7 +189,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`border-bottom-left-radius-001.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-left-radius-001.xht) | Pass | 1 / 1 |  |  |  |
 | [`border-bottom-left-radius-004.xht`](https://wpt.fyi/results/css/css-borders/border-bottom-left-radius-004.xht) | Pass | 1 / 1 |  |  |  |
@@ -465,7 +465,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`border-image-gradient-zero-size-transform-crash.html`](https://wpt.fyi/results/css/css-borders/border-image-gradient-zero-size-transform-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`border-shape/crashtests/border-shape-shape-arc-animation-crash.html`](https://wpt.fyi/results/css/css-borders/border-shape/crashtests/border-shape-shape-arc-animation-crash.html) | Pass | 1 / 1 |  |  |  |

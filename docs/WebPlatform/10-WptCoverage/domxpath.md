@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of domxpath, and why the tes
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`absolute-location-path-attribute-context.html`](https://wpt.fyi/results/domxpath/absolute-location-path-attribute-context.html) | Pass | 5 / 5 |  |  |  |
 | [`booleans.html`](https://wpt.fyi/results/domxpath/booleans.html) | Pass | 7 / 7 |  |  |  |
@@ -51,7 +51,7 @@ description: "The results of the web-platform-tests of domxpath, and why the tes
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`document.tentative.html`](https://wpt.fyi/results/domxpath/document.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`evaluator-cross-realm.tentative.html`](https://wpt.fyi/results/domxpath/evaluator-cross-realm.tentative.html) | Pass | 4 / 4 |  |  |  |
@@ -62,7 +62,7 @@ description: "The results of the web-platform-tests of domxpath, and why the tes
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`variables-in-expression-crash.html`](https://wpt.fyi/results/domxpath/variables-in-expression-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`xpath-evaluate-crash.html`](https://wpt.fyi/results/domxpath/xpath-evaluate-crash.html) | Pass | 1 / 1 |  |  |  |

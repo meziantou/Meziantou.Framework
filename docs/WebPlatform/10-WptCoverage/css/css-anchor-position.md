@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`anchor-animation-dynamic-default.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-animation-dynamic-default.html) | Pass | 1 / 1 |  |  |  |
 | [`anchor-animation-dynamic-name.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-animation-dynamic-name.html) | Pass | 1 / 1 |  |  |  |
@@ -297,7 +297,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`anchor-scope-display-contents.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scope-display-contents.tentative.html) | Pass | 12 / 12 |  |  |  |
 | [`position-area-scrolling-001.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-001.tentative.html) | Pass | 3 / 3 |  |  |  |
@@ -306,7 +306,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`anchor-abspos-to-fixedpos-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-abspos-to-fixedpos-001.html) | Pass | 1 / 1 |  |  |  |
 | [`anchor-abspos-to-fixedpos-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-abspos-to-fixedpos-002.html) | Pass | 1 / 1 |  |  |  |
@@ -558,7 +558,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`anchor-as-multicol-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-as-multicol-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`anchor-display-none-crash.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-display-none-crash.html) | Pass | 1 / 1 |  |  |  |

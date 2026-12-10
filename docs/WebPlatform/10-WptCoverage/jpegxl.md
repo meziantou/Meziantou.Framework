@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`alpha-vardct.html`](https://wpt.fyi/results/jpegxl/alpha-vardct.html) | Pass | 1 / 1 |  |  |  |
 | [`canvas-decode-paths-webgpu.https.html`](https://wpt.fyi/results/jpegxl/canvas-decode-paths-webgpu.https.html) | Fail | 0 / 1 | C F | TEST BUG | the destination texture of `copyExternalImageToTexture()` is created with the `COPY_DST` and `COPY_SRC` usages: the copy requires `RENDER_ATTACHMENT` too (https://gpuweb.github.io/gpuweb/#abstract-opdef-validating-gpucopyexternalimagedestinfo), so it generates a validation error and the texture stays zero; Chrome and Firefox pass because the wpt.fyi runners have no WebGPU adapter, and the test returns without assertion when `requestAdapter()` gives null |
@@ -40,7 +40,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`3x3_jpeg_recompression.html`](https://wpt.fyi/results/jpegxl/3x3_jpeg_recompression.html) | Pass | 1 / 1 |  |  |  |
 | [`3x3_srgb_lossless.html`](https://wpt.fyi/results/jpegxl/3x3_srgb_lossless.html) | Pass | 1 / 1 |  |  |  |
@@ -96,7 +96,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`custom-primaries-icc-overflow-crash.html`](https://wpt.fyi/results/jpegxl/custom-primaries-icc-overflow-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`incomplete-codestream-trailing-box-crash.html`](https://wpt.fyi/results/jpegxl/incomplete-codestream-trailing-box-crash.html) | Pass | 1 / 1 |  |  |  |

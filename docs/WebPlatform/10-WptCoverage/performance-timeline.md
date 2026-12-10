@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`buffered-does-not-sync-invoke.html`](https://wpt.fyi/results/performance-timeline/buffered-does-not-sync-invoke.html) | Pass | 1 / 1 |  |  |  |
 | [`buffered-flag-after-timeout.any.js`](https://wpt.fyi/results/performance-timeline/buffered-flag-after-timeout.any.js) | Pass | 2 / 2 |  |  |  |
@@ -73,7 +73,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`back-forward-cache-restoration.tentative.html`](https://wpt.fyi/results/performance-timeline/back-forward-cache-restoration.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | the `back-forward-cache-restoration` entry type (`BackForwardCacheRestoration`): no entry is queued when a document is restored from the back/forward cache |
 | [`buffered-flag-with-entryTypes-observer.tentative.any.js`](https://wpt.fyi/results/performance-timeline/buffered-flag-with-entryTypes-observer.tentative.any.js) | Fail | 0 / 2 | C F S | NOT IMPLEMENTED | the tentative `buffered` option with `entryTypes`: `observe()` throws a `TypeError` when `entryTypes` is used with another member, as specified |

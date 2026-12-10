@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abspos/align-self-default-overflow-htb-ltr-htb.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-default-overflow-htb-ltr-htb.html) | Pass | 14 / 14 |  |  |  |
 | [`abspos/align-self-default-overflow-htb-ltr-vrl.html`](https://wpt.fyi/results/css/css-align/abspos/align-self-default-overflow-htb-ltr-vrl.html) | Pass | 14 / 14 |  |  |  |
@@ -273,7 +273,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abspos/align-items-static-position-001.tentative.html`](https://wpt.fyi/results/css/css-align/abspos/align-items-static-position-001.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`abspos/align-items-static-position-002.tentative.html`](https://wpt.fyi/results/css/css-align/abspos/align-items-static-position-002.tentative.html) | Pass | 1 / 1 |  |  |  |

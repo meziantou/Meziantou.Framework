@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`common-dom-interfaces/collections/detached-root-gc.html`](https://wpt.fyi/results/html/infrastructure/common-dom-interfaces/collections/detached-root-gc.html) | Pass | 11 / 11 |  |  |  |
 | [`common-dom-interfaces/collections/domstringlist.html`](https://wpt.fyi/results/html/infrastructure/common-dom-interfaces/collections/domstringlist.html) | Pass | 4 / 4 |  |  |  |
@@ -97,6 +97,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`common-microsyntaxes/colours/parsing-legacy-colour-value-ascii-case-insensitive.html`](https://wpt.fyi/results/html/infrastructure/common-microsyntaxes/colours/parsing-legacy-colour-value-ascii-case-insensitive.html) | Pass | 1 / 1 |  |  |  |

@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`can-make-payment-event-constructor.https.html`](https://wpt.fyi/results/web-based-payment-handler/can-make-payment-event-constructor.https.html) | Pass | 1 / 1 |  |  |  |
 | [`can-make-payment-event-constructor.https.serviceworker.html`](https://wpt.fyi/results/web-based-payment-handler/can-make-payment-event-constructor.https.serviceworker.html) | Fail | 4 / 5 |  | TEST BUG | "can be constructed with an EventInitDict" passes an init dictionary to `new CanMakePaymentEvent()`, whose only constructor argument is the type (https://w3c.github.io/web-based-payment-handler/#the-canmakepaymentevent, `constructor(DOMString type)`): the dictionary is ignored, so `bubbles`, `cancelable` and `composed` are false |

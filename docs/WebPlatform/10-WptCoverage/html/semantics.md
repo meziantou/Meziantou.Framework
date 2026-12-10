@@ -29,7 +29,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`disabled-elements/disabled-checkbox-click.html`](https://wpt.fyi/results/html/semantics/disabled-elements/disabled-checkbox-click.html) | Pass | 1 / 1 |  |  |  |
 | [`disabled-elements/disabledElement.html`](https://wpt.fyi/results/html/semantics/disabled-elements/disabledElement.html) | Pass | 10 / 10 |  |  |  |
@@ -2279,7 +2279,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`disabled-elements/disabled-event-dispatch.tentative.html`](https://wpt.fyi/results/html/semantics/disabled-elements/disabled-event-dispatch.tentative.html) | Pass | 40 / 40 |  |  |  |
 | [`disabled-elements/event-propagate-disabled-keyboard.tentative.html`](https://wpt.fyi/results/html/semantics/disabled-elements/event-propagate-disabled-keyboard.tentative.html) | Fail | 29 / 30 | F | NOT IMPLEMENTED | the tentative expectation that a non-`composed` untrusted `KeyboardEvent` dispatched in the shadow tree of `<custom-control>` reaches the `<form>` (per the DOM standard it stops at the shadow root) |
@@ -2521,7 +2521,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`document-metadata/the-link-element/link-rel-attribute-ascii-case-insensitive.html`](https://wpt.fyi/results/html/semantics/document-metadata/the-link-element/link-rel-attribute-ascii-case-insensitive.html) | Pass | 1 / 1 |  |  |  |
 | [`document-metadata/the-link-element/link-type-attribute.html`](https://wpt.fyi/results/html/semantics/document-metadata/the-link-element/link-type-attribute.html) | Pass | 1 / 1 |  |  |  |
@@ -2967,7 +2967,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`document-metadata/the-base-element/crashtests/base-clone-with-speculation-rules-onerror.html`](https://wpt.fyi/results/html/semantics/document-metadata/the-base-element/crashtests/base-clone-with-speculation-rules-onerror.html) | Pass | 1 / 1 |  |  |  |
 | [`document-metadata/the-base-element/crashtests/base-with-speculation-rules-onerror.html`](https://wpt.fyi/results/html/semantics/document-metadata/the-base-element/crashtests/base-with-speculation-rules-onerror.html) | Pass | 1 / 1 |  |  |  |

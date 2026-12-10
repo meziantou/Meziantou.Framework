@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`end-to-end/has-trust-token-with-no-top-frame.tentative.https.html`](https://wpt.fyi/results/trust-tokens/end-to-end/has-trust-token-with-no-top-frame.tentative.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | Private State Tokens |
 | [`trust-token-parameter-validation-xhr.tentative.https.html`](https://wpt.fyi/results/trust-tokens/trust-token-parameter-validation-xhr.tentative.https.html) | Fail | 5 / 8 | C | NOT IMPLEMENTED | Private State Tokens |

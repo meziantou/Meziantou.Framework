@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`idlharness.window.js`](https://wpt.fyi/results/mathml/idlharness.window.js) | Pass | 89 / 89 |  |  |  |
 | [`presentation-markup/direction/direction.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction.html) | Pass | 1 / 1 |  |  |  |
@@ -246,14 +246,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`presentation-markup/scripts/underover-parameters-4.tentative.html`](https://wpt.fyi/results/mathml/presentation-markup/scripts/underover-parameters-4.tentative.html) | Fail | 3 / 6 | S | TEST BUG | tentative: the overscripts are accents because of the `accent` property of the operator dictionary of MathML 3; MathML Core only uses the `accent`/`accentunder` attributes |
 | [`relations/css-styling/size-containment-001.tentative.html`](https://wpt.fyi/results/mathml/relations/css-styling/size-containment-001.tentative.html) | Pass | 44 / 44 |  |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`presentation-markup/direction/direction-006.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-006.html) | Pass | 1 / 1 |  |  |  |
 | [`presentation-markup/direction/direction-007.html`](https://wpt.fyi/results/mathml/presentation-markup/direction/direction-007.html) | Pass | 1 / 1 |  |  |  |
@@ -543,7 +543,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/children-with-negative-block-sizes.html`](https://wpt.fyi/results/mathml/crashtests/children-with-negative-block-sizes.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/children-with-negative-inline-sizes.html`](https://wpt.fyi/results/mathml/crashtests/children-with-negative-inline-sizes.html) | Pass | 1 / 1 |  |  |  |

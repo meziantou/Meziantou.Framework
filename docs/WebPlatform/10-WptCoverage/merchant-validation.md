@@ -23,13 +23,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`onmerchantvalidation-attribute.https.html`](https://wpt.fyi/results/merchant-validation/onmerchantvalidation-attribute.https.html) | Fail | 0 / 4 | S | OUT OF SCOPE | `MerchantValidationEvent` and `PaymentRequest.onmerchantvalidation` were removed from the Payment Request API (https://github.com/w3c/payment-request/pull/884): they are not in its IDL, and no browser implements them |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`complete-method.tentative.https.html`](https://wpt.fyi/results/merchant-validation/complete-method.tentative.https.html) | Fail | 0 / 1 | S | OUT OF SCOPE | `MerchantValidationEvent` and `PaymentRequest.onmerchantvalidation` were removed from the Payment Request API (https://github.com/w3c/payment-request/pull/884): they are not in its IDL, and no browser implements them |
 | [`constructor.tentative.http.html`](https://wpt.fyi/results/merchant-validation/constructor.tentative.http.html) | Pass | 1 / 1 |  |  |  |

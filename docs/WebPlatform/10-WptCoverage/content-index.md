@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`content-index.https.window.js`](https://wpt.fyi/results/content-index/content-index.https.window.js) | Fail | 0 / 6 | C | NOT IMPLEMENTED | Content Index API |
 | [`idlharness.https.any.js`](https://wpt.fyi/results/content-index/idlharness.https.any.js) | Fail | 24 / 62 | C | NOT IMPLEMENTED | Content Index API |

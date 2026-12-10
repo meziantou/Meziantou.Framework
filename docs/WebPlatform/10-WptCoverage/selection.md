@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`Document-open.html`](https://wpt.fyi/results/selection/Document-open.html) | Pass | 1 / 1 |  |  |  |
 | [`addRange-00.html`](https://wpt.fyi/results/selection/addRange-00.html) | Pass | 1,624 / 1,624 |  |  |  |
@@ -127,7 +127,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`addRange.tentative.html`](https://wpt.fyi/results/selection/addRange.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`bidi/modify.tentative.html`](https://wpt.fyi/results/selection/bidi/modify.tentative.html) | Pass | 36 / 36 |  |  |  |
@@ -166,7 +166,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`caret/after-designMode-off.html`](https://wpt.fyi/results/selection/caret/after-designMode-off.html) | Pass | 1 / 1 |  |  |  |
 | [`caret/collapse-pre-linestart-1.html`](https://wpt.fyi/results/selection/caret/collapse-pre-linestart-1.html) | Pass | 1 / 1 |  |  |  |
@@ -191,7 +191,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/find-soft-hyphen-crash.html`](https://wpt.fyi/results/selection/crashtests/find-soft-hyphen-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/find-whole-word-crash.html`](https://wpt.fyi/results/selection/crashtests/find-whole-word-crash.html) | Pass | 1 / 1 |  |  |  |

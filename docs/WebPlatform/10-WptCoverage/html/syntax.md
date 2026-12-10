@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`charset/inheritance-bogus-meta-utf-8.html`](https://wpt.fyi/results/html/syntax/charset/inheritance-bogus-meta-utf-8.html) | Pass | 3 / 3 |  |  |  |
 | [`charset/inheritance-bogus-meta.html`](https://wpt.fyi/results/html/syntax/charset/inheritance-bogus-meta.html) | Pass | 4 / 4 |  |  |  |
@@ -137,7 +137,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`parsing/DOMContentLoaded-defer-task-order.tentative.html`](https://wpt.fyi/results/html/syntax/parsing/DOMContentLoaded-defer-task-order.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`parsing/adoption-agency-reparenting-pagehide.tentative.html`](https://wpt.fyi/results/html/syntax/parsing/adoption-agency-reparenting-pagehide.tentative.html) | Fail | 0 / 1 | F S | TEST BUG | requires `pagehide` when an iframe whose document is the initial `about:blank` is removed (an optional precondition), which contradicts `dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.js` (no script runs when such an iframe is removed); the library unloads the other documents of a removed iframe, as the browsers do |
@@ -272,7 +272,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`charset/after-1kb.html`](https://wpt.fyi/results/html/syntax/charset/after-1kb.html) | Pass | 1 / 1 |  |  |  |
 | [`charset/after-bogus-after-1kb.html`](https://wpt.fyi/results/html/syntax/charset/after-bogus-after-1kb.html) | Pass | 1 / 1 |  |  |  |
@@ -299,7 +299,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`parsing/crashtests/adoption-agency-001.html`](https://wpt.fyi/results/html/syntax/parsing/crashtests/adoption-agency-001.html) | Pass | 1 / 1 |  |  |  |
 | [`parsing/crashtests/adoption-agency-002.html`](https://wpt.fyi/results/html/syntax/parsing/crashtests/adoption-agency-002.html) | Pass | 1 / 1 |  |  |  |

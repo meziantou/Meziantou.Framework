@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of device-posture, and why t
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`device-posture-change-event.https.html`](https://wpt.fyi/results/device-posture/device-posture-change-event.https.html) | Pass | 1 / 1 |  |  |  |
 | [`device-posture-clear.https.html`](https://wpt.fyi/results/device-posture/device-posture-clear.https.html) | Pass | 1 / 1 |  |  |  |

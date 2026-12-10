@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`audio-data-copyTo.any.js`](https://wpt.fyi/results/webcodecs/audio-data-copyTo.any.js) | Pass | 8 / 8 |  |  |  |
 | [`audio-data-copyto-offset.any.js`](https://wpt.fyi/results/webcodecs/audio-data-copyto-offset.any.js) | Pass | 12 / 12 |  |  |  |
@@ -122,7 +122,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`image-decoder-disconnect-readable-stream-crash.https.html`](https://wpt.fyi/results/webcodecs/image-decoder-disconnect-readable-stream-crash.https.html) | Pass | 1 / 1 |  |  |  |
 | [`image-decoder-transfer-nondetachable-crash.https.html`](https://wpt.fyi/results/webcodecs/image-decoder-transfer-nondetachable-crash.https.html) | Pass | 1 / 1 |  |  |  |

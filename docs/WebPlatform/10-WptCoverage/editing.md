@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`event.html`](https://wpt.fyi/results/editing/event.html) | Fail | 172 / 180 | none | TEST BUG | 5 of the 8 failing subtests fail in every browser: the test expects an `input` event for commands that do nothing because their value is invalid (`createLink`, `fontSize` and `formatBlock` with an empty value, `fontSize` with `quasit`), and `Changing selection from handler` expects the event at the second editing host although nothing changes the selection; per the specification no event is fired when the action of the command returns false; `fontSize` with the value `15px` is expected to fire `input`: the browsers parse the value with the legacy font size rules (the leading digits, `15`), but the specification returns false for a value that is not a valid floating-point number, and editing/data/fontsize.js (editing/run/fontsize.html) expects `2em`, `20pt` and `1.` to do nothing and return false, which the library passes; accepting the value here would fail these subtests; 2 of the 8 failing subtests, that only Chrome passes: `formatBlock` with `quasit` and `insertImage` with an empty value are expected to fire `input`, but their actions return false (formatBlock: "If value is not a formattable block name, return false"; insertImage: "If value is the empty string, return false"), and execCommand() fires no `input` event when the action returns false; Firefox and Safari fire none either |
 | [`other/body-should-not-deleted-even-if-empty.html`](https://wpt.fyi/results/editing/other/body-should-not-deleted-even-if-empty.html) | Pass | 2 / 2 |  |  |  |
@@ -164,7 +164,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`edit-context/edit-context-attach-after-focus.tentative.html`](https://wpt.fyi/results/editing/edit-context/edit-context-attach-after-focus.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the EditContext API (`EditContext`, `TextFormat`, `HTMLElement.editContext`, the `textupdate`/`textformatupdate`/`characterboundsupdate` events): `EditContext is not defined`; these tentative tests only pass in Chrome |
 | [`edit-context/edit-context-basics.tentative.html`](https://wpt.fyi/results/editing/edit-context/edit-context-basics.tentative.html) | Fail | 0 / 10 | C | NOT IMPLEMENTED | the EditContext API (`EditContext`, `TextFormat`, `HTMLElement.editContext`, the `textupdate`/`textformatupdate`/`characterboundsupdate` events): `EditContext is not defined`; these tentative tests only pass in Chrome |
@@ -233,14 +233,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`edit-context/edit-context-canvas-caret.tentative.html`](https://wpt.fyi/results/editing/edit-context/edit-context-canvas-caret.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the EditContext API (`EditContext is not defined`): the canvas of the test does not become an editing host and `focus()` does not focus it, so it has no focus ring, unlike the focused canvas of the reference (`autofocus tabindex=0`, `outline: auto`) |
 | [`plaintext-only/backspace-end-of-plaintext-only-pre.html`](https://wpt.fyi/results/editing/plaintext-only/backspace-end-of-plaintext-only-pre.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/backcolor-style-element-in-head.html`](https://wpt.fyi/results/editing/crashtests/backcolor-style-element-in-head.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/blur-from-rtl-editing-host-containing-big-video.html`](https://wpt.fyi/results/editing/crashtests/blur-from-rtl-editing-host-containing-big-video.html) | Pass | 1 / 1 |  |  |  |

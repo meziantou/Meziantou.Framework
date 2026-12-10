@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`bufferSize.html`](https://wpt.fyi/results/reporting/bufferSize.html) | Pass | 1 / 1 |  |  |  |
 | [`buffered-observe-again.html`](https://wpt.fyi/results/reporting/buffered-observe-again.html) | Pass | 1 / 1 |  |  |  |

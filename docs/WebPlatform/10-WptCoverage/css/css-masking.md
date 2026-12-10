@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animations/clip-composition.html`](https://wpt.fyi/results/css/css-masking/animations/clip-composition.html) | Pass | 72 / 72 |  |  |  |
 | [`animations/clip-interpolation.html`](https://wpt.fyi/results/css/css-masking/animations/clip-interpolation.html) | Pass | 324 / 324 |  |  |  |
@@ -103,7 +103,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animations/clip-path-interpolation-shape-arc-direction-agnostic-radius.html`](https://wpt.fyi/results/css/css-masking/animations/clip-path-interpolation-shape-arc-direction-agnostic-radius.html) | Pass | 1 / 1 |  |  |  |
 | [`clip-path-svg-content/clip-path-clip-nested-twice.svg`](https://wpt.fyi/results/css/css-masking/clip-path-svg-content/clip-path-clip-nested-twice.svg) | Pass | 1 / 1 |  |  |  |
@@ -627,7 +627,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`clip-path/animations/clip-path-transition-crash.html`](https://wpt.fyi/results/css/css-masking/clip-path/animations/clip-path-transition-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`clip-path/clip-path-nesting-crash.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-nesting-crash.html) | Pass | 1 / 1 |  |  |  |

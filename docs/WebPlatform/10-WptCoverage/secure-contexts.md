@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of secure-contexts, and why 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`basic-dedicated-worker.html`](https://wpt.fyi/results/secure-contexts/basic-dedicated-worker.html) | Pass | 7 / 7 |  |  |  |
 | [`basic-dedicated-worker.https.html`](https://wpt.fyi/results/secure-contexts/basic-dedicated-worker.https.html) | Pass | 7 / 7 |  |  |  |
@@ -33,7 +33,7 @@ description: "The results of the web-platform-tests of secure-contexts, and why 
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`shared-worker-insecure-first.tentative.https.html`](https://wpt.fyi/results/secure-contexts/shared-worker-insecure-first.tentative.https.html) | Pass | 4 / 4 |  |  |  |
 | [`shared-worker-secure-first.tentative.https.html`](https://wpt.fyi/results/secure-contexts/shared-worker-secure-first.tentative.https.html) | Pass | 4 / 4 |  |  |  |

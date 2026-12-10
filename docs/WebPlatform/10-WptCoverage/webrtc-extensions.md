@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`RTCConfiguration-alwaysNegotiateDataChannels.html`](https://wpt.fyi/results/webrtc-extensions/RTCConfiguration-alwaysNegotiateDataChannels.html) | Fail | 1 / 11 | C F | NOT IMPLEMENTED | the WebRTC extensions (https://w3c.github.io/webrtc-extensions/): the header extension control (`getHeaderExtensionsToNegotiate()`), `targetLatency`, `adaptivePtime`, `encodingComplexity`, `scaleResolutionDownTo`, the key frame requests of `setParameters()`, `rtpHeaderEncryptionPolicy`, `alwaysNegotiateDataChannels`, the OAuth credentials, the capture timestamps of the synchronization sources and the transfer of `RTCDataChannel`; the statistics of WebRTC (`getStats()` and `RTCStatsReport`, https://w3c.github.io/webrtc-stats/) |
 | [`RTCConfiguration-rtpHeaderEncryptionPolicy.html`](https://wpt.fyi/results/webrtc-extensions/RTCConfiguration-rtpHeaderEncryptionPolicy.html) | Fail | 4 / 22 | C | NOT IMPLEMENTED | the WebRTC extensions (https://w3c.github.io/webrtc-extensions/): the header extension control (`getHeaderExtensionsToNegotiate()`), `targetLatency`, `adaptivePtime`, `encodingComplexity`, `scaleResolutionDownTo`, the key frame requests of `setParameters()`, `rtpHeaderEncryptionPolicy`, `alwaysNegotiateDataChannels`, the OAuth credentials, the capture timestamps of the synchronization sources and the transfer of `RTCDataChannel`; the statistics of WebRTC (`getStats()` and `RTCStatsReport`, https://w3c.github.io/webrtc-stats/) |

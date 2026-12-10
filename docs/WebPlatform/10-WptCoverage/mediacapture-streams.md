@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`BrowserCaptureMediaStreamTrack-cropTo.https.html`](https://wpt.fyi/results/mediacapture-streams/BrowserCaptureMediaStreamTrack-cropTo.https.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | Region Capture and Element Capture (`BrowserCaptureMediaStreamTrack`: `cropTo()`, `restrictTo()`, `RestrictionTarget`): the capture backend captures no tab of the library, so the capture of the current tab cannot be cropped |
 | [`BrowserCaptureMediaStreamTrack-restrictTo.https.html`](https://wpt.fyi/results/mediacapture-streams/BrowserCaptureMediaStreamTrack-restrictTo.https.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | Region Capture and Element Capture (`BrowserCaptureMediaStreamTrack`: `cropTo()`, `restrictTo()`, `RestrictionTarget`): the capture backend captures no tab of the library, so the capture of the current tab cannot be cropped |
@@ -89,6 +89,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/enumerateDevices-after-discard-1.https.html`](https://wpt.fyi/results/mediacapture-streams/crashtests/enumerateDevices-after-discard-1.https.html) | Pass | 1 / 1 |  |  |  |

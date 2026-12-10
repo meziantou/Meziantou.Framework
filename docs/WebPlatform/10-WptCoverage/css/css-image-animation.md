@@ -17,13 +17,13 @@ description: "The results of the web-platform-tests of css/css-image-animation, 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`image-animation-pseudo-animated-image-dynamic.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-pseudo-animated-image-dynamic.html) | Pass | 5 / 5 |  |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`image-animation-background-paused-late-add.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-background-paused-late-add.html) | Pass | 1 / 1 |  |  |  |
 | [`image-animation-background-paused-rounded.html`](https://wpt.fyi/results/css/css-image-animation/image-animation-background-paused-rounded.html) | Pass | 1 / 1 |  |  |  |

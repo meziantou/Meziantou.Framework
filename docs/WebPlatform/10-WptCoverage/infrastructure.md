@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`assumptions/allowed-to-play.html`](https://wpt.fyi/results/infrastructure/assumptions/allowed-to-play.html) | Pass | 2 / 2 |  |  |  |
 | [`assumptions/cookie.html`](https://wpt.fyi/results/infrastructure/assumptions/cookie.html) | Pass | 1 / 1 |  |  |  |
@@ -136,7 +136,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`assumptions/ahem.html`](https://wpt.fyi/results/infrastructure/assumptions/ahem.html) | Pass | 1 / 1 |  |  |  |
 | [`assumptions/blank.html`](https://wpt.fyi/results/infrastructure/assumptions/blank.html) | Pass | 1 / 1 |  |  |  |
@@ -202,7 +202,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crash-tests/crashtests/test.html`](https://wpt.fyi/results/infrastructure/crash-tests/crashtests/test.html) | Pass | 1 / 1 |  |  |  |
 | [`crash-tests/test-crash.html`](https://wpt.fyi/results/infrastructure/crash-tests/test-crash.html) | Pass | 1 / 1 |  |  |  |

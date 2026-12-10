@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`expose-legacy-touch-event-apis.html`](https://wpt.fyi/results/touch-events/expose-legacy-touch-event-apis.html) | Pass | 16 / 16 |  |  |  |
 | [`historical.html`](https://wpt.fyi/results/touch-events/historical.html) | Pass | 8 / 8 |  |  |  |
@@ -40,13 +40,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`hover-state-caused-by-compatibility-mouse-events.tentative.html`](https://wpt.fyi/results/touch-events/hover-state-caused-by-compatibility-mouse-events.tentative.html) | Pass | 14 / 14 |  |  |  |
 | [`mouseevents-after-touchend.tentative.html`](https://wpt.fyi/results/touch-events/mouseevents-after-touchend.tentative.html) | Fail | 6 / 7 | F | NOT IMPLEMENTED | a tap of two fingers: a `touchend` is fired per touch, and the compatibility mouse events and the click of the primary touch are fired; the tentative test expects one `touchend` with both touches and no mouse event (only Gecko passes) |
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`touch-action-document-crash.html`](https://wpt.fyi/results/touch-events/touch-action-document-crash.html) | Pass | 1 / 1 |  |  |  |

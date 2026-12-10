@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`RTCCertificate-postMessage-to-workers.https.html`](https://wpt.fyi/results/webrtc/RTCCertificate-postMessage-to-workers.https.html) | Fail | 3 / 6 | F S | NOT IMPLEMENTED | the serialization of `RTCCertificate` (`postMessage()` to a frame or a worker) |
 | [`RTCCertificate-postMessage.html`](https://wpt.fyi/results/webrtc/RTCCertificate-postMessage.html) | Fail | 0 / 3 | S | NOT IMPLEMENTED | the serialization of `RTCCertificate` (`postMessage()` to a frame or a worker) |
@@ -263,7 +263,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`RTCRtpReceiver-track-settings.tentative.html`](https://wpt.fyi/results/webrtc/RTCRtpReceiver-track-settings.tentative.html) | Fail | 0 / 1 | F | NOT IMPLEMENTED | the statistics of WebRTC (`getStats()` and `RTCStatsReport`, https://w3c.github.io/webrtc-stats/); the parts of WebRTC that the emulated network does not model: one transport is shared by all the media descriptions (the `balanced` and `max-compat` bundle policies, a description without BUNDLE), no ICE failure or disconnection (unreachable candidates, consent freshness, relay-only connections), no peer-reflexive candidate, and the validation of the munged remote descriptions is partial (rtcp-mux, payload types, changed fingerprints or ICE credentials without an ICE restart, the rids of simulcast) |
 | [`back-forward-cache-with-closed-webrtc-connection-ccns.https.tentative.window.js`](https://wpt.fyi/results/webrtc/back-forward-cache-with-closed-webrtc-connection-ccns.https.tentative.window.js) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the statistics of WebRTC (`getStats()` and `RTCStatsReport`, https://w3c.github.io/webrtc-stats/); the parts of WebRTC that the emulated network does not model: one transport is shared by all the media descriptions (the `balanced` and `max-compat` bundle policies, a description without BUNDLE), no ICE failure or disconnection (unreachable candidates, consent freshness, relay-only connections), no peer-reflexive candidate, and the validation of the munged remote descriptions is partial (rtcp-mux, payload types, changed fingerprints or ICE credentials without an ICE restart, the rids of simulcast) |

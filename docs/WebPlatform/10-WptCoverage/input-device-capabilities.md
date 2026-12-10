@@ -23,13 +23,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`idlharness.window.js`](https://wpt.fyi/results/input-device-capabilities/idlharness.window.js) | Fail | 9 / 22 | none | NOT IMPLEMENTED | InputDeviceCapabilities |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`sourcecapabilities-drag-and-drop.tentative.html`](https://wpt.fyi/results/input-device-capabilities/sourcecapabilities-drag-and-drop.tentative.html) | Timeout | 0 / 4 | C | NOT IMPLEMENTED | InputDeviceCapabilities |
 | [`sourcecapabilities-sequential-focus-navigation.tentative.html`](https://wpt.fyi/results/input-device-capabilities/sourcecapabilities-sequential-focus-navigation.tentative.html) | Timeout | 0 / 2 | C | NOT IMPLEMENTED | InputDeviceCapabilities |

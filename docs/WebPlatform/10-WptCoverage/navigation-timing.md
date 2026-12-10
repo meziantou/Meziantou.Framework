@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`buffered-flag.window.js`](https://wpt.fyi/results/navigation-timing/buffered-flag.window.js) | Pass | 1 / 1 |  |  |  |
 | [`content-encoding.https.html`](https://wpt.fyi/results/navigation-timing/content-encoding.https.html) | Pass | 1 / 1 |  |  |  |
@@ -90,6 +90,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`response-start-after-coop-bcg-switch-no-tao.tentative.https.html`](https://wpt.fyi/results/navigation-timing/response-start-after-coop-bcg-switch-no-tao.tentative.https.html) | Fail | 0 / 1 | S | NOT IMPLEMENTED | the time origin of a document reached through cross-origin redirects that fail the navigation TAO check, after a browsing context group switch, is the start of the navigation: the tentative test expects it not to include the redirects (`responseStart` includes the 2 s of `slow-redirect.py`; the redirect data is hidden as expected) |

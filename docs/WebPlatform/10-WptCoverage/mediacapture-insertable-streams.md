@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`MediaStreamTrackHandle-transfer-cross-agent-cluster.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/MediaStreamTrackHandle-transfer-cross-agent-cluster.https.html) | Pass | 3 / 3 |  |  |  |
 | [`MediaStreamTrackHandle-transfer-to-shared-and-service-workers.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/MediaStreamTrackHandle-transfer-to-shared-and-service-workers.https.html) | Pass | 4 / 4 |  |  |  |
@@ -48,7 +48,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`tentative/MediaStreamTrackProcessor-audio.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/tentative/MediaStreamTrackProcessor-audio.https.html) | Pass | 2 / 2 |  |  |  |
 | [`tentative/VideoTrackGenerator.https.html`](https://wpt.fyi/results/mediacapture-insertable-streams/tentative/VideoTrackGenerator.https.html) | Fail | 7 / 8 | none | NOT IMPLEMENTED | the `scaleResolutionDownBy` of the encodings of WebRTC: the frames are not encoded, so the remote track plays them at the size of the sent track |

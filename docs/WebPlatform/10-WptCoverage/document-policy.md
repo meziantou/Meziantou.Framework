@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`reporting/sync-xhr-report-only.html`](https://wpt.fyi/results/document-policy/reporting/sync-xhr-report-only.html) | Pass | 1 / 1 |  |  |  |
 | [`reporting/sync-xhr-reporting.html`](https://wpt.fyi/results/document-policy/reporting/sync-xhr-reporting.html) | Pass | 1 / 1 |  |  |  |
@@ -36,7 +36,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`experimental-features/network-efficiency-guardrails-json.tentative.html`](https://wpt.fyi/results/document-policy/experimental-features/network-efficiency-guardrails-json.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | the tentative `network-efficiency-guardrails` configuration point of Document Policy (a report for each text resource that is not compressed), which only Chromium implemented behind a flag |
 | [`experimental-features/network-efficiency-guardrails-report-only.tentative.html`](https://wpt.fyi/results/document-policy/experimental-features/network-efficiency-guardrails-report-only.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | the tentative `network-efficiency-guardrails` configuration point of Document Policy (a report for each text resource that is not compressed), which only Chromium implemented behind a flag |

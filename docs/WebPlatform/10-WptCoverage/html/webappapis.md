@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation-frames/callback-cross-realm-report-exception.html`](https://wpt.fyi/results/html/webappapis/animation-frames/callback-cross-realm-report-exception.html) | Pass | 1 / 1 |  |  |  |
 | [`animation-frames/callback-exception.html`](https://wpt.fyi/results/html/webappapis/animation-frames/callback-exception.html) | Pass | 1 / 1 |  |  |  |
@@ -374,7 +374,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`scripting/events/event-handler-onmove-01.tentative.html`](https://wpt.fyi/results/html/webappapis/scripting/events/event-handler-onmove-01.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the tentative window `move` event (`onmove`), fired when the window position changes |
 | [`scripting/events/event-handler-onmove-02.tentative.html`](https://wpt.fyi/results/html/webappapis/scripting/events/event-handler-onmove-02.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | the tentative window `move` event: `test_driver.set_window_rect()` only restores the minimized window (the runner has no window to move), so the test waits for the event until it times out |
@@ -385,7 +385,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`scripting/processing-model-2/unhandled-promise-rejections/promise-rejection-during-parsing-crash.html`](https://wpt.fyi/results/html/webappapis/scripting/processing-model-2/unhandled-promise-rejections/promise-rejection-during-parsing-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`scripting/reporterror-in-detached-window-crash.html`](https://wpt.fyi/results/html/webappapis/scripting/reporterror-in-detached-window-crash.html) | Pass | 1 / 1 |  |  |  |

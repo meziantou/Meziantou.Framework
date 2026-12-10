@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`credentialscontainer-create-basics.https.html`](https://wpt.fyi/results/credential-management/credentialscontainer-create-basics.https.html) | Fail | 13 / 17 | none | TEST BUG | `PasswordCredentialData.origin` and `FederatedCredentialInit.origin` are required members (https://w3c.github.io/webappsec-credential-management/#dictdef-passwordcredentialdata): the test creates the credential without `origin`, whose conversion throws a TypeError (Chromium does not require it); "rejects when aborted after the promise creation" calls `create({ signal })` without a type of credential, which is rejected with a NotSupportedError at once; the test expects the promise to stay pending until the signal is aborted |
 | [`credentialscontainer-frame-basics.https.html`](https://wpt.fyi/results/credential-management/credentialscontainer-frame-basics.https.html) | Timeout | 0 / 1 | C F S | TEST BUG | the `data:` document posts its message while it is parsed, before the load event of the iframe, and the test only listens for the message after the load event: the message is missed. The test relies on the message of the cross-origin `data:` frame being delivered after the load event, an order that HTML does not guarantee (the tasks are queued on different task sources), and it is racy in the browsers too (on the latest stable run of wpt.fyi it fails in Chrome, Edge and Safari and passes in Firefox) |

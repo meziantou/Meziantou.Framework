@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`heading/invalid-nesting.html`](https://wpt.fyi/results/wai-aria/heading/invalid-nesting.html) | Pass | 14 / 14 |  |  |  |
 | [`idlharness.window.js`](https://wpt.fyi/results/wai-aria/idlharness.window.js) | Pass | 121 / 121 |  |  |  |
@@ -50,7 +50,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`accessibility_properties_basic.tentative.html`](https://wpt.fyi/results/wai-aria/accessibility_properties_basic.tentative.html) | Pass | 3 / 3 |  |  |  |
 | [`aria-actions/aria-actions-host-accname-excludes-target.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-host-accname-excludes-target.tentative.html) | Fail | 0 / 1 | C F | NOT IMPLEMENTED | the tentative `aria-actions` attribute (its targets must be excluded from the host's accessible name) |

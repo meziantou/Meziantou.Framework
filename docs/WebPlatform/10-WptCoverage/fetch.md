@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`api/abort/cache.https.any.js`](https://wpt.fyi/results/fetch/api/abort/cache.https.any.js) | Pass | 6 / 6 |  |  |  |
 | [`api/abort/destroyed-context.html`](https://wpt.fyi/results/fetch/api/abort/destroyed-context.html) | Pass | 1 / 1 |  |  |  |
@@ -440,7 +440,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`api/headers/header-forbidden-compression-dictionary.tentative.any.js`](https://wpt.fyi/results/fetch/api/headers/header-forbidden-compression-dictionary.tentative.any.js) | Pass | 18 / 18 |  |  |  |
 | [`api/redirect/redirect-location-escape.tentative.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-location-escape.tentative.any.js) | Pass | 15 / 15 |  |  |  |
@@ -524,7 +524,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`corb/img-html-correctly-labeled.sub.html`](https://wpt.fyi/results/fetch/corb/img-html-correctly-labeled.sub.html) | Pass | 1 / 1 |  |  |  |
 | [`corb/img-png-mislabeled-as-html-nosniff.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/img-png-mislabeled-as-html-nosniff.tentative.sub.html) | Fail | 0 / 1 | C F | NOT IMPLEMENTED | opaque response blocking (ORB) of no-cors responses: the cross-origin PNG served as `text/html` with `X-Content-Type-Options: nosniff` is rendered by the `img`; Safari fails too |
@@ -540,7 +540,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`api/crashtests/aborted-fetch-response.https.html`](https://wpt.fyi/results/fetch/api/crashtests/aborted-fetch-response.https.html) | Pass | 1 / 1 |  |  |  |
 | [`api/crashtests/body-window-destroy.html`](https://wpt.fyi/results/fetch/api/crashtests/body-window-destroy.html) | Pass | 1 / 1 |  |  |  |

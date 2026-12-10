@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of accelerometer, and why th
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`Accelerometer-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/accelerometer/Accelerometer-disabled-by-permissions-policy.https.html) | Pass | 9 / 9 |  |  |  |
 | [`Accelerometer-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/accelerometer/Accelerometer-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 6 / 6 |  |  |  |

@@ -23,6 +23,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`RTCIceTransport-extension.https.html`](https://wpt.fyi/results/webrtc-ice/RTCIceTransport-extension.https.html) | Fail | 0 / 31 | none | NOT IMPLEMENTED | the constructor of `RTCIceTransport` and `gather()` (https://w3c.github.io/webrtc-ice/) |

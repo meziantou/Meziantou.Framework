@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`badge-error.https.any.js`](https://wpt.fyi/results/badging/badge-error.https.any.js) | Fail | 2 / 4 | none | TEST BUG | expects `setAppBadge([])` to reject with a `TypeError`, but an empty array converts to the number 0 (`ToNumber('')`, https://webidl.spec.whatwg.org/#es-unsigned-long-long), which clears the badge |
 | [`badge-success.https.any.js`](https://wpt.fyi/results/badging/badge-success.https.any.js) | Pass | 12 / 12 |  |  |  |

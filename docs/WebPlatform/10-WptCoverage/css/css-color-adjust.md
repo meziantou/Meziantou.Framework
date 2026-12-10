@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of css/css-color-adjust, and
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation/color-scheme-no-interpolation.html`](https://wpt.fyi/results/css/css-color-adjust/animation/color-scheme-no-interpolation.html) | Pass | 42 / 42 |  |  |  |
 | [`animation/forced-color-adjust-no-interpolation.html`](https://wpt.fyi/results/css/css-color-adjust/animation/forced-color-adjust-no-interpolation.html) | Pass | 42 / 42 |  |  |  |
@@ -38,7 +38,7 @@ description: "The results of the web-platform-tests of css/css-color-adjust, and
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`rendering/dark-color-scheme/color-scheme-change-checkbox.html`](https://wpt.fyi/results/css/css-color-adjust/rendering/dark-color-scheme/color-scheme-change-checkbox.html) | Pass | 1 / 1 |  |  |  |
 | [`rendering/dark-color-scheme/color-scheme-iframe-background-about-blank.tentative.html`](https://wpt.fyi/results/css/css-color-adjust/rendering/dark-color-scheme/color-scheme-iframe-background-about-blank.tentative.html) | Pass | 1 / 1 |  |  |  |
@@ -68,6 +68,6 @@ description: "The results of the web-platform-tests of css/css-color-adjust, and
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`rendering/dark-color-scheme/color-scheme-link-crash.html`](https://wpt.fyi/results/css/css-color-adjust/rendering/dark-color-scheme/color-scheme-link-crash.html) | Pass | 1 / 1 |  |  |  |

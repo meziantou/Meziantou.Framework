@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`access-key-label.html`](https://wpt.fyi/results/html/dom/access-key-label.html) | Fail | 1 / 2 | C | TEST BUG | the spec assigns the first token of the `accesskey` attribute that is a single code point (`s` for `s 0`), so `accessKeyLabel` is not empty; fails in every browser |
 | [`aria-attribute-reflection.html`](https://wpt.fyi/results/html/dom/aria-attribute-reflection.html) | Pass | 41 / 41 |  |  |  |
@@ -247,7 +247,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`aria-attribute-reflection-enumerated.tentative.html`](https://wpt.fyi/results/html/dom/aria-attribute-reflection-enumerated.tentative.html) | Fail | 601 / 1,761 | none | NOT IMPLEMENTED | enumerated ARIA attribute reflection (`ariaAtomic`, `ariaChecked`...) as limited-to-known-values keywords (the raw attribute string is returned) |
 | [`aria-attribute-reflection.tentative.html`](https://wpt.fyi/results/html/dom/aria-attribute-reflection.tentative.html) | Pass | 3 / 3 |  |  |  |
@@ -278,7 +278,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`directionality/bdi-element-invalid-dir.html`](https://wpt.fyi/results/html/dom/directionality/bdi-element-invalid-dir.html) | Pass | 1 / 1 |  |  |  |
 | [`elements/global-attributes/dir-auto-dynamic-simple-dataChange.html`](https://wpt.fyi/results/html/dom/elements/global-attributes/dir-auto-dynamic-simple-dataChange.html) | Pass | 1 / 1 |  |  |  |
@@ -410,7 +410,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`documents/dom-tree-accessors/nameditem-empty-name-dynamic-crash.html`](https://wpt.fyi/results/html/dom/documents/dom-tree-accessors/nameditem-empty-name-dynamic-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`elements/the-innertext-and-outertext-properties/innertext-domnoderemoved-crash.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/innertext-domnoderemoved-crash.html) | Pass | 1 / 1 |  |  |  |

@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`blocks-ignore-line-height.html`](https://wpt.fyi/results/quirks/blocks-ignore-line-height.html) | Pass | 4 / 4 |  |  |  |
 | [`classname-query-after-sibling-adoption.html`](https://wpt.fyi/results/quirks/classname-query-after-sibling-adoption.html) | Pass | 1 / 1 |  |  |  |
@@ -47,7 +47,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`body-fills-html-quirk-float.html`](https://wpt.fyi/results/quirks/body-fills-html-quirk-float.html) | Pass | 1 / 1 |  |  |  |
 | [`body-fills-html-quirk-inline.html`](https://wpt.fyi/results/quirks/body-fills-html-quirk-inline.html) | Pass | 1 / 1 |  |  |  |
@@ -88,7 +88,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`body-fill-html-quirk-intrinsic-crash.html`](https://wpt.fyi/results/quirks/body-fill-html-quirk-intrinsic-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/list-item-whole-line-quirks-crash.html`](https://wpt.fyi/results/quirks/crashtests/list-item-whole-line-quirks-crash.html) | Pass | 1 / 1 |  |  |  |

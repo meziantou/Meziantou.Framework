@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`idlharness.https.any.js`](https://wpt.fyi/results/periodic-background-sync/idlharness.https.any.js) | Fail | 20 / 66 | none | NOT IMPLEMENTED | Periodic Background Sync |
 | [`periodicsync.https.window.js`](https://wpt.fyi/results/periodic-background-sync/periodicsync.https.window.js) | Fail | 0 / 2 | C | NOT IMPLEMENTED | Periodic Background Sync |

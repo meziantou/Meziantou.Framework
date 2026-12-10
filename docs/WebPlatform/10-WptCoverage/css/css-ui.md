@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`accent-color-accentcolor-is-parent-accent-color.html`](https://wpt.fyi/results/css/css-ui/accent-color-accentcolor-is-parent-accent-color.html) | Pass | 4 / 4 |  |  |  |
 | [`accent-color-accentcolortext-is-parent-accentcolortext.html`](https://wpt.fyi/results/css/css-ui/accent-color-accentcolortext-is-parent-accentcolortext.html) | Pass | 4 / 4 |  |  |  |
@@ -136,7 +136,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation/outline-offset-interpolation-rounding.tentative.html`](https://wpt.fyi/results/css/css-ui/animation/outline-offset-interpolation-rounding.tentative.html) | Fail | 2 / 7 | S | NOT IMPLEMENTED | the interpolated `outline-offset` is not snapped as a line width |
 | [`outline-width-rounding.tentative.html`](https://wpt.fyi/results/css/css-ui/outline-width-rounding.tentative.html) | Pass | 12 / 12 |  |  |  |
@@ -157,7 +157,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`accent-color-checkbox-checked-001.html`](https://wpt.fyi/results/css/css-ui/accent-color-checkbox-checked-001.html) | Pass | 1 / 1 |  |  |  |
 | [`accent-color-currentcolor-color-accentcolor-rendering-dynamic.html`](https://wpt.fyi/results/css/css-ui/accent-color-currentcolor-color-accentcolor-rendering-dynamic.html) | Pass | 1 / 1 |  |  |  |
@@ -1127,7 +1127,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/chrome-bug-467732064.html`](https://wpt.fyi/results/css/css-ui/crashtests/chrome-bug-467732064.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/cursor-light-dark-generated-image-crash.html`](https://wpt.fyi/results/css/css-ui/crashtests/cursor-light-dark-generated-image-crash.html) | Pass | 1 / 1 |  |  |  |

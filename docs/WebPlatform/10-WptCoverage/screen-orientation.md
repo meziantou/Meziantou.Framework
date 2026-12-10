@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`active-lock.html`](https://wpt.fyi/results/screen-orientation/active-lock.html) | Pass | 3 / 3 |  |  |  |
 | [`event-before-promise.html`](https://wpt.fyi/results/screen-orientation/event-before-promise.html) | Pass | 1 / 1 |  |  |  |

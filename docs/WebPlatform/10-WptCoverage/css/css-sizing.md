@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abspos-intrinsic-height-inset-percentage-child.html`](https://wpt.fyi/results/css/css-sizing/abspos-intrinsic-height-inset-percentage-child.html) | Pass | 6 / 6 |  |  |  |
 | [`animation/aspect-ratio-interpolation-degenerate.html`](https://wpt.fyi/results/css/css-sizing/animation/aspect-ratio-interpolation-degenerate.html) | Pass | 12 / 12 |  |  |  |
@@ -249,7 +249,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`size-shorthand-serialization.tentative.html`](https://wpt.fyi/results/css/css-sizing/size-shorthand-serialization.tentative.html) | Pass | 15 / 15 |  |  |  |
 | [`stretch/stretch-alias-block-size-001.tentative.html`](https://wpt.fyi/results/css/css-sizing/stretch/stretch-alias-block-size-001.tentative.html) | Pass | 46 / 46 |  |  |  |
@@ -261,7 +261,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abspos-auto-sizing-fit-content-percentage-001.html`](https://wpt.fyi/results/css/css-sizing/abspos-auto-sizing-fit-content-percentage-001.html) | Pass | 1 / 1 |  |  |  |
 | [`abspos-auto-sizing-fit-content-percentage-002.html`](https://wpt.fyi/results/css/css-sizing/abspos-auto-sizing-fit-content-percentage-002.html) | Pass | 1 / 1 |  |  |  |
@@ -881,7 +881,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`aspect-ratio/block-aspect-ratio-029-crash.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-029-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`aspect-ratio/block-aspect-ratio-051-crash.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-051-crash.html) | Pass | 1 / 1 |  |  |  |

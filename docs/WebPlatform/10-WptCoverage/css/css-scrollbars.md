@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of css/css-scrollbars, and w
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`inheritance.html`](https://wpt.fyi/results/css/css-scrollbars/inheritance.html) | Pass | 4 / 4 |  |  |  |
 | [`scrollbar-color-001.html`](https://wpt.fyi/results/css/css-scrollbars/scrollbar-color-001.html) | Pass | 1 / 1 |  |  |  |
@@ -47,7 +47,7 @@ description: "The results of the web-platform-tests of css/css-scrollbars, and w
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`input-scrollbar-color.html`](https://wpt.fyi/results/css/css-scrollbars/input-scrollbar-color.html) | Pass | 1 / 1 |  |  |  |
 | [`scrollbar-after-remove-resize.html`](https://wpt.fyi/results/css/css-scrollbars/scrollbar-after-remove-resize.html) | Pass | 1 / 1 |  |  |  |
@@ -83,7 +83,7 @@ description: "The results of the web-platform-tests of css/css-scrollbars, and w
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`invalid-needs-layout-crash.html`](https://wpt.fyi/results/css/css-scrollbars/invalid-needs-layout-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`webkit-scrollbar-svg-image-in-container-query-crash.html`](https://wpt.fyi/results/css/css-scrollbars/webkit-scrollbar-svg-image-in-container-query-crash.html) | Pass | 1 / 1 |  |  |  |

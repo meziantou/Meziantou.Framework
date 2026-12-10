@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`drag-selection-over-target-text.html`](https://wpt.fyi/results/scroll-to-text-fragment/drag-selection-over-target-text.html) | Pass | 1 / 1 |  |  |  |
 | [`find-range-from-text-directive-no-reveal.html`](https://wpt.fyi/results/scroll-to-text-fragment/find-range-from-text-directive-no-reveal.html) | Pass | 1 / 1 |  |  |  |
@@ -54,6 +54,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`scroll-to-text-diretive-center.html`](https://wpt.fyi/results/scroll-to-text-fragment/scroll-to-text-diretive-center.html) | Pass | 1 / 1 |  |  |  |

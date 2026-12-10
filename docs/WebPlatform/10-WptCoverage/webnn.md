@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`conformance_tests/abs.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/abs.https.any.js) | Fail | 0 / 3 | C | NOT IMPLEMENTED | Web Neural Network API |
 | [`conformance_tests/add.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/add.https.any.js) | Fail | 0 / 3 | C | NOT IMPLEMENTED | Web Neural Network API |

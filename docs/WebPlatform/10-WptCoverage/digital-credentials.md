@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abort-during-validation.https.html`](https://wpt.fyi/results/digital-credentials/abort-during-validation.https.html) | Pass | 3 / 3 |  |  |  |
 | [`allow-attribute-with-create.https.html`](https://wpt.fyi/results/digital-credentials/allow-attribute-with-create.https.html) | Pass | 12 / 12 |  |  |  |
@@ -60,7 +60,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`create.tentative.https.html`](https://wpt.fyi/results/digital-credentials/create.tentative.https.html) | Fail | 13 / 18 | C | TEST BUG | the tests create digital credentials with the `openid4vci` issuance protocol, which is not a value of `DigitalCredentialIssuanceProtocol` (`openid4vci-v1`, https://w3c-fedid.github.io/digital-credentials/#dom-digitalcredentialissuanceprotocol): the request is filtered out, so `create()` rejects with a TypeError (and `set_virtual_wallet_behavior()` rejects the protocol with an invalid argument error) |
 | [`digital-credentials-static-methods.tentative.https.html`](https://wpt.fyi/results/digital-credentials/digital-credentials-static-methods.tentative.https.html) | Pass | 1 / 1 |  |  |  |

@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of html-ruby-extensions, and
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`html-ruby-001.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-001.html) | Pass | 1 / 1 |  |  |  |
 | [`html-ruby-002.html`](https://wpt.fyi/results/html-ruby-extensions/html-ruby-002.html) | Pass | 1 / 1 |  |  |  |

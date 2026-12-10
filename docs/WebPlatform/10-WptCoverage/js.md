@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`behaviours/HostEnsureCanAddPrivateElement.window.js`](https://wpt.fyi/results/js/behaviours/HostEnsureCanAddPrivateElement.window.js) | Pass | 13 / 13 |  |  |  |
 | [`behaviours/SetPrototypeOf-window.html`](https://wpt.fyi/results/js/behaviours/SetPrototypeOf-window.html) | Pass | 4 / 4 |  |  |  |

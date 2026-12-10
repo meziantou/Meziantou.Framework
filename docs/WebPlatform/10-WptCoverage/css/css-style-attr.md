@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of css/css-style-attr, and w
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`style-attr-braces-001.xht`](https://wpt.fyi/results/css/css-style-attr/style-attr-braces-001.xht) | Pass | 1 / 1 |  |  |  |
 | [`style-attr-braces-002-quirks.htm`](https://wpt.fyi/results/css/css-style-attr/style-attr-braces-002-quirks.htm) | Pass | 1 / 1 |  |  |  |

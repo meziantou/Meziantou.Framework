@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation/image-no-interpolation.html`](https://wpt.fyi/results/css/css-images/animation/image-no-interpolation.html) | Pass | 84 / 84 |  |  |  |
 | [`animation/image-slice-interpolation-math-functions-tentative.html`](https://wpt.fyi/results/css/css-images/animation/image-slice-interpolation-math-functions-tentative.html) | Pass | 72 / 72 |  |  |  |
@@ -76,7 +76,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`color-stop-color-mix-currentcolor-invalidation.html`](https://wpt.fyi/results/css/css-images/color-stop-color-mix-currentcolor-invalidation.html) | Pass | 1 / 1 |  |  |  |
 | [`color-stop-color-mix-variadic-currentcolor-invalidation.html`](https://wpt.fyi/results/css/css-images/color-stop-color-mix-variadic-currentcolor-invalidation.html) | Pass | 1 / 1 |  |  |  |
@@ -576,7 +576,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`cross-fade-legacy-2-crash.html`](https://wpt.fyi/results/css/css-images/cross-fade-legacy-2-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`cross-fade-legacy-crash.html`](https://wpt.fyi/results/css/css-images/cross-fade-legacy-crash.html) | Pass | 1 / 1 |  |  |  |

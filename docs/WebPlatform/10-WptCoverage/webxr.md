@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`anchors/ar_anchor_freefloating_create_move.https.html`](https://wpt.fyi/results/webxr/anchors/ar_anchor_freefloating_create_move.https.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | WebXR Device API; the tests run on the WebXR Test API (`navigator.xr.test`), which needs no hardware, and most of them (`xr_session_promise_test` of `/webxr/resources/webxr_util.js`) also need an `XRWebGLLayer` |
 | [`anchors/ar_anchor_freefloating_delay_creation.https.html`](https://wpt.fyi/results/webxr/anchors/ar_anchor_freefloating_delay_creation.https.html) | Fail | 0 / 4 | C | NOT IMPLEMENTED | WebXR Device API; the tests run on the WebXR Test API (`navigator.xr.test`), which needs no hardware, and most of them (`xr_session_promise_test` of `/webxr/resources/webxr_util.js`) also need an `XRWebGLLayer` |

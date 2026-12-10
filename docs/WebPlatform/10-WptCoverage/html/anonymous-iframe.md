@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`anonymous-iframe-popup.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/anonymous-iframe-popup.tentative.https.window.js) | Pass | 2 / 2 |  |  |  |
 | [`anonymous-window.tentative.https.window.js`](https://wpt.fyi/results/html/anonymous-iframe/anonymous-window.tentative.https.window.js) | Pass | 3 / 3 |  |  |  |

@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`click/auxclick_event.html`](https://wpt.fyi/results/uievents/click/auxclick_event.html) | Pass | 3 / 3 |  |  |  |
 | [`click/click_event_target_child_parent.html`](https://wpt.fyi/results/uievents/click/click_event_target_child_parent.html) | Pass | 1 / 1 |  |  |  |
@@ -95,7 +95,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`mouse/mouse_boundary_events_after_reappending_last_over_target.tentative.html`](https://wpt.fyi/results/uievents/mouse/mouse_boundary_events_after_reappending_last_over_target.tentative.html) | Fail | 3 / 11 | none | NOT IMPLEMENTED | the boundary events (`mouseover`, `mouseout`...) and `:hover` when the element under an unmoved pointer changes (the hit testing does not run again at the rendering update) |
 | [`mouse/mouseevent-pagexy-with-crossorigin-view.tentative.html`](https://wpt.fyi/results/uievents/mouse/mouseevent-pagexy-with-crossorigin-view.tentative.html) | Fail | 4 / 6 | none | NOT IMPLEMENTED | 2 of 6 subtests: the tentative scroll offset of the `view` in `pageX` and `pageY`: the library adds the scroll position of the window of the realm the event was created in (`MouseEvent.AssociatedWindow`), whatever its `view`; the test expects the scroll position of a same-origin `view` (an event created in the parent with the window of a scrolled same-origin iframe as `view` gives 10 instead of 210), and no offset for a cross-origin `view` (an iframe that creates an event with `window.parent` as `view` gets its own scroll position added) |
@@ -104,6 +104,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`mouse/crashtests/retrieve_coords_after_moving_target_outside_subdoc_and_hide_the_subdoc.html`](https://wpt.fyi/results/uievents/mouse/crashtests/retrieve_coords_after_moving_target_outside_subdoc_and_hide_the_subdoc.html) | Pass | 1 / 1 |  |  |  |

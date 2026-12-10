@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of audio-output, and why the
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`enumerateDevices-permissions-policy.https.html`](https://wpt.fyi/results/audio-output/enumerateDevices-permissions-policy.https.html) | Pass | 1 / 1 |  |  |  |
 | [`enumerateDevices-with-selectAudioOutput.https.html`](https://wpt.fyi/results/audio-output/enumerateDevices-with-selectAudioOutput.https.html) | Pass | 3 / 3 |  |  |  |

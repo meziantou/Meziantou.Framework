@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`FileSystemBaseHandle-IndexedDB-deferred-deserialization.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-IndexedDB-deferred-deserialization.https.any.js) | Pass | 6 / 6 |  |  |  |
 | [`FileSystemBaseHandle-IndexedDB.https.any.js`](https://wpt.fyi/results/fs/FileSystemBaseHandle-IndexedDB.https.any.js) | Pass | 18 / 18 |  |  |  |
@@ -65,7 +65,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`FileSystemFileHandle-cross-primitive-locking.https.tentative.worker.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-cross-primitive-locking.https.tentative.worker.js) | Error | 64 / 90 | none | NOT IMPLEMENTED | the locks of the `move()` and `remove()` operations in progress (the locking proposal of Chromium, not in the File System Standard): the test starts a move or a removal without waiting for it and expects another primitive to be rejected meanwhile, but the operations of the library are done when they are called, so the primitive is created and its lock is not released by the test (the following subtests then fail on the leaked lock); the locks of the writable streams and of the access handles pass, and the test also fails in Chromium (66 of 90) |
 | [`FileSystemFileHandle-sync-access-handle-back-forward-cache.https.tentative.window.js`](https://wpt.fyi/results/fs/FileSystemFileHandle-sync-access-handle-back-forward-cache.https.tentative.window.js) | Fail | 1 / 2 | C | NOT IMPLEMENTED | the back/forward cache does not keep a document with an open `FileSystemSyncAccessHandle` (the browsers keep it and evict it when an active document needs a contentious lock on the file): the document is destroyed by the navigation, which releases its access handles, so the second subtest's `history.back()` loads it again |

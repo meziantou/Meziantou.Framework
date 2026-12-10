@@ -23,13 +23,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`navigate-child.html`](https://wpt.fyi/results/soft-navigation-heuristics/navigate-child.html) | Pass | 1 / 1 |  |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`back.tentative.html`](https://wpt.fyi/results/soft-navigation-heuristics/back.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`click-event-bubbles.tentative.html`](https://wpt.fyi/results/soft-navigation-heuristics/click-event-bubbles.tentative.html) | Pass | 1 / 1 |  |  |  |

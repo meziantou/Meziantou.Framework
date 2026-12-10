@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of document-picture-in-pictu
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`base-uri.https.html`](https://wpt.fyi/results/document-picture-in-picture/base-uri.https.html) | Pass | 1 / 1 |  |  |  |
 | [`beforeunload-is-disabled.https.html`](https://wpt.fyi/results/document-picture-in-picture/beforeunload-is-disabled.https.html) | Pass | 1 / 1 |  |  |  |

@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`CustomElementRegistry-constructor-and-callbacks-are-held-strongly.html`](https://wpt.fyi/results/custom-elements/CustomElementRegistry-constructor-and-callbacks-are-held-strongly.html) | Pass | 5 / 5 |  |  |  |
 | [`CustomElementRegistry-getName.html`](https://wpt.fyi/results/custom-elements/CustomElementRegistry-getName.html) | Pass | 4 / 4 |  |  |  |
@@ -244,7 +244,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`ElementInternals-accessibility.tentative.html`](https://wpt.fyi/results/custom-elements/ElementInternals-accessibility.tentative.html) | Pass | 3 / 3 |  |  |  |
 | [`element-internals-aria-element-reflection-shadow-including-root.tentative.html`](https://wpt.fyi/results/custom-elements/element-internals-aria-element-reflection-shadow-including-root.tentative.html) | Pass | 7 / 7 |  |  |  |
@@ -256,7 +256,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`form-associated/ElementInternals-reportValidity-bubble.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-reportValidity-bubble.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the validation message bubble shown by `reportValidity()` (a user interface of the browsers) is not rendered: the page is identical to the reference that does not report the validity |
 | [`form-associated/ElementInternals-reportValidity-delegatesFocus.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-reportValidity-delegatesFocus.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | the validation message bubble shown by `reportValidity()` (a user interface of the browsers) is not rendered: the page is identical to the reference that does not report the validity |
@@ -265,7 +265,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`custom-button-abort-insertion-crash.html`](https://wpt.fyi/results/custom-elements/custom-button-abort-insertion-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`custom-image-abort-insertion-crash.html`](https://wpt.fyi/results/custom-elements/custom-image-abort-insertion-crash.html) | Pass | 1 / 1 |  |  |  |

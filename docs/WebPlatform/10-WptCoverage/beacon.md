@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of beacon, and why the tests
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`beacon-basic.https.window.js`](https://wpt.fyi/results/beacon/beacon-basic.https.window.js) | Pass | 25 / 25 |  |  |  |
 | [`beacon-cors.https.window.js`](https://wpt.fyi/results/beacon/beacon-cors.https.window.js) | Pass | 10 / 10 |  |  |  |

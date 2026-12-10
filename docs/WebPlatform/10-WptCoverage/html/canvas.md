@@ -28,7 +28,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`canvas-css-random.html`](https://wpt.fyi/results/html/canvas/canvas-css-random.html) | Pass | 1 / 1 |  |  |  |
 | [`color.window.js`](https://wpt.fyi/results/html/canvas/color.window.js) | Pass | 15 / 15 |  |  |  |
@@ -3217,7 +3217,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`element/filters/2d.filter.canvasFilterObject.blur.exceptions.tentative.html`](https://wpt.fyi/results/html/canvas/element/filters/2d.filter.canvasFilterObject.blur.exceptions.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`element/filters/2d.filter.canvasFilterObject.colorMatrix.tentative.html`](https://wpt.fyi/results/html/canvas/element/filters/2d.filter.canvasFilterObject.colorMatrix.tentative.html) | Pass | 1 / 1 |  |  |  |
@@ -3526,7 +3526,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`element/2d.putImageData.html`](https://wpt.fyi/results/html/canvas/element/2d.putImageData.html) | Pass | 1 / 1 |  |  |  |
 | [`element/2d.text-outside-of-the-flat-tree.html`](https://wpt.fyi/results/html/canvas/element/2d.text-outside-of-the-flat-tree.html) | Pass | 1 / 1 |  |  |  |
@@ -4122,7 +4122,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`canvas-sibling-index-crash.html`](https://wpt.fyi/results/html/canvas/canvas-sibling-index-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`element/manual/draw-element-image/date-input-slot-assignment-crash.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/date-input-slot-assignment-crash.tentative.html) | Pass | 1 / 1 |  |  |  |

@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`loaf-basic.html`](https://wpt.fyi/results/long-animation-frame/loaf-basic.html) | Pass | 5 / 5 |  |  |  |
 | [`loaf-blocking-duration.html`](https://wpt.fyi/results/long-animation-frame/loaf-blocking-duration.html) | Pass | 4 / 4 |  |  |  |
@@ -73,7 +73,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`conditional-measure-iframe-time-origin.tentative.html`](https://wpt.fyi/results/long-animation-frame/conditional-measure-iframe-time-origin.tentative.html) | Error | 0 / 0 | C | NOT IMPLEMENTED | the conditional user timing of the long animation frames (`performance.markConditional()`, `performance.measureConditional()` and `userTimingEntries`), a Chromium experiment that the specification does not define |
 | [`conditional-measure-time-resolve.tentative.html`](https://wpt.fyi/results/long-animation-frame/conditional-measure-time-resolve.tentative.html) | Error | 0 / 0 | C | NOT IMPLEMENTED | the conditional user timing of the long animation frames (`performance.markConditional()`, `performance.measureConditional()` and `userTimingEntries`), a Chromium experiment that the specification does not define |

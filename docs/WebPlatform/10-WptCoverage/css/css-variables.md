@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`css-variable-change-style-001.html`](https://wpt.fyi/results/css/css-variables/css-variable-change-style-001.html) | Pass | 9 / 9 |  |  |  |
 | [`css-variable-change-style-002.html`](https://wpt.fyi/results/css/css-variables/css-variable-change-style-002.html) | Pass | 3 / 3 |  |  |  |
@@ -94,7 +94,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`css-vars-custom-property-case-sensitive-001.html`](https://wpt.fyi/results/css/css-variables/css-vars-custom-property-case-sensitive-001.html) | Pass | 1 / 1 |  |  |  |
 | [`css-vars-custom-property-inheritance.html`](https://wpt.fyi/results/css/css-variables/css-vars-custom-property-inheritance.html) | Pass | 1 / 1 |  |  |  |
@@ -282,7 +282,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`long-variable-reference-crash.html`](https://wpt.fyi/results/css/css-variables/long-variable-reference-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`missing-closing-nested-fallback-crash.html`](https://wpt.fyi/results/css/css-variables/missing-closing-nested-fallback-crash.html) | Pass | 1 / 1 |  |  |  |

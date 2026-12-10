@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`css-scoping-shadow-dynamic-remove-style-detached.html`](https://wpt.fyi/results/css/css-shadow/css-scoping-shadow-dynamic-remove-style-detached.html) | Pass | 1 / 1 |  |  |  |
 | [`font-face-001.html`](https://wpt.fyi/results/css/css-shadow/font-face-001.html) | Pass | 1 / 1 |  |  |  |
@@ -120,7 +120,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`has-slotted-functional-changing-001.tentative.html`](https://wpt.fyi/results/css/css-shadow/has-slotted-functional-changing-001.tentative.html) | Fail | 0 / 1 | none | TEST BUG | the expected blue is written `rgb(0, 0,  255)` (two spaces), which never matches a serialized color (fails in every browser) |
 | [`has-slotted-functional-changing-002.tentative.html`](https://wpt.fyi/results/css/css-shadow/has-slotted-functional-changing-002.tentative.html) | Fail | 0 / 1 | none | TEST BUG | the expected blue is written `rgb(0, 0,  255)` (two spaces), which never matches a serialized color (fails in every browser) |
@@ -129,7 +129,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`css-scoping-shadow-assigned-node-with-before-after.html`](https://wpt.fyi/results/css/css-shadow/css-scoping-shadow-assigned-node-with-before-after.html) | Pass | 1 / 1 |  |  |  |
 | [`css-scoping-shadow-assigned-node-with-rules.html`](https://wpt.fyi/results/css/css-shadow/css-scoping-shadow-assigned-node-with-rules.html) | Pass | 1 / 1 |  |  |  |
@@ -248,7 +248,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`chrome-1492368-crash.html`](https://wpt.fyi/results/css/css-shadow/chrome-1492368-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`same-rules-bug-2044746-crash.html`](https://wpt.fyi/results/css/css-shadow/same-rules-bug-2044746-crash.html) | Pass | 1 / 1 |  |  |  |

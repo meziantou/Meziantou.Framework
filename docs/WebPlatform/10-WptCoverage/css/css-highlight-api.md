@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`Highlight-iteration-with-modifications.html`](https://wpt.fyi/results/css/css-highlight-api/Highlight-iteration-with-modifications.html) | Pass | 6 / 6 |  |  |  |
 | [`Highlight-iteration.html`](https://wpt.fyi/results/css/css-highlight-api/Highlight-iteration.html) | Pass | 25 / 25 |  |  |  |
@@ -49,7 +49,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`Highlight-type-attribute.tentative.html`](https://wpt.fyi/results/css/css-highlight-api/Highlight-type-attribute.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`custom-highlight-animation-properties.tentative.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-animation-properties.tentative.html) | Fail | 0 / 66 | C | TEST BUG | expects the `animation-*`, `transition-*` and `opacity` declarations of the highlight pseudo-elements (`::highlight()`, `::selection`, `::target-text`, `::spelling-error`, `::grammar-error`, `::search-text`) in their computed style: only `color`, `background-color`, `text-decoration`, `text-shadow`, the stroke and fill properties and the custom properties apply to them (https://drafts.csswg.org/css-pseudo-4/#highlight-styling), the others are copied from the originating element, so the library ignores these declarations |
@@ -59,7 +59,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`custom-highlight-escaped-star-001.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-escaped-star-001.html) | Pass | 1 / 1 |  |  |  |
 | [`custom-highlight-universal-deep-chain-001.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-deep-chain-001.html) | Pass | 1 / 1 |  |  |  |
@@ -178,7 +178,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`Highlight-invalid-static-range-crash.html`](https://wpt.fyi/results/css/css-highlight-api/Highlight-invalid-static-range-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/firefox-bug-2088486.html`](https://wpt.fyi/results/css/css-highlight-api/crashtests/firefox-bug-2088486.html) | Pass | 1 / 1 |  |  |  |

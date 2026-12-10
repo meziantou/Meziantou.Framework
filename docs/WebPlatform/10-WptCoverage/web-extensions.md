@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`browser.alarms.extension.js`](https://wpt.fyi/results/web-extensions/browser.alarms.extension.js) | Disabled | – | C S | OUT OF SCOPE | browser extension APIs: the `.extension.js` tests run in a browser extension, which the runner cannot load |
 | [`browser.bookmarks.extension.js`](https://wpt.fyi/results/web-extensions/browser.bookmarks.extension.js) | Disabled | – | C | OUT OF SCOPE | browser extension APIs: the `.extension.js` tests run in a browser extension, which the runner cannot load |

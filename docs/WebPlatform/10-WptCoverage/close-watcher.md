@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of close-watcher, and why th
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abortsignal.html`](https://wpt.fyi/results/close-watcher/abortsignal.html) | Pass | 9 / 9 |  |  |  |
 | [`basic.html`](https://wpt.fyi/results/close-watcher/basic.html) | Pass | 7 / 7 |  |  |  |

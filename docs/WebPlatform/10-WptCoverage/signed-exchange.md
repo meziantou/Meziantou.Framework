@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`check-cert-request.tentative.html`](https://wpt.fyi/results/signed-exchange/check-cert-request.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | Signed HTTP Exchanges |
 | [`fallback-to-another-sxg.tentative.html`](https://wpt.fyi/results/signed-exchange/fallback-to-another-sxg.tentative.html) | Timeout | 0 / 1 | C | NOT IMPLEMENTED | Signed HTTP Exchanges |

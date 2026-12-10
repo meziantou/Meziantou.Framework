@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`dynamic-inert-on-focused-element.html`](https://wpt.fyi/results/inert/dynamic-inert-on-focused-element.html) | Pass | 6 / 6 |  |  |  |
 | [`inert-and-contenteditable.html`](https://wpt.fyi/results/inert/inert-and-contenteditable.html) | Pass | 2 / 2 |  |  |  |

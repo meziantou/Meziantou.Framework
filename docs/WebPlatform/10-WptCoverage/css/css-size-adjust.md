@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of css/css-size-adjust, and 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animations/text-size-adjust-interpolation.html`](https://wpt.fyi/results/css/css-size-adjust/animations/text-size-adjust-interpolation.html) | Pass | 196 / 196 |  |  |  |
 | [`inheritance.html`](https://wpt.fyi/results/css/css-size-adjust/inheritance.html) | Pass | 2 / 2 |  |  |  |

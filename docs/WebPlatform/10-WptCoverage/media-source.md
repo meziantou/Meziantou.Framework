@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`SourceBuffer-abort-readyState.html`](https://wpt.fyi/results/media-source/SourceBuffer-abort-readyState.html) | Fail | 1 / 2 | F S | TEST BUG | the `video/mp4` subtest requires `MediaSource.isTypeSupported('video/mp4')` (a type without codecs) to be true, while `mediasource-is-type-supported.html` requires it to be false for `video/webm`; the specification leaves the support of a type to the implementation (https://w3c.github.io/media-source/#dom-mediasource-istypesupported): as in Chromium (which fails these subtests too and is the only browser that passes `mediasource-is-type-supported.html`), a type that allows the `codecs` parameter is only supported with its codecs; Firefox and Safari pass because they support a type without codecs (they fail subtests of `mediasource-is-type-supported.html`) |
 | [`SourceBuffer-abort-removed.html`](https://wpt.fyi/results/media-source/SourceBuffer-abort-removed.html) | Fail | 1 / 2 | F S | TEST BUG | the `video/mp4` subtest requires `MediaSource.isTypeSupported('video/mp4')` (a type without codecs) to be true, while `mediasource-is-type-supported.html` requires it to be false for `video/webm`; the specification leaves the support of a type to the implementation (https://w3c.github.io/media-source/#dom-mediasource-istypesupported): as in Chromium (which fails these subtests too and is the only browser that passes `mediasource-is-type-supported.html`), a type that allows the `codecs` parameter is only supported with its codecs; Firefox and Safari pass because they support a type without codecs (they fail subtests of `mediasource-is-type-supported.html`) |
@@ -125,7 +125,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`mse-for-webcodecs/tentative/mediasource-encrypted-webcodecs-appendencodedchunks-play.https.html`](https://wpt.fyi/results/media-source/mse-for-webcodecs/tentative/mediasource-encrypted-webcodecs-appendencodedchunks-play.https.html) | Error | 0 / 0 | C | NOT IMPLEMENTED | WebCodecs (`SourceBuffer.appendEncodedChunks()`, `addSourceBuffer()` with a decoder configuration, `EncodedVideoChunk`): the tentative MSE for WebCodecs extension |
 | [`mse-for-webcodecs/tentative/mediasource-webcodecs-addsourcebuffer.html`](https://wpt.fyi/results/media-source/mse-for-webcodecs/tentative/mediasource-webcodecs-addsourcebuffer.html) | Error | 0 / 0 | C | NOT IMPLEMENTED | WebCodecs (`SourceBuffer.appendEncodedChunks()`, `addSourceBuffer()` with a decoder configuration, `EncodedVideoChunk`): the tentative MSE for WebCodecs extension |
@@ -133,6 +133,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`mediasource-video-is-visible.html`](https://wpt.fyi/results/media-source/mediasource-video-is-visible.html) | Fail | 0 / 1 | none | REQUIRES(media) | the test compares the frame of the video played by Media Source Extensions with a blue box: the media backend of the tests decodes nothing (its frames are black) |

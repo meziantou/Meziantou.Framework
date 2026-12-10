@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`idlharness.https.any.js`](https://wpt.fyi/results/push-api/idlharness.https.any.js) | Fail | 54 / 157 | S | NOT IMPLEMENTED | Push API |
 | [`permission.https.html`](https://wpt.fyi/results/push-api/permission.https.html) | Fail | 1 / 3 | none | NOT IMPLEMENTED | Push API |
@@ -37,7 +37,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`cross-origin-nested.tentative.https.sub.window.js`](https://wpt.fyi/results/push-api/cross-origin-nested.tentative.https.sub.window.js) | Timeout | 0 / 4 | F | NOT IMPLEMENTED | Push API |
 | [`cross-origin-same-site-request.tentative.https.sub.window.js`](https://wpt.fyi/results/push-api/cross-origin-same-site-request.tentative.https.sub.window.js) | Timeout | 0 / 1 | C F | NOT IMPLEMENTED | Push API |

@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of presentation-api, and why
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`controlling-ua/PresentationConnectionCloseEvent.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/PresentationConnectionCloseEvent.https.html) | Pass | 1 / 1 |  |  |  |
 | [`controlling-ua/PresentationRequest_error.https.html`](https://wpt.fyi/results/presentation-api/controlling-ua/PresentationRequest_error.https.html) | Pass | 1 / 1 |  |  |  |

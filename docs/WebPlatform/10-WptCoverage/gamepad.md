@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`gamepad-default-permissions-policy.https.sub.html`](https://wpt.fyi/results/gamepad/gamepad-default-permissions-policy.https.sub.html) | Timeout | 0 / 3 | none | TEST BUG | the frame (`permissions-policy-gamepad.html`) posts `{ enabled }` without the `type: 'availability-result'` that `test_feature_availability()` of `/permissions-policy/resources/permissions-policy.js` waits for: the tests time out in every browser |
 | [`gamepad-permissions-policy-event-listener.html`](https://wpt.fyi/results/gamepad/gamepad-permissions-policy-event-listener.html) | Pass | 1 / 1 |  |  |  |

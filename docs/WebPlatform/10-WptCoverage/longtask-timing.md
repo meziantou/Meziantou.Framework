@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`buffered-flag.window.js`](https://wpt.fyi/results/longtask-timing/buffered-flag.window.js) | Pass | 1 / 1 |  |  |  |
 | [`container-attributes-cross-origin-parent.html`](https://wpt.fyi/results/longtask-timing/container-attributes-cross-origin-parent.html) | Pass | 3 / 3 |  |  |  |

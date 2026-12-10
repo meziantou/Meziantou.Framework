@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`constructor-error-synchronous.https.html`](https://wpt.fyi/results/css/css-paint-api/constructor-error-synchronous.https.html) | Pass | 1 / 1 |  |  |  |
 | [`idlharness.html`](https://wpt.fyi/results/css/css-paint-api/idlharness.html) | Fail | 20 / 21 | none | TEST BUG | the test is not served over HTTPS: `CSS.paintWorklet` is only exposed in the secure contexts, as the `Worklet` interface it returns (as in Chromium; the IDL of the specification does not annotate the attribute, although the worklets only exist in the secure contexts); the subtest fails in every browser |
@@ -31,7 +31,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`background-image-alpha.https.html`](https://wpt.fyi/results/css/css-paint-api/background-image-alpha.https.html) | Pass | 1 / 1 |  |  |  |
 | [`background-image-multiple.https.html`](https://wpt.fyi/results/css/css-paint-api/background-image-multiple.https.html) | Pass | 1 / 1 |  |  |  |
@@ -152,6 +152,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`column-count-crash.https.html`](https://wpt.fyi/results/css/css-paint-api/column-count-crash.https.html) | Pass | 1 / 1 |  |  |  |

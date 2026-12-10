@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of css/css-namespaces, and w
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`prefix-001.xml`](https://wpt.fyi/results/css/css-namespaces/prefix-001.xml) | Pass | 1 / 1 |  |  |  |
 | [`prefix-002.xml`](https://wpt.fyi/results/css/css-namespaces/prefix-002.xml) | Pass | 1 / 1 |  |  |  |

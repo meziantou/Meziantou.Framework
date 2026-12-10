@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abspos-containing-block-outside-scroller.html`](https://wpt.fyi/results/css/css-scroll-anchoring/abspos-containing-block-outside-scroller.html) | Pass | 1 / 1 |  |  |  |
 | [`abspos-contributes-to-static-parent-bounds.html`](https://wpt.fyi/results/css/css-scroll-anchoring/abspos-contributes-to-static-parent-bounds.html) | Pass | 1 / 1 |  |  |  |
@@ -98,7 +98,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`adjustments-in-scroll-event-handler.tentative.html`](https://wpt.fyi/results/css/css-scroll-anchoring/adjustments-in-scroll-event-handler.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`anchor-inside-textarea.tentative.html`](https://wpt.fyi/results/css/css-scroll-anchoring/anchor-inside-textarea.tentative.html) | Pass | 1 / 1 |  |  |  |
@@ -110,7 +110,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`nested-overflow-subtree-layout-vertical.html`](https://wpt.fyi/results/css/css-scroll-anchoring/nested-overflow-subtree-layout-vertical.html) | Pass | 1 / 1 |  |  |  |
 | [`nested-overflow-subtree-layout.html`](https://wpt.fyi/results/css/css-scroll-anchoring/nested-overflow-subtree-layout.html) | Pass | 1 / 1 |  |  |  |
@@ -119,7 +119,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`anonymous-block-children-crash.html`](https://wpt.fyi/results/css/css-scroll-anchoring/anonymous-block-children-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`fresh-table-col-crash.html`](https://wpt.fyi/results/css/css-scroll-anchoring/fresh-table-col-crash.html) | Pass | 1 / 1 |  |  |  |

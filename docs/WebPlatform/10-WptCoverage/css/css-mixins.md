@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`functions/at-function-cssom.html`](https://wpt.fyi/results/css/css-mixins/functions/at-function-cssom.html) | Pass | 37 / 37 |  |  |  |
 | [`functions/at-function-parsing.html`](https://wpt.fyi/results/css/css-mixins/functions/at-function-parsing.html) | Pass | 93 / 93 |  |  |  |
@@ -79,7 +79,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`functions/dashed-function-named-arg.tentative.html`](https://wpt.fyi/results/css/css-mixins/functions/dashed-function-named-arg.tentative.html) | Pass | 15 / 15 |  |  |  |
 | [`functions/function-parameter-types.tentative.html`](https://wpt.fyi/results/css/css-mixins/functions/function-parameter-types.tentative.html) | Pass | 8 / 8 |  |  |  |

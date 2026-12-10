@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animate-invalid.html`](https://wpt.fyi/results/css/css-properties-values-api/animate-invalid.html) | Pass | 1 / 1 |  |  |  |
 | [`animation/custom-property-animation-angle-comma-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-angle-comma-list.html) | Pass | 6 / 6 |  |  |  |
@@ -135,7 +135,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation/custom-property-animation-transform-none.tentative.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-animation-transform-none.tentative.html) | Pass | 2 / 2 |  |  |  |
 | [`animation/custom-property-transition-transform-function-box-size.tentative.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-function-box-size.tentative.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the interpolation of the `<transform-function>` and `<transform-list>` registered custom properties with a matrix fallback (`mix()`) |
@@ -146,7 +146,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`registered-property-change-style-002.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-change-style-002.html) | Pass | 1 / 1 |  |  |  |
 | [`registered-property-computation-color-001.html`](https://wpt.fyi/results/css/css-properties-values-api/registered-property-computation-color-001.html) | Pass | 1 / 1 |  |  |  |
@@ -158,7 +158,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`at-property-non-matching-media-crash.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-non-matching-media-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/computed-property-universal-syntax.html`](https://wpt.fyi/results/css/css-properties-values-api/crashtests/computed-property-universal-syntax.html) | Pass | 1 / 1 |  |  |  |

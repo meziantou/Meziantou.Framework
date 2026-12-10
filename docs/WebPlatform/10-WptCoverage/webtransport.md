@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`anticipated-concurrent-incoming-streams.https.any.js`](https://wpt.fyi/results/webtransport/anticipated-concurrent-incoming-streams.https.any.js) | Pass | 54 / 54 |  |  |  |
 | [`anticipated-streams.https.any.js`](https://wpt.fyi/results/webtransport/anticipated-streams.https.any.js) | Pass | 24 / 24 |  |  |  |
@@ -73,13 +73,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`back-forward-cache-with-closed-webtransport-connection-ccns.https.tentative.window.js`](https://wpt.fyi/results/webtransport/back-forward-cache-with-closed-webtransport-connection-ccns.https.tentative.window.js) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the tentative tests expect the behaviors of Chromium: a page served with `Cache-Control: no-store` is kept in the back/forward cache. As in the other browsers, a document whose response has `Cache-Control: no-store` is not cached, so the BFCache executor reports a failed precondition |
 | [`back-forward-cache-with-open-webtransport-connection-ccns.https.tentative.window.js`](https://wpt.fyi/results/webtransport/back-forward-cache-with-open-webtransport-connection-ccns.https.tentative.window.js) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the tentative tests expect the behaviors of Chromium: a page served with `Cache-Control: no-store` is kept in the back/forward cache. As in the other browsers, a document whose response has `Cache-Control: no-store` is not cached, so the BFCache executor reports a failed precondition |
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`bidirectional-cancel-crash.https.html`](https://wpt.fyi/results/webtransport/bidirectional-cancel-crash.https.html) | Pass | 1 / 1 |  |  |  |

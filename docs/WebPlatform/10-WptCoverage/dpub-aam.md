@@ -17,6 +17,6 @@ description: "The results of the web-platform-tests of dpub-aam, and why the tes
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`role/roles.html`](https://wpt.fyi/results/dpub-aam/role/roles.html) | Pass | 39 / 39 |  |  |  |

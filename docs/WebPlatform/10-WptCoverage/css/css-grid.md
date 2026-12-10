@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abspos/absolute-positioning-definite-sizes-001.html`](https://wpt.fyi/results/css/css-grid/abspos/absolute-positioning-definite-sizes-001.html) | Pass | 1 / 1 |  |  |  |
 | [`abspos/absolute-positioning-grid-container-containing-block-001.html`](https://wpt.fyi/results/css/css-grid/abspos/absolute-positioning-grid-container-containing-block-001.html) | Pass | 10 / 10 |  |  |  |
@@ -773,7 +773,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`alignment/grid-align-baseline-line-clamp-001.tentative.html`](https://wpt.fyi/results/css/css-grid/alignment/grid-align-baseline-line-clamp-001.tentative.html) | Pass | 26 / 26 |  |  |  |
 | [`alignment/grid-align-baseline-line-clamp-002.tentative.html`](https://wpt.fyi/results/css/css-grid/alignment/grid-align-baseline-line-clamp-002.tentative.html) | Pass | 24 / 24 |  |  |  |
@@ -814,7 +814,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abspos/absolute-positioning-changing-containing-block-001.html`](https://wpt.fyi/results/css/css-grid/abspos/absolute-positioning-changing-containing-block-001.html) | Pass | 1 / 1 |  |  |  |
 | [`abspos/descendant-static-position-001.html`](https://wpt.fyi/results/css/css-grid/abspos/descendant-static-position-001.html) | Pass | 1 / 1 |  |  |  |
@@ -2644,7 +2644,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abspos/abspos-in-flexbox-in-grid-crash.html`](https://wpt.fyi/results/css/css-grid/abspos/abspos-in-flexbox-in-grid-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`abspos/positioned-grid-items-crash.html`](https://wpt.fyi/results/css/css-grid/abspos/positioned-grid-items-crash.html) | Pass | 1 / 1 |  |  |  |

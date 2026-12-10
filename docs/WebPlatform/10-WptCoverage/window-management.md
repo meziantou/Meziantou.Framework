@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`additional-windowing-controls.tentative.https.html`](https://wpt.fyi/results/window-management/additional-windowing-controls.tentative.https.html) | Pass | 5 / 5 |  |  |  |
 | [`always-on-top.tentative.https.window.js`](https://wpt.fyi/results/window-management/always-on-top.tentative.https.window.js) | Fail | 0 / 11 | none | NOT IMPLEMENTED | the tentative always-on-top popups: `window.alwaysOnTopPopup`, the `alwaysOnTop` feature of `window.open()` (granted with the `window-management` permission and permissions policy), and the restrictions of `moveTo()`, `moveBy()`, `resizeTo()` and `resizeBy()` on such a popup |

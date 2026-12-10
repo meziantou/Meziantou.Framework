@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`activation/click-bail-on-disabled.html`](https://wpt.fyi/results/html/editing/activation/click-bail-on-disabled.html) | Pass | 4 / 4 |  |  |  |
 | [`activation/click.html`](https://wpt.fyi/results/html/editing/activation/click.html) | Pass | 1 / 1 |  |  |  |
@@ -171,13 +171,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`editing-0/contenteditable/selection-in-contentEditable-at-turning-designMode-on-off.tentative.html`](https://wpt.fyi/results/html/editing/editing-0/contenteditable/selection-in-contentEditable-at-turning-designMode-on-off.tentative.html) | Pass | 1 / 1 |  |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`editing-0/contenteditable/contenteditable-caret-rendering.html`](https://wpt.fyi/results/html/editing/editing-0/contenteditable/contenteditable-caret-rendering.html) | Pass | 1 / 1 |  |  |  |
 | [`editing-0/contenteditable/contenteditable-caret-stops-rendering-when-attribute-removed.html`](https://wpt.fyi/results/html/editing/editing-0/contenteditable/contenteditable-caret-stops-rendering-when-attribute-removed.html) | Pass | 1 / 1 |  |  |  |
@@ -208,6 +208,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`dnd/crashtests/DataTransfer-getData-RefCell-already-borrowed.html`](https://wpt.fyi/results/html/editing/dnd/crashtests/DataTransfer-getData-RefCell-already-borrowed.html) | Pass | 1 / 1 |  |  |  |

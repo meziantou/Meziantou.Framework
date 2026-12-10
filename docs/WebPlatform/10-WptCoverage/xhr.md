@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`XMLHttpRequest-withCredentials.any.js`](https://wpt.fyi/results/xhr/XMLHttpRequest-withCredentials.any.js) | Pass | 10 / 10 |  |  |  |
 | [`abort-after-receive.any.js`](https://wpt.fyi/results/xhr/abort-after-receive.any.js) | Pass | 2 / 2 |  |  |  |
@@ -360,7 +360,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`sync-xhr-supported-by-permissions-policy.tentative.html`](https://wpt.fyi/results/xhr/sync-xhr-supported-by-permissions-policy.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`xmlhttprequest-sync-default-permissions-policy.tentative.sub.html`](https://wpt.fyi/results/xhr/xmlhttprequest-sync-default-permissions-policy.tentative.sub.html) | Pass | 5 / 5 |  |  |  |

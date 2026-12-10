@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`inheritance.html`](https://wpt.fyi/results/css/css-link-params/inheritance.html) | Pass | 2 / 2 |  |  |  |
 | [`link-parameters-computed.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-computed.html) | Pass | 12 / 12 |  |  |  |

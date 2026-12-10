@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`permissions-policy/local-fonts-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html`](https://wpt.fyi/results/font-access/permissions-policy/local-fonts-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html) | Fail | 1 / 2 | none | NOT IMPLEMENTED | Local Font Access API |
 | [`permissions-policy/local-fonts-allowed-by-permissions-policy-attribute.https.sub.html`](https://wpt.fyi/results/font-access/permissions-policy/local-fonts-allowed-by-permissions-policy-attribute.https.sub.html) | Fail | 0 / 2 | none | NOT IMPLEMENTED | Local Font Access API |
@@ -34,7 +34,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`font_access_basic.tentative.https.window.js`](https://wpt.fyi/results/font-access/font_access_basic.tentative.https.window.js) | Fail | 0 / 1 | C | NOT IMPLEMENTED | Local Font Access API |
 | [`font_access_blob.tentative.https.window.js`](https://wpt.fyi/results/font-access/font_access_blob.tentative.https.window.js) | Fail | 0 / 1 | C | NOT IMPLEMENTED | Local Font Access API |

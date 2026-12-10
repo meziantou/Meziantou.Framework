@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`css-style-declaration-alias-enumeration.html`](https://wpt.fyi/results/compat/css-style-declaration-alias-enumeration.html) | Pass | 51 / 51 |  |  |  |
 | [`historical.html`](https://wpt.fyi/results/compat/historical.html) | Pass | 3 / 3 |  |  |  |
@@ -44,7 +44,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`webkit-background-origin-text.html`](https://wpt.fyi/results/compat/webkit-background-origin-text.html) | Pass | 1 / 1 |  |  |  |
 | [`webkit-box-align-001.html`](https://wpt.fyi/results/compat/webkit-box-align-001.html) | Pass | 1 / 1 |  |  |  |

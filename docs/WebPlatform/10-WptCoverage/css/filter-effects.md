@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation/backdrop-filter-composition-001.html`](https://wpt.fyi/results/css/filter-effects/animation/backdrop-filter-composition-001.html) | Pass | 364 / 364 |  |  |  |
 | [`animation/backdrop-filter-interpolation-001.html`](https://wpt.fyi/results/css/filter-effects/animation/backdrop-filter-interpolation-001.html) | Pass | 274 / 274 |  |  |  |
@@ -68,7 +68,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation/css-backdrop-filters-animation-blur.html`](https://wpt.fyi/results/css/filter-effects/animation/css-backdrop-filters-animation-blur.html) | Pass | 1 / 1 |  |  |  |
 | [`animation/css-backdrop-filters-animation-brightness.html`](https://wpt.fyi/results/css/filter-effects/animation/css-backdrop-filters-animation-brightness.html) | Pass | 1 / 1 |  |  |  |
@@ -467,7 +467,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`backdrop-filter-feimage-crash.html`](https://wpt.fyi/results/css/filter-effects/backdrop-filter-feimage-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`backdrop-filter-root-toggle-crash.html`](https://wpt.fyi/results/css/filter-effects/backdrop-filter-root-toggle-crash.html) | Pass | 1 / 1 |  |  |  |

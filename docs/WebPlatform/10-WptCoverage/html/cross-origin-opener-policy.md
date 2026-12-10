@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`blob-popup.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/blob-popup.https.html) | Pass | 1 / 1 |  |  |  |
 | [`coep-blob-popup.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/coep-blob-popup.https.html) | Pass | 3 / 3 |  |  |  |
@@ -143,7 +143,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`reporting/access-reporting/reporting-observer-no-endpoint.tentative.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/access-reporting/reporting-observer-no-endpoint.tentative.html) | Fail | 1 / 2 | C | NOT IMPLEMENTED | 1 of 2 subtests: the tentative delivery of the `coop-access-violation` reports to the `ReportingObserver`s of a window whose `Cross-Origin-Opener-Policy-Report-Only` has no reporting endpoint: the HTML Standard reports an access only when the opener policy has a reporting endpoint (https://html.spec.whatwg.org/multipage/browsers.html#coop-check-access-report), as the library does |
 | [`reporting/tentative/access-to-noopener-page-from-no-coop-ro.https.html`](https://wpt.fyi/results/html/cross-origin-opener-policy/reporting/tentative/access-to-noopener-page-from-no-coop-ro.https.html) | Pass | 2 / 2 |  |  |  |

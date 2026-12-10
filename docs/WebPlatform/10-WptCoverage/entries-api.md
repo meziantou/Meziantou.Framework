@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of entries-api, and why the 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`filesystemdirectoryentry-getDirectory.html`](https://wpt.fyi/results/entries-api/filesystemdirectoryentry-getDirectory.html) | Pass | 10 / 10 |  |  |  |
 | [`filesystemdirectoryentry-getFile.html`](https://wpt.fyi/results/entries-api/filesystemdirectoryentry-getFile.html) | Pass | 12 / 12 |  |  |  |

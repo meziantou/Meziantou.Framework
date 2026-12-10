@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`autoplaypolicy.html`](https://wpt.fyi/results/autoplay-policy-detection/autoplaypolicy.html) | Fail | 0 / 3 | F | NOT IMPLEMENTED | Autoplay Policy Detection (`navigator.getAutoplayPolicy()`) |
 | [`autoplaypolicy_media_element.html`](https://wpt.fyi/results/autoplay-policy-detection/autoplaypolicy_media_element.html) | Fail | 0 / 2 | F | NOT IMPLEMENTED | Autoplay Policy Detection (`navigator.getAutoplayPolicy()`) |

@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of png, and why the tests th
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`cicp-chunk.html`](https://wpt.fyi/results/png/cicp-chunk.html) | Pass | 1 / 1 |  |  |  |
 | [`errors/idat-crc-error-recovery.html`](https://wpt.fyi/results/png/errors/idat-crc-error-recovery.html) | Pass | 1 / 1 |  |  |  |
@@ -26,7 +26,7 @@ description: "The results of the web-platform-tests of png, and why the tests th
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`apng/acTL-plays-one.html`](https://wpt.fyi/results/png/apng/acTL-plays-one.html) | Pass | 1 / 1 |  |  |  |
 | [`apng/acTL-plays-two.html`](https://wpt.fyi/results/png/apng/acTL-plays-two.html) | Pass | 1 / 1 |  |  |  |

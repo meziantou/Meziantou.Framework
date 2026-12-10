@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`GUM-backgroundBlur.https.html`](https://wpt.fyi/results/mediacapture-extensions/GUM-backgroundBlur.https.html) | Pass | 8 / 8 |  |  |  |
 | [`GUM-eyeGazeCorrection.https.html`](https://wpt.fyi/results/mediacapture-extensions/GUM-eyeGazeCorrection.https.html) | Pass | 4 / 4 |  |  |  |

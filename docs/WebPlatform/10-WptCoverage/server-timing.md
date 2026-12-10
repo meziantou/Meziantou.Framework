@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of server-timing, and why th
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`cross_origin.https.html`](https://wpt.fyi/results/server-timing/cross_origin.https.html) | Pass | 3 / 3 |  |  |  |
 | [`idlharness.https.any.js`](https://wpt.fyi/results/server-timing/idlharness.https.any.js) | Pass | 194 / 194 |  |  |  |

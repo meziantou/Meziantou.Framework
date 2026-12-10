@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of requestidlecallback, and 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`basic.html`](https://wpt.fyi/results/requestidlecallback/basic.html) | Pass | 6 / 6 |  |  |  |
 | [`callback-after-removed-frame-with-pending-timeout.html`](https://wpt.fyi/results/requestidlecallback/callback-after-removed-frame-with-pending-timeout.html) | Pass | 1 / 1 |  |  |  |

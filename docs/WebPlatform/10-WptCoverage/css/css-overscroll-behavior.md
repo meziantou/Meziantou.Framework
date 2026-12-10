@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of css/css-overscroll-behavi
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`inheritance.html`](https://wpt.fyi/results/css/css-overscroll-behavior/inheritance.html) | Pass | 8 / 8 |  |  |  |
 | [`overscroll-behavior-keyboard-scroll-child-frame.html`](https://wpt.fyi/results/css/css-overscroll-behavior/overscroll-behavior-keyboard-scroll-child-frame.html) | Pass | 1 / 1 |  |  |  |

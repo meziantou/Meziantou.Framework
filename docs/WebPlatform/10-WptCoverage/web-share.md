@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of web-share, and why the te
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`canShare-files.https.html`](https://wpt.fyi/results/web-share/canShare-files.https.html) | Pass | 6 / 6 |  |  |  |
 | [`canShare-insecure.http.html`](https://wpt.fyi/results/web-share/canShare-insecure.http.html) | Pass | 1 / 1 |  |  |  |
@@ -36,6 +36,6 @@ description: "The results of the web-platform-tests of web-share, and why the te
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`feature-policy-listed.tentative.html`](https://wpt.fyi/results/web-share/feature-policy-listed.tentative.html) | Pass | 4 / 4 |  |  |  |

@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`Document-prototype-adoptNode.html`](https://wpt.fyi/results/shadow-dom/Document-prototype-adoptNode.html) | Pass | 2 / 2 |  |  |  |
 | [`Document-prototype-currentScript.html`](https://wpt.fyi/results/shadow-dom/Document-prototype-currentScript.html) | Pass | 8 / 8 |  |  |  |
@@ -271,7 +271,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`Document-caretPositionFromPoint-input-type-change.tentative.html`](https://wpt.fyi/results/shadow-dom/Document-caretPositionFromPoint-input-type-change.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`Document-caretPositionFromPoint.tentative.html`](https://wpt.fyi/results/shadow-dom/Document-caretPositionFromPoint.tentative.html) | Pass | 14 / 14 |  |  |  |
@@ -386,7 +386,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`directionality-001.tentative.html`](https://wpt.fyi/results/shadow-dom/directionality-001.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`directionality-002.tentative.html`](https://wpt.fyi/results/shadow-dom/directionality-002.tentative.html) | Pass | 1 / 1 |  |  |  |
@@ -419,7 +419,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/add-host-child-element-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/add-host-child-element-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/add-host-child-text-crash.html`](https://wpt.fyi/results/shadow-dom/crashtests/add-host-child-text-crash.html) | Pass | 1 / 1 |  |  |  |

@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation/alignment-baseline-no-interpolation.html`](https://wpt.fyi/results/css/css-inline/animation/alignment-baseline-no-interpolation.html) | Pass | 42 / 42 |  |  |  |
 | [`animation/baseline-shift-composition.html`](https://wpt.fyi/results/css/css-inline/animation/baseline-shift-composition.html) | Pass | 30 / 30 |  |  |  |
@@ -83,7 +83,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`baseline-source/baseline-source-first-textarea-001.tentative.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-first-textarea-001.tentative.html) | Pass | 12 / 12 |  |  |  |
 | [`baseline-source/baseline-source-first-textarea-002.tentative.html`](https://wpt.fyi/results/css/css-inline/baseline-source/baseline-source-first-textarea-002.tentative.html) | Fail | 10 / 12 | F | TEST BUG | the test depends on overlay scrollbars: in the two `vertical-rl` cases whose line of 100px overflows the inline axis of the `textarea`, the classic scrollbar displayed at its block-start edge shifts its first line by 15px (`offsetLeft` 10 instead of 25); Chrome fails the same way |
@@ -94,7 +94,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`alignment-baseline/alignment-baseline-atomic-inline-001.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-atomic-inline-001.html) | Pass | 1 / 1 |  |  |  |
 | [`alignment-baseline/alignment-baseline-flex-item-export-001.html`](https://wpt.fyi/results/css/css-inline/alignment-baseline/alignment-baseline-flex-item-export-001.html) | Pass | 9 / 9 |  |  |  |
@@ -314,7 +314,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`change-inline-change-abspos-crash.html`](https://wpt.fyi/results/css/css-inline/change-inline-change-abspos-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`firefox-bug-1901624-crash.html`](https://wpt.fyi/results/css/css-inline/firefox-bug-1901624-crash.html) | Pass | 1 / 1 |  |  |  |

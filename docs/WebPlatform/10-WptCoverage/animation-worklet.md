@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animate-multiple-effects-on-different-targets-via-main-thread.https.html`](https://wpt.fyi/results/animation-worklet/animate-multiple-effects-on-different-targets-via-main-thread.https.html) | Pass | 1 / 1 |  |  |  |
 | [`animate-non-accelerated-property.https.html`](https://wpt.fyi/results/animation-worklet/animate-non-accelerated-property.https.html) | Pass | 1 / 1 |  |  |  |
@@ -51,7 +51,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`worklet-animation-cancel.https.html`](https://wpt.fyi/results/animation-worklet/worklet-animation-cancel.https.html) | Pass | 1 / 1 |  |  |  |
 | [`worklet-animation-get-timing-on-worklet-thread.https.html`](https://wpt.fyi/results/animation-worklet/worklet-animation-get-timing-on-worklet-thread.https.html) | Pass | 1 / 1 |  |  |  |

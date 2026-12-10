@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of user-timing, and why the 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`buffered-flag.any.js`](https://wpt.fyi/results/user-timing/buffered-flag.any.js) | Pass | 4 / 4 |  |  |  |
 | [`case-sensitivity.any.js`](https://wpt.fyi/results/user-timing/case-sensitivity.any.js) | Pass | 2 / 2 |  |  |  |

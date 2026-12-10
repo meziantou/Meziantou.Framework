@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`bluetooth-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html`](https://wpt.fyi/results/permissions-policy/bluetooth-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html) | Pass | 3 / 3 |  |  |  |
 | [`bluetooth-allowed-by-permissions-policy-attribute.https.sub.html`](https://wpt.fyi/results/permissions-policy/bluetooth-allowed-by-permissions-policy-attribute.https.sub.html) | Pass | 3 / 3 |  |  |  |
@@ -125,7 +125,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`dedicated-worker-permissions-policy-allow-option.https.tentative.html`](https://wpt.fyi/results/permissions-policy/dedicated-worker-permissions-policy-allow-option.https.tentative.html) | Pass | 7 / 7 |  |  |  |
 | [`dedicated-worker-permissions-policy-header.https.tentative.window.js`](https://wpt.fyi/results/permissions-policy/dedicated-worker-permissions-policy-header.https.tentative.window.js) | Fail | 1 / 2 | C | NOT IMPLEMENTED | 1 of 2 subtests: the tentative permissions policy of a dedicated worker from the `Permissions-Policy` header of its script response: the `allow` option of a nested worker is checked against the policy of the document of the owner (`CanDelegateToWorker`), so the `usb=()` header of the parent worker does not prevent the nested worker from starting |
@@ -155,6 +155,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`experimental-features/vertical-scroll-disabled-scrollbar-tentative.html`](https://wpt.fyi/results/permissions-policy/experimental-features/vertical-scroll-disabled-scrollbar-tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the experimental `vertical-scroll` policy-controlled feature: the viewport of the iframe whose document is not allowed to scroll vertically (`allow="vertical-scroll 'none'"`) still has its vertical scrollbar; no browser passes (the difference was not visible before the scrollbars were painted) |

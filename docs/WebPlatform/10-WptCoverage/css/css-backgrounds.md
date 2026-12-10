@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animations/background-color-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-interpolation.html) | Pass | 172 / 172 |  |  |  |
 | [`animations/background-color-transition-colormix.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-transition-colormix.html) | Pass | 1 / 1 |  |  |  |
@@ -94,7 +94,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animations/background-color-animation-custom-property.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-custom-property.html) | Pass | 1 / 1 |  |  |  |
 | [`animations/background-color-animation-custom-timing-function-reverse.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-custom-timing-function-reverse.html) | Pass | 1 / 1 |  |  |  |
@@ -682,7 +682,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animations/background-color-animation-backdrop-infinite-duration-crash.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-backdrop-infinite-duration-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`animations/background-color-animation-field-crash.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-animation-field-crash.html) | Pass | 1 / 1 |  |  |  |

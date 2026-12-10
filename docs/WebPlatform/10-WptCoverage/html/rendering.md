@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`bidi-rendering/slot-direction.window.js`](https://wpt.fyi/results/html/rendering/bidi-rendering/slot-direction.window.js) | Pass | 6 / 6 |  |  |  |
 | [`bidi-rendering/unicode-bidi-ua-rules-iso-8859-8.html`](https://wpt.fyi/results/html/rendering/bidi-rendering/unicode-bidi-ua-rules-iso-8859-8.html) | Pass | 67 / 67 |  |  |  |
@@ -185,7 +185,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`non-replaced-elements/flow-content-0/slot-element-focusable.tentative.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/flow-content-0/slot-element-focusable.tentative.html) | Pass | 2 / 2 |  |  |  |
 | [`non-replaced-elements/flow-content-0/slot-element-tabbable.tentative.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/flow-content-0/slot-element-tabbable.tentative.html) | Fail | 1 / 2 | none | TEST BUG | tentative: the test expects a slot that generates no box (`display: contents`, its default style) with a `tabindex` to be a tab stop; it is one in no browser (wpt.fyi: the subtest fails in Chrome, Firefox and Safari with the same "slot is now focused expected <slot tabindex=\"1\"> but got null"), and the shadow-dom tests require the opposite (`shadow-dom/focus/focus-tabindex-order-shadow-zero.html`: the navigation "doesn't include slots"). Such a slot is focusable by script (`slot-element-focusable.tentative.html` passes), and is a tab stop when it generates a box |
@@ -197,7 +197,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`bidi-rendering/slot-no-isolate-001.html`](https://wpt.fyi/results/html/rendering/bidi-rendering/slot-no-isolate-001.html) | Pass | 1 / 1 |  |  |  |
 | [`bindings/the-button-element/button-type-menu-historical.html`](https://wpt.fyi/results/html/rendering/bindings/the-button-element/button-type-menu-historical.html) | Pass | 1 / 1 |  |  |  |
@@ -558,7 +558,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`non-replaced-elements/form-controls/select-fixedpos-crash.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/form-controls/select-fixedpos-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`non-replaced-elements/the-fieldset-and-legend-elements/crashtests/fieldset-middleclick.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/crashtests/fieldset-middleclick.html) | Pass | 1 / 1 |  |  |  |

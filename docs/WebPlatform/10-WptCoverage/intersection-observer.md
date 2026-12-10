@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animating.html`](https://wpt.fyi/results/intersection-observer/animating.html) | Pass | 1 / 1 |  |  |  |
 | [`bounding-box.html`](https://wpt.fyi/results/intersection-observer/bounding-box.html) | Pass | 5 / 5 |  |  |  |
@@ -194,13 +194,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`cross-origin-tall-iframe-rendering.sub.html`](https://wpt.fyi/results/intersection-observer/cross-origin-tall-iframe-rendering.sub.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`hidden-iframe-target-crash.html`](https://wpt.fyi/results/intersection-observer/hidden-iframe-target-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`transformed-non-invertible-iframe-cross-origin-crash.sub.html`](https://wpt.fyi/results/intersection-observer/transformed-non-invertible-iframe-cross-origin-crash.sub.html) | Pass | 1 / 1 |  |  |  |

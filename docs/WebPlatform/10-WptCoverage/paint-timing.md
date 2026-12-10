@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of paint-timing, and why the
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`basetest.html`](https://wpt.fyi/results/paint-timing/basetest.html) | Pass | 1 / 1 |  |  |  |
 | [`buffered-flag.window.js`](https://wpt.fyi/results/paint-timing/buffered-flag.window.js) | Pass | 1 / 1 |  |  |  |

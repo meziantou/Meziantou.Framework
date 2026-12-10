@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`RTCPeerConnection-constructor.html`](https://wpt.fyi/results/webrtc-identity/RTCPeerConnection-constructor.html) | Fail | 0 / 1 | F | NOT IMPLEMENTED | WebRTC Identity (`setIdentityProvider()`, `RTCIdentityAssertion`, `peerIdentity`) |
 | [`RTCPeerConnection-getIdentityAssertion.sub.https.html`](https://wpt.fyi/results/webrtc-identity/RTCPeerConnection-getIdentityAssertion.sub.https.html) | Fail | 0 / 12 | none | NOT IMPLEMENTED | WebRTC Identity (`setIdentityProvider()`, `RTCIdentityAssertion`, `peerIdentity`) |

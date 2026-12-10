@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`submission/Microsoft/foreigncontent/foreign_content_014.html`](https://wpt.fyi/results/old-tests/submission/Microsoft/foreigncontent/foreign_content_014.html) | Pass | 1 / 1 |  |  |  |
 | [`submission/Microsoft/foreigncontent/foreign_content_015.html`](https://wpt.fyi/results/old-tests/submission/Microsoft/foreigncontent/foreign_content_015.html) | Fail | 0 / 1 | none | TEST BUG | the test expects the SVG element names to be camelCased outside of an `svg` element (`<AlTglYph>` in a `div` to be `altGlyph`): the HTML parser only adjusts the SVG tag names in foreign content (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inforeign) |

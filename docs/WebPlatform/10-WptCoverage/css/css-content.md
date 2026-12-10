@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of css/css-content, and why 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`computed-value.html`](https://wpt.fyi/results/css/css-content/computed-value.html) | Pass | 1 / 1 |  |  |  |
 | [`content-animation.html`](https://wpt.fyi/results/css/css-content/content-animation.html) | Pass | 1 / 1 |  |  |  |
@@ -34,7 +34,7 @@ description: "The results of the web-platform-tests of css/css-content, and why 
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`attr-case-sensitivity-001.html`](https://wpt.fyi/results/css/css-content/attr-case-sensitivity-001.html) | Pass | 1 / 1 |  |  |  |
 | [`attr-case-sensitivity-002.html`](https://wpt.fyi/results/css/css-content/attr-case-sensitivity-002.html) | Pass | 1 / 1 |  |  |  |
@@ -105,7 +105,7 @@ description: "The results of the web-platform-tests of css/css-content, and why 
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/content-disallowed-url.html`](https://wpt.fyi/results/css/css-content/crashtests/content-disallowed-url.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/generated-counter.html`](https://wpt.fyi/results/css/css-content/crashtests/generated-counter.html) | Pass | 1 / 1 |  |  |  |

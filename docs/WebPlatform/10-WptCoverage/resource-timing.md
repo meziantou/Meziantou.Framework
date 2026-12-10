@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`304-response-recorded.html`](https://wpt.fyi/results/resource-timing/304-response-recorded.html) | Pass | 1 / 1 |  |  |  |
 | [`SO-XO-SO-redirect-chain-tao.https.html`](https://wpt.fyi/results/resource-timing/SO-XO-SO-redirect-chain-tao.https.html) | Pass | 4 / 4 |  |  |  |
@@ -153,7 +153,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`delivery-type.tentative.any.js`](https://wpt.fyi/results/resource-timing/delivery-type.tentative.any.js) | Pass | 12 / 12 |  |  |  |
 | [`resource-timing-failed-fetch-web-bundle.tentative.html`](https://wpt.fyi/results/resource-timing/resource-timing-failed-fetch-web-bundle.tentative.html) | Error | 0 / 0 | C | NOT IMPLEMENTED | Web Bundles (`<script type="webbundle">`) |

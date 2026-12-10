@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`empty-family-load.html`](https://wpt.fyi/results/css/css-font-loading/empty-family-load.html) | Pass | 1 / 1 |  |  |  |
 | [`font-face-reject.html`](https://wpt.fyi/results/css/css-font-loading/font-face-reject.html) | Pass | 1 / 1 |  |  |  |
@@ -56,13 +56,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`fontface-invalid-family.tentative.html`](https://wpt.fyi/results/css/css-font-loading/fontface-invalid-family.tentative.html) | Pass | 9 / 9 |  |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`font-face-width-descriptor-aliasing.html`](https://wpt.fyi/results/css/css-font-loading/font-face-width-descriptor-aliasing.html) | Pass | 1 / 1 |  |  |  |
 | [`fontface-descriptor-updates.html`](https://wpt.fyi/results/css/css-font-loading/fontface-descriptor-updates.html) | Pass | 1 / 1 |  |  |  |
@@ -74,7 +74,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`fontface-from-arraybuffer-crash.html`](https://wpt.fyi/results/css/css-font-loading/fontface-from-arraybuffer-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`fontfaceset-loading-worker-crash.html`](https://wpt.fyi/results/css/css-font-loading/fontfaceset-loading-worker-crash.html) | Pass | 1 / 1 |  |  |  |

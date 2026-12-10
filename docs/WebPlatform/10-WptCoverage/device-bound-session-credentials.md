@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`allowed-refresh-initiators.https.html`](https://wpt.fyi/results/device-bound-session-credentials/allowed-refresh-initiators.https.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | Device Bound Session Credentials |
 | [`clear-site-data.https.html`](https://wpt.fyi/results/device-bound-session-credentials/clear-site-data.https.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | Device Bound Session Credentials |
@@ -55,7 +55,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`refresh-redirect.tentative.https.html`](https://wpt.fyi/results/device-bound-session-credentials/refresh-redirect.tentative.https.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | Device Bound Session Credentials |
 | [`registration-observer-abort.tentative.https.html`](https://wpt.fyi/results/device-bound-session-credentials/registration-observer-abort.tentative.https.html) | Error | 0 / 3 | C | NOT IMPLEMENTED | Device Bound Session Credentials |

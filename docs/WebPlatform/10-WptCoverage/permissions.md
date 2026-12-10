@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of permissions, and why the 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`all-permissions.html`](https://wpt.fyi/results/permissions/all-permissions.html) | Pass | 19 / 19 |  |  |  |
 | [`camera-pan-tilt-zoom-permissions-policy.https.sub.window.js`](https://wpt.fyi/results/permissions/camera-pan-tilt-zoom-permissions-policy.https.sub.window.js) | Pass | 6 / 6 |  |  |  |

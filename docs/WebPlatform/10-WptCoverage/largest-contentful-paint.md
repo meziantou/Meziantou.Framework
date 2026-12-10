@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`background-image-set-image.html`](https://wpt.fyi/results/largest-contentful-paint/background-image-set-image.html) | Pass | 1 / 1 |  |  |  |
 | [`broken-image-icon.html`](https://wpt.fyi/results/largest-contentful-paint/broken-image-icon.html) | Pass | 1 / 1 |  |  |  |
@@ -95,7 +95,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animated/observe-animated-image-gif.tentative.html`](https://wpt.fyi/results/largest-contentful-paint/animated/observe-animated-image-gif.tentative.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the first frame of an animated image is not painted before the whole image is received (the image is available once it is completely loaded), so `renderTime` is after the 2 s delay of the second frame; the same assertion fails in Chrome, Firefox and Safari on wpt.fyi |
 | [`animated/observe-animated-image-webp.tentative.html`](https://wpt.fyi/results/largest-contentful-paint/animated/observe-animated-image-webp.tentative.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the first frame of an animated image is not painted before the whole image is received (the image is available once it is completely loaded), so `renderTime` is after the 2 s delay of the second frame; the same assertion fails in Chrome, Firefox and Safari on wpt.fyi |

@@ -23,6 +23,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`rellist-supports.tentative.html`](https://wpt.fyi/results/web-monetization/rellist-supports.tentative.html) | Fail | 3 / 5 | none | NOT IMPLEMENTED | Web Monetization (the `monetization` link type) |

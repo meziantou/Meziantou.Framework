@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of orientation-event, and wh
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`device-orientation-events-of-detached-documents.https.html`](https://wpt.fyi/results/orientation-event/device-orientation-events-of-detached-documents.https.html) | Pass | 1 / 1 |  |  |  |
 | [`device-orientation-events-unavailable-on-insecure-origins.html`](https://wpt.fyi/results/orientation-event/device-orientation-events-unavailable-on-insecure-origins.html) | Pass | 4 / 4 |  |  |  |

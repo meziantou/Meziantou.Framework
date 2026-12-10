@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of resize-observer, and why 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`calculate-depth-for-node.html`](https://wpt.fyi/results/resize-observer/calculate-depth-for-node.html) | Pass | 1 / 1 |  |  |  |
 | [`callback-cross-realm-report-exception.html`](https://wpt.fyi/results/resize-observer/callback-cross-realm-report-exception.html) | Pass | 1 / 1 |  |  |  |
@@ -59,7 +59,7 @@ description: "The results of the web-platform-tests of resize-observer, and why 
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`devicepixel.html`](https://wpt.fyi/results/resize-observer/devicepixel.html) | Pass | 1 / 1 |  |  |  |
 | [`devicepixel2.html`](https://wpt.fyi/results/resize-observer/devicepixel2.html) | Pass | 1 / 1 |  |  |  |
@@ -67,6 +67,6 @@ description: "The results of the web-platform-tests of resize-observer, and why 
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`multiple-observers-with-mutation-crash.html`](https://wpt.fyi/results/resize-observer/multiple-observers-with-mutation-crash.html) | Pass | 1 / 1 |  |  |  |

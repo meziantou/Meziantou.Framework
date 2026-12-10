@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abort-in-initial-upgradeneeded.any.js`](https://wpt.fyi/results/IndexedDB/abort-in-initial-upgradeneeded.any.js) | Pass | 3 / 3 |  |  |  |
 | [`back-forward-cache-open-connection.window.js`](https://wpt.fyi/results/IndexedDB/back-forward-cache-open-connection.window.js) | Pass | 1 / 1 |  |  |  |
@@ -257,6 +257,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`value-not-exposed-in-worker.tentative.html`](https://wpt.fyi/results/IndexedDB/value-not-exposed-in-worker.tentative.html) | Error | 0 / 4 | S | NOT IMPLEMENTED | the serialization of `RTCCertificate`: the certificate cannot be cloned, so it is not stored |

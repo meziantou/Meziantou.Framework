@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`compute_pressure_basic.https.window.js`](https://wpt.fyi/results/compute-pressure/compute_pressure_basic.https.window.js) | Pass | 10 / 10 |  |  |  |
 | [`compute_pressure_detached_iframe.https.window.js`](https://wpt.fyi/results/compute-pressure/compute_pressure_detached_iframe.https.window.js) | Fail | 3 / 5 | C | TEST BUG | expects the behavior of Chromium: the interface objects of the window of a detached iframe are removed, and `observe()` rejects with a `NotSupportedError`; per the specification the window keeps its interfaces, and a detached document is not allowed to use the `compute-pressure` feature, so `observe()` rejects with a `NotAllowedError` |

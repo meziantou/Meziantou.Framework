@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of encoding-detection, and w
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`es-maria-windows-1252.html`](https://wpt.fyi/results/encoding-detection/es-maria-windows-1252.html) | Pass | 1 / 1 |  |  |  |
 | [`es-ordinal-windows-1252.html`](https://wpt.fyi/results/encoding-detection/es-ordinal-windows-1252.html) | Pass | 1 / 1 |  |  |  |
@@ -27,7 +27,7 @@ description: "The results of the web-platform-tests of encoding-detection, and w
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`ar-ISO-8859-6-late.tentative.html`](https://wpt.fyi/results/encoding-detection/ar-ISO-8859-6-late.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`ar-ISO-8859-6.tentative.html`](https://wpt.fyi/results/encoding-detection/ar-ISO-8859-6.tentative.html) | Pass | 1 / 1 |  |  |  |

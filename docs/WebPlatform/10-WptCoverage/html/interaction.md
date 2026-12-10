@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`focus/chrome-object-tab-focus-bug.html`](https://wpt.fyi/results/html/interaction/focus/chrome-object-tab-focus-bug.html) | Fail | 0 / 1 | C F S | NOT IMPLEMENTED | `<object>` documents (the resource is not fetched), so sequential focus navigation cannot enter the object |
 | [`focus/composed.window.js`](https://wpt.fyi/results/html/interaction/focus/composed.window.js) | Pass | 1 / 1 |  |  |  |
@@ -89,7 +89,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`focus/focusgroup/tentative/ax-role-inference-children.html`](https://wpt.fyi/results/html/interaction/focus/focusgroup/tentative/ax-role-inference-children.html) | Disabled | – | C | NOT IMPLEMENTED, REQUIRES(user-input) | the tentative `focusgroup` attribute (arrow-key focus navigation); arrow keys |
 | [`focus/focusgroup/tentative/ax-role-inference-item-elementinternals-nested.html`](https://wpt.fyi/results/html/interaction/focus/focusgroup/tentative/ax-role-inference-item-elementinternals-nested.html) | Disabled | – | C F S | NOT IMPLEMENTED, REQUIRES(user-input) | the tentative `focusgroup` attribute (arrow-key focus navigation); arrow keys |
@@ -241,13 +241,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`focus/anchor-element-focus-ring.html`](https://wpt.fyi/results/html/interaction/focus/anchor-element-focus-ring.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`focus/focus-after-attach-shadow-crash.html`](https://wpt.fyi/results/html/interaction/focus/focus-after-attach-shadow-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`focus/focused-element-move-documents-crash.html`](https://wpt.fyi/results/html/interaction/focus/focused-element-move-documents-crash.html) | Pass | 1 / 1 |  |  |  |

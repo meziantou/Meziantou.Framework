@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abort.https.window.js`](https://wpt.fyi/results/background-fetch/abort.https.window.js) | Fail | 0 / 3 | none | NOT IMPLEMENTED | Background Fetch |
 | [`content-security-policy.https.window.js`](https://wpt.fyi/results/background-fetch/content-security-policy.https.window.js) | Fail | 0 / 1 | none | NOT IMPLEMENTED | Background Fetch |

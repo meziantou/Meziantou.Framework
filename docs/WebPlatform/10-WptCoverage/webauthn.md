@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`conditional-mediation.https.html`](https://wpt.fyi/results/webauthn/conditional-mediation.https.html) | Pass | 2 / 2 |  |  |  |
 | [`createcredential-abort.https.html`](https://wpt.fyi/results/webauthn/createcredential-abort.https.html) | Pass | 6 / 6 |  |  |  |
@@ -83,7 +83,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`remote-client-data-json-permission.tentative.https.html`](https://wpt.fyi/results/webauthn/remote-client-data-json-permission.tentative.https.html) | Pass | 1 / 1 |  |  |  |
 | [`remote-desktop-client-override.tentative.https.html`](https://wpt.fyi/results/webauthn/remote-desktop-client-override.tentative.https.html) | Fail | 0 / 2 | none | NOT IMPLEMENTED | the `remoteDesktopClientOverride` extension input of a Chromium proposal (WebAuthn Level 3 defines the `remoteClientDataJSON` extension instead): it is not a member of `AuthenticationExtensionsClientInputs`, so it is ignored and the ceremonies succeed |

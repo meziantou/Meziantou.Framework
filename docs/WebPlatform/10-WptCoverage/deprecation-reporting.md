@@ -17,6 +17,6 @@ description: "The results of the web-platform-tests of deprecation-reporting, an
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`idlharness.any.js`](https://wpt.fyi/results/deprecation-reporting/idlharness.any.js) | Pass | 4 / 4 |  |  |  |

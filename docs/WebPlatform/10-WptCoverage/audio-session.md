@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`audiosession-default-values.https.html`](https://wpt.fyi/results/audio-session/audiosession-default-values.https.html) | Fail | 0 / 4 | F | NOT IMPLEMENTED | Audio Session API |
 | [`audiosession-type-setter.https.html`](https://wpt.fyi/results/audio-session/audiosession-type-setter.https.html) | Fail | 0 / 6 | F S | NOT IMPLEMENTED | Audio Session API |

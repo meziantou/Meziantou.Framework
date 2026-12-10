@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`appearance-base-basic.html`](https://wpt.fyi/results/css/css-forms/appearance-base-basic.html) | Pass | 12 / 12 |  |  |  |
 | [`appearance-base-cursor.html`](https://wpt.fyi/results/css/css-forms/appearance-base-cursor.html) | Fail | 0 / 25 | C | TEST BUG | the cursors of the controls (`default`, `text`, `not-allowed`, also for a `label` and an `input type=range` without base appearance; csswg-drafts#14251) are not in the Basic Appearance User Agent Stylesheet of the specification, which the library applies: the controls inherit `cursor: pointer` from the body (only Chrome passes) |
@@ -37,7 +37,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`button-base-appearance-rendering.html`](https://wpt.fyi/results/css/css-forms/button-base-appearance-rendering.html) | Fail | 0 / 1 | C | TEST BUG | the references draw the controls with base appearance as Chrome does, not with the Basic Appearance User Agent Stylesheet of the specification that the library applies: the buttons, the color well and the text fields have `border-radius: 4px` in the specification (the references have 0.5em or none, so the corners differ); the track of a progress bar is a content box whose `inline-size: 100%` overflows the control by its borders; the fill of a meter is `currentColor` (the references color it by the state of the value, red, orange, green, with pseudo-classes such as `:even-less-good`); the tests fail in every browser of wpt.fyi but Chrome |
 | [`checkbox-checkmark-animation-002.html`](https://wpt.fyi/results/css/css-forms/checkbox-checkmark-animation-002.html) | Pass | 1 / 1 |  |  |  |

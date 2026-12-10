@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animations/font-palette-animation-not-specified-endpoints.html`](https://wpt.fyi/results/css/css-fonts/animations/font-palette-animation-not-specified-endpoints.html) | Fail | 1 / 2 | C | TEST BUG | the last subtest runs `@keyframes animFrom { from { font-palette: --custom } }` with `animation-fill-mode: forwards` on an element whose `style` attribute sets `font-palette: --custom`, and expects `normal` at the end of the animation: the neutral `to` keyframe is the underlying value (https://drafts.csswg.org/css-animations-1/#keyframes), `--custom`, so the animated value is `--custom`, as in Firefox and Safari (only Chrome returns `normal`) |
 | [`animations/font-palette-interpolation.html`](https://wpt.fyi/results/css/css-fonts/animations/font-palette-interpolation.html) | Fail | 112 / 114 | C | TEST BUG | the two subtests that read the computed value directly (`An interpolation to inherit updates correctly on a parent style change.`, `Test additive animations`) expect `palette-mix(in oklab, normal, light)`, with the default color space: the computed value is `palette-mix(normal, light)`, as `css/css-fonts/parsing/palette-mix-computed.html` requires since the color interpolation method of `palette-mix()` is optional (`palette-mix(in oklab, light 30%, dark)` computes to `palette-mix(light 30%, dark 70%)`); the test was not updated with that change of the specification (the interpolated values of the other 112 subtests are compared with the computed value of the expectation, and pass) |
@@ -204,7 +204,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`font-feature-values-sameobject.tentative.html`](https://wpt.fyi/results/css/css-fonts/font-feature-values-sameobject.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`math-script-level-and-math-style/math-script-level-001.tentative.html`](https://wpt.fyi/results/css/css-fonts/math-script-level-and-math-style/math-script-level-001.tentative.html) | Pass | 7 / 7 |  |  |  |
@@ -215,7 +215,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`alternates-order.html`](https://wpt.fyi/results/css/css-fonts/alternates-order.html) | Pass | 1 / 1 |  |  |  |
 | [`ascent-descent-override.html`](https://wpt.fyi/results/css/css-fonts/ascent-descent-override.html) | Pass | 1 / 1 |  |  |  |
@@ -610,7 +610,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/font-face-weight-calc-ch-crash.html`](https://wpt.fyi/results/css/css-fonts/crashtests/font-face-weight-calc-ch-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`font-face-array-buffer-parsing-failure-crash.html`](https://wpt.fyi/results/css/css-fonts/font-face-array-buffer-parsing-failure-crash.html) | Pass | 1 / 1 |  |  |  |

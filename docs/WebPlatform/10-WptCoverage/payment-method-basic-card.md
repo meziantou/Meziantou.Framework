@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`apply_the_modifiers.html`](https://wpt.fyi/results/payment-method-basic-card/apply_the_modifiers.html) | Timeout | 0 / 0 | none | TEST RUNNER | manual test (a person must click the buttons that start the subtests, and check the payment sheet), it times out |
 | [`historical.https.html`](https://wpt.fyi/results/payment-method-basic-card/historical.https.html) | Pass | 1 / 1 |  |  |  |

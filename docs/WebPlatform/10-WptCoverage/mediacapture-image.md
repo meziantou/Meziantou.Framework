@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`ImageCapture-MediaTrackSupportedConstraints.https.html`](https://wpt.fyi/results/mediacapture-image/ImageCapture-MediaTrackSupportedConstraints.https.html) | Pass | 1 / 1 |  |  |  |
 | [`ImageCapture-creation.https.html`](https://wpt.fyi/results/mediacapture-image/ImageCapture-creation.https.html) | Pass | 4 / 4 |  |  |  |
@@ -51,6 +51,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`ImageCapture-grabFrame-crash.https.html`](https://wpt.fyi/results/mediacapture-image/ImageCapture-grabFrame-crash.https.html) | Pass | 1 / 1 |  |  |  |

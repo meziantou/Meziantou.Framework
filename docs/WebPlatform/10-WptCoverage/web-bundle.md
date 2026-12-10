@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`subresource-loading/accept-header.https.tentative.html`](https://wpt.fyi/results/web-bundle/subresource-loading/accept-header.https.tentative.html) | Error | 0 / 0 | C | NOT IMPLEMENTED | Web Bundles |
 | [`subresource-loading/coep.https.tentative.html`](https://wpt.fyi/results/web-bundle/subresource-loading/coep.https.tentative.html) | Error | 0 / 0 | none | NOT IMPLEMENTED | Web Bundles |

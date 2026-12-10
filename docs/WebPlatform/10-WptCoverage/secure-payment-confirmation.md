@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`authentication-accepted-bbk-created.https.html`](https://wpt.fyi/results/secure-payment-confirmation/authentication-accepted-bbk-created.https.html) | Pass | 3 / 3 |  |  |  |
 | [`authentication-accepted-bbk-per-passkey.https.html`](https://wpt.fyi/results/secure-payment-confirmation/authentication-accepted-bbk-per-passkey.https.html) | Pass | 1 / 1 |  |  |  |

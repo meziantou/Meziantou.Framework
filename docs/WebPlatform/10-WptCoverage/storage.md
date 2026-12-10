@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`buckets/detached-iframe.https.html`](https://wpt.fyi/results/storage/buckets/detached-iframe.https.html) | Pass | 3 / 3 |  |  |  |
 | [`buckets/idlharness-worker.https.any.js`](https://wpt.fyi/results/storage/buckets/idlharness-worker.https.any.js) | Pass | 150 / 150 |  |  |  |
@@ -43,7 +43,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`buckets/bucket-quota-indexeddb.tentative.https.any.js`](https://wpt.fyi/results/storage/buckets/bucket-quota-indexeddb.tentative.https.any.js) | Fail | 0 / 2 | C | NOT IMPLEMENTED | the quota of the storage buckets for IndexedDB: the quota of a bucket only limits its origin private file system, so the transaction that stores 2 MB in a bucket with a 1.5 MB quota commits |
 | [`buckets/bucket-storage-policy.tentative.https.any.js`](https://wpt.fyi/results/storage/buckets/bucket-storage-policy.tentative.https.any.js) | Pass | 3 / 3 |  |  |  |

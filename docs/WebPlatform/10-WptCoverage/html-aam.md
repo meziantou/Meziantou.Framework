@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`accname-computation-by-element/a.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/a.html) | Pass | 6 / 6 |  |  |  |
 | [`accname-computation-by-element/area.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/area.html) | Fail | 5 / 7 | none | TEST BUG | the `from title` and `to be empty` subtests: `html-aam-accname-utils.js` sets `alt="Mapped image alt attribute value"` on every tested `<area>` (its special context), so the `alt` of the area itself is its name (HTML-AAM uses `alt` before `title`) |
@@ -56,7 +56,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`accname-computation-by-element/tr-td-th.tentative.html`](https://wpt.fyi/results/html-aam/accname-computation-by-element/tr-td-th.tentative.html) | Pass | 30 / 30 |  |  |  |
 | [`dir-role.tentative.html`](https://wpt.fyi/results/html-aam/dir-role.tentative.html) | Pass | 1 / 1 |  |  |  |

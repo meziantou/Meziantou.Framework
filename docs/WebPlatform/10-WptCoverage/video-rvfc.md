@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`idlharness.window.js`](https://wpt.fyi/results/video-rvfc/idlharness.window.js) | Pass | 18 / 18 |  |  |  |
 | [`request-video-frame-callback-before-xr-session.https.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-before-xr-session.https.html) | Fail | 0 / 4 | C | NOT IMPLEMENTED | WebXR Device API and `XRWebGLLayer` (`xr_session_promise_test` of `/webxr/resources/webxr_util.js`) |

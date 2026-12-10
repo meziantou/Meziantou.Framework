@@ -17,13 +17,13 @@ description: "The results of the web-platform-tests of accessibility, and why th
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`svg-mouse-listener.html`](https://wpt.fyi/results/accessibility/svg-mouse-listener.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/activedescendant-crash.html`](https://wpt.fyi/results/accessibility/crashtests/activedescendant-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/add-detached-node.html`](https://wpt.fyi/results/accessibility/crashtests/add-detached-node.html) | Pass | 1 / 1 |  |  |  |

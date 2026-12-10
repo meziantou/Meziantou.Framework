@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of css/css-forced-color-adju
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`inheritance.html`](https://wpt.fyi/results/css/css-forced-color-adjust/inheritance.html) | Pass | 2 / 2 |  |  |  |
 | [`parsing/forced-color-adjust-computed.html`](https://wpt.fyi/results/css/css-forced-color-adjust/parsing/forced-color-adjust-computed.html) | Pass | 3 / 3 |  |  |  |

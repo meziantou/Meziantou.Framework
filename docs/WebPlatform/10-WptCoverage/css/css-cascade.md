@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of css/css-cascade, and why 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`all-prop-initial-xml.html`](https://wpt.fyi/results/css/css-cascade/all-prop-initial-xml.html) | Pass | 601 / 601 |  |  |  |
 | [`all-prop-revert-layer-noop.html`](https://wpt.fyi/results/css/css-cascade/all-prop-revert-layer-noop.html) | Pass | 114 / 114 |  |  |  |
@@ -116,13 +116,13 @@ description: "The results of the web-platform-tests of css/css-cascade, and why 
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`revert-rule-cycle.tentative.html`](https://wpt.fyi/results/css/css-cascade/revert-rule-cycle.tentative.html) | Pass | 2 / 2 |  |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`all-prop-001.html`](https://wpt.fyi/results/css/css-cascade/all-prop-001.html) | Pass | 1 / 1 |  |  |  |
 | [`all-prop-002.html`](https://wpt.fyi/results/css/css-cascade/all-prop-002.html) | Pass | 1 / 1 |  |  |  |
@@ -179,7 +179,7 @@ description: "The results of the web-platform-tests of css/css-cascade, and why 
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`inline-style-revert-layer-crash.html`](https://wpt.fyi/results/css/css-cascade/inline-style-revert-layer-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`layer-namespace-sandwich-crash.html`](https://wpt.fyi/results/css/css-cascade/layer-namespace-sandwich-crash.html) | Pass | 1 / 1 |  |  |  |

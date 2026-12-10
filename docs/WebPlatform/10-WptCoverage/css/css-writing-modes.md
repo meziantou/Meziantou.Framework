@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`bidi-line-break-001.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-line-break-001.html) | Pass | 11 / 11 |  |  |  |
 | [`forms/button-appearance-native-computed-style.html`](https://wpt.fyi/results/css/css-writing-modes/forms/button-appearance-native-computed-style.html) | Pass | 18 / 18 |  |  |  |
@@ -116,13 +116,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`forms/checkbox-switch-input-computed-style.tentative.html`](https://wpt.fyi/results/css/css-writing-modes/forms/checkbox-switch-input-computed-style.tentative.html) | Pass | 3 / 3 |  |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abs-pos-border-offset-001.html`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-border-offset-001.html) | Pass | 1 / 1 |  |  |  |
 | [`abs-pos-border-offset-002.html`](https://wpt.fyi/results/css/css-writing-modes/abs-pos-border-offset-002.html) | Pass | 1 / 1 |  |  |  |
@@ -1301,7 +1301,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`bidi-inline-fragment-crash.html`](https://wpt.fyi/results/css/css-writing-modes/bidi-inline-fragment-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/bidi-inline-continuation-first-in-flow.html`](https://wpt.fyi/results/css/css-writing-modes/crashtests/bidi-inline-continuation-first-in-flow.html) | Pass | 1 / 1 |  |  |  |

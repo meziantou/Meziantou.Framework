@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of keyboard-map, and why the
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`idlharness.https.window.js`](https://wpt.fyi/results/keyboard-map/idlharness.https.window.js) | Pass | 17 / 17 |  |  |  |
 | [`navigator-keyboard-map-allowed-from-cross-origin-iframe.https.html`](https://wpt.fyi/results/keyboard-map/navigator-keyboard-map-allowed-from-cross-origin-iframe.https.html) | Pass | 1 / 1 |  |  |  |

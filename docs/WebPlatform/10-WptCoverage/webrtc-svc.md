@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`RTCRtpParameters-scalability-av1.html`](https://wpt.fyi/results/webrtc-svc/RTCRtpParameters-scalability-av1.html) | Fail | 0 / 28 | C | NOT IMPLEMENTED | the scalability modes of the encodings (`scalabilityMode`, https://w3c.github.io/webrtc-svc/) |
 | [`RTCRtpParameters-scalability-h264.html`](https://wpt.fyi/results/webrtc-svc/RTCRtpParameters-scalability-h264.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | the scalability modes of the encodings (`scalabilityMode`, https://w3c.github.io/webrtc-svc/) |

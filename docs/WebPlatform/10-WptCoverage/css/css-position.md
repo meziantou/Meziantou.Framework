@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animations/bottom-composition.html`](https://wpt.fyi/results/css/css-position/animations/bottom-composition.html) | Pass | 50 / 50 |  |  |  |
 | [`animations/bottom-interpolation.html`](https://wpt.fyi/results/css/css-position/animations/bottom-interpolation.html) | Pass | 144 / 144 |  |  |  |
@@ -153,7 +153,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`absolute-pos-box-inside-fixed-pos-box-with-changing-height.html`](https://wpt.fyi/results/css/css-position/absolute-pos-box-inside-fixed-pos-box-with-changing-height.html) | Pass | 1 / 1 |  |  |  |
 | [`backdrop-inherit-rendered.html`](https://wpt.fyi/results/css/css-position/backdrop-inherit-rendered.html) | Pass | 1 / 1 |  |  |  |
@@ -416,7 +416,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/content-visibility-abspos-continuations-crash.html`](https://wpt.fyi/results/css/css-position/crashtests/content-visibility-abspos-continuations-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/dynamic-change-inset-svg-text-subtree.html`](https://wpt.fyi/results/css/css-position/crashtests/dynamic-change-inset-svg-text-subtree.html) | Pass | 1 / 1 |  |  |  |

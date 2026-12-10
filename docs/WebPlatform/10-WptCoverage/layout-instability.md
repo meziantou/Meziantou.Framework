@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of layout-instability, and w
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`absolute-child-shift-with-parent-contain.html`](https://wpt.fyi/results/layout-instability/absolute-child-shift-with-parent-contain.html) | Pass | 1 / 1 |  |  |  |
 | [`absolute-child-shift-with-parent-negative-overflow.html`](https://wpt.fyi/results/layout-instability/absolute-child-shift-with-parent-negative-overflow.html) | Pass | 1 / 1 |  |  |  |

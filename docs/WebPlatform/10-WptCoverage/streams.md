@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`callback-incumbent.html`](https://wpt.fyi/results/streams/callback-incumbent.html) | Pass | 5 / 5 |  |  |  |
 | [`idlharness.any.js`](https://wpt.fyi/results/streams/idlharness.any.js) | Pass | 684 / 684 |  |  |  |
@@ -115,7 +115,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`readable-streams/owning-type-message-port.tentative.any.js`](https://wpt.fyi/results/streams/readable-streams/owning-type-message-port.tentative.any.js) | Fail | 0 / 6 | none | NOT IMPLEMENTED | `ReadableStream` of type `owning` (and transferring `MessagePort`s) |
 | [`readable-streams/owning-type-video-frame.tentative.any.js`](https://wpt.fyi/results/streams/readable-streams/owning-type-video-frame.tentative.any.js) | Fail | 0 / 15 | none | NOT IMPLEMENTED | `ReadableStream` of type `owning`, and `VideoFrame` (WebCodecs) |
@@ -124,7 +124,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`piping/crashtests/cross-piping.html`](https://wpt.fyi/results/streams/piping/crashtests/cross-piping.html) | Pass | 1 / 1 |  |  |  |
 | [`piping/crashtests/cross-piping2.https.html`](https://wpt.fyi/results/streams/piping/crashtests/cross-piping2.https.html) | Pass | 1 / 1 |  |  |  |

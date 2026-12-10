@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of vibration, and why the te
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`api-is-present.html`](https://wpt.fyi/results/vibration/api-is-present.html) | Pass | 1 / 1 |  |  |  |
 | [`idlharness.window.js`](https://wpt.fyi/results/vibration/idlharness.window.js) | Pass | 16 / 16 |  |  |  |

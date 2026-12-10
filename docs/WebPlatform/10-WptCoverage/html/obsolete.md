@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of html/obsolete, and why th
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`requirements-for-implementations/other-elements-attributes-and-apis/document-all.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/document-all.html) | Pass | 2 / 2 |  |  |  |
 | [`requirements-for-implementations/other-elements-attributes-and-apis/document-applets.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/other-elements-attributes-and-apis/document-applets.html) | Pass | 1 / 1 |  |  |  |
@@ -37,14 +37,14 @@ description: "The results of the web-platform-tests of html/obsolete, and why th
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`requirements-for-implementations/the-marquee-element-0/marquee-min-intrinsic-size.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-min-intrinsic-size.html) | Pass | 1 / 1 |  |  |  |
 | [`requirements-for-implementations/the-marquee-element-0/marquee-with-trusted-types.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-with-trusted-types.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`requirements-for-implementations/the-marquee-element-0/crashtests/marquee-with-calc.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/crashtests/marquee-with-calc.html) | Pass | 1 / 1 |  |  |  |
 | [`requirements-for-implementations/the-marquee-element-0/crashtests/marquee-with-table.html`](https://wpt.fyi/results/html/obsolete/requirements-for-implementations/the-marquee-element-0/crashtests/marquee-with-table.html) | Pass | 1 / 1 |  |  |  |

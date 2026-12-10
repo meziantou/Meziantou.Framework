@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`SharedWorker-MessageEvent-source.any.js`](https://wpt.fyi/results/workers/SharedWorker-MessageEvent-source.any.js) | Pass | 1 / 1 |  |  |  |
 | [`SharedWorker-constructor.html`](https://wpt.fyi/results/workers/SharedWorker-constructor.html) | Pass | 7 / 7 |  |  |  |
@@ -320,7 +320,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`same-site-cookies/first-party.all.tentative.https.window.js`](https://wpt.fyi/results/workers/same-site-cookies/first-party.all.tentative.https.window.js) | Pass | 1 / 1 |  |  |  |
 | [`same-site-cookies/first-party.default.tentative.https.window.js`](https://wpt.fyi/results/workers/same-site-cookies/first-party.default.tentative.https.window.js) | Pass | 1 / 1 |  |  |  |

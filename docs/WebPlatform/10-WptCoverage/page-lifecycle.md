@@ -23,14 +23,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`freeze.html`](https://wpt.fyi/results/page-lifecycle/freeze.html) | Pass | 1 / 1 |  |  |  |
 | [`idlharness.html`](https://wpt.fyi/results/page-lifecycle/idlharness.html) | Pass | 19 / 19 |  |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`child-display-none.tentative.html`](https://wpt.fyi/results/page-lifecycle/child-display-none.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`child-out-of-viewport.tentative.html`](https://wpt.fyi/results/page-lifecycle/child-out-of-viewport.tentative.html) | Pass | 1 / 1 |  |  |  |
@@ -38,6 +38,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`set-composited-layer-position.html`](https://wpt.fyi/results/page-lifecycle/set-composited-layer-position.html) | Pass | 1 / 1 |  |  |  |

@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`active-after-relayouts.html`](https://wpt.fyi/results/css/selectors/active-after-relayouts.html) | Pass | 1 / 1 |  |  |  |
 | [`active-display-none-001.html`](https://wpt.fyi/results/css/selectors/active-display-none-001.html) | Pass | 1 / 1 |  |  |  |
@@ -491,7 +491,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`class-prefix-selector-has-invalidation.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-has-invalidation.tentative.html) | Pass | 8 / 8 |  |  |  |
 | [`class-prefix-selector-has-matching.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-has-matching.tentative.html) | Pass | 8 / 8 |  |  |  |
@@ -513,7 +513,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`caret-color-visited-inheritance.html`](https://wpt.fyi/results/css/selectors/caret-color-visited-inheritance.html) | Pass | 1 / 1 |  |  |  |
 | [`child-indexed-no-parent.html`](https://wpt.fyi/results/css/selectors/child-indexed-no-parent.html) | Pass | 1 / 1 |  |  |  |
@@ -862,7 +862,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`backdrop-input-crash.html`](https://wpt.fyi/results/css/selectors/backdrop-input-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`chrome-40257746-crash.html`](https://wpt.fyi/results/css/selectors/chrome-40257746-crash.html) | Pass | 1 / 1 |  |  |  |

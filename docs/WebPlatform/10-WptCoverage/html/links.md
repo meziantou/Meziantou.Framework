@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of html/links, and why the t
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`icon/no-error-event.sub.html`](https://wpt.fyi/results/html/links/icon/no-error-event.sub.html) | Pass | 1 / 1 |  |  |  |
 | [`icon/no-load-event.html`](https://wpt.fyi/results/html/links/icon/no-load-event.html) | Pass | 1 / 1 |  |  |  |
@@ -28,6 +28,6 @@ description: "The results of the web-platform-tests of html/links, and why the t
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`icon/empty-href-crash.html`](https://wpt.fyi/results/html/links/icon/empty-href-crash.html) | Pass | 1 / 1 |  |  |  |

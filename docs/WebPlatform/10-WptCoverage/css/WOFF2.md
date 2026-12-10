@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`blocks-extraneous-data-001.xht`](https://wpt.fyi/results/css/WOFF2/blocks-extraneous-data-001.xht) | Pass | 1 / 1 |  |  |  |
 | [`blocks-extraneous-data-002.xht`](https://wpt.fyi/results/css/WOFF2/blocks-extraneous-data-002.xht) | Pass | 1 / 1 |  |  |  |

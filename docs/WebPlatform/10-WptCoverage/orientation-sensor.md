@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of orientation-sensor, and w
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`AbsoluteOrientationSensor-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/orientation-sensor/AbsoluteOrientationSensor-disabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |  |
 | [`AbsoluteOrientationSensor-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/orientation-sensor/AbsoluteOrientationSensor-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 2 / 2 |  |  |  |

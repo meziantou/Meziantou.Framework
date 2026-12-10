@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`agent-cluster.tentative.https.html`](https://wpt.fyi/results/html/document-isolation-policy/agent-cluster.tentative.https.html) | Fail | 8 / 25 | none | NOT IMPLEMENTED | the agent clusters and the cross-origin isolation of `Document-Isolation-Policy` (`crossOriginIsolated` is only true with COOP + COEP) |
 | [`back-forward-cache-frames.tentative.https.html`](https://wpt.fyi/results/html/document-isolation-policy/back-forward-cache-frames.tentative.https.html) | Fail | 2 / 4 | C | NOT IMPLEMENTED | the agent clusters and the cross-origin isolation of `Document-Isolation-Policy` (`crossOriginIsolated` is only true with COOP + COEP) |

@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`bufferSubData.html`](https://wpt.fyi/results/webgl/bufferSubData.html) | Pass | 1 / 1 |  |  |  |
 | [`compressed-tex-sub-image-2d-without-base-image.html`](https://wpt.fyi/results/webgl/compressed-tex-sub-image-2d-without-base-image.html) | Pass | 1 / 1 |  |  |  |
@@ -53,13 +53,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`blitFramebuffer-presents-drawing-buffer.html`](https://wpt.fyi/results/webgl/blitFramebuffer-presents-drawing-buffer.html) | Pass | 1 / 1 |  |  |  |
 | [`clearBufferfv-presents-drawing-buffer.html`](https://wpt.fyi/results/webgl/clearBufferfv-presents-drawing-buffer.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`basic-unused-context-crash.html`](https://wpt.fyi/results/webgl/basic-unused-context-crash.html) | Pass | 1 / 1 |  |  |  |

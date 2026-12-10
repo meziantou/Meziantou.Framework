@@ -23,14 +23,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`density-corrected-image-in-canvas.html`](https://wpt.fyi/results/density-size-correction/density-corrected-image-in-canvas.html) | Pass | 5 / 5 |  |  |  |
 | [`density-corrected-natural-size.html`](https://wpt.fyi/results/density-size-correction/density-corrected-natural-size.html) | Pass | 1 / 1 |  |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`density-corrected-image-svg-aspect-ratio-cross-origin.sub.html`](https://wpt.fyi/results/density-size-correction/density-corrected-image-svg-aspect-ratio-cross-origin.sub.html) | Fail | 0 / 1 | none | TEST BUG | the reference draws other JPEG files (`exif-resolution-preapplied-*.jpg`, the images scaled by an encoder) where the test scales the density-corrected images when it paints them: the pixels differ around the edges of the text and of the color areas (maximum difference 119); the test fails in Chrome, Firefox and Safari too |
 | [`density-corrected-image-svg-aspect-ratio.html`](https://wpt.fyi/results/density-size-correction/density-corrected-image-svg-aspect-ratio.html) | Fail | 0 / 1 | none | TEST BUG | the reference draws other JPEG files (`exif-resolution-preapplied-*.jpg`, the images scaled by an encoder) where the test scales the density-corrected images when it paints them: the pixels differ around the edges of the text and of the color areas (maximum difference 119); the test fails in Chrome, Firefox and Safari too |

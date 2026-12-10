@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of encoding, and why the tes
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`api-basics.any.js`](https://wpt.fyi/results/encoding/api-basics.any.js) | Pass | 12 / 12 |  |  |  |
 | [`api-invalid-label.any.js`](https://wpt.fyi/results/encoding/api-invalid-label.any.js) | Pass | 6,842 / 6,842 |  |  |  |
@@ -175,7 +175,7 @@ description: "The results of the web-platform-tests of encoding, and why the tes
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`eof-shift_jis.html`](https://wpt.fyi/results/encoding/eof-shift_jis.html) | Pass | 1 / 1 |  |  |  |
 | [`eof-utf-8-one.html`](https://wpt.fyi/results/encoding/eof-utf-8-one.html) | Pass | 1 / 1 |  |  |  |
@@ -184,7 +184,7 @@ description: "The results of the web-platform-tests of encoding, and why the tes
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`streams/crashtests/from-cross-realm.html`](https://wpt.fyi/results/encoding/streams/crashtests/from-cross-realm.html) | Pass | 1 / 1 |  |  |  |
 | [`streams/stringification-crash.html`](https://wpt.fyi/results/encoding/streams/stringification-crash.html) | Pass | 1 / 1 |  |  |  |

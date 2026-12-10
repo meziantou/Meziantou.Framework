@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of page-visibility, and why 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`iframe-session-history.html`](https://wpt.fyi/results/page-visibility/iframe-session-history.html) | Pass | 1 / 1 |  |  |  |
 | [`iframe-unload.html`](https://wpt.fyi/results/page-visibility/iframe-unload.html) | Pass | 1 / 1 |  |  |  |
@@ -32,6 +32,6 @@ description: "The results of the web-platform-tests of page-visibility, and why 
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`visibility-state-entry.tentative.html`](https://wpt.fyi/results/page-visibility/visibility-state-entry.tentative.html) | Pass | 4 / 4 |  |  |  |

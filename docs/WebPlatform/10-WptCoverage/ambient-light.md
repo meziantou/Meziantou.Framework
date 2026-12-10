@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of ambient-light, and why th
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`AmbientLightSensor-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor-disabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |  |
 | [`AmbientLightSensor-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/ambient-light/AmbientLightSensor-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 2 / 2 |  |  |  |

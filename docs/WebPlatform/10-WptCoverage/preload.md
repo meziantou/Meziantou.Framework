@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`avoid-delaying-onload-link-modulepreload-exec.html`](https://wpt.fyi/results/preload/avoid-delaying-onload-link-modulepreload-exec.html) | Pass | 1 / 1 |  |  |  |
 | [`avoid-delaying-onload-link-modulepreload.html`](https://wpt.fyi/results/preload/avoid-delaying-onload-link-modulepreload.html) | Pass | 1 / 1 |  |  |  |
@@ -100,18 +100,18 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`preload-referrer-policy-subresource-header.tentative.html`](https://wpt.fyi/results/preload/preload-referrer-policy-subresource-header.tentative.html) | Pass | 196 / 196 |  |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`preload-in-data-doc.html`](https://wpt.fyi/results/preload/preload-in-data-doc.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`link-preload-empty-href-attribute-crash.html`](https://wpt.fyi/results/preload/link-preload-empty-href-attribute-crash.html) | Pass | 1 / 1 |  |  |  |

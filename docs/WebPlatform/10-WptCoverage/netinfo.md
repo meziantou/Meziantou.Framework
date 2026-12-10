@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of netinfo, and why the test
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`idlharness.any.js`](https://wpt.fyi/results/netinfo/idlharness.any.js) | Pass | 78 / 78 |  |  |  |
 | [`netinfo-basics.html`](https://wpt.fyi/results/netinfo/netinfo-basics.html) | Pass | 6 / 6 |  |  |  |

@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`base-uri/base-uri-allow-leading-zero-port.sub.html`](https://wpt.fyi/results/content-security-policy/base-uri/base-uri-allow-leading-zero-port.sub.html) | Pass | 1 / 1 |  |  |  |
 | [`base-uri/base-uri-allow.sub.html`](https://wpt.fyi/results/content-security-policy/base-uri/base-uri-allow.sub.html) | Pass | 1 / 1 |  |  |  |
@@ -935,7 +935,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`embedded-enforcement/subsumption_algorithm-trusted_types.tentative.html`](https://wpt.fyi/results/content-security-policy/embedded-enforcement/subsumption_algorithm-trusted_types.tentative.html) | Fail | 28 / 46 | none | NOT IMPLEMENTED | the subsumption of the Trusted Types directives (`require-trusted-types-for` and `trusted-types`, a tentative extension of https://w3c.github.io/webappsec-cspee/#subsume-policy): the subsumption only compares the source lists, the sandboxing flags and `upgrade-insecure-requests`, so a response that does not enforce the required Trusted Types directives is loaded |
 | [`generic/domparser-document-suppresses-csp-warning-for-inline-style.tentative.html`](https://wpt.fyi/results/content-security-policy/generic/domparser-document-suppresses-csp-warning-for-inline-style.tentative.html) | Pass | 1 / 1 |  |  |  |
@@ -966,7 +966,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`generic/image-document-ignores-csp-for-loading-main-image.tentative.html`](https://wpt.fyi/results/content-security-policy/generic/image-document-ignores-csp-for-loading-main-image.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`img-src/shared-stylesheet-image-cache-bypass-strict-first.html`](https://wpt.fyi/results/content-security-policy/img-src/shared-stylesheet-image-cache-bypass-strict-first.html) | Pass | 1 / 1 |  |  |  |

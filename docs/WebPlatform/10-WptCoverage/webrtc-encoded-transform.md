@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`RTCEncodedFrame-copy-construction.https.html`](https://wpt.fyi/results/webrtc-encoded-transform/RTCEncodedFrame-copy-construction.https.html) | Fail | 0 / 49 | none | NOT IMPLEMENTED | WebRTC Encoded Transform |
 | [`RTCEncodedFrame-shared-buffer.https.html`](https://wpt.fyi/results/webrtc-encoded-transform/RTCEncodedFrame-shared-buffer.https.html) | Fail | 0 / 2 | C F S | NOT IMPLEMENTED | WebRTC Encoded Transform |
@@ -51,7 +51,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`tentative/RTCEncodedAudioFrame-audiolevel.html`](https://wpt.fyi/results/webrtc-encoded-transform/tentative/RTCEncodedAudioFrame-audiolevel.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | WebRTC Encoded Transform |
 | [`tentative/RTCEncodedAudioFrame-clone.https.html`](https://wpt.fyi/results/webrtc-encoded-transform/tentative/RTCEncodedAudioFrame-clone.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | WebRTC Encoded Transform |

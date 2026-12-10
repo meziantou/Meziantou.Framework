@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation/margin-bottom-composition.html`](https://wpt.fyi/results/css/css-box/animation/margin-bottom-composition.html) | Pass | 50 / 50 |  |  |  |
 | [`animation/margin-interpolation.html`](https://wpt.fyi/results/css/css-box/animation/margin-interpolation.html) | Pass | 144 / 144 |  |  |  |
@@ -81,7 +81,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`margin-trim/block-container-block-001.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-001.html) | Pass | 1 / 1 |  |  |  |
 | [`margin-trim/block-container-block-002.html`](https://wpt.fyi/results/css/css-box/margin-trim/block-container-block-002.html) | Pass | 1 / 1 |  |  |  |

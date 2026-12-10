@@ -453,7 +453,7 @@ internal static partial class WptCoverage
             Line("- **Pass rate**: the passing tests among the tests that are run (the tests that are not disabled).");
             if (browsers.Revision is { } browsersRevision)
             {
-                Line("- **Browsers** (in the pages of the sections, for the tests that do not pass): the browsers that pass every variant of the test on [wpt.fyi](https://wpt.fyi): " +
+                Line("- **Passed by** (in the pages of the sections, for the tests that do not pass): the browsers that pass every variant of the test on [wpt.fyi](https://wpt.fyi): " +
                     string.Join(", ", WptBrowsers.Browsers.Select(b => $"`{b.Letter}` {b.Name}")) + $", `none` when no browser passes it, and `{WptBrowsers.Unknown}` after the letter of a browser that does not run every variant of the test and passes the ones it runs. " +
                     $"The results are the ones of the first aligned runs of wpt.fyi after the revision of the tests, at the revision [`{browsersRevision[..Math.Min(12, browsersRevision.Length)]}`](https://github.com/web-platform-tests/wpt/tree/{browsersRevision}) " +
                     $"({string.Join(", ", browsers.Runs.Select(r => $"{WptBrowsers.Browsers.FirstOrDefault(b => b.Product == r.Product).Name ?? r.Product} {r.Version}"))}). " +
@@ -616,7 +616,7 @@ internal static partial class WptCoverage
                 Line();
                 Line("## " + title);
                 Line();
-                Line($"| Test | Result | {countColumn} | Browsers | Kind | Description |");
+                Line($"| Test | Result | {countColumn} | Passed by | Kind | Description |");
                 Line("|---|---|--:|---|---|---|");
                 foreach (var test in tableTests)
                 {

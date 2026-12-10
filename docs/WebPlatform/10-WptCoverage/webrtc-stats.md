@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`RTCDataChannel-stats.html`](https://wpt.fyi/results/webrtc-stats/RTCDataChannel-stats.html) | Error | 0 / 15 | F | NOT IMPLEMENTED | the statistics of WebRTC (`getStats()` and `RTCStatsReport`, https://w3c.github.io/webrtc-stats/); the transfer of `RTCDataChannel` to a worker |
 | [`getStats-RTCAudioSourceStats.https.html`](https://wpt.fyi/results/webrtc-stats/getStats-RTCAudioSourceStats.https.html) | Fail | 0 / 10 | none | NOT IMPLEMENTED | the statistics of WebRTC (`getStats()` and `RTCStatsReport`, https://w3c.github.io/webrtc-stats/); the transfer of `RTCDataChannel` to a worker |

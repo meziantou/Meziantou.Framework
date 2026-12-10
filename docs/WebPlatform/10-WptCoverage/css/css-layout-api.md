@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`at-supports-rule.https.html`](https://wpt.fyi/results/css/css-layout-api/at-supports-rule.https.html) | Pass | 1 / 1 |  |  |  |
 | [`computed-style-layout-function.https.html`](https://wpt.fyi/results/css/css-layout-api/computed-style-layout-function.https.html) | Pass | 5 / 5 |  |  |  |
@@ -36,7 +36,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`auto-block-size/absolute.https.html`](https://wpt.fyi/results/css/css-layout-api/auto-block-size/absolute.https.html) | Pass | 1 / 1 |  |  |  |
 | [`auto-block-size/flex.https.html`](https://wpt.fyi/results/css/css-layout-api/auto-block-size/flex.https.html) | Pass | 1 / 1 |  |  |  |
@@ -176,7 +176,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`chrome-bug-1287843-000-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/chrome-bug-1287843-000-crash.https.html) | Pass | 1 / 1 |  |  |  |
 | [`chrome-bug-1287843-001-crash.https.html`](https://wpt.fyi/results/css/css-layout-api/chrome-bug-1287843-001-crash.https.html) | Pass | 1 / 1 |  |  |  |

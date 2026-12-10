@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`absolute-length-units-001.html`](https://wpt.fyi/results/css/css-values/absolute-length-units-001.html) | Pass | 7 / 7 |  |  |  |
 | [`acos-asin-atan-atan2-computed.html`](https://wpt.fyi/results/css/css-values/acos-asin-atan-atan2-computed.html) | Pass | 52 / 52 |  |  |  |
@@ -304,7 +304,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`calc-mix-computed.tentative.html`](https://wpt.fyi/results/css/css-values/calc-mix-computed.tentative.html) | Pass | 53 / 53 |  |  |  |
 | [`calc-mix-invalid.tentative.html`](https://wpt.fyi/results/css/css-values/calc-mix-invalid.tentative.html) | Pass | 18 / 18 |  |  |  |
@@ -331,7 +331,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`angle-units-001.html`](https://wpt.fyi/results/css/css-values/angle-units-001.html) | Pass | 1 / 1 |  |  |  |
 | [`angle-units-002.html`](https://wpt.fyi/results/css/css-values/angle-units-002.html) | Pass | 1 / 1 |  |  |  |
@@ -567,7 +567,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animations/scale-interpolation-crash.html`](https://wpt.fyi/results/css/css-values/animations/scale-interpolation-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`attr-crash.html`](https://wpt.fyi/results/css/css-values/attr-crash.html) | Pass | 1 / 1 |  |  |  |

@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of payment-method-manifest, 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`fetch-options.https.window.js`](https://wpt.fyi/results/payment-method-manifest/fetch-options.https.window.js) | Pass | 4 / 4 |  |  |  |
 | [`link-header-parsing.https.window.js`](https://wpt.fyi/results/payment-method-manifest/link-header-parsing.https.window.js) | Pass | 5 / 5 |  |  |  |

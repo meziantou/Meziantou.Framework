@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation/fill-interpolation.html`](https://wpt.fyi/results/css/fill-stroke/animation/fill-interpolation.html) | Pass | 192 / 192 |  |  |  |
 | [`animation/stroke-color-interpolation.html`](https://wpt.fyi/results/css/fill-stroke/animation/stroke-color-interpolation.html) | Pass | 172 / 172 |  |  |  |
@@ -36,13 +36,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`text-decoration-fill/text-decoration-fill-computed.tentative.svg`](https://wpt.fyi/results/css/fill-stroke/text-decoration-fill/text-decoration-fill-computed.tentative.svg) | Fail | 0 / 7 | none | NOT IMPLEMENTED | the `text-decoration-fill` property |
 | [`text-decoration-stroke/text-decoration-stroke-computed.tentative.svg`](https://wpt.fyi/results/css/fill-stroke/text-decoration-stroke/text-decoration-stroke-computed.tentative.svg) | Fail | 0 / 7 | none | NOT IMPLEMENTED | the `text-decoration-stroke` property |
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`paint-order-001.html`](https://wpt.fyi/results/css/fill-stroke/paint-order-001.html) | Pass | 1 / 1 |  |  |  |

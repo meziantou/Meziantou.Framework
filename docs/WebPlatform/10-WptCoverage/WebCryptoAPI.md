@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of WebCryptoAPI, and why the
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`algorithm-discards-context.https.window.js`](https://wpt.fyi/results/WebCryptoAPI/algorithm-discards-context.https.window.js) | Pass | 13 / 13 |  |  |  |
 | [`crypto_key_cached_slots.https.any.js`](https://wpt.fyi/results/WebCryptoAPI/crypto_key_cached_slots.https.any.js) | Pass | 4 / 4 |  |  |  |

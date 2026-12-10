@@ -23,6 +23,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`idlharness.any.js`](https://wpt.fyi/results/permissions-revoke/idlharness.any.js) | Fail | 8 / 14 | C | NOT IMPLEMENTED | Permissions API (permission revocation) |

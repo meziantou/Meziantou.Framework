@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of imagebitmap-renderingcont
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`bitmaprenderer-as-imagesource.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/bitmaprenderer-as-imagesource.html) | Pass | 3 / 3 |  |  |  |
 | [`context-creation-offscreen-with-alpha.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/context-creation-offscreen-with-alpha.html) | Pass | 3 / 3 |  |  |  |

@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`CSS-escape-numeric-id.html`](https://wpt.fyi/results/css/cssom/CSS-escape-numeric-id.html) | Pass | 2 / 2 |  |  |  |
 | [`CSS-namespace-object-class-string.html`](https://wpt.fyi/results/css/cssom/CSS-namespace-object-class-string.html) | Pass | 4 / 4 |  |  |  |
@@ -296,7 +296,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`CSSContainerRule.tentative.html`](https://wpt.fyi/results/css/cssom/CSSContainerRule.tentative.html) | Pass | 2 / 2 |  |  |  |
 | [`CSSStyleSheet-constructable-disallow-import.tentative.html`](https://wpt.fyi/results/css/cssom/CSSStyleSheet-constructable-disallow-import.tentative.html) | Pass | 4 / 4 |  |  |  |
@@ -310,7 +310,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`CSSStyleSheet-constructable-concat.html`](https://wpt.fyi/results/css/cssom/CSSStyleSheet-constructable-concat.html) | Pass | 1 / 1 |  |  |  |
 | [`CSSStyleSheet-constructable-insertRule-base-uri.html`](https://wpt.fyi/results/css/cssom/CSSStyleSheet-constructable-insertRule-base-uri.html) | Pass | 1 / 1 |  |  |  |
@@ -327,7 +327,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`CSSRuleList-appendRule-keyframe-001-crash.html`](https://wpt.fyi/results/css/cssom/CSSRuleList-appendRule-keyframe-001-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`CSSRuleList-appendRule-keyframe-002-crash.html`](https://wpt.fyi/results/css/cssom/CSSRuleList-appendRule-keyframe-002-crash.html) | Pass | 1 / 1 |  |  |  |

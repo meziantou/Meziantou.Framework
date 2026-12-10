@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of keyboard-lock, and why th
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`idlharness.https.window.js`](https://wpt.fyi/results/keyboard-lock/idlharness.https.window.js) | Pass | 28 / 28 |  |  |  |
 | [`navigator-keyboard-lock-blocked-from-cross-origin-iframe.https.html`](https://wpt.fyi/results/keyboard-lock/navigator-keyboard-lock-blocked-from-cross-origin-iframe.https.html) | Pass | 1 / 1 |  |  |  |

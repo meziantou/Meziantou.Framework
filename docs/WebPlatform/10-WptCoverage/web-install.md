@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`navigator-install-bad-inputs.tentative.https.html`](https://wpt.fyi/results/web-install/navigator-install-bad-inputs.tentative.https.html) | Fail | 0 / 10 | C | NOT IMPLEMENTED | Web Install API |
 | [`navigator-install-defined.tentative.https.html`](https://wpt.fyi/results/web-install/navigator-install-defined.tentative.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | Web Install API |

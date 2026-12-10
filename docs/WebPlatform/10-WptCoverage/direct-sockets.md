@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/direct-sockets/disabled-by-permissions-policy.https.sub.html) | Fail | 0 / 3 | none | NOT IMPLEMENTED | Direct Sockets API |
 | [`tcp_socket.https.html`](https://wpt.fyi/results/direct-sockets/tcp_socket.https.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | Direct Sockets API |

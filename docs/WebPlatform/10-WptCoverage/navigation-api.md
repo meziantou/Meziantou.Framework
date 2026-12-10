@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`currententrychange-event/anchor-click.html`](https://wpt.fyi/results/navigation-api/currententrychange-event/anchor-click.html) | Pass | 1 / 1 |  |  |  |
 | [`currententrychange-event/constructor.html`](https://wpt.fyi/results/navigation-api/currententrychange-event/constructor.html) | Pass | 4 / 4 |  |  |  |
@@ -509,7 +509,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`navigate-event/cross-window/location-samedocument-crossorigin-detached-handler.tentative.html`](https://wpt.fyi/results/navigation-api/navigate-event/cross-window/location-samedocument-crossorigin-detached-handler.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`navigate-event/defer/tentative/defer-after-dispatch.html`](https://wpt.fyi/results/navigation-api/navigate-event/defer/tentative/defer-after-dispatch.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | `NavigateEvent.deferPageSwap()` (tentative) |
@@ -528,7 +528,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`navigate-event/navigate-form-onformdata-navigate-crash.html`](https://wpt.fyi/results/navigation-api/navigate-event/navigate-form-onformdata-navigate-crash.html) | Timeout | 0 / 1 | C F S | BUG | the navigations started from the `formdata` event abort each other (`AbortError`) and no animation frame runs for 10 seconds, so the page never becomes ready |
 | [`navigate-event/potentially-reset-focus-no-document-element-crash.html`](https://wpt.fyi/results/navigation-api/navigate-event/potentially-reset-focus-no-document-element-crash.html) | Pass | 1 / 1 |  |  |  |

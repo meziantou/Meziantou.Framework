@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation/break-no-interpolation.html`](https://wpt.fyi/results/css/css-break/animation/break-no-interpolation.html) | Pass | 126 / 126 |  |  |  |
 | [`animation/orphans-interpolation.html`](https://wpt.fyi/results/css/css-break/animation/orphans-interpolation.html) | Pass | 120 / 120 |  |  |  |
@@ -77,7 +77,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`table/repeated-section/hit-test-relative-in-transform.tentative.html`](https://wpt.fyi/results/css/css-break/table/repeated-section/hit-test-relative-in-transform.tentative.html) | Pass | 6 / 6 |  |  |  |
 | [`table/repeated-section/hit-test-relative.tentative.html`](https://wpt.fyi/results/css/css-break/table/repeated-section/hit-test-relative.tentative.html) | Pass | 6 / 6 |  |  |  |
@@ -88,7 +88,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abspos-001-print.html`](https://wpt.fyi/results/css/css-break/abspos-001-print.html) | Pass | 1 / 1 |  |  |  |
 | [`abspos-002-print.html`](https://wpt.fyi/results/css/css-break/abspos-002-print.html) | Pass | 1 / 1 |  |  |  |
@@ -1314,7 +1314,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`area-crash.html`](https://wpt.fyi/results/css/css-break/area-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`area-in-inline-crash.html`](https://wpt.fyi/results/css/css-break/area-in-inline-crash.html) | Pass | 1 / 1 |  |  |  |

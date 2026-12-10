@@ -27,7 +27,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`external-speculation-rules-errors.html`](https://wpt.fyi/results/speculation-rules/external-speculation-rules-errors.html) | Pass | 3 / 3 |  |  |  |
 | [`header-only-top-level.html`](https://wpt.fyi/results/speculation-rules/header-only-top-level.html) | Pass | 1 / 1 |  |  |  |
@@ -217,7 +217,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`activation-header/prefetch-activation-beacon.tentative.https.html`](https://wpt.fyi/results/speculation-rules/activation-header/prefetch-activation-beacon.tentative.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the `on-prefetch-activation` response header of the tentative tests (a beacon sent when the prefetched or prerendered document is activated): a Chromium experiment that no specification defines |
 | [`activation-header/prerender-activation-beacon.tentative.https.html`](https://wpt.fyi/results/speculation-rules/activation-header/prerender-activation-beacon.tentative.https.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | the `on-prefetch-activation` response header of the tentative tests (a beacon sent when the prefetched or prerendered document is activated): a Chromium experiment that no specification defines |

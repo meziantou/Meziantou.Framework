@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`detected-boundingBox-read-only.https.html`](https://wpt.fyi/results/shape-detection/detected-boundingBox-read-only.https.html) | Error | 0 / 3 | none | NOT IMPLEMENTED | Shape Detection API (`BarcodeDetector`, `FaceDetector`, `TextDetector`), which needs barcode, face and text detection backends; the detection tests also need the Chromium Mojo mocks of `/resources/chromium` (elsewhere, `/resources/test-only-api.js`, inserted again by each test, throws a SyntaxError on its second `const` declaration) |
 | [`detected-postMessage.https.html`](https://wpt.fyi/results/shape-detection/detected-postMessage.https.html) | Error | 0 / 3 | none | NOT IMPLEMENTED | Shape Detection API (`BarcodeDetector`, `FaceDetector`, `TextDetector`), which needs barcode, face and text detection backends; the detection tests also need the Chromium Mojo mocks of `/resources/chromium` (elsewhere, `/resources/test-only-api.js`, inserted again by each test, throws a SyntaxError on its second `const` declaration) |

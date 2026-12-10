@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`acquire.https.any.js`](https://wpt.fyi/results/web-locks/acquire.https.any.js) | Pass | 33 / 33 |  |  |  |
 | [`bfcache/contention.https.window.js`](https://wpt.fyi/results/web-locks/bfcache/contention.https.window.js) | Timeout | 11 / 12 | C F | NOT IMPLEMENTED | the owner set of the shared workers: a shared worker lives until it calls `close()` or its browsing context group is disposed, so the shared worker of the page in the back/forward cache keeps its lock when the page is evicted, and the `request()` of the next page waits forever (the `shared-worker` / `request` variant; in a browser the eviction ends the shared worker). The other variants pass: the contention evicts the page, which releases the locks of its window and of its dedicated workers |
@@ -52,7 +52,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`bfcache/abort.tentative.https.html`](https://wpt.fyi/results/web-locks/bfcache/abort.tentative.https.html) | Pass | 4 / 4 |  |  |  |
 | [`bfcache/held.tentative.https.html`](https://wpt.fyi/results/web-locks/bfcache/held.tentative.https.html) | Pass | 4 / 4 |  |  |  |
@@ -64,7 +64,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/after-worker-termination.https.html`](https://wpt.fyi/results/web-locks/crashtests/after-worker-termination.https.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/iframe-append-2.https.html`](https://wpt.fyi/results/web-locks/crashtests/iframe-append-2.https.html) | Pass | 1 / 1 |  |  |  |

@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`cubic-bezier-timing-functions-output.html`](https://wpt.fyi/results/css/css-easing/cubic-bezier-timing-functions-output.html) | Pass | 4 / 4 |  |  |  |
 | [`linear-timing-functions-output.html`](https://wpt.fyi/results/css/css-easing/linear-timing-functions-output.html) | Pass | 5 / 5 |  |  |  |
@@ -41,7 +41,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`linear-timing-functions-chrome-406926307-crash.html`](https://wpt.fyi/results/css/css-easing/linear-timing-functions-chrome-406926307-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`linear-timing-functions-duplicate-points-crash.html`](https://wpt.fyi/results/css/css-easing/linear-timing-functions-duplicate-points-crash.html) | Pass | 1 / 1 |  |  |  |

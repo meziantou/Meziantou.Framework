@@ -17,6 +17,6 @@ description: "The results of the web-platform-tests of css/fetching, and why the
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`fetch-resources.https.sub.html`](https://wpt.fyi/results/css/fetching/fetch-resources.https.sub.html) | Pass | 4 / 4 |  |  |  |

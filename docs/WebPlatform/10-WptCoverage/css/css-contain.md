@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`contain-chrome-thcrash-001.html`](https://wpt.fyi/results/css/css-contain/contain-chrome-thcrash-001.html) | Pass | 1 / 1 |  |  |  |
 | [`contain-flexbox-outline.html`](https://wpt.fyi/results/css/css-contain/contain-flexbox-outline.html) | Pass | 1 / 1 |  |  |  |
@@ -136,7 +136,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`contain-animation-001.html`](https://wpt.fyi/results/css/css-contain/contain-animation-001.html) | Pass | 1 / 1 |  |  |  |
 | [`contain-body-bg-001.html`](https://wpt.fyi/results/css/css-contain/contain-body-bg-001.html) | Pass | 1 / 1 |  |  |  |
@@ -583,7 +583,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`contain-crash.html`](https://wpt.fyi/results/css/css-contain/contain-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`contain-style-remove-element-crash.html`](https://wpt.fyi/results/css/css-contain/contain-style-remove-element-crash.html) | Pass | 1 / 1 |  |  |  |

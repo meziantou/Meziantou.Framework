@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animated-image-print-image-orientation-none.html`](https://wpt.fyi/results/css/printing/animated-image-print-image-orientation-none.html) | Pass | 1 / 1 |  |  |  |
 | [`animated-image-print.html`](https://wpt.fyi/results/css/printing/animated-image-print.html) | Pass | 1 / 1 |  |  |  |

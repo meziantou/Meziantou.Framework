@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`inheritance.html`](https://wpt.fyi/results/css/css-exclusions/inheritance.html) | Pass | 4 / 4 |  |  |  |
 | [`wrap-flow-001.html`](https://wpt.fyi/results/css/css-exclusions/wrap-flow-001.html) | Pass | 1 / 1 |  |  |  |
@@ -36,7 +36,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`css3-exclusions/exclusions-wrap-flow-01.xht`](https://wpt.fyi/results/css/css-exclusions/css3-exclusions/exclusions-wrap-flow-01.xht) | Pass | 1 / 1 |  |  |  |
 | [`css3-exclusions/exclusions-wrap-flow-02.xht`](https://wpt.fyi/results/css/css-exclusions/css3-exclusions/exclusions-wrap-flow-02.xht) | Fail | 0 / 1 | none | TEST BUG | the reference is `exclusions-wrap-flow-01-ref.xht`, the reference of `wrap-flow: both`: its paragraph has another text and its container a border, and it has no dark green area |

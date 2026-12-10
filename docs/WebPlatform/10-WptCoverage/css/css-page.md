@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`cssom/margin-001.html`](https://wpt.fyi/results/css/css-page/cssom/margin-001.html) | Pass | 4 / 4 |  |  |  |
 | [`cssom/margin-002.html`](https://wpt.fyi/results/css/css-page/cssom/margin-002.html) | Pass | 2 / 2 |  |  |  |
@@ -49,7 +49,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`page-orientation.tentative.html`](https://wpt.fyi/results/css/css-page/page-orientation.tentative.html) | Pass | 11 / 11 |  |  |  |
 | [`parsing/page-orientation-computed.tentative.html`](https://wpt.fyi/results/css/css-page/parsing/page-orientation-computed.tentative.html) | Fail | 0 / 1 | C | TEST BUG | the test expects `getComputedStyle(elm).pageOrientation` to be the empty string, but `page-orientation` is only a descriptor of `@page` (https://drafts.csswg.org/css-page-3/#page-orientation-prop), and a `CSSStyleProperties` only has the camel-cased attributes of the supported CSS properties (https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute): the attribute is undefined, as in Gecko (Blink implements the descriptor as an internal property) |
@@ -57,7 +57,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`background-image-only-for-print.html`](https://wpt.fyi/results/css/css-page/background-image-only-for-print.html) | Pass | 1 / 1 |  |  |  |
 | [`basic-pagination-001-print.html`](https://wpt.fyi/results/css/css-page/basic-pagination-001-print.html) | Pass | 1 / 1 |  |  |  |
@@ -293,7 +293,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/counter-containment-001.html`](https://wpt.fyi/results/css/css-page/crashtests/counter-containment-001.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/counter-containment-002.html`](https://wpt.fyi/results/css/css-page/crashtests/counter-containment-002.html) | Pass | 1 / 1 |  |  |  |

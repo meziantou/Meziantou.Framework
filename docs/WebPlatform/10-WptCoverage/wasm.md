@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`core/address.wast.js.html`](https://wpt.fyi/results/wasm/core/address.wast.js.html) | Pass | 373 / 373 |  |  |  |
 | [`core/align.wast.js.html`](https://wpt.fyi/results/wasm/core/align.wast.js.html) | Pass | 336 / 336 |  |  |  |
@@ -370,7 +370,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`jsapi/esm-integration/exports.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/exports.tentative.any.js) | Pass | 2 / 2 |  |  |  |
 | [`jsapi/esm-integration/global-exports-live-bindings.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/global-exports-live-bindings.tentative.any.js) | Pass | 4 / 4 |  |  |  |

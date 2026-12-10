@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`compression-bad-chunks.any.js`](https://wpt.fyi/results/compression/compression-bad-chunks.any.js) | Pass | 84 / 84 |  |  |  |
 | [`compression-constructor-error.any.js`](https://wpt.fyi/results/compression/compression-constructor-error.any.js) | Pass | 9 / 9 |  |  |  |
@@ -47,6 +47,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`decompression-brotli-large-window.tentative.any.js`](https://wpt.fyi/results/compression/decompression-brotli-large-window.tentative.any.js) | Fail | 0 / 3 | S | NOT IMPLEMENTED | the large window Brotli format (the Brotli decoder of .NET does not enable it) |

@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`gen/iframe-blank-inherit.meta/unset/fetch.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/fetch.https.html) | Pass | 6 / 6 |  |  |  |
 | [`gen/iframe-blank-inherit.meta/unset/iframe-tag.https.html`](https://wpt.fyi/results/upgrade-insecure-requests/gen/iframe-blank-inherit.meta/unset/iframe-tag.https.html) | Timeout | 5 / 6 | F | TEST BUG | without the directive, an expected-blocked iframe (mixed content, or a redirect to an `http:` URL) never posts a `message` and an iframe has no `error` event, so the subtest waits until the test times out (as in Chrome and Safari) |

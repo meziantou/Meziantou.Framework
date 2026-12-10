@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of container-timing, and why
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`tentative/containertiming-ancestor-removed-and-reinserted.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-ancestor-removed-and-reinserted.html) | Pass | 1 / 1 |  |  |  |
 | [`tentative/containertiming-and-ignore-on-img-itself.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-and-ignore-on-img-itself.html) | Pass | 1 / 1 |  |  |  |

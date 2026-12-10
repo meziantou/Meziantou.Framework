@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`clearkey-check-encryption-scheme.https.html`](https://wpt.fyi/results/encrypted-media/clearkey-check-encryption-scheme.https.html) | Pass | 3 / 3 |  |  |  |
 | [`clearkey-check-initdata-type.https.html`](https://wpt.fyi/results/encrypted-media/clearkey-check-initdata-type.https.html) | Pass | 3 / 3 |  |  |  |
@@ -127,6 +127,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`encrypted-media-supported-by-permissions-policy.tentative.html`](https://wpt.fyi/results/encrypted-media/encrypted-media-supported-by-permissions-policy.tentative.html) | Pass | 1 / 1 |  |  |  |

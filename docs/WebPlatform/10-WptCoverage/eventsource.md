@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of eventsource, and why the 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`dedicated-worker/eventsource-close.htm`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-close.htm) | Pass | 1 / 1 |  |  |  |
 | [`dedicated-worker/eventsource-close2.htm`](https://wpt.fyi/results/eventsource/dedicated-worker/eventsource-close2.htm) | Pass | 1 / 1 |  |  |  |

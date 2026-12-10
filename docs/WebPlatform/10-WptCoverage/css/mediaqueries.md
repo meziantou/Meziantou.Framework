@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`aspect-ratio-calc-negative.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-calc-negative.html) | Pass | 18 / 18 |  |  |  |
 | [`aspect-ratio-serialization.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-serialization.html) | Pass | 1 / 1 |  |  |  |
@@ -56,7 +56,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`display-mode.tentative.html`](https://wpt.fyi/results/css/mediaqueries/display-mode.tentative.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | the `unframed` value of the `display-mode` media feature |
 | [`display-state.tentative.html`](https://wpt.fyi/results/css/mediaqueries/display-state.tentative.html) | Pass | 16 / 16 |  |  |  |
@@ -71,7 +71,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`aspect-ratio-001.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-001.html) | Pass | 1 / 1 |  |  |  |
 | [`aspect-ratio-002.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-002.html) | Pass | 1 / 1 |  |  |  |
@@ -134,6 +134,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`duplicate-media-stylesheet-crash.html`](https://wpt.fyi/results/css/mediaqueries/duplicate-media-stylesheet-crash.html) | Pass | 1 / 1 |  |  |  |

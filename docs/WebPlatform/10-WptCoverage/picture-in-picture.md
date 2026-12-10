@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of picture-in-picture, and w
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`css-selector.html`](https://wpt.fyi/results/picture-in-picture/css-selector.html) | Pass | 1 / 1 |  |  |  |
 | [`disable-picture-in-picture.html`](https://wpt.fyi/results/picture-in-picture/disable-picture-in-picture.html) | Pass | 6 / 6 |  |  |  |

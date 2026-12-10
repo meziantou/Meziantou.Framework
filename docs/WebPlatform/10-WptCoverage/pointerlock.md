@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of pointerlock, and why the 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`constructor.html`](https://wpt.fyi/results/pointerlock/constructor.html) | Pass | 2 / 2 |  |  |  |
 | [`idlharness.window.js`](https://wpt.fyi/results/pointerlock/idlharness.window.js) | Pass | 49 / 49 |  |  |  |

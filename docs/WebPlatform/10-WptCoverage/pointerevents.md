@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`bugs/drag_on_added_range_input.html`](https://wpt.fyi/results/pointerevents/bugs/drag_on_added_range_input.html) | Pass | 1 / 1 |  |  |  |
 | [`bugs/events_after_lostpointercapture_remove_setcapture_node.html`](https://wpt.fyi/results/pointerevents/bugs/events_after_lostpointercapture_remove_setcapture_node.html) | Fail | 0 / 1 | none | TEST BUG | the expected log (`lostpointercapture@target0, pointerup@button, pointerup@button`) is produced by no browser (Chrome, Firefox and Safari fail the test): the library logs `lostpointercapture@target0` twice, then `pointerup@button` |
@@ -209,7 +209,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`compat/pointerevent_touch_target_after_pointerdown_target_removed.tentative.html`](https://wpt.fyi/results/pointerevents/compat/pointerevent_touch_target_after_pointerdown_target_removed.tentative.html) | Pass | 18 / 18 |  |  |  |
 | [`persistentDeviceId/get-persistendeviceid-from-pointer-event.tentative.html`](https://wpt.fyi/results/pointerevents/persistentDeviceId/get-persistendeviceid-from-pointer-event.tentative.html) | Pass | 1 / 1 |  |  |  |
@@ -223,6 +223,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/longpress-crash.html`](https://wpt.fyi/results/pointerevents/crashtests/longpress-crash.html) | Pass | 1 / 1 |  |  |  |

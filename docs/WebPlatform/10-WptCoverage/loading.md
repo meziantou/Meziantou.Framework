@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of loading, and why the test
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`early-hints/404-with-early-hints.h2.window.js`](https://wpt.fyi/results/loading/early-hints/404-with-early-hints.h2.window.js) | Pass | 1 / 1 |  |  |  |
 | [`early-hints/arbitrary-header-in-early-hints.h2.window.js`](https://wpt.fyi/results/loading/early-hints/arbitrary-header-in-early-hints.h2.window.js) | Pass | 1 / 1 |  |  |  |

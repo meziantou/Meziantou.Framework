@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abort/AbortSignal.any.js`](https://wpt.fyi/results/dom/abort/AbortSignal.any.js) | Pass | 4 / 4 |  |  |  |
 | [`abort/abort-signal-any.any.js`](https://wpt.fyi/results/dom/abort/abort-signal-any.any.js) | Pass | 28 / 28 |  |  |  |
@@ -726,7 +726,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`events/Event-dispatch-click.tentative.html`](https://wpt.fyi/results/dom/events/Event-dispatch-click.tentative.html) | Pass | 6 / 6 |  |  |  |
 | [`events/scrolling/scrollend-event-fired-after-sequence-of-scrolls.tentative.html`](https://wpt.fyi/results/dom/events/scrolling/scrollend-event-fired-after-sequence-of-scrolls.tentative.html) | Pass | 2 / 2 |  |  |  |
@@ -789,7 +789,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`nodes/moveBefore/focus-preserve-render.html`](https://wpt.fyi/results/dom/nodes/moveBefore/focus-preserve-render.html) | Pass | 1 / 1 |  |  |  |
 | [`nodes/moveBefore/moveBefore-as-flex-item.html`](https://wpt.fyi/results/dom/nodes/moveBefore/moveBefore-as-flex-item.html) | Pass | 1 / 1 |  |  |  |
@@ -799,7 +799,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abort/abort-signal-any-crash.html`](https://wpt.fyi/results/dom/abort/abort-signal-any-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`abort/crashtests/any-on-abort.html`](https://wpt.fyi/results/dom/abort/crashtests/any-on-abort.html) | Pass | 1 / 1 |  |  |  |

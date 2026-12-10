@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation/shape-image-threshold-interpolation.html`](https://wpt.fyi/results/css/css-shapes/animation/shape-image-threshold-interpolation.html) | Pass | 120 / 120 |  |  |  |
 | [`animation/shape-margin-composition.html`](https://wpt.fyi/results/css/css-shapes/animation/shape-margin-composition.html) | Pass | 40 / 40 |  |  |  |
@@ -176,7 +176,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`shape-functions/polygon-function-rounding-clamp.html`](https://wpt.fyi/results/css/css-shapes/shape-functions/polygon-function-rounding-clamp.html) | Pass | 1 / 1 |  |  |  |
 | [`shape-outside/assorted/float-retry-push-circle.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/assorted/float-retry-push-circle.html) | Pass | 1 / 1 |  |  |  |
@@ -426,7 +426,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/shape-outside-extreme-percent.html`](https://wpt.fyi/results/css/css-shapes/crashtests/shape-outside-extreme-percent.html) | Pass | 1 / 1 |  |  |  |
 | [`shape-outside-infinite-crash.html`](https://wpt.fyi/results/css/css-shapes/shape-outside-infinite-crash.html) | Pass | 1 / 1 |  |  |  |

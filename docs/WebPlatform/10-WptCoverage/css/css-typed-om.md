@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`CSSMatrixComponent-DOMMatrix-mutable.html`](https://wpt.fyi/results/css/css-typed-om/CSSMatrixComponent-DOMMatrix-mutable.html) | Pass | 1 / 1 |  |  |  |
 | [`container-length-units-type.html`](https://wpt.fyi/results/css/css-typed-om/container-length-units-type.html) | Pass | 30 / 30 |  |  |  |
@@ -348,7 +348,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`stylevalue-normalization/normalize-ident.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-normalization/normalize-ident.tentative.html) | Pass | 2 / 2 |  |  |  |
 | [`stylevalue-normalization/normalize-numeric.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-normalization/normalize-numeric.tentative.html) | Pass | 6 / 6 |  |  |  |
@@ -397,7 +397,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`background-image-gradient.html`](https://wpt.fyi/results/css/css-typed-om/background-image-gradient.html) | Pass | 1 / 1 |  |  |  |
 | [`rotate-by-added-angle.html`](https://wpt.fyi/results/css/css-typed-om/rotate-by-added-angle.html) | Pass | 1 / 1 |  |  |  |
@@ -407,7 +407,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/chrome-575201060.html`](https://wpt.fyi/results/css/css-typed-om/crashtests/chrome-575201060.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/chrome-575201475.html`](https://wpt.fyi/results/css/css-typed-om/crashtests/chrome-575201475.html) | Pass | 1 / 1 |  |  |  |

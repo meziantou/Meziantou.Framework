@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`304.htm`](https://wpt.fyi/results/cors/304.htm) | Pass | 4 / 4 |  |  |  |
 | [`access-control-expose-headers-parsing.window.js`](https://wpt.fyi/results/cors/access-control-expose-headers-parsing.window.js) | Pass | 16 / 16 |  |  |  |
@@ -52,7 +52,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`client-hint-request-headers-2.tentative.htm`](https://wpt.fyi/results/cors/client-hint-request-headers-2.tentative.htm) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the client hint request headers (`device-memory`, `dpr`, `width`, `viewport-width`...) are not CORS-safelisted request-headers (the Fetch Standard does not list them; only Chrome does), so the request has a preflight, which `cors-makeheader.py` does not allow |
 | [`simple-requests-ch.tentative.htm`](https://wpt.fyi/results/cors/simple-requests-ch.tentative.htm) | Fail | 0 / 3 | C | NOT IMPLEMENTED | the client hint request headers (`save-data`, `device-memory`, `dpr`, `width`, `viewport-width`) are not CORS-safelisted request-headers (the Fetch Standard does not list them; only Chrome does), so the requests have a preflight, which `preflight.py` does not allow |

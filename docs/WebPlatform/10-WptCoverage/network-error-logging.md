@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of network-error-logging, an
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`no-report-on-failed-cors-preflight.https.html`](https://wpt.fyi/results/network-error-logging/no-report-on-failed-cors-preflight.https.html) | Pass | 1 / 1 |  |  |  |
 | [`no-report-on-subdomain-404.https.html`](https://wpt.fyi/results/network-error-logging/no-report-on-subdomain-404.https.html) | Pass | 1 / 1 |  |  |  |

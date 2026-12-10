@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`add-error.tentative.https.html`](https://wpt.fyi/results/subapps/add-error.tentative.https.html) | Error | 0 / 6 | none | NOT IMPLEMENTED | Sub Apps API |
 | [`add-success.tentative.https.html`](https://wpt.fyi/results/subapps/add-success.tentative.https.html) | Error | 0 / 2 | none | NOT IMPLEMENTED | Sub Apps API |

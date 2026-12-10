@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animations/zoom-interpolation.html`](https://wpt.fyi/results/css/css-viewport/animations/zoom-interpolation.html) | Pass | 202 / 202 |  |  |  |
 | [`computedStyle-zoom.html`](https://wpt.fyi/results/css/css-viewport/computedStyle-zoom.html) | Pass | 6 / 6 |  |  |  |
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`zoom/abspos-static-position.html`](https://wpt.fyi/results/css/css-viewport/zoom/abspos-static-position.html) | Pass | 1 / 1 |  |  |  |
 | [`zoom/animation-range.html`](https://wpt.fyi/results/css/css-viewport/zoom/animation-range.html) | Pass | 1 / 1 |  |  |  |
@@ -180,7 +180,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`zoom/iframe-very-small-zoom-001-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-very-small-zoom-001-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`zoom/massive-zoom-viewbox-crash.html`](https://wpt.fyi/results/css/css-viewport/zoom/massive-zoom-viewbox-crash.html) | Pass | 1 / 1 |  |  |  |

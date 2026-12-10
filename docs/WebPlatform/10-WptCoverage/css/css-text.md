@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animations/hyphen-no-interpolation.html`](https://wpt.fyi/results/css/css-text/animations/hyphen-no-interpolation.html) | Pass | 168 / 168 |  |  |  |
 | [`animations/hyphenate-limit-chars-interpolation.html`](https://wpt.fyi/results/css/css-text/animations/hyphenate-limit-chars-interpolation.html) | Fail | 84 / 96 | F | TEST BUG | the values interpolated below 0 are clamped to 0 (the range of `<integer [0,∞]>`, as CSS Values requires for the interpolated values): at -0.5 the test expects the computed value of its invalid expected values (`-1 -1 -2`), the initial value `auto`; this engine gives `0 0`. Chrome and Safari fail these subtests too, Firefox passes them |
@@ -391,7 +391,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`text-justify/distribute-alias.tentative.html`](https://wpt.fyi/results/css/css-text/text-justify/distribute-alias.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`white-space/seg-break-transformation-000.tentative.html`](https://wpt.fyi/results/css/css-text/white-space/seg-break-transformation-000.tentative.html) | Pass | 6 / 6 |  |  |  |
@@ -414,7 +414,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`bidi/bidi-lines-001.html`](https://wpt.fyi/results/css/css-text/bidi/bidi-lines-001.html) | Pass | 1 / 1 |  |  |  |
 | [`bidi/bidi-lines-002.html`](https://wpt.fyi/results/css/css-text/bidi/bidi-lines-002.html) | Pass | 1 / 1 |  |  |  |
@@ -2014,7 +2014,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`altering-dom-crash.html`](https://wpt.fyi/results/css/css-text/altering-dom-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/eol-spaces-bidi-min-content-crash.html`](https://wpt.fyi/results/css/css-text/crashtests/eol-spaces-bidi-min-content-crash.html) | Pass | 1 / 1 |  |  |  |

@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`artwork-url-encoding-euc-kr.html`](https://wpt.fyi/results/mediasession/artwork-url-encoding-euc-kr.html) | Pass | 1 / 1 |  |  |  |
 | [`idlharness.window.js`](https://wpt.fyi/results/mediasession/idlharness.window.js) | Pass | 70 / 70 |  |  |  |

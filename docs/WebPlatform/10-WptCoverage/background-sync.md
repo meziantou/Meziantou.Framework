@@ -23,12 +23,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`idlharness.https.any.js`](https://wpt.fyi/results/background-sync/idlharness.https.any.js) | Fail | 16 / 34 | C | NOT IMPLEMENTED | Background Synchronization |
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/detached-frame.https.html`](https://wpt.fyi/results/background-sync/crashtests/detached-frame.https.html) | Timeout | 0 / 1 | C F S | NOT IMPLEMENTED | Background Synchronization |

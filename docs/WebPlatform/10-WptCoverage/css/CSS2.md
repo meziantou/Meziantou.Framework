@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abspos/abspos-in-block-in-inline-in-relpos-inline-002.html`](https://wpt.fyi/results/css/CSS2/abspos/abspos-in-block-in-inline-in-relpos-inline-002.html) | Pass | 2 / 2 |  |  |  |
 | [`abspos/abspos-in-block-in-inline-in-relpos-inline.html`](https://wpt.fyi/results/css/CSS2/abspos/abspos-in-block-in-inline-in-relpos-inline.html) | Pass | 2 / 2 |  |  |  |
@@ -103,14 +103,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`normal-flow/auto-margins-used-values-with-floats.tentative.html`](https://wpt.fyi/results/css/CSS2/normal-flow/auto-margins-used-values-with-floats.tentative.html) | Pass | 6 / 6 |  |  |  |
 | [`normal-flow/margin-collapse-through-for-various-height-values.tentative.html`](https://wpt.fyi/results/css/CSS2/normal-flow/margin-collapse-through-for-various-height-values.tentative.html) | Pass | 72 / 72 |  |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abspos/abspos-containing-block-initial-001.xht`](https://wpt.fyi/results/css/CSS2/abspos/abspos-containing-block-initial-001.xht) | Pass | 1 / 1 |  |  |  |
 | [`abspos/abspos-containing-block-initial-004a.xht`](https://wpt.fyi/results/css/CSS2/abspos/abspos-containing-block-initial-004a.xht) | Pass | 1 / 1 |  |  |  |
@@ -6420,7 +6420,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`floats-clear/adjoining-float-new-fc-crash.html`](https://wpt.fyi/results/css/CSS2/floats-clear/adjoining-float-new-fc-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`floats-clear/clearance-containing-fragmented-float-crash.html`](https://wpt.fyi/results/css/CSS2/floats-clear/clearance-containing-fragmented-float-crash.html) | Pass | 1 / 1 |  |  |  |

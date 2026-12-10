@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`ProximitySensor-iframe-access.https.html`](https://wpt.fyi/results/proximity/ProximitySensor-iframe-access.https.html) | Error | 0 / 0 | none | TEST BUG | calls `run_generic_sensor_iframe_tests()` with the name of the sensor instead of the sensor data object that the current helpers expect, so `validate_sensor_data()` throws a `TypeError` |
 | [`ProximitySensor.https.html`](https://wpt.fyi/results/proximity/ProximitySensor.https.html) | Error | 0 / 0 | none | TEST BUG | calls `runGenericSensorTests()` with the arguments of a former version of the helpers and an undefined `verifyProximitySensorReading` function: the page throws a `ReferenceError` |

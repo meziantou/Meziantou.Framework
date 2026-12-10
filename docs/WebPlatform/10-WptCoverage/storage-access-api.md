@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`hasStorageAccess-ABA.sub.https.window.js`](https://wpt.fyi/results/storage-access-api/hasStorageAccess-ABA.sub.https.window.js) | Pass | 3 / 3 |  |  |  |
 | [`hasStorageAccess-insecure.sub.window.js`](https://wpt.fyi/results/storage-access-api/hasStorageAccess-insecure.sub.window.js) | Pass | 15 / 15 |  |  |  |
@@ -66,7 +66,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`requestStorageAccess-service-worker.sub.https.tentative.window.js`](https://wpt.fyi/results/storage-access-api/requestStorageAccess-service-worker.sub.https.tentative.window.js) | Fail | 2 / 3 | F S | TEST BUG | 1 subtest: the control expects the WebSocket handshake of the frame to `wss://{{hosts[alt][]}}:{{ports[wss][0]}}` to send the unpartitioned cookie, but the port of the WebSocket server is not the port of the frame: the request is not same origin with the frame, so it is not eligible for storage access (https://privacycg.github.io/storage-access/#determine-the-initial-storage-access-eligibility) |
 | [`requestStorageAccess-shared-worker.sub.https.tentative.window.js`](https://wpt.fyi/results/storage-access-api/requestStorageAccess-shared-worker.sub.https.tentative.window.js) | Fail | 0 / 3 | S | TEST BUG, NOT IMPLEMENTED | 1 subtest: the control expects the WebSocket handshake of the frame to `wss://{{hosts[alt][]}}:{{ports[wss][0]}}` to send the unpartitioned cookie, but the port of the WebSocket server is not the port of the frame: the request is not same origin with the frame, so it is not eligible for storage access (https://privacycg.github.io/storage-access/#determine-the-initial-storage-access-eligibility); 2 subtests: the third-party context of a shared worker: the requests of a shared worker created by a cross-site frame are first-party for the cookies, so the cookie jar does not block its unpartitioned cookies |

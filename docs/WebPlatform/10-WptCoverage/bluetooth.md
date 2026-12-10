@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`bidi/adapter/adapter-absent-getAvailability.https.window.js`](https://wpt.fyi/results/bluetooth/bidi/adapter/adapter-absent-getAvailability.https.window.js) | Pass | 1 / 1 |  |  |  |
 | [`bidi/adapter/adapter-powered-off-getAvailability.https.window.js`](https://wpt.fyi/results/bluetooth/bidi/adapter/adapter-powered-off-getAvailability.https.window.js) | Pass | 1 / 1 |  |  |  |
@@ -185,6 +185,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`bidi/idl/idlharness.tentative.https.window.js`](https://wpt.fyi/results/bluetooth/bidi/idl/idlharness.tentative.https.window.js) | Fail | 164 / 209 | none | NOT IMPLEMENTED | the advertisements (`BluetoothAdvertisingEvent`, `BluetoothManufacturerDataMap` and `BluetoothServiceDataMap`; `watchAdvertisements()` rejects with a `NotSupportedError`), and `BluetoothPermissionResult` (the `bluetooth` permission of `navigator.permissions.query()`, which Chromium does not implement either) |

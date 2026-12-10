@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`idle-detection-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html`](https://wpt.fyi/results/idle-detection/idle-detection-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html) | Pass | 4 / 4 |  |  |  |
 | [`idle-detection-allowed-by-permissions-policy-attribute.https.sub.html`](https://wpt.fyi/results/idle-detection/idle-detection-allowed-by-permissions-policy-attribute.https.sub.html) | Pass | 4 / 4 |  |  |  |
@@ -39,7 +39,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`basics.tentative.https.window.js`](https://wpt.fyi/results/idle-detection/basics.tentative.https.window.js) | Pass | 12 / 12 |  |  |  |
 | [`idle-permission.tentative.https.window.js`](https://wpt.fyi/results/idle-detection/idle-permission.tentative.https.window.js) | Fail | 2 / 3 | C | TEST RUNNER | the runner dismisses the permission prompts, and the library answers a dismissed prompt with `denied`, so `IdleDetector.requestPermission()` resolves with `denied` instead of `prompt` |

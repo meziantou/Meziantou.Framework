@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of web-nfc, and why the test
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`NDEFMessage_constructor.https.window.js`](https://wpt.fyi/results/web-nfc/NDEFMessage_constructor.https.window.js) | Pass | 5 / 5 |  |  |  |
 | [`NDEFMessage_recursion-limit.https.window.js`](https://wpt.fyi/results/web-nfc/NDEFMessage_recursion-limit.https.window.js) | Pass | 5 / 5 |  |  |  |

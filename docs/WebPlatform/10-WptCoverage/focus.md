@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`activeelement-after-calling-window-focus.sub.html`](https://wpt.fyi/results/focus/activeelement-after-calling-window-focus.sub.html) | Pass | 5 / 5 |  |  |  |
 | [`activeelement-after-focusing-different-site-iframe-contentwindow.html`](https://wpt.fyi/results/focus/activeelement-after-focusing-different-site-iframe-contentwindow.html) | Pass | 3 / 3 |  |  |  |
@@ -67,14 +67,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`focus-large-element-in-overflow-hidden-container.html`](https://wpt.fyi/results/focus/focus-large-element-in-overflow-hidden-container.html) | Pass | 1 / 1 |  |  |  |
 | [`focus-visible-element-in-overflow-hidden-container.html`](https://wpt.fyi/results/focus/focus-visible-element-in-overflow-hidden-container.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`focus-element-crash.html`](https://wpt.fyi/results/focus/focus-element-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`synthetic-focus-event-crash.html`](https://wpt.fyi/results/focus/synthetic-focus-event-crash.html) | Pass | 1 / 1 |  |  |  |

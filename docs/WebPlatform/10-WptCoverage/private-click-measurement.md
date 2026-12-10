@@ -23,6 +23,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`idlharness.window.js`](https://wpt.fyi/results/private-click-measurement/idlharness.window.js) | Fail | 15 / 17 | S | NOT IMPLEMENTED | Private Click Measurement |

@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of html/the-xhtml-syntax, an
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-1.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-1.htm) | Pass | 2,125 / 2,125 |  |  |  |
 | [`parsing-xhtml-documents/xhtml-mathml-dtd-entity-10.htm`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-10.htm) | Pass | 2,231 / 2,231 |  |  |  |
@@ -35,7 +35,7 @@ description: "The results of the web-platform-tests of html/the-xhtml-syntax, an
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`parsing-xhtml-documents/adopt-while-parsing-001.html`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/adopt-while-parsing-001.html) | Pass | 1 / 1 |  |  |  |
 | [`parsing-xhtml-documents/data-xhtml-with-dtd.html`](https://wpt.fyi/results/html/the-xhtml-syntax/parsing-xhtml-documents/data-xhtml-with-dtd.html) | Pass | 1 / 1 |  |  |  |

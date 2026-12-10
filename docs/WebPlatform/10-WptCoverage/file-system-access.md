@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`getDirectory.https.any.js`](https://wpt.fyi/results/file-system-access/getDirectory.https.any.js) | Pass | 6 / 6 |  |  |  |
 | [`idlharness.https.any.js`](https://wpt.fyi/results/file-system-access/idlharness.https.any.js) | Fail | 33 / 46 | C | NOT IMPLEMENTED | File System Access API |

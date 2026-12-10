@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`contenteditable-insertfrompaste-type-inputevent-data.html`](https://wpt.fyi/results/input-events/contenteditable-insertfrompaste-type-inputevent-data.html) | Pass | 1 / 1 |  |  |  |
 | [`idlharness.window.js`](https://wpt.fyi/results/input-events/idlharness.window.js) | Pass | 13 / 13 |  |  |  |
@@ -48,7 +48,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`input-events-get-target-ranges-backspace.tentative.html`](https://wpt.fyi/results/input-events/input-events-get-target-ranges-backspace.tentative.html) | Fail | 132 / 169 | none | TEST BUG | 37 of 169 subtests, none of which passes in Chrome or Safari (26 pass in Firefox only, 11 in no browser). 26 target ranges: the range of a deletion that joins two blocks or removes an `hr` is the range given to the deletion (the caret extended by one character, as `Selection.modify()`), where the test expects the range of what is removed with the collapsible white space around it (`<p>abc   </p><p>  [] def</p>` expects `(#text "abc", 3) - (#text "def", 3)`), and the range of the deletion of the only character of an inline element is in its Text node (the test expects the range of the element); Input Events only says that the target ranges are the ranges that the event will affect. 5 results: Backspace at the start of the first item of a list converts it to a `<div>` (the delete command splits the parent of the item and sets its tag name to the default single-line container) where the test expects its line to be joined to the text before the list, and `<br><hr>` loses only the `<hr>`. 6 subtests need a selection with several ranges (the selection of table cells), which only Firefox has (the Selection API selection has at most one range) |
 | [`input-events-get-target-ranges-deleting-in-list-items.tentative.html`](https://wpt.fyi/results/input-events/input-events-get-target-ranges-deleting-in-list-items.tentative.html) | Fail | 1,050 / 1,264 | none | TEST BUG | 214 of 1264 subtests, none of which passes in the three browsers (146 fail in every browser, 26 pass in Chrome and Safari, 24 in Safari only, 16 in Firefox only, 2 in Chrome only). 102 target ranges, 100 of which fail in every browser: the test expects the range of what the deletion removes when two list items are joined (`<li>list-item1</li><li>[]list-item2</li>` expects `(<li>, 1) - (#text "list-item2", 0)`; the library returns the range given to the deletion, the caret extended by one character or the selection). 112 results where the library gives the result of the specification: the delete-the-selection algorithm moves all the children of the end block, so a list item with two lines is moved as a whole when it is joined to the previous item (Chrome and Safari only move its first line: `<li>list-item1list-item2</li><li>second line of list-item2</li>`) and a list item whose content is a paragraph keeps it (`<li>list-item1<p>list-item2</p></li>`; 26 subtests that Chrome and Safari pass); the lists that become adjacent are merged (24 subtests, only Safari passes); the selections that contain non-editable list items or an empty nested list do not keep an empty list item, and a selection that ends in a nested list of the next item removes the nested list (46 subtests that every browser fails); Delete in the empty item of a list, with no following content in the editing host, changes nothing (14 subtests, only Firefox passes); 2 subtests that only Chrome passes |
@@ -62,6 +62,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`table-selection-crash.html`](https://wpt.fyi/results/input-events/table-selection-crash.html) | Pass | 1 / 1 |  |  |  |

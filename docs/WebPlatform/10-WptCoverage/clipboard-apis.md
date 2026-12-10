@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`async-clipboard-cached-getType-permission-revocation.https.html`](https://wpt.fyi/results/clipboard-apis/async-clipboard-cached-getType-permission-revocation.https.html) | Pass | 1 / 1 |  |  |  |
 | [`async-clipboard-cached-getType-reject.https.html`](https://wpt.fyi/results/clipboard-apis/async-clipboard-cached-getType-reject.https.html) | Pass | 1 / 1 |  |  |  |
@@ -70,7 +70,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`async-custom-formats-write-fail.tentative.https.html`](https://wpt.fyi/results/clipboard-apis/async-custom-formats-write-fail.tentative.https.html) | Pass | 5 / 5 |  |  |  |
 | [`async-custom-formats-write-read-web-prefix.tentative.https.html`](https://wpt.fyi/results/clipboard-apis/async-custom-formats-write-read-web-prefix.tentative.https.html) | Pass | 1 / 1 |  |  |  |

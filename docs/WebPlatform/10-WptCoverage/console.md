@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of console, and why the test
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`console-count-logging.html`](https://wpt.fyi/results/console/console-count-logging.html) | Pass | 1 / 1 |  |  |  |
 | [`console-countReset-logging.html`](https://wpt.fyi/results/console/console-countReset-logging.html) | Pass | 1 / 1 |  |  |  |
@@ -33,6 +33,6 @@ description: "The results of the web-platform-tests of console, and why the test
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`console-timing-missing-label-warnings.tentative.html`](https://wpt.fyi/results/console/console-timing-missing-label-warnings.tentative.html) | Pass | 1 / 1 |  |  |  |

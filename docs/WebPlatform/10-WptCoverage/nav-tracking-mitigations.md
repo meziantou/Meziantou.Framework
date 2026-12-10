@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`stateful-client-bounce.sub.https.html`](https://wpt.fyi/results/nav-tracking-mitigations/stateful-client-bounce.sub.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | navigational tracking mitigations (bounce tracking) |
 | [`stateless-client-bounce.sub.https.html`](https://wpt.fyi/results/nav-tracking-mitigations/stateless-client-bounce.sub.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | navigational tracking mitigations (bounce tracking) |

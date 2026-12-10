@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of css/motion, and why the t
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation/offset-anchor-composition.html`](https://wpt.fyi/results/css/motion/animation/offset-anchor-composition.html) | Pass | 56 / 56 |  |  |  |
 | [`animation/offset-anchor-interpolation.html`](https://wpt.fyi/results/css/motion/animation/offset-anchor-interpolation.html) | Pass | 312 / 312 |  |  |  |
@@ -69,7 +69,7 @@ description: "The results of the web-platform-tests of css/motion, and why the t
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation/reftests/offset-distance-interpolation-001.html`](https://wpt.fyi/results/css/motion/animation/reftests/offset-distance-interpolation-001.html) | Pass | 1 / 1 |  |  |  |
 | [`animation/reftests/offset-path-path-interpolation-001.html`](https://wpt.fyi/results/css/motion/animation/reftests/offset-path-path-interpolation-001.html) | Pass | 1 / 1 |  |  |  |
@@ -181,7 +181,7 @@ description: "The results of the web-platform-tests of css/motion, and why the t
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`offset-path-huge-angle-deg-001-crash.html`](https://wpt.fyi/results/css/motion/offset-path-huge-angle-deg-001-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`offset-path-huge-angle-grad-001-crash.html`](https://wpt.fyi/results/css/motion/offset-path-huge-angle-grad-001-crash.html) | Pass | 1 / 1 |  |  |  |

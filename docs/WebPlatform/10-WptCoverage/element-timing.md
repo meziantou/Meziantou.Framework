@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`background-image-data-uri.html`](https://wpt.fyi/results/element-timing/background-image-data-uri.html) | Pass | 1 / 1 |  |  |  |
 | [`background-image-multiple-elements.html`](https://wpt.fyi/results/element-timing/background-image-multiple-elements.html) | Pass | 1 / 1 |  |  |  |

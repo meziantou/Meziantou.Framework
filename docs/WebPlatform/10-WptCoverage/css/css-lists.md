@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animations/list-style-image-interpolation.html`](https://wpt.fyi/results/css/css-lists/animations/list-style-image-interpolation.html) | Fail | 186 / 234 | none | TEST BUG | 48 of 234 subtests: the test expects `list-style-image` to transition without `transition-behavior: allow-discrete`, but its animation type is discrete (https://drafts.csswg.org/css-lists-3/#image-markers), and a discrete property does not transition without `allow-discrete` (https://drafts.csswg.org/css-transitions-2/#transition-behavior-property), as `css/css-backgrounds/animations/background-image-interpolation.html` expects for `background-image`; these subtests fail in Firefox and Safari too |
 | [`counter-important.html`](https://wpt.fyi/results/css/css-lists/counter-important.html) | Pass | 1 / 1 |  |  |  |
@@ -66,7 +66,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`add-inline-child-after-marker-001.html`](https://wpt.fyi/results/css/css-lists/add-inline-child-after-marker-001.html) | Pass | 1 / 1 |  |  |  |
 | [`add-inline-child-after-marker-002.html`](https://wpt.fyi/results/css/css-lists/add-inline-child-after-marker-002.html) | Pass | 1 / 1 |  |  |  |
@@ -276,7 +276,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`before-after-selectors-on-code-element-crash.html`](https://wpt.fyi/results/css/css-lists/before-after-selectors-on-code-element-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`container-list-items-crash.html`](https://wpt.fyi/results/css/css-lists/container-list-items-crash.html) | Pass | 1 / 1 |  |  |  |

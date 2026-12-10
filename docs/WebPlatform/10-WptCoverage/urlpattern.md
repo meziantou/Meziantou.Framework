@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of urlpattern, and why the t
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`urlpattern-constructor.any.js`](https://wpt.fyi/results/urlpattern/urlpattern-constructor.any.js) | Pass | 6 / 6 |  |  |  |
 | [`urlpattern-detached-frame-regexp.html`](https://wpt.fyi/results/urlpattern/urlpattern-detached-frame-regexp.html) | Pass | 4 / 4 |  |  |  |
@@ -28,7 +28,7 @@ description: "The results of the web-platform-tests of urlpattern, and why the t
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`urlpattern-compare.tentative.any.js`](https://wpt.fyi/results/urlpattern/urlpattern-compare.tentative.any.js) | Pass | 78 / 78 |  |  |  |
 | [`urlpattern-compare.tentative.https.any.js`](https://wpt.fyi/results/urlpattern/urlpattern-compare.tentative.https.any.js) | Pass | 78 / 78 |  |  |  |

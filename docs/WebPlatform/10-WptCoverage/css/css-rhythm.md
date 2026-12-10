@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`computedstyle/block-level-replaced-elements-affected-by-block-step-size.html`](https://wpt.fyi/results/css/css-rhythm/computedstyle/block-level-replaced-elements-affected-by-block-step-size.html) | Pass | 14 / 14 |  |  |  |
 | [`computedstyle/inline-level-replaced-elements-not-affected-by-block-step-size.html`](https://wpt.fyi/results/css/css-rhythm/computedstyle/inline-level-replaced-elements-not-affected-by-block-step-size.html) | Fail | 12 / 14 | C S | TEST BUG | the 12 other subtests pass; the `object` element without `data` attribute represents its fallback content (HTML, "the object element": no data, no image, plugin or content navigable), and HTML 15.4.1 "Embedded content" says that such an object element is "expected to be treated as an ordinary element in the rendering model": an empty inline box, to which `height` does not apply, so its `font-size: 0` container is 0px tall; the test expects the 20px of the `height` attribute of a replaced element (as the browsers, which render an empty object as replaced) |
@@ -45,7 +45,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`block-step-size-establishes-block-formatting-context-list-item.html`](https://wpt.fyi/results/css/css-rhythm/block-step-size-establishes-block-formatting-context-list-item.html) | Pass | 1 / 1 |  |  |  |
 | [`block-step-size-establishes-block-formatting-context.html`](https://wpt.fyi/results/css/css-rhythm/block-step-size-establishes-block-formatting-context.html) | Pass | 1 / 1 |  |  |  |

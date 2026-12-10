@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`cache-storage/cache-abort.https.any.js`](https://wpt.fyi/results/service-workers/cache-storage/cache-abort.https.any.js) | Pass | 36 / 36 |  |  |  |
 | [`cache-storage/cache-add.https.any.js`](https://wpt.fyi/results/service-workers/cache-storage/cache-add.https.any.js) | Fail | 92 / 96 | C F | TEST RUNNER | "Cache.addAll should succeed when an entry matches an earlier entry only under its own vary header": the runner's emulation of `vary.py` sends `Vary: b'x-shape'`, but wptserve parses the cookie values as bytes (`BinaryCookieParser`) and `ResponseHeaders.set()` keeps bytes unchanged, so the real server sends `Vary: x-shape`: the second request (`x-shape: square`) does not match the first entry under its `Vary`, and `addAll()` must succeed (https://w3c.github.io/ServiceWorker/#batch-cache-operations), as in Chrome and Firefox |
@@ -316,7 +316,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`cache-storage/cross-partition.https.tentative.html`](https://wpt.fyi/results/service-workers/cache-storage/cross-partition.https.tentative.html) | Pass | 4 / 4 |  |  |  |
 | [`service-worker/partitioned-claim.tentative.https.html`](https://wpt.fyi/results/service-workers/service-worker/partitioned-claim.tentative.https.html) | Pass | 1 / 1 |  |  |  |
@@ -332,13 +332,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`service-worker/svg-target-reftest.https.html`](https://wpt.fyi/results/service-workers/service-worker/svg-target-reftest.https.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`cache-storage/crashtests/cache-response-clone.https.html`](https://wpt.fyi/results/service-workers/cache-storage/crashtests/cache-response-clone.https.html) | Timeout | 0 / 1 | F | BUG | the body of a cloned response that is put in the cache is locked (`TypeError: The stream is locked`), so the test-wait class is never removed |
 | [`service-worker/detached-register-crash.https.html`](https://wpt.fyi/results/service-workers/service-worker/detached-register-crash.https.html) | Pass | 1 / 1 |  |  |  |

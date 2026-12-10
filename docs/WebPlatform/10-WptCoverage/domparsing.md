@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`Comment-serialization-double-hyphen.html`](https://wpt.fyi/results/domparsing/Comment-serialization-double-hyphen.html) | Pass | 3 / 3 |  |  |  |
 | [`DOMParser-parseFromString-encoding.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-encoding.html) | Pass | 4 / 4 |  |  |  |
@@ -125,14 +125,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`stream-html-with-trusted-types-adopt.tentative.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-adopt.tentative.html) | Pass | 24 / 24 |  |  |  |
 | [`stream-html-with-trusted-types-from-non-tt.tentative.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-from-non-tt.tentative.html) | Pass | 12 / 12 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`createContextualFragment-in-detached-xml-document-crash.html`](https://wpt.fyi/results/domparsing/createContextualFragment-in-detached-xml-document-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`insert_adjacent_html-001-crash.html`](https://wpt.fyi/results/domparsing/insert_adjacent_html-001-crash.html) | Pass | 1 / 1 |  |  |  |

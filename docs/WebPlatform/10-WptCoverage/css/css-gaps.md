@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation/column-rule-inset-interpolation.html`](https://wpt.fyi/results/css/css-gaps/animation/column-rule-inset-interpolation.html) | Pass | 672 / 672 |  |  |  |
 | [`animation/gap-decorations-color-neutral-keyframe-001.html`](https://wpt.fyi/results/css/css-gaps/animation/gap-decorations-color-neutral-keyframe-001.html) | Pass | 1 / 1 |  |  |  |
@@ -105,14 +105,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`parsing/gap-decorations-rule-shorthand-from-longhands.tentative.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-rule-shorthand-from-longhands.tentative.html) | Pass | 16 / 16 |  |  |  |
 | [`parsing/gap-decorations-rule-shorthand-roundtrip.tentative.html`](https://wpt.fyi/results/css/css-gaps/parsing/gap-decorations-rule-shorthand-roundtrip.tentative.html) | Pass | 3 / 3 |  |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`agnostic/gap-decorations-003.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-decorations-003.html) | Pass | 1 / 1 |  |  |  |
 | [`agnostic/gap-decorations-004.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-decorations-004.html) | Pass | 1 / 1 |  |  |  |
@@ -695,7 +695,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`agnostic/gap-decorations-007-crash.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-decorations-007-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`agnostic/gap-decorations-008-crash.html`](https://wpt.fyi/results/css/css-gaps/agnostic/gap-decorations-008-crash.html) | Pass | 1 / 1 |  |  |  |

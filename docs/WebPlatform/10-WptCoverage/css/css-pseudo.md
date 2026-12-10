@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`CSSPseudoElement-identity.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-identity.html) | Pass | 1 / 1 |  |  |  |
 | [`CSSPseudoElement-scroll-button.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-scroll-button.html) | Pass | 8 / 8 |  |  |  |
@@ -82,7 +82,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`CSSPseudoElement-convertPoint.tentative.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-convertPoint.tentative.html) | Pass | 7 / 7 |  |  |  |
 | [`CSSPseudoElement-geometry-edge-cases.tentative.html`](https://wpt.fyi/results/css/css-pseudo/CSSPseudoElement-geometry-edge-cases.tentative.html) | Pass | 23 / 23 |  |  |  |
@@ -99,7 +99,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`active-selection-011.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-011.html) | Pass | 1 / 1 |  |  |  |
 | [`active-selection-012.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-012.html) | Pass | 1 / 1 |  |  |  |
@@ -384,7 +384,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`chrome-bug-1299142-crash.html`](https://wpt.fyi/results/css/css-pseudo/chrome-bug-1299142-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`chrome-first-letter-container-query-crash.html`](https://wpt.fyi/results/css/css-pseudo/chrome-first-letter-container-query-crash.html) | Pass | 1 / 1 |  |  |  |

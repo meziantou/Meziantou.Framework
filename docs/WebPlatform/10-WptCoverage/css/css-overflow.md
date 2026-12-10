@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abspos-relayout-with-scrollable-descendant-vertical-lr.html`](https://wpt.fyi/results/css/css-overflow/abspos-relayout-with-scrollable-descendant-vertical-lr.html) | Pass | 2 / 2 |  |  |  |
 | [`abspos-relayout-with-scrollable-descendant.html`](https://wpt.fyi/results/css/css-overflow/abspos-relayout-with-scrollable-descendant.html) | Pass | 2 / 2 |  |  |  |
@@ -253,7 +253,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`parsing/scroll-markers-computed.tentative.html`](https://wpt.fyi/results/css/css-overflow/parsing/scroll-markers-computed.tentative.html) | Pass | 4 / 4 |  |  |  |
 | [`parsing/scroll-markers-invalid.tentative.html`](https://wpt.fyi/results/css/css-overflow/parsing/scroll-markers-invalid.tentative.html) | Pass | 8 / 8 |  |  |  |
@@ -268,7 +268,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abspos-shrink-to-fit-with-scrollable-descendant.html`](https://wpt.fyi/results/css/css-overflow/abspos-shrink-to-fit-with-scrollable-descendant.html) | Pass | 1 / 1 |  |  |  |
 | [`add-scroller-then-scroll-content-into-view.html`](https://wpt.fyi/results/css/css-overflow/add-scroller-then-scroll-content-into-view.html) | Pass | 1 / 1 |  |  |  |
@@ -1021,7 +1021,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`chrome-480554290-crash.html`](https://wpt.fyi/results/css/css-overflow/chrome-480554290-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`chrome-body-overflow-propagation-crash.html`](https://wpt.fyi/results/css/css-overflow/chrome-body-overflow-propagation-crash.html) | Pass | 1 / 1 |  |  |  |

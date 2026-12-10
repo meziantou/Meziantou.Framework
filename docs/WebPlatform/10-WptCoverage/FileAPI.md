@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`Blob-methods-from-detached-frame.html`](https://wpt.fyi/results/FileAPI/Blob-methods-from-detached-frame.html) | Pass | 5 / 5 |  |  |  |
 | [`BlobURL/cross-partition-navigation.https.html`](https://wpt.fyi/results/FileAPI/BlobURL/cross-partition-navigation.https.html) | Pass | 5 / 5 |  |  |  |
@@ -101,13 +101,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`url/url_xmlhttprequest_img.html`](https://wpt.fyi/results/FileAPI/url/url_xmlhttprequest_img.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`blob/Blob-stream-byob-crash.html`](https://wpt.fyi/results/FileAPI/blob/Blob-stream-byob-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`blob/Blob-stream-sync-xhr-crash.html`](https://wpt.fyi/results/FileAPI/blob/Blob-stream-sync-xhr-crash.html) | Pass | 1 / 1 |  |  |  |

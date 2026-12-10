@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`after-change-style-inherited-try-fallback.html`](https://wpt.fyi/results/css/css-transitions/after-change-style-inherited-try-fallback.html) | Pass | 1 / 1 |  |  |  |
 | [`after-change-style-inherited.html`](https://wpt.fyi/results/css/css-transitions/after-change-style-inherited.html) | Pass | 6 / 6 |  |  |  |
@@ -139,7 +139,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`AnimationEffect-getComputedTiming.tentative.html`](https://wpt.fyi/results/css/css-transitions/AnimationEffect-getComputedTiming.tentative.html) | Pass | 22 / 22 |  |  |  |
 | [`CSSTransition-canceling.tentative.html`](https://wpt.fyi/results/css/css-transitions/CSSTransition-canceling.tentative.html) | Pass | 11 / 11 |  |  |  |
@@ -164,7 +164,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`allow-discrete-auto-inset.html`](https://wpt.fyi/results/css/css-transitions/allow-discrete-auto-inset.html) | Pass | 1 / 1 |  |  |  |
 | [`inherit-background-color-transition.html`](https://wpt.fyi/results/css/css-transitions/inherit-background-color-transition.html) | Pass | 1 / 1 |  |  |  |
@@ -175,7 +175,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/clear-duration-in-transitionend.html`](https://wpt.fyi/results/css/css-transitions/crashtests/clear-duration-in-transitionend.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/delete-image-set.html`](https://wpt.fyi/results/css/css-transitions/crashtests/delete-image-set.html) | Pass | 1 / 1 |  |  |  |

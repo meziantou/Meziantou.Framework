@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation/color-composition.html`](https://wpt.fyi/results/css/css-color/animation/color-composition.html) | Pass | 20 / 20 |  |  |  |
 | [`animation/color-interpolation.html`](https://wpt.fyi/results/css/css-color/animation/color-interpolation.html) | Pass | 192 / 192 |  |  |  |
@@ -101,7 +101,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation/opacity-auto-keyframe.tentative.html`](https://wpt.fyi/results/css/css-color/animation/opacity-auto-keyframe.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the tentative `auto` value of `opacity` (Chromium, for the overlapping highlight pseudo-elements: `auto` computes to itself on a highlight pseudo-element and to `1` elsewhere), which no specification defines yet |
 | [`parsing/opacity-auto-computed.tentative.html`](https://wpt.fyi/results/css/css-color/parsing/opacity-auto-computed.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the tentative `auto` value of `opacity` (Chromium, for the overlapping highlight pseudo-elements: `auto` computes to itself on a highlight pseudo-element and to `1` elsewhere), which no specification defines yet |
@@ -109,7 +109,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`a98rgb-001.html`](https://wpt.fyi/results/css/css-color/a98rgb-001.html) | Pass | 1 / 1 |  |  |  |
 | [`a98rgb-002.html`](https://wpt.fyi/results/css/css-color/a98rgb-002.html) | Pass | 1 / 1 |  |  |  |
@@ -435,7 +435,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/firefox-bug-2072488.html`](https://wpt.fyi/results/css/css-color/crashtests/firefox-bug-2072488.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/light-dark-animation-crash.html`](https://wpt.fyi/results/css/css-color/crashtests/light-dark-animation-crash.html) | Pass | 1 / 1 |  |  |  |

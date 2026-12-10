@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abspos/abspos-descendent-001.html`](https://wpt.fyi/results/css/css-flexbox/abspos/abspos-descendent-001.html) | Pass | 1 / 1 |  |  |  |
 | [`abspos/flex-abspos-staticpos-align-content-001.html`](https://wpt.fyi/results/css/css-flexbox/abspos/flex-abspos-staticpos-align-content-001.html) | Pass | 24 / 24 |  |  |  |
@@ -415,7 +415,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`alignment/flex-align-baseline-line-clamp-001.tentative.html`](https://wpt.fyi/results/css/css-flexbox/alignment/flex-align-baseline-line-clamp-001.tentative.html) | Pass | 26 / 26 |  |  |  |
 | [`alignment/flex-align-baseline-line-clamp-002.tentative.html`](https://wpt.fyi/results/css/css-flexbox/alignment/flex-align-baseline-line-clamp-002.tentative.html) | Pass | 24 / 24 |  |  |  |
@@ -426,7 +426,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abspos/abspos-autopos-htb-ltr.html`](https://wpt.fyi/results/css/css-flexbox/abspos/abspos-autopos-htb-ltr.html) | Pass | 1 / 1 |  |  |  |
 | [`abspos/abspos-autopos-htb-rtl.html`](https://wpt.fyi/results/css/css-flexbox/abspos/abspos-autopos-htb-rtl.html) | Pass | 1 / 1 |  |  |  |
@@ -1459,7 +1459,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation/flex-basis-content-crash.html`](https://wpt.fyi/results/css/css-flexbox/animation/flex-basis-content-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`anonymous-flex-item-document-white-space-crash.html`](https://wpt.fyi/results/css/css-flexbox/anonymous-flex-item-document-white-space-crash.html) | Pass | 1 / 1 |  |  |  |

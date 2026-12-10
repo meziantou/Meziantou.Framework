@@ -17,13 +17,13 @@ description: "The results of the web-platform-tests of css/css-device-adapt, and
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`viewport-should-not-affect-devicePixelRatio.html`](https://wpt.fyi/results/css/css-device-adapt/viewport-should-not-affect-devicePixelRatio.html) | Pass | 1 / 1 |  |  |  |
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`documentElement-clientWidth-on-minimum-scale-size.tentative.html`](https://wpt.fyi/results/css/css-device-adapt/documentElement-clientWidth-on-minimum-scale-size.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`viewport-clamp-initial-scale-to-max.tentative.html`](https://wpt.fyi/results/css/css-device-adapt/viewport-clamp-initial-scale-to-max.tentative.html) | Pass | 1 / 1 |  |  |  |

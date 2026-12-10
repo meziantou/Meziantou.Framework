@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`PositionOptions.https.html`](https://wpt.fyi/results/geolocation/PositionOptions.https.html) | Pass | 6 / 6 |  |  |  |
 | [`clearWatch_TypeError.https.html`](https://wpt.fyi/results/geolocation/clearWatch_TypeError.https.html) | Pass | 7 / 7 |  |  |  |

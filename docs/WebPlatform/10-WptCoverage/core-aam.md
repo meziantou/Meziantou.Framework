@@ -17,6 +17,6 @@ description: "The results of the web-platform-tests of core-aam, and why the tes
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`role/roles-contextual.html`](https://wpt.fyi/results/core-aam/role/roles-contextual.html) | Pass | 8 / 8 |  |  |  |

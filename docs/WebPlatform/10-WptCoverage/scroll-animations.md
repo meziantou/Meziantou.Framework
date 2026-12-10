@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation-trigger/parsing/timeline-trigger-name-parsing.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/parsing/timeline-trigger-name-parsing.html) | Fail | 24 / 28 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
 | [`css/animation-events.html`](https://wpt.fyi/results/scroll-animations/css/animation-events.html) | Pass | 1 / 1 |  |  |  |
@@ -185,7 +185,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation-trigger/animation-trigger-addAnimation.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-addAnimation.tentative.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
 | [`animation-trigger/animation-trigger-alternate.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-alternate.tentative.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, `trigger-scope`, `TimelineTrigger`, Web Animations 2) |
@@ -269,7 +269,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation-trigger/animation-trigger-fill-mode-both.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-fill-mode-both.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, Web Animations 2): the properties are parsed but have no effect, so the animation plays immediately instead of staying at its first keyframe until its trigger is activated (the screenshot shows it a frame after its start, slightly blue instead of green) |
 | [`animation-trigger/animation-trigger-fill-mode-none.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-fill-mode-none.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, Web Animations 2): the properties are parsed but have no effect, so the animation plays immediately instead of waiting for its trigger (its first keyframe, red and translated, is displayed); only Chrome passes |
@@ -311,7 +311,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation-trigger/crashtests/selection-pseudo-crash.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/crashtests/selection-pseudo-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`animation-trigger/crashtests/starting-style-declares-timeline-trigger.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/crashtests/starting-style-declares-timeline-trigger.html) | Pass | 1 / 1 |  |  |  |

@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`api/VTTCue/align.html`](https://wpt.fyi/results/webvtt/api/VTTCue/align.html) | Pass | 2 / 2 |  |  |  |
 | [`api/VTTCue/constructor-exceptions.html`](https://wpt.fyi/results/webvtt/api/VTTCue/constructor-exceptions.html) | Pass | 3 / 3 |  |  |  |
@@ -104,7 +104,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`rendering/cues-with-video/processing-model/2_cues_overlapping_completely_move_up.html`](https://wpt.fyi/results/webvtt/rendering/cues-with-video/processing-model/2_cues_overlapping_completely_move_up.html) | Pass | 1 / 1 |  |  |  |
 | [`rendering/cues-with-video/processing-model/2_cues_overlapping_partially_move_down.html`](https://wpt.fyi/results/webvtt/rendering/cues-with-video/processing-model/2_cues_overlapping_partially_move_down.html) | Pass | 1 / 1 |  |  |  |

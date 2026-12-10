@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`api-defined.https.html`](https://wpt.fyi/results/battery-status/api-defined.https.html) | Pass | 1 / 1 |  |  |  |
 | [`battery-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html`](https://wpt.fyi/results/battery-status/battery-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html) | Pass | 2 / 2 |  |  |  |

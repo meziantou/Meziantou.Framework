@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`capturing-snap-positions.html`](https://wpt.fyi/results/css/css-scroll-snap/capturing-snap-positions.html) | Fail | 0 / 1 | none | TEST BUG | expects a box that is not a scroll container but has a `scroll-snap-type` to capture the snap areas of its descendants, while the snap areas are captured by the nearest scroll container (https://drafts.csswg.org/css-scroll-snap-1/#snap-strictness); fails in every browser |
 | [`ignore-snap-points-orthogonal-to-snap-axis.html`](https://wpt.fyi/results/css/css-scroll-snap/ignore-snap-points-orthogonal-to-snap-axis.html) | Pass | 1 / 1 |  |  |  |
@@ -193,7 +193,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`scroll-initial-target/scroll-initial-target-aligns-with-snap-align.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-initial-target/scroll-initial-target-aligns-with-snap-align.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`scroll-initial-target/scroll-initial-target-display-toggled.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-initial-target/scroll-initial-target-display-toggled.tentative.html) | Pass | 2 / 2 |  |  |  |
@@ -231,7 +231,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`large-scroll-margin-001.html`](https://wpt.fyi/results/css/css-scroll-snap/large-scroll-margin-001.html) | Pass | 1 / 1 |  |  |  |
 | [`scroll-snap-root-001.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-root-001.html) | Pass | 1 / 1 |  |  |  |
@@ -262,7 +262,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/br-as-overscroll-area.html`](https://wpt.fyi/results/css/css-scroll-snap/crashtests/br-as-overscroll-area.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/fractional-covering-area-crash.html`](https://wpt.fyi/results/css/css-scroll-snap/crashtests/fractional-covering-area-crash.html) | Pass | 1 / 1 |  |  |  |

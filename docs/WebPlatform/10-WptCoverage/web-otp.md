@@ -23,6 +23,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`idlharness.https.window.js`](https://wpt.fyi/results/web-otp/idlharness.https.window.js) | Fail | 6 / 13 | C | NOT IMPLEMENTED | WebOTP API |

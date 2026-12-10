@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`tentative/dedicated-worker-redirect-allow.sub.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/dedicated-worker-redirect-allow.sub.window.js) | Pass | 3 / 3 |  |  |  |
 | [`tentative/dedicated-worker-redirect-block.sub.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/dedicated-worker-redirect-block.sub.window.js) | Pass | 3 / 3 |  |  |  |

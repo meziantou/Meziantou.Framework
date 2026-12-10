@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`cancel-watch-availability.html`](https://wpt.fyi/results/remote-playback/cancel-watch-availability.html) | Fail | 0 / 2 | C S | NOT IMPLEMENTED | Remote Playback API |
 | [`disable-remote-playback-cancel-watch-availability-throws.html`](https://wpt.fyi/results/remote-playback/disable-remote-playback-cancel-watch-availability-throws.html) | Fail | 0 / 1 | C S | NOT IMPLEMENTED | Remote Playback API |

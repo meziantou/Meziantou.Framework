@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`constructor-basic.https.html`](https://wpt.fyi/results/notifications/constructor-basic.https.html) | Pass | 4 / 4 |  |  |  |
 | [`constructor-invalid.https.html`](https://wpt.fyi/results/notifications/constructor-invalid.https.html) | Pass | 1 / 1 |  |  |  |
@@ -50,7 +50,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`cross-origin-nested.tentative.https.sub.html`](https://wpt.fyi/results/notifications/cross-origin-nested.tentative.https.sub.html) | Pass | 4 / 4 |  |  |  |
 | [`cross-origin-same-site-request.tentative.https.sub.html`](https://wpt.fyi/results/notifications/cross-origin-same-site-request.tentative.https.sub.html) | Pass | 1 / 1 |  |  |  |
@@ -59,7 +59,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/show-and-close.https.html`](https://wpt.fyi/results/notifications/crashtests/show-and-close.https.html) | Pass | 1 / 1 |  |  |  |
 | [`global-teardown-crash.html`](https://wpt.fyi/results/notifications/global-teardown-crash.html) | Pass | 1 / 1 |  |  |  |

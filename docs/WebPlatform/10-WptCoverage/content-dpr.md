@@ -17,13 +17,13 @@ description: "The results of the web-platform-tests of content-dpr, and why the 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`image-with-dpr-header.html`](https://wpt.fyi/results/content-dpr/image-with-dpr-header.html) | Pass | 1 / 1 |  |  |  |
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`content-dpr-various-elements.html`](https://wpt.fyi/results/content-dpr/content-dpr-various-elements.html) | Pass | 1 / 1 |  |  |  |
 | [`image-pseudo-element-content-dpr.html`](https://wpt.fyi/results/content-dpr/image-pseudo-element-content-dpr.html) | Pass | 1 / 1 |  |  |  |

@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`tentative/crossdoc-001.html`](https://wpt.fyi/results/css/css-navigation/tentative/crossdoc-001.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
 | [`tentative/crossdoc-002.html`](https://wpt.fyi/results/css/css-navigation/tentative/crossdoc-002.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
@@ -49,7 +49,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`tentative/link-to-002.html`](https://wpt.fyi/results/css/css-navigation/tentative/link-to-002.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
 | [`tentative/link-to-003.html`](https://wpt.fyi/results/css/css-navigation/tentative/link-to-003.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | CSS navigation (`@navigation` rule, `navigation()`/`link-to()` conditions and the related at-rules) |
@@ -57,7 +57,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/invalid-location-descriptor-value.html`](https://wpt.fyi/results/css/css-navigation/crashtests/invalid-location-descriptor-value.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/invalid-url-pattern-argument.html`](https://wpt.fyi/results/css/css-navigation/crashtests/invalid-url-pattern-argument.html) | Pass | 1 / 1 |  |  |  |

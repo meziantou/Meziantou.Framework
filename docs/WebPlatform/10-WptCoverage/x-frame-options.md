@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of x-frame-options, and why 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`deny.html`](https://wpt.fyi/results/x-frame-options/deny.html) | Pass | 10 / 10 |  |  |  |
 | [`get-decode-split.html`](https://wpt.fyi/results/x-frame-options/get-decode-split.html) | Pass | 8 / 8 |  |  |  |

@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`delegate-fullscreen-request-popup-cross-origin.https.sub.tentative.html`](https://wpt.fyi/results/html/capability-delegation/delegate-fullscreen-request-popup-cross-origin.https.sub.tentative.html) | Fail | 2 / 3 | C | NOT IMPLEMENTED, REQUIRES(user-input) | capability delegation (the `delegate` option of `postMessage()`); activation through `test_driver` clicks |
 | [`delegate-fullscreen-request-popup-same-origin.https.tentative.html`](https://wpt.fyi/results/html/capability-delegation/delegate-fullscreen-request-popup-same-origin.https.tentative.html) | Fail | 2 / 3 | C | NOT IMPLEMENTED, REQUIRES(user-input) | capability delegation (the `delegate` option of `postMessage()`); activation through `test_driver` clicks |

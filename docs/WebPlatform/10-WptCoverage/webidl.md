@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`current-realm.html`](https://wpt.fyi/results/webidl/current-realm.html) | Pass | 33 / 33 |  |  |  |
 | [`ecmascript-binding/allow-resizable.html`](https://wpt.fyi/results/webidl/ecmascript-binding/allow-resizable.html) | Pass | 2 / 2 |  |  |  |

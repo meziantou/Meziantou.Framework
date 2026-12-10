@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of url, and why the tests th
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`IdnaTestV2-removed.any.js`](https://wpt.fyi/results/url/IdnaTestV2-removed.any.js) | Pass | 21 / 21 |  |  |  |
 | [`IdnaTestV2.any.js`](https://wpt.fyi/results/url/IdnaTestV2.any.js) | Pass | 2,676 / 2,676 |  |  |  |

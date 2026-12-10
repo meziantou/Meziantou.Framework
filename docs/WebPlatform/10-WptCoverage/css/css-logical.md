@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation-001.html`](https://wpt.fyi/results/css/css-logical/animation-001.html) | Pass | 24 / 24 |  |  |  |
 | [`animation-002.html`](https://wpt.fyi/results/css/css-logical/animation-002.html) | Pass | 15 / 15 |  |  |  |
@@ -112,14 +112,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation-003.tentative.html`](https://wpt.fyi/results/css/css-logical/animation-003.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`animations/logical-shorthand-relative-prioritization-by-number-of-components.tentative.html`](https://wpt.fyi/results/css/css-logical/animations/logical-shorthand-relative-prioritization-by-number-of-components.tentative.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the `logical` keyword of the box shorthands (`margin: logical 300px`, https://drafts.csswg.org/css-logical/#logical-shorthand-keyword): the keyframe declaration is invalid, so `margin-top` is not animated |
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`cascading-001.html`](https://wpt.fyi/results/css/css-logical/cascading-001.html) | Pass | 1 / 1 |  |  |  |
 | [`logical-values-float-clear-1.html`](https://wpt.fyi/results/css/css-logical/logical-values-float-clear-1.html) | Pass | 1 / 1 |  |  |  |

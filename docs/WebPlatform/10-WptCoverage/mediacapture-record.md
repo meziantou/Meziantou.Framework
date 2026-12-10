@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`BlobEvent-constructor.html`](https://wpt.fyi/results/mediacapture-record/BlobEvent-constructor.html) | Pass | 5 / 5 |  |  |  |
 | [`MediaRecorder-bitrate.https.html`](https://wpt.fyi/results/mediacapture-record/MediaRecorder-bitrate.https.html) | Pass | 18 / 18 |  |  |  |

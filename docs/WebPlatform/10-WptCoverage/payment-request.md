@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`PaymentMethodChangeEvent/methodDetails-attribute.https.html`](https://wpt.fyi/results/payment-request/PaymentMethodChangeEvent/methodDetails-attribute.https.html) | Pass | 2 / 2 |  |  |  |
 | [`PaymentMethodChangeEvent/methodName-attribute.https.html`](https://wpt.fyi/results/payment-request/PaymentMethodChangeEvent/methodName-attribute.https.html) | Pass | 2 / 2 |  |  |  |
@@ -61,7 +61,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`payment-request-hasenrolledinstrument-method-protection.tentative.https.html`](https://wpt.fyi/results/payment-request/payment-request-hasenrolledinstrument-method-protection.tentative.https.html) | Fail | 0 / 1 | C | OUT OF SCOPE | `PaymentRequest.hasEnrolledInstrument()` is a proposal of Chromium that is not in the Payment Request API (it is not in its IDL) |
 | [`payment-request-hasenrolledinstrument-method.tentative.https.html`](https://wpt.fyi/results/payment-request/payment-request-hasenrolledinstrument-method.tentative.https.html) | Fail | 0 / 3 | none | OUT OF SCOPE | `PaymentRequest.hasEnrolledInstrument()` is a proposal of Chromium that is not in the Payment Request API (it is not in its IDL) |

@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`detached.https.window.js`](https://wpt.fyi/results/measure-memory/detached.https.window.js) | Timeout | 0 / 1 | none | TEST BUG, NOT IMPLEMENTED | the test waits for the messages of the same-origin popups opened by the cross-site and cross-origin frames (`same-origin-11`, `same-origin-13`), whose `Cross-Origin-Opener-Policy: same-origin` response switches them to another browsing context group, which removes their opener (as `window-open.mix.https.window.js`): the test times out; the realms of the detached frames and of the replaced documents that the scripts keep alive: the measurement only lists the documents of the navigables of the browsing context group |
 | [`idlharness.window.js`](https://wpt.fyi/results/measure-memory/idlharness.window.js) | Fail | 4 / 5 | none | TEST BUG | 1 subtest: `measureUserAgentSpecificMemory()` is declared `[CrossOriginIsolated]`, so it is only exposed when the global object is cross-origin isolated (https://webidl.spec.whatwg.org/#CrossOriginIsolated); the test page has no `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` headers, and idlharness.js does not implement `[CrossOriginIsolated]`: it expects the operation on the prototype of `Performance`, which Chromium hides too |

@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`decodingInfo-webrtc.any.js`](https://wpt.fyi/results/media-capabilities/decodingInfo-webrtc.any.js) | Fail | 50 / 58 | F | TEST RUNNER | the codecs of the test runner (`WptMediaCodecBackend`) do not decode every codec of `RTCRtpReceiver.getCapabilities()` (G.722, H.264 and VP9 are not supported) |
 | [`decodingInfo.any.js`](https://wpt.fyi/results/media-capabilities/decodingInfo.any.js) | Pass | 74 / 74 |  |  |  |

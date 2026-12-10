@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`CaretPosition-001.html`](https://wpt.fyi/results/css/cssom-view/CaretPosition-001.html) | Pass | 2 / 2 |  |  |  |
 | [`DOMRectList.html`](https://wpt.fyi/results/css/cssom-view/DOMRectList.html) | Pass | 2 / 2 |  |  |  |
@@ -264,7 +264,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`devicePixelRatio-undisplayed-iframe.tentative.html`](https://wpt.fyi/results/css/cssom-view/devicePixelRatio-undisplayed-iframe.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`scrollIntoView-stuck.tentative.html`](https://wpt.fyi/results/css/cssom-view/scrollIntoView-stuck.tentative.html) | Pass | 1 / 1 |  |  |  |
@@ -274,7 +274,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`add-background-attachment-fixed-during-smooth-scroll.html`](https://wpt.fyi/results/css/cssom-view/add-background-attachment-fixed-during-smooth-scroll.html) | Pass | 1 / 1 |  |  |  |
 | [`cssom-getBoundingClientRect-vertical-rl.html`](https://wpt.fyi/results/css/cssom-view/cssom-getBoundingClientRect-vertical-rl.html) | Pass | 1 / 1 |  |  |  |
@@ -290,7 +290,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`client-props-root-display-none-crash.html`](https://wpt.fyi/results/css/cssom-view/client-props-root-display-none-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`elementFromPoint-ua-shadowroot-crash.html`](https://wpt.fyi/results/css/cssom-view/elementFromPoint-ua-shadowroot-crash.html) | Pass | 1 / 1 |  |  |  |

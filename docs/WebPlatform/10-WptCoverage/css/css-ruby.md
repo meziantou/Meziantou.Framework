@@ -26,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animated-position-in-ruby.html`](https://wpt.fyi/results/css/css-ruby/animated-position-in-ruby.html) | Pass | 4 / 4 |  |  |  |
 | [`br-clear-all-000.html`](https://wpt.fyi/results/css/css-ruby/br-clear-all-000.html) | Pass | 1 / 1 |  |  |  |
@@ -54,13 +54,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`line-spacing-on-edges.tentative.html`](https://wpt.fyi/results/css/css-ruby/line-spacing-on-edges.tentative.html) | Fail | 0 / 5 | none | NOT IMPLEMENTED | the annotations of the first line of a block container use the space before it (its block-start margin, the space after the content of the last line of the previous block), as Chrome does (https://github.com/w3c/csswg-drafts/issues/14405): the first line is extended by its annotations, because the stable tests css/css-ruby/ruby-annotation-pairing-001.html, ruby-annotation-with-margin.html and css/css-text-decor/text-emphasis-color-001.xht expect the annotations of a first line inside the paragraph even when it has a margin; the first subtest passes when the block-start margin is used |
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`abs-in-ruby-base-container.html`](https://wpt.fyi/results/css/css-ruby/abs-in-ruby-base-container.html) | Pass | 1 / 1 |  |  |  |
 | [`abs-in-ruby-base.html`](https://wpt.fyi/results/css/css-ruby/abs-in-ruby-base.html) | Pass | 1 / 1 |  |  |  |
@@ -208,7 +208,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`break-within-bases/break-spaces-crash.html`](https://wpt.fyi/results/css/css-ruby/break-within-bases/break-spaces-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/bidi.html`](https://wpt.fyi/results/css/css-ruby/crashtests/bidi.html) | Pass | 1 / 1 |  |  |  |

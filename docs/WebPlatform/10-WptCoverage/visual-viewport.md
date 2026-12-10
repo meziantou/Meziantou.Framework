@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of visual-viewport, and why 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`page-and-offset-in-iframe.html`](https://wpt.fyi/results/visual-viewport/page-and-offset-in-iframe.html) | Pass | 1 / 1 |  |  |  |
 | [`resize-event-order.html`](https://wpt.fyi/results/visual-viewport/resize-event-order.html) | Pass | 2 / 2 |  |  |  |

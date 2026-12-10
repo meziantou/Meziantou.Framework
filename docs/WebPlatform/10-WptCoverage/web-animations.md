@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation-model/animation-types/accumulation-per-property-001.html`](https://wpt.fyi/results/web-animations/animation-model/animation-types/accumulation-per-property-001.html) | Pass | 404 / 404 |  |  |  |
 | [`animation-model/animation-types/accumulation-per-property-002.html`](https://wpt.fyi/results/web-animations/animation-model/animation-types/accumulation-per-property-002.html) | Fail | 412 / 413 | none | TEST BUG | expects the computed `list-style` to include `outside` (it contradicts css/css-lists/parsing/list-style-computed.sub.html) |
@@ -165,7 +165,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation-model/animation-types/clamping-001.tentative.html`](https://wpt.fyi/results/web-animations/animation-model/animation-types/clamping-001.tentative.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | the `opacity` keyframe values are clamped before the composition and the interpolation |
 | [`animation-model/animation-types/display.tentative.html`](https://wpt.fyi/results/web-animations/animation-model/animation-types/display.tentative.html) | Pass | 1 / 1 |  |  |  |
@@ -178,7 +178,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation-model/keyframe-effects/effect-value-opacity-replaced-effect-in-shadow-root.html`](https://wpt.fyi/results/web-animations/animation-model/keyframe-effects/effect-value-opacity-replaced-effect-in-shadow-root.html) | Pass | 1 / 1 |  |  |  |
 | [`animation-model/keyframe-effects/effect-value-opacity-replaced-effect.html`](https://wpt.fyi/results/web-animations/animation-model/keyframe-effects/effect-value-opacity-replaced-effect.html) | Pass | 1 / 1 |  |  |  |
@@ -201,7 +201,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animation-model/keyframe-effects/effect-in-removed-iframe-crash.html`](https://wpt.fyi/results/web-animations/animation-model/keyframe-effects/effect-in-removed-iframe-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`animation-model/keyframe-effects/effect-on-marquee-parent-crash.html`](https://wpt.fyi/results/web-animations/animation-model/keyframe-effects/effect-on-marquee-parent-crash.html) | Pass | 1 / 1 |  |  |  |

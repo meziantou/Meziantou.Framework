@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of css/geometry, and why the
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`DOMMatrix-001.html`](https://wpt.fyi/results/css/geometry/DOMMatrix-001.html) | Pass | 138 / 138 |  |  |  |
 | [`DOMMatrix-002.html`](https://wpt.fyi/results/css/geometry/DOMMatrix-002.html) | Pass | 13 / 13 |  |  |  |

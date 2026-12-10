@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`integrity-policy/blocked-url-redirect.https.html`](https://wpt.fyi/results/subresource-integrity/integrity-policy/blocked-url-redirect.https.html) | Timeout | 0 / 1 | C | TEST BUG | the `Integrity-Policy-Report-Only` header of `resources/report-only-frame.html` has no `endpoints`, and "report violation" only generates a report for each endpoint of the policy (https://w3c.github.io/webappsec-subresource-integrity/#report-violation), so the `ReportingObserver` of the frame never gets an `integrity-violation` report and the test waits for it until it times out (same issue as `blocked-url-service-worker.https.html`). With an endpoint, the `blockedURL` of the reports is the URL of the request, not the target of its cross-origin redirect, as the test expects |
 | [`integrity-policy/blocked-url-service-worker.https.html`](https://wpt.fyi/results/subresource-integrity/integrity-policy/blocked-url-service-worker.https.html) | Timeout | 0 / 1 | C | TEST BUG | the `Integrity-Policy-Report-Only` header of `resources/report-only-frame.html` has no `endpoints`, and "report violation" only generates a report for each endpoint of the policy (https://w3c.github.io/webappsec-subresource-integrity/#report-violation), so the `ReportingObserver` of the frame never gets an `integrity-violation` report and the test waits for it until it times out |
@@ -37,7 +37,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`integrity-policy/tentative/signature.https.html`](https://wpt.fyi/results/subresource-integrity/integrity-policy/tentative/signature.https.html) | Pass | 1 / 1 |  |  |  |
 | [`signatures/tentative/accept-signature.parser-inserted.html`](https://wpt.fyi/results/subresource-integrity/signatures/tentative/accept-signature.parser-inserted.html) | Fail | 0 / 4 | C | TEST BUG | the signatures of the responses have the `tag="sri"` parameter of an earlier draft: https://wicg.github.io/signature-based-sri/#verify-signature-assertions only verifies the signatures whose tag is `ed25519-integrity` (the others are ignored), so the responses whose integrity metadata requires the key are blocked, and the invalid signatures are not checked |

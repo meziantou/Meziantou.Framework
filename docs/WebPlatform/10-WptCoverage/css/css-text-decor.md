@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`animations/discrete-no-interpolation.html`](https://wpt.fyi/results/css/css-text-decor/animations/discrete-no-interpolation.html) | Pass | 336 / 336 |  |  |  |
 | [`animations/text-decoration-thickness-interpolation.html`](https://wpt.fyi/results/css/css-text-decor/animations/text-decoration-thickness-interpolation.html) | Pass | 288 / 288 |  |  |  |
@@ -78,7 +78,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`decorating-box/text-decoration-decorating-box-thickness-001.html`](https://wpt.fyi/results/css/css-text-decor/decorating-box/text-decoration-decorating-box-thickness-001.html) | Pass | 1 / 1 |  |  |  |
 | [`invalidation/selection-pseudo-with-decoration-invalidation-001.html`](https://wpt.fyi/results/css/css-text-decor/invalidation/selection-pseudo-with-decoration-invalidation-001.html) | Fail | 0 / 1 | C | TEST BUG | the `::selection` rule of the test draws black wavy lines (`text-decoration-color: black`) and the element of the reference green ones (`text-decoration-color: green`); fails in every browser |
@@ -422,7 +422,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/pseudo-element-text-decoration-under-pseudo-first-line-crash.html`](https://wpt.fyi/results/css/css-text-decor/crashtests/pseudo-element-text-decoration-under-pseudo-first-line-crash.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/text-decoration-animation-crash.html`](https://wpt.fyi/results/css/css-text-decor/crashtests/text-decoration-animation-crash.html) | Pass | 1 / 1 |  |  |  |

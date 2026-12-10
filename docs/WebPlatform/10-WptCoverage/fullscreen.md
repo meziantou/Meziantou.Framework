@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`api/document-exit-fullscreen-active-document.html`](https://wpt.fyi/results/fullscreen/api/document-exit-fullscreen-active-document.html) | Pass | 1 / 1 |  |  |  |
 | [`api/document-exit-fullscreen-nested-in-direct-fullscreen-iframe.html`](https://wpt.fyi/results/fullscreen/api/document-exit-fullscreen-nested-in-direct-fullscreen-iframe.html) | Pass | 1 / 1 |  |  |  |
@@ -116,7 +116,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`api/element-request-fullscreen-and-remove-in-beforetoggle.tentative.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-and-remove-in-beforetoggle.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the tentative order of whatwg/html#13360 (hide the popovers after the element is added to the top layer): the library follows the fullscreen an element steps (https://fullscreen.spec.whatwg.org/#fullscreen-an-element: hide popovers until, then set the fullscreen flag and add to the top layer), so the element removed by the `beforetoggle` listener gets the fullscreen flag afterwards and still matches `:fullscreen` |
 | [`api/element-request-fullscreen-options.tentative.https.html`](https://wpt.fyi/results/fullscreen/api/element-request-fullscreen-options.tentative.https.html) | Pass | 1 / 1 |  |  |  |
@@ -125,7 +125,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`rendering/backdrop-iframe.html`](https://wpt.fyi/results/fullscreen/rendering/backdrop-iframe.html) | Pass | 1 / 1 |  |  |  |
 | [`rendering/backdrop-inherit.html`](https://wpt.fyi/results/fullscreen/rendering/backdrop-inherit.html) | Pass | 1 / 1 |  |  |  |
@@ -136,7 +136,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/backdrop-list-item.html`](https://wpt.fyi/results/fullscreen/crashtests/backdrop-list-item.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/chrome-1312699.html`](https://wpt.fyi/results/fullscreen/crashtests/chrome-1312699.html) | Pass | 1 / 1 |  |  |  |

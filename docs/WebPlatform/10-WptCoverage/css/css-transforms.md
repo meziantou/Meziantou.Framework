@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`2d-rotate-js.html`](https://wpt.fyi/results/css/css-transforms/2d-rotate-js.html) | Pass | 1 / 1 |  |  |  |
 | [`2d-transform-inline-js.html`](https://wpt.fyi/results/css/css-transforms/2d-transform-inline-js.html) | Pass | 1 / 1 |  |  |  |
@@ -138,7 +138,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`parsing/webkit-perspective-invalid.tentative.html`](https://wpt.fyi/results/css/css-transforms/parsing/webkit-perspective-invalid.tentative.html) | Pass | 2 / 2 |  |  |  |
 | [`parsing/webkit-perspective-valid.tentative.html`](https://wpt.fyi/results/css/css-transforms/parsing/webkit-perspective-valid.tentative.html) | Fail | 8 / 10 | C F | NOT IMPLEMENTED | unitless lengths in `-webkit-perspective` (`-webkit-perspective: 1000`) |
@@ -146,7 +146,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`2d-rotate-001.html`](https://wpt.fyi/results/css/css-transforms/2d-rotate-001.html) | Pass | 1 / 1 |  |  |  |
 | [`2d-rotate-notref.html`](https://wpt.fyi/results/css/css-transforms/2d-rotate-notref.html) | Pass | 1 / 1 |  |  |  |
@@ -948,7 +948,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/fragmented-block-in-inline-with-perspective.html`](https://wpt.fyi/results/css/css-transforms/crashtests/fragmented-block-in-inline-with-perspective.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/large-scale3d-001.html`](https://wpt.fyi/results/css/css-transforms/crashtests/large-scale3d-001.html) | Pass | 1 / 1 |  |  |  |

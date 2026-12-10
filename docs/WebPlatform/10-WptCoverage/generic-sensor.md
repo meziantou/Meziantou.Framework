@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of generic-sensor, and why t
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`SensorErrorEvent-constructor.https.html`](https://wpt.fyi/results/generic-sensor/SensorErrorEvent-constructor.https.html) | Pass | 2 / 2 |  |  |  |
 | [`generic-sensor-permission.https.html`](https://wpt.fyi/results/generic-sensor/generic-sensor-permission.https.html) | Pass | 8 / 8 |  |  |  |

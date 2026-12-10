@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`media/media-sniff.window.js`](https://wpt.fyi/results/mimesniff/media/media-sniff.window.js) | Pass | 42 / 42 |  |  |  |
 | [`mime-types/charset-parameter.window.js`](https://wpt.fyi/results/mimesniff/mime-types/charset-parameter.window.js) | Pass | 42 / 42 |  |  |  |
@@ -32,7 +32,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`sniffing/html-comment.tentative.window.js`](https://wpt.fyi/results/mimesniff/sniffing/html-comment.tentative.window.js) | Pass | 1 / 1 |  |  |  |
 | [`sniffing/mislabeled-binary-resource.tentative.window.js`](https://wpt.fyi/results/mimesniff/sniffing/mislabeled-binary-resource.tentative.window.js) | Pass | 4 / 4 |  |  |  |

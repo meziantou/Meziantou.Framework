@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`canvas-composite-modes.html`](https://wpt.fyi/results/css/compositing/canvas-composite-modes.html) | Fail | 12 / 15 | none | TEST BUG | `destination` and `plus-darker` are not operators of `globalCompositeOperation` (no browser supports them), and the expected alpha of `lighter` is not clamped to 1 |
 | [`inheritance.html`](https://wpt.fyi/results/css/compositing/inheritance.html) | Pass | 6 / 6 |  |  |  |
@@ -44,7 +44,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`background-blending/background-blend-mode-gradient-image.html`](https://wpt.fyi/results/css/compositing/background-blending/background-blend-mode-gradient-image.html) | Pass | 1 / 1 |  |  |  |
 | [`background-blending/background-blend-mode-plus-lighter.html`](https://wpt.fyi/results/css/compositing/background-blending/background-blend-mode-plus-lighter.html) | Pass | 1 / 1 |  |  |  |
@@ -109,7 +109,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`background-blending/crashtests/bgblend-root-change.html`](https://wpt.fyi/results/css/compositing/background-blending/crashtests/bgblend-root-change.html) | Pass | 1 / 1 |  |  |  |
 | [`mix-blend-mode/mix-blend-mode-root-element-transform-crash.html`](https://wpt.fyi/results/css/compositing/mix-blend-mode/mix-blend-mode-root-element-transform-crash.html) | Pass | 1 / 1 |  |  |  |

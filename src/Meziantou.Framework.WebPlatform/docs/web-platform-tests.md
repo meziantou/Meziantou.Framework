@@ -687,7 +687,7 @@ which test262 covers in `tests/Meziantou.Framework.JavaScriptEngine.Test262`), `
 `--check` fails, and warns about the keys that match no test that does not pass.
 `WPT_REPORT` gives the failure messages needed to write a reason.
 
-The **Browsers** column of the coverage pages gives the browsers that pass each test that the library does not pass
+The **Passed by** column of the coverage pages gives the browsers that pass each test that the library does not pass
 (`C` Chrome, `F` Firefox, `S` Safari), and the **Failure reasons** sections count, per kind, the tests that two browsers
 or more pass. A `TEST BUG` that a browser passes contradicts the definition of the kind: check the specification again,
 and use another kind (e.g. `BUG` or `NOT IMPLEMENTED`) or explain in the description why the browsers pass it (e.g. a

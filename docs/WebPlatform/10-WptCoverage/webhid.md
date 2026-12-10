@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of webhid, and why the tests
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`hid-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html`](https://wpt.fyi/results/webhid/hid-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html) | Pass | 4 / 4 |  |  |  |
 | [`hid-allowed-by-permissions-policy-attribute.https.sub.html`](https://wpt.fyi/results/webhid/hid-allowed-by-permissions-policy-attribute.https.sub.html) | Pass | 5 / 5 |  |  |  |

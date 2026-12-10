@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`alternative-identifiers/fedcm-single-identifier.https.html`](https://wpt.fyi/results/fedcm/alternative-identifiers/fedcm-single-identifier.https.html) | Pass | 1 / 1 |  |  |  |
 | [`fedcm-abort-silent-mediation-not-permitted.https.html`](https://wpt.fyi/results/fedcm/fedcm-abort-silent-mediation-not-permitted.https.html) | Pass | 1 / 1 |  |  |  |
@@ -98,7 +98,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`fedcm-accounts-push/fedcm-accounts-push-basic.tentative.https.html`](https://wpt.fyi/results/fedcm/fedcm-accounts-push/fedcm-accounts-push-basic.tentative.https.html) | Error | 0 / 1 | none | NOT IMPLEMENTED | the tentative accounts push of FedCM (the `accounts` of the options of `navigator.login.setStatus()`, used instead of the accounts endpoint, and the prefetch of their pictures) |
 | [`fedcm-accounts-push/fedcm-accounts-push-caches-pictures.tentative.https.html`](https://wpt.fyi/results/fedcm/fedcm-accounts-push/fedcm-accounts-push-caches-pictures.tentative.https.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the tentative accounts push of FedCM (the `accounts` of the options of `navigator.login.setStatus()`, used instead of the accounts endpoint, and the prefetch of their pictures) |

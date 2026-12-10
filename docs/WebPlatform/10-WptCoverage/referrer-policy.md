@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`4K+1/gen/top.http-rp/no-referrer-when-downgrade/a-tag.http.html`](https://wpt.fyi/results/referrer-policy/4K+1/gen/top.http-rp/no-referrer-when-downgrade/a-tag.http.html) | Pass | 4 / 4 |  |  |  |
 | [`4K+1/gen/top.http-rp/no-referrer-when-downgrade/fetch.http.html`](https://wpt.fyi/results/referrer-policy/4K+1/gen/top.http-rp/no-referrer-when-downgrade/fetch.http.html) | Pass | 12 / 12 |  |  |  |
@@ -1506,7 +1506,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`css-integration/child-css/internal-import-stylesheet-with-differentorigin-base-url-from-preload.tentative.html`](https://wpt.fyi/results/referrer-policy/css-integration/child-css/internal-import-stylesheet-with-differentorigin-base-url-from-preload.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`css-integration/child-css/internal-import-stylesheet-with-differentorigin-base-url.tentative.html`](https://wpt.fyi/results/referrer-policy/css-integration/child-css/internal-import-stylesheet-with-differentorigin-base-url.tentative.html) | Pass | 1 / 1 |  |  |  |
@@ -1515,6 +1515,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`css-integration/svg/filter-no-referrer.html`](https://wpt.fyi/results/referrer-policy/css-integration/svg/filter-no-referrer.html) | Pass | 1 / 1 |  |  |  |

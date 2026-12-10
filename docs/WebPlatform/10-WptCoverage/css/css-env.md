@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`env-fallback-braces.html`](https://wpt.fyi/results/css/css-env/env-fallback-braces.html) | Pass | 6 / 6 |  |  |  |
 | [`env-fallback-substitution.html`](https://wpt.fyi/results/css/css-env/env-fallback-substitution.html) | Pass | 11 / 11 |  |  |  |
@@ -32,7 +32,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`at-supports.tentative.html`](https://wpt.fyi/results/css/css-env/at-supports.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`env-in-custom-properties.tentative.html`](https://wpt.fyi/results/css/css-env/env-in-custom-properties.tentative.html) | Pass | 2 / 2 |  |  |  |

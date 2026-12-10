@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`add-fencedframe-to-detached-iframe.https.html`](https://wpt.fyi/results/fenced-frame/add-fencedframe-to-detached-iframe.https.html) | Pass | 2 / 2 |  |  |  |
 | [`fenced-frame-stub.https.html`](https://wpt.fyi/results/fenced-frame/fenced-frame-stub.https.html) | Fail | 0 / 2 | none | NOT IMPLEMENTED | fenced frames |

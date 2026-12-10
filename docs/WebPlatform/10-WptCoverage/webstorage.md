@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of webstorage, and why the t
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`defineProperty.window.js`](https://wpt.fyi/results/webstorage/defineProperty.window.js) | Pass | 12 / 12 |  |  |  |
 | [`document-domain.html`](https://wpt.fyi/results/webstorage/document-domain.html) | Pass | 1 / 1 |  |  |  |

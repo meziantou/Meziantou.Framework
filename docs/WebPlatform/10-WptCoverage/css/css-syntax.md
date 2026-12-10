@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`anb-parsing.html`](https://wpt.fyi/results/css/css-syntax/anb-parsing.html) | Pass | 67 / 67 |  |  |  |
 | [`anb-serialization.html`](https://wpt.fyi/results/css/css-syntax/anb-serialization.html) | Pass | 20 / 20 |  |  |  |
@@ -78,13 +78,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`missing-semicolon.html`](https://wpt.fyi/results/css/css-syntax/missing-semicolon.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`crashtests/atrule-with-escape-character.html`](https://wpt.fyi/results/css/css-syntax/crashtests/atrule-with-escape-character.html) | Pass | 1 / 1 |  |  |  |
 | [`crashtests/unclosed-content-attr-bracket.html`](https://wpt.fyi/results/css/css-syntax/crashtests/unclosed-content-attr-bracket.html) | Pass | 1 / 1 |  |  |  |

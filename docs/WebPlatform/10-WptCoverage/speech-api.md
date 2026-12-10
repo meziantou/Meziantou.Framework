@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`SpeechGrammarList-item.https.html`](https://wpt.fyi/results/speech-api/SpeechGrammarList-item.https.html) | Fail | 0 / 2 | C F | NOT IMPLEMENTED | Web Speech API |
 | [`SpeechRecognition-availableOnDevice.https.html`](https://wpt.fyi/results/speech-api/SpeechRecognition-availableOnDevice.https.html) | Fail | 0 / 5 | F | NOT IMPLEMENTED | Web Speech API |
@@ -44,7 +44,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`SpeechSynthesis-pause-resume.tentative.html`](https://wpt.fyi/results/speech-api/SpeechSynthesis-pause-resume.tentative.html) | Fail | 0 / 1 | S | NOT IMPLEMENTED | Web Speech API |
 | [`SpeechSynthesis-speak-without-activation-fails.tentative.html`](https://wpt.fyi/results/speech-api/SpeechSynthesis-speak-without-activation-fails.tentative.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | Web Speech API |

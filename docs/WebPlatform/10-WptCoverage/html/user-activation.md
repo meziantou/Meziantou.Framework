@@ -25,7 +25,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`activation-trigger-keyboard-enter.html`](https://wpt.fyi/results/html/user-activation/activation-trigger-keyboard-enter.html) | Pass | 1 / 1 |  |  |  |
 | [`activation-trigger-keyboard-escape.html`](https://wpt.fyi/results/html/user-activation/activation-trigger-keyboard-escape.html) | Pass | 1 / 1 |  |  |  |
@@ -82,7 +82,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`activation-trigger-touch.tentative.html`](https://wpt.fyi/results/html/user-activation/activation-trigger-touch.tentative.html) | Error | 2 / 2 | C | NOT IMPLEMENTED | the tentative rule that the `touchend` of a touch that scrolled does not trigger the activation: `touchend` is always an activation triggering input event, as in the HTML Standard (`navigator.userActivation.isActive` is true after the scroll gesture) |
 | [`message-event-activation-api-iframe-cross-origin.sub.tentative.html`](https://wpt.fyi/results/html/user-activation/message-event-activation-api-iframe-cross-origin.sub.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the tentative `MessageEvent.userActivation` (the `includeUserActivation` option of `postMessage()`) |

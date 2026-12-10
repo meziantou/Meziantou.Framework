@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of contenteditable, and why 
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`anchor-active-contenteditable.html`](https://wpt.fyi/results/contenteditable/anchor-active-contenteditable.html) | Pass | 1 / 1 |  |  |  |
 | [`anchor-contenteditable-navigate.html`](https://wpt.fyi/results/contenteditable/anchor-contenteditable-navigate.html) | Pass | 1 / 1 |  |  |  |
@@ -26,12 +26,12 @@ description: "The results of the web-platform-tests of contenteditable, and why 
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`synthetic-height.html`](https://wpt.fyi/results/contenteditable/synthetic-height.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`select-text-change-crash.html`](https://wpt.fyi/results/contenteditable/select-text-change-crash.html) | Pass | 1 / 1 |  |  |  |

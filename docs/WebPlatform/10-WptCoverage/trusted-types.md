@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`DOMParser-parseFromString-regression.html`](https://wpt.fyi/results/trusted-types/DOMParser-parseFromString-regression.html) | Pass | 1 / 1 |  |  |  |
 | [`DOMParser-parseFromString.html`](https://wpt.fyi/results/trusted-types/DOMParser-parseFromString.html) | Pass | 2 / 2 |  |  |  |
@@ -254,7 +254,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`Element-setAttribute-setAttributeNS-sinks.tentative.html`](https://wpt.fyi/results/trusted-types/Element-setAttribute-setAttributeNS-sinks.tentative.html) | Pass | 7 / 7 |  |  |  |
 | [`HTMLScriptElement-in-xhtml-document.tentative.https.xhtml`](https://wpt.fyi/results/trusted-types/HTMLScriptElement-in-xhtml-document.tentative.https.xhtml) | Pass | 1 / 1 |  |  |  |
@@ -268,12 +268,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`cjk-string-assignment-to-paragraph.html`](https://wpt.fyi/results/trusted-types/cjk-string-assignment-to-paragraph.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`navigate-to-javascript-url-007-crash.html`](https://wpt.fyi/results/trusted-types/navigate-to-javascript-url-007-crash.html) | Pass | 1 / 1 |  |  |  |

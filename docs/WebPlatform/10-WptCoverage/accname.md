@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`aria-owns.html`](https://wpt.fyi/results/accname/aria-owns.html) | Pass | 9 / 9 |  |  |  |
 | [`basic.html`](https://wpt.fyi/results/accname/basic.html) | Pass | 2 / 2 |  |  |  |
@@ -45,7 +45,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Tentative tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`name/comp_content_visibility.tentative.html`](https://wpt.fyi/results/accname/name/comp_content_visibility.tentative.html) | Fail | 3 / 6 | none | TEST BUG | 3 of 6 subtests: the tentative test expects the `SPEC_AMBIGUOUS_LOG_VALUE` placeholder as the accessible name of the heading, button and link in a skipped `content-visibility: auto` subtree (an open spec ambiguity), which no engine returns; the roles pass |
 | [`name/comp_host_language_label.tentative.html`](https://wpt.fyi/results/accname/name/comp_host_language_label.tentative.html) | Pass | 9 / 9 |  |  |  |

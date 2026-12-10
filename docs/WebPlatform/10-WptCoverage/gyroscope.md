@@ -17,7 +17,7 @@ description: "The results of the web-platform-tests of gyroscope, and why the te
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`Gyroscope-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/gyroscope/Gyroscope-disabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |  |
 | [`Gyroscope-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/gyroscope/Gyroscope-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 2 / 2 |  |  |  |

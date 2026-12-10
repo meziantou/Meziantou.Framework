@@ -24,7 +24,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Stable tests
 
-| Test | Result | Subtests | Browsers | Kind | Description |
+| Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`accent-color-keyword-forced-colors.html`](https://wpt.fyi/results/forced-colors-mode/accent-color-keyword-forced-colors.html) | Fail | 2 / 3 | none | NOT IMPLEMENTED | the `AccentColor` and `AccentColorText` system colors do not follow the `accent-color` of the element (they are the default accent colors) |
 | [`forced-colors-mode-03.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-03.html) | Pass | 1 / 1 |  |  |  |
@@ -44,7 +44,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 ## Reftests
 
-| Test | Result | Variants | Browsers | Kind | Description |
+| Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`backplate/forced-colors-mode-backplate-01.html`](https://wpt.fyi/results/forced-colors-mode/backplate/forced-colors-mode-backplate-01.html) | Pass | 1 / 1 |  |  |  |
 | [`backplate/forced-colors-mode-backplate-02.html`](https://wpt.fyi/results/forced-colors-mode/backplate/forced-colors-mode-backplate-02.html) | Pass | 1 / 1 |  |  |  |

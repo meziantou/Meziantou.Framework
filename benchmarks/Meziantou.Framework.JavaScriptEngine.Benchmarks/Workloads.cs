@@ -233,6 +233,26 @@ internal static class Workloads
               return s + text.search(/id=6199\b/) + text.replace(/ok/g, 'OK').length;
             }
             """,
+        ["RegExpExecResult"] = """
+            const source = 'let total = (price * 1.2) + tax; if (total > 100) { total = total - 10; }\n'.repeat(200);
+            function run() {
+              const re = /\s+|([A-Za-z_]\w*)|(\d+(?:\.\d+)?)|([{}()=;*+<>-])/y;
+              let n = 0;
+              let match;
+              re.lastIndex = 0;
+              while (re.lastIndex < source.length && (match = re.exec(source)) !== null) { if (match[1] !== undefined) n += match.index; }
+              return n;
+            }
+            """,
+        ["RegExpNamedGroups"] = """
+            const dates = Array.from({ length: 2000 }, (_, i) => `${2000 + (i % 30)}-${1 + (i % 12)}-${1 + (i % 28)}`);
+            function run() {
+              const re = /(?<year>\d+)-(?<month>\d+)-(?<day>\d+)/;
+              let n = 0;
+              for (const date of dates) { const { year, month, day } = re.exec(date).groups; n += year.length + month.length + day.length; }
+              return n;
+            }
+            """,
         ["LegacyDecoder"] = """
             const streams = Array.from({ length: 200 }, (_, i) => (0x81 + (i % 100)).toString(16).toUpperCase() + ' ' + (0x41 + (i % 150)).toString(16).toUpperCase());
             function decode(stream) {

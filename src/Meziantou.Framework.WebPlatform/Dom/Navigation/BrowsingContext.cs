@@ -2072,15 +2072,31 @@ public sealed partial class BrowsingContext : IDisposable
         referrerPolicy = ReferrerPolicies.GetRequestPolicy(referrerPolicy, sourceDocument);
         var referrer = sourceDocument is null ? null : ReferrerPolicies.DetermineReferrer(sourceDocument, url, referrerPolicy);
 
-        // https://html.spec.whatwg.org/multipage/browsing-the-web.html#create-navigation-params-by-fetching: a traversal that
-        // fetches a document again uses the initiator origin and the referrer of its document state, not the ones of the
-        // active document that initiates it. As in the browsers, a reload is initiated by the document it reloads (its
-        // SameSite=Strict cookies are sent, WPT cookies/samesite/*-reload.https.html).
+        // https://html.spec.whatwg.org/multipage/browsing-the-web.html#create-navigation-params-by-fetching: a traversal or a
+        // reload that fetches a document again uses the referrer and the referrer policy of its document state (the ones of
+        // the request that first fetched the document), not the URL and the policy of the active document that initiates it,
+        // so a reloaded document keeps its referrer. A traversal also uses the initiator origin of the document state; as in
+        // the browsers, a reload is initiated by the document it reloads (its SameSite=Strict cookies are sent, WPT
+        // cookies/samesite/*-reload.https.html).
         OriginRecord? storedInitiatorOrigin = null;
-        if (traversalEntry?.DocumentState is { RequestInitiatorOrigin: { } initiatorOfDocumentState } documentState && !ReferenceEquals(traversalEntry, ActiveEntry) && url.Scheme is "http" or "https")
+        var usesStoredReferrer = false;
+        if (traversalEntry?.DocumentState is { } documentState && url.Scheme is "http" or "https")
         {
-            storedInitiatorOrigin = initiatorOfDocumentState;
-            referrer = documentState.RequestReferrer;
+            if (ReferenceEquals(traversalEntry, ActiveEntry))
+            {
+                usesStoredReferrer = true;
+            }
+            else if (documentState.RequestInitiatorOrigin is { } initiatorOfDocumentState)
+            {
+                usesStoredReferrer = true;
+                storedInitiatorOrigin = initiatorOfDocumentState;
+            }
+
+            if (usesStoredReferrer)
+            {
+                referrer = documentState.RequestReferrer;
+                referrerPolicy = documentState.RequestReferrerPolicy;
+            }
         }
 
         var navigationStart = EventLoop.TimeProvider.GetTimestamp();
@@ -2243,7 +2259,7 @@ public sealed partial class BrowsingContext : IDisposable
                 Client = sourceDocument,
                 Navigable = this,
                 Origin = storedInitiatorOrigin?.Serialize() ?? sourceDocument?.SerializeOrigin() ?? "null",
-                Referrer = storedInitiatorOrigin is null ? "client" : referrer is { Length: > 0 } ? referrer : "no-referrer",
+                Referrer = !usesStoredReferrer ? "client" : referrer is { Length: > 0 } ? referrer : "no-referrer",
                 ReferrerPolicy = referrerPolicy,
                 Destination = GetNavigationDestination(),
                 Mode = RequestMode.Navigate,
